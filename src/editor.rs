@@ -1753,13 +1753,21 @@ impl Editor {
 
 // ------------------------------------------------------------------ geometry
 
+/// Whether a point is on a frame's name. `px` is the size of a pixel on the screen.
+pub fn on_name(e: &Element, p: Pt, px: f64) -> bool {
+    let width = text::measure(2, 14.0, 1.25, e.title()).0 * px;
+    let name = Bounds { x1: 0.0, y1: -22.0 * px, x2: e.width.min(width), y2: 0.0 };
+    e.kind == Kind::Frame && name.contains(sub(p, [e.x, e.y]))
+}
+
 fn hits(e: &Element, p: Pt, tolerance: f64) -> bool {
     let reach = tolerance + e.stroke_width / 2.0;
     let q = sub(rotate(p, shape::center(e), -e.angle), [e.x, e.y]);
     let b = shape::local_bounds(e);
     if e.kind == Kind::Frame {
-        let name = Bounds { x1: 0.0, y1: -22.0, x2: e.width.min(120.0), y2: 0.0 };
-        return dist_to_polyline(q, &shape::outline(e), true) <= reach || name.contains(q);
+        // both are the same size at every zoom, and a click reaches 6 pixels
+        let px = tolerance / 6.0;
+        return dist_to_polyline(q, &shape::outline(e), true) <= tolerance + px || on_name(e, p, px);
     }
     if !b.expand(reach).contains(q) {
         return false;

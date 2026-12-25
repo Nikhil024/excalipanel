@@ -230,6 +230,13 @@ fn push(out: &mut Drawing, d: &Drawable, s: &Style) {
     }
 }
 
+/// The line around frames, before the theme.
+pub const FRAME_LINE: &str = "#bbbbbb";
+
+pub fn frame_name_color(dark: bool) -> Rgba {
+    if dark { Rgba(0x7a, 0x7a, 0x7a, 255) } else { Rgba(0x99, 0x99, 0x99, 255) }
+}
+
 /// Draws an element. `canvas` is the background colour, which outlined arrowheads show.
 pub fn draw(e: &Element, dark: bool, canvas: &str) -> Drawing {
     let stroke = color::resolve(&e.stroke_color, dark);
@@ -359,11 +366,11 @@ pub fn draw(e: &Element, dark: bool, canvas: &str) -> Drawing {
         Kind::Frame => {
             out.push(Item::Path {
                 ops: round_rect(w, h, 8f64.min(w.min(h) / 2.0)),
-                paint: Paint::Stroke { color: Rgba(0xbb, 0xbb, 0xbb, 255), width: 2.0, dash: None },
+                paint: Paint::Stroke { color: color::resolve(FRAME_LINE, dark), width: 2.0, dash: None },
             });
-            let name = e.name.as_deref().unwrap_or("Frame");
+            let name = e.title();
             let ops = text::outlines(2, 14.0, 1.25, name, "left", 0.0);
-            let grey = if dark { Rgba(0x7a, 0x7a, 0x7a, 255) } else { Rgba(0x99, 0x99, 0x99, 255) };
+            let grey = frame_name_color(dark);
             out.push(Item::Path {
                 ops: translate(ops, [0.0, -3.0 - 14.0 * 1.25]),
                 paint: Paint::Fill { color: grey, even_odd: false },

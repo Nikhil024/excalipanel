@@ -283,6 +283,14 @@ impl Canvas {
 
     fn finish_text(&mut self, ed: &mut Editor) {
         let Some(t) = self.editing.take() else { return };
+        if let Some(f) = ed.get(&t.id).filter(|e| e.kind == Kind::Frame) {
+            // it's called what it was before, or nothing in particular
+            let name = Some(t.text.trim().to_string()).filter(|n| !n.is_empty());
+            if f.name.is_some() && f.name != name {
+                ed.edit(&t.id, |e| e.name = name);
+            }
+            return;
+        }
         if t.text.trim().is_empty() {
             let container = ed.get(&t.id).and_then(|e| e.container_id.clone());
             ed.delete(&Ids::from([t.id]));
@@ -299,6 +307,15 @@ impl Canvas {
 
     pub fn edit_text(&mut self, ed: &mut Editor, id: &str) {
         self.edit_text_at(ed, id, Caret::End);
+    }
+
+    /// Edits what a frame is called.
+    fn edit_name(&mut self, ed: &mut Editor, id: &str) {
+        if let Some(e) = ed.get(id) {
+            self.editing =
+                Some(TextEditing { id: id.into(), text: e.title().into(), caret: Some(Caret::All), rect: Rect::NOTHING });
+            ed.selected = Ids::from([id.into()]);
+        }
     }
 
     fn edit_text_at(&mut self, ed: &mut Editor, id: &str, caret: Caret) {
@@ -568,7 +585,7 @@ impl App {
     /// The side of the text that's written in, at a point just outside of it.
     fn text_side(&self, pos: Pos2) -> Option<Handle> {
         let t = self.canvas.editing.as_ref()?;
-        self.ed.get(&t.id).filter(|e| e.container_id.is_none() && e.angle == 0.0)?;
+        self.ed.get(&t.id).filter(|e| e.is_text() && e.container_id.is_none() && e.angle == 0.0)?;
         let r = t.rect.shrink(TEXT_BOX as f32);
         if !t.rect.y_range().contains(pos.y) {
             return None;
@@ -870,6 +887,11 @@ impl App {
             return;
         }
         let p = self.canvas.to_scene(pos);
+        // names are above everything else
+        let named = self.ed.elements().iter().rev().find(|e| on_name(e, p, self.canvas.px(1.0)));
+        if let Some(id) = named.filter(|_| !sketching).map(|e| e.id.clone()) {
+            return self.canvas.edit_name(&mut self.ed, &id);
+        }
         if let Some(e) = self.single_line() {
             if self.line_editing().is_some() {
                 return;
@@ -1484,6 +1506,10 @@ impl App {
             _ => Ids::new(),
         };
         for e in &elements {
+            if e.kind == Kind::Frame {
+                self.paint_frame(painter, e, if erasing.contains(&e.id) { 0.2 } else { 1.0 });
+                continue;
+            }
             if editing.as_ref() == Some(&e.id) {
                 continue;
             }
@@ -1620,6 +1646,27 @@ impl App {
         if stale {
             ctx.request_repaint();
         }
+    }
+
+    /// The line and the name of a frame are the same size at every zoom, unlike in a picture of it.
+    fn paint_frame(&self, painter: &egui::Painter, e: &Element, alpha: f64) {
+        let r = self.canvas.rect_to_screen(shape::unrotated_bounds(e));
+        if !r.expand(24.0).intersects(self.canvas.rect) {
+            return;
+        }
+        let alpha = (alpha * e.opacity / 100.0).clamp(0.0, 1.0) as f32;
+        let tint = |c: color::Rgba| Color32::from_rgb(c.0, c.1, c.2).gamma_multiply(alpha);
+        let line = Stroke::new(2.0, tint(color::resolve(shape::FRAME_LINE, self.prefs.dark)));
+        painter.rect_stroke(r, 8.0, line, egui::StrokeKind::Middle);
+        if self.canvas.editing.as_ref().is_some_and(|t| t.id == e.id) {
+            return;
+        }
+        let name = crate::lang::visual(e.title());
+        let grey = tint(shape::frame_name_color(self.prefs.dark));
+        let mut name = egui::text::LayoutJob::simple_singleline(name, egui::FontId::proportional(14.0), grey);
+        name.wrap = egui::text::TextWrapping::truncate_at_width(r.width());
+        let name = painter.layout_job(name);
+        painter.galley(r.left_top() - vec2(0.0, 3.0 + name.size().y), name, grey);
     }
 
     fn paint_grid(&self, painter: &egui::Painter) {
@@ -1953,6 +2000,9 @@ impl App {
             self.canvas.editing = None;
             return;
         };
+        if e.kind == Kind::Frame {
+            return self.show_name_editor(ui, &e);
+        }
         let zoom = self.canvas.zoom;
         let (font, size, lh) = (e.font(), e.size(), e.line_height());
         let container = e.container_id.as_ref().and_then(|c| self.ed.get(c)).cloned();
@@ -2033,20 +2083,7 @@ impl App {
             .show(&mut child);
         t.rect = out.response.rect.union(rect).expand(4.0);
         if let Some(caret) = t.caret.take() {
-            out.response.request_focus();
-            let at = |p: Pos2| out.galley.cursor_from_pos(p - out.galley_pos);
-            let range = match caret {
-                Caret::All => egui::text::CCursorRange::two(
-                    egui::text::CCursor::new(0),
-                    egui::text::CCursor::new(t.text.chars().count()),
-                ),
-                Caret::End => egui::text::CCursorRange::one(egui::text::CCursor::new(t.text.chars().count())),
-                Caret::At(p) => egui::text::CCursorRange::one(at(p)),
-                Caret::Word(p) => word_at(&t.text, at(p)),
-            };
-            let mut state = out.state.clone();
-            state.cursor.set_char_range(Some(range));
-            state.store(ui.ctx(), id);
+            place_caret(&out, &t.text, caret);
         } else if ui.memory(|m| m.focused().is_none()) {
             // letting go of the mouse or using a button in a panel doesn't end typing
             out.response.request_focus();
@@ -2064,6 +2101,69 @@ impl App {
             self.ed.set_text(&id, &text);
         }
     }
+}
+
+impl App {
+    /// The name of a frame, written where it's shown.
+    fn show_name_editor(&mut self, ui: &mut egui::Ui, e: &Element) {
+        const PAD: f32 = 6.0;
+        let dark = self.prefs.dark;
+        let at = self.canvas.rect_to_screen(shape::unrotated_bounds(e)).left_top() - vec2(0.0, 3.0);
+        let solid = |c: color::Rgba| Color32::from_rgb(c.0, c.1, c.2);
+        let (grey, paper) = (solid(shape::frame_name_color(dark)), solid(color::resolve(self.ed.scene.background(), dark)));
+        let font = egui::FontId::proportional(14.0);
+        let view = self.canvas.rect;
+        let id = ui.scope_id().with(("name", &e.id));
+        let Some(t) = &mut self.canvas.editing else { return };
+        let size = ui.fonts_mut(|f| f.layout_no_wrap(t.text.clone(), font.clone(), grey)).size();
+        // a bit wider than the name, for what's typed next, but not out of the window
+        let width = (size.x + 14.0).min(view.right() - PAD - at.x).max(40.0);
+        let rect = Rect::from_min_max(at - vec2(0.0, size.y), at + vec2(width, 0.0));
+        t.rect = rect.expand(PAD);
+        let line = Stroke::new(1.0, crate::ui::accent(dark));
+        ui.painter_at(view).rect(t.rect, 4.0, paper, line, egui::StrokeKind::Inside);
+        let before = t.text.clone();
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        child.set_clip_rect(view);
+        let out = egui::TextEdit::singleline(&mut t.text)
+            .id(id)
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
+            .font(font)
+            .text_color(grey)
+            .desired_width(width)
+            .show(&mut child);
+        let done = ui.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Enter));
+        if let Some(caret) = t.caret.take() {
+            place_caret(&out, &t.text, caret);
+        } else if !done && ui.memory(|m| m.focused().is_none()) {
+            out.response.request_focus();
+        }
+        if t.text != before {
+            let name = t.text.clone();
+            self.ed.edit(&e.id, |e| e.name = Some(name));
+        }
+        if done {
+            self.canvas.finish_text(&mut self.ed);
+        }
+    }
+}
+
+/// Puts the cursor somewhere in a text that's written in.
+fn place_caret(out: &egui::text_edit::TextEditOutput, text: &str, caret: Caret) {
+    use egui::text::{CCursor, CCursorRange};
+    out.response.request_focus();
+    let at = |p: Pos2| out.galley.cursor_from_pos(p - out.galley_pos);
+    let end = CCursor::new(text.chars().count());
+    let range = match caret {
+        Caret::All => CCursorRange::two(CCursor::new(0), end),
+        Caret::End => CCursorRange::one(end),
+        Caret::At(p) => CCursorRange::one(at(p)),
+        Caret::Word(p) => word_at(text, at(p)),
+    };
+    let mut state = out.state.clone();
+    state.cursor.set_char_range(Some(range));
+    state.store(&out.response.ctx, out.response.id);
 }
 
 /// The word around a position in a text.

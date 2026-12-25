@@ -3,6 +3,7 @@
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use excalidraw_rs::app::{App, Dialog, Next, Tool};
+use excalidraw_rs::color;
 use excalidraw_rs::connect::{Client, Connections, Status};
 use excalidraw_rs::editor::{ArrowType, global_points};
 use excalidraw_rs::geom::*;
@@ -1974,4 +1975,91 @@ fn real_ai_apps_are_offered_the_connection() {
         println!("{:?}", h.state().connections.as_ref().unwrap().note);
         shot(&mut h, &b.replace(' ', "-"));
     }
+}
+
+/// As in the original: grey, and equally thin at every zoom.
+#[test]
+fn frames_have_a_thin_grey_line() {
+    let mut h = start();
+    press(&mut h, Key::F);
+    drag(&mut h, pos2(500.0, 250.0), pos2(900.0, 550.0));
+    press(&mut h, Key::Escape);
+    h.state_mut().ed.selected.clear();
+    for dark in [false, true] {
+        h.state_mut().prefs.dark = dark;
+        let color::Rgba(r, g, b, _) = color::resolve("#bbb", dark);
+        for zoom in [0.5, 1.0, 3.0] {
+            h.state_mut().canvas.zoom_to(zoom);
+            h.run_steps(3);
+            let edge = h.state().canvas.to_screen([els(&h)[0].x, els(&h)[0].y + 150.0]);
+            let img = shot(&mut h, &format!("frame-{dark}-{zoom}"));
+            let line = |x: &i32| img.get_pixel(*x as u32, edge.y as u32).0[..3] == [r, g, b];
+            let x = edge.x.round() as i32;
+            assert_eq!((x - 12..x + 12).filter(line).count(), 2, "dark: {dark}, zoom: {zoom}");
+            // the name is there for clicks as it's shown
+            let hit = |x: f32, y: f32| {
+                let c = &h.state().canvas;
+                let at = c.to_scene(c.to_screen([els(&h)[0].x, els(&h)[0].y]) + vec2(x, y));
+                h.state().ed.hit(at, 6.0 / c.zoom).is_some()
+            };
+            assert!(hit(20.0, -14.0) && !hit(20.0, -30.0) && !hit(80.0, -14.0), "zoom: {zoom}");
+        }
+    }
+}
+
+#[test]
+fn frames_are_renamed() {
+    let mut h = start();
+    press(&mut h, Key::F);
+    drag(&mut h, pos2(500.0, 250.0), pos2(900.0, 550.0));
+    press(&mut h, Key::Escape);
+    let name = |h: &H| els(h)[0].name.clone();
+    let twice = |h: &mut H, at: Pos2| {
+        pause(h);
+        click(h, at);
+        click(h, at);
+        h.run_steps(3);
+    };
+    let on_name = pos2(515.0, 238.0);
+    twice(&mut h, on_name);
+    assert!(h.state().canvas.editing.is_some());
+    shot(&mut h, "name-selected");
+    // all of it is selected, letters aren't shortcuts, and Enter ends it
+    write(&mut h, " Sign in ");
+    shot(&mut h, "name-typed");
+    press(&mut h, Key::Enter);
+    assert!(h.state().canvas.editing.is_none());
+    assert_eq!((name(&h).as_deref(), els(&h).len(), h.state().tool), (Some("Sign in"), 1, Tool::Select));
+    shot(&mut h, "name-done");
+    // in one step
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!(name(&h), None);
+    key(&mut h, Key::Z, CTRL | Modifiers::SHIFT);
+    assert_eq!(name(&h).as_deref(), Some("Sign in"));
+    // a click beside it ends it as well, and zooming doesn't move the name away
+    h.state_mut().canvas.zoom_to(2.0);
+    h.run_steps(3);
+    let at = h.state().canvas.to_screen([els(&h)[0].x, els(&h)[0].y]) + vec2(15.0, -12.0);
+    twice(&mut h, at);
+    write(&mut h, "Home");
+    click(&mut h, at + vec2(200.0, 150.0));
+    h.run_steps(3);
+    assert!(h.state().canvas.editing.is_none());
+    assert_eq!(name(&h).as_deref(), Some("Home"));
+    // without a name it's a frame again, and nothing changes if nothing's typed
+    twice(&mut h, at);
+    press(&mut h, Key::Backspace);
+    press(&mut h, Key::Escape);
+    assert_eq!((name(&h), els(&h).len()), (None, 1));
+    twice(&mut h, at);
+    press(&mut h, Key::Escape);
+    assert_eq!((name(&h), els(&h).len()), (None, 1));
+    h.state_mut().prefs.dark = true;
+    twice(&mut h, at);
+    write(&mut h, "A name that's longer than the one before");
+    shot(&mut h, "name-dark");
+    press(&mut h, Key::Escape);
+    // elsewhere in it, a text begins as before
+    twice(&mut h, at + vec2(200.0, 150.0));
+    assert_eq!(els(&h).len(), 2);
 }

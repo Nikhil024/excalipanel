@@ -350,6 +350,11 @@ impl Element {
     pub fn created(&self) -> Option<f64> {
         self.extra.get("created").and_then(Value::as_f64)
     }
+    /// What a frame is called.
+    pub fn title(&self) -> &str {
+        self.name.as_deref().unwrap_or("Frame")
+    }
+
     pub fn is_embed(&self) -> bool {
         matches!(&self.kind, Kind::Other(k) if k == "embeddable" || k == "iframe")
     }
