@@ -111,26 +111,71 @@ begin
     end;
 end;
 
-{ The app is just closing then. AI apps may have it running for longer: they keep the
-  old one, which can't be replaced but renamed. }
+{ Whether its window is open, rather than that an AI app has it running without one. }
+function IsOpen(App: String): Boolean;
+var
+  Windows, All, One: Variant;
+  Place, Command: String;
+  I: Integer;
+begin
+  Result := False;
+  try
+    Windows := CreateOleObject('WbemScripting.SWbemLocator');
+    Windows := Windows.ConnectServer('.', 'root\cimv2');
+    All := Windows.ExecQuery(
+      'SELECT ExecutablePath, CommandLine FROM Win32_Process WHERE Name = ''excalidraw-rs.exe''');
+    for I := 0 to All.Count - 1 do
+    begin
+      One := All.ItemIndex(I);
+      if not VarIsNull(One.ExecutablePath) and not VarIsNull(One.CommandLine) then
+      begin
+        Place := One.ExecutablePath;
+        Command := One.CommandLine;
+        if (CompareText(Place, App) = 0) and (Pos('--mcp', Command) = 0) then
+          Result := True;
+      end;
+    end;
+  except
+    Log('The running programs are unknown: ' + GetExceptionMessage);
+  end;
+end;
+
+var
+  { the program, and where it's put while it's being replaced }
+  App, Aside: String;
+
+{ Setup looks for files in use after this. AI apps may have the program running for long,
+  without a window: they keep the old one, which can't be replaced but renamed. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  App: String;
   I: Integer;
 begin
   Result := '';
-  if not Updating then
-    Exit;
   App := ExpandConstant('{app}\excalidraw-rs.exe');
+  { an update is started by the window that's closing }
+  if not Updating then
+    while IsOpen(App) do
+      if SuppressibleMsgBox(FmtMessage(SetupMessage(msgSetupAppRunningError), ['Excalidraw RS']), mbError, MB_OKCANCEL, IDCANCEL) <> IDOK then
+      begin
+        Result := SetupMessage(msgSetupAborted);
+        Exit;
+      end;
   DelTree(App + '.old*', False, True, False);
   for I := 1 to 50 do
-    if InUse(App) then
+    if (Updating or (I <= 10)) and InUse(App) then
       Sleep(100);
   I := 1;
   while FileExists(App + '.old' + IntToStr(I)) do
     I := I + 1;
-  if InUse(App) then
-    RenameFile(App, App + '.old' + IntToStr(I));
+  if InUse(App) and RenameFile(App, App + '.old' + IntToStr(I)) then
+    Aside := App + '.old' + IntToStr(I);
+end;
+
+{ puts it back if there's no new one after all }
+procedure DeinitializeSetup;
+begin
+  if (Aside <> '') and not FileExists(App) then
+    RenameFile(Aside, App);
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
