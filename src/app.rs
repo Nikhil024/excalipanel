@@ -4,22 +4,24 @@ use crate::ai;
 use crate::canvas::{Canvas, Gesture};
 use crate::color;
 use crate::connect::{Connections, Places};
-use crate::editor::{Align, ArrowType, Editor, Order, Snapshot, same_elements, set_arrow_type};
+use crate::describe::Describe;
+use crate::editor::{ArrowType, Editor, Snapshot, same_elements, set_arrow_type};
 use crate::export::{self, Settings as ExportSettings};
 use crate::geom::*;
-use crate::lang::{self, fill, plain, t};
+use crate::keys::{Action, Combo, Keys};
+use crate::lang::{self, fill, fill_plain, plain, t};
 use crate::link::Link;
 use crate::model::*;
+use crate::preferences::Recording;
 use crate::raster;
 use crate::shape;
 use crate::text;
+use crate::update::Updates;
 use egui::{Context, Key, Modifiers, ViewportCommand};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tool {
@@ -92,6 +94,7 @@ pub enum Page {
     Shortcuts,
     Ai,
     Language,
+    Updates,
 }
 
 pub struct Preview {
@@ -123,6 +126,14 @@ pub struct Preferences {
     /// The code of the interface's language.
     pub language: String,
     pub ai: ai::Settings,
+    /// Only look for updates when asked to.
+    pub no_update_check: bool,
+    /// Leave out the instructions above the canvas.
+    pub hide_hints: bool,
+    /// The shortcuts that were changed.
+    pub keys: Keys,
+    /// The drawings to open again after an update.
+    pub reopen: Vec<PathBuf>,
 }
 
 impl Preferences {
@@ -182,18 +193,9 @@ pub struct App {
     /// The menu bar is the window's title bar as well.
     pub own_title_bar: bool,
     pub icon: Option<egui::TextureHandle>,
-}
-
-/// Text to diagram, as far as it isn't in the preferences.
-#[derive(Default)]
-pub struct Describe {
-    pub text: String,
-    pub problem: Option<String>,
-    /// A diagram that's being made.
-    pub making: Option<Receiver<Result<Value, String>>>,
-    /// The models the service offers, once asked for.
-    pub models: Option<Result<Vec<String>, String>>,
-    pub looking: Option<Receiver<Result<Vec<String>, String>>>,
+    /// Not in tests, which mustn't reach out.
+    pub updates: Option<Updates>,
+    pub recording: Recording,
 }
 
 /// A copy of unsaved work, for after a crash. The lock tells a running instance's
@@ -278,6 +280,8 @@ impl App {
             describe: Describe::default(),
             own_title_bar: false,
             icon: None,
+            updates: None,
+            recording: Recording::default(),
         };
         app.allow_agents(ctx, !app.prefs.refuse_agents);
         if let Some(d) = &app.data_dir {
@@ -292,6 +296,10 @@ impl App {
         // opened with a file, leave earlier unsaved work for the next plain start
         let left = app.left_behind(open.is_none());
         app.recovery = app.new_recovery();
+        let again = std::mem::take(&mut app.prefs.reopen);
+        for p in again.iter().filter(|p| p.exists()) {
+            app.open_path(ctx, p);
+        }
         if let Some(p) = open {
             app.open_path(ctx, &p);
         } else if !left.is_empty() {
@@ -541,6 +549,9 @@ impl App {
     /// Closes the drawing or the app, asking first about changes.
     pub fn leave(&mut self, ctx: &Context, next: Next) {
         self.settle();
+        if let Some(u) = &mut self.updates {
+            u.restart = false;
+        }
         match next {
             Next::Quit => {
                 self.tabs.iter_mut().for_each(|t| t.given_up = false);
@@ -548,6 +559,14 @@ impl App {
             }
             Next::Close if self.ed.is_dirty() => self.dialog = Some(Dialog::Unsaved(next)),
             Next::Close => self.proceed(ctx, next),
+        }
+    }
+
+    /// Closes the app to install the update that's ready. Asks about unsaved changes as always.
+    pub fn restart_updated(&mut self, ctx: &Context) {
+        self.leave(ctx, Next::Quit);
+        if let Some(u) = &mut self.updates {
+            u.restart = true;
         }
     }
 
@@ -863,7 +882,7 @@ impl App {
         }
         if tool == Tool::Diagram {
             self.ed.commit();
-            self.describe.problem = None;
+            self.describe.open();
             self.dialog = Some(Dialog::Describe);
             self.tool = Tool::Select;
             return;
@@ -929,17 +948,6 @@ impl App {
         }
     }
 
-    /// Asks the AI service for the diagram that's described.
-    pub fn make_diagram(&mut self, ctx: &Context) {
-        let text = self.describe.text.trim().to_string();
-        self.describe.problem = None;
-        match self.prefs.ai.access() {
-            _ if text.is_empty() => {}
-            Ok(a) => self.describe.making = Some(ai::aside(ctx, move || ai::diagram(&a, &text))),
-            Err(e) => self.describe.problem = Some(e),
-        }
-    }
-
     pub fn look_for_models(&mut self, ctx: &Context) {
         self.describe.models = None;
         self.describe.looking = None;
@@ -949,34 +957,10 @@ impl App {
         }
     }
 
-    /// Takes what an AI service answered.
-    fn hear_ai(&mut self, ctx: &Context) {
-        if let Some(m) = self.describe.looking.as_ref().and_then(|r| r.try_recv().ok()) {
-            self.describe.looking = None;
-            self.describe.models = Some(m);
-        }
-        if let Some(made) = self.describe.making.as_ref().and_then(|r| r.try_recv().ok()) {
-            self.describe.making = None;
-            let drawn = made.and_then(|d| {
-                // what's wrong with it is of no use to the user
-                self.do_for(ctx, "create_diagram", &d, plain("app.ai", "AI")).map_err(|_| ai::not_a_diagram())
-            });
-            match drawn {
-                Ok(_) => {
-                    // it isn't for other AI apps to take back
-                    self.agent_left = None;
-                    self.describe.text.clear();
-                    self.dialog = None;
-                    self.tool = Tool::Select;
-                }
-                Err(e) => self.describe.problem = Some(e),
-            }
-        }
-    }
-
     pub fn open_preferences(&mut self, ctx: &Context, page: Page) {
         self.canvas.finish(&mut self.ed);
         self.ed.commit();
+        self.recording = Recording::default();
         self.dialog = Some(Dialog::Preferences(page));
         if let Some(c) = &mut self.connections {
             c.note = None;
@@ -1033,75 +1017,26 @@ impl App {
     }
 
     fn shortcut(&mut self, ctx: &Context, key: Key, physical: Option<Key>, m: Modifiers) {
-        let is = |k: Key| key == k || physical == Some(k);
-        let (ctrl, shift, alt) = (m.command, m.shift, m.alt);
-        if ctrl && alt {
-            match key {
-                Key::C => self.copy_style(),
-                Key::V => self.paste_style(),
-                _ => {}
-            }
-            return;
+        if let Some(a) = self.prefs.keys.find(key, physical, m) {
+            return self.act(ctx, a);
         }
-        if ctrl {
-            match (key, shift) {
-                (Key::Z, false) => self.undo(),
-                (Key::Z, true) | (Key::Y, _) => self.redo(),
-                (Key::A, _) => {
-                    self.set_tool(Tool::Select);
-                    self.ed.select_all();
-                }
-                (Key::D, _) => self.ed.duplicate([10.0, 10.0]),
-                (Key::G, false) => self.ed.group_selected(),
-                (Key::G, true) => self.ed.ungroup(),
-                (Key::O, _) => self.ask = Some(Ask::Open),
-                (Key::S, false) => self.save(ctx),
-                (Key::S, true) => self.ask = Some(Ask::SaveAs),
-                (Key::N, _) => self.new_tab(),
-                (Key::W, _) => self.close_tab(ctx, self.front),
-                (Key::Tab, _) => self.next_tab(shift),
-                (Key::E, true) => self.open_export(),
-                (Key::L, true) => {
-                    let ids = self.ed.selected.clone();
-                    self.ed.set_locked(&ids, true);
-                }
-                _ if is(Key::OpenBracket) => self.ed.reorder(if shift { Order::Back } else { Order::Backward }),
-                _ if is(Key::CloseBracket) => self.ed.reorder(if shift { Order::Front } else { Order::Forward }),
-                _ if is(Key::Quote) => self.toggle_grid(),
-                _ if is(Key::Num0) => self.canvas.zoom_to(1.0),
-                _ if is(Key::Plus) || is(Key::Equals) => self.canvas.zoom_step(1),
-                _ if is(Key::Minus) => self.canvas.zoom_step(-1),
-                (Key::ArrowLeft, true) => self.ed.align(Align::Left),
-                (Key::ArrowRight, true) => self.ed.align(Align::Right),
-                (Key::ArrowUp, true) => self.ed.align(Align::Top),
-                (Key::ArrowDown, true) => self.ed.align(Align::Bottom),
-                _ => {}
-            }
-            return;
-        }
-        if alt && shift {
-            if key == Key::D {
-                self.toggle_dark();
-            }
+        // these are always the same
+        let shift = m.shift;
+        if m.command || m.alt && shift {
             return;
         }
         let step = if self.prefs.grid { crate::canvas::GRID } else if shift { 5.0 } else { 1.0 };
         match key {
-            Key::A | Key::Num5 if !shift && self.tool == Tool::Arrow && !self.canvas.busy() => {
-                return self.cycle_arrows();
-            }
-            Key::B if !shift && self.tool == Tool::Fill => return self.cycle_paint(),
             Key::Delete | Key::Backspace => {
                 if !self.delete_points() {
                     self.ed.delete_selected();
                     self.tool = Tool::Select;
                 }
-                return;
             }
-            Key::ArrowLeft => return self.ed.nudge([-step, 0.0]),
-            Key::ArrowRight => return self.ed.nudge([step, 0.0]),
-            Key::ArrowUp => return self.ed.nudge([0.0, -step]),
-            Key::ArrowDown => return self.ed.nudge([0.0, step]),
+            Key::ArrowLeft => self.ed.nudge([-step, 0.0]),
+            Key::ArrowRight => self.ed.nudge([step, 0.0]),
+            Key::ArrowUp => self.ed.nudge([0.0, -step]),
+            Key::ArrowDown => self.ed.nudge([0.0, step]),
             Key::Escape => {
                 if matches!(self.canvas.gesture, Gesture::Points { .. }) {
                     self.finish_points();
@@ -1114,7 +1049,6 @@ impl App {
                     self.ed.selected.clear();
                     self.tool = Tool::Select;
                 }
-                return;
             }
             Key::Enter => {
                 if matches!(self.canvas.gesture, Gesture::Points { .. }) {
@@ -1133,59 +1067,59 @@ impl App {
                         _ => self.canvas.retype(&mut self.ed, &id),
                     }
                 }
-                return;
             }
             _ => {}
         }
-        if shift {
-            match key {
-                Key::H => self.ed.flip(true),
-                Key::V => self.ed.flip(false),
-                Key::X => self.set_tool(Tool::Sketch),
-                _ if is(Key::Num1) => self.fit(false),
-                _ if is(Key::Num2) => self.fit(true),
-                Key::Questionmark => self.open_preferences(ctx, Page::Shortcuts),
-                _ if is(Key::Slash) => self.open_preferences(ctx, Page::Shortcuts),
-                _ => {}
-            }
-            return;
-        }
-        if matches!(self.canvas.gesture, crate::canvas::Gesture::Points { .. }) {
+    }
+
+    /// Does what a shortcut is for.
+    fn act(&mut self, ctx: &Context, action: Action) {
+        let placing = matches!(self.canvas.gesture, Gesture::Points { .. });
+        match action {
             // the line comes first
-            return;
-        }
-        let tool = match key {
-            Key::V => Tool::Select,
-            Key::H => Tool::Hand,
-            Key::R => Tool::Rectangle,
-            Key::D => Tool::Diamond,
-            Key::O => Tool::Ellipse,
-            Key::A => Tool::Arrow,
-            Key::L => Tool::Line,
-            Key::P | Key::X => Tool::Draw,
-            Key::T => Tool::Text,
-            Key::E => Tool::Eraser,
-            Key::F => Tool::Frame,
-            Key::N => Tool::Note,
-            Key::K => Tool::Laser,
-            Key::B => Tool::Fill,
-            Key::Q => {
-                self.keep_tool = !self.keep_tool;
-                return;
+            Action::Tool(_) | Action::KeepTool if placing => {}
+            // the same tool again
+            Action::Tool(Tool::Arrow) if self.tool == Tool::Arrow && !self.canvas.busy() => self.cycle_arrows(),
+            Action::Tool(Tool::Fill) if self.tool == Tool::Fill => self.cycle_paint(),
+            Action::Tool(t) => self.set_tool(t),
+            Action::KeepTool => self.keep_tool = !self.keep_tool,
+            Action::ZoomIn => self.canvas.zoom_step(1),
+            Action::ZoomOut => self.canvas.zoom_step(-1),
+            Action::ResetZoom => self.canvas.zoom_to(1.0),
+            Action::Fit => self.fit(false),
+            Action::FitSelection => self.fit(true),
+            Action::Grid => self.toggle_grid(),
+            Action::Dark => self.toggle_dark(),
+            Action::Preferences => self.open_preferences(ctx, Page::Appearance),
+            Action::Shortcuts => self.open_preferences(ctx, Page::Shortcuts),
+            Action::New => self.new_tab(),
+            Action::Open => self.ask = Some(Ask::Open),
+            Action::Save => self.save(ctx),
+            Action::SaveAs => self.ask = Some(Ask::SaveAs),
+            Action::Close => self.close_tab(ctx, self.front),
+            Action::NextTab => self.next_tab(false),
+            Action::PreviousTab => self.next_tab(true),
+            Action::Export => self.open_export(),
+            Action::Undo => self.undo(),
+            Action::Redo => self.redo(),
+            Action::SelectAll => {
+                self.set_tool(Tool::Select);
+                self.ed.select_all();
             }
-            _ if is(Key::Num1) => Tool::Select,
-            _ if is(Key::Num2) => Tool::Rectangle,
-            _ if is(Key::Num3) => Tool::Diamond,
-            _ if is(Key::Num4) => Tool::Ellipse,
-            _ if is(Key::Num5) => Tool::Arrow,
-            _ if is(Key::Num6) => Tool::Line,
-            _ if is(Key::Num7) => Tool::Draw,
-            _ if is(Key::Num8) => Tool::Text,
-            _ if is(Key::Num9) => Tool::Image,
-            _ if is(Key::Num0) => Tool::Eraser,
-            _ => return,
-        };
-        self.set_tool(tool);
+            Action::CopyStyle => self.copy_style(),
+            Action::PasteStyle => self.paste_style(),
+            Action::Duplicate => self.ed.duplicate([10.0, 10.0]),
+            Action::Group => self.ed.group_selected(),
+            Action::Ungroup => self.ed.ungroup(),
+            Action::Order(o) => self.ed.reorder(o),
+            Action::Align(a) => self.ed.align(a),
+            Action::FlipX => self.ed.flip(true),
+            Action::FlipY => self.ed.flip(false),
+            Action::Lock => {
+                let ids = self.ed.selected.clone();
+                self.ed.set_locked(&ids, true);
+            }
+        }
     }
 
     pub fn undo(&mut self) {
@@ -1229,14 +1163,13 @@ impl App {
         let events = ctx.input(|i| i.events.clone());
         let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some();
         for e in events {
-            // these work while editing text as well
-            if let egui::Event::Key { key, pressed: true, modifiers: m, .. } = &e
+            if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = &e
                 && typing
-                && m.command
-                && !m.alt
-                && matches!(key, Key::S | Key::O | Key::N | Key::W | Key::Tab)
+                && let Some(a) = self.prefs.keys.find(*key, *physical_key, *m)
+                && a.works_while_typing()
+                && self.prefs.keys.get(a).is_some_and(Combo::is_free_while_typing)
             {
-                self.shortcut(ctx, *key, None, *m);
+                self.act(ctx, a);
                 continue;
             }
             if typing {
@@ -1311,7 +1244,10 @@ impl eframe::App for App {
         self.focused = focused;
         self.open_for_later_starts(ctx);
         self.serve_agents(ctx);
-        self.hear_ai(ctx);
+        self.hear_ai();
+        if let Some(u) = &mut self.updates {
+            u.update(ctx, !self.prefs.no_update_check);
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -1354,9 +1290,20 @@ impl eframe::App for App {
 
     fn on_exit(&mut self) {
         self.link = None;
+        let update = self.updates.take().filter(|u| u.restart);
+        if update.is_some() {
+            // the one in front last, so that it's there again
+            let others = (0..self.tabs.len()).filter(|i| *i != self.front).chain([self.front]);
+            self.prefs.reopen = others.filter_map(|i| self.tab_path(i).map(Into::into)).collect();
+        }
         self.save_preferences();
         for r in self.tabs.iter_mut().filter_map(|t| t.recovery.take()).chain(self.recovery.take()) {
             r.end();
+        }
+        if let Some(Err(e)) = update.map(|u| u.finish()) {
+            let en = "The update couldn't be installed: {reason}";
+            let text = fill_plain("app.cant_update", en, &[("reason", &e.to_string())]);
+            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Excalidraw RS").set_description(text).show();
         }
     }
 }

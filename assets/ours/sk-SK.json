@@ -14,7 +14,7 @@
     "error": "Služba odpovedala chybou {number}",
     "no_models": "Služba neponúka žiadne modely",
     "declined": "Služba to odmietla nakresliť",
-    "too_big": "Diagram je príliš veľký. Požiadajte o menší.",
+    "cut_off": "Služba svoju odpoveď nedokončila. Skúste to znova alebo vyberte iný model.",
     "not_diagram": "Odpoveď nebola diagram. Skúste to znova alebo vyberte iný model.",
     "cant_open": "Nedá sa otvoriť {name}: {reason}",
     "recovered": "Neuložená práca z minula bola obnovená",
@@ -84,10 +84,32 @@
     "save_title": "Uložiť zmeny?",
     "unsaved": "„{name}“ obsahuje neuložené zmeny.",
     "dont_save": "Neukladať",
-    "switch_tabs": "Prepnúť kartu",
     "minimize": "Minimalizovať",
     "maximize": "Maximalizovať",
-    "restore": "Obnoviť"
+    "restore": "Obnoviť",
+    "updates": "Aktualizácie",
+    "update_to": "Aktualizovať na {version}",
+    "update_available": "K dispozícii je verzia {version}",
+    "update_look": "Vyhľadať aktualizácie",
+    "update_looking": "Vyhľadáva sa…",
+    "update_newest": "Toto je najnovšia verzia",
+    "update_get": "Aktualizovať",
+    "update_news": "Čo je nové",
+    "update_ready": "Verzia {version} je pripravená. Aplikácia sa kvôli dokončeniu reštartuje a predtým sa opýta na neuložené zmeny.",
+    "update_restart": "Reštartovať teraz",
+    "update_page": "Stránka na stiahnutie",
+    "update_auto": "Vyhľadávať aktualizácie automaticky",
+    "update_about": "Aplikácia sa pri spustení a raz denne opýta GitHubu na najnovšiu verziu. Z vašich kresieb sa nič neodosiela a bez vášho súhlasu sa nič nenainštaluje.",
+    "update_damaged": "Stiahnutý súbor bol poškodený. Skúste to znova.",
+    "cant_update": "Aktualizáciu sa nepodarilo nainštalovať: {reason}",
+    "keys_about": "Kliknite na skratku, ktorú chcete zmeniť, a stlačte nové klávesy. Esc zmenu zruší, Backspace skratku odstráni.",
+    "keys_reset_all": "Obnoviť všetky skratky",
+    "keys_press": "Stlačte nové klávesy…",
+    "keys_fixed": "{keys} sa tu nedá použiť ako skratka.",
+    "keys_used": "{keys} sa už používa na „{action}“.",
+    "keys_take": "Použiť namiesto toho tu",
+    "next_tab": "Ďalšia karta",
+    "previous_tab": "Predchádzajúca karta"
   },
   "bucketfill": {
     "noRegion": "Nenašla sa tu žiadna uzavretá oblasť na vyplnenie.",
@@ -98,12 +120,24 @@
     "stickynote": "Kliknutím umiestnite poznámku, ťahaním určíte jej veľkosť"
   },
   "labels": {
-    "pressure": "Tlak"
+    "pressure": "Tlak",
+    "showHints": "Tipy panela nástrojov"
   },
   "toolBar": {
     "autoshape": "Kresba na tvar",
     "bucketfill": "Výplň farbou",
     "stickynote": "Lepiaci lístok",
     "embeddable": "Vložený web"
+  },
+  "buttons": {
+    "reset": "Obnoviť"
+  },
+  "chat": {
+    "placeholder": {
+      "hint": "Momentálne poznáme vývojové, sekvenčné, triedne, stavové a entitno-relačné diagramy."
+    }
+  },
+  "mermaid": {
+    "inputPlaceholder": "Sem napíšte definíciu diagramu Mermaid..."
   }
 }

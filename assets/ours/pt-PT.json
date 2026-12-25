@@ -14,7 +14,7 @@
     "error": "O serviço respondeu com o erro {number}",
     "no_models": "O serviço não apresenta nenhum modelo",
     "declined": "O serviço recusou-se a desenhar isto",
-    "too_big": "O diagrama ficou demasiado grande. Peça um mais pequeno.",
+    "cut_off": "O serviço cortou a resposta antes do fim. Tente novamente ou escolha outro modelo.",
     "not_diagram": "A resposta não era um diagrama. Tente novamente ou escolha outro modelo.",
     "cant_open": "Não foi possível abrir {name}: {reason}",
     "recovered": "Foi recuperado o trabalho não guardado da última vez",
@@ -84,10 +84,32 @@
     "save_title": "Guardar as alterações?",
     "unsaved": "“{name}” tem alterações por guardar.",
     "dont_save": "Não guardar",
-    "switch_tabs": "Mudar de separador",
     "minimize": "Minimizar",
     "maximize": "Maximizar",
-    "restore": "Restaurar"
+    "restore": "Restaurar",
+    "updates": "Atualizações",
+    "update_to": "Atualizar para {version}",
+    "update_available": "A versão {version} está disponível",
+    "update_look": "Procurar atualizações",
+    "update_looking": "A procurar…",
+    "update_newest": "Esta é a versão mais recente",
+    "update_get": "Atualizar",
+    "update_news": "Novidades",
+    "update_ready": "A versão {version} está pronta. A aplicação reinicia para concluir e antes pergunta pelas alterações não guardadas.",
+    "update_restart": "Reiniciar agora",
+    "update_page": "Página de transferência",
+    "update_auto": "Procurar atualizações automaticamente",
+    "update_about": "A aplicação pergunta ao GitHub qual é a versão mais recente ao iniciar e uma vez por dia. Nada dos seus desenhos é enviado e nada é instalado sem a sua autorização.",
+    "update_damaged": "A transferência estava danificada. Tente novamente.",
+    "cant_update": "Não foi possível instalar a atualização: {reason}",
+    "keys_about": "Clique num atalho para o alterar e prima as novas teclas. Esc cancela e Backspace deixa-o sem atalho.",
+    "keys_reset_all": "Repor todos os atalhos",
+    "keys_press": "Prima as novas teclas…",
+    "keys_fixed": "{keys} não pode ser usado como atalho aqui.",
+    "keys_used": "{keys} já é usado para «{action}».",
+    "keys_take": "Usar antes aqui",
+    "next_tab": "Separador seguinte",
+    "previous_tab": "Separador anterior"
   },
   "bucketfill": {
     "noRegion": "Não foi encontrada aqui nenhuma região fechada para preencher.",
@@ -98,11 +120,23 @@
     "stickynote": "Clique para colocar uma nota ou arraste para definir o tamanho"
   },
   "labels": {
-    "pressure": "Pressão"
+    "pressure": "Pressão",
+    "showHints": "Dicas da barra de ferramentas"
   },
   "toolBar": {
     "autoshape": "Desenhar para forma",
     "bucketfill": "Balde de tinta",
     "stickynote": "Nota adesiva"
+  },
+  "buttons": {
+    "reset": "Repor"
+  },
+  "chat": {
+    "placeholder": {
+      "hint": "De momento, conhecemos diagramas de fluxo, de sequência, de classes, de estados e de entidade-relacionamento."
+    }
+  },
+  "mermaid": {
+    "inputPlaceholder": "Escreva aqui a definição do diagrama Mermaid..."
   }
 }

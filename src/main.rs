@@ -39,6 +39,7 @@ fn main() -> eframe::Result {
                 app.open_path(&cc.egui_ctx, &p);
             }
             app.later_starts = excalidraw_rs::single::listen(cc, &cc.egui_ctx, data_dir.as_deref());
+            app.updates = excalidraw_rs::update::Updates::new();
             app.own_title_bar = excalidraw_rs::window::remove_title_bar(cc, &cc.egui_ctx);
             Ok(Box::new(app))
         }),

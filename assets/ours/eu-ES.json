@@ -14,7 +14,7 @@
     "error": "Zerbitzuak {number} errorearekin erantzun du",
     "no_models": "Zerbitzuak ez du eredurik zerrendatzen",
     "declined": "Zerbitzuak uko egin dio hau marrazteari",
-    "too_big": "Diagrama handiegia atera da. Eskatu txikiago bat.",
+    "cut_off": "Zerbitzuak erantzuna amaitu aurretik eten du. Saiatu berriro, edo aukeratu beste eredu bat.",
     "not_diagram": "Erantzuna ez zen diagrama bat. Saiatu berriro, edo aukeratu beste eredu bat.",
     "cant_open": "Ezin izan da {name} ireki: {reason}",
     "recovered": "Azken aldiko gorde gabeko lana berreskuratu da",
@@ -84,10 +84,32 @@
     "save_title": "Aldaketak gorde?",
     "unsaved": "“{name}” dokumentuak gorde gabeko aldaketak ditu.",
     "dont_save": "Ez gorde",
-    "switch_tabs": "Aldatu fitxaz",
     "minimize": "Minimizatu",
     "maximize": "Maximizatu",
-    "restore": "Leheneratu"
+    "restore": "Leheneratu",
+    "updates": "Eguneraketak",
+    "update_to": "Eguneratu {version} bertsiora",
+    "update_available": "{version} bertsioa eskuragarri dago",
+    "update_look": "Bilatu eguneraketak",
+    "update_looking": "Bilatzen…",
+    "update_newest": "Hau da bertsio berriena",
+    "update_get": "Eguneratu",
+    "update_news": "Zer dago berri",
+    "update_ready": "{version} bertsioa prest dago. Aplikazioa berrabiarazi egiten da amaitzeko, eta lehenik gorde gabeko aldaketei buruz galdetzen du.",
+    "update_restart": "Berrabiarazi orain",
+    "update_page": "Deskarga-orria",
+    "update_auto": "Bilatu eguneraketak automatikoki",
+    "update_about": "GitHub-i bertsio berriena zein den galdetzen zaio aplikazioa abiaraztean eta egunean behin. Ez da zure marrazkietako ezer bidaltzen, eta ez da ezer instalatzen zuk onartu arte.",
+    "update_damaged": "Deskarga hondatuta zegoen. Saiatu berriro.",
+    "cant_update": "Ezin izan da eguneraketa instalatu: {reason}",
+    "keys_about": "Egin klik lasterbide batean aldatzeko, eta sakatu tekla berriak. Esc teklak bertan behera uzten du, eta Atzera teklak lasterbiderik gabe uzten du.",
+    "keys_reset_all": "Berrezarri lasterbide guztiak",
+    "keys_press": "Sakatu tekla berriak…",
+    "keys_fixed": "{keys} ezin da hemen lasterbide gisa erabili.",
+    "keys_used": "{keys} dagoeneko honetarako erabiltzen da: «{action}».",
+    "keys_take": "Erabili hemen horren ordez",
+    "next_tab": "Hurrengo fitxa",
+    "previous_tab": "Aurreko fitxa"
   },
   "bucketfill": {
     "noRegion": "Ez da hemen betetzeko eremu itxirik aurkitu.",
@@ -98,11 +120,23 @@
     "stickynote": "Egin klik oharra jartzeko, edo arrastatu tamaina emateko"
   },
   "labels": {
-    "pressure": "Presioa"
+    "pressure": "Presioa",
+    "showHints": "Tresna-barrako aholkuak"
   },
   "toolBar": {
     "autoshape": "Marraztu forma bihurtzeko",
     "bucketfill": "Pintura-ontzia",
     "stickynote": "Ohar itsaskorra"
+  },
+  "buttons": {
+    "reset": "Berrezarri"
+  },
+  "chat": {
+    "placeholder": {
+      "hint": "Oraingoz fluxu, sekuentzia, klase, egoera eta entitate-erlazio diagramak ezagutzen ditugu."
+    }
+  },
+  "mermaid": {
+    "inputPlaceholder": "Idatzi Mermaid diagramaren definizioa hemen..."
   }
 }

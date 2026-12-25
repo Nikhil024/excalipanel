@@ -14,7 +14,7 @@
     "error": "Tjänsten svarade med fel {number}",
     "no_models": "Tjänsten listar inga modeller",
     "declined": "Tjänsten avböjde att rita detta",
-    "too_big": "Diagrammet blev för stort. Be om ett mindre.",
+    "cut_off": "Tjänsten avbröt svaret innan det var klart. Försök igen eller välj en annan modell.",
     "not_diagram": "Svaret var inte ett diagram. Försök igen eller välj en annan modell.",
     "cant_open": "Kunde inte öppna {name}: {reason}",
     "recovered": "Osparat arbete från förra gången har återställts",
@@ -84,13 +84,39 @@
     "save_title": "Spara ändringarna?",
     "unsaved": "”{name}” har ändringar som inte är sparade.",
     "dont_save": "Spara inte",
-    "switch_tabs": "Byt flik",
     "minimize": "Minimera",
     "maximize": "Maximera",
-    "restore": "Återställ"
+    "restore": "Återställ",
+    "updates": "Uppdateringar",
+    "update_to": "Uppdatera till {version}",
+    "update_available": "Version {version} är tillgänglig",
+    "update_look": "Sök efter uppdateringar",
+    "update_looking": "Söker…",
+    "update_newest": "Det här är den senaste versionen",
+    "update_get": "Uppdatera",
+    "update_news": "Nyheter",
+    "update_ready": "Version {version} är klar. Appen startar om för att slutföra och frågar först om ändringar som inte har sparats.",
+    "update_restart": "Starta om nu",
+    "update_page": "Nedladdningssida",
+    "update_auto": "Sök efter uppdateringar automatiskt",
+    "update_about": "Appen frågar GitHub efter den senaste versionen när den startar och en gång om dagen. Inget från dina ritningar skickas och inget installeras förrän du säger ja.",
+    "update_damaged": "Nedladdningen var skadad. Försök igen.",
+    "cant_update": "Uppdateringen kunde inte installeras: {reason}",
+    "keys_about": "Klicka på ett kortkommando för att ändra det och tryck sedan på de nya tangenterna. Esc avbryter och Backsteg tar bort kortkommandot.",
+    "keys_reset_all": "Återställ alla kortkommandon",
+    "keys_press": "Tryck på de nya tangenterna…",
+    "keys_fixed": "{keys} kan inte användas som kortkommando här.",
+    "keys_used": "{keys} används redan för ”{action}”.",
+    "keys_take": "Använd det här i stället",
+    "next_tab": "Nästa flik",
+    "previous_tab": "Föregående flik"
   },
   "labels": {
     "solid": "Heltäckande",
-    "strokeStyle_solid": "Heldragen"
+    "strokeStyle_solid": "Heldragen",
+    "showHints": "Tips i verktygsfältet"
+  },
+  "mermaid": {
+    "inputPlaceholder": "Skriv Mermaid-diagrammets definition här..."
   }
 }

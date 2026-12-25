@@ -14,7 +14,7 @@
     "error": "服務回傳錯誤 {number}",
     "no_models": "服務未列出任何模型",
     "declined": "服務拒絕繪製此內容",
-    "too_big": "圖表過大。請要求畫小一點的圖表。",
+    "cut_off": "服務的回答在完成前被截斷。請重試，或選擇其他模型。",
     "not_diagram": "回傳的內容不是圖表。請重試，或選擇其他模型。",
     "cant_open": "無法開啟 {name}：{reason}",
     "recovered": "已復原上次未儲存的內容",
@@ -84,15 +84,46 @@
     "save_title": "要儲存變更嗎？",
     "unsaved": "「{name}」有尚未儲存的變更。",
     "dont_save": "不儲存",
-    "switch_tabs": "切換分頁",
     "minimize": "最小化",
     "maximize": "最大化",
-    "restore": "還原"
+    "restore": "還原",
+    "updates": "更新",
+    "update_to": "更新至 {version}",
+    "update_available": "版本 {version} 已推出",
+    "update_look": "檢查更新",
+    "update_looking": "正在檢查…",
+    "update_newest": "這是最新版本",
+    "update_get": "更新",
+    "update_news": "新增內容",
+    "update_ready": "版本 {version} 已準備就緒。應用程式會重新啟動以完成更新，並會先詢問如何處理未儲存的變更。",
+    "update_restart": "立即重新啟動",
+    "update_page": "下載頁面",
+    "update_auto": "自動檢查更新",
+    "update_about": "應用程式會在啟動時以及每天一次向 GitHub 查詢最新版本。不會傳送您繪圖中的任何內容，未經您同意也不會安裝任何內容。",
+    "update_damaged": "下載的檔案已損毀。請重試。",
+    "cant_update": "無法安裝更新：{reason}",
+    "keys_about": "點擊要變更的快速鍵，然後按下新的按鍵。Esc 取消，Backspace 則清除該快速鍵。",
+    "keys_reset_all": "重設所有快速鍵",
+    "keys_press": "請按下新的按鍵…",
+    "keys_fixed": "{keys} 不能在這裡用作快速鍵。",
+    "keys_used": "{keys} 已用於「{action}」。",
+    "keys_take": "改為在此使用",
+    "next_tab": "下一個分頁",
+    "previous_tab": "上一個分頁"
   },
   "hints": {
     "stickynote": "點擊放置便利貼，或拖曳以調整大小"
   },
   "toolBar": {
     "stickynote": "便利貼"
+  },
+  "labels": {
+    "showHints": "工具列提示"
+  },
+  "buttons": {
+    "reset": "重設"
+  },
+  "mermaid": {
+    "inputPlaceholder": "在此輸入 Mermaid 圖表定義..."
   }
 }

@@ -1,13 +1,14 @@
 //! What AI apps can do with the drawing: the tools offered by `mcp.rs`, run in the window.
 
-use crate::lang::{fill, plain};
+use crate::keys::Action;
+use crate::lang::{fill, fill_plain, plain, visual};
 use crate::app::{App, Dialog};
 use crate::canvas::Gesture;
 use crate::color;
 use crate::editor::*;
 use crate::export;
 use crate::geom::*;
-use crate::layout::{Direction, layered};
+use crate::layout::{Direction, Plan, layered};
 use crate::link::PATIENCE;
 use crate::model::*;
 use crate::shape;
@@ -268,7 +269,7 @@ fn restyle(e: &mut Element, v: &Value) -> Result<(), String> {
 }
 
 /// The size of a shape that a text fits in without looking cramped.
-fn size_for(kind: &Kind, label: &str, font: i64, size: f64) -> Pt {
+pub fn size_for(kind: &Kind, label: &str, font: i64, size: f64) -> Pt {
     if *kind == Kind::StickyNote {
         return [200.0, 200.0];
     }
@@ -508,6 +509,12 @@ fn add_elements(ed: &mut Editor, args: &Value) -> Result<(Vec<String>, Value), S
     Ok((ids, v))
 }
 
+/// The room for what's written on an arrow.
+pub fn room_for(label: &str) -> Pt {
+    let (w, h) = text::measure(5, 16.0, 1.25, &text::wrap(5, 16.0, label, 176.0));
+    [w + 10.0, h + 10.0]
+}
+
 fn create_diagram(ed: &mut Editor, args: &Value) -> Result<(Vec<String>, Value), String> {
     let (nodes, edges) = (list(args, "nodes")?, list(args, "edges")?);
     if nodes.is_empty() {
@@ -531,7 +538,7 @@ fn create_diagram(ed: &mut Editor, args: &Value) -> Result<(Vec<String>, Value),
         boxes.push((shape, text, size_for(&kind, text, 5, 20.0)));
     }
     let mut lines = vec![];
-    let mut room: f64 = 0.0;
+    let mut labels = vec![];
     for (i, v) in edges.iter().enumerate() {
         let end = |k: &str| {
             let id = string(v, k)?.ok_or_else(|| format!("{k} is missing"))?;
@@ -539,13 +546,10 @@ fn create_diagram(ed: &mut Editor, args: &Value) -> Result<(Vec<String>, Value),
         };
         let ends = end("from").and_then(|a| Ok((a, end("to")?))).map_err(|e| format!("edges[{i}]: {e}"))?;
         lines.push(ends);
-        if let Some(l) = string(v, "label")? {
-            let (w, h) = text::measure(5, 16.0, 1.25, &text::wrap(5, 16.0, l, 176.0));
-            room = room.max(if matches!(direction, Direction::Right | Direction::Left) { w } else { h });
-        }
+        labels.push(string(v, "label")?.filter(|l| !l.is_empty()).map_or([0.0; 2], room_for));
     }
     let sizes: Vec<Pt> = boxes.iter().map(|b| b.2).collect();
-    let l = layered(&sizes, &lines, direction, 70f64.max(room + 60.0));
+    let l = layered(&Plan { sizes: &sizes, edges: &lines, labels: &labels, direction, gap: 70.0, pins: &[] });
     let mut b = Bounds::EMPTY;
     for (c, s) in l.centers.iter().zip(&sizes) {
         b = b.union(Bounds::from_corners(sub(*c, mul(*s, 0.5)), add(*c, mul(*s, 0.5))));
@@ -797,7 +801,12 @@ impl App {
                 if let Some(b) = self.ed.bounds_of(&ids).filter(|b| !self.canvas.view_bounds().contains_bounds(b)) {
                     self.canvas.fit(b);
                 }
-                self.say(ctx, fill("app.ai_changed", "{who} changed the drawing. Ctrl+Z takes it back.", &[("who", &who)]));
+                let undo = match self.keys(Action::Undo) {
+                    k if k.is_empty() => plain("buttons.undo", "Undo").to_string(),
+                    k => k,
+                };
+                let message = fill_plain("app.ai_changed", "{who} changed the drawing. Ctrl+Z takes it back.", &[("who", &who)]);
+                self.say(ctx, visual(&message.replace("Ctrl+Z", &undo)));
                 Ok(answer)
             }
             "undo" => {

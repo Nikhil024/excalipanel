@@ -132,7 +132,7 @@ fn draw_select_move_undo() {
     assert_eq!(els(&h)[0].x, 400.0);
     key(&mut h, Key::Z, CTRL);
     assert!(els(&h).is_empty(), "each gesture is one step");
-    key(&mut h, Key::Y, CTRL);
+    key(&mut h, Key::Z, CTRL | Modifiers::SHIFT);
     assert_eq!(els(&h).len(), 1);
 }
 
@@ -466,7 +466,7 @@ fn copy_paste_duplicate() {
 #[test]
 fn panels_change_properties() {
     let mut h = start();
-    h.get_by_label("Rectangle (R or 2)").click();
+    h.get_by_label("Rectangle (R)").click();
     h.run_steps(2);
     assert_eq!(h.state().tool, Tool::Rectangle);
     drag(&mut h, pos2(500.0, 200.0), pos2(700.0, 400.0));
@@ -825,9 +825,31 @@ fn a_text_of_a_set_width_shows_its_box() {
     assert!(h.state().canvas.editing.is_none());
     assert_eq!(els(&h).len(), 1);
     // all of it can be undone
-    press(&mut h, Key::Num1);
+    press(&mut h, Key::V);
     h.state_mut().ed.undo();
     assert!(els(&h).is_empty() || text(&h).auto_resize == Some(false));
+}
+
+/// Each tool has one key, a letter. Numbers only zoom, with Ctrl or Shift.
+#[test]
+fn numbers_dont_pick_tools() {
+    let mut h = start();
+    press(&mut h, Key::R);
+    assert_eq!(h.state().tool, Tool::Rectangle);
+    drag(&mut h, pos2(400.0, 300.0), pos2(500.0, 380.0));
+    press(&mut h, Key::A);
+    let arrow = h.state().ed.style.arrow;
+    for k in [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::X] {
+        press(&mut h, k);
+        assert_eq!(h.state().tool, Tool::Arrow, "{k:?}");
+        assert!(h.state().ed.style.arrow == arrow && h.state().ask.is_none(), "{k:?}");
+    }
+    h.state_mut().canvas.zoom_to(3.0);
+    key(&mut h, Key::Num1, Modifiers::SHIFT);
+    assert_eq!(h.state().canvas.zoom, 1.0);
+    h.state_mut().canvas.zoom_to(3.0);
+    key(&mut h, Key::Num0, CTRL);
+    assert_eq!(h.state().canvas.zoom, 1.0);
 }
 
 /// The dots are on the outline of a text an arrow is drawn to.
@@ -938,7 +960,7 @@ fn export_and_other_dialogs() {
     h.run_steps(3);
     assert!(els(&h).is_empty());
     menu(&mut h, "Edit");
-    h.get_by_label("Redo Ctrl+Y").click();
+    h.get_by_label("Redo Ctrl+Shift+Z").click();
     h.run_steps(3);
     assert_eq!(els(&h).len(), 1);
     let p = pos2(500.0, 200.0);
@@ -1133,7 +1155,7 @@ fn a_lasso_selects_what_it_surrounds() {
     assert!(h.state().ed.selected.is_empty());
     // the selection moves as usual, and the selection button switches to the lasso
     press(&mut h, Key::V);
-    h.get_by_label("Selection (V or 1)").click();
+    h.get_by_label("Selection (V)").click();
     h.run_steps(2);
     assert_eq!(h.state().tool, Tool::Lasso);
 }
@@ -1310,7 +1332,7 @@ fn preferences_are_kept() {
     let dir = std::env::temp_dir().join(format!("excalidraw-rs-prefs-{}", new_id()));
     let mut h = start_with(Some(dir.clone()), None);
     menu(&mut h, "Edit");
-    h.get_by_label("Preferences").click();
+    h.get_by_label("Preferences Ctrl+K").click();
     h.run_steps(3);
     shot(&mut h, "prefs-appearance");
     h.get_by_label("Dark mode").click();
@@ -1335,8 +1357,158 @@ fn preferences_are_kept() {
     h.run_steps(3);
     drop(h);
     let h = start_with(Some(dir.clone()), None);
-    h.get_by_label_contains("Flèche (A ou 5)");
+    h.get_by_label_contains("Flèche (A)");
     assert!(h.query_by_label_contains("Losange").is_none());
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Any shortcut can be changed, but two things never get the same one.
+#[test]
+fn shortcuts_can_be_changed() {
+    use excalidraw_rs::app::Page;
+    use excalidraw_rs::keys::Action;
+    let dir = std::env::temp_dir().join(format!("excalidraw-rs-keys-{}", new_id()));
+    let mut h = start_with(Some(dir.clone()), None);
+    let keys = |h: &H, a: Action| h.state().keys(a);
+    let (rectangle, line) = (Action::Tool(Tool::Rectangle), Action::Tool(Tool::Line));
+    key(&mut h, Key::Questionmark, Modifiers::SHIFT);
+    assert!(matches!(h.state().dialog, Some(Dialog::Preferences(Page::Shortcuts))));
+    let change = |h: &mut H, label: &str| {
+        h.get_by_label(label).click();
+        h.run_steps(3);
+        assert!(h.state().recording.action.is_some(), "{label}");
+    };
+    // Ctrl alone is only the start of it
+    change(&mut h, "Rectangle: R");
+    key(&mut h, Key::ControlLeft, CTRL);
+    assert!(h.state().recording.action.is_some());
+    key(&mut h, Key::J, CTRL);
+    assert_eq!(keys(&h, rectangle), "Ctrl+J");
+    assert!(h.state().recording.action.is_none());
+
+    // what's taken stays with what has it
+    change(&mut h, "Line: L");
+    press(&mut h, Key::D);
+    assert_eq!((keys(&h, line), keys(&h, Action::Tool(Tool::Diamond))), ("L".into(), "D".into()));
+    h.get_by_label("D is already used for “Diamond”.");
+    shot(&mut h, "keys-taken");
+    // Esc leaves it as it is, and the page open
+    press(&mut h, Key::Escape);
+    assert!(h.state().recording.action.is_none() && h.state().dialog.is_some());
+    assert!(h.query_by_label("Use it here instead").is_none());
+    // unless it's wanted
+    change(&mut h, "Line: L");
+    press(&mut h, Key::D);
+    h.get_by_label("Use it here instead").click();
+    h.run_steps(3);
+    assert_eq!((keys(&h, line), keys(&h, Action::Tool(Tool::Diamond))), ("D".into(), String::new()));
+    // its own is taken now, so it can't just go back to that
+    h.get_by_label("Reset: Diamond").click();
+    h.run_steps(3);
+    assert_eq!((keys(&h, line), keys(&h, Action::Tool(Tool::Diamond))), ("D".into(), String::new()));
+    h.get_by_label("D is already used for “Line”.");
+
+    // some can't be used at all, and don't do what they do otherwise
+    change(&mut h, "Ellipse: O");
+    for (event, name) in [(Event::Copy, "Ctrl+C"), (Event::Paste("x".into()), "Ctrl+V")] {
+        h.event(event);
+        h.run_steps(2);
+        h.get_by_label(&format!("{name} can't be used as a shortcut here."));
+    }
+    for k in [Key::Enter, Key::Space, Key::Tab, Key::ArrowLeft] {
+        press(&mut h, k);
+        assert_eq!(keys(&h, Action::Tool(Tool::Ellipse)), "O", "{k:?}");
+        assert!(h.state().recording.action.is_some(), "{k:?}");
+    }
+    press(&mut h, Key::Backspace);
+    assert_eq!(keys(&h, Action::Tool(Tool::Ellipse)), "");
+    shot(&mut h, "keys-changed");
+    h.get_by_label("Zoom in: Ctrl++").scroll_to_me();
+    h.run_steps(5);
+    shot(&mut h, "keys-view");
+    h.get_by_label("New: Ctrl+N").scroll_to_me();
+    h.run_steps(5);
+    shot(&mut h, "keys-editor");
+    press(&mut h, Key::Escape);
+    assert!(h.state().dialog.is_none() && els(&h).is_empty());
+
+    // they do what they say, and the old ones nothing
+    for (k, m, tool) in [
+        (Key::R, Modifiers::NONE, Tool::Select),
+        (Key::O, Modifiers::NONE, Tool::Select),
+        (Key::J, CTRL, Tool::Rectangle),
+        (Key::D, Modifiers::NONE, Tool::Line),
+        (Key::L, Modifiers::NONE, Tool::Line),
+    ] {
+        key(&mut h, k, m);
+        assert_eq!(h.state().tool, tool, "{k:?}");
+    }
+    h.get_by_label("Rectangle (Ctrl+J)");
+    press(&mut h, Key::M);
+    assert!(matches!(h.state().dialog, Some(Dialog::Describe)));
+    press(&mut h, Key::Escape);
+    assert!(h.state().dialog.is_none());
+    h.get_by_label("Line (D)");
+    h.get_by_label("Diamond");
+    drop(h);
+
+    // they're kept
+    let mut h = start_with(Some(dir.clone()), None);
+    assert_eq!((keys(&h, rectangle), keys(&h, line)), ("Ctrl+J".into(), "D".into()));
+    h.state_mut().dialog = Some(Dialog::Preferences(Page::Shortcuts));
+    h.run_steps(3);
+    h.get_by_label("Reset all shortcuts").click();
+    h.run_steps(3);
+    assert_eq!((keys(&h, rectangle), keys(&h, line), keys(&h, Action::Tool(Tool::Diamond))), ("R".into(), "L".into(), "D".into()));
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn ctrl_k_opens_the_preferences() {
+    use excalidraw_rs::app::Page;
+    let mut h = start();
+    let open = |h: &H| matches!(h.state().dialog, Some(Dialog::Preferences(Page::Appearance)));
+    key(&mut h, Key::K, CTRL);
+    assert!(open(&h) && h.state().tool == Tool::Select);
+    press(&mut h, Key::Escape);
+    assert!(h.state().dialog.is_none());
+    // from a text as well, which is kept
+    press(&mut h, Key::T);
+    click(&mut h, pos2(400.0, 300.0));
+    write(&mut h, "words");
+    key(&mut h, Key::K, CTRL);
+    assert!(open(&h));
+    assert_eq!(els(&h)[0].text.as_deref(), Some("words"));
+}
+
+/// The instructions name the user's shortcut, and can be left out.
+#[test]
+fn hints_can_be_hidden() {
+    use excalidraw_rs::keys::Action;
+    let dir = std::env::temp_dir().join(format!("excalidraw-rs-hints-{}", new_id()));
+    let mut h = start_with(Some(dir.clone()), None);
+    let there = |h: &H, s: &str| h.query_by_label_contains(s).is_some();
+    press(&mut h, Key::A);
+    assert!(there(&h, "Press A again to change arrow type"));
+    h.state_mut().prefs.keys.set(Action::Tool(Tool::Arrow), None);
+    h.run_steps(2);
+    assert!(there(&h, "Click to start multiple points") && !there(&h, "again to change arrow type"));
+    menu(&mut h, "Edit");
+    h.get_by_label("Preferences Ctrl+K").click();
+    h.run_steps(3);
+    h.get_by_label("Toolbar hints").click();
+    h.run_steps(3);
+    h.get_by_label("Close").click();
+    h.run_steps(3);
+    assert_eq!(h.state().tool, Tool::Arrow);
+    assert!(!there(&h, "Click to start multiple points"));
+    shot(&mut h, "no-hints");
+    drop(h);
+    let mut h = start_with(Some(dir.clone()), None);
+    press(&mut h, Key::L);
+    assert!(!there(&h, "Click to start multiple points"));
     drop(h);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -1420,7 +1592,7 @@ fn ai_apps_can_be_set_up_and_kept_out() {
     let mut h = start_with(Some(dir.clone()), None);
     assert!(h.state().link.is_some());
     menu(&mut h, "Edit");
-    h.get_by_label("Preferences").click();
+    h.get_by_label("Preferences Ctrl+K").click();
     h.run_steps(3);
     h.get_by_label("AI").click();
     h.run_steps(3);
@@ -1540,10 +1712,14 @@ fn ai_service() -> String {
                     size = n.trim().parse().unwrap();
                 }
             }
-            r.read_exact(&mut vec![0; size]).unwrap();
-            let diagram = r##"{"title":"Tea","direction":"down","nodes":[{"id":"a","label":"Boil water","shape":"ellipse","background_color":"#a5d8ff"},
-                {"id":"b","label":"Hot?","shape":"diamond","background_color":"#ffec99"},{"id":"c","label":"Pour","shape":"rectangle","background_color":""}],
-                "edges":[{"from":"a","to":"b","label":""},{"from":"b","to":"c","label":"yes"},{"from":"b","to":"a","label":"no"}]}"##;
+            let mut body = vec![0; size];
+            r.read_exact(&mut body).unwrap();
+            let asked = String::from_utf8(body).unwrap();
+            let diagram = if asked.contains("with milk") {
+                "flowchart TD\nA([Boil water]) --> B{Hot?}\nB -->|yes| C[Pour]\nB -->|no| A\nC --> D[Add milk]"
+            } else {
+                "```mermaid\n---\ntitle: Tea\n---\nflowchart TD\nA([Boil water]) --> B{Hot?}\nB -->|yes| C[Pour]\nB -->|no| A\nclassDef a fill:#a5d8ff\nclass A a\n```"
+            };
             let answer = if first.starts_with("GET") {
                 serde_json::json!({ "data": [{ "id": "llama" }, { "id": "mistral" }] })
             } else {
@@ -1570,7 +1746,7 @@ fn a_description_becomes_a_diagram() {
     };
     let dir = std::env::temp_dir().join(format!("excalidraw-rs-text-{}", new_id()));
     let mut h = start_with(Some(dir.clone()), None);
-    menu(&mut h, "Text to diagram");
+    menu(&mut h, "Text to diagram (M)");
     h.get_by_label_contains("First choose an AI service");
     shot(&mut h, "describe-first");
     menu(&mut h, "Preferences (AI)");
@@ -1601,17 +1777,176 @@ fn a_description_becomes_a_diagram() {
 
     press(&mut h, Key::R);
     drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
-    menu(&mut h, "Text to diagram");
+    menu(&mut h, "Text to diagram (M)");
     write(&mut h, "How to make tea");
     shot(&mut h, "describe");
-    menu(&mut h, "Create");
+    press(&mut h, Key::Enter);
     wait(&mut h, &|a| a.describe.making.is_none());
-    assert!(h.state().dialog.is_none(), "{:?}", h.state().describe.problem);
-    // a title, three shapes with labels, and three arrows of which two have one
+    assert_eq!((h.state().describe.said.len(), &h.state().describe.problem), (2, &None));
+    shot(&mut h, "describe-answer");
+
+    // it can be changed, before it's put in the drawing
+    write(&mut h, "with milk");
+    press(&mut h, Key::Enter);
+    wait(&mut h, &|a| a.describe.making.is_none());
+    assert!(h.state().describe.code().contains("Add milk"));
+    shot(&mut h, "describe-changed");
+    assert_eq!(els(&h).len(), 1);
+    let first = h.get_all_by_label("Insert").next().unwrap().rect().center();
+    click(&mut h, first);
+    assert!(h.state().dialog.is_none());
+    // the first one: a title, three shapes with labels, and three arrows of which two have one
     assert_eq!(els(&h).len(), 1 + 1 + 6 + 5);
     shot(&mut h, "described");
     key(&mut h, Key::Z, CTRL);
     assert_eq!(els(&h).len(), 1);
+
+    // what was said is still there, and can go on by hand, where there's an example first
+    menu(&mut h, "Text to diagram (M)");
+    menu(&mut h, "Mermaid to Excalidraw");
+    assert!(h.state().describe.code().contains("Go shopping"));
+    shot(&mut h, "mermaid-example");
+    h.state_mut().describe.mermaid.clear();
+    h.run_steps(3);
+    shot(&mut h, "mermaid-empty");
+    h.get_all_by_label("Text to diagram").last().unwrap().click();
+    h.run_steps(3);
+    h.get_by_label("with milk");
+    h.get_all_by_label("View as Mermaid").last().unwrap().click();
+    h.run_steps(3);
+    assert!(h.state().describe.by_hand && h.state().describe.mermaid.contains("Add milk"));
+    h.state_mut().describe.mermaid = "sequenceDiagram\nA->>B: Hi\nB-->>A: Hello\nwhat".into();
+    h.run_steps(3);
+    h.get_by_label_contains("Mermaid syntax error: 4 | what");
+    shot(&mut h, "mermaid-wrong");
+    h.state_mut().describe.mermaid = "sequenceDiagram\nactor A as Ann\nA->>B: Hi\nB-->>A: Hello".into();
+    h.run_steps(3);
+    shot(&mut h, "mermaid");
+    menu(&mut h, "Insert");
+    assert!(h.state().dialog.is_none() && els(&h).iter().any(|e| e.kind == Kind::Arrow));
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Finds out about a new version, whose download fails, from a server of its own.
+#[test]
+fn updates_are_offered() {
+    use excalidraw_rs::update::{State, Updates};
+    use std::io::{BufRead, BufReader, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", l.local_addr().unwrap());
+    let release = serde_json::json!({ "tag_name": "v99.1.0", "assets": [{ "name": "a-portable.zip", "size": 10,
+        "digest": format!("sha256:{}", "0".repeat(64)), "browser_download_url": format!("{at}/file") }] });
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let lines = BufReader::new(s.try_clone().unwrap()).lines().map_while(Result::ok);
+            let head: Vec<String> = lines.take_while(|l| !l.is_empty()).collect();
+            let body = if head[0].contains("/latest") { release.to_string() } else { "no".into() };
+            let _ = write!(s, "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+        }
+    });
+    let dir = std::env::temp_dir().join(format!("excalidraw-rs-offered-{}", new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = start_with(Some(dir.clone()), None);
+    let wait = |h: &mut H, until: &dyn Fn(&State) -> bool| {
+        for _ in 0..500 {
+            h.run_steps(2);
+            if until(&h.state().updates.as_ref().unwrap().state) {
+                h.run_steps(3);
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("nothing happened");
+    };
+    // turned off, it doesn't look by itself
+    h.state_mut().prefs.no_update_check = true;
+    h.state_mut().updates = Some(Updates::of(dir.join("app.exe"), &format!("{at}/latest")));
+    h.run_steps(5);
+    assert!(matches!(h.state().updates.as_ref().unwrap().state, State::Idle));
+    // the help menu does it right away
+    menu(&mut h, "Help");
+    shot(&mut h, "help");
+    h.get_by_label("Report an issue");
+    h.get_by_label("Donate");
+    h.get_by_label("Check for updates").click();
+    wait(&mut h, &|s| matches!(s, State::Available(_)));
+    assert!(matches!(h.state().dialog, Some(Dialog::Preferences(excalidraw_rs::app::Page::Updates))));
+    h.state_mut().dialog = None;
+    h.run_steps(3);
+    menu(&mut h, "Help");
+    assert_eq!(h.query_all_by_label("Update to 99.1.0").count(), 2);
+    shot(&mut h, "help-newer");
+    press(&mut h, Key::Escape);
+    h.state_mut().updates = Some(Updates::of(dir.join("app.exe"), &format!("{at}/latest")));
+    h.state_mut().dialog = Some(Dialog::Preferences(excalidraw_rs::app::Page::Updates));
+    h.run_steps(3);
+    shot(&mut h, "updates-idle");
+    h.get_by_label("Check for updates automatically").click();
+    h.run_steps(3);
+    assert!(!h.state().prefs.no_update_check);
+    h.get_by_label("Close").click();
+    wait(&mut h, &|s| matches!(s, State::Available(_)));
+    assert!(h.state().dialog.is_none(), "it doesn't get in the way");
+    shot(&mut h, "updates-offered");
+    h.get_by_label("Update to 99.1.0").click();
+    h.run_steps(3);
+    h.get_by_label("Version 99.1.0 is available");
+    shot(&mut h, "updates-available");
+    h.get_by_label("Update").click();
+    wait(&mut h, &|s| matches!(s, State::Failed(..)));
+    h.get_by_label("The download was damaged. Try again.");
+    shot(&mut h, "updates-failed");
+    h.get_by_label("Retry").click();
+    h.run_steps(1);
+    wait(&mut h, &|s| matches!(s, State::Failed(..)));
+
+    // restarting asks about unsaved changes first. Closing later, for another reason, doesn't install it
+    let restarts = |h: &H| h.state().updates.as_ref().unwrap().restart;
+    let u = h.state_mut().updates.as_mut().unwrap();
+    let State::Failed(_, Some(release)) = std::mem::replace(&mut u.state, State::Idle) else { panic!() };
+    u.state = State::Ready { release, start: dir.join("app.exe") };
+    h.state_mut().dialog = None;
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 300.0), pos2(500.0, 380.0));
+    h.get_by_label("Update to 99.1.0").click();
+    h.run_steps(3);
+    shot(&mut h, "updates-ready");
+    h.get_by_label("Restart now").click();
+    h.run_steps(3);
+    assert!(restarts(&h) && matches!(h.state().dialog, Some(Dialog::Unsaved(Next::Quit))));
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    let ctx = h.ctx.clone();
+    h.state_mut().leave(&ctx, Next::Quit);
+    assert!(!restarts(&h));
+    h.run_steps(2);
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    h.get_by_label("Update to 99.1.0").click();
+    h.run_steps(3);
+    h.get_by_label("Restart now").click();
+    h.run_steps(3);
+    h.get_by_label("Don't save").click();
+    let mut sent = vec![];
+    for _ in 0..4 {
+        h.step();
+        sent.extend(h.output().viewport_output.values().flat_map(|v| v.commands.clone()));
+    }
+    assert!(restarts(&h) && sent.contains(&egui::ViewportCommand::Close));
+
+    // the drawings that were open are there again, once
+    let paths = ["one", "two"].map(|n| dir.join(format!("{n}.excalidraw")));
+    for p in &paths {
+        std::fs::write(p, r##"{"type":"excalidraw","version":2,"elements":[]}"##).unwrap();
+    }
+    h.state_mut().prefs.reopen = vec![paths[0].clone(), dir.join("gone.excalidraw"), paths[1].clone()];
+    h.state_mut().save_preferences();
+    drop(h);
+    let h = start_with(Some(dir.clone()), None);
+    assert_eq!((h.state().tab_count(), h.state().path.as_ref()), (2, Some(&paths[1])));
+    assert!(h.state().prefs.reopen.is_empty());
     drop(h);
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -1,6 +1,6 @@
 [package]
 name = "excalidraw-rs"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "Excalidraw's editor as a native Windows app"
 license = "MIT"
@@ -39,6 +39,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 # Optimise dependencies (rasteriser, GUI) even in debug builds.
 [profile.dev.package."*"]

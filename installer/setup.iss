@@ -65,6 +65,11 @@ Root: HKA; Subkey: "Software\Classes\.excalidraw"; ValueType: string; ValueData:
 
 [Run]
 Filename: "{app}\excalidraw-rs.exe"; Description: "{cm:LaunchProgram,Excalidraw RS}"; Flags: nowait postinstall skipifsilent
+; the app updates itself, and is there again afterwards
+Filename: "{app}\excalidraw-rs.exe"; Flags: nowait runasoriginaluser; Check: Updating
+
+[UninstallDelete]
+Type: files; Name: "{app}\excalidraw-rs.exe.old*"
 
 [Code]
 const
@@ -84,6 +89,48 @@ var
   Now: String;
 begin
   Result := RegQueryStringValue(HKCR, '.excalidraw', '', Now) and (Now <> '') and (Now <> Ours);
+end;
+
+{ started by the app itself }
+function Updating: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+function InUse(Name: String): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  if FileExists(Name) then
+    try
+      F := TFileStream.Create(Name, fmOpenReadWrite or fmShareExclusive);
+      F.Free;
+    except
+      Result := True;
+    end;
+end;
+
+{ The app is just closing then. AI apps may have it running for longer: they keep the
+  old one, which can't be replaced but renamed. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  App: String;
+  I: Integer;
+begin
+  Result := '';
+  if not Updating then
+    Exit;
+  App := ExpandConstant('{app}\excalidraw-rs.exe');
+  DelTree(App + '.old*', False, True, False);
+  for I := 1 to 50 do
+    if InUse(App) then
+      Sleep(100);
+  I := 1;
+  while FileExists(App + '.old' + IntToStr(I)) do
+    I := I + 1;
+  if InUse(App) then
+    RenameFile(App, App + '.old' + IntToStr(I));
 end;
 
 procedure CurStepChanged(Step: TSetupStep);

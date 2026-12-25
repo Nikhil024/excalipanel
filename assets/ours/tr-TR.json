@@ -14,7 +14,7 @@
     "error": "Hizmet {number} hatasıyla yanıt verdi",
     "no_models": "Hizmet hiçbir model listelemiyor",
     "declined": "Hizmet bunu çizmeyi reddetti",
-    "too_big": "Diyagram çok büyük oldu. Daha küçüğünü isteyin.",
+    "cut_off": "Hizmet yanıtını tamamlamadan kesti. Yeniden deneyin veya başka bir model seçin.",
     "not_diagram": "Yanıt bir diyagram değildi. Yeniden deneyin veya başka bir model seçin.",
     "cant_open": "{name} açılamadı: {reason}",
     "recovered": "Son seferden kalan kaydedilmemiş çalışma kurtarıldı",
@@ -84,10 +84,32 @@
     "save_title": "Değişiklikler kaydedilsin mi?",
     "unsaved": "“{name}” kaydedilmemiş değişiklikler içeriyor.",
     "dont_save": "Kaydetme",
-    "switch_tabs": "Sekme değiştir",
     "minimize": "Simge durumuna küçült",
     "maximize": "Ekranı kapla",
-    "restore": "Önceki boyut"
+    "restore": "Önceki boyut",
+    "updates": "Güncellemeler",
+    "update_to": "{version} sürümüne güncelle",
+    "update_available": "{version} sürümü mevcut",
+    "update_look": "Güncellemeleri denetle",
+    "update_looking": "Denetleniyor…",
+    "update_newest": "Bu en yeni sürüm",
+    "update_get": "Güncelle",
+    "update_news": "Yenilikler",
+    "update_ready": "{version} sürümü hazır. Tamamlamak için uygulama yeniden başlar ve önce kaydedilmemiş değişiklikleri sorar.",
+    "update_restart": "Şimdi yeniden başlat",
+    "update_page": "İndirme sayfası",
+    "update_auto": "Güncellemeleri otomatik olarak denetle",
+    "update_about": "Uygulama açılırken ve günde bir kez GitHub'a en yeni sürümü sorar. Çizimlerinizden hiçbir şey gönderilmez ve siz onaylamadan hiçbir şey kurulmaz.",
+    "update_damaged": "İndirilen dosya bozuktu. Yeniden deneyin.",
+    "cant_update": "Güncelleme kurulamadı: {reason}",
+    "keys_about": "Değiştirmek için bir kısayola tıklayın, ardından yeni tuşlara basın. Esc iptal eder, Backspace kısayolu kaldırır.",
+    "keys_reset_all": "Tüm kısayolları sıfırla",
+    "keys_press": "Yeni tuşlara basın…",
+    "keys_fixed": "{keys} burada kısayol olarak kullanılamaz.",
+    "keys_used": "{keys} zaten “{action}” için kullanılıyor.",
+    "keys_take": "Bunun yerine burada kullan",
+    "next_tab": "Sonraki sekme",
+    "previous_tab": "Önceki sekme"
   },
   "bucketfill": {
     "noRegion": "Burada doldurulacak kapalı bir alan bulunamadı.",
@@ -104,11 +126,26 @@
     "arrowhead_cardinality_one_or_many": "Kardinalite (bir veya çok)",
     "arrowhead_cardinality_zero_or_many": "Kardinalite (sıfır veya çok)",
     "arrowhead_cardinality_zero_or_one": "Kardinalite (sıfır veya bir)",
-    "pressure": "Basınç"
+    "pressure": "Basınç",
+    "showHints": "Araç çubuğu ipuçları"
   },
   "toolBar": {
     "autoshape": "Şekle dönüştürerek çiz",
     "bucketfill": "Boya kovası",
     "stickynote": "Yapışkan not"
+  },
+  "buttons": {
+    "reset": "Sıfırla"
+  },
+  "chat": {
+    "placeholder": {
+      "hint": "Şu anda akış, sıralama, sınıf, durum ve varlık ilişkisi diyagramlarını biliyoruz."
+    },
+    "errors": {
+      "invalidDiagram": "Geçersiz bir diyagram oluşturuldu :(. Elle düzenleyebilir, otomatik düzeltmeyle yeniden deneyebilir veya farklı bir istem yazabilirsiniz."
+    }
+  },
+  "mermaid": {
+    "inputPlaceholder": "Mermaid diyagram tanımını buraya yazın..."
   }
 }

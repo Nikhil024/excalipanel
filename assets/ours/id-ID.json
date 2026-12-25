@@ -14,7 +14,7 @@
     "error": "Layanan menjawab dengan kesalahan {number}",
     "no_models": "Layanan tidak menampilkan model apa pun",
     "declined": "Layanan menolak menggambar ini",
-    "too_big": "Diagram menjadi terlalu besar. Mintalah yang lebih kecil.",
+    "cut_off": "Layanan memotong jawabannya sebelum selesai. Coba lagi, atau pilih model lain.",
     "not_diagram": "Jawabannya bukan diagram. Coba lagi, atau pilih model lain.",
     "cant_open": "Tidak dapat membuka {name}: {reason}",
     "recovered": "Pekerjaan yang belum disimpan dari sesi terakhir telah dipulihkan",
@@ -84,10 +84,32 @@
     "save_title": "Simpan perubahan Anda?",
     "unsaved": "“{name}” memiliki perubahan yang belum disimpan.",
     "dont_save": "Jangan simpan",
-    "switch_tabs": "Beralih tab",
     "minimize": "Minimalkan",
     "maximize": "Maksimalkan",
-    "restore": "Pulihkan"
+    "restore": "Pulihkan",
+    "updates": "Pembaruan",
+    "update_to": "Perbarui ke {version}",
+    "update_available": "Versi {version} tersedia",
+    "update_look": "Periksa pembaruan",
+    "update_looking": "Memeriksa…",
+    "update_newest": "Ini versi terbaru",
+    "update_get": "Perbarui",
+    "update_news": "Yang baru",
+    "update_ready": "Versi {version} siap. Aplikasi dimulai ulang untuk menyelesaikannya, dan menanyakan perubahan yang belum disimpan terlebih dahulu.",
+    "update_restart": "Mulai ulang sekarang",
+    "update_page": "Halaman unduhan",
+    "update_auto": "Periksa pembaruan secara otomatis",
+    "update_about": "Aplikasi menanyakan versi terbaru ke GitHub saat dimulai dan sekali sehari. Tidak ada isi gambar Anda yang dikirim, dan tidak ada yang dipasang sebelum Anda menyetujuinya.",
+    "update_damaged": "Unduhan rusak. Coba lagi.",
+    "cant_update": "Pembaruan tidak dapat dipasang: {reason}",
+    "keys_about": "Klik pintasan untuk mengubahnya, lalu tekan tombol yang baru. Esc membatalkan, dan Backspace membiarkannya tanpa pintasan.",
+    "keys_reset_all": "Atur ulang semua pintasan",
+    "keys_press": "Tekan tombol yang baru…",
+    "keys_fixed": "{keys} tidak dapat dipakai sebagai pintasan di sini.",
+    "keys_used": "{keys} sudah dipakai untuk “{action}”.",
+    "keys_take": "Pakai di sini saja",
+    "next_tab": "Tab berikutnya",
+    "previous_tab": "Tab sebelumnya"
   },
   "hints": {
     "stickynote": "Klik untuk menaruh catatan, atau seret untuk menentukan ukurannya"
@@ -96,6 +118,13 @@
     "stickynote": "Catatan tempel"
   },
   "labels": {
-    "toggleGrid": "Tampilkan/sembunyikan kisi"
+    "toggleGrid": "Tampilkan/sembunyikan kisi",
+    "showHints": "Petunjuk bilah alat"
+  },
+  "buttons": {
+    "reset": "Atur ulang"
+  },
+  "mermaid": {
+    "inputPlaceholder": "Tulis definisi diagram Mermaid di sini..."
   }
 }

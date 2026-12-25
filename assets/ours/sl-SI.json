@@ -14,7 +14,7 @@
     "error": "Storitev je odgovorila z napako {number}",
     "no_models": "Storitev ne ponuja nobenega modela",
     "declined": "Storitev je to zavrnila narisati",
-    "too_big": "Diagram je postal prevelik. Prosite za manjšega.",
+    "cut_off": "Storitev je odgovor prekinila pred koncem. Poskusite znova ali izberite drug model.",
     "not_diagram": "Odgovor ni bil diagram. Poskusite znova ali izberite drug model.",
     "cant_open": "Ni mogoče odpreti {name}: {reason}",
     "recovered": "Neshranjeno delo od zadnjič je obnovljeno",
@@ -84,15 +84,46 @@
     "save_title": "Želite shraniti spremembe?",
     "unsaved": "»{name}« vsebuje neshranjene spremembe.",
     "dont_save": "Ne shrani",
-    "switch_tabs": "Preklopi zavihek",
     "minimize": "Minimiraj",
     "maximize": "Maksimiraj",
-    "restore": "Obnovi"
+    "restore": "Obnovi",
+    "updates": "Posodobitve",
+    "update_to": "Posodobi na {version}",
+    "update_available": "Na voljo je različica {version}",
+    "update_look": "Preveri posodobitve",
+    "update_looking": "Preverjanje …",
+    "update_newest": "To je najnovejša različica",
+    "update_get": "Posodobi",
+    "update_news": "Novosti",
+    "update_ready": "Različica {version} je pripravljena. Za dokončanje se aplikacija znova zažene, pred tem pa vpraša o neshranjenih spremembah.",
+    "update_restart": "Znova zaženi zdaj",
+    "update_page": "Stran za prenos",
+    "update_auto": "Samodejno preverjaj posodobitve",
+    "update_about": "Aplikacija ob zagonu in enkrat na dan vpraša GitHub po najnovejši različici. Iz vaših risb se nič ne pošlje in brez vašega soglasja se nič ne namesti.",
+    "update_damaged": "Prenesena datoteka je bila poškodovana. Poskusite znova.",
+    "cant_update": "Posodobitve ni bilo mogoče namestiti: {reason}",
+    "keys_about": "Kliknite bližnjico, ki jo želite spremeniti, nato pritisnite nove tipke. Esc prekliče, Backspace pa bližnjico odstrani.",
+    "keys_reset_all": "Ponastavi vse bližnjice",
+    "keys_press": "Pritisnite nove tipke…",
+    "keys_fixed": "{keys} tukaj ni mogoče uporabiti kot bližnjico.",
+    "keys_used": "{keys} se že uporablja za »{action}«.",
+    "keys_take": "Uporabi raje tukaj",
+    "next_tab": "Naslednji zavihek",
+    "previous_tab": "Prejšnji zavihek"
   },
   "hints": {
     "stickynote": "Kliknite, da postavite listek, ali povlecite, da mu določite velikost"
   },
   "toolBar": {
     "stickynote": "Samolepilni listek"
+  },
+  "labels": {
+    "showHints": "Namigi orodne vrstice"
+  },
+  "buttons": {
+    "reset": "Ponastavi"
+  },
+  "mermaid": {
+    "inputPlaceholder": "Tukaj napišite definicijo diagrama Mermaid ..."
   }
 }

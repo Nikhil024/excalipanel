@@ -5,6 +5,7 @@ use crate::color;
 use crate::editor::{Align, ArrowType, Ids, Order, arrow_type, stroke_width};
 use crate::export;
 use crate::icons;
+use crate::keys::Action;
 use crate::lang::{fill_plain, is_rtl, lines, plain, t};
 use crate::model::{Element, Kind, Roundness};
 use crate::note;
@@ -93,7 +94,7 @@ fn island(ui: &Ui) -> Frame {
 }
 
 /// A square button with an icon. `hint` is the little number in its corner.
-fn icon_button(ui: &mut Ui, icon: &str, label: &str, on: bool, enabled: bool, size: f32, hint: &str) -> egui::Response {
+pub fn icon_button(ui: &mut Ui, icon: &str, label: &str, on: bool, enabled: bool, size: f32, hint: &str) -> egui::Response {
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (r, resp) = ui.allocate_exact_size(vec2(size, size), sense);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label));
@@ -126,45 +127,40 @@ pub struct ToolInfo {
     pub tool: Tool,
     icon: &'static str,
     /// The original's text, and ours in English.
-    name: (&'static str, &'static str),
-    keys: &'static [&'static str],
+    pub name: (&'static str, &'static str),
 }
 
 impl ToolInfo {
     pub fn name(&self) -> &'static str {
         t(self.name.0, self.name.1)
     }
-
-    pub fn keys(&self) -> String {
-        self.keys.join(&format!(" {} ", t("helpDialog.or", "or")))
-    }
 }
 
 /// Every tool, in the order of the toolbar.
 pub const TOOLS: [ToolInfo; 19] = {
-    const fn tool(tool: Tool, icon: &'static str, key: &'static str, name: &'static str, keys: &'static [&'static str]) -> ToolInfo {
-        ToolInfo { tool, icon, name: (key, name), keys }
+    const fn tool(tool: Tool, icon: &'static str, key: &'static str, name: &'static str) -> ToolInfo {
+        ToolInfo { tool, icon, name: (key, name) }
     }
     [
-        tool(Tool::Hand, icons::HAND, "toolBar.hand", "Hand (panning tool)", &["H"]),
-        tool(Tool::Select, icons::SELECT, "toolBar.selection", "Selection", &["V", "1"]),
-        tool(Tool::Lasso, icons::LASSO, "toolBar.lasso", "Lasso selection", &[]),
-        tool(Tool::Rectangle, icons::RECTANGLE, "toolBar.rectangle", "Rectangle", &["R", "2"]),
-        tool(Tool::Diamond, icons::DIAMOND, "toolBar.diamond", "Diamond", &["D", "3"]),
-        tool(Tool::Ellipse, icons::ELLIPSE, "toolBar.ellipse", "Ellipse", &["O", "4"]),
-        tool(Tool::Arrow, icons::ARROW, "toolBar.arrow", "Arrow", &["A", "5"]),
-        tool(Tool::Line, icons::LINE, "toolBar.line", "Line", &["L", "6"]),
-        tool(Tool::Draw, icons::PENCIL, "toolBar.freedraw", "Draw", &["P", "7"]),
-        tool(Tool::Sketch, icons::SKETCH, "toolBar.autoshape", "Draw to shape", &["Shift+X"]),
-        tool(Tool::Text, icons::TEXT, "toolBar.text", "Text", &["T", "8"]),
-        tool(Tool::Note, icons::NOTE, "toolBar.stickynote", "Sticky note", &["N"]),
-        tool(Tool::Image, icons::IMAGE, "toolBar.image", "Insert image", &["9"]),
-        tool(Tool::Frame, icons::FRAME, "toolBar.frame", "Frame tool", &["F"]),
-        tool(Tool::Embed, icons::EMBED, "toolBar.embeddable", "Web embed", &[]),
-        tool(Tool::Fill, icons::BUCKET, "toolBar.bucketfill", "Bucket fill", &["B"]),
-        tool(Tool::Eraser, icons::ERASER, "toolBar.eraser", "Eraser", &["E", "0"]),
-        tool(Tool::Laser, icons::LASER, "toolBar.laser", "Laser pointer", &["K"]),
-        tool(Tool::Diagram, icons::DIAGRAM, "labels.textToDiagram", "Text to diagram", &[]),
+        tool(Tool::Hand, icons::HAND, "toolBar.hand", "Hand (panning tool)"),
+        tool(Tool::Select, icons::SELECT, "toolBar.selection", "Selection"),
+        tool(Tool::Lasso, icons::LASSO, "toolBar.lasso", "Lasso selection"),
+        tool(Tool::Rectangle, icons::RECTANGLE, "toolBar.rectangle", "Rectangle"),
+        tool(Tool::Diamond, icons::DIAMOND, "toolBar.diamond", "Diamond"),
+        tool(Tool::Ellipse, icons::ELLIPSE, "toolBar.ellipse", "Ellipse"),
+        tool(Tool::Arrow, icons::ARROW, "toolBar.arrow", "Arrow"),
+        tool(Tool::Line, icons::LINE, "toolBar.line", "Line"),
+        tool(Tool::Draw, icons::PENCIL, "toolBar.freedraw", "Draw"),
+        tool(Tool::Sketch, icons::SKETCH, "toolBar.autoshape", "Draw to shape"),
+        tool(Tool::Text, icons::TEXT, "toolBar.text", "Text"),
+        tool(Tool::Note, icons::NOTE, "toolBar.stickynote", "Sticky note"),
+        tool(Tool::Image, icons::IMAGE, "toolBar.image", "Insert image"),
+        tool(Tool::Frame, icons::FRAME, "toolBar.frame", "Frame tool"),
+        tool(Tool::Embed, icons::EMBED, "toolBar.embeddable", "Web embed"),
+        tool(Tool::Fill, icons::BUCKET, "toolBar.bucketfill", "Bucket fill"),
+        tool(Tool::Eraser, icons::ERASER, "toolBar.eraser", "Eraser"),
+        tool(Tool::Laser, icons::LASER, "toolBar.laser", "Laser pointer"),
+        tool(Tool::Diagram, icons::DIAGRAM, "labels.textToDiagram", "Text to diagram"),
     ]
 };
 
@@ -178,9 +174,10 @@ pub const TOP: f32 = BAR + TABS;
 pub const BAD: Color32 = Color32::from_rgb(0xe0, 0x31, 0x31);
 
 const DONATE: &str = "https://ko-fi.com/venom21";
+const ISSUES: &str = "https://github.com/Venom-a/excalidraw-rs/issues";
 
 /// A name with its shortcut behind it.
-fn with_keys(name: &str, keys: &str) -> String {
+pub fn with_keys(name: &str, keys: &str) -> String {
     if keys.is_empty() { name.into() } else { format!("{name} ({keys})") }
 }
 
@@ -334,7 +331,7 @@ impl App {
         });
         let drawing = (self.tool.kind().is_some() && self.tool != Tool::Frame) || matches!(self.tool, Tool::Sketch | Tool::Fill);
         let properties = (drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some()) && self.dialog.is_none();
-        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none()) {
+        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && !self.prefs.hide_hints) {
             // between the toolbar and the properties
             let width = screen.width() - 2.0 * (left + 8.0).max(if properties { 220.0 } else { 0.0 });
             area("hint", Align2::CENTER_TOP, 0.0, TOP + 12.0).interactable(false).show(ctx, |ui| hint.show(ui, width));
@@ -380,15 +377,16 @@ impl App {
                     for i in (column * rows..(column + 1) * rows).take_while(|i| *i <= tools.len()) {
                         if i == 0 {
                             let lock = if self.keep_tool { icons::LOCK } else { icons::UNLOCK };
-                            let label = with_keys(t("toolBar.lock", "Keep selected tool active after drawing"), "Q");
+                            let label = with_keys(t("toolBar.lock", "Keep selected tool active after drawing"), &self.keys(Action::KeepTool));
                             if icon_button(ui, lock, &label, self.keep_tool, true, 32.0, "").clicked() {
                                 self.keep_tool = !self.keep_tool;
                             }
                             continue;
                         }
                         let info = tools[i - 1];
-                        let corner = info.keys.first().filter(|k| k.len() == 1).unwrap_or(&"");
-                        let label = with_keys(info.name(), &info.keys());
+                        let keys = self.keys(Action::Tool(info.tool));
+                        let corner = if keys.chars().count() == 1 { &keys } else { "" };
+                        let label = with_keys(info.name(), &keys);
                         let on = self.tool == info.tool
                             || info.tool == Tool::Diagram && matches!(self.dialog, Some(Dialog::Describe));
                         if icon_button(ui, info.icon, &label, on, true, 32.0, corner).clicked() {
@@ -400,6 +398,11 @@ impl App {
                 });
             }
         });
+    }
+
+    /// The shortcut the user has for something. Empty if there's none.
+    pub fn keys(&self, action: Action) -> String {
+        self.prefs.keys.label(action)
     }
 
     /// What can be done with the tool or the selection at hand.
@@ -441,9 +444,12 @@ impl App {
         let edit_text = || one("hints.text_selected", "Double-click or press {{shortcut}} to edit text", "Enter");
         let edit_points = || one("hints.lineEditor_line_info", "Double-click or press {{shortcut}} to edit points", "Enter");
         match self.tool {
+            Tool::Arrow if self.keys(Action::Tool(Tool::Arrow)).is_empty() => {
+                none("hints.linearElement", "Click to start multiple points, drag for single line")
+            }
             Tool::Arrow => {
                 let en = "Click to start multiple points, drag for single line. Press {{shortcut}} again to change arrow type.";
-                one("hints.arrowTool", en, "A")
+                one("hints.arrowTool", en, &self.keys(Action::Tool(Tool::Arrow)))
             }
             Tool::Line => none("hints.linearElement", "Click to start multiple points, drag for single line"),
             Tool::Draw => none("hints.freeDraw", "Click and drag, release when you're finished"),
@@ -451,7 +457,8 @@ impl App {
             Tool::Note => none("hints.stickynote", "Click to place a note, or drag to size it"),
             Tool::Embed => none("hints.embeddable", "Click-drag to create a website embed"),
             Tool::Sketch => none("hints.autoshape", "Draw rectangles, circles, diamonds, lines and arrows"),
-            Tool::Fill => one("app.fill_hint", "Click in an enclosed area to fill it. Press {shortcut} again to change the colour.", "B"),
+            Tool::Fill if self.keys(Action::Tool(Tool::Fill)).is_empty() => None,
+            Tool::Fill => one("app.fill_hint", "Click in an enclosed area to fill it. Press {shortcut} again to change the colour.", &self.keys(Action::Tool(Tool::Fill))),
             Tool::Lasso => none("app.lasso_hint", "Draw around the elements to select"),
             Tool::Select if self.ed.elements().is_empty() => None,
             Tool::Select => match &self.ed.selection()[..] {
@@ -491,11 +498,17 @@ impl App {
             ui.menu_button(t("app.file", "File"), |ui| self.file_menu(ui, &ctx));
             ui.menu_button(t("buttons.edit", "Edit"), |ui| self.edit_menu(ui));
             egui::containers::menu::MenuButton::new(t("helpDialog.tools", "Tools")).config(open).ui(ui, |ui| self.tools_menu(ui));
-            let donate = ui.button(t("app.donate", "Donate")).on_hover_text(DONATE);
-            if donate.clicked() {
-                self.open_page(DONATE);
+            let help = ui.menu_button(t("helpDialog.title", "Help"), |ui| self.help_menu(ui)).response;
+            if let Some(version) = self.updates.as_ref().and_then(|u| u.newer()) {
+                let label = crate::lang::fill("app.update_to", "Update to {version}", &[("version", version)]);
+                let label = RichText::new(label).color(accent(self.prefs.dark));
+                let update = ui.button(label);
+                if update.clicked() && self.dialog.is_none() {
+                    self.open_preferences(&ctx, Page::Updates);
+                }
+                return update.rect.right();
             }
-            donate.rect.right()
+            help.rect.right()
         });
         menus.inner + 4.0
     }
@@ -633,7 +646,7 @@ impl App {
                 }
             });
         row.add_space(4.0);
-        let label = with_keys(t("app.new", "New"), "Ctrl+N");
+        let label = with_keys(t("app.new", "New"), &self.keys(Action::New));
         if icon_button(&mut row, icons::PLUS, &label, false, true, 26.0, "").clicked() {
             self.new_tab();
         }
@@ -646,10 +659,10 @@ impl App {
 
     fn file_menu(&mut self, ui: &mut Ui, ctx: &Context) {
         ui.set_width(240.0);
-        if item(ui, t("app.new", "New"), "Ctrl+N") {
+        if item(ui, t("app.new", "New"), &self.keys(Action::New)) {
             self.new_tab();
         }
-        if item(ui, t("buttons.load", "Open"), "Ctrl+O") {
+        if item(ui, t("buttons.load", "Open"), &self.keys(Action::Open)) {
             self.ask = Some(Ask::Open);
         }
         if !self.prefs.recent.is_empty() {
@@ -662,17 +675,17 @@ impl App {
             });
         }
         ui.separator();
-        if item(ui, t("buttons.save", "Save"), "Ctrl+S") {
+        if item(ui, t("buttons.save", "Save"), &self.keys(Action::Save)) {
             self.save(ctx);
         }
-        if item(ui, t("buttons.saveAs", "Save as"), "Ctrl+Shift+S") {
+        if item(ui, t("buttons.saveAs", "Save as"), &self.keys(Action::SaveAs)) {
             self.ask = Some(Ask::SaveAs);
         }
-        if item(ui, t("buttons.close", "Close"), "Ctrl+W") {
+        if item(ui, t("buttons.close", "Close"), &self.keys(Action::Close)) {
             self.close_tab(ctx, self.front_tab());
         }
         ui.separator();
-        if item(ui, t("buttons.exportImage", "Export image..."), "Ctrl+Shift+E") {
+        if item(ui, t("buttons.exportImage", "Export image..."), &self.keys(Action::Export)) {
             self.open_export();
         }
     }
@@ -680,12 +693,12 @@ impl App {
     fn edit_menu(&mut self, ui: &mut Ui) {
         ui.set_width(240.0);
         ui.add_enabled_ui(self.ed.can_undo(), |ui| {
-            if item(ui, t("buttons.undo", "Undo"), "Ctrl+Z") {
+            if item(ui, t("buttons.undo", "Undo"), &self.keys(Action::Undo)) {
                 self.undo();
             }
         });
         ui.add_enabled_ui(self.ed.can_redo(), |ui| {
-            if item(ui, t("buttons.redo", "Redo"), "Ctrl+Y") {
+            if item(ui, t("buttons.redo", "Redo"), &self.keys(Action::Redo)) {
                 self.redo();
             }
         });
@@ -694,12 +707,35 @@ impl App {
             self.dialog = Some(Dialog::ClearCanvas);
         }
         let grid = if self.prefs.grid { "Hide grid" } else { "Show grid" };
-        if item(ui, t("labels.toggleGrid", grid), "Ctrl+'") {
+        if item(ui, t("labels.toggleGrid", grid), &self.keys(Action::Grid)) {
             self.toggle_grid();
         }
         ui.separator();
-        if item(ui, t("labels.preferences", "Preferences"), "") {
+        if item(ui, t("labels.preferences", "Preferences"), &self.keys(Action::Preferences)) {
             self.open_preferences(ui.ctx(), Page::Appearance);
+        }
+    }
+
+    fn help_menu(&mut self, ui: &mut Ui) {
+        ui.set_width(240.0);
+        let ctx = ui.ctx().clone();
+        let newer = self.updates.as_ref().and_then(|u| u.newer()).map(str::to_string);
+        let update = match &newer {
+            Some(version) => crate::lang::fill("app.update_to", "Update to {version}", &[("version", version)]),
+            None => t("app.update_look", "Check for updates").into(),
+        };
+        if item(ui, &update, "") {
+            self.open_preferences(&ctx, Page::Updates);
+            if let Some(u) = self.updates.as_mut().filter(|_| newer.is_none()) {
+                u.look(&ctx, true);
+            }
+        }
+        ui.separator();
+        if item(ui, t("helpDialog.github", "Report an issue"), "") {
+            self.open_page(ISSUES);
+        }
+        if item(ui, t("app.donate", "Donate"), "") {
+            self.open_page(DONATE);
         }
     }
 
@@ -709,7 +745,7 @@ impl App {
         ui.spacing_mut().item_spacing.y = 0.0;
         for info in &TOOLS {
             let shown = !self.prefs.hidden_tools.contains(&info.tool);
-            if tool_item(ui, info.icon, info.name(), &info.keys(), shown) {
+            if tool_item(ui, info.icon, info.name(), &self.keys(Action::Tool(info.tool)), shown) {
                 if shown {
                     self.prefs.hidden_tools.push(info.tool);
                 } else {
@@ -720,76 +756,31 @@ impl App {
         }
     }
 
-    /// Asks what to draw. Gives whether to stay open.
-    fn describe(&mut self, ui: &mut Ui) -> bool {
-        ui.set_width(480.0);
-        ui.heading(t("labels.textToDiagram", "Text to diagram"));
-        paragraph(ui, "chat.placeholder.description", "Describe the diagram you want to create, and we'll generate it for you.");
-        let ctx = ui.ctx().clone();
-        let mut stay = true;
-        let ready = self.prefs.ai.is_ready();
-        let making = self.describe.making.is_some();
-        let edit = egui::TextEdit::multiline(&mut self.describe.text).desired_rows(6).desired_width(f32::INFINITY);
-        let edit = ui.add_enabled(!making, edit);
-        if !making && ui.memory(|m| m.focused().is_none()) {
-            edit.request_focus();
-        }
-        let enter = edit.has_focus() && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter));
-        if let Some(p) = &self.describe.problem {
-            wrapped(ui, p, |t| t.color(BAD));
-        }
-        if !ready {
-            paragraph(ui, "app.no_service", "First choose an AI service and enter its key in the preferences.");
-        }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            if making {
-                ui.spinner();
-                ui.label(t("chat.generating", "Generating..."));
-            } else if ready {
-                let some = !self.describe.text.trim().is_empty();
-                let b = ui.add_enabled(some, egui::Button::new(t("chat.insert", "Create")));
-                if b.on_hover_text("Ctrl+Enter").clicked() || enter && some {
-                    self.make_diagram(&ctx);
-                }
-            }
-            if ui.button(t("buttons.cancel", "Cancel")).clicked() {
-                stay = false;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !making && ui.button(with_keys(t("labels.preferences", "Preferences"), t("app.ai", "AI"))).clicked() {
-                    self.open_preferences(&ctx, Page::Ai);
-                }
-            });
-        });
-        stay
-    }
-
     fn view_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             island(ui).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                let out = with_keys(t("buttons.zoomOut", "Zoom out"), "Ctrl+-");
+                let out = with_keys(t("buttons.zoomOut", "Zoom out"), &self.keys(Action::ZoomOut));
                 if icon_button(ui, icons::MINUS, &out, false, true, 30.0, "").clicked() {
                     self.canvas.zoom_step(-1);
                 }
                 let zoom = format!("{:.0}%", self.canvas.zoom * 100.0);
                 let b = egui::Button::new(RichText::new(zoom).size(12.0)).frame(false).min_size(vec2(44.0, 30.0));
-                if ui.add(b).on_hover_text(with_keys(t("buttons.resetZoom", "Reset zoom"), "Ctrl+0")).clicked() {
+                if ui.add(b).on_hover_text(with_keys(t("buttons.resetZoom", "Reset zoom"), &self.keys(Action::ResetZoom))).clicked() {
                     self.canvas.zoom_to(1.0);
                 }
-                let closer = with_keys(t("buttons.zoomIn", "Zoom in"), "Ctrl++");
+                let closer = with_keys(t("buttons.zoomIn", "Zoom in"), &self.keys(Action::ZoomIn));
                 if icon_button(ui, icons::PLUS, &closer, false, true, 30.0, "").clicked() {
                     self.canvas.zoom_step(1);
                 }
             });
             island(ui).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                let undo = with_keys(t("buttons.undo", "Undo"), "Ctrl+Z");
+                let undo = with_keys(t("buttons.undo", "Undo"), &self.keys(Action::Undo));
                 if icon_button(ui, icons::UNDO, &undo, false, self.ed.can_undo(), 30.0, "").clicked() {
                     self.undo();
                 }
-                let redo = with_keys(t("buttons.redo", "Redo"), "Ctrl+Y");
+                let redo = with_keys(t("buttons.redo", "Redo"), &self.keys(Action::Redo));
                 if icon_button(ui, icons::REDO, &redo, false, self.ed.can_redo(), 30.0, "").clicked() {
                     self.redo();
                 }
@@ -1138,10 +1129,10 @@ impl App {
         let order = actions(
             ui,
             &[
-                (Order::Back, icons::TO_BACK, with_keys(t("labels.sendToBack", "Send to back"), "Ctrl+Shift+[")),
-                (Order::Backward, icons::BACKWARD, with_keys(t("labels.sendBackward", "Send backward"), "Ctrl+[")),
-                (Order::Forward, icons::FORWARD, with_keys(t("labels.bringForward", "Bring forward"), "Ctrl+]")),
-                (Order::Front, icons::TO_FRONT, with_keys(t("labels.bringToFront", "Bring to front"), "Ctrl+Shift+]")),
+                (Order::Back, icons::TO_BACK, with_keys(t("labels.sendToBack", "Send to back"), &self.keys(Action::Order(Order::Back)))),
+                (Order::Backward, icons::BACKWARD, with_keys(t("labels.sendBackward", "Send backward"), &self.keys(Action::Order(Order::Backward)))),
+                (Order::Forward, icons::FORWARD, with_keys(t("labels.bringForward", "Bring forward"), &self.keys(Action::Order(Order::Forward)))),
+                (Order::Front, icons::TO_FRONT, with_keys(t("labels.bringToFront", "Bring to front"), &self.keys(Action::Order(Order::Front)))),
             ],
         );
         if let Some(o) = order {
@@ -1180,12 +1171,12 @@ impl App {
             }
         }
         heading(ui, t("labels.actions", "Actions"));
-        let mut list = vec![(0, icons::DUPLICATE, with_keys(t("labels.duplicateSelection", "Duplicate"), "Ctrl+D")), (1, icons::DELETE, with_keys(t("labels.delete", "Delete"), "Del"))];
+        let mut list = vec![(0, icons::DUPLICATE, with_keys(t("labels.duplicateSelection", "Duplicate"), &self.keys(Action::Duplicate))), (1, icons::DELETE, with_keys(t("labels.delete", "Delete"), "Del"))];
         if several {
-            list.push((2, icons::GROUP, with_keys(t("labels.group", "Group"), "Ctrl+G")));
+            list.push((2, icons::GROUP, with_keys(t("labels.group", "Group"), &self.keys(Action::Group))));
         }
         if self.ed.selection().iter().any(|e| !e.group_ids.is_empty()) {
-            list.push((3, icons::UNGROUP, with_keys(t("labels.ungroup", "Ungroup"), "Ctrl+Shift+G")));
+            list.push((3, icons::UNGROUP, with_keys(t("labels.ungroup", "Ungroup"), &self.keys(Action::Ungroup))));
         }
         match actions(ui, &list) {
             Some(0) => self.ed.duplicate([10.0, 10.0]),
@@ -1211,7 +1202,7 @@ impl App {
             self.paste_from_clipboard(&ctx);
         }
         if self.ed.selected.is_empty() {
-            if item(ui, t("labels.selectAll", "Select all"), "Ctrl+A") {
+            if item(ui, t("labels.selectAll", "Select all"), &self.keys(Action::SelectAll)) {
                 self.ed.select_all();
             }
             if let Some(id) = self.locked_at_pointer()
@@ -1238,38 +1229,38 @@ impl App {
             self.ask_address(e);
         }
         ui.separator();
-        if item(ui, t("labels.copyStyles", "Copy styles"), "Ctrl+Alt+C") {
+        if item(ui, t("labels.copyStyles", "Copy styles"), &self.keys(Action::CopyStyle)) {
             self.copy_style();
         }
-        if item(ui, t("labels.pasteStyles", "Paste styles"), "Ctrl+Alt+V") {
+        if item(ui, t("labels.pasteStyles", "Paste styles"), &self.keys(Action::PasteStyle)) {
             self.paste_style();
         }
         ui.separator();
-        for (label, keys, o) in [
-            (t("labels.sendBackward", "Send backward"), "Ctrl+[", Order::Backward),
-            (t("labels.bringForward", "Bring forward"), "Ctrl+]", Order::Forward),
-            (t("labels.sendToBack", "Send to back"), "Ctrl+Shift+[", Order::Back),
-            (t("labels.bringToFront", "Bring to front"), "Ctrl+Shift+]", Order::Front),
+        for (label, o) in [
+            (t("labels.sendBackward", "Send backward"), Order::Backward),
+            (t("labels.bringForward", "Bring forward"), Order::Forward),
+            (t("labels.sendToBack", "Send to back"), Order::Back),
+            (t("labels.bringToFront", "Bring to front"), Order::Front),
         ] {
-            if item(ui, label, keys) {
+            if item(ui, label, &self.keys(Action::Order(o))) {
                 self.ed.reorder(o);
             }
         }
         ui.separator();
-        if item(ui, t("labels.flipHorizontal", "Flip horizontally"), "Shift+H") {
+        if item(ui, t("labels.flipHorizontal", "Flip horizontally"), &self.keys(Action::FlipX)) {
             self.ed.flip(true);
         }
-        if item(ui, t("labels.flipVertical", "Flip vertically"), "Shift+V") {
+        if item(ui, t("labels.flipVertical", "Flip vertically"), &self.keys(Action::FlipY)) {
             self.ed.flip(false);
         }
         ui.separator();
-        if self.ed.selected.len() > 1 && item(ui, t("labels.group", "Group"), "Ctrl+G") {
+        if self.ed.selected.len() > 1 && item(ui, t("labels.group", "Group"), &self.keys(Action::Group)) {
             self.ed.group_selected();
         }
-        if item(ui, t("labels.duplicateSelection", "Duplicate"), "Ctrl+D") {
+        if item(ui, t("labels.duplicateSelection", "Duplicate"), &self.keys(Action::Duplicate)) {
             self.ed.duplicate([10.0, 10.0]);
         }
-        if item(ui, t("labels.elementLock.lock", "Lock"), "Ctrl+Shift+L") {
+        if item(ui, t("labels.elementLock.lock", "Lock"), &self.keys(Action::Lock)) {
             let ids = self.ed.selected.clone();
             self.ed.set_locked(&ids, true);
         }
@@ -1385,7 +1376,7 @@ impl App {
             self.dialog = Some(dialog);
         } else if matches!(dialog, Dialog::Describe) {
             // the answer isn't wanted any more
-            self.describe.making = None;
+            self.describe.stop();
         }
     }
 

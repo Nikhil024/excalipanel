@@ -20,6 +20,16 @@ const ON_PURPOSE: &[(&str, &str, &str)] = &[
     ("sketch line", ".els.0.box", "the same"),
     ("text small drag", ".els.0.box.1", "there a mouse that moves a little while clicking puts the text lower"),
     ("filled double click off", ".els.1.bg", "a background that's never shown"),
+    ("key 0", ".tool", "each tool has one key, a letter"),
+    ("key 2", ".tool", "the same"),
+    ("key 3", ".tool", "the same"),
+    ("key 4", ".tool", "the same"),
+    ("key 5", ".tool", "the same"),
+    ("key 6", ".tool", "the same"),
+    ("key 7", ".tool", "the same"),
+    ("key 8", ".tool", "the same"),
+    ("key x", ".tool", "the same"),
+    ("image key", ".tool", "the same"),
 ];
 
 type H = Harness<'static, App>;
