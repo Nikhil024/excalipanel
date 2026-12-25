@@ -1,0 +1,59 @@
+[package]
+name = "excalidraw-rs"
+version = "1.0.0"
+edition = "2024"
+description = "Excalidraw's editor as a native Windows app"
+license = "MIT"
+readme = "README.md"
+publish = false
+
+[dependencies]
+arboard = "3.7.0"
+base64 = "0.23.1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+crc32fast = "1.5.6"
+eframe = "0.38.1"
+egui = "0.38.1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
+rand = "0.10.5"
+raw-window-handle = "0.6.2"
+resvg = { version = "0.51.0", default-features = false, features = ["system-fonts", "text"] }
+rfd = "0.18.0"
+rustybuzz = "0.20.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tiny-skia = "0.12.0"
+unicode-bidi = "0.3.18"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "json", "gzip", "win-system-proxy"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_DataExchange",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Optimise dependencies (rasteriser, GUI) even in debug builds.
+[profile.dev.package."*"]
+opt-level = 2
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu", "eframe"] }
+egui_system_font_provider = "0.38.1"
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[profile.dev]
+debug = "line-tables-only" # quicker links

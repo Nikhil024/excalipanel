@@ -1,0 +1,168 @@
+//! Icons, as little path strings on a 20 by 20 grid. Commands are M, L, C and Z as
+//! in SVG, `O cx cy rx ry` for ellipses and `F` to fill what follows.
+
+use crate::geom::{PathOp, Pt, flatten};
+use egui::{Color32, Painter, Rect, Shape, Stroke, pos2};
+
+pub const LOCK: &str = "M5 9 L15 9 L15 17 L5 17 Z M7 9 L7 6 C7 2 13 2 13 6 L13 9";
+pub const UNLOCK: &str = "M5 9 L15 9 L15 17 L5 17 Z M7 9 L7 6 C7 2 12.5 2 13 5";
+pub const HAND: &str = "M6 11.5 L6 5 C6 3.6 8 3.6 8 5 L8 9 M8 9 L8 3.5 C8 2.1 10 2.1 10 3.5 L10 9 M10 9 L10 4 C10 2.6 12 2.6 12 4 L12 10 M12 10 L12 6 C12 4.6 14 4.6 14 6 L14 12 C14 16 12.5 18 9.5 18 C7 18 6 16.5 4.5 14 L3 11.3 C2.5 10 4 9.2 5 10.3 L6 11.5";
+pub const SELECT: &str = "M4 3 L16.5 8 L11 10.5 L8.5 16.5 Z";
+pub const RECTANGLE: &str = "M5 3.5 L15 3.5 C16.5 3.5 16.5 3.5 16.5 5 L16.5 15 C16.5 16.5 16.5 16.5 15 16.5 L5 16.5 C3.5 16.5 3.5 16.5 3.5 15 L3.5 5 C3.5 3.5 3.5 3.5 5 3.5 Z";
+pub const DIAMOND: &str = "M10 2 L18 10 L10 18 L2 10 Z";
+pub const ELLIPSE: &str = "O10 10 7.5 7.5";
+pub const ARROW: &str = "M3 10 L17 10 M12.5 5.5 L17 10 L12.5 14.5";
+pub const ARROW_BACK: &str = "M17 10 L3 10 M7.5 5.5 L3 10 L7.5 14.5";
+pub const TICK: &str = "M4 10.5 L8.5 15 L16.5 5.5";
+pub const LINE: &str = "M3 10 L17 10";
+pub const PENCIL: &str = "M3 17 L4 13 L13.5 3.5 L16.5 6.5 L7 16 Z M11.5 5.5 L14.5 8.5";
+pub const TEXT: &str = "M4 5.5 L4 3.5 L16 3.5 L16 5.5 M10 3.5 L10 16.5 M7.5 16.5 L12.5 16.5";
+pub const IMAGE: &str = "M3 4 L17 4 L17 16 L3 16 Z M3 13.5 L7 9 L13 16 M11 13.5 L13.5 11 L17 14.5 O13 7.5 .8 .8";
+pub const ERASER: &str = "M8 16.5 L3 11.5 L11 3.5 L17 9.5 L10 16.5 Z M7 7.5 L13 13.5 M8 16.5 L17 16.5";
+pub const FRAME: &str = "M6 2 L6 18 M14 2 L14 18 M2 6 L18 6 M2 14 L18 14";
+pub const NOTE: &str = "M5 3.3 L15 3.3 C16 3.3 16.7 4 16.7 5 L16.7 12.5 L12.5 16.7 L5 16.7 C4 16.7 3.3 16 3.3 15 L3.3 5 C3.3 4 4 3.3 5 3.3 Z M11.7 16.7 L11.7 13.3 C11.7 12.4 12.4 11.7 13.3 11.7 L16.7 11.7 M6.7 6.9 L13.3 6.9 M6.7 10.3 L10 10.3";
+pub const EMBED: &str = "M13.3 15.5 L18.5 10 L13.3 4.5 M6.7 4.5 L1.5 10 L6.7 15.5";
+pub const SKETCH: &str = "O7.9 7.9 5.4 5.4 M10 8.5 L16 8.5 C17 8.5 17.5 9 17.5 10 L17.5 16 C17.5 17 17 17.5 16 17.5 L10 17.5 C9 17.5 8.5 17 8.5 16 L8.5 10 C8.5 9 9 8.5 10 8.5 Z";
+pub const LASSO: &str = "M3.6 11.4 C0.2 8 3.5 2.5 10 2.5 C19.8 2.5 19.8 14 10 14 C9 14 8 13.9 7 13.6 O5 12.7 1.8 1.8 M5 14.5 C5 16 4.6 16.9 3.8 17.7";
+pub const LASER: &str = "M3 14.5 L9 8.5 L11.5 11 L5.5 17 Z M10.3 5.8 L9.6 3 M13 7 L16.5 3.5 M14.2 9.7 L17 10.4";
+pub const BUCKET: &str = "M3.6 9.8 L9.3 4.1 L15 9.8 L9.3 15.5 C8.7 16.1 7.9 16.1 7.3 15.5 L3.6 11.8 C3 11.2 3 10.4 3.6 9.8 Z M7.2 2 L9.3 4.1 M3.3 10.4 L14.6 10.4 M16.8 12.3 C18.6 14.6 18.4 16.8 16.8 16.8 C15.2 16.8 15 14.6 16.8 12.3 Z";
+pub const DIAGRAM: &str = "M2.5 3 L9.5 3 L9.5 8 L2.5 8 Z M6 8 L6 14.5 L10.5 14.5 M10.5 12 L17.5 12 L17.5 17 L10.5 17 Z M15 1.5 L16 4 L18.5 5 L16 6 L15 8.5 L14 6 L11.5 5 L14 4 Z";
+pub const CLOSE: &str = "M5 5 L15 15 M15 5 L5 15";
+pub const UNDO: &str = "M7 4.5 L3 8.5 L7 12.5 M3 8.5 L12 8.5 C18.5 8.5 18.5 16 12 16 L9 16";
+pub const REDO: &str = "M13 4.5 L17 8.5 L13 12.5 M17 8.5 L8 8.5 C1.5 8.5 1.5 16 8 16 L11 16";
+pub const MINUS: &str = "M5 10 L15 10";
+pub const PLUS: &str = "M5 10 L15 10 M10 5 L10 15";
+
+pub const FILL_HACHURE: &str = "M3.5 3.5 L16.5 3.5 L16.5 16.5 L3.5 16.5 Z M3.5 9 L9 3.5 M3.5 15 L15 3.5 M8 16.5 L16.5 8 M14 16.5 L16.5 14";
+pub const FILL_CROSS: &str = "M3.5 3.5 L16.5 3.5 L16.5 16.5 L3.5 16.5 Z M3.5 9 L9 3.5 M3.5 15 L15 3.5 M8 16.5 L16.5 8 M16.5 9 L11 3.5 M16.5 15 L5 3.5 M12 16.5 L3.5 8";
+pub const FILL_ZIGZAG: &str = "M3.5 3.5 L16.5 3.5 L16.5 16.5 L3.5 16.5 Z M4 8 L8 4 L4 14 L14 4 L7 16 L16 7 L12 16 L16 13";
+pub const FILL_SOLID: &str = "F M3.5 3.5 L16.5 3.5 L16.5 16.5 L3.5 16.5 Z";
+pub const DASHED: &str = "M2.5 10 L6 10 M8.5 10 L12 10 M14.5 10 L18 10";
+pub const DOTTED: &str = "F O4 10 1 1 O8 10 1 1 O12 10 1 1 O16 10 1 1";
+pub const ROUGH_0: &str = "M3 12 C5 4 8 4 10 10 C12 16 15 16 17 8";
+pub const ROUGH_1: &str = "M3 12 C4 5 8 3 10 10 C11 17 15 16 17 8 M3.5 13 C6 4 8 5 10.5 11 C12 15 15 15 16.5 9";
+pub const ROUGH_2: &str = "M2.5 13 C3 3 9 2 10 10 C10 18 16 18 17.5 7 M3 11 C6 5 7 6 9.5 10 C13 18 14 13 17 9 M4 14 C5 6 8 3 10.5 12 C12 15 16 14 16 7";
+pub const EDGE_SHARP: &str = "M4 17 L4 4 L17 4";
+pub const EDGE_ROUND: &str = "M4 17 L4 11 C4 6 6 4 11 4 L17 4";
+pub const ARROW_ROUND: &str = "M3 16 C5 7 8 5 16 5 M12.5 2 L16 5 L12.5 8.5";
+pub const ARROW_SHARP: &str = "M4 16 L16 4 M10.5 4 L16 4 L16 9.5";
+pub const ARROW_ELBOW: &str = "M3 15 L10 15 L10 5 L16.5 5 M13.5 2 L16.5 5 L13.5 8";
+pub const LEFT: &str = "M3 4.5 L17 4.5 M3 10 L11 10 M3 15.5 L14 15.5";
+pub const CENTER: &str = "M3 4.5 L17 4.5 M6 10 L14 10 M4.5 15.5 L15.5 15.5";
+pub const RIGHT: &str = "M3 4.5 L17 4.5 M9 10 L17 10 M6 15.5 L17 15.5";
+pub const TO_BACK: &str = "M4 17 L16 17 M10 3 L10 13 M6 9 L10 13 L14 9";
+pub const BACKWARD: &str = "M10 4 L10 16 M6 12 L10 16 L14 12";
+pub const FORWARD: &str = "M10 16 L10 4 M6 8 L10 4 L14 8";
+pub const TO_FRONT: &str = "M4 3 L16 3 M10 17 L10 7 M6 11 L10 7 L14 11";
+pub const ALIGN_LEFT: &str = "M3 2.5 L3 17.5 M6 5 L16 5 L16 8.5 L6 8.5 Z M6 11.5 L12 11.5 L12 15 L6 15 Z";
+pub const ALIGN_CENTER_X: &str = "M10 2.5 L10 5 M10 8.5 L10 11.5 M10 15 L10 17.5 M4 5 L16 5 L16 8.5 L4 8.5 Z M6.5 11.5 L13.5 11.5 L13.5 15 L6.5 15 Z";
+pub const ALIGN_RIGHT: &str = "M17 2.5 L17 17.5 M4 5 L14 5 L14 8.5 L4 8.5 Z M8 11.5 L14 11.5 L14 15 L8 15 Z";
+pub const ALIGN_TOP: &str = "M2.5 3 L17.5 3 M5 6 L8.5 6 L8.5 16 L5 16 Z M11.5 6 L15 6 L15 12 L11.5 12 Z";
+pub const ALIGN_CENTER_Y: &str = "M2.5 10 L5 10 M8.5 10 L11.5 10 M15 10 L17.5 10 M5 4 L8.5 4 L8.5 16 L5 16 Z M11.5 6.5 L15 6.5 L15 13.5 L11.5 13.5 Z";
+pub const ALIGN_BOTTOM: &str = "M2.5 17 L17.5 17 M5 4 L8.5 4 L8.5 14 L5 14 Z M11.5 8 L15 8 L15 14 L11.5 14 Z";
+pub const DISTRIBUTE_X: &str = "M3 3 L3 17 M17 3 L17 17 M8 6 L12 6 L12 14 L8 14 Z";
+pub const DISTRIBUTE_Y: &str = "M3 3 L17 3 M3 17 L17 17 M6 8 L14 8 L14 12 L6 12 Z";
+pub const DUPLICATE: &str = "M7 7 L17 7 L17 17 L7 17 Z M13 7 L13 3 L3 3 L3 13 L7 13";
+pub const DELETE: &str = "M3.5 5.5 L16.5 5.5 M7.5 5.5 L8 3 L12 3 L12.5 5.5 M5 5.5 L6 17 L14 17 L15 5.5 M8.5 8.5 L8.5 14 M11.5 8.5 L11.5 14";
+pub const GROUP: &str = "M2.5 2.5 L17.5 2.5 L17.5 17.5 L2.5 17.5 Z M5.5 5.5 L11 5.5 L11 11 L5.5 11 Z M11 8.5 L14.5 8.5 L14.5 14.5 L8.5 14.5 L8.5 11";
+pub const UNGROUP: &str = "M3 3 L10.5 3 L10.5 10.5 L3 10.5 Z M13 9.5 L17 9.5 L17 17 L9.5 17 L9.5 13";
+
+struct Part {
+    ops: Vec<PathOp>,
+    filled: bool,
+}
+
+fn parse(s: &str) -> Vec<Part> {
+    let mut parts: Vec<Part> = vec![];
+    let mut filled = false;
+    let mut rest = s;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[1..];
+        if c == ' ' {
+            continue;
+        }
+        let end = rest.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(rest.len());
+        let n: Vec<f64> = rest[..end].split_whitespace().filter_map(|v| v.parse().ok()).collect();
+        rest = &rest[end..];
+        let p = |i: usize| -> Pt { [n[i], n[i + 1]] };
+        match c {
+            'F' => filled = true,
+            'M' => parts.push(Part { ops: vec![PathOp::M(p(0))], filled }),
+            'O' => {
+                let (c, r) = (p(0), p(2));
+                let k = 0.5523;
+                let q = |x: f64, y: f64| [c[0] + x * r[0], c[1] + y * r[1]];
+                parts.push(Part {
+                    ops: vec![
+                        PathOp::M(q(1.0, 0.0)),
+                        PathOp::C(q(1.0, k), q(k, 1.0), q(0.0, 1.0)),
+                        PathOp::C(q(-k, 1.0), q(-1.0, k), q(-1.0, 0.0)),
+                        PathOp::C(q(-1.0, -k), q(-k, -1.0), q(0.0, -1.0)),
+                        PathOp::C(q(k, -1.0), q(1.0, -k), q(1.0, 0.0)),
+                        PathOp::Z,
+                    ],
+                    filled,
+                });
+            }
+            _ => {
+                if let Some(part) = parts.last_mut() {
+                    part.ops.push(match c {
+                        'L' => PathOp::L(p(0)),
+                        'C' => PathOp::C(p(0), p(2), p(4)),
+                        _ => PathOp::Z,
+                    });
+                }
+            }
+        }
+    }
+    parts
+}
+
+pub fn paint(painter: &Painter, rect: Rect, icon: &str, color: Color32, width: f32) {
+    let k = rect.width() / 20.0;
+    for part in parse(icon) {
+        let closed = matches!(part.ops.last(), Some(PathOp::Z));
+        for mut line in flatten(&part.ops, 8) {
+            if closed {
+                line.pop();
+            }
+            let pts: Vec<_> =
+                line.iter().map(|p| pos2(rect.min.x + p[0] as f32 * k, rect.min.y + p[1] as f32 * k)).collect();
+            painter.add(match (part.filled, closed) {
+                (true, _) => Shape::convex_polygon(pts, color, Stroke::NONE),
+                (_, true) => Shape::closed_line(pts, Stroke::new(width, color)),
+                _ => Shape::line(pts, Stroke::new(width, color)),
+            });
+        }
+    }
+}
+
+/// The app's own: a pencil on a rounded square.
+pub fn app_icon(size: u32) -> tiny_skia::Pixmap {
+    use tiny_skia::{FillRule, LineJoin, Paint, PathBuilder, Pixmap, Transform};
+    let mut pm = Pixmap::new(size, size).expect("a valid size");
+    let paint = |r, g, b| {
+        let mut p = Paint::default();
+        p.set_color_rgba8(r, g, b, 255);
+        p
+    };
+    let path = |pts: &[(f32, f32)]| {
+        let mut b = PathBuilder::new();
+        for (i, (x, y)) in pts.iter().enumerate() {
+            if i == 0 { b.move_to(*x, *y) } else { b.line_to(*x, *y) }
+        }
+        b.close();
+        b.finish().expect("not empty")
+    };
+    let t = Transform::from_scale(size as f32 / 64.0, size as f32 / 64.0);
+    let square = path(&[(10.0, 10.0), (54.0, 10.0), (54.0, 54.0), (10.0, 54.0)]);
+    let round = tiny_skia::Stroke { width: 16.0, line_join: LineJoin::Round, ..Default::default() };
+    let violet = paint(0x69, 0x65, 0xdb);
+    pm.fill_path(&square, &violet, FillRule::Winding, t, None);
+    pm.stroke_path(&square, &violet, &round, t, None);
+    let pencil = path(&[(14.0, 50.0), (18.0, 36.0), (42.0, 12.0), (52.0, 22.0), (28.0, 46.0)]);
+    pm.fill_path(&pencil, &paint(255, 255, 255), FillRule::Winding, t, None);
+    let tip = path(&[(14.0, 50.0), (16.0, 43.0), (21.0, 48.0)]);
+    pm.fill_path(&tip, &paint(0x1e, 0x1e, 0x1e), FillRule::Winding, t, None);
+    pm
+}

@@ -1,0 +1,191 @@
+//! PNG and SVG export.
+
+use crate::lang::plain;
+use crate::color::{self, Rgba};
+use crate::geom::*;
+use crate::model::{Element, Files};
+use crate::raster::{self, Context, Images};
+use crate::shape::{self, Item, Paint};
+use std::fmt::Write;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Settings {
+    pub scale: f64,
+    pub background: bool,
+    pub dark: bool,
+    pub padding: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { scale: 2.0, background: true, dark: false, padding: 10.0 }
+    }
+}
+
+pub fn pixmap(
+    elements: &[Arc<Element>],
+    files: &Files,
+    canvas: &str,
+    s: &Settings,
+) -> Result<tiny_skia::Pixmap, String> {
+    if elements.is_empty() {
+        return Err(plain("alerts.cannotExportEmptyCanvas", "There is nothing to export.").into());
+    }
+    let images = Images::default();
+    let cx = Context { dark: s.dark, canvas, files, images: &images };
+    let bounds = raster::drawn_bounds(elements, &cx).expand(s.padding);
+    let bg = s.background.then(|| color::resolve(canvas, s.dark));
+    raster::render_scene(elements, bounds, s.scale, bg, &cx)
+        .ok_or_else(|| plain("app.too_large", "The image would be too large. Try a smaller scale.").into())
+}
+
+pub fn png(
+    elements: &[Arc<Element>],
+    files: &Files,
+    canvas: &str,
+    s: &Settings,
+) -> Result<Vec<u8>, String> {
+    pixmap(elements, files, canvas, s)?.encode_png().map_err(|e| e.to_string())
+}
+
+fn num(v: f64) -> String {
+    let s = format!("{v:.2}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.into() }
+}
+
+fn path_data(ops: &[PathOp]) -> String {
+    let mut d = String::new();
+    let p = |q: Pt| format!("{} {}", num(q[0]), num(q[1]));
+    for op in ops {
+        let _ = match *op {
+            PathOp::M(a) => write!(d, "M{}", p(a)),
+            PathOp::L(a) => write!(d, "L{}", p(a)),
+            PathOp::Q(a, b) => write!(d, "Q{} {}", p(a), p(b)),
+            PathOp::C(a, b, c) => write!(d, "C{} {} {}", p(a), p(b), p(c)),
+            PathOp::Z => write!(d, "Z"),
+        };
+    }
+    d
+}
+
+fn paint_attr(name: &str, c: Rgba) -> String {
+    match c.3 {
+        0 => format!("{name}=\"none\""),
+        255 => format!("{name}=\"{}\"", c.css()),
+        a => format!("{name}=\"{}\" {name}-opacity=\"{}\"", c.css(), num(a as f64 / 255.0)),
+    }
+}
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+pub fn svg(
+    elements: &[Arc<Element>],
+    files: &Files,
+    canvas: &str,
+    s: &Settings,
+) -> Result<String, String> {
+    if elements.is_empty() {
+        return Err(plain("alerts.cannotExportEmptyCanvas", "There is nothing to export.").into());
+    }
+    let images = Images::default();
+    let cx = Context { dark: s.dark, canvas, files, images: &images };
+    let b = raster::drawn_bounds(elements, &cx).expand(s.padding);
+    let (w, h) = (b.width(), b.height());
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {0} {1}\" width=\"{2}\" height=\"{3}\">\n",
+        num(w),
+        num(h),
+        num(w * s.scale),
+        num(h * s.scale)
+    );
+    if s.background {
+        let c = color::resolve(canvas, s.dark);
+        let _ = writeln!(out, "<rect width=\"100%\" height=\"100%\" {}/>", paint_attr("fill", c));
+    }
+    for (i, e) in elements.iter().enumerate() {
+        let origin = [e.x - b.x1, e.y - b.y1];
+        // clips are in the drawing's coordinates, outside of the element's transform
+        let mut clip = String::new();
+        if let Some(hole) = raster::label_hole(e, elements) {
+            let r = hole.translate([-b.x1, -b.y1]);
+            let _ = write!(
+                clip,
+                "<mask id=\"m{i}\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"{0}\" height=\"{1}\"><rect width=\"{0}\" height=\"{1}\" fill=\"#fff\"/><rect x=\"{2}\" y=\"{3}\" width=\"{4}\" height=\"{5}\" fill=\"#000\"/></mask>",
+                num(w), num(h), num(r.x1), num(r.y1), num(r.width()), num(r.height())
+            );
+        }
+        let frame = e.frame_id.as_ref().and_then(|id| elements.iter().find(|f| f.id == *id));
+        if let Some(f) = frame {
+            let r = shape::unrotated_bounds(f).translate([-b.x1, -b.y1]);
+            let _ = write!(
+                clip,
+                "<clipPath id=\"c{i}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>",
+                num(r.x1), num(r.y1), num(r.width()), num(r.height())
+            );
+        }
+        out.push_str(&clip);
+        out.push_str("<g");
+        if clip.contains("<mask") {
+            let _ = write!(out, " mask=\"url(#m{i})\"");
+        }
+        if frame.is_some() {
+            let _ = write!(out, " clip-path=\"url(#c{i})\"");
+        }
+        if e.opacity < 100.0 {
+            let _ = write!(out, " opacity=\"{}\"", num(e.opacity / 100.0));
+        }
+        let c = shape::local_bounds(e).center();
+        let _ = write!(out, "><g transform=\"translate({} {})", num(origin[0]), num(origin[1]));
+        if e.angle != 0.0 {
+            let _ = write!(out, " rotate({} {} {})", num(e.angle.to_degrees()), num(c[0]), num(c[1]));
+        }
+        out.push_str("\">\n");
+        for (k, item) in shape::draw(e, s.dark, canvas).iter().enumerate() {
+            match item {
+                Item::Path { ops, paint } => {
+                    let attrs = match paint {
+                        Paint::Fill { color, even_odd } => format!(
+                            "{}{}",
+                            paint_attr("fill", *color),
+                            if *even_odd { " fill-rule=\"evenodd\"" } else { "" }
+                        ),
+                        Paint::Stroke { color, width, dash } => format!(
+                            "fill=\"none\" {} stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"{}",
+                            paint_attr("stroke", *color),
+                            num(*width),
+                            dash.map_or(String::new(), |d| format!(
+                                " stroke-dasharray=\"{} {}\"",
+                                num(d[0]),
+                                num(d[1])
+                            ))
+                        ),
+                    };
+                    let _ = writeln!(out, "<path d=\"{}\" {attrs}/>", path_data(ops));
+                }
+                Item::Image { file, w, h, scale, crop, radius } => {
+                    let Some(f) = files.get(file) else { continue };
+                    let (sx, sy) = (scale[0].signum(), scale[1].signum());
+                    let view = match crop {
+                        Some(c) => (c.x, c.y, c.width, c.height, c.natural_width, c.natural_height),
+                        None => (0.0, 0.0, *w, *h, *w, *h),
+                    };
+                    let _ = writeln!(
+                        out,
+                        "<clipPath id=\"r{i}_{k}\"><rect width=\"{0}\" height=\"{1}\" rx=\"{2}\"/></clipPath><g clip-path=\"url(#r{i}_{k})\"><g transform=\"translate({3} {4}) scale({sx} {sy})\"><svg width=\"{0}\" height=\"{1}\" viewBox=\"{5} {6} {7} {8}\" preserveAspectRatio=\"none\"><image width=\"{9}\" height=\"{10}\" preserveAspectRatio=\"none\" href=\"{11}\"/></svg></g></g>",
+                        num(*w), num(*h), num(*radius),
+                        num(if sx < 0.0 { *w } else { 0.0 }), num(if sy < 0.0 { *h } else { 0.0 }),
+                        num(view.0), num(view.1), num(view.2), num(view.3), num(view.4), num(view.5),
+                        escape(&f.data_url)
+                    );
+                }
+            }
+        }
+        out.push_str("</g></g>\n");
+    }
+    out.push_str("</svg>\n");
+    Ok(out)
+}

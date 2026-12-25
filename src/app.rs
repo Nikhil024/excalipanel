@@ -1,0 +1,1367 @@
+//! The application: state, files, keyboard shortcuts and the window's life cycle.
+
+use crate::ai;
+use crate::canvas::{Canvas, Gesture};
+use crate::color;
+use crate::connect::{Connections, Places};
+use crate::editor::{Align, ArrowType, Editor, Order, Snapshot, same_elements, set_arrow_type};
+use crate::export::{self, Settings as ExportSettings};
+use crate::geom::*;
+use crate::lang::{self, fill, plain, t};
+use crate::link::Link;
+use crate::model::*;
+use crate::raster;
+use crate::shape;
+use crate::text;
+use egui::{Context, Key, Modifiers, ViewportCommand};
+use serde::{Deserialize, Serialize};
+use std::fs::File;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tool {
+    Hand,
+    Select,
+    Rectangle,
+    Diamond,
+    Ellipse,
+    Arrow,
+    Line,
+    Draw,
+    Text,
+    Image,
+    Eraser,
+    Frame,
+    Note,
+    Embed,
+    /// Turns a freehand stroke into the shape it looks like.
+    Sketch,
+    Laser,
+    /// The bucket.
+    Fill,
+    Lasso,
+    /// Text to diagram. It asks for the text right away.
+    Diagram,
+}
+
+impl Tool {
+    /// The kind of element it draws by dragging a box or a line.
+    pub fn kind(self) -> Option<Kind> {
+        Some(match self {
+            Tool::Rectangle => Kind::Rectangle,
+            Tool::Diamond => Kind::Diamond,
+            Tool::Ellipse => Kind::Ellipse,
+            Tool::Arrow => Kind::Arrow,
+            Tool::Line => Kind::Line,
+            Tool::Draw => Kind::Freedraw,
+            Tool::Text => Kind::Text,
+            Tool::Frame => Kind::Frame,
+            Tool::Note => Kind::StickyNote,
+            Tool::Embed => Kind::Other("embeddable".into()),
+            _ => return None,
+        })
+    }
+}
+
+/// What to do once unsaved changes are dealt with.
+#[derive(Clone, Copy, Debug)]
+pub enum Next {
+    Quit,
+    /// Close the tab in front.
+    Close,
+}
+
+pub enum Dialog {
+    Unsaved(Next),
+    Export { settings: ExportSettings, selection: bool, preview: Option<Preview> },
+    Preferences(Page),
+    /// Text to diagram.
+    Describe,
+    ClearCanvas,
+    /// Asks for the web page of an embed.
+    Address { id: String, text: String, problem: bool },
+}
+
+/// A page of the preferences.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Appearance,
+    Shortcuts,
+    Ai,
+    Language,
+}
+
+pub struct Preview {
+    pub key: String,
+    pub texture: Option<egui::TextureHandle>,
+    pub size: [u32; 2],
+}
+
+/// Requests that need a native dialog, done at the end of the frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Open,
+    SaveAs,
+    Image,
+    ExportPng,
+    ExportSvg,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub dark: bool,
+    pub grid: bool,
+    pub recent: Vec<PathBuf>,
+    /// Don't let AI apps see and change the drawing.
+    pub refuse_agents: bool,
+    /// Tools the toolbar leaves out.
+    pub hidden_tools: Vec<Tool>,
+    /// The code of the interface's language.
+    pub language: String,
+    pub ai: ai::Settings,
+}
+
+impl Preferences {
+    pub fn read(data_dir: &Path) -> Self {
+        let s = std::fs::read_to_string(data_dir.join("settings.json")).ok();
+        s.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+}
+
+/// An open drawing. What the one in front has is in the app itself, and its place here is
+/// empty until another one comes to the front.
+#[derive(Default)]
+struct Tab {
+    /// Tells drawings without a file apart.
+    number: usize,
+    /// While quitting: its changes needn't be saved.
+    given_up: bool,
+    ed: Editor,
+    canvas: Canvas,
+    path: Option<PathBuf>,
+    agent_left: Option<Snapshot>,
+    recovery: Option<Recovery>,
+}
+
+pub struct App {
+    tabs: Vec<Tab>,
+    front: usize,
+    pub ed: Editor,
+    pub tool: Tool,
+    /// The one before the hand or the eraser.
+    previous: Tool,
+    /// Keep the tool after drawing instead of going back to selecting.
+    pub keep_tool: bool,
+    /// Off in tests, where nobody could answer them.
+    pub file_dialogs: bool,
+    pub canvas: Canvas,
+    pub prefs: Preferences,
+    pub path: Option<PathBuf>,
+    pub dialog: Option<Dialog>,
+    pub ask: Option<Ask>,
+    pub toast: Option<(String, f64)>,
+    after_save: Option<Next>,
+    style_source: Option<(Arc<Element>, Option<Arc<Element>>)>,
+    title: String,
+    quitting: bool,
+    data_dir: Option<PathBuf>,
+    recovery: Option<Recovery>,
+    /// The connection for AI apps.
+    pub link: Option<Link>,
+    /// What starting the app again is to open.
+    pub later_starts: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
+    pub connections: Option<Connections>,
+    /// How the drawing was after an AI app's last change.
+    pub agent_left: Option<Snapshot>,
+    focused: bool,
+    pub describe: Describe,
+    /// The menu bar is the window's title bar as well.
+    pub own_title_bar: bool,
+    pub icon: Option<egui::TextureHandle>,
+}
+
+/// Text to diagram, as far as it isn't in the preferences.
+#[derive(Default)]
+pub struct Describe {
+    pub text: String,
+    pub problem: Option<String>,
+    /// A diagram that's being made.
+    pub making: Option<Receiver<Result<Value, String>>>,
+    /// The models the service offers, once asked for.
+    pub models: Option<Result<Vec<String>, String>>,
+    pub looking: Option<Receiver<Result<Vec<String>, String>>>,
+}
+
+/// A copy of unsaved work, for after a crash. The lock tells a running instance's
+/// file from one left behind.
+struct Recovery {
+    file: PathBuf,
+    lock_path: PathBuf,
+    _lock: File,
+    written: Vec<Arc<Element>>,
+    at: f64,
+}
+
+impl Recovery {
+    fn new(file: PathBuf, lock_path: PathBuf, lock: File) -> Self {
+        Recovery { file, lock_path, _lock: lock, written: vec![], at: 0.0 }
+    }
+
+    /// Its drawing is closed.
+    fn end(self) {
+        let Recovery { file, lock_path, _lock, .. } = self;
+        drop(_lock);
+        let _ = std::fs::remove_file(file);
+        let _ = std::fs::remove_file(lock_path);
+    }
+}
+
+/// Whether two paths are the same file, however they're written.
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+pub fn default_data_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|d| Path::new(&d).join("excalidraw-rs"))
+}
+
+/// Replaces a file in one go, so a crash can't leave half of it.
+pub fn cant_open(name: &str, reason: &str) -> String {
+    fill("app.cant_open", "Couldn't open {name}: {reason}", &[("name", name), ("reason", reason)])
+}
+
+pub fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".tmp");
+    let tmp = path.with_file_name(name);
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+impl App {
+    /// `data_dir` is where preferences and recovery files go; `None` keeps nothing.
+    pub fn new(ctx: &Context, data_dir: Option<PathBuf>, open: Option<PathBuf>) -> Self {
+        crate::ui::setup(ctx);
+        let prefs = data_dir.as_deref().map(Preferences::read).unwrap_or_default();
+        lang::set(&prefs.language);
+        let mut app = App {
+            tabs: vec![Tab { number: 1, ..Default::default() }],
+            front: 0,
+            ed: Editor::default(),
+            tool: Tool::Select,
+            previous: Tool::Select,
+            keep_tool: false,
+            file_dialogs: true,
+            canvas: Canvas::default(),
+            prefs,
+            path: None,
+            dialog: None,
+            ask: None,
+            toast: None,
+            after_save: None,
+            style_source: None,
+            title: String::new(),
+            quitting: false,
+            data_dir,
+            recovery: None,
+            link: None,
+            later_starts: None,
+            connections: None,
+            agent_left: None,
+            focused: false,
+            describe: Describe::default(),
+            own_title_bar: false,
+            icon: None,
+        };
+        app.allow_agents(ctx, !app.prefs.refuse_agents);
+        if let Some(d) = &app.data_dir {
+            let usual = crate::link::is_usual(d);
+            if let Some(p) = if usual { Places::usual() } else { Some(Places::within(d)) } {
+                let mut c = Connections::new(p, d);
+                c.outside = usual;
+                c.check(ctx);
+                app.connections = Some(c);
+            }
+        }
+        // opened with a file, leave earlier unsaved work for the next plain start
+        let left = app.left_behind(open.is_none());
+        app.recovery = app.new_recovery();
+        if let Some(p) = open {
+            app.open_path(ctx, &p);
+        } else if !left.is_empty() {
+            for (scene, recovery) in left {
+                app.make_room();
+                app.load(Editor::new(scene), None);
+                app.ed.mark_unsaved();
+                // kept on disk under this instance's lock until it's saved
+                if let Some(r) = app.recovery.replace(recovery) {
+                    r.end();
+                }
+            }
+            app.say(ctx, t("app.recovered", "Recovered unsaved work from last time"));
+        }
+        app
+    }
+
+    /// Lets AI apps in, or not.
+    pub fn allow_agents(&mut self, ctx: &Context, allow: bool) {
+        self.prefs.refuse_agents = !allow;
+        self.link = None;
+        if let Some(d) = self.data_dir.clone().filter(|_| allow) {
+            match Link::start(ctx, &d) {
+                Ok(l) => self.link = Some(l),
+                Err(e) => eprintln!("AI apps can't connect: {e}"),
+            }
+        }
+    }
+
+    pub fn say(&mut self, ctx: &Context, message: impl Into<String>) {
+        self.toast = Some((message.into(), ctx.input(|i| i.time) + 4.0));
+    }
+
+    // ------------------------------------------------------------------ tabs
+
+    pub fn tab_count(&self) -> usize {
+        self.tabs.len()
+    }
+
+    pub fn front_tab(&self) -> usize {
+        self.front
+    }
+
+    pub fn tab_path(&self, i: usize) -> Option<&Path> {
+        if i == self.front { self.path.as_deref() } else { self.tabs[i].path.as_deref() }
+    }
+
+    pub fn tab_is_dirty(&self, i: usize) -> bool {
+        if i == self.front { self.ed.is_dirty() } else { self.tabs[i].ed.is_dirty() }
+    }
+
+    pub fn tab_name(&self, i: usize) -> String {
+        match (self.tab_path(i), self.tabs[i].number) {
+            (Some(p), _) => p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+            (None, 0 | 1) => plain("labels.untitled", "Untitled").into(),
+            (None, n) => format!("{} {n}", plain("labels.untitled", "Untitled")),
+        }
+    }
+
+    /// Completes what's being drawn or typed.
+    fn settle(&mut self) {
+        self.canvas.finish(&mut self.ed);
+        self.ed.commit();
+    }
+
+    /// Swaps what the app has with what the tab in front has.
+    fn exchange(&mut self) {
+        let t = &mut self.tabs[self.front];
+        std::mem::swap(&mut self.ed, &mut t.ed);
+        std::mem::swap(&mut self.canvas, &mut t.canvas);
+        std::mem::swap(&mut self.path, &mut t.path);
+        std::mem::swap(&mut self.agent_left, &mut t.agent_left);
+        std::mem::swap(&mut self.recovery, &mut t.recovery);
+    }
+
+    /// Brings a drawing to the front.
+    pub fn show_tab(&mut self, i: usize) {
+        if i == self.front || i >= self.tabs.len() {
+            return;
+        }
+        self.settle();
+        self.write_recovery(f64::INFINITY);
+        let before = self.front;
+        self.exchange();
+        self.front = i;
+        self.exchange();
+        let left = &mut self.tabs[before];
+        // the tools and colours at hand are for all drawings
+        self.ed.style = left.ed.style.clone();
+        self.canvas.take_over(&mut left.canvas);
+    }
+
+    /// Shows the next drawing, or the one before.
+    fn next_tab(&mut self, back: bool) {
+        let n = self.tabs.len();
+        self.show_tab((self.front + if back { n - 1 } else { 1 }) % n);
+    }
+
+    /// The lowest number no other drawing without a file has.
+    fn free_number(&self) -> usize {
+        let taken = |n: usize| (0..self.tabs.len()).any(|i| self.tab_path(i).is_none() && self.tabs[i].number == n);
+        (1..).find(|n| !taken(*n)).expect("some are free")
+    }
+
+    /// Starts an empty drawing in a tab of its own.
+    pub fn new_tab(&mut self) {
+        let recovery = self.new_recovery();
+        self.tabs.push(Tab { number: self.free_number(), recovery, ..Default::default() });
+        self.show_tab(self.tabs.len() - 1);
+        self.canvas.reset();
+        self.tool = Tool::Select;
+    }
+
+    /// Has an empty drawing in front to load something in.
+    fn make_room(&mut self) {
+        self.settle();
+        if self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
+            self.new_tab();
+        }
+    }
+
+    /// Closes a tab, asking first if it has changes.
+    pub fn close_tab(&mut self, ctx: &Context, i: usize) {
+        self.settle();
+        if self.tab_is_dirty(i) {
+            self.show_tab(i);
+            self.leave(ctx, Next::Close);
+        } else {
+            self.drop_tab(i);
+        }
+    }
+
+    fn drop_tab(&mut self, i: usize) {
+        if self.tabs.len() == 1 {
+            // there's always one
+            self.load(Editor::default(), None);
+            self.agent_left = None;
+            self.tabs[0].number = 1;
+            return self.drop_recovery_file();
+        }
+        if i == self.front {
+            self.show_tab(if i + 1 < self.tabs.len() { i + 1 } else { i - 1 });
+        }
+        if let Some(r) = self.tabs.remove(i).recovery {
+            r.end();
+        }
+        if i < self.front {
+            self.front -= 1;
+        }
+    }
+
+    // ----------------------------------------------------------------- files
+
+    fn load(&mut self, ed: Editor, path: Option<PathBuf>) {
+        let style = self.ed.style.clone();
+        self.ed = ed;
+        self.ed.style = style;
+        self.path = path;
+        self.tool = Tool::Select;
+        self.canvas.reset();
+    }
+
+    /// Opens a drawing in a tab, or shows the one it's open in.
+    /// Opens what the app was started with since, once there's no dialog in the way.
+    fn open_for_later_starts(&mut self, ctx: &Context) {
+        if self.dialog.is_some() || self.quitting || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let paths: Vec<_> = self.later_starts.iter().flat_map(|r| r.try_iter().flatten()).collect();
+        for p in paths {
+            self.open_path(ctx, &p);
+        }
+    }
+
+    pub fn open_path(&mut self, ctx: &Context, path: &Path) {
+        let read = std::fs::read_to_string(path).map_err(|e| e.to_string());
+        let open = (0..self.tabs.len()).find(|i| self.tab_path(*i).is_some_and(|p| same_file(p, path)));
+        if let Some(i) = open {
+            self.show_tab(i);
+            self.settle();
+            // unless another program changed the file
+            if self.ed.is_dirty() || read.as_ref().is_ok_and(|t| *t == self.ed.scene.to_file()) {
+                return self.remember(path);
+            }
+        }
+        match read.and_then(|t| Scene::parse(&t)) {
+            Ok(scene) => {
+                if open.is_none() {
+                    self.make_room();
+                }
+                self.load(Editor::new(scene), Some(path.into()));
+                self.drop_recovery_file();
+                self.remember(path);
+            }
+            Err(e) => {
+                self.prefs.recent.retain(|p| p != path);
+                self.say(ctx, cant_open(&file_name(path), &e));
+            }
+        }
+    }
+
+    pub fn save_path(&mut self, ctx: &Context, path: &Path) -> bool {
+        match write_file(path, self.ed.scene.to_file().as_bytes()) {
+            Ok(()) => {
+                self.ed.mark_saved();
+                // another tab that had this file keeps its drawing, without the file
+                for i in (0..self.tabs.len()).filter(|i| *i != self.front) {
+                    if self.tab_path(i).is_some_and(|p| same_file(p, path)) {
+                        let number = self.free_number();
+                        let t = &mut self.tabs[i];
+                        (t.path, t.number) = (None, number);
+                        t.ed.mark_unsaved();
+                    }
+                }
+                self.path = Some(path.into());
+                self.remember(path);
+                self.drop_recovery_file();
+                self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
+                true
+            }
+            Err(e) => {
+                self.after_save = None;
+                self.say(ctx, fill("app.cant_save", "Couldn't save {name}: {reason}", &[("name", &file_name(path)), ("reason", &e.to_string())]));
+                false
+            }
+        }
+    }
+
+    pub fn save(&mut self, ctx: &Context) {
+        self.settle();
+        match self.path.clone() {
+            Some(p) => {
+                if self.save_path(ctx, &p) {
+                    self.continue_after_save(ctx);
+                }
+            }
+            None => self.ask = Some(Ask::SaveAs),
+        }
+    }
+
+    fn continue_after_save(&mut self, ctx: &Context) {
+        if let Some(next) = self.after_save.take() {
+            self.proceed(ctx, next);
+        }
+    }
+
+    /// Closes the drawing or the app, asking first about changes.
+    pub fn leave(&mut self, ctx: &Context, next: Next) {
+        self.settle();
+        match next {
+            Next::Quit => {
+                self.tabs.iter_mut().for_each(|t| t.given_up = false);
+                self.quit(ctx);
+            }
+            Next::Close if self.ed.is_dirty() => self.dialog = Some(Dialog::Unsaved(next)),
+            Next::Close => self.proceed(ctx, next),
+        }
+    }
+
+    /// Quits once every drawing is saved or given up.
+    fn quit(&mut self, ctx: &Context) {
+        // the one in front first
+        let all = std::iter::once(self.front).chain(0..self.tabs.len());
+        if let Some(i) = all.into_iter().find(|i| self.tab_is_dirty(*i) && !self.tabs[*i].given_up) {
+            self.show_tab(i);
+            self.dialog = Some(Dialog::Unsaved(Next::Quit));
+        } else {
+            self.quitting = true;
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
+    }
+
+    pub fn save_then(&mut self, ctx: &Context, next: Next) {
+        self.after_save = Some(next);
+        self.save(ctx);
+    }
+
+    /// Goes on, whether the drawing is saved or not.
+    pub fn proceed(&mut self, ctx: &Context, next: Next) {
+        match next {
+            Next::Quit => {
+                self.tabs[self.front].given_up = true;
+                self.quit(ctx);
+            }
+            Next::Close => self.drop_tab(self.front),
+        }
+    }
+
+    fn remember(&mut self, path: &Path) {
+        self.prefs.recent.retain(|p| p != path);
+        self.prefs.recent.insert(0, path.into());
+        self.prefs.recent.truncate(8);
+        self.save_preferences();
+    }
+
+    pub fn save_preferences(&self) {
+        if let Some(d) = &self.data_dir {
+            let _ = std::fs::create_dir_all(d);
+            let s = serde_json::to_string_pretty(&self.prefs).expect("plain data");
+            let _ = write_file(&d.join("settings.json"), s.as_bytes());
+        }
+    }
+
+    pub fn document_name(&self) -> String {
+        self.tab_name(self.front)
+    }
+
+    /// Runs a native file dialog and what follows from it.
+    fn answer(&mut self, ctx: &Context, frame: &eframe::Frame, ask: Ask) {
+        let dialog = || rfd::FileDialog::new().set_parent(frame);
+        let drawing = |d: rfd::FileDialog| d.add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json"]);
+        let name = self.document_name();
+        match ask {
+            Ask::Open => {
+                if let Some(p) = drawing(dialog()).add_filter(plain("app.all_files", "All files"), &["*"]).pick_file() {
+                    self.open_path(ctx, &p);
+                }
+            }
+            Ask::SaveAs => {
+                let d = dialog()
+                    .add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw"])
+                    .set_file_name(format!("{name}.excalidraw"));
+                match d.save_file() {
+                    Some(p) if self.save_path(ctx, &p) => self.continue_after_save(ctx),
+                    Some(_) => {}
+                    None => self.after_save = None,
+                }
+            }
+            Ask::Image => {
+                let d = dialog().add_filter(plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]);
+                if let Some(paths) = d.pick_files() {
+                    for p in paths {
+                        let at = self.canvas.view_center();
+                        self.insert_image_file(ctx, &p, at);
+                    }
+                }
+            }
+            Ask::ExportPng => {
+                let d = dialog().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png"));
+                if let Some(p) = d.save_file() {
+                    let result = self.export_png();
+                    self.finish_export(ctx, &p, result);
+                }
+            }
+            Ask::ExportSvg => {
+                let d = dialog().add_filter("SVG", &["svg"]).set_file_name(format!("{name}.svg"));
+                if let Some(p) = d.save_file() {
+                    let result = self.export_svg().map(String::into_bytes);
+                    self.finish_export(ctx, &p, result);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- export
+
+    pub fn export_scope(&self) -> (Scene, ExportSettings) {
+        match &self.dialog {
+            Some(Dialog::Export { settings, selection: true, .. }) if !self.ed.selected.is_empty() => {
+                (self.ed.selection_scene(), *settings)
+            }
+            Some(Dialog::Export { settings, .. }) => (self.ed.scene.clone(), *settings),
+            _ => (self.ed.scene.clone(), ExportSettings::default()),
+        }
+    }
+
+    pub fn export_png(&self) -> Result<Vec<u8>, String> {
+        let (scene, s) = self.export_scope();
+        export::png(&scene.elements, &scene.files, scene.background(), &s)
+    }
+
+    pub fn export_svg(&self) -> Result<String, String> {
+        let (scene, s) = self.export_scope();
+        export::svg(&scene.elements, &scene.files, scene.background(), &s)
+    }
+
+    pub fn copy_png(&mut self, ctx: &Context) {
+        let (scene, s) = self.export_scope();
+        match export::pixmap(&scene.elements, &scene.files, scene.background(), &s) {
+            Ok(p) => {
+                let size = [p.width() as usize, p.height() as usize];
+                ctx.copy_image(egui::ColorImage::from_rgba_premultiplied(size, p.data()));
+                self.dialog = None;
+                self.say(ctx, t("toast.copyToClipboard", "Copied to the clipboard as an image"));
+            }
+            Err(e) => self.say(ctx, lang::visual(&e)),
+        }
+    }
+
+    fn finish_export(&mut self, ctx: &Context, path: &Path, result: Result<Vec<u8>, String>) {
+        match result.and_then(|b| write_file(path, &b).map_err(|e| e.to_string())) {
+            Ok(()) => {
+                self.dialog = None;
+                self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
+            }
+            Err(e) => self.say(ctx, fill("app.cant_export", "Couldn't export: {reason}", &[("reason", &e)])),
+        }
+    }
+
+    // ------------------------------------------------------------- clipboard
+
+    pub fn copy(&mut self, ctx: &Context) {
+        if !self.ed.selected.is_empty() {
+            ctx.copy_text(self.ed.selection_scene().to_clipboard());
+        }
+    }
+
+    pub fn cut(&mut self, ctx: &Context) {
+        self.copy(ctx);
+        self.ed.delete_selected();
+    }
+
+    pub fn paste_text(&mut self, s: &str) {
+        let at = self.canvas.paste_position();
+        if let Ok(scene) = Scene::parse(s) {
+            self.ed.paste(&scene, at);
+        } else if !s.trim().is_empty() {
+            let mut e = self.ed.new_element(Kind::Text, at);
+            let (font, size, lh) = (e.font(), e.size(), e.line_height());
+            let s = s.trim_end().replace('\r', "");
+            let (w, h) = text::measure(font, size, lh, &s);
+            if w > 800.0 {
+                e.auto_resize = Some(false);
+                e.width = 800.0;
+            }
+            [e.x, e.y] = [at[0] - w.min(800.0) / 2.0, at[1] - h / 2.0];
+            let id = self.ed.add(e);
+            self.ed.edit(&id, |e| e.text_align = Some("left".into()));
+            self.ed.set_text(&id, &s);
+            self.ed.selected = [id].into();
+        }
+        self.tool = Tool::Select;
+    }
+
+    fn paste_image(&mut self, ctx: &Context, img: &egui::ColorImage) {
+        let [w, h] = img.resolution();
+        let raw: Vec<u8> = img.pixels().iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
+        let mut png = std::io::Cursor::new(vec![]);
+        let ok = image::RgbaImage::from_raw(w as u32, h as u32, raw)
+            .is_some_and(|i| i.write_to(&mut png, image::ImageFormat::Png).is_ok());
+        if ok {
+            let at = self.canvas.paste_position();
+            self.insert_image(ctx, "image/png", png.get_ref(), at);
+        }
+    }
+
+    /// Pastes from a menu, where there's no paste event to rely on.
+    pub fn paste_from_clipboard(&mut self, ctx: &Context) {
+        let Ok(mut c) = arboard::Clipboard::new() else { return };
+        if let Ok(s) = c.get_text() {
+            self.paste_text(&s);
+        } else if let Ok(i) = c.get_image() {
+            let img = egui::ColorImage::from_rgba_unmultiplied([i.width, i.height], &i.bytes);
+            self.paste_image(ctx, &img);
+        }
+    }
+
+    pub fn insert_image_file(&mut self, ctx: &Context, path: &Path, at: Pt) {
+        let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        let mime = match ext.as_str() {
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "bmp" => "image/bmp",
+            "svg" => "image/svg+xml",
+            _ => "image/png",
+        };
+        match std::fs::read(path) {
+            Ok(b) => self.insert_image(ctx, mime, &b, at),
+            Err(e) => self.say(ctx, cant_open(&file_name(path), &e.to_string())),
+        }
+    }
+
+    fn insert_image(&mut self, ctx: &Context, mime: &str, bytes: &[u8], at: Pt) {
+        let file = FileData::from_bytes(mime, bytes);
+        let files = Files::from([(file.id.clone(), Arc::new(file.clone()))]);
+        match self.canvas.images.get(&file.id, &files) {
+            Some(p) => {
+                let size = (p.width() as f64, p.height() as f64);
+                let max = self.canvas.view_bounds().width().min(self.canvas.view_bounds().height()) * 0.6;
+                self.ed.add_image(file, size, at, max.max(50.0));
+                self.tool = Tool::Select;
+            }
+            None => self.say(ctx, t("app.bad_image", "That image can't be read")),
+        }
+    }
+
+    fn drop_files(&mut self, ctx: &Context, files: &[egui::DroppedFileHandle]) {
+        for f in files {
+            let p = f.path();
+            let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+            if ext == "excalidraw" || ext == "json" {
+                self.open_path(ctx, p);
+                continue;
+            }
+            let at = self.canvas.paste_position();
+            self.insert_image_file(ctx, p, at);
+        }
+    }
+
+    // -------------------------------------------------------------- recovery
+
+    /// What instances that crashed left, oldest first, if it's to be restored.
+    fn left_behind(&self, restore: bool) -> Vec<(Scene, Recovery)> {
+        let mut found = vec![];
+        let dir = self.data_dir.as_ref().map(|d| d.join("recovery"));
+        for entry in dir.and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+            let lock_path = entry.path();
+            if lock_path.extension().is_none_or(|e| e != "lock") {
+                continue;
+            }
+            // a lock that can be taken belongs to an instance that's gone
+            let Ok(lock) = File::options().write(true).open(&lock_path) else { continue };
+            if lock.try_lock().is_err() {
+                continue;
+            }
+            let file = lock_path.with_extension("excalidraw");
+            if restore && let Ok(t) = std::fs::read_to_string(&file) {
+                if let Some(s) = Scene::parse(&t).ok().filter(|s| !s.elements.is_empty()) {
+                    let when = file.metadata().and_then(|m| m.modified()).ok();
+                    found.push((when, s, Recovery::new(file, lock_path, lock)));
+                }
+            } else if !file.exists() {
+                drop(lock);
+                let _ = std::fs::remove_file(&lock_path);
+            }
+        }
+        found.sort_by_key(|f| f.0);
+        found.into_iter().map(|(_, s, r)| (s, r)).collect()
+    }
+
+    /// Every drawing has a recovery file of its own.
+    fn new_recovery(&self) -> Option<Recovery> {
+        let dir = self.data_dir.as_ref()?.join("recovery");
+        std::fs::create_dir_all(&dir).ok()?;
+        let lock_path = dir.join(format!("{}.lock", new_id()));
+        let lock = File::create(&lock_path).ok()?;
+        lock.try_lock().ok()?;
+        Some(Recovery::new(lock_path.with_extension("excalidraw"), lock_path, lock))
+    }
+
+    fn write_recovery(&mut self, now: f64) {
+        let Some(r) = &mut self.recovery else { return };
+        if now - r.at < 3.0 || same_elements(&r.written, &self.ed.scene.elements) || !self.ed.is_dirty() {
+            return;
+        }
+        r.at = if now.is_finite() { now } else { r.at };
+        r.written = self.ed.scene.elements.clone();
+        if let Err(e) = write_file(&r.file, self.ed.scene.to_file().as_bytes()) {
+            eprintln!("couldn't write the recovery file: {e}");
+        }
+    }
+
+    fn drop_recovery_file(&mut self) {
+        if let Some(r) = &mut self.recovery {
+            let _ = std::fs::remove_file(&r.file);
+            r.written.clear();
+        }
+    }
+
+    // ------------------------------------------------------------- shortcuts
+
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.canvas.finish(&mut self.ed);
+        if tool == Tool::Image {
+            self.ask = Some(Ask::Image);
+            self.tool = Tool::Select;
+            return;
+        }
+        if tool == Tool::Diagram {
+            self.ed.commit();
+            self.describe.problem = None;
+            self.dialog = Some(Dialog::Describe);
+            self.tool = Tool::Select;
+            return;
+        }
+        // picking the hand or the eraser again goes back
+        let toggles = matches!(tool, Tool::Hand | Tool::Eraser);
+        if toggles && self.tool == tool {
+            return self.back();
+        }
+        if tool != Tool::Select {
+            self.ed.selected.clear();
+            self.ed.open_group = None;
+        }
+        if toggles {
+            self.previous = self.tool;
+        }
+        self.tool = tool;
+    }
+
+    /// From the hand or the eraser to the tool before it.
+    fn back(&mut self) {
+        self.tool = std::mem::replace(&mut self.previous, Tool::Select);
+    }
+
+    /// The bucket's colour.
+    pub fn paint(&self) -> String {
+        let c = &self.ed.style.background;
+        if color::is_transparent(c) { color::BACKGROUND_PICKS[2].into() } else { c.clone() }
+    }
+
+    /// Goes on to the next arrow type, for arrows still to be drawn.
+    fn cycle_arrows(&mut self) {
+        // the last one may still be selected
+        self.set_tool(Tool::Arrow);
+        self.ed.style.arrow = match self.ed.style.arrow {
+            ArrowType::Sharp => ArrowType::Round,
+            ArrowType::Round => ArrowType::Elbow,
+            ArrowType::Elbow => ArrowType::Sharp,
+        };
+    }
+
+    fn cycle_paint(&mut self) {
+        let picks = &color::BACKGROUND_PICKS[1..];
+        let now = self.paint();
+        let next = picks.iter().position(|c| *c == now).map_or(0, |i| (i + 1) % picks.len());
+        self.ed.style.background = picks[next].into();
+    }
+
+    /// Opens an embed's web page in the browser, or asks which one it is.
+    pub fn open_embed(&mut self, e: &Element) {
+        match e.link.clone().filter(|l| is_web(l)) {
+            Some(l) => self.open_page(&l),
+            None => self.ask_address(e),
+        }
+    }
+
+    /// Opens a web page in the browser.
+    pub fn open_page(&mut self, address: &str) {
+        if self.file_dialogs
+            && let Err(e) = open::that_detached(address)
+        {
+            self.toast = Some((cant_open(address, &e.to_string()), self.canvas.time + 4.0));
+        }
+    }
+
+    /// Asks the AI service for the diagram that's described.
+    pub fn make_diagram(&mut self, ctx: &Context) {
+        let text = self.describe.text.trim().to_string();
+        self.describe.problem = None;
+        match self.prefs.ai.access() {
+            _ if text.is_empty() => {}
+            Ok(a) => self.describe.making = Some(ai::aside(ctx, move || ai::diagram(&a, &text))),
+            Err(e) => self.describe.problem = Some(e),
+        }
+    }
+
+    pub fn look_for_models(&mut self, ctx: &Context) {
+        self.describe.models = None;
+        self.describe.looking = None;
+        match self.prefs.ai.access() {
+            Ok(a) => self.describe.looking = Some(ai::aside(ctx, move || ai::models(&a))),
+            Err(e) => self.describe.models = Some(Err(e)),
+        }
+    }
+
+    /// Takes what an AI service answered.
+    fn hear_ai(&mut self, ctx: &Context) {
+        if let Some(m) = self.describe.looking.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.describe.looking = None;
+            self.describe.models = Some(m);
+        }
+        if let Some(made) = self.describe.making.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.describe.making = None;
+            let drawn = made.and_then(|d| {
+                // what's wrong with it is of no use to the user
+                self.do_for(ctx, "create_diagram", &d, plain("app.ai", "AI")).map_err(|_| ai::not_a_diagram())
+            });
+            match drawn {
+                Ok(_) => {
+                    // it isn't for other AI apps to take back
+                    self.agent_left = None;
+                    self.describe.text.clear();
+                    self.dialog = None;
+                    self.tool = Tool::Select;
+                }
+                Err(e) => self.describe.problem = Some(e),
+            }
+        }
+    }
+
+    pub fn open_preferences(&mut self, ctx: &Context, page: Page) {
+        self.canvas.finish(&mut self.ed);
+        self.ed.commit();
+        self.dialog = Some(Dialog::Preferences(page));
+        if let Some(c) = &mut self.connections {
+            c.note = None;
+            c.look(ctx);
+        }
+    }
+
+    pub fn ask_address(&mut self, e: &Element) {
+        let text = e.link.clone().unwrap_or_default();
+        self.dialog = Some(Dialog::Address { id: e.id.clone(), text, problem: false });
+    }
+
+    pub fn toggle_dark(&mut self) {
+        self.prefs.dark = !self.prefs.dark;
+        self.save_preferences();
+    }
+
+    pub fn toggle_grid(&mut self) {
+        self.prefs.grid = !self.prefs.grid;
+        self.save_preferences();
+    }
+
+    pub fn open_export(&mut self) {
+        self.canvas.finish(&mut self.ed);
+        self.ed.commit();
+        let settings = ExportSettings { dark: self.prefs.dark, ..Default::default() };
+        let selection = !self.ed.selected.is_empty();
+        self.dialog = Some(Dialog::Export { settings, selection, preview: None });
+    }
+
+    pub fn copy_style(&mut self) {
+        if let Some(e) = self.ed.selection().first() {
+            let label = e.bound_text_id().and_then(|t| self.ed.get(t)).cloned();
+            self.style_source = Some((e.clone(), label));
+        }
+    }
+
+    pub fn paste_style(&mut self) {
+        if let Some((e, label)) = self.style_source.clone() {
+            self.ed.paste_style(&e, label.as_deref());
+        }
+    }
+
+    pub fn fit(&mut self, selection: bool) {
+        let bounds = if selection && !self.ed.selected.is_empty() {
+            self.ed.bounds_of(&self.ed.selected)
+        } else {
+            let all = self.ed.elements().iter().fold(Bounds::EMPTY, |b, e| b.union(shape::scene_bounds(e)));
+            (!all.is_empty()).then_some(all)
+        };
+        if let Some(b) = bounds {
+            self.canvas.fit(b);
+        }
+    }
+
+    fn shortcut(&mut self, ctx: &Context, key: Key, physical: Option<Key>, m: Modifiers) {
+        let is = |k: Key| key == k || physical == Some(k);
+        let (ctrl, shift, alt) = (m.command, m.shift, m.alt);
+        if ctrl && alt {
+            match key {
+                Key::C => self.copy_style(),
+                Key::V => self.paste_style(),
+                _ => {}
+            }
+            return;
+        }
+        if ctrl {
+            match (key, shift) {
+                (Key::Z, false) => self.undo(),
+                (Key::Z, true) | (Key::Y, _) => self.redo(),
+                (Key::A, _) => {
+                    self.set_tool(Tool::Select);
+                    self.ed.select_all();
+                }
+                (Key::D, _) => self.ed.duplicate([10.0, 10.0]),
+                (Key::G, false) => self.ed.group_selected(),
+                (Key::G, true) => self.ed.ungroup(),
+                (Key::O, _) => self.ask = Some(Ask::Open),
+                (Key::S, false) => self.save(ctx),
+                (Key::S, true) => self.ask = Some(Ask::SaveAs),
+                (Key::N, _) => self.new_tab(),
+                (Key::W, _) => self.close_tab(ctx, self.front),
+                (Key::Tab, _) => self.next_tab(shift),
+                (Key::E, true) => self.open_export(),
+                (Key::L, true) => {
+                    let ids = self.ed.selected.clone();
+                    self.ed.set_locked(&ids, true);
+                }
+                _ if is(Key::OpenBracket) => self.ed.reorder(if shift { Order::Back } else { Order::Backward }),
+                _ if is(Key::CloseBracket) => self.ed.reorder(if shift { Order::Front } else { Order::Forward }),
+                _ if is(Key::Quote) => self.toggle_grid(),
+                _ if is(Key::Num0) => self.canvas.zoom_to(1.0),
+                _ if is(Key::Plus) || is(Key::Equals) => self.canvas.zoom_step(1),
+                _ if is(Key::Minus) => self.canvas.zoom_step(-1),
+                (Key::ArrowLeft, true) => self.ed.align(Align::Left),
+                (Key::ArrowRight, true) => self.ed.align(Align::Right),
+                (Key::ArrowUp, true) => self.ed.align(Align::Top),
+                (Key::ArrowDown, true) => self.ed.align(Align::Bottom),
+                _ => {}
+            }
+            return;
+        }
+        if alt && shift {
+            if key == Key::D {
+                self.toggle_dark();
+            }
+            return;
+        }
+        let step = if self.prefs.grid { crate::canvas::GRID } else if shift { 5.0 } else { 1.0 };
+        match key {
+            Key::A | Key::Num5 if !shift && self.tool == Tool::Arrow && !self.canvas.busy() => {
+                return self.cycle_arrows();
+            }
+            Key::B if !shift && self.tool == Tool::Fill => return self.cycle_paint(),
+            Key::Delete | Key::Backspace => {
+                if !self.delete_points() {
+                    self.ed.delete_selected();
+                    self.tool = Tool::Select;
+                }
+                return;
+            }
+            Key::ArrowLeft => return self.ed.nudge([-step, 0.0]),
+            Key::ArrowRight => return self.ed.nudge([step, 0.0]),
+            Key::ArrowUp => return self.ed.nudge([0.0, -step]),
+            Key::ArrowDown => return self.ed.nudge([0.0, step]),
+            Key::Escape => {
+                if matches!(self.canvas.gesture, Gesture::Points { .. }) {
+                    self.finish_points();
+                } else if self.line_editing().is_some() && !self.canvas.busy() {
+                    self.canvas.line = None;
+                } else if matches!(self.tool, Tool::Hand | Tool::Eraser) {
+                    self.canvas.cancel(&mut self.ed);
+                    self.back();
+                } else if !self.canvas.cancel(&mut self.ed) && !self.ed.leave_group() {
+                    self.ed.selected.clear();
+                    self.tool = Tool::Select;
+                }
+                return;
+            }
+            Key::Enter => {
+                if matches!(self.canvas.gesture, Gesture::Points { .. }) {
+                    self.finish_points();
+                } else if self.ed.selected.len() == 1 {
+                    let id = self.ed.selected.iter().next().expect("one").clone();
+                    match self.ed.get(&id).cloned() {
+                        Some(e) if e.is_embed() => self.ask_address(&e),
+                        Some(e) if e.kind == Kind::Line => {
+                            if self.line_editing().is_some() {
+                                self.canvas.line = None;
+                            } else {
+                                self.edit_line(&id);
+                            }
+                        }
+                        _ => self.canvas.retype(&mut self.ed, &id),
+                    }
+                }
+                return;
+            }
+            _ => {}
+        }
+        if shift {
+            match key {
+                Key::H => self.ed.flip(true),
+                Key::V => self.ed.flip(false),
+                Key::X => self.set_tool(Tool::Sketch),
+                _ if is(Key::Num1) => self.fit(false),
+                _ if is(Key::Num2) => self.fit(true),
+                Key::Questionmark => self.open_preferences(ctx, Page::Shortcuts),
+                _ if is(Key::Slash) => self.open_preferences(ctx, Page::Shortcuts),
+                _ => {}
+            }
+            return;
+        }
+        if matches!(self.canvas.gesture, crate::canvas::Gesture::Points { .. }) {
+            // the line comes first
+            return;
+        }
+        let tool = match key {
+            Key::V => Tool::Select,
+            Key::H => Tool::Hand,
+            Key::R => Tool::Rectangle,
+            Key::D => Tool::Diamond,
+            Key::O => Tool::Ellipse,
+            Key::A => Tool::Arrow,
+            Key::L => Tool::Line,
+            Key::P | Key::X => Tool::Draw,
+            Key::T => Tool::Text,
+            Key::E => Tool::Eraser,
+            Key::F => Tool::Frame,
+            Key::N => Tool::Note,
+            Key::K => Tool::Laser,
+            Key::B => Tool::Fill,
+            Key::Q => {
+                self.keep_tool = !self.keep_tool;
+                return;
+            }
+            _ if is(Key::Num1) => Tool::Select,
+            _ if is(Key::Num2) => Tool::Rectangle,
+            _ if is(Key::Num3) => Tool::Diamond,
+            _ if is(Key::Num4) => Tool::Ellipse,
+            _ if is(Key::Num5) => Tool::Arrow,
+            _ if is(Key::Num6) => Tool::Line,
+            _ if is(Key::Num7) => Tool::Draw,
+            _ if is(Key::Num8) => Tool::Text,
+            _ if is(Key::Num9) => Tool::Image,
+            _ if is(Key::Num0) => Tool::Eraser,
+            _ => return,
+        };
+        self.set_tool(tool);
+    }
+
+    pub fn undo(&mut self) {
+        if !self.canvas.cancel(&mut self.ed) {
+            self.ed.undo();
+            if self.tool == Tool::Eraser {
+                self.previous = Tool::Select;
+                self.tool = Tool::Select;
+            }
+        }
+    }
+
+    pub fn redo(&mut self) {
+        if !self.canvas.busy() {
+            self.ed.redo();
+        }
+    }
+
+    /// Goes back to selecting after something was drawn.
+    /// Completes a line placed point by point. It's selected even if the tool is kept.
+    pub fn finish_points(&mut self) {
+        self.canvas.finish(&mut self.ed);
+        let line = self.ed.selected.clone();
+        self.tool_done();
+        self.ed.selected = line;
+    }
+
+    pub fn tool_done(&mut self) {
+        let stays = matches!(
+            self.tool,
+            Tool::Draw | Tool::Eraser | Tool::Hand | Tool::Sketch | Tool::Laser | Tool::Fill | Tool::Lasso
+        );
+        if self.tool != Tool::Select && (self.keep_tool || stays) {
+            self.ed.selected.clear();
+        } else {
+            self.tool = Tool::Select;
+        }
+    }
+
+    fn keyboard(&mut self, ctx: &Context) {
+        let events = ctx.input(|i| i.events.clone());
+        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some();
+        for e in events {
+            // these work while editing text as well
+            if let egui::Event::Key { key, pressed: true, modifiers: m, .. } = &e
+                && typing
+                && m.command
+                && !m.alt
+                && matches!(key, Key::S | Key::O | Key::N | Key::W | Key::Tab)
+            {
+                self.shortcut(ctx, *key, None, *m);
+                continue;
+            }
+            if typing {
+                continue;
+            }
+            match e {
+                egui::Event::Copy => self.copy(ctx),
+                egui::Event::Cut => self.cut(ctx),
+                egui::Event::Paste(s) => self.paste_text(&s),
+                egui::Event::PasteImage(i) => self.paste_image(ctx, &i),
+                egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } => {
+                    self.shortcut(ctx, key, physical_key, modifiers)
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub fn set_arrows(&mut self, t: ArrowType) {
+        self.ed.style.arrow = t;
+        self.ed.restyle(|e| {
+            if e.kind == Kind::Arrow {
+                set_arrow_type(e, t);
+            }
+        });
+        // the new form has to start and stop at the shapes again
+        for id in self.ed.selected.clone() {
+            self.ed.update_arrow(&id);
+        }
+    }
+}
+
+/// Files can come from anywhere: only ever open web pages.
+pub fn is_web(link: &str) -> bool {
+    link.starts_with("https://") || link.starts_with("http://")
+}
+
+/// A web address as typed, completed. Anything else gives nothing.
+pub fn web_address(s: &str) -> Option<String> {
+    let s = s.trim();
+    let full = if s.contains("://") { s.to_string() } else { format!("https://{s}") };
+    let (_, rest) = full.split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
+    let name = host.split(':').next()?;
+    let known = name == "localhost" || (name.contains('.') && !name.starts_with('.') && !name.ends_with('.'));
+    (is_web(&full) && known && !full.contains(char::is_whitespace)).then_some(full)
+}
+
+pub fn file_name(p: &Path) -> String {
+    p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+impl eframe::App for App {
+    /// Runs even while the window is minimised.
+    fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        let focused = ctx.input(|i| i.viewport().focused == Some(true));
+        if focused && !self.focused
+            && let Some(l) = &self.link
+        {
+            l.prefer();
+        }
+        let news = self.connections.as_mut().and_then(|c| {
+            // back from confirming it in another app
+            if focused && !self.focused && matches!(self.dialog, Some(Dialog::Preferences(Page::Ai))) {
+                c.look(ctx);
+            }
+            c.update(ctx)
+        });
+        if let Some(m) = news {
+            self.say(ctx, m);
+        }
+        self.focused = focused;
+        self.open_for_later_starts(ctx);
+        self.serve_agents(ctx);
+        self.hear_ai(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        crate::ui::apply_theme(&ctx, self.prefs.dark);
+
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.leave(&ctx, Next::Quit);
+        }
+        if self.dialog.is_none() {
+            self.keyboard(&ctx);
+            let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+            if !dropped.is_empty() {
+                self.drop_files(&ctx, &dropped);
+            }
+        }
+        self.show_canvas(ui);
+        self.show_panels(&ctx);
+
+        // whatever changed since the last quiet moment is one step to undo
+        let pressed = ctx.input(|i| i.pointer.any_down());
+        if !pressed && !self.canvas.busy() {
+            self.ed.commit();
+        }
+        let now = ctx.input(|i| i.time);
+        self.write_recovery(now);
+        if self.ed.is_dirty() && self.recovery.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(3));
+        }
+        let title = format!("{}{} - Excalidraw RS", if self.ed.is_dirty() { "*" } else { "" }, self.document_name());
+        if title != self.title {
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+        if let Some(ask) = self.ask.take().filter(|_| self.file_dialogs) {
+            self.answer(&ctx, frame, ask);
+        }
+    }
+
+    fn on_exit(&mut self) {
+        self.link = None;
+        self.save_preferences();
+        for r in self.tabs.iter_mut().filter_map(|t| t.recovery.take()).chain(self.recovery.take()) {
+            r.end();
+        }
+    }
+}
+
+/// Keeps the raster module's context in one place.
+pub fn context<'a>(ed: &'a Editor, images: &'a raster::Images, dark: bool) -> raster::Context<'a> {
+    raster::Context { dark, canvas: ed.scene.background(), files: &ed.scene.files, images }
+}

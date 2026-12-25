@@ -1,0 +1,317 @@
+use excalidraw_rs::editor::*;
+use excalidraw_rs::geom::*;
+use excalidraw_rs::model::*;
+use excalidraw_rs::shape;
+
+fn near(a: Pt, b: Pt, tolerance: f64) -> bool {
+    dist(a, b) <= tolerance
+}
+
+fn add_shape(ed: &mut Editor, kind: Kind, x: f64, y: f64, w: f64, h: f64) -> String {
+    let mut e = ed.new_element(kind, [x, y]);
+    (e.width, e.height) = (w, h);
+    ed.add(e)
+}
+
+fn add_arrow(ed: &mut Editor, a: Pt, b: Pt) -> String {
+    let e = ed.new_element(Kind::Arrow, a);
+    let id = ed.add(e);
+    ed.edit(&id, |e| set_global_points(e, &[a, b]));
+    ed.move_point(&id, 0, a, Some(Attach { reach: 10.0, midpoints: true, aim: Aim::Along }));
+    ed.move_point(&id, 1, b, Some(Attach { reach: 10.0, midpoints: true, aim: Aim::Along }));
+    id
+}
+
+fn ids(list: &[&String]) -> Ids {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+fn ends(ed: &Editor, id: &str) -> (Pt, Pt) {
+    let p = global_points(ed.get(id).unwrap());
+    (p[0], p[p.len() - 1])
+}
+
+#[test]
+fn undo_and_redo_restore_the_scene() {
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 10.0, 10.0);
+    ed.commit();
+    ed.commit();
+    ed.selected = ids(&[&a]);
+    ed.nudge([5.0, 0.0]);
+    ed.commit();
+    assert!(ed.is_dirty());
+    ed.undo();
+    assert_eq!(ed.get(&a).unwrap().x, 0.0);
+    ed.undo();
+    assert!(ed.elements().is_empty() && !ed.can_undo() && !ed.is_dirty());
+    ed.redo();
+    ed.redo();
+    assert_eq!(ed.get(&a).unwrap().x, 5.0);
+    assert!(!ed.can_redo());
+}
+
+#[test]
+fn arrows_follow_the_shapes_they_are_attached_to() {
+    for kind in [Kind::Rectangle, Kind::Ellipse, Kind::Diamond] {
+        let mut ed = Editor::default();
+        let a = add_shape(&mut ed, kind.clone(), 0.0, 0.0, 100.0, 100.0);
+        let b = add_shape(&mut ed, kind.clone(), 300.0, 0.0, 100.0, 100.0);
+        let arrow = add_arrow(&mut ed, [105.0, 50.0], [295.0, 50.0]);
+        // stops 6px (gap plus half a stroke) in front of the outlines
+        let (s, e) = ends(&ed, &arrow);
+        // of which a diamond's have round corners
+        let r = if kind == Kind::Diamond { 3.1 } else { 0.0 };
+        assert!(near(s, [106.0 - r, 50.0], 0.3) && near(e, [294.0 + r, 50.0], 0.3), "{kind:?}: {s:?} {e:?}");
+        assert_eq!(ed.get(&b).unwrap().bound_elements.as_ref().unwrap()[0].id, arrow);
+
+        let from = ed.elements().to_vec();
+        ed.translate(&from, &ids(&[&b]), [0.0, 300.0]);
+        let (s, e) = ends(&ed, &arrow);
+        assert!(s[1] > 55.0 && e[1] > 250.0 && e[1] < 350.0, "{kind:?}: {s:?} {e:?}");
+
+        ed.delete(&ids(&[&b]));
+        let el = ed.get(&arrow).unwrap();
+        assert!(el.end_binding.is_none() && el.start_binding.is_some());
+        assert!(ed.get(&a).unwrap().bound_elements.as_ref().unwrap().len() == 1);
+    }
+}
+
+#[test]
+fn dragging_an_attached_arrow_away_detaches_it() {
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 100.0, 100.0);
+    let arrow = add_arrow(&mut ed, [50.0, 50.0], [350.0, 50.0]);
+    let from = ed.elements().to_vec();
+    ed.translate(&from, &ids(&[&arrow]), [0.0, 200.0]);
+    assert!(ed.get(&arrow).unwrap().start_binding.is_none());
+    assert!(ed.get(&a).unwrap().bound_elements.as_ref().unwrap().is_empty());
+    // together with the shape, it stays attached and keeps its form
+    ed.translate(&from, &ids(&[&a, &arrow]), [0.0, 200.0]);
+    assert!(ed.get(&arrow).unwrap().start_binding.is_some());
+    assert!(near(ends(&ed, &arrow).1, [350.0, 250.0], 0.01));
+}
+
+#[test]
+fn arrow_ends_are_drawn_to_the_middles_of_sides() {
+    let how = |midpoints| Some(Attach { reach: 10.0, midpoints, aim: Aim::Along });
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 200.0, 100.0);
+    ed.edit(&a, |e| e.roundness = None);
+    let arrow = add_arrow(&mut ed, [400.0, 57.0], [205.0, 56.0]);
+    let aim = |ed: &Editor| ed.get(&arrow).unwrap().end_binding.as_ref().unwrap().fixed_point.unwrap();
+    assert!(near(aim(&ed), [1.0, 0.5], 0.001), "{:?}", aim(&ed));
+    let end = ends(&ed, &arrow).1;
+    assert!((end[1] - 50.0).abs() < 1.0 && end[0] > 200.0, "{end:?}");
+    // neither from further away, from inside nor when it's off
+    for (p, on) in [([205.0, 75.0], true), ([195.0, 54.0], true), ([205.0, 56.0], false)] {
+        ed.move_point(&arrow, 1, p, how(on));
+        assert!((aim(&ed)[1] - 0.5).abs() > 0.02, "{p:?} {:?}", aim(&ed));
+    }
+
+    // elbow arrows are from anywhere in line with it, and leave from that side
+    ed.edit(&arrow, |e| e.elbowed = Some(true));
+    ed.move_point(&arrow, 1, [102.0, 20.0], how(true));
+    assert!(near(aim(&ed), [0.5, -0.06], 0.001), "{:?}", aim(&ed));
+    let end = ends(&ed, &arrow).1;
+    assert!((end[0] - 100.0).abs() < 0.1 && end[1] < 0.0, "{end:?}");
+
+    // a diamond has them at its corners, which turn with it
+    let mut d = ed.new_element(Kind::Diamond, [0.0, 0.0]);
+    (d.width, d.height, d.roundness) = (100.0, 60.0, None);
+    assert_eq!(midpoints(&d), [[100.0, 30.0], [50.0, 60.0], [0.0, 30.0], [50.0, 0.0]]);
+    d.angle = std::f64::consts::FRAC_PI_2;
+    assert!(near(midpoints(&d)[0], [50.0, 80.0], 1e-6));
+}
+
+#[test]
+fn arrows_attach_to_the_shape_that_is_meant() {
+    let mut ed = Editor::default();
+    let small = add_shape(&mut ed, Kind::Rectangle, 40.0, 40.0, 60.0, 60.0);
+    let big = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 200.0, 200.0);
+    // the big one is hollow and in front
+    let at = |ed: &Editor, p| ed.bind_target(p, 10.0, "");
+    assert_eq!(at(&ed, [70.0, 70.0]).as_ref(), Some(&small));
+    assert_eq!(at(&ed, [196.0, 100.0]).as_ref(), Some(&big));
+    ed.edit(&big, |e| e.background_color = "#ffc9c9".into());
+    assert_eq!(at(&ed, [70.0, 70.0]).as_ref(), Some(&big));
+    ed.edit(&big, |e| e.locked = true);
+    assert_eq!(at(&ed, [70.0, 70.0]), None);
+}
+
+#[test]
+fn elbow_arrows_have_right_angles_only() {
+    let mut ed = Editor::default();
+    ed.style.arrow = ArrowType::Elbow;
+    add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 100.0, 100.0);
+    let b = add_shape(&mut ed, Kind::Ellipse, 300.0, 200.0, 100.0, 100.0);
+    let arrow = add_arrow(&mut ed, [50.0, 50.0], [350.0, 250.0]);
+    for d in [[0.0, 0.0], [-100.0, 400.0], [-600.0, -300.0]] {
+        let from = ed.elements().to_vec();
+        ed.translate(&from, &ids(&[&b]), d);
+        for w in global_points(ed.get(&arrow).unwrap()).windows(2) {
+            assert!((w[0][0] - w[1][0]).abs() < 1e-6 || (w[0][1] - w[1][1]).abs() < 1e-6, "{w:?}");
+        }
+    }
+}
+
+#[test]
+fn resizing_keeps_the_opposite_corner_in_place() {
+    for angle in [0.0, 0.7, 3.5] {
+        for h in Handle::ALL {
+            let mut ed = Editor::default();
+            let id = add_shape(&mut ed, Kind::Rectangle, 100.0, 100.0, 80.0, 60.0);
+            ed.edit(&id, |e| e.angle = angle);
+            let from = ed.elements().to_vec();
+            let sel = ids(&[&id]);
+            let corner = |ed: &Editor, (dx, dy): (i32, i32)| {
+                let e = ed.get(&id).unwrap();
+                let b = shape::unrotated_bounds(e);
+                let c = b.center();
+                let p = [c[0] + dx as f64 * b.width() / 2.0, c[1] + dy as f64 * b.height() / 2.0];
+                rotate(p, c, e.angle)
+            };
+            let (dx, dy) = h.dir();
+            let fixed = corner(&ed, (-dx, -dy));
+            let grabbed = corner(&ed, (dx, dy));
+            let to = add(grabbed, rotate([dx as f64 * 30.0, dy as f64 * 20.0], [0.0, 0.0], angle));
+            ed.resize(&from, &sel, h, to, false, false);
+            assert!(near(corner(&ed, (-dx, -dy)), fixed, 1e-6), "{h:?} at {angle}");
+            assert!(near(corner(&ed, (dx, dy)), to, 1e-6), "{h:?} at {angle}");
+        }
+    }
+}
+
+#[test]
+fn lines_mirror_when_resized_past_themselves() {
+    let mut ed = Editor::default();
+    let e = ed.new_element(Kind::Line, [0.0, 0.0]);
+    let id = ed.add(e);
+    ed.edit(&id, |e| set_global_points(e, &[[0.0, 0.0], [50.0, 100.0], [100.0, 0.0]]));
+    ed.edit(&id, |e| e.roundness = None);
+    let from = ed.elements().to_vec();
+    ed.resize(&from, &ids(&[&id]), Handle::S, [50.0, -50.0], false, false);
+    let p = global_points(ed.get(&id).unwrap());
+    assert!(near(p[0], [0.0, 0.0], 1e-6) && near(p[1], [50.0, -50.0], 1e-6), "{p:?}");
+}
+
+#[test]
+fn labels_stay_centred_and_grow_their_container() {
+    let mut ed = Editor::default();
+    let id = add_shape(&mut ed, Kind::Ellipse, 0.0, 0.0, 160.0, 60.0);
+    let label = ed.ensure_label(&id).unwrap();
+    assert_eq!(ed.ensure_label(&id).unwrap(), label, "there is only one label");
+    ed.set_text(&label, "a label that takes quite a few lines to fit into this small ellipse");
+    let (c, t) = (ed.get(&id).unwrap().clone(), ed.get(&label).unwrap().clone());
+    assert!(c.height > 60.0 && t.shown_text().contains('\n'));
+    assert!(near(shape::center(&c), shape::center(&t), 1.0));
+    let from = ed.elements().to_vec();
+    ed.rotate(&from, &ids(&[&id]), shape::center(&c), 1.0);
+    ed.selected = ids(&[&id]);
+    ed.nudge([100.0, 40.0]);
+    let (c, t) = (ed.get(&id).unwrap(), ed.get(&label).unwrap());
+    assert!(near(shape::center(c), shape::center(t), 1.0) && t.angle == c.angle);
+    assert_eq!(ed.hit(shape::center(t), 1.0).unwrap(), id, "clicking the label hits the shape");
+    ed.delete_selected();
+    assert!(ed.elements().is_empty(), "the label goes with its container");
+}
+
+#[test]
+fn copies_refer_to_each_other_not_the_originals() {
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 100.0, 100.0);
+    let b = add_shape(&mut ed, Kind::Rectangle, 300.0, 0.0, 100.0, 100.0);
+    let label = ed.ensure_label(&a).unwrap();
+    ed.set_text(&label, "hi");
+    let arrow = add_arrow(&mut ed, [50.0, 50.0], [350.0, 50.0]);
+    ed.selected = ids(&[&a, &b, &arrow]);
+    ed.group_selected();
+    let originals: Vec<String> = ed.elements().iter().map(|e| e.id.clone()).collect();
+    // through the clipboard, as a paste does
+    let copied = Scene::parse(&ed.selection_scene().to_clipboard()).unwrap();
+    ed.paste(&copied, [1000.0, 1000.0]);
+    let new: Vec<_> = ed.elements()[4..].to_vec();
+    assert_eq!(new.len(), 4);
+    let json = serde_json::to_string(&new.iter().map(|e| e.to_json()).collect::<Vec<_>>()).unwrap();
+    assert!(originals.iter().all(|id| !json.contains(id)), "a copy refers to an original");
+    let copy = new.iter().find(|e| e.kind == Kind::Arrow).unwrap();
+    assert!(copy.start_binding.is_some() && copy.end_binding.is_some());
+    let first = ed.selected.iter().next().unwrap().clone();
+    assert_eq!(ed.group_of(&first), ed.selected, "the copies are a group of their own");
+    assert_eq!(ed.selected.len(), 3);
+}
+
+#[test]
+fn order_moves_selection_with_its_label() {
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 50.0, 50.0);
+    let label = ed.ensure_label(&a).unwrap();
+    let b = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 50.0, 50.0);
+    let c = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 50.0, 50.0);
+    let order = |ed: &Editor| ed.elements().iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+    ed.selected = ids(&[&a]);
+    ed.reorder(Order::Forward);
+    assert_eq!(order(&ed), [&b, &a, &label, &c].map(String::clone));
+    ed.reorder(Order::Front);
+    assert_eq!(order(&ed), [&b, &c, &a, &label].map(String::clone));
+    ed.reorder(Order::Back);
+    assert_eq!(order(&ed), [&a, &label, &b, &c].map(String::clone));
+}
+
+#[test]
+fn align_and_distribute() {
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 10.0, 10.0);
+    let b = add_shape(&mut ed, Kind::Rectangle, 20.0, 50.0, 10.0, 10.0);
+    let c = add_shape(&mut ed, Kind::Rectangle, 90.0, 80.0, 10.0, 10.0);
+    ed.selected = ids(&[&a, &b, &c]);
+    ed.distribute(true);
+    assert_eq!(ed.get(&b).unwrap().x, 45.0);
+    ed.align(Align::Top);
+    assert!(ed.elements().iter().all(|e| e.y == 0.0));
+}
+
+#[test]
+fn hollow_shapes_are_hit_at_the_outline_only() {
+    let mut ed = Editor::default();
+    let id = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 100.0, 100.0);
+    assert!(ed.hit([50.0, 50.0], 5.0).is_none());
+    assert!(ed.hit([102.0, 50.0], 5.0).is_some());
+    ed.edit(&id, |e| e.background_color = "#ffc9c9".into());
+    assert!(ed.hit([50.0, 50.0], 5.0).is_some());
+    ed.set_locked(&ids(&[&id]), true);
+    assert!(ed.hit([50.0, 50.0], 5.0).is_none());
+}
+
+#[test]
+fn frames_carry_their_contents() {
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 10.0, 10.0, 20.0, 20.0);
+    let f = add_shape(&mut ed, Kind::Frame, 0.0, 0.0, 100.0, 100.0);
+    ed.fill_frame(&f);
+    let from = ed.elements().to_vec();
+    ed.translate(&from, &ids(&[&f]), [500.0, 0.0]);
+    ed.update_frames(&ids(&[&f]), [550.0, 50.0]);
+    assert_eq!(ed.get(&a).unwrap().x, 510.0);
+    let from = ed.elements().to_vec();
+    ed.translate(&from, &ids(&[&a]), [500.0, 0.0]);
+    ed.update_frames(&ids(&[&a]), [1020.0, 20.0]);
+    assert!(ed.get(&a).unwrap().frame_id.is_none());
+}
+
+#[test]
+fn text_scales_by_its_corners_and_wraps_by_its_sides() {
+    let mut ed = Editor::default();
+    let e = ed.new_element(Kind::Text, [0.0, 0.0]);
+    let id = ed.add(e);
+    ed.set_text(&id, "some words to wrap");
+    let e = ed.get(&id).unwrap().clone();
+    let from = ed.elements().to_vec();
+    ed.resize(&from, &ids(&[&id]), Handle::SE, [e.width * 2.0, e.height * 2.0], false, false);
+    let big = ed.get(&id).unwrap();
+    assert!((big.size() - 40.0).abs() < 0.01 && near([big.x, big.y], [0.0, 0.0], 0.01));
+    ed.resize(&from, &ids(&[&id]), Handle::E, [e.width / 2.0, 0.0], false, false);
+    let narrow = ed.get(&id).unwrap();
+    assert!(narrow.shown_text().contains('\n') && narrow.size() == 20.0);
+    assert!(near([narrow.x, narrow.y], [0.0, 0.0], 0.01), "{} {}", narrow.x, narrow.y);
+}

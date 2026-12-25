@@ -1,0 +1,31 @@
+//! A native Windows port of Excalidraw.
+
+pub mod agent;
+pub mod ai;
+pub mod app;
+pub mod canvas;
+pub mod color;
+pub mod connect;
+pub mod editor;
+pub mod elbow;
+pub mod export;
+pub mod fill;
+pub mod freehand;
+pub mod geom;
+pub mod icons;
+pub mod lang;
+pub mod layout;
+pub mod link;
+pub mod mcp;
+pub mod model;
+pub mod note;
+pub mod preferences;
+pub mod raster;
+pub mod recognize;
+pub mod rough;
+pub mod secret;
+pub mod shape;
+pub mod single;
+pub mod text;
+pub mod ui;
+pub mod window;
