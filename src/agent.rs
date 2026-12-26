@@ -739,6 +739,10 @@ impl App {
                 || self.is_asking()
                 || matches!(self.dialog, Some(Dialog::Unsaved(_) | Dialog::Address { .. }))
                 || ctx.input(|i| i.pointer.any_down());
+            if self.presented().is_some() && !reads {
+                let _ = r.reply.send(Err("The user is giving a presentation. Try again when it's over.".into()));
+                continue;
+            }
             if busy && !reads {
                 if r.since.elapsed() < PATIENCE {
                     later.push_back(r);

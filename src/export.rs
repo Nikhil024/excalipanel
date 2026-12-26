@@ -1,9 +1,9 @@
-//! PNG and SVG export.
+//! PNG and SVG export, and what the exports with pages have in common.
 
 use crate::lang::plain;
 use crate::color::{self, Rgba};
 use crate::geom::*;
-use crate::model::{Element, Files};
+use crate::model::{Crop, Element, Files};
 use crate::raster::{self, Context, Images};
 use crate::shape::{self, Item, Paint};
 use std::fmt::Write;
@@ -15,11 +15,13 @@ pub struct Settings {
     pub background: bool,
     pub dark: bool,
     pub padding: f64,
+    /// Whether slides for PowerPoint are pictures, instead of shapes that can be changed.
+    pub pictures: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { scale: 2.0, background: true, dark: false, padding: 10.0 }
+        Settings { scale: 2.0, background: true, dark: false, padding: 10.0, pictures: false }
     }
 }
 
@@ -78,7 +80,43 @@ fn paint_attr(name: &str, c: Rgba) -> String {
     }
 }
 
-fn escape(s: &str) -> String {
+/// A slide to export, or the whole drawing if it has none.
+pub struct Page {
+    pub name: String,
+    pub bounds: Bounds,
+    pub elements: Vec<Arc<Element>>,
+}
+
+/// A page for each frame, in the order they're presented.
+pub fn pages(elements: &[Arc<Element>], name: &str, padding: f64, cx: &Context) -> Result<Vec<Page>, String> {
+    if elements.is_empty() {
+        return Err(plain("alerts.cannotExportEmptyCanvas", "There is nothing to export.").into());
+    }
+    let page = |f: &Arc<Element>| Page {
+        name: f.title().into(),
+        bounds: shape::unrotated_bounds(f),
+        elements: crate::present::contents(elements, f),
+    };
+    let mut pages: Vec<Page> = crate::present::slides(elements).iter().map(page).collect();
+    if pages.is_empty() {
+        let bounds = raster::drawn_bounds(elements, cx).expand(padding);
+        pages.push(Page { name: name.into(), bounds, elements: elements.to_vec() });
+    }
+    Ok(pages)
+}
+
+/// The part of an image that's shown: left, top, width and height, all of it being 1.
+pub fn shown_part(crop: &Option<Crop>) -> [f64; 4] {
+    match crop {
+        Some(c) if [c.width, c.height, c.natural_width, c.natural_height].iter().all(|v| *v > 0.0) => {
+            let (w, h) = (c.natural_width, c.natural_height);
+            [c.x / w, c.y / h, c.width / w, c.height / h]
+        }
+        _ => [0.0, 0.0, 1.0, 1.0],
+    }
+}
+
+pub fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
 }
 

@@ -109,6 +109,22 @@
     "keys_used": "{keys} はすでに「{action}」に使われています。",
     "keys_take": "代わりにここで使う",
     "next_tab": "次のタブ",
-    "previous_tab": "前のタブ"
+    "previous_tab": "前のタブ",
+    "slides": "スライド",
+    "present": "プレゼンテーションを開始",
+    "present_end": "プレゼンテーションを終了",
+    "slide_next": "次のスライド",
+    "slide_back": "前のスライド",
+    "no_slides": "見せたい部分をそれぞれフレームで囲んでください。フレームが1枚ずつスライドになります。",
+    "slides_about": "ドラッグするとスライドを移動できます。ダブルクリックすると名前を変更できます。",
+    "auto_slides": "スライドを自動で切り替える",
+    "seconds": "{number}秒",
+    "slide_time": "スライドごとの時間",
+    "slides_repeat": "最後のスライドの後は最初に戻る",
+    "export_pages": "PDFとPowerPointでは、フレームごとに1ページになります。",
+    "export_one_page": "PDFとPowerPointでは、フレームごとに1ページになります。フレームがなければ、すべてが1ページに入ります。",
+    "pptx_shapes": "編集できる図形",
+    "pptx_images": "画像",
+    "pptx_images_about": "描いたものとまったく同じ見た目ですが、PowerPointでは編集できません。"
   }
 }

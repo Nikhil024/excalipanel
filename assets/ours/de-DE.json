@@ -109,6 +109,22 @@
     "keys_used": "{keys} wird schon für „{action}“ verwendet.",
     "keys_take": "Stattdessen hier verwenden",
     "next_tab": "Nächster Tab",
-    "previous_tab": "Vorheriger Tab"
+    "previous_tab": "Vorheriger Tab",
+    "slides": "Folien",
+    "present": "Präsentation starten",
+    "present_end": "Präsentation beenden",
+    "slide_next": "Nächste Folie",
+    "slide_back": "Vorherige Folie",
+    "no_slides": "Zeichne einen Rahmen um jeden Teil, den du zeigen möchtest. Jeder Rahmen wird eine Folie.",
+    "slides_about": "Ziehe eine Folie, um sie zu verschieben. Doppelklicke darauf, um sie umzubenennen.",
+    "auto_slides": "Folien automatisch wechseln",
+    "seconds": "{number} s",
+    "slide_time": "Zeit pro Folie",
+    "slides_repeat": "Nach der letzten Folie von vorn beginnen",
+    "export_pages": "PDF und PowerPoint erhalten eine Seite pro Rahmen.",
+    "export_one_page": "PDF und PowerPoint erhalten eine Seite pro Rahmen. Ohne Rahmen steht alles auf einer Seite.",
+    "pptx_shapes": "Bearbeitbare Formen",
+    "pptx_images": "Bilder",
+    "pptx_images_about": "Sieht genau wie die Zeichnung aus, lässt sich dort aber nicht bearbeiten."
   }
 }

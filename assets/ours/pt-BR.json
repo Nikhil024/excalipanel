@@ -109,6 +109,22 @@
     "keys_used": "{keys} já é usado para “{action}”.",
     "keys_take": "Usar aqui em vez disso",
     "next_tab": "Próxima aba",
-    "previous_tab": "Aba anterior"
+    "previous_tab": "Aba anterior",
+    "slides": "Slides",
+    "present": "Iniciar apresentação",
+    "present_end": "Encerrar apresentação",
+    "slide_next": "Próximo slide",
+    "slide_back": "Slide anterior",
+    "no_slides": "Desenhe um quadro em volta de cada parte que você quer mostrar. Cada quadro vira um slide.",
+    "slides_about": "Arraste um slide para movê-lo. Clique duas vezes nele para renomeá-lo.",
+    "auto_slides": "Trocar de slide automaticamente",
+    "seconds": "{number} s",
+    "slide_time": "Tempo de cada slide",
+    "slides_repeat": "Recomeçar após o último slide",
+    "export_pages": "O PDF e o PowerPoint têm uma página para cada quadro.",
+    "export_one_page": "O PDF e o PowerPoint têm uma página para cada quadro. Sem quadros, tudo fica em uma só página.",
+    "pptx_shapes": "Formas editáveis",
+    "pptx_images": "Imagens",
+    "pptx_images_about": "Fica exatamente igual ao desenho, mas não pode ser editado lá."
   }
 }

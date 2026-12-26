@@ -109,7 +109,23 @@
     "keys_used": "{keys} er alt i bruk for «{action}».",
     "keys_take": "Bruk han her i staden",
     "next_tab": "Neste fane",
-    "previous_tab": "Førre fane"
+    "previous_tab": "Førre fane",
+    "slides": "Lysbilete",
+    "present": "Start presentasjonen",
+    "present_end": "Avslutt presentasjonen",
+    "slide_next": "Neste lysbilete",
+    "slide_back": "Førre lysbilete",
+    "no_slides": "Teikn ei ramme rundt kvar del du vil vise. Kvar ramme blir eit lysbilete.",
+    "slides_about": "Dra eit lysbilete for å flytte det. Dobbeltklikk på det for å gi det nytt namn.",
+    "auto_slides": "Byt lysbilete automatisk",
+    "seconds": "{number} s",
+    "slide_time": "Tid for kvart lysbilete",
+    "slides_repeat": "Byrj på nytt etter siste lysbilete",
+    "export_pages": "PDF og PowerPoint får éi side for kvar ramme.",
+    "export_one_page": "PDF og PowerPoint får éi side for kvar ramme. Utan rammer er alt på éi side.",
+    "pptx_shapes": "Redigerbare former",
+    "pptx_images": "Bilete",
+    "pptx_images_about": "Ser ut akkurat som teikninga, men kan ikkje redigerast der."
   },
   "labels": {
     "showHints": "Verktøylinjetips"

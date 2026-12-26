@@ -109,6 +109,22 @@
     "keys_used": "{keys} è già usato per «{action}».",
     "keys_take": "Usalo qui invece",
     "next_tab": "Scheda successiva",
-    "previous_tab": "Scheda precedente"
+    "previous_tab": "Scheda precedente",
+    "slides": "Diapositive",
+    "present": "Avvia presentazione",
+    "present_end": "Termina presentazione",
+    "slide_next": "Diapositiva successiva",
+    "slide_back": "Diapositiva precedente",
+    "no_slides": "Disegna un riquadro attorno a ogni parte da mostrare. Ogni riquadro diventa una diapositiva.",
+    "slides_about": "Trascina una diapositiva per spostarla. Fai doppio clic per rinominarla.",
+    "auto_slides": "Cambia diapositiva automaticamente",
+    "seconds": "{number} s",
+    "slide_time": "Durata di ogni diapositiva",
+    "slides_repeat": "Ricomincia dopo l'ultima diapositiva",
+    "export_pages": "PDF e PowerPoint hanno una pagina per ogni cornice.",
+    "export_one_page": "PDF e PowerPoint hanno una pagina per ogni cornice. Senza cornici, tutto è su una sola pagina.",
+    "pptx_shapes": "Forme modificabili",
+    "pptx_images": "Immagini",
+    "pptx_images_about": "Identico al disegno, ma non modificabile in PowerPoint."
   }
 }

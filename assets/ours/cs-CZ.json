@@ -109,7 +109,23 @@
     "keys_used": "{keys} se už používá pro „{action}“.",
     "keys_take": "Použít místo toho zde",
     "next_tab": "Další karta",
-    "previous_tab": "Předchozí karta"
+    "previous_tab": "Předchozí karta",
+    "slides": "Snímky",
+    "present": "Spustit prezentaci",
+    "present_end": "Ukončit prezentaci",
+    "slide_next": "Další snímek",
+    "slide_back": "Předchozí snímek",
+    "no_slides": "Nakreslete rám kolem každé části, kterou chcete ukázat. Z každého rámu bude snímek.",
+    "slides_about": "Přetažením snímek přesunete. Dvojitým kliknutím jej přejmenujete.",
+    "auto_slides": "Měnit snímky automaticky",
+    "seconds": "{number} s",
+    "slide_time": "Čas na každý snímek",
+    "slides_repeat": "Po posledním snímku začít znovu",
+    "export_pages": "PDF a PowerPoint mají stránku pro každý rám.",
+    "export_one_page": "PDF a PowerPoint mají stránku pro každý rám. Bez rámů je vše na jedné stránce.",
+    "pptx_shapes": "Upravitelné tvary",
+    "pptx_images": "Obrázky",
+    "pptx_images_about": "Vypadá přesně jako kresba, ale nedá se tam upravovat."
   },
   "toolBar": {
     "embeddable": "Vložený web"

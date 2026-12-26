@@ -109,6 +109,22 @@
     "keys_used": "{keys} ya se usa para «{action}».",
     "keys_take": "Usarlo aquí en su lugar",
     "next_tab": "Pestaña siguiente",
-    "previous_tab": "Pestaña anterior"
+    "previous_tab": "Pestaña anterior",
+    "slides": "Diapositivas",
+    "present": "Iniciar presentación",
+    "present_end": "Finalizar presentación",
+    "slide_next": "Diapositiva siguiente",
+    "slide_back": "Diapositiva anterior",
+    "no_slides": "Dibuja una estructura alrededor de cada parte que quieras mostrar. Cada estructura será una diapositiva.",
+    "slides_about": "Arrastra una diapositiva para moverla. Haz doble clic en ella para cambiarle el nombre.",
+    "auto_slides": "Cambiar de diapositiva automáticamente",
+    "seconds": "{number} s",
+    "slide_time": "Tiempo por diapositiva",
+    "slides_repeat": "Volver a empezar tras la última diapositiva",
+    "export_pages": "PDF y PowerPoint tienen una página por cada marco.",
+    "export_one_page": "PDF y PowerPoint tienen una página por cada marco. Sin marcos, todo va en una sola página.",
+    "pptx_shapes": "Formas editables",
+    "pptx_images": "Imágenes",
+    "pptx_images_about": "Se ve exactamente como el dibujo, pero no se puede editar allí."
   }
 }

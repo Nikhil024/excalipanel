@@ -109,6 +109,22 @@
     "keys_used": "{keys} jest już używane do „{action}”.",
     "keys_take": "Użyj tego tutaj",
     "next_tab": "Następna karta",
-    "previous_tab": "Poprzednia karta"
+    "previous_tab": "Poprzednia karta",
+    "slides": "Slajdy",
+    "present": "Rozpocznij prezentację",
+    "present_end": "Zakończ prezentację",
+    "slide_next": "Następny slajd",
+    "slide_back": "Poprzedni slajd",
+    "no_slides": "Narysuj ramkę wokół każdej części, którą chcesz pokazać. Każda ramka stanie się slajdem.",
+    "slides_about": "Przeciągnij slajd, aby go przenieść. Kliknij go dwukrotnie, aby zmienić nazwę.",
+    "auto_slides": "Zmieniaj slajdy automatycznie",
+    "seconds": "{number} s",
+    "slide_time": "Czas na każdy slajd",
+    "slides_repeat": "Zacznij od nowa po ostatnim slajdzie",
+    "export_pages": "PDF i PowerPoint mają po jednej stronie na każdą ramkę.",
+    "export_one_page": "PDF i PowerPoint mają po jednej stronie na każdą ramkę. Bez ramek wszystko jest na jednej stronie.",
+    "pptx_shapes": "Edytowalne kształty",
+    "pptx_images": "Obrazy",
+    "pptx_images_about": "Wygląda dokładnie jak rysunek, ale nie można go tam edytować."
   }
 }

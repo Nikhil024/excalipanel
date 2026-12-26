@@ -109,7 +109,23 @@
     "keys_used": "{keys} sudah dipakai untuk “{action}”.",
     "keys_take": "Pakai di sini saja",
     "next_tab": "Tab berikutnya",
-    "previous_tab": "Tab sebelumnya"
+    "previous_tab": "Tab sebelumnya",
+    "slides": "Slide",
+    "present": "Mulai presentasi",
+    "present_end": "Akhiri presentasi",
+    "slide_next": "Slide berikutnya",
+    "slide_back": "Slide sebelumnya",
+    "no_slides": "Gambar bingkai di sekitar setiap bagian yang ingin ditampilkan. Setiap bingkai menjadi satu slide.",
+    "slides_about": "Seret slide untuk memindahkannya. Klik dua kali untuk mengganti namanya.",
+    "auto_slides": "Ganti slide otomatis",
+    "seconds": "{number} dtk",
+    "slide_time": "Waktu untuk setiap slide",
+    "slides_repeat": "Mulai lagi setelah slide terakhir",
+    "export_pages": "PDF dan PowerPoint mendapat satu halaman untuk setiap bingkai.",
+    "export_one_page": "PDF dan PowerPoint mendapat satu halaman untuk setiap bingkai. Tanpa bingkai, semuanya ada di satu halaman.",
+    "pptx_shapes": "Bentuk yang bisa diedit",
+    "pptx_images": "Gambar",
+    "pptx_images_about": "Tampak persis seperti gambar aslinya, tetapi tidak bisa diedit di sana."
   },
   "hints": {
     "stickynote": "Klik untuk menaruh catatan, atau seret untuk menentukan ukurannya"

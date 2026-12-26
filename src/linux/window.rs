@@ -10,6 +10,9 @@ const CORNER: f32 = 16.0;
 
 pub fn place_maximize_button(_: egui::Rect, _: f32) {}
 
+/// Full screen is enough for most desktops.
+pub fn stay_awake(_: bool) {}
+
 pub fn maximize_hovered() -> bool {
     false
 }

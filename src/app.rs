@@ -12,7 +12,10 @@ use crate::keys::{Action, Combo, Keys};
 use crate::lang::{self, fill, fill_plain, plain, t};
 use crate::link::Link;
 use crate::model::*;
+use crate::pdf;
+use crate::pptx;
 use crate::preferences::Recording;
+use crate::present::Slides;
 use crate::raster;
 use crate::shape;
 use crate::text;
@@ -113,6 +116,8 @@ pub enum Ask {
     Image,
     ExportPng,
     ExportSvg,
+    ExportPdf,
+    ExportPptx,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -134,6 +139,12 @@ pub struct Preferences {
     pub hide_hints: bool,
     /// The shortcuts that were changed.
     pub keys: Keys,
+    /// For how many seconds a slide is shown when they change by themselves. 0 is as at first.
+    pub slide_seconds: u32,
+    /// Whether the first slide follows the last one then.
+    pub slides_repeat: bool,
+    /// Whether PowerPoint gets pictures of the slides.
+    pub slide_pictures: bool,
     /// The drawings to open again after an update.
     pub reopen: Vec<PathBuf>,
 }
@@ -202,6 +213,7 @@ pub struct App {
     /// A file dialog that's open beside the window.
     asking: Option<(Ask, Instant, Receiver<Vec<PathBuf>>)>,
     pub recording: Recording,
+    pub slides: Slides,
 }
 
 /// A copy of unsaved work, for after a crash. The lock tells a running instance's
@@ -310,6 +322,7 @@ impl App {
             updates: None,
             asking: None,
             recording: Recording::default(),
+            slides: Slides::default(),
         };
         app.allow_agents(ctx, !app.prefs.refuse_agents);
         if let Some(d) = &app.data_dir {
@@ -393,7 +406,7 @@ impl App {
     }
 
     /// Completes what's being drawn or typed.
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         self.canvas.finish(&mut self.ed);
         self.ed.commit();
     }
@@ -413,6 +426,7 @@ impl App {
         if i == self.front || i >= self.tabs.len() {
             return;
         }
+        self.stop_presenting();
         self.settle();
         self.write_recovery(f64::INFINITY);
         let before = self.front;
@@ -448,6 +462,7 @@ impl App {
 
     /// Has an empty drawing in front to load something in.
     fn make_room(&mut self) {
+        self.stop_presenting();
         self.settle();
         if self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
             self.new_tab();
@@ -581,6 +596,7 @@ impl App {
 
     /// Closes the drawing or the app, asking first about changes.
     pub fn leave(&mut self, ctx: &Context, next: Next) {
+        self.stop_presenting();
         self.settle();
         if let Some(u) = &mut self.updates {
             u.restart = false;
@@ -666,6 +682,8 @@ impl App {
             }
             Ask::ExportPng => dialog().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png")),
             Ask::ExportSvg => dialog().add_filter("SVG", &["svg"]).set_file_name(format!("{name}.svg")),
+            Ask::ExportPdf => dialog().add_filter("PDF", &["pdf"]).set_file_name(format!("{name}.pdf")),
+            Ask::ExportPptx => dialog().add_filter("PowerPoint", &["pptx"]).set_file_name(format!("{name}.pptx")),
         };
         let run = move || match ask {
             Ask::Open => d.pick_file().into_iter().collect(),
@@ -673,6 +691,8 @@ impl App {
             Ask::SaveAs => d.save_file().map(|p| with_ending(p, "excalidraw")).into_iter().collect(),
             Ask::ExportPng => d.save_file().map(|p| with_ending(p, "png")).into_iter().collect(),
             Ask::ExportSvg => d.save_file().map(|p| with_ending(p, "svg")).into_iter().collect(),
+            Ask::ExportPdf => d.save_file().map(|p| with_ending(p, "pdf")).into_iter().collect(),
+            Ask::ExportPptx => d.save_file().map(|p| with_ending(p, "pptx")).into_iter().collect(),
         };
         if cfg!(windows) {
             // the window goes on by itself behind it
@@ -734,6 +754,10 @@ impl App {
                     let result = self.export_svg().map(String::into_bytes);
                     self.finish_export(ctx, &p, result);
                 }
+                Ask::ExportPdf | Ask::ExportPptx => {
+                    let result = self.export_pages(ask == Ask::ExportPptx);
+                    self.finish_export(ctx, &p, result);
+                }
             }
         }
     }
@@ -758,6 +782,15 @@ impl App {
     pub fn export_png(&self) -> Result<Vec<u8>, String> {
         let (scene, s) = self.export_scope();
         export::png(&scene.elements, &scene.files, scene.background(), &s)
+    }
+
+    /// A page or slide for each frame, for PowerPoint or as a PDF.
+    pub fn export_pages(&self, powerpoint: bool) -> Result<Vec<u8>, String> {
+        let (scene, s) = self.export_scope();
+        let cx = raster::Context { dark: s.dark, canvas: scene.background(), files: &scene.files, images: &self.canvas.images };
+        let name = self.document_name();
+        let pages = export::pages(&scene.elements, &name, s.padding, &cx)?;
+        if powerpoint { pptx::pptx(&pages, s.background, s.pictures, &cx) } else { Ok(pdf::pdf(&pages, &name, s.background, &cx)) }
     }
 
     pub fn export_svg(&self) -> Result<String, String> {
@@ -1064,7 +1097,7 @@ impl App {
     pub fn open_export(&mut self) {
         self.canvas.finish(&mut self.ed);
         self.ed.commit();
-        let settings = ExportSettings { dark: self.prefs.dark, ..Default::default() };
+        let settings = ExportSettings { dark: self.prefs.dark, pictures: self.prefs.slide_pictures, ..Default::default() };
         let selection = !self.ed.selected.is_empty();
         self.dialog = Some(Dialog::Export { settings, selection, preview: None });
     }
@@ -1178,6 +1211,8 @@ impl App {
             Action::NextTab => self.next_tab(false),
             Action::PreviousTab => self.next_tab(true),
             Action::Export => self.open_export(),
+            Action::Present => self.present(),
+            Action::Slides => self.slides.open = !self.slides.open,
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),
             Action::SelectAll => {
@@ -1239,7 +1274,7 @@ impl App {
 
     fn keyboard(&mut self, ctx: &Context) {
         let events = ctx.input(|i| i.events.clone());
-        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some();
+        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some() || self.slides.busy();
         for e in events {
             if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = &e
                 && typing
@@ -1369,17 +1404,25 @@ impl eframe::App for App {
                 self.leave(&ctx, Next::Quit);
             }
         }
-        if self.dialog.is_none() {
+        if self.presented().is_none() && self.dialog.is_none() {
             self.keyboard(&ctx);
             let dropped = ctx.input(|i| i.raw.dropped_files.clone());
             if !dropped.is_empty() {
                 self.drop_files(&ctx, &dropped);
             }
         }
-        self.show_canvas(ui);
-        self.show_panels(&ctx);
+        let presenting = self.presented().is_some() && self.show_presentation(ui);
+        if !presenting {
+            self.show_canvas(ui);
+            self.show_panels(&ctx);
+        }
+        if let Some(full) = self.full_screen_change() {
+            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(full));
+            crate::window::stay_awake(full);
+            ctx.request_repaint();
+        }
         #[cfg(not(windows))]
-        if self.own_title_bar {
+        if self.own_title_bar && !presenting {
             crate::window::show_edges(&ctx);
         }
         #[cfg(not(windows))]

@@ -109,6 +109,22 @@
     "keys_used": "A(z) {keys} már használatban van ehhez: „{action}”.",
     "keys_take": "Használat inkább itt",
     "next_tab": "Következő lap",
-    "previous_tab": "Előző lap"
+    "previous_tab": "Előző lap",
+    "slides": "Diák",
+    "present": "Bemutató indítása",
+    "present_end": "Bemutató befejezése",
+    "slide_next": "Következő dia",
+    "slide_back": "Előző dia",
+    "no_slides": "Rajzolj keretet minden rész köré, amelyet meg szeretnél mutatni. Minden keretből egy dia lesz.",
+    "slides_about": "Húzd a diát az áthelyezéséhez. Kattints rá duplán az átnevezéséhez.",
+    "auto_slides": "Diák automatikus váltása",
+    "seconds": "{number} mp",
+    "slide_time": "Egy dia ideje",
+    "slides_repeat": "Az utolsó dia után kezdje elölről",
+    "export_pages": "A PDF és a PowerPoint minden kerethez egy oldalt kap.",
+    "export_one_page": "A PDF és a PowerPoint minden kerethez egy oldalt kap. Keretek nélkül minden egy oldalra kerül.",
+    "pptx_shapes": "Szerkeszthető alakzatok",
+    "pptx_images": "Képek",
+    "pptx_images_about": "Pontosan úgy néz ki, mint a rajz, de ott nem szerkeszthető."
   }
 }

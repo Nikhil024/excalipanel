@@ -1972,7 +1972,9 @@ fn updates_are_offered() {
         std::fs::write(p, r##"{"type":"excalidraw","version":2,"elements":[]}"##).unwrap();
     }
     h.state_mut().prefs.reopen = vec![paths[0].clone(), dir.join("gone.excalidraw"), paths[1].clone()];
-    h.state_mut().save_preferences();
+    // it closes as always, or what was drawn would be recovered
+    h.state_mut().updates = None;
+    leave(&mut h);
     drop(h);
     let h = start_with(Some(dir.clone()), None);
     assert_eq!((h.state().tab_count(), h.state().path.as_ref()), (2, Some(&paths[1])));
@@ -2138,4 +2140,338 @@ fn held_keys_count_without_moving_the_mouse() {
     hold(&mut h, Modifiers::ALT);
     assert_eq!(size(&h), [x - 20.0, y - 10.0, 140.0, 80.0]);
     button(&mut h, corner + vec2(20.0, 10.0), PointerButton::Primary, false, Modifiers::ALT);
+}
+
+/// Three frames beside each other, each with a shape of its own colour in it.
+fn with_slides() -> H {
+    let mut h = start();
+    for (i, (name, color)) in [("One", "#ff0000"), ("Two", "#00ff00"), ("Three", "#0000ff")].into_iter().enumerate() {
+        let x = 100.0 + 400.0 * i as f64;
+        let id = format!("f{}", i + 1);
+        let ed = &mut h.state_mut().ed;
+        ed.add(Element {
+            id: format!("r{}", i + 1), x: x + 50.0, y: 250.0, width: 200.0, height: 80.0, frame_id: Some(id.clone()),
+            background_color: color.into(), stroke_color: color.into(), roughness: 0.0,
+            ..Element::new(Kind::Rectangle)
+        });
+        ed.add(Element { id, x, y: 200.0, width: 320.0, height: 180.0, name: Some(name.into()), ..Element::new(Kind::Frame) });
+        ed.commit();
+    }
+    h.run_steps(2);
+    h
+}
+
+fn full_screen(h: &H) -> Option<bool> {
+    let out = h.output().viewport_output.values().flat_map(|v| v.commands.clone());
+    out.rev().find_map(|c| if let egui::ViewportCommand::Fullscreen(on) = c { Some(on) } else { None })
+}
+
+#[test]
+fn frames_are_presented() {
+    let mut h = with_slides();
+    let before = (els(&h), h.state().canvas.view());
+    h.state_mut().ed.selected = ["r2".to_string()].into();
+    h.key_down(Key::F5);
+    h.step();
+    assert_eq!(full_screen(&h), Some(true));
+    h.key_up(Key::F5);
+    h.run_steps(2);
+    assert_eq!(h.state().presented(), Some("f2"), "it starts where the selection is");
+    assert!(h.state().ed.selected.is_empty());
+    assert!(h.query_by_label("2 / 3").is_some() && h.query_by_label("File").is_none());
+    // the frame is as wide as fits, and there's nothing of the others beside it
+    let img = shot(&mut h, "presentation");
+    assert_eq!(img.get_pixel(720, 300).0[..3], [0, 255, 0]);
+    let only_green = img.pixels().all(|p| !(p.0[0] > 200 && p.0[1] < 60) && !(p.0[2] > 200 && p.0[0] < 60 && p.0[1] < 60));
+    assert!(only_green);
+
+    for (k, slide) in [
+        (Key::ArrowRight, "f3"), (Key::Space, "f3"), (Key::PageUp, "f2"), (Key::ArrowLeft, "f1"), (Key::ArrowLeft, "f1"),
+        (Key::PageDown, "f2"), (Key::End, "f3"), (Key::Home, "f1"), (Key::Enter, "f2"), (Key::Backspace, "f1"),
+    ] {
+        press(&mut h, k);
+        assert_eq!(h.state().presented(), Some(slide), "after {k:?}");
+    }
+    // the bar
+    h.get_by_label("Next slide").click();
+    h.run_steps(2);
+    assert_eq!(h.state().presented(), Some("f2"));
+    press(&mut h, Key::Space);
+    assert_eq!(h.state().presented(), Some("f3"), "the button that was clicked doesn't hear it as well");
+
+    // it stays under the mouse, goes when that rests elsewhere, and comes back
+    h.run_steps(200);
+    assert!(h.query_by_label("3 / 3").is_some());
+    h.event(Event::PointerMoved(pos2(300.0, 320.0)));
+    h.run_steps(200);
+    assert!(h.query_by_label("3 / 3").is_none());
+    h.event(Event::PointerMoved(pos2(300.0, 300.0)));
+    h.run_steps(2);
+    assert!(h.query_by_label("3 / 3").is_some());
+
+    // nothing changes anything
+    for k in [Key::Delete, Key::R, Key::D] {
+        press(&mut h, k);
+    }
+    key(&mut h, Key::A, CTRL);
+    key(&mut h, Key::Z, CTRL);
+    drag(&mut h, pos2(400.0, 300.0), pos2(700.0, 400.0));
+    assert_eq!(h.state().presented(), Some("f3"));
+    h.key_down(Key::Escape);
+    h.step();
+    assert_eq!(full_screen(&h), Some(false));
+    h.key_up(Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().presented(), None);
+    assert!(h.query_by_label("File").is_some());
+    assert_eq!((els(&h), h.state().canvas.view()), before);
+    assert_eq!(h.state().tool, Tool::Select);
+    assert!(h.state().ed.selected.contains("r2"));
+}
+
+#[test]
+fn a_click_points_or_goes_on() {
+    let mut h = with_slides();
+    press(&mut h, Key::F5);
+    click(&mut h, pos2(600.0, 300.0));
+    assert_eq!((h.state().presented(), h.state().tool), (Some("f1"), Tool::Laser));
+    press(&mut h, Key::K);
+    pause(&mut h);
+    click(&mut h, pos2(600.0, 300.0));
+    assert_eq!(h.state().presented(), Some("f2"));
+    press(&mut h, Key::K);
+    assert_eq!(h.state().tool, Tool::Laser);
+    h.get_by_label("End presentation (Esc)").click();
+    h.run_steps(2);
+    assert_eq!((h.state().presented(), h.state().tool), (None, Tool::Select));
+    // opening something ends it
+    press(&mut h, Key::F5);
+    h.state_mut().new_tab();
+    h.run_steps(2);
+    assert_eq!(h.state().presented(), None);
+}
+
+#[test]
+fn slides_are_listed_and_put_in_order() {
+    let mut h = with_slides();
+    h.get_by_label("Slides").click();
+    h.run_steps(6);
+    let at = |h: &H, label: &str| h.get_by_label(label).rect();
+    let img = shot(&mut h, "slides");
+    let c = at(&h, "2 Two").center_top() + vec2(0.0, 40.0);
+    assert_eq!(img.get_pixel(c.x as u32, c.y as u32).0[..3], [0, 255, 0], "it's a picture of the frame");
+
+    // a click goes to it
+    let p = at(&h, "3 Three").center();
+    click(&mut h, p);
+    assert!(h.state().ed.selected.contains("f3"));
+    let view = h.state().canvas.view_bounds();
+    assert!(view.contains_bounds(&shape::unrotated_bounds(&h.state().ed.get("f3").unwrap().clone())));
+    pause(&mut h);
+
+    // the last one to the top
+    let (from, to) = (at(&h, "3 Three").center(), at(&h, "1 One").center_top() + vec2(0.0, 5.0));
+    drag(&mut h, from, to);
+    pause(&mut h);
+    let order = |h: &H| h.state().slides().iter().map(|f| f.id.clone()).collect::<Vec<_>>().join(" ");
+    assert_eq!(order(&h), "f3 f1 f2");
+    assert!(h.query_by_label("1 Three").is_some());
+    let again = Scene::parse(&h.state().ed.scene.to_file()).unwrap();
+    let ids: Vec<_> = excalidraw_rs::present::slides(&again.elements).iter().map(|f| f.id.clone()).collect();
+    assert_eq!(ids, ["f3", "f1", "f2"], "it's in the file");
+    // it's one step, and dropping one where it was is none
+    let was = els(&h);
+    let r = at(&h, "2 One");
+    drag(&mut h, r.center(), r.center() + vec2(0.0, 12.0));
+    assert_eq!(els(&h), was);
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!(order(&h), "f1 f2 f3");
+    pause(&mut h);
+
+    // a new name
+    let p = at(&h, "2 Two").center();
+    click(&mut h, p);
+    click(&mut h, p);
+    h.run_steps(2);
+    write(&mut h, "Plan r");
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state().ed.get("f2").unwrap().name.as_deref(), Some("Plan r"));
+    assert_eq!(h.state().tool, Tool::Select, "the letters weren't shortcuts");
+    pause(&mut h);
+    click(&mut h, p);
+    click(&mut h, p);
+    h.run_steps(2);
+    write(&mut h, "no");
+    press(&mut h, Key::Escape);
+    assert_eq!(h.state().ed.get("f2").unwrap().name.as_deref(), Some("Plan r"));
+    assert!(h.state().ed.selected.contains("f2"), "Esc only ended the typing");
+
+    h.get_by_label("Start presentation").click();
+    h.run_steps(2);
+    assert_eq!(h.state().presented(), Some("f2"));
+}
+
+#[test]
+fn slides_make_room_for_the_one_being_dragged() {
+    let mut h = with_slides();
+    h.get_by_label("Slides").click();
+    h.run_steps(6);
+    let at = |h: &H, name: &str| h.get_by_label_contains(name).rect();
+    let homes = ["1 One", "2 Two", "3 Three"].map(|n| at(&h, n));
+    let (from, to) = (homes[0].center(), homes[1].center() + vec2(-30.0, 10.0));
+    let was = els(&h);
+    let pick_up = |h: &mut H| {
+        h.event(Event::PointerMoved(from));
+        h.step();
+        button(h, from, PointerButton::Primary, true, Modifiers::NONE);
+        for i in 1..=5 {
+            h.event(Event::PointerMoved(from + (to - from) * (i as f32 / 5.0)));
+            h.step();
+        }
+    };
+    pick_up(&mut h);
+    h.step();
+    // it's at the mouse, and the second one on its way to the first place
+    assert!((at(&h, "One").center() - to).length() < 1.0, "{:?} isn't at {to:?}", at(&h, "One"));
+    let between = at(&h, "Two").top();
+    assert!(between > homes[0].top() + 1.0 && between < homes[1].top() - 1.0, "{between}");
+    pause(&mut h);
+    assert_eq!((at(&h, "1 Two").top(), at(&h, "3 Three").top()), (homes[0].top(), homes[2].top()));
+    assert_eq!(els(&h), was, "nothing is changed yet");
+    shot(&mut h, "slide-dragged");
+    // Esc puts it back, and leaves the selection
+    h.state_mut().ed.selected = ["r2".to_string()].into();
+    press(&mut h, Key::Escape);
+    pause(&mut h);
+    button(&mut h, to, PointerButton::Primary, false, Modifiers::NONE);
+    pause(&mut h);
+    assert_eq!(["1 One", "2 Two", "3 Three"].map(|n| at(&h, n)), homes);
+    assert_eq!(els(&h), was);
+    assert!(h.state().ed.selected.contains("r2"));
+    // let go, it glides to its place
+    pick_up(&mut h);
+    button(&mut h, to, PointerButton::Primary, false, Modifiers::NONE);
+    h.step();
+    let settling = at(&h, "2 One").left();
+    assert!(settling < homes[1].left() - 1.0 && settling > homes[1].left() - 30.0, "{settling}");
+    pause(&mut h);
+    assert_eq!(at(&h, "2 One"), homes[1]);
+    let order: Vec<_> = h.state().slides().iter().map(|f| f.id.clone()).collect();
+    assert_eq!(order, ["f2", "f1", "f3"]);
+}
+
+#[test]
+fn slides_change_by_themselves() {
+    let mut h = with_slides();
+    press(&mut h, Key::F5);
+    let (auto, seconds) = ("Change slides by themselves", |n: usize| n * 60);
+    assert_eq!(h.state().presented(), Some("f1"));
+    h.run_steps(seconds(6));
+    assert_eq!(h.state().presented(), Some("f1"), "not unless asked to");
+    for x in [590.0, 600.0] {
+        h.event(Event::PointerMoved(pos2(x, 300.0)));
+        h.step();
+    }
+    shot(&mut h, "slides-bar");
+    h.get_by_label(auto).click();
+    h.run_steps(seconds(5) - 30);
+    assert_eq!(h.state().presented(), Some("f1"));
+    h.run_steps(60);
+    assert_eq!(h.state().presented(), Some("f2"));
+    // another time, during whose choice nothing changes
+    h.event(Event::PointerMoved(pos2(600.0, 320.0)));
+    h.run_steps(2);
+    h.get_by_label("5 s").click();
+    h.run_steps(4);
+    shot(&mut h, "slides-time");
+    h.run_steps(seconds(6));
+    assert_eq!(h.state().presented(), Some("f2"));
+    h.get_by_label("2 s").click();
+    h.run_steps(2);
+    h.get_by_label("Start over after the last slide").click();
+    h.run_steps(2);
+    assert_eq!((h.state().prefs.slide_seconds, h.state().prefs.slides_repeat), (2, true));
+    // Esc closes the menu, not the presentation
+    press(&mut h, Key::Escape);
+    assert_eq!(h.state().presented(), Some("f2"));
+    h.run_steps(seconds(2) + 10);
+    assert_eq!(h.state().presented(), Some("f3"));
+    h.run_steps(seconds(2) + 10);
+    assert_eq!(h.state().presented(), Some("f1"), "it starts over");
+    // changing it by hand starts the time again, and pointing at something holds it
+    h.run_steps(90);
+    press(&mut h, Key::ArrowRight);
+    h.run_steps(90);
+    assert_eq!(h.state().presented(), Some("f2"));
+    h.event(Event::PointerMoved(pos2(600.0, 300.0)));
+    h.step();
+    button(&mut h, pos2(600.0, 300.0), PointerButton::Primary, true, Modifiers::NONE);
+    h.run_steps(seconds(3));
+    assert_eq!(h.state().presented(), Some("f2"));
+    button(&mut h, pos2(600.0, 300.0), PointerButton::Primary, false, Modifiers::NONE);
+    h.run_steps(3);
+    assert_eq!(h.state().presented(), Some("f3"));
+    // or it stops at the last one
+    h.state_mut().prefs.slides_repeat = false;
+    h.run_steps(seconds(5));
+    assert_eq!(h.state().presented(), Some("f3"));
+    press(&mut h, Key::Home);
+    h.run_steps(seconds(3));
+    assert_eq!(h.state().presented(), Some("f1"), "it's off now");
+    press(&mut h, Key::Escape);
+    assert_eq!(h.state().presented(), None);
+}
+
+#[test]
+fn slides_are_exported() {
+    let mut h = with_slides();
+    // in the order of the slides
+    h.state_mut().ed.edit("f3", |e| {
+        e.extra.insert("customData".into(), serde_json::json!({"slide": 1}));
+    });
+    key(&mut h, Key::E, CTRL | Modifiers::SHIFT);
+    pause(&mut h);
+    assert!(h.query_by_label("PDF and PowerPoint get a page for each frame.").is_some());
+    let app = h.state();
+    let pdf = app.export_pages(false).unwrap();
+    assert!(pdf.windows(8).any(|w| w == b"/Count 3"));
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(app.export_pages(true).unwrap())).unwrap();
+    let first = std::io::read_to_string(zip.by_name("ppt/slides/slide1.xml").unwrap()).unwrap();
+    assert!(first.contains("name=\"Three\"") && first.contains("0000FF") && !first.contains("FF0000"));
+    // as pictures, which is kept for the next time
+    h.get_by_label("Images").click();
+    h.run_steps(2);
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(h.state().export_pages(true).unwrap())).unwrap();
+    assert!(zip.by_name("ppt/media/image3.png").is_ok());
+    shot(&mut h, "export-slides");
+    h.get_by_label("Close").click();
+    pause(&mut h);
+    key(&mut h, Key::E, CTRL | Modifiers::SHIFT);
+    pause(&mut h);
+    assert!(h.state().prefs.slide_pictures && h.state().export_scope().1.pictures);
+    h.get_by_label("Close").click();
+    pause(&mut h);
+    // only what's selected
+    h.state_mut().ed.selected = ["f2".to_string()].into();
+    key(&mut h, Key::E, CTRL | Modifiers::SHIFT);
+    pause(&mut h);
+    let pdf = h.state().export_pages(false).unwrap();
+    assert!(pdf.windows(8).any(|w| w == b"/Count 1"));
+}
+
+#[test]
+fn without_frames_the_panel_says_how_to_make_slides() {
+    let mut h = start();
+    press(&mut h, Key::F5);
+    assert_eq!(h.state().presented(), None);
+    shot(&mut h, "no-slides");
+    assert!(h.query_by_label_contains("Each frame becomes a slide").is_some());
+    // the toolbar has one as well
+    let right = h.get_all_by_label("Frame tool (F)").map(|n| n.rect().center()).max_by(|a, b| a.x.total_cmp(&b.x));
+    click(&mut h, right.unwrap());
+    h.run_steps(2);
+    assert_eq!(h.state().tool, Tool::Frame);
+    drag(&mut h, pos2(300.0, 200.0), pos2(700.0, 450.0));
+    h.run_steps(3);
+    assert!(h.query_by_label("1 Frame").is_some());
 }

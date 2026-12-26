@@ -27,6 +27,8 @@ The app tells you when there's a newer version, and installs it when you say so.
 ## What it does
 
 - Excalidraw's drawing tools and hand-drawn look, with tabs, dark mode and 30 languages
+- **Presentations**: each frame is a slide. Put them in order in the slides panel, and press F5 to show them full screen, by hand or by themselves
+- **PDF and PowerPoint**: a page for each frame. PowerPoint gets shapes and texts you can edit, or images
 - **Text to diagram**: describe a diagram and an AI service of your choice draws it. It needs your own API key, or a model
   on your computer such as Ollama
 - **Mermaid to Excalidraw**: turns Mermaid into shapes you can edit, without AI
@@ -36,7 +38,7 @@ Press `?` in the app for the shortcuts, and Ctrl+K for the preferences.
 
 ## Differences from the web app
 
-- No live collaboration, shareable links, shape library, charts or presentation mode
+- No live collaboration, shareable links, shape library or charts
 - Images can't be cropped, and web embeds only show the page's address
 - Emoji are drawn in one colour
 - Some shortcuts differ. All tool, view and editor shortcuts can be changed

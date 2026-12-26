@@ -109,7 +109,23 @@
     "keys_used": "{keys} este deja folosit pentru „{action}”.",
     "keys_take": "Folosiți-l aici în schimb",
     "next_tab": "Fila următoare",
-    "previous_tab": "Fila anterioară"
+    "previous_tab": "Fila anterioară",
+    "slides": "Diapozitive",
+    "present": "Începe prezentarea",
+    "present_end": "Încheie prezentarea",
+    "slide_next": "Diapozitivul următor",
+    "slide_back": "Diapozitivul anterior",
+    "no_slides": "Desenează un cadru în jurul fiecărei părți pe care vrei s-o arăți. Fiecare cadru devine un diapozitiv.",
+    "slides_about": "Trage un diapozitiv ca să-l muți. Fă dublu clic pe el ca să-l redenumești.",
+    "auto_slides": "Schimbă diapozitivele automat",
+    "seconds": "{number} s",
+    "slide_time": "Timpul pentru fiecare diapozitiv",
+    "slides_repeat": "Ia-o de la capăt după ultimul diapozitiv",
+    "export_pages": "PDF și PowerPoint au câte o pagină pentru fiecare cadru.",
+    "export_one_page": "PDF și PowerPoint au câte o pagină pentru fiecare cadru. Fără cadre, totul este pe o singură pagină.",
+    "pptx_shapes": "Forme editabile",
+    "pptx_images": "Imagini",
+    "pptx_images_about": "Arată exact ca desenul, dar nu poate fi editat acolo."
   },
   "keys": {
     "spacebar": "Spațiu"

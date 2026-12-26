@@ -109,7 +109,23 @@
     "keys_used": "{keys} 已用於「{action}」。",
     "keys_take": "改為在此使用",
     "next_tab": "下一個分頁",
-    "previous_tab": "上一個分頁"
+    "previous_tab": "上一個分頁",
+    "slides": "投影片",
+    "present": "開始簡報",
+    "present_end": "結束簡報",
+    "slide_next": "下一張投影片",
+    "slide_back": "上一張投影片",
+    "no_slides": "在要展示的每個部分周圍畫一個框架。每個框架就是一張投影片。",
+    "slides_about": "拖曳投影片即可移動，按兩下即可重新命名。",
+    "auto_slides": "自動切換投影片",
+    "seconds": "{number} 秒",
+    "slide_time": "每張投影片的時間",
+    "slides_repeat": "最後一張之後從頭開始",
+    "export_pages": "PDF 和 PowerPoint 中每個框架占一頁。",
+    "export_one_page": "PDF 和 PowerPoint 中每個框架占一頁。沒有框架時，所有內容都在一頁上。",
+    "pptx_shapes": "可編輯的形狀",
+    "pptx_images": "圖片",
+    "pptx_images_about": "與繪圖完全一致，但無法在 PowerPoint 中編輯。"
   },
   "hints": {
     "stickynote": "點擊放置便利貼，或拖曳以調整大小"

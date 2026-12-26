@@ -109,6 +109,22 @@
     "keys_used": "{keys} is already used for “{action}”.",
     "keys_take": "Use it here instead",
     "next_tab": "Next tab",
-    "previous_tab": "Previous tab"
+    "previous_tab": "Previous tab",
+    "slides": "Slides",
+    "present": "Start presentation",
+    "present_end": "End presentation",
+    "slide_next": "Next slide",
+    "slide_back": "Previous slide",
+    "no_slides": "Draw a frame around each part you want to show. Each frame becomes a slide.",
+    "slides_about": "Drag a slide to move it. Double-click it to rename it.",
+    "auto_slides": "Change slides by themselves",
+    "seconds": "{number} s",
+    "slide_time": "Time for each slide",
+    "slides_repeat": "Start over after the last slide",
+    "export_pages": "PDF and PowerPoint get a page for each frame.",
+    "export_one_page": "PDF and PowerPoint get one page for each frame. Without frames, everything is on one page.",
+    "pptx_shapes": "Editable shapes",
+    "pptx_images": "Images",
+    "pptx_images_about": "Looks exactly like the drawing, but can't be edited there."
   }
 }

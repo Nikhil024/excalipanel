@@ -382,6 +382,11 @@ fn words(line: &str) -> Vec<String> {
     out
 }
 
+/// Whether a line is read from right to left.
+pub fn is_rtl(line: &str) -> bool {
+    unicode_bidi::BidiInfo::new(line, None).paragraphs.first().is_some_and(|p| p.level.is_rtl())
+}
+
 /// Distance from the top of a line to its baseline.
 pub fn baseline(font: i64, size: f64, line_height: f64) -> f64 {
     let (asc, desc, _) = metrics(font);

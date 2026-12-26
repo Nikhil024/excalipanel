@@ -109,7 +109,23 @@
     "keys_used": "{keys}은(는) 이미 “{action}”에 쓰이고 있습니다.",
     "keys_take": "대신 여기에 사용",
     "next_tab": "다음 탭",
-    "previous_tab": "이전 탭"
+    "previous_tab": "이전 탭",
+    "slides": "슬라이드",
+    "present": "프레젠테이션 시작",
+    "present_end": "프레젠테이션 종료",
+    "slide_next": "다음 슬라이드",
+    "slide_back": "이전 슬라이드",
+    "no_slides": "보여 줄 부분마다 프레임을 그리세요. 각 프레임이 슬라이드가 됩니다.",
+    "slides_about": "슬라이드를 끌어서 옮기고, 두 번 클릭해 이름을 바꾸세요.",
+    "auto_slides": "슬라이드 자동 전환",
+    "seconds": "{number}초",
+    "slide_time": "슬라이드당 시간",
+    "slides_repeat": "마지막 슬라이드 후 처음부터 다시 시작",
+    "export_pages": "PDF와 PowerPoint에서는 프레임마다 한 페이지가 됩니다.",
+    "export_one_page": "PDF와 PowerPoint에서는 프레임마다 한 페이지가 됩니다. 프레임이 없으면 모두 한 페이지에 들어갑니다.",
+    "pptx_shapes": "편집 가능한 도형",
+    "pptx_images": "이미지",
+    "pptx_images_about": "그림과 똑같이 보이지만 PowerPoint에서 편집할 수 없습니다."
   },
   "keys": {
     "spacebar": "스페이스바"

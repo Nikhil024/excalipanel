@@ -7,6 +7,9 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM}
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ScreenToClient,
 };
+use windows_sys::Win32::System::Power::{
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+};
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
@@ -22,6 +25,13 @@ pub fn place_maximize_button(r: egui::Rect, scale: f32) {
     for (a, v) in BUTTON.iter().zip([r.min.x, r.min.y, r.max.x, r.max.y]) {
         a.store((v * scale).round() as i32, Relaxed);
     }
+}
+
+/// Keeps the screen on while nobody touches the computer, as during a presentation.
+pub fn stay_awake(on: bool) {
+    let what = if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };
+    // SAFETY: only takes a number
+    unsafe { SetThreadExecutionState(what) };
 }
 
 /// The app doesn't hear of the mouse over that button.
@@ -46,6 +56,12 @@ pub fn remove_title_bar(window: &impl HasWindowHandle, ctx: &egui::Context) -> b
     true
 }
 
+/// Without borders it fills the screen, as while presenting.
+unsafe fn has_borders(hwnd: HWND) -> bool {
+    // SAFETY: only asks for a number
+    unsafe { GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_THICKFRAME != 0 }
+}
+
 /// How thick the border to resize the window by is.
 unsafe fn border(hwnd: HWND) -> i32 {
     // SAFETY: only asks for numbers
@@ -66,7 +82,7 @@ unsafe extern "system" fn messages(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM, _
             }
         };
         match msg {
-            WM_NCCALCSIZE if w != 0 => {
+            WM_NCCALCSIZE if w != 0 && has_borders(hwnd) => {
                 let r = &raw mut (*(l as *mut NCCALCSIZE_PARAMS)).rgrc[0];
                 let top = (*r).top;
                 let answer = DefSubclassProc(hwnd, msg, w, l);
@@ -87,7 +103,7 @@ unsafe extern "system" fn messages(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM, _
             }
             WM_NCHITTEST => {
                 let answer = DefSubclassProc(hwnd, msg, w, l);
-                if answer != HTCLIENT as LRESULT {
+                if answer != HTCLIENT as LRESULT || !has_borders(hwnd) {
                     return answer;
                 }
                 let mut p = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };

@@ -21,6 +21,9 @@ pub enum Action {
     FitSelection,
     Grid,
     Dark,
+    Present,
+    /// The panel with the slides.
+    Slides,
     Preferences,
     Shortcuts,
     New,
@@ -66,7 +69,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 56] = {
+pub const SHORTCUTS: [Shortcut; 58] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -111,6 +114,8 @@ pub const SHORTCUTS: [Shortcut; 56] = {
         view(A::FitSelection, "zoom_to_selection", "helpDialog.zoomToSelection", "Zoom to selection", "Shift+2"),
         view(A::Grid, "grid", "labels.toggleGrid", "Show or hide the grid", "Ctrl+'"),
         view(A::Dark, "dark_mode", "labels.toggleTheme", "Toggle light/dark theme", "Alt+Shift+D"),
+        view(A::Present, "present", "app.present", "Start presentation", "F5"),
+        view(A::Slides, "slides", "app.slides", "Slides", ""),
         view(A::Preferences, "preferences", "labels.preferences", "Preferences", "Ctrl+K"),
         view(A::Shortcuts, "shortcuts", "helpDialog.shortcuts", "Keyboard shortcuts", "?"),
         edit(A::New, "new", "app.new", "New", "Ctrl+N"),

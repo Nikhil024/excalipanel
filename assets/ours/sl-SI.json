@@ -109,7 +109,23 @@
     "keys_used": "{keys} se že uporablja za »{action}«.",
     "keys_take": "Uporabi raje tukaj",
     "next_tab": "Naslednji zavihek",
-    "previous_tab": "Prejšnji zavihek"
+    "previous_tab": "Prejšnji zavihek",
+    "slides": "Prosojnice",
+    "present": "Začni predstavitev",
+    "present_end": "Končaj predstavitev",
+    "slide_next": "Naslednja prosojnica",
+    "slide_back": "Prejšnja prosojnica",
+    "no_slides": "Narišite okvir okoli vsakega dela, ki ga želite pokazati. Vsak okvir postane prosojnica.",
+    "slides_about": "Povlecite prosojnico, da jo premaknete. Dvokliknite jo, da jo preimenujete.",
+    "auto_slides": "Samodejno menjaj prosojnice",
+    "seconds": "{number} s",
+    "slide_time": "Čas za vsako prosojnico",
+    "slides_repeat": "Po zadnji prosojnici začni znova",
+    "export_pages": "PDF in PowerPoint imata stran za vsak okvir.",
+    "export_one_page": "PDF in PowerPoint imata stran za vsak okvir. Brez okvirov je vse na eni strani.",
+    "pptx_shapes": "Uredljive oblike",
+    "pptx_images": "Slike",
+    "pptx_images_about": "Videti je natanko kot risba, vendar je tam ni mogoče urejati."
   },
   "hints": {
     "stickynote": "Kliknite, da postavite listek, ali povlecite, da mu določite velikost"

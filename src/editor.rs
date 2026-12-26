@@ -187,6 +187,16 @@ impl Default for Editor {
     }
 }
 
+/// How much of a shape's width or height its text can have.
+pub fn label_room(kind: &Kind, side: f64) -> f64 {
+    let room = match kind {
+        Kind::Ellipse => (side / 2.0 * SQRT_2).round(),
+        Kind::Diamond => (side / 2.0).round(),
+        _ => side,
+    };
+    room - LABEL_PADDING * 2.0
+}
+
 pub fn same_elements(a: &[Arc<Element>], b: &[Arc<Element>]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b) || a == b)
 }
@@ -752,11 +762,7 @@ impl Editor {
             return;
         }
         let pad = LABEL_PADDING * 2.0;
-        let inner = |side: f64| match c.kind {
-            Kind::Ellipse => (side / 2.0 * SQRT_2).round() - pad,
-            Kind::Diamond => (side / 2.0).round() - pad,
-            _ => side - pad,
-        };
+        let inner = |side: f64| label_room(&c.kind, side);
         let outer = |side: f64| match c.kind {
             Kind::Ellipse => ((side.ceil() + pad) / SQRT_2 * 2.0).round(),
             Kind::Diamond => 2.0 * (side.ceil() + pad),

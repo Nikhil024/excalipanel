@@ -109,7 +109,23 @@
     "keys_used": "{keys} er allerede i bruk for «{action}».",
     "keys_take": "Bruk den her i stedet",
     "next_tab": "Neste fane",
-    "previous_tab": "Forrige fane"
+    "previous_tab": "Forrige fane",
+    "slides": "Lysbilder",
+    "present": "Start presentasjonen",
+    "present_end": "Avslutt presentasjonen",
+    "slide_next": "Neste lysbilde",
+    "slide_back": "Forrige lysbilde",
+    "no_slides": "Tegn en ramme rundt hver del du vil vise. Hver ramme blir et lysbilde.",
+    "slides_about": "Dra et lysbilde for å flytte det. Dobbeltklikk på det for å gi det nytt navn.",
+    "auto_slides": "Bytt lysbilde automatisk",
+    "seconds": "{number} s",
+    "slide_time": "Tid for hvert lysbilde",
+    "slides_repeat": "Begynn på nytt etter siste lysbilde",
+    "export_pages": "PDF og PowerPoint får én side for hver ramme.",
+    "export_one_page": "PDF og PowerPoint får én side for hver ramme. Uten rammer er alt på én side.",
+    "pptx_shapes": "Redigerbare former",
+    "pptx_images": "Bilder",
+    "pptx_images_about": "Ser ut akkurat som tegningen, men kan ikke redigeres der."
   },
   "labels": {
     "showHints": "Verktøylinjetips"

@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "excalidraw-rs"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "arboard",
  "aws-lc-rs",
@@ -1311,6 +1311,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "egui_system_font_provider",
+ "flate2",
  "image",
  "libc",
  "libloading",

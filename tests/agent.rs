@@ -260,6 +260,22 @@ fn connection() {
     assert_eq!(asked.join().unwrap().unwrap().unwrap()["ids"][0], "e");
     assert!(app.toast.as_ref().unwrap().0.starts_with("Claude changed the drawing"));
 
+    // not in the middle of a presentation, though it may look
+    app.ed.add(Element { width: 300.0, height: 200.0, ..Element::new(Kind::Frame) });
+    app.ed.commit();
+    app.present();
+    let before = app.ed.elements().to_vec();
+    for (tool, args, works) in [("delete_elements", json!({ "ids": ["e"] }), false), ("get_drawing", json!({}), true)] {
+        let asked = ask(tool, args);
+        while !asked.is_finished() {
+            app.serve_agents(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(asked.join().unwrap().unwrap().is_ok(), works, "{tool}");
+    }
+    assert!(app.presented().is_some() && app.ed.elements() == before);
+    app.stop_presenting();
+
     // without the key there's no answer
     use std::io::{Read, Write};
     let notice = std::fs::read_dir(dir.join("windows")).unwrap().next().unwrap().unwrap().path();

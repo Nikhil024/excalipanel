@@ -114,6 +114,8 @@ pub struct Canvas {
     rect: Rect,
     /// How far the toolbar reaches into it.
     pub left: f32,
+    /// And the panel at the other side.
+    pub right: f32,
     pub gesture: Gesture,
     pub editing: Option<TextEditing>,
     pub line: Option<LineEditing>,
@@ -147,6 +149,7 @@ impl Default for Canvas {
             zoom: 1.0,
             rect: Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0)),
             left: 0.0,
+            right: 0.0,
             gesture: Gesture::None,
             editing: None,
             line: None,
@@ -175,12 +178,13 @@ impl Canvas {
 
     /// One in the same place, with nothing on it.
     fn successor(&self) -> Self {
-        Canvas { rect: self.rect, left: self.left, pointer: self.pointer, time: self.time, ..Default::default() }
+        Canvas { rect: self.rect, left: self.left, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
     }
 
     /// Comes in the place of another drawing's canvas.
     pub fn take_over(&mut self, other: &mut Canvas) {
-        (self.rect, self.left, self.pointer, self.time) = (other.rect, other.left, other.pointer, other.time);
+        (self.rect, self.left, self.right) = (other.rect, other.left, other.right);
+        (self.pointer, self.time) = (other.pointer, other.time);
         // they'd take up memory for nothing
         other.cache.clear();
         other.beams.clear();
@@ -208,7 +212,7 @@ impl Canvas {
     }
     /// Whether all of it can be seen, with nothing of the toolbar, the tabs and so on over it.
     pub fn shows(&self, b: &Bounds) -> bool {
-        let free = Rect::from_min_max(self.rect.min + vec2(self.left, crate::ui::TOP), self.rect.max - vec2(0.0, 68.0));
+        let free = Rect::from_min_max(self.rect.min + vec2(self.left, crate::ui::TOP), self.rect.max - vec2(self.right, 68.0));
         Bounds::from_corners(self.to_scene(free.min), self.to_scene(free.max)).contains_bounds(b)
     }
     pub fn view_center(&self) -> Pt {
@@ -238,11 +242,30 @@ impl Canvas {
     pub fn fit(&mut self, b: Bounds) {
         // next to the toolbar, below the tabs and the hint, and above what's at the bottom
         let (left, top) = (self.left as f64 + 24.0, crate::ui::TOP as f64 + 40.0);
-        let (w, h) = (self.rect.width() as f64 - left - 24.0, self.rect.height() as f64 - top - 68.0);
+        let (w, h) = (self.rect.width() as f64 - left - self.right as f64 - 24.0, self.rect.height() as f64 - top - 68.0);
         let zoom = (w / b.width().max(1.0)).min(h / b.height().max(1.0));
         self.zoom = zoom.clamp(MIN_ZOOM, 1.0);
         let c = b.center();
         self.scroll = [c[0] - (left + w / 2.0) / self.zoom, c[1] - (top + h / 2.0) / self.zoom];
+    }
+
+    /// What part of the drawing is shown, to go back to it.
+    pub fn view(&self) -> (Pt, f64) {
+        (self.scroll, self.zoom)
+    }
+    pub fn set_view(&mut self, (scroll, zoom): (Pt, f64)) {
+        (self.scroll, self.zoom) = (scroll, zoom);
+    }
+    /// Shows this as large as it can be, in the middle of the window.
+    fn fill_with(&mut self, b: Bounds) {
+        let (w, h) = (self.rect.width() as f64, self.rect.height() as f64);
+        self.zoom = (w / b.width().max(1.0)).min(h / b.height().max(1.0));
+        let c = b.center();
+        self.scroll = [c[0] - w / 2.0 / self.zoom, c[1] - h / 2.0 / self.zoom];
+    }
+    pub fn clear_beams(&mut self) {
+        self.beams.clear();
+        self.gesture = Gesture::None;
     }
 
     // -------------------------------------------------------------- gestures
@@ -1418,7 +1441,7 @@ impl App {
         }
 
         let painter = ui.painter_at(rect);
-        self.paint_scene(&ctx, &painter);
+        self.paint_scene(&ctx, &painter, None);
         self.paint_overlays(&painter);
         self.paint_beams(&painter);
         self.show_text_editor(ui);
@@ -1426,6 +1449,46 @@ impl App {
         if over && (resizing || !self.canvas.pointer.is_some_and(|p| self.in_text(p))) {
             ctx.set_cursor_icon(self.cursor(space, ctx.input(|i| i.modifiers)));
         }
+    }
+
+    /// A frame on all of the window, with nothing around it. All the mouse can do is point with
+    /// the laser. Returns whether there was a click. `awake` is whether the mouse is in use.
+    pub fn show_slide(&mut self, ui: &mut egui::Ui, frame: &Element, awake: bool) -> bool {
+        let ctx = ui.ctx().clone();
+        let rect = ui.max_rect();
+        self.canvas.rect = rect;
+        self.canvas.frame += 1;
+        self.canvas.time = ctx.input(|i| i.time);
+        self.canvas.fill_with(shape::unrotated_bounds(frame));
+        let response = ui.interact(rect, ui.scope_id().with("slide"), Sense::click_and_drag());
+        let over = response.contains_pointer();
+        self.canvas.hovered = over && awake;
+        for event in ctx.input(|i| i.events.clone()) {
+            match event {
+                egui::Event::PointerMoved(pos) => {
+                    self.canvas.pointer = Some(pos);
+                    self.drag(pos, egui::Modifiers::NONE);
+                }
+                egui::Event::PointerGone => self.canvas.pointer = None,
+                egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } => {
+                    self.canvas.pointer = Some(pos);
+                    if !pressed {
+                        self.release(egui::Modifiers::NONE);
+                    } else if over && self.tool == Tool::Laser {
+                        self.press(pos, egui::Modifiers::NONE);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let painter = ui.painter_at(rect);
+        self.paint_scene(&ctx, &painter, Some(frame));
+        self.paint_beams(&painter);
+        if over {
+            let shown = awake && self.tool != Tool::Laser;
+            ctx.set_cursor_icon(if shown { CursorIcon::Default } else { CursorIcon::None });
+        }
+        response.clicked()
     }
 
     fn press_secondary(&mut self, pos: Pos2) {
@@ -1503,13 +1566,16 @@ impl App {
 
     // -------------------------------------------------------------- painting
 
-    fn paint_scene(&mut self, ctx: &egui::Context, painter: &egui::Painter) {
+    /// Only a frame and what's in it, if there's one given.
+    fn paint_scene(&mut self, ctx: &egui::Context, painter: &egui::Painter, slide: Option<&Element>) {
         let dark = self.prefs.dark;
         let bg = color::resolve(self.ed.scene.background(), dark);
         painter.rect_filled(self.canvas.rect, 0.0, Color32::from_rgb(bg.0, bg.1, bg.2));
-        if self.prefs.grid {
+        if self.prefs.grid && slide.is_none() {
             self.paint_grid(painter);
         }
+        let part = slide.map(|f| self.canvas.rect_to_screen(shape::unrotated_bounds(f)));
+        let painter = &painter.with_clip_rect(part.map_or(painter.clip_rect(), |r| r.intersect(painter.clip_rect())));
         let ppp = ctx.pixels_per_point();
         let scale = self.canvas.zoom * ppp as f64;
         let max_side = ctx.input(|i| i.max_texture_side).min(8192) as i64;
@@ -1517,7 +1583,8 @@ impl App {
         let started = Instant::now();
         let mut stale = false;
 
-        let elements = self.ed.scene.elements.clone();
+        let all = self.ed.scene.elements.clone();
+        let elements = slide.map_or_else(|| all.clone(), |f| crate::present::contents(&all, f));
         let by_id: HashMap<&str, &Arc<Element>> = elements.iter().map(|e| (e.id.as_str(), e)).collect();
         let canvas_color = self.ed.scene.background().to_string();
         let editing = self.canvas.editing.as_ref().map(|t| t.id.clone());
@@ -1661,7 +1728,9 @@ impl App {
             self.canvas.cache.insert(e.id.clone(), entry);
         }
         if self.canvas.frame.is_multiple_of(120) {
-            self.canvas.cache.retain(|id, _| by_id.contains_key(id.as_str()));
+            // on a slide too, or the others would have to be drawn again afterwards
+            let known: std::collections::HashSet<&str> = all.iter().map(|e| e.id.as_str()).collect();
+            self.canvas.cache.retain(|id, _| known.contains(id.as_str()));
         }
         if stale {
             ctx.request_repaint();

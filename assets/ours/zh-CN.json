@@ -109,6 +109,22 @@
     "keys_used": "{keys} 已用于“{action}”。",
     "keys_take": "改为在此使用",
     "next_tab": "下一个标签页",
-    "previous_tab": "上一个标签页"
+    "previous_tab": "上一个标签页",
+    "slides": "幻灯片",
+    "present": "开始演示",
+    "present_end": "结束演示",
+    "slide_next": "下一张幻灯片",
+    "slide_back": "上一张幻灯片",
+    "no_slides": "在要展示的每个部分周围画一个画框。每个画框就是一张幻灯片。",
+    "slides_about": "拖动幻灯片可移动它，双击可重命名。",
+    "auto_slides": "自动切换幻灯片",
+    "seconds": "{number} 秒",
+    "slide_time": "每张幻灯片的时间",
+    "slides_repeat": "最后一张之后从头开始",
+    "export_pages": "PDF 和 PowerPoint 中每个画框占一页。",
+    "export_one_page": "PDF 和 PowerPoint 中每个画框占一页。没有画框时，所有内容都在一页上。",
+    "pptx_shapes": "可编辑的形状",
+    "pptx_images": "图片",
+    "pptx_images_about": "与绘图完全一致，但无法在 PowerPoint 中编辑。"
   }
 }

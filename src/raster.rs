@@ -45,6 +45,27 @@ pub fn decode(bytes: &[u8]) -> Option<Pixmap> {
     from_rgba(img.width(), img.height(), img.into_raw())
 }
 
+/// The width, height and number of colours of a JPEG that others show as we do: not turned
+/// by what the camera noted, and not made for printing.
+pub fn plain_jpeg(bytes: &[u8]) -> Option<(u32, u32, u8)> {
+    use image::ImageDecoder;
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    if reader.format() != Some(image::ImageFormat::Jpeg) {
+        return None;
+    }
+    let turned = reader.into_decoder().ok()?.orientation().ok()? != image::metadata::Orientation::NoTransforms;
+    let mut at = 2;
+    while !turned && at + 9 < bytes.len() && bytes[at] == 0xff {
+        let two = |i: usize| u16::from_be_bytes([bytes[at + i], bytes[at + i + 1]]) as u32;
+        match bytes[at + 1] {
+            0xc0..=0xc2 => return Some((two(7), two(5), bytes[at + 9])).filter(|j| matches!(j.2, 1 | 3)),
+            0xff => at += 1,
+            _ => at += 2 + two(2) as usize,
+        }
+    }
+    None
+}
+
 /// From straight (not premultiplied) RGBA.
 pub fn from_rgba(w: u32, h: u32, mut data: Vec<u8>) -> Option<Pixmap> {
     for p in data.as_chunks_mut::<4>().0 {

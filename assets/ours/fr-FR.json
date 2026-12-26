@@ -109,6 +109,22 @@
     "keys_used": "{keys} est déjà utilisé pour « {action} ».",
     "keys_take": "L'utiliser plutôt ici",
     "next_tab": "Onglet suivant",
-    "previous_tab": "Onglet précédent"
+    "previous_tab": "Onglet précédent",
+    "slides": "Diapositives",
+    "present": "Démarrer la présentation",
+    "present_end": "Terminer la présentation",
+    "slide_next": "Diapositive suivante",
+    "slide_back": "Diapositive précédente",
+    "no_slides": "Dessinez un cadre autour de chaque partie à montrer. Chaque cadre devient une diapositive.",
+    "slides_about": "Faites glisser une diapositive pour la déplacer. Double-cliquez dessus pour la renommer.",
+    "auto_slides": "Changer de diapositive automatiquement",
+    "seconds": "{number} s",
+    "slide_time": "Durée de chaque diapositive",
+    "slides_repeat": "Recommencer après la dernière diapositive",
+    "export_pages": "PDF et PowerPoint ont une page par cadre.",
+    "export_one_page": "PDF et PowerPoint ont une page par cadre. Sans cadre, tout est sur une seule page.",
+    "pptx_shapes": "Formes modifiables",
+    "pptx_images": "Images",
+    "pptx_images_about": "Identique au dessin, mais non modifiable dans PowerPoint."
   }
 }

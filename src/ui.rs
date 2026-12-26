@@ -89,7 +89,7 @@ pub fn apply_theme(ctx: &Context, dark: bool) {
     ctx.set_visuals_of(if dark { egui::Theme::Dark } else { egui::Theme::Light }, v);
 }
 
-fn island(ui: &Ui) -> Frame {
+pub fn island(ui: &Ui) -> Frame {
     let shadow = egui::Shadow { offset: [0, 2], blur: 10, spread: 0, color: Color32::from_black_alpha(28) };
     Frame::new()
         .fill(ui.visuals().panel_fill)
@@ -335,18 +335,25 @@ impl App {
         area("tabs", Align2::LEFT_TOP, left, BAR).show(ctx, |ui| {
             self.tab_strip(ui, Rect::from_x_y_ranges(left..=screen.right(), BAR..=TOP));
         });
+        let right = if self.slides.open { crate::present::PANEL } else { 0.0 };
+        self.canvas.right = right;
+        if self.slides.open {
+            area("slides", Align2::LEFT_TOP, screen.right() - right, TOP).show(ctx, |ui| {
+                self.slides_panel(ui, Rect::from_x_y_ranges(screen.right() - right..=screen.right(), TOP..=screen.bottom()));
+            });
+        }
         let drawing = (self.tool.kind().is_some() && self.tool != Tool::Frame) || matches!(self.tool, Tool::Sketch | Tool::Fill);
         let properties = (drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some()) && self.dialog.is_none();
         if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && !self.prefs.hide_hints) {
             // between the toolbar and the properties
-            let width = screen.width() - 2.0 * (left + 8.0).max(if properties { 220.0 } else { 0.0 });
+            let width = screen.width() - 2.0 * (left + 8.0).max(right + if properties { 220.0 } else { 8.0 });
             area("hint", Align2::CENTER_TOP, 0.0, TOP + 12.0).interactable(false).show(ctx, |ui| hint.show(ui, width));
         }
         area("view", Align2::LEFT_BOTTOM, left + 12.0, -12.0).show(ctx, |ui| self.view_bar(ui));
 
         if properties {
             let height = (screen.height() - TOP - 52.0).max(120.0);
-            area("properties", Align2::RIGHT_TOP, -12.0, TOP + 12.0).show(ctx, |ui| {
+            area("properties", Align2::RIGHT_TOP, -12.0 - right, TOP + 12.0).show(ctx, |ui| {
                 island(ui).inner_margin(12).show(ui, |ui| {
                     ui.set_width(188.0);
                     egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
@@ -702,6 +709,13 @@ impl App {
         if item(ui, t("buttons.exportImage", "Export image..."), &self.keys(Action::Export)) {
             self.open_export();
         }
+        ui.separator();
+        if item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
+            self.slides.open = !self.slides.open;
+        }
+        if item(ui, Action::Present.name(), &self.keys(Action::Present)) {
+            self.present();
+        }
     }
 
     fn edit_menu(&mut self, ui: &mut Ui) {
@@ -797,6 +811,17 @@ impl App {
                 let redo = with_keys(t("buttons.redo", "Redo"), &self.keys(Action::Redo));
                 if icon_button(ui, icons::REDO, &redo, false, self.ed.can_redo(), 30.0, "").clicked() {
                     self.redo();
+                }
+            });
+            island(ui).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let slides = with_keys(Action::Slides.name(), &self.keys(Action::Slides));
+                if icon_button(ui, icons::SLIDES, &slides, self.slides.open, true, 30.0, "").clicked() {
+                    self.slides.open = !self.slides.open;
+                }
+                let present = with_keys(Action::Present.name(), &self.keys(Action::Present));
+                if icon_button(ui, icons::PLAY, &present, false, true, 30.0, "").clicked() {
+                    self.present();
                 }
             });
         });
@@ -1450,17 +1475,40 @@ impl App {
             let px = shown.size.map(|v| (v as f64 * settings.scale) as u32);
             ui.label(RichText::new(format!("{} × {} px", px[0], px[1])).weak());
         });
+        ui.horizontal(|ui| {
+            ui.label("PowerPoint");
+            let shapes = t("app.pptx_shapes", "Editable shapes");
+            let images = t("app.pptx_images", "Images");
+            let about = t("app.pptx_images_about", "Looks exactly like the drawing, but can't be edited there.");
+            let mut changed = ui.selectable_value(&mut settings.pictures, false, shapes).changed();
+            changed |= ui.selectable_value(&mut settings.pictures, true, images).on_hover_text(about).changed();
+            if changed {
+                self.prefs.slide_pictures = settings.pictures;
+                self.save_preferences();
+            }
+        });
+        let frames = scene.elements.iter().any(|e| e.kind == Kind::Frame);
+        let about = if frames {
+            t("app.export_pages", "PDF and PowerPoint get a page for each frame.")
+        } else {
+            t("app.export_one_page", "PDF and PowerPoint get one page for each frame. Without frames, everything is on one page.")
+        };
+        ui.add(egui::Label::new(RichText::new(about).weak()).wrap());
         ui.add_space(4.0);
         let settled = Dialog::Export { settings: *settings, selection: *selection, preview: None };
         let ready = !scene.elements.is_empty();
         ui.horizontal(|ui| {
+            ui.label(t("buttons.saveAs", "Save as"));
             ui.add_enabled_ui(ready, |ui| {
-                if ui.button(t("imageExportDialog.title.exportToPng", "Save PNG…")).clicked() {
-                    self.ask = Some(Ask::ExportPng);
+                for (name, ask) in [("PNG", Ask::ExportPng), ("SVG", Ask::ExportSvg), ("PDF", Ask::ExportPdf), ("PowerPoint", Ask::ExportPptx)] {
+                    if ui.button(name).clicked() {
+                        self.ask = Some(ask);
+                    }
                 }
-                if ui.button(t("imageExportDialog.title.exportToSvg", "Save SVG…")).clicked() {
-                    self.ask = Some(Ask::ExportSvg);
-                }
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(ready, |ui| {
                 if ui.button(t("imageExportDialog.title.copyPngToClipboard", "Copy to clipboard")).clicked() {
                     self.dialog = Some(settled);
                     let ctx = ui.ctx().clone();
