@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "¡Hola!",
+    "draw_what": "¿Qué quieres dibujar hoy?",
+    "new_drawing": "Nuevo dibujo",
+    "open_file": "Abrir un archivo...",
+    "drop_here": "o suelta un archivo aquí",
+    "recent": "Recientes",
+    "clear_recent": "Borrar la lista",
+    "no_recent": "No hay dibujos recientes",
+    "no_recent_about": "Los archivos abiertos desde el disco aparecerán aquí",
+    "today": "hoy",
+    "yesterday": "ayer",
+    "version": "Versión {number}",
     "ai_app": "Una aplicación de IA",
     "ai_changed": "{who} ha cambiado el dibujo. Ctrl+Z lo deshace.",
     "ai_undid": "{who} ha deshecho su último cambio",

@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Olá!",
+    "draw_what": "O que quer desenhar hoje?",
+    "new_drawing": "Novo desenho",
+    "open_file": "Abrir um ficheiro...",
+    "drop_here": "ou largue um ficheiro aqui",
+    "recent": "Recentes",
+    "clear_recent": "Limpar lista",
+    "no_recent": "Nenhum desenho recente",
+    "no_recent_about": "Os ficheiros abertos a partir do disco aparecerão aqui",
+    "today": "hoje",
+    "yesterday": "ontem",
+    "version": "Versão {number}",
     "ai_app": "Uma aplicação de IA",
     "ai_changed": "{who} alterou o desenho. Ctrl+Z para desfazer.",
     "ai_undid": "{who} desfez a sua última alteração",
@@ -137,7 +149,8 @@
   },
   "labels": {
     "pressure": "Pressão",
-    "showHints": "Dicas da barra de ferramentas"
+    "showHints": "Dicas da barra de ferramentas",
+    "minimap": "Minimapa"
   },
   "toolBar": {
     "autoshape": "Desenhar para forma",

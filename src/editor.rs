@@ -156,6 +156,9 @@ pub struct Attach {
     /// Whether they're drawn to the middles of its sides.
     pub midpoints: bool,
     pub aim: Aim,
+    /// Where the mouse is, while the end is kept at an angle from the other one. It's what
+    /// counts then.
+    pub mouse: Option<Pt>,
 }
 
 /// What an end of an arrow outside of the shape it attaches to is aimed at.
@@ -988,12 +991,15 @@ impl Editor {
             let shape = self.get(id)?.clone();
             // an arrow within one shape goes to its exact ends, and so does one that's
             // put into a shape
-            let within = encloses(&shape, p);
+            let within = encloses(&shape, how.mouse.filter(|_| !a.is_elbow()).unwrap_or(p));
             let inside = other.as_ref().is_some_and(|o| o.element_id == id)
                 || if a.is_elbow() { how.aim == Aim::Exact && within } else { how.aim == Aim::Exact || within };
             let aim = if inside {
                 p
-            } else if let Some(m) = how.midpoints.then(|| snap_midpoint(&shape, p, how.reach, a.is_elbow())).flatten() {
+            } else if let Some(m) = Some(how)
+                .filter(|h| h.midpoints && h.mouse.is_none())
+                .and_then(|h| snap_midpoint(&shape, p, h.reach, a.is_elbow()))
+            {
                 m
             } else if how.aim == Aim::Along && !a.is_elbow() {
                 let pts = global_points(&a);
@@ -1141,7 +1147,7 @@ impl Editor {
         }
         self.edit(id, |e| set_global_points(e, &pts));
         if e.kind == Kind::Arrow && (i == 0 || i == n - 1) {
-            let target = attach.and_then(|a| Some((self.bind_target(p, a.reach, id)?, a)));
+            let target = attach.and_then(|a| Some((self.bind_target(a.mouse.unwrap_or(p), a.reach, id)?, a)));
             self.bind(id, i == 0, target.as_ref().map(|(t, a)| (t.as_str(), p, *a)));
             self.update_arrow(id);
         }

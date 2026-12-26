@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Ahoj!",
+    "draw_what": "Co chcete dnes nakreslit?",
+    "new_drawing": "Nová kresba",
+    "open_file": "Otevřít soubor...",
+    "drop_here": "nebo sem přetáhněte soubor",
+    "recent": "Nedávné",
+    "clear_recent": "Vymazat seznam",
+    "no_recent": "Žádné nedávné kresby",
+    "no_recent_about": "Zde se zobrazí soubory otevřené z disku",
+    "today": "dnes",
+    "yesterday": "včera",
+    "version": "Verze {number}",
     "ai_app": "Aplikace AI",
     "ai_changed": "Kresbu změnila aplikace: {who}. Ctrl+Z to vrátí zpět.",
     "ai_undid": "Svou poslední změnu vrátila zpět aplikace: {who}",

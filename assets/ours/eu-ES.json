@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Kaixo!",
+    "draw_what": "Zer marraztu nahi duzu gaur?",
+    "new_drawing": "Marrazki berria",
+    "open_file": "Ireki fitxategi bat...",
+    "drop_here": "edo jaregin fitxategi bat hemen",
+    "recent": "Azkenak",
+    "clear_recent": "Garbitu zerrenda",
+    "no_recent": "Ez dago azken marrazkirik",
+    "no_recent_about": "Diskotik irekitako fitxategiak hemen agertuko dira",
+    "today": "gaur",
+    "yesterday": "atzo",
+    "version": "{number} bertsioa",
     "ai_app": "AA aplikazio bat",
     "ai_changed": "{who}: marrazkia aldatu da. Ctrl+Z sakatu desegiteko.",
     "ai_undid": "{who}: bere azken aldaketa desegin du",
@@ -137,7 +149,8 @@
   },
   "labels": {
     "pressure": "Presioa",
-    "showHints": "Tresna-barrako aholkuak"
+    "showHints": "Tresna-barrako aholkuak",
+    "minimap": "Minimapa"
   },
   "toolBar": {
     "autoshape": "Marraztu forma bihurtzeko",

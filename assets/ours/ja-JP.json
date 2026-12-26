@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "こんにちは！",
+    "draw_what": "今日は何を描きますか？",
+    "new_drawing": "新しい図面",
+    "open_file": "ファイルを開く...",
+    "drop_here": "またはここにファイルをドロップ",
+    "recent": "最近使った図面",
+    "clear_recent": "リストを消去",
+    "no_recent": "最近使った図面はありません",
+    "no_recent_about": "ディスクから開いたファイルがここに表示されます",
+    "today": "今日",
+    "yesterday": "昨日",
+    "version": "バージョン {number}",
     "ai_app": "AI アプリ",
     "ai_changed": "{who} が図面を変更しました。Ctrl+Z で元に戻せます。",
     "ai_undid": "{who} が直前の変更を取り消しました",

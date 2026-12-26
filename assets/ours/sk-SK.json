@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Ahoj!",
+    "draw_what": "Čo chcete dnes nakresliť?",
+    "new_drawing": "Nová kresba",
+    "open_file": "Otvoriť súbor...",
+    "drop_here": "alebo sem presuňte súbor",
+    "recent": "Nedávne",
+    "clear_recent": "Vymazať zoznam",
+    "no_recent": "Žiadne nedávne kresby",
+    "no_recent_about": "Tu sa zobrazia súbory otvorené z disku",
+    "today": "dnes",
+    "yesterday": "včera",
+    "version": "Verzia {number}",
     "ai_app": "Aplikácia AI",
     "ai_changed": "Kresbu zmenila aplikácia: {who}. Ctrl+Z to vráti späť.",
     "ai_undid": "Svoju poslednú zmenu vrátila späť aplikácia: {who}",
@@ -137,7 +149,8 @@
   },
   "labels": {
     "pressure": "Tlak",
-    "showHints": "Tipy panela nástrojov"
+    "showHints": "Tipy panela nástrojov",
+    "minimap": "Minimapa"
   },
   "toolBar": {
     "autoshape": "Kresba na tvar",

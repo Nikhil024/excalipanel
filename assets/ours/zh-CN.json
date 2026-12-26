@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "你好！",
+    "draw_what": "今天想画点什么？",
+    "new_drawing": "新建绘图",
+    "open_file": "打开文件...",
+    "drop_here": "或将文件拖放到此处",
+    "recent": "最近使用",
+    "clear_recent": "清除列表",
+    "no_recent": "没有最近的绘图",
+    "no_recent_about": "从磁盘打开的文件将显示在这里",
+    "today": "今天",
+    "yesterday": "昨天",
+    "version": "版本 {number}",
     "ai_app": "一个 AI 应用",
     "ai_changed": "{who} 更改了绘图。按 Ctrl+Z 可撤销。",
     "ai_undid": "{who} 撤销了其上一次更改",

@@ -15,6 +15,7 @@ use crate::note;
 use crate::raster::{self, Images, PixelRect};
 use crate::recognize::recognize;
 use crate::shape::{self, Drawing};
+use crate::snapping::{self, Around, Guide};
 use crate::text;
 use egui::{Color32, CursorIcon, Pos2, Rect, Sense, Shape as Paint, Stroke, TextureHandle, pos2, vec2};
 use std::collections::HashMap;
@@ -38,7 +39,8 @@ pub enum Gesture {
     Move { from: Snapshot, start: Pt, moved: bool, copied: bool, clicked: Option<String>, was_selected: bool },
     Resize { from: Snapshot, handle: Handle, offset: Pt },
     Rotate { from: Snapshot, center: Pt, start: f64, base: f64 },
-    Point { from: Snapshot, id: String, index: usize },
+    /// `offset` is from the mouse to the point.
+    Point { from: Snapshot, id: String, index: usize, offset: Pt },
     /// On the handle between two points, which adds one there once it's dragged.
     Middle { id: String, index: usize, start: Pt },
     /// Dragging out a new element.
@@ -111,9 +113,11 @@ pub struct Canvas {
     /// The scene point at the top left of the canvas.
     scroll: Pt,
     pub zoom: f64,
-    rect: Rect,
+    pub rect: Rect,
     /// How far the toolbar reaches into it.
     pub left: f32,
+    /// And the menu and the tabs.
+    pub top: f32,
     /// And the panel at the other side.
     pub right: f32,
     pub gesture: Gesture,
@@ -131,6 +135,15 @@ pub struct Canvas {
     held: egui::Modifiers,
     /// How the arrow at hand attaches, given the keys held.
     attach: Option<Attach>,
+    /// What the gesture lines things up with, once that's needed.
+    around: Option<Around>,
+    /// How far what's drawn starts from the mouse to be in line with something.
+    pull: Pt,
+    /// And how much further its other end is.
+    tug: Pt,
+    guides: Vec<Guide>,
+    /// Whether Ctrl is held, which lets go of the grid.
+    free: bool,
     beams: Vec<Beam>,
     /// The time of this frame, in seconds.
     pub time: f64,
@@ -149,6 +162,7 @@ impl Default for Canvas {
             zoom: 1.0,
             rect: Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0)),
             left: 0.0,
+            top: 0.0,
             right: 0.0,
             gesture: Gesture::None,
             editing: None,
@@ -161,6 +175,11 @@ impl Default for Canvas {
             twice: false,
             held: egui::Modifiers::NONE,
             attach: None,
+            around: None,
+            pull: [0.0, 0.0],
+            tug: [0.0, 0.0],
+            guides: vec![],
+            free: false,
             beams: vec![],
             time: 0.0,
             force: None,
@@ -178,12 +197,12 @@ impl Canvas {
 
     /// One in the same place, with nothing on it.
     fn successor(&self) -> Self {
-        Canvas { rect: self.rect, left: self.left, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
+        Canvas { rect: self.rect, left: self.left, top: self.top, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
     }
 
     /// Comes in the place of another drawing's canvas.
     pub fn take_over(&mut self, other: &mut Canvas) {
-        (self.rect, self.left, self.right) = (other.rect, other.left, other.right);
+        (self.rect, self.left, self.top, self.right) = (other.rect, other.left, other.top, other.right);
         (self.pointer, self.time) = (other.pointer, other.time);
         // they'd take up memory for nothing
         other.cache.clear();
@@ -206,6 +225,21 @@ impl Canvas {
     }
     fn rect_to_screen(&self, b: Bounds) -> Rect {
         Rect::from_min_max(self.to_screen([b.x1, b.y1]), self.to_screen([b.x2, b.y2]))
+    }
+    /// The part of the drawing that isn't below a panel.
+    pub fn seen(&self) -> Bounds {
+        let r = self.free_rect();
+        Bounds::from_corners(self.to_scene(r.min), self.to_scene(r.max))
+    }
+    fn free_rect(&self) -> Rect {
+        Rect::from_min_max(self.rect.min + vec2(self.left, self.top), self.rect.max - vec2(self.right, 0.0))
+    }
+    pub fn move_by(&mut self, d: Pt) {
+        self.scroll = add(self.scroll, d);
+    }
+    /// Zooms around the middle of that.
+    pub fn zoom_seen(&mut self, by: f64) {
+        self.zoom_at(self.zoom * by, self.free_rect().center());
     }
     pub fn view_bounds(&self) -> Bounds {
         Bounds::from_corners(self.to_scene(self.rect.min), self.to_scene(self.rect.max))
@@ -390,7 +424,8 @@ impl Canvas {
         ed.edit(id, |e| set_global_points(e, pts));
         if ed.get(id).is_some_and(|e| e.kind == Kind::Arrow) {
             let n = pts.len();
-            ed.move_point(id, 0, pts[0], attach);
+            // an angle is about the other end
+            ed.move_point(id, 0, pts[0], attach.map(|a| Attach { mouse: None, ..a }));
             let last = ed.get(id).map_or(n, |e| e.points.len()) - 1;
             ed.move_point(id, last, pts[n - 1], attach);
         }
@@ -422,15 +457,74 @@ enum Target {
 
 impl App {
     fn snap(&self, p: Pt) -> Pt {
-        if self.prefs.grid { p.map(|v| (v / GRID).round() * GRID) } else { p }
+        if self.prefs.grid && !self.canvas.free { p.map(|v| (v / GRID).round() * GRID) } else { p }
+    }
+
+    /// Whether things line up with others. Ctrl turns it around while it's held.
+    fn snaps(&self, m: egui::Modifiers) -> bool {
+        self.prefs.snap != m.command && !self.prefs.grid
+    }
+
+    /// Finds out what's around `ids` once for each gesture: they were like that in `from`.
+    fn look_around(&mut self, from: &Snapshot, ids: &Ids) -> &Around {
+        let view = self.canvas.view_bounds();
+        self.canvas.around.get_or_insert_with(|| Around::new(from, ids, view))
+    }
+
+    /// Where a corner or side at `p` goes to be in line with something.
+    fn snap_side(&mut self, from: &Snapshot, ids: &Ids, h: Handle, p: Pt) -> Pt {
+        let (dx, dy) = h.dir();
+        let Some((b, _)) = self.ed.transform_box(from, ids).filter(|b| b.1.abs() <= 0.01) else { return p };
+        let points = match (dx, dy) {
+            (0, _) => vec![[b.x1, p[1]], [b.x2, p[1]]],
+            (_, 0) => vec![[p[0], b.y1], [p[0], b.y2]],
+            _ => vec![p],
+        };
+        let reach = self.canvas.px(snapping::REACH);
+        add(p, self.look_around(from, ids).offset(&points, reach))
+    }
+
+    /// Shows what the box around `ids` is in line with now.
+    fn show_guides(&mut self, ids: &Ids) {
+        let b = self.ed.transform_box(&self.ed.scene.elements, ids);
+        let guides = self.canvas.around.as_ref().zip(b).map(|(a, (b, _))| a.in_line(b));
+        self.canvas.guides = guides.unwrap_or_default();
+    }
+
+    /// What the mouse is in line with before something's drawn, and how far off it is.
+    fn pointer_guides(&self, p: Pt, m: egui::Modifiers) -> (Pt, Vec<Guide>) {
+        use Tool::*;
+        if !self.snaps(m) || !matches!(self.tool, Rectangle | Diamond | Ellipse | Frame | Text) {
+            return ([0.0, 0.0], vec![]);
+        }
+        snapping::at_pointer(&self.ed.scene.elements, self.canvas.view_bounds(), p, self.canvas.px(snapping::REACH))
+    }
+
+    /// Whether arrows attach to shapes. Ctrl turns it around while it's held.
+    fn binds(&self, m: egui::Modifiers) -> bool {
+        self.prefs.no_binding == m.command
+    }
+
+    /// Lets the drawing only be looked at, or be changed again.
+    pub fn toggle_view(&mut self) {
+        if !self.view {
+            self.canvas.finish(&mut self.ed);
+            self.canvas.cancel(&mut self.ed);
+            self.ed.commit();
+            self.canvas.line = None;
+            self.tool = Tool::Select;
+        }
+        self.ed.selected.clear();
+        self.view = !self.view;
     }
 
     /// How arrows attach with these keys held: not at all, or to the middles of sides
     /// as well when nothing else decides where the end goes.
-    fn attach(&self, m: egui::Modifiers) -> Option<Attach> {
-        let midpoints = !self.prefs.grid && !m.shift;
+    fn attach(&self, m: egui::Modifiers, mouse: Pt) -> Option<Attach> {
+        let midpoints = !self.prefs.grid && !self.prefs.no_midpoints;
+        let mouse = m.shift.then_some(mouse);
         let aim = if m.alt { Aim::Exact } else { Aim::Along };
-        (!m.command).then(|| Attach { reach: self.canvas.bind_reach(), midpoints, aim })
+        self.binds(m).then(|| Attach { reach: self.canvas.bind_reach(), midpoints, aim, mouse })
     }
 
     /// The selection's box in the scene with its handles' margin, and its rotation.
@@ -447,6 +541,9 @@ impl App {
     }
 
     fn box_handles(&self) -> Vec<(Handle, Pt)> {
+        if self.view {
+            return vec![];
+        }
         let Some((b, a)) = self.selection_box() else { return vec![] };
         if self.single_line().is_some_and(|e| e.points.len() < 3 || e.is_elbow()) {
             return vec![];
@@ -585,9 +682,16 @@ impl App {
     /// Where a text begins that's dragged out with the text tool, and how wide it is.
     /// Nothing while it could still be a click.
     fn dragged_box(&self, start: Pt, end: Pt) -> Option<(Pt, f64)> {
-        let (a, b) = (self.snap(start), self.snap(end));
+        let a = add(self.snap(start), self.canvas.pull);
+        let b = add(add(self.snap(end), self.canvas.pull), self.canvas.tug);
         let width = (b[0] - a[0]).abs();
         (width > self.canvas.px(36.0)).then(|| ([a[0].min(b[0]), a[1]], width.max(self.ed.style.font_size)))
+    }
+
+    /// The same with the height of a line.
+    fn dragged_text(&self, start: Pt, end: Pt) -> Option<Bounds> {
+        let h = self.ed.style.font_size * text::default_line_height(self.ed.style.font);
+        self.dragged_box(start, end).map(|(at, width)| Bounds::from_corners(at, add(at, [width, h])))
     }
 
     /// The handle beside a text of a set width, that makes it as wide as what's in it
@@ -647,6 +751,12 @@ impl App {
     }
 
     fn press(&mut self, pos: Pos2, m: egui::Modifiers) {
+        if self.view && self.tool != Tool::Laser {
+            self.ed.selected.clear();
+            self.canvas.gesture = Gesture::Pan { last: pos };
+            return;
+        }
+        self.canvas.free = m.command;
         let p = self.canvas.to_scene(pos);
         if matches!(self.canvas.gesture, Gesture::None)
             && let Some(id) = self.on_width_handle(p)
@@ -662,6 +772,7 @@ impl App {
             let e = self.canvas.editing.as_ref().and_then(|t| self.ed.get(&t.id));
             let x = e.map_or(p[0], |e| if handle == Handle::E { e.x + e.width } else { e.x });
             let from = self.ed.scene.elements.clone();
+            (self.canvas.around, self.canvas.guides) = (None, vec![]);
             self.canvas.gesture = Gesture::TextSide { from, handle, offset: [x - p[0], 0.0], moved: false };
             return;
         }
@@ -689,7 +800,10 @@ impl App {
             // otherwise there's a new point where the mouse is let go
             return;
         }
-        self.canvas.attach = self.attach(m);
+        self.canvas.attach = self.attach(m, p);
+        (self.canvas.pull, self.canvas.guides) = self.pointer_guides(p, m);
+        self.canvas.tug = [0.0, 0.0];
+        self.canvas.around = None;
         match self.tool {
             Tool::Hand => self.canvas.gesture = Gesture::Pan { last: pos },
             Tool::Select => self.press_select(p, m),
@@ -720,7 +834,7 @@ impl App {
             Tool::Image => {}
             tool => {
                 let kind = tool.kind().expect("the remaining tools draw");
-                let at = if kind == Kind::Freedraw { p } else { self.snap(p) };
+                let at = if kind == Kind::Freedraw { p } else { add(self.snap(p), self.canvas.pull) };
                 let mut e = self.ed.new_element(kind.clone(), at);
                 if e.is_linear() {
                     e.points.push([0.0, 0.0]);
@@ -768,7 +882,10 @@ impl App {
             }
         }
         self.canvas.gesture = match target {
-            Target::Point(id, index) => Gesture::Point { from, id, index },
+            Target::Point(id, index) => {
+                let at = self.ed.get(&id).map_or(p, |e| global_points(e)[index]);
+                Gesture::Point { from, id, index, offset: sub(at, p) }
+            }
             Target::Middle(id, index) => Gesture::Middle { id, index, start: p },
             Target::Rotate => {
                 let (b, base) = self.selection_box().expect("has a handle");
@@ -840,7 +957,7 @@ impl App {
     /// What a click with the text tool writes in: a loose end of an arrow, an existing
     /// text, or a shape when it's near its middle. Otherwise it starts a text of its own.
     fn text_target(&self, p: Pt, m: egui::Modifiers) -> Option<TextTarget> {
-        if let Some((id, start)) = self.ed.loose_end(p, self.canvas.px(11.0)) {
+        if let Some((id, start)) = self.ed.loose_end(p, self.canvas.px(11.0)).filter(|_| self.binds(m)) {
             return Some(TextTarget::End(id, start));
         }
         let top = self.ed.hit_all(p, self.canvas.px(2.0)).into_iter().next();
@@ -908,6 +1025,13 @@ impl App {
     }
 
     fn double_click(&mut self, pos: Pos2, m: egui::Modifiers) {
+        if self.view {
+            let ids = self.ed.hit_all(self.canvas.to_scene(pos), self.canvas.px(2.0));
+            if let Some(e) = ids.first().and_then(|id| self.ed.get(id)).filter(|e| e.is_embed()).cloned() {
+                self.open_embed(&e);
+            }
+            return;
+        }
         if let Some(t) = &mut self.canvas.editing {
             // the first click began it
             t.caret = Some(Caret::Word(pos));
@@ -979,7 +1103,7 @@ impl App {
     fn finish_sketch(&mut self, line: &[Pt], was_arrow: bool, m: egui::Modifiers) {
         let Some(mut e) = self.sketched(line, was_arrow) else { return };
         // where a line goes is up to who draws it, not to the middles of sides
-        let attach = self.attach(m).map(|a| Attach { midpoints: false, aim: Aim::There, ..a });
+        let attach = self.attach(m, line[0]).map(|a| Attach { midpoints: false, aim: Aim::There, mouse: None, ..a });
         if e.kind == Kind::Line
             && let Some(a) = attach
         {
@@ -1002,8 +1126,10 @@ impl App {
 
     fn drag(&mut self, pos: Pos2, m: egui::Modifiers) {
         let p = self.canvas.to_scene(pos);
-        let attach = self.attach(m);
+        let attach = self.attach(m, p);
         self.canvas.attach = attach;
+        self.canvas.free = m.command;
+        self.canvas.guides.clear();
         let mut g = std::mem::replace(&mut self.canvas.gesture, Gesture::None);
         match &mut g {
             Gesture::None => {}
@@ -1024,17 +1150,36 @@ impl App {
                     if self.line_editing().is_some() {
                         self.canvas.line.iter_mut().for_each(|l| l.points = vec![*index]);
                     }
-                    g = Gesture::Point { from: self.ed.scene.elements.clone(), id: id.clone(), index: *index };
+                    g = Gesture::Point { from: self.ed.scene.elements.clone(), id: id.clone(), index: *index, offset: [0.0, 0.0] };
                 }
             }
-            Gesture::TextBox { end, .. } => *end = p,
+            Gesture::TextBox { start, end } => {
+                *end = p;
+                self.canvas.tug = [0.0, 0.0];
+                if self.snaps(m) {
+                    let from = self.ed.scene.elements.clone();
+                    let (reach, q) = (self.canvas.px(snapping::REACH), add(p, self.canvas.pull));
+                    self.canvas.tug = self.look_around(&from, &Ids::new()).offset(&[q], reach);
+                    let text = self.dragged_text(*start, p);
+                    let guides = self.canvas.around.as_ref().zip(text).map(|(a, b)| a.in_line(b));
+                    self.canvas.guides = guides.unwrap_or_default();
+                }
+            }
             Gesture::TextSide { from, handle, offset, moved } => {
                 if let Some(t) = &self.canvas.editing {
                     let (id, text) = (t.id.clone(), t.text.clone());
-                    let q = self.snap(add(p, *offset));
-                    self.ed.resize(from, &Ids::from([id.clone()]), *handle, q, false, m.alt);
+                    let mut q = self.snap(add(p, *offset));
+                    let ids = Ids::from([id.clone()]);
+                    let snaps = self.snaps(m);
+                    if snaps {
+                        q = self.snap_side(from, &ids, *handle, q);
+                    }
+                    self.ed.resize(from, &ids, *handle, q, false, m.alt);
                     // what was typed since
                     self.ed.set_text(&id, &text);
+                    if snaps {
+                        self.show_guides(&ids);
+                    }
                     *moved = true;
                 }
             }
@@ -1050,13 +1195,18 @@ impl App {
                     self.ed.scene.elements = from.clone();
                     self.ed.duplicate([0.0, 0.0]);
                     *from = self.ed.scene.elements.clone();
+                    self.canvas.around = None;
                 }
                 let mut d = sub(p, *start);
                 if m.shift {
                     d = if d[0].abs() > d[1].abs() { [d[0], 0.0] } else { [0.0, d[1]] };
                 }
                 let ids = self.ed.selected.clone();
-                if self.prefs.grid
+                if self.snaps(m) {
+                    let reach = self.canvas.px(snapping::REACH);
+                    let els: Vec<&Element> = from.iter().filter(|e| ids.contains(&e.id)).map(|e| &**e).collect();
+                    (d, self.canvas.guides) = self.look_around(from, &ids).moved(&els, d, reach);
+                } else if self.prefs.grid && !m.command
                     && let Some((b, _)) = self.ed.transform_box(from, &ids)
                 {
                     let to = self.snap([b.x1 + d[0], b.y1 + d[1]]);
@@ -1069,9 +1219,16 @@ impl App {
                 let els = self.ed.elements_of(&ids);
                 let images = els.iter().all(|e| e.kind == Kind::Image)
                     || (handle.is_corner() && els.iter().all(|e| e.kind == Kind::StickyNote));
-                let q = self.snap(add(p, *offset));
+                let mut q = self.snap(add(p, *offset));
+                let snaps = self.snaps(m);
+                if snaps {
+                    q = self.snap_side(from, &ids, *handle, q);
+                }
                 // images and notes keep their proportions unless shift is held, others the reverse
                 self.ed.resize(from, &ids, *handle, q, m.shift != images, m.alt);
+                if snaps && self.canvas.around.is_some() {
+                    self.show_guides(&ids);
+                }
             }
             Gesture::Rotate { from, center, start, base } => {
                 let mut a = (p[1] - center[1]).atan2(p[0] - center[0]) - *start;
@@ -1082,20 +1239,28 @@ impl App {
                 let ids = self.ed.selected.clone();
                 self.ed.rotate(from, &ids, *center, a);
             }
-            Gesture::Point { from, id, index } => {
+            Gesture::Point { from, id, index, offset } => {
                 self.ed.scene.elements = from.clone();
                 let pts = self.ed.get(id).map(|e| global_points(e)).unwrap_or_default();
                 let other = if *index > 0 { pts.get(*index - 1) } else { pts.get(1) };
-                let q = snap_angle(other.copied().unwrap_or(p), self.snap(p), m.shift);
+                let q = snap_angle(other.copied().unwrap_or(p), self.snap(add(p, *offset)), m.shift);
                 self.ed.move_point(id, *index, q, attach);
             }
             Gesture::Create { id, start, from } => {
+                let before = self.ed.get(id).map(|e| Bounds { x1: e.x, y1: e.y, x2: e.x + e.width, y2: e.y + e.height });
                 self.ed.scene.elements = from.clone();
                 let q = self.snap(p);
                 if self.ed.get(id).is_some_and(|e| e.is_linear()) {
                     let q = snap_angle(*start, q, m.shift);
                     self.canvas.place_points(&mut self.ed, id, &[*start, q], attach);
                 } else {
+                    let ids = Ids::from([id.clone()]);
+                    let snaps = self.snaps(m);
+                    let mut q = add(q, self.canvas.pull);
+                    if snaps {
+                        let reach = self.canvas.px(snapping::REACH);
+                        q = add(q, self.look_around(from, &ids).offset(&[q], reach));
+                    }
                     let mut d = sub(q, *start);
                     let note = self.ed.get(id).is_some_and(|e| e.kind == Kind::StickyNote);
                     if m.shift != note {
@@ -1103,8 +1268,15 @@ impl App {
                         d = [s.copysign(d[0]), s.copysign(d[1])];
                     }
                     let a = if m.alt { sub(*start, d) } else { *start };
-                    let b = Bounds::from_corners(a, add(*start, d));
+                    let mut b = Bounds::from_corners(a, add(*start, d));
+                    if b.width() == 0.0 || b.height() == 0.0 {
+                        // it's never flat once it had a size
+                        b = before.unwrap_or(b);
+                    }
                     self.ed.edit(id, |e| (e.x, e.y, e.width, e.height) = (b.x1, b.y1, b.width(), b.height()));
+                    if snaps {
+                        self.show_guides(&ids);
+                    }
                 }
             }
             Gesture::Points { id, points, from } => {
@@ -1190,6 +1362,7 @@ impl App {
     }
 
     fn release(&mut self, m: egui::Modifiers) {
+        self.canvas.free = m.command;
         match std::mem::replace(&mut self.canvas.gesture, Gesture::None) {
             Gesture::Move { moved, clicked, was_selected, start, .. } => {
                 if moved {
@@ -1322,7 +1495,8 @@ impl App {
                 // an elbow arrow has two ends only, and others end at a shape
                 let done = new
                     && self.ed.get(&id).is_some_and(|e| {
-                        let at = self.attach(m).and_then(|a| self.ed.bind_target(q, a.reach, &id));
+                        let q = if m.shift { p } else { q };
+                        let at = self.attach(m, p).and_then(|a| self.ed.bind_target(q, a.reach, &id));
                         let shape = at.and_then(|t| self.ed.get(&t));
                         e.is_elbow() || e.kind == Kind::Arrow && !m.alt && shape.is_some_and(|s| !encloses(s, q))
                     });
@@ -1436,7 +1610,7 @@ impl App {
         {
             self.drag(pos, m);
         }
-        if matches!(self.tool, Tool::Select | Tool::Lasso) {
+        if !self.canvas.busy() {
             response.context_menu(|ui| self.context_menu(ui));
         }
 
@@ -1492,9 +1666,6 @@ impl App {
     }
 
     fn press_secondary(&mut self, pos: Pos2) {
-        if !matches!(self.tool, Tool::Select | Tool::Lasso) {
-            return;
-        }
         let p = self.canvas.to_scene(pos);
         match self.target(p) {
             Target::Element(id) if !self.ed.selected.contains(&id) => self.ed.selected = self.ed.group_of(&id),
@@ -1513,7 +1684,7 @@ impl App {
             (Gesture::Pan { .. }, _) => return CursorIcon::Grabbing,
             (Gesture::Rotate { .. }, _) => return CursorIcon::Grabbing,
             (Gesture::Move { moved: true, .. }, _) => return CursorIcon::Move,
-            _ if space => return CursorIcon::Grab,
+            _ if space || self.view && self.tool != Tool::Laser => return CursorIcon::Grab,
             (_, Tool::Hand) => return CursorIcon::Grab,
             (Gesture::TextSide { .. }, _) => return CursorIcon::ResizeHorizontal,
             (Gesture::None, _) if self.canvas.pointer.is_some_and(|p| self.on_width_handle(self.canvas.to_scene(p)).is_some()) => {
@@ -1812,7 +1983,7 @@ impl App {
                 // that has a dot
                 TextTarget::End(..) => None,
             })
-        } else if m.command {
+        } else if !self.binds(m) {
             None
         } else {
             self.ed.bind_target(self.snap(p), self.canvas.bind_reach(), "")
@@ -1843,8 +2014,8 @@ impl App {
             return none;
         }
         let m = ctx.input(|i| i.modifiers);
-        let Some((p, how)) = self.canvas.pointer.zip(self.attach(m).filter(|a| a.midpoints)) else { return none };
-        let p = self.canvas.to_scene(p);
+        let Some(p) = self.canvas.pointer.map(|p| self.canvas.to_scene(p)) else { return none };
+        let Some(how) = self.attach(m, p).filter(|a| a.midpoints && a.mouse.is_none()) else { return none };
         // it's among the highlighted ones, which takes care of when there's nothing to show
         let lit = self.highlighted(ctx);
         let target = self.ed.bind_target(p, how.reach, id.map_or("", |i| i)).filter(|t| lit.contains(t));
@@ -1868,6 +2039,65 @@ impl App {
         }
         dots.retain(|d| snapped != Some(*d));
         (dots, snapped)
+    }
+
+    /// What's in line with what.
+    pub fn guides(&self, ctx: &egui::Context) -> Vec<Guide> {
+        if !matches!(self.canvas.gesture, Gesture::None) {
+            return self.canvas.guides.clone();
+        }
+        let over = self.dialog.is_none() && self.canvas.hovered && self.canvas.editing.is_none();
+        let p = self.canvas.pointer.filter(|_| over).map(|p| self.canvas.to_scene(p));
+        p.map(|p| self.pointer_guides(p, ctx.input(|i| i.modifiers)).1).unwrap_or_default()
+    }
+
+    fn paint_guides(&self, painter: &egui::Painter) {
+        // only the marks without the lines in zen mode, and larger
+        let zen = self.prefs.zen;
+        let red = match (self.prefs.dark, zen) {
+            (false, _) => Color32::from_rgb(0xff, 0x6b, 0x6b),
+            (true, false) => Color32::from_rgb(0xff, 0x90, 0x90),
+            (true, true) => Color32::from_rgb(0xda, 0x5b, 0x5b),
+        };
+        let k = if zen { 1.5 } else { 1.0 };
+        let mark = |a: Pos2, b: Pos2| {
+            painter.line_segment([a, b], Stroke::new(k, red));
+        };
+        let line = |a: Pos2, b: Pos2| {
+            if !zen {
+                mark(a, b);
+            }
+        };
+        let cross = |p: Pos2| {
+            mark(p - vec2(2.0, 2.0) * k, p + vec2(2.0, 2.0) * k);
+            mark(p - vec2(2.0, -2.0) * k, p + vec2(2.0, -2.0) * k);
+        };
+        for g in self.guides(painter.ctx()) {
+            match g {
+                Guide::Points(pts) => {
+                    let pts: Vec<_> = pts.into_iter().map(|p| self.canvas.to_screen(p)).collect();
+                    line(pts[0], pts[pts.len() - 1]);
+                    pts.into_iter().for_each(cross);
+                }
+                Guide::Pointer(p, q) => {
+                    cross(self.canvas.to_screen(p));
+                    line(self.canvas.to_screen(p), self.canvas.to_screen(q));
+                }
+                // |---||---|
+                Guide::Gap(a, b, axis) => {
+                    let (a, b) = (self.canvas.to_screen(a), self.canvas.to_screen(b));
+                    let (along, across) = if axis == 0 { (vec2(1.0, 0.0), vec2(0.0, 1.0)) } else { (vec2(0.0, 1.0), vec2(1.0, 0.0)) };
+                    let middle = a + (b - a) / 2.0;
+                    for p in [middle - along * 2.0, middle + along * 2.0] {
+                        mark(p - across * 4.0, p + across * 4.0);
+                    }
+                    for p in [a, b] {
+                        line(p - across * 8.0, p + across * 8.0);
+                    }
+                    line(a, b);
+                }
+            }
+        }
     }
 
     fn paint_overlays(&self, painter: &egui::Painter) {
@@ -1915,6 +2145,8 @@ impl App {
             painter.circle_filled(screen(p), 4.0, blue);
         }
 
+        self.paint_guides(painter);
+
         let hide = matches!(
             self.canvas.gesture,
             Gesture::Create { .. } | Gesture::Points { .. } | Gesture::Draw { .. } | Gesture::Rotate { .. }
@@ -1929,7 +2161,7 @@ impl App {
             let line = self.single_line();
             let points_only = self.line_editing().is_some();
             if let Some((b, a)) = self.selection_box()
-                && !self.box_handles().is_empty()
+                && (self.view || !self.box_handles().is_empty())
                 && !points_only
             {
                 outline(b, a, Stroke::new(1.0, accent));
@@ -1941,7 +2173,7 @@ impl App {
             if let Some(p) = self.rotation_handle().filter(|_| !points_only) {
                 painter.circle(screen(p), 4.5, fill, Stroke::new(1.0, accent));
             }
-            if let Some(e) = line {
+            if let Some(e) = line.filter(|_| !self.view) {
                 let pts = global_points(&e);
                 if !e.is_elbow() {
                     for (i, w) in pts.windows(2).enumerate() {
@@ -1974,9 +2206,8 @@ impl App {
                 painter.rect(r, 0.0, accent.gamma_multiply(0.08), Stroke::new(1.0, accent), egui::StrokeKind::Middle);
             }
             Gesture::TextBox { start, end } => {
-                if let Some((at, width)) = self.dragged_box(*start, *end) {
-                    let h = self.ed.style.font_size * text::default_line_height(self.ed.style.font);
-                    text_box(Bounds::from_corners(at, add(at, [width, h])), 0.0);
+                if let Some(b) = self.dragged_text(*start, *end) {
+                    text_box(b, 0.0);
                 }
             }
             Gesture::Erase { trail, .. } => {
@@ -2001,7 +2232,7 @@ impl App {
             _ => {}
         }
 
-        if self.ed.elements().is_empty() && !self.canvas.busy() && self.canvas.editing.is_none() {
+        if self.ed.elements().is_empty() && !self.canvas.busy() && !self.prefs.zen && !self.view {
             let c = self.canvas.rect.center();
             let grey = Color32::from_gray(if self.prefs.dark { 110 } else { 160 });
             let big = egui::FontId::new(28.0, egui::FontFamily::Name("5".into()));

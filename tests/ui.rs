@@ -1,7 +1,7 @@
 //! Drives the real application with mouse and keyboard events, without a window.
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2, vec2};
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{Harness, kittest::{NodeT, Queryable}};
 use excalidraw_rs::app::{App, Dialog, Next, Tool};
 use excalidraw_rs::color;
 use excalidraw_rs::connect::{Client, Connections, Status};
@@ -14,6 +14,15 @@ use std::path::PathBuf;
 type H = Harness<'static, App>;
 
 fn start_with(dir: Option<PathBuf>, open: Option<PathBuf>) -> H {
+    let mut h = start_at_home(dir, open);
+    if h.state().at_home() {
+        h.state_mut().new_tab();
+        h.run_steps(3);
+    }
+    h
+}
+
+fn start_at_home(dir: Option<PathBuf>, open: Option<PathBuf>) -> H {
     let mut h = Harness::builder()
         .with_size(vec2(1440.0, 800.0))
         .with_max_steps(30)
@@ -560,6 +569,8 @@ fn files_are_saved_opened_and_recovered() {
     assert!(Scene::parse(&std::fs::read_to_string(&file).unwrap()).unwrap().elements.is_empty());
 
     // unsaved work survives a crash: no on_exit is run
+    assert!(h.state().at_home());
+    key(&mut h, Key::N, CTRL);
     press(&mut h, Key::R);
     drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
     h.run_steps(300);
@@ -586,26 +597,253 @@ fn files_are_saved_opened_and_recovered() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+fn test_dir(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Writes a drawing with some shapes to a file.
+fn write_drawing(path: &std::path::Path, colors: &[&str]) {
+    let mut s = Scene::default();
+    for (i, c) in colors.iter().enumerate() {
+        let kind = [Kind::Rectangle, Kind::Ellipse, Kind::Diamond][i % 3].clone();
+        let (x, background_color) = (i as f64 * 220.0, c.to_string());
+        s.elements.push(std::sync::Arc::new(Element { x, width: 180.0, height: 120.0, background_color, ..Element::new(kind) }));
+    }
+    std::fs::write(path, s.to_file()).unwrap();
+}
+
+/// Waits for what's made aside.
+fn wait_for(h: &mut H, label: &str) {
+    for _ in 0..200 {
+        h.step();
+        if h.query_by_label(label).is_some() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("{label} doesn't come");
+}
+
 #[test]
-fn an_empty_tab_alone_has_nothing_to_close() {
-    let mut h = start();
-    let cross = |h: &H| h.query_by_label("Close Untitled").is_some();
-    assert!(!cross(&h));
-    shot(&mut h, "one-tab");
-    // with a drawing, or with another tab, there is
+fn closing_the_last_tab_goes_home() {
+    let mut h = start_at_home(None, None);
+    let home = |h: &H| h.state().at_home() && h.query_by_label("New drawing").is_some() && h.query_by_label("Close Untitled").is_none();
+    assert!(home(&h) && h.state().tab_count() == 0);
+    // nothing to draw on yet: neither tools nor shortcuts for them
+    assert!(h.query_by_label_contains("Keep selected tool active").is_none());
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(700.0, 600.0), pos2(900.0, 700.0));
+    key(&mut h, Key::S, CTRL);
+    key(&mut h, Key::W, CTRL);
+    key(&mut h, Key::Tab, CTRL);
+    press(&mut h, Key::M);
+    press(&mut h, Key::F5);
+    h.event(Event::Paste("text".into()));
+    h.run_steps(2);
+    let s = h.state();
+    assert!(home(&h) && els(&h).is_empty() && s.tool == Tool::Select && s.dialog.is_none() && s.ask.is_none());
+
+    h.get_by_label("New drawing").click();
+    h.run_steps(3);
+    assert!(!h.state().at_home() && h.state().tab_count() == 1 && h.state().tab_name(0) == "Untitled");
     press(&mut h, Key::R);
     drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
-    h.run_steps(2);
-    assert!(cross(&h));
     key(&mut h, Key::Z, CTRL);
-    h.run_steps(2);
-    assert!(els(&h).is_empty() && !cross(&h));
+    assert!(els(&h).is_empty() && !h.state().at_home(), "undoing doesn't close it");
     key(&mut h, Key::N, CTRL);
     h.run_steps(2);
-    assert!(cross(&h));
+    assert_eq!(h.state().tab_count(), 2);
     h.get_by_label("Close Untitled 2").click();
     h.run_steps(3);
-    assert!(h.state().tab_count() == 1 && !cross(&h));
+    assert!(!h.state().at_home() && h.state().tab_count() == 1);
+    // with changes it asks first
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    h.get_by_label("Close Untitled").click();
+    h.run_steps(3);
+    menu(&mut h, "Cancel");
+    assert!(!h.state().at_home() && els(&h).len() == 1);
+    h.get_by_label("Close Untitled").click();
+    h.run_steps(3);
+    menu(&mut h, "Don't save");
+    h.run_steps(3);
+    assert!(home(&h) && els(&h).is_empty());
+    // the next one starts afresh
+    key(&mut h, Key::N, CTRL);
+    h.run_steps(2);
+    assert!(h.state().tab_count() == 1 && !h.state().ed.can_undo() && h.state().tab_name(0) == "Untitled");
+    key(&mut h, Key::W, CTRL);
+    h.run_steps(2);
+    assert!(home(&h));
+    // there are no tabs, and preferences are over the page
+    assert!(h.query_by_label("New (Ctrl+N)").is_none());
+    h.get_by_label("New drawing").click();
+    h.run_steps(3);
+    assert!(!h.state().at_home() && h.state().tab_count() == 1);
+    key(&mut h, Key::W, CTRL);
+    key(&mut h, Key::K, CTRL);
+    h.run_steps(2);
+    assert!(h.state().at_home() && matches!(h.state().dialog, Some(Dialog::Preferences(_))));
+    press(&mut h, Key::Escape);
+    h.run_steps(2);
+    // quitting has nothing to ask about
+    let ctx = h.ctx.clone();
+    h.state_mut().leave(&ctx, Next::Quit);
+    assert!(h.state().dialog.is_none());
+}
+
+#[test]
+fn home_shows_recent_drawings() {
+    let dir = test_dir("home");
+    let data = dir.join("data");
+    let mut h = start_at_home(Some(data.clone()), None);
+    assert!(h.query_by_label("No recent drawings").is_some());
+    assert!(h.query_by_label("Files opened from disk will show here").is_some());
+    assert!(h.query_by_label("Clear list").is_none() && h.query_by_label_contains("Text to diagram").is_none());
+    assert!(["Preferences", "Keyboard shortcuts"].iter().all(|l| h.query_by_label(l).is_none()));
+    shot(&mut h, "home-empty");
+
+    let work = dir.join("Work");
+    std::fs::create_dir_all(&work).unwrap();
+    let names = ["Launch plan", "Site plan", "Timeline", "A drawing with quite a long name that doesn't fit", "Empty", "Broken", "Gone"];
+    let paths: Vec<_> = names.iter().map(|n| work.join(format!("{n}.excalidraw"))).collect();
+    write_drawing(&paths[0], &["#a5d8ff", "#ffec99", "#b2f2bb"]);
+    write_drawing(&paths[1], &["#ffc9c9"]);
+    write_drawing(&paths[2], &["#d0bfff", "#a5d8ff", "#ffec99", "#b2f2bb", "#ffc9c9", "#d0bfff"]);
+    write_drawing(&paths[3], &["#b2f2bb", "#ffc9c9"]);
+    write_drawing(&paths[4], &[]);
+    std::fs::write(&paths[5], "something else").unwrap();
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(400 * 86400);
+    std::fs::File::options().write(true).open(&paths[1]).unwrap().set_modified(long_ago).unwrap();
+    h.state_mut().prefs.recent = paths.clone();
+    h.run_steps(2);
+    // each is there at once, and gets its picture when it's made
+    for n in names {
+        assert!(h.query_by_label(n).is_some(), "{n}");
+    }
+    let blue = |img: &image::RgbaImage| img.pixels().filter(|p| p.0[..3] == [0xa5, 0xd8, 0xff]).count();
+    for _ in 0..200 {
+        if h.state().home.pictures() == 4 {
+            break;
+        }
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(h.state().home.pictures(), 4);
+    assert!(blue(&shot(&mut h, "home")) > 500);
+    h.state_mut().prefs.dark = true;
+    h.run_steps(5);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    shot(&mut h, "home-dark");
+    h.state_mut().prefs.dark = false;
+    for (i, size) in [vec2(680.0, 420.0), vec2(1920.0, 1080.0)].into_iter().enumerate() {
+        h.set_size(size);
+        shot(&mut h, &format!("home-size-{i}"));
+    }
+    h.set_size(vec2(1440.0, 800.0));
+    h.run_steps(3);
+
+    // one that can't be opened leaves the list, and the page stays
+    h.get_by_label("Gone").click();
+    h.run_steps(3);
+    assert!(h.state().at_home() && h.state().prefs.recent.len() == 6 && h.state().toast.is_some());
+    h.get_by_label("Site plan").click();
+    h.run_steps(3);
+    assert!(!h.state().at_home() && h.state().path.as_ref() == Some(&paths[1]) && els(&h).len() == 1);
+    assert_eq!((h.state().tab_count(), &h.state().prefs.recent[0]), (1, &paths[1]));
+    key(&mut h, Key::W, CTRL);
+    h.run_steps(3);
+    assert!(h.state().at_home());
+    // a drawing that's started with, or opened by a later start, comes instead of it
+    let (send, receive) = std::sync::mpsc::channel();
+    h.state_mut().later_starts = Some(receive);
+    send.send(vec![]).unwrap();
+    h.run_steps(2);
+    assert!(h.state().at_home());
+    send.send(vec![paths[0].clone()]).unwrap();
+    h.run_steps(2);
+    assert!(!h.state().at_home() && h.state().tab_count() == 1);
+    key(&mut h, Key::W, CTRL);
+    h.run_steps(3);
+    h.get_by_label("Clear list").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("No recent drawings").is_some() && paths[0].exists());
+    leave(&mut h);
+    drop(h);
+    let h = start_at_home(Some(data.clone()), Some(paths[0].clone()));
+    assert!(!h.state().at_home() && els(&h).len() == 3);
+    drop(h);
+    let mut h = start_at_home(Some(data.clone()), None);
+    assert!(h.state().at_home());
+    wait_for(&mut h, "Launch plan");
+
+    // unsaved work comes back instead of the page
+    h.get_by_label("New drawing").click();
+    h.run_steps(3);
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    key(&mut h, Key::N, CTRL);
+    drop(h);
+    let h = start_at_home(Some(data), None);
+    assert!(!h.state().at_home() && els(&h).len() == 1);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_home_page_fits_in_every_language() {
+    let mut h = start_at_home(None, None);
+    system_fonts(&h);
+    let file = std::path::Path::new("nowhere").join("Work").join("Plan.excalidraw");
+    h.set_size(vec2(680.0, 420.0));
+    for l in excalidraw_rs::lang::LANGUAGES {
+        use excalidraw_rs::lang::t;
+        excalidraw_rs::lang::set(l.code);
+        h.state_mut().prefs.language = l.code.into();
+        h.state_mut().prefs.recent = vec![];
+        h.run_steps(3);
+        let right = |h: &H, s: &str| h.get_by_label(s).rect().right();
+        let issue = h.get_by_label(t("helpDialog.github", "Report an issue")).rect();
+        let version = h.get_by_label_contains(excalidraw_rs::update::VERSION).rect();
+        assert!(issue.right() + 8.0 < version.left() && version.right() < 680.0, "{}: {issue:?} {version:?}", l.code);
+        let open = h.get_by_label(t("app.open_file", "Open a file...")).rect();
+        assert!(open.bottom() < issue.top(), "{}: {open:?} {issue:?}", l.code);
+        assert!(right(&h, t("app.no_recent_about", "Files opened from disk will show here")) < 680.0, "{}", l.code);
+        let looked_at = ["ar-SA", "de-DE", "ja-JP", "ru-RU"].contains(&l.code);
+        if looked_at {
+            shot(&mut h, &format!("home-none-{}", l.code));
+        }
+        h.state_mut().prefs.recent = vec![file.clone()];
+        h.run_steps(3);
+        let recent = h.get_by_label(t("app.recent", "Recent")).rect();
+        let clear = h.get_by_label(t("app.clear_recent", "Clear list")).rect();
+        assert!(recent.right() + 8.0 < clear.left(), "{}: {recent:?} {clear:?}", l.code);
+        if looked_at {
+            shot(&mut h, &format!("home-{}", l.code));
+        }
+    }
+}
+
+/// A picture that's dropped on the page starts a drawing. One that can't be read doesn't.
+#[test]
+fn pictures_can_be_dropped_on_the_home_page() {
+    let dir = test_dir("home-drop");
+    let mut h = start_at_home(None, None);
+    let ctx = h.ctx.clone();
+    let bad = dir.join("bad.png");
+    std::fs::write(&bad, "no picture").unwrap();
+    h.state_mut().insert_image_file(&ctx, &bad, [0.0, 0.0]);
+    h.run_steps(3);
+    assert!(h.state().at_home() && h.state().toast.is_some());
+    let good = dir.join("good.png");
+    image::RgbaImage::from_pixel(40, 30, image::Rgba([200, 0, 0, 255])).save(&good).unwrap();
+    h.state_mut().insert_image_file(&ctx, &good, [700.0, 400.0]);
+    h.run_steps(3);
+    assert!(!h.state().at_home() && els(&h).len() == 1);
+    assert_eq!((els(&h)[0].width, els(&h)[0].height), (40.0, 30.0));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -689,13 +927,15 @@ fn drawings_are_open_in_tabs() {
     assert!(h.state_mut().save_path(&ctx, &file));
     assert!(h.state().tab_is_dirty(1 - other) && h.state().tab_path(1 - other).is_none());
 
-    // closing: right away if it's saved, and there's always one left
+    // closing: right away if it's saved, and after the last one there's the home page
     h.run_steps(3);
     h.get_by_label("Close first").click();
     h.run_steps(3);
     assert!(h.state().dialog.is_none() && names(&h).len() == 1);
     key(&mut h, Key::W, CTRL);
     menu(&mut h, "Don't save");
+    assert!(names(&h).is_empty() && h.state().at_home());
+    key(&mut h, Key::N, CTRL);
     assert_eq!(names(&h), ["Untitled"]);
     assert!(els(&h).is_empty() && !h.state().ed.is_dirty());
 
@@ -1083,6 +1323,295 @@ fn dots_show_where_arrows_snap() {
 /// As eframe does for a real window.
 fn system_fonts(h: &H) {
     h.ctx.add_font_provider(std::sync::Arc::new(egui_system_font_provider::SystemFontProvider::new()));
+}
+
+#[test]
+fn things_snap_to_each_other() {
+    let dir = test_dir("snap");
+    let mut h = start_with(Some(dir.clone()), None);
+    for (a, b) in [((300.0, 200.0), (420.0, 280.0)), ((700.0, 210.0), (800.0, 290.0)), ((500.0, 450.0), (580.0, 510.0))] {
+        press(&mut h, Key::R);
+        drag(&mut h, a.into(), b.into());
+    }
+    let left = |h: &H| h.state().canvas.to_screen([els(h)[2].x, els(h)[2].y]);
+    // not before it's switched on
+    drag(&mut h, pos2(500.0, 480.0), pos2(303.0, 480.0));
+    assert_eq!(left(&h), pos2(303.0, 450.0));
+    menu(&mut h, "Edit");
+    menu(&mut h, "Show grid Ctrl+'");
+    menu(&mut h, "Edit");
+    menu(&mut h, "Snap to objects");
+    assert!(h.state().prefs.snap && !h.state().prefs.grid, "one or the other");
+    menu(&mut h, "Edit");
+    shot(&mut h, "menu-edit-snap");
+    press(&mut h, Key::Escape);
+    // the lines are there for as long as the mouse is held
+    let hold = |h: &mut H, path: &[Pos2]| {
+        h.event(Event::PointerMoved(path[0]));
+        h.step();
+        button(h, path[0], PointerButton::Primary, true, Modifiers::NONE);
+        for p in path {
+            h.event(Event::PointerMoved(*p));
+            h.step();
+        }
+    };
+    let guides = |h: &H| h.state().guides(&h.ctx).len();
+    hold(&mut h, &[pos2(303.0, 480.0), pos2(400.0, 480.0), pos2(306.0, 480.0)]);
+    assert_eq!((left(&h), guides(&h)), (pos2(300.0, 450.0), 1));
+    let red = |img: &image::RgbaImage| img.pixels().filter(|p| p[0] > 240 && p[1] < 130 && p[2] < 130).count();
+    assert!(red(&shot(&mut h, "snap-side")) > 100);
+    button(&mut h, pos2(306.0, 480.0), PointerButton::Primary, false, Modifiers::NONE);
+    h.run_steps(2);
+    assert_eq!(guides(&h), 0);
+    // as far from one as from the other
+    hold(&mut h, &[pos2(300.0, 480.0), pos2(400.0, 300.0), pos2(523.0, 260.0)]);
+    assert_eq!(left(&h).x, 520.0);
+    shot(&mut h, "snap-gap");
+    button(&mut h, pos2(523.0, 260.0), PointerButton::Primary, false, Modifiers::NONE);
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!(left(&h), pos2(300.0, 450.0));
+    // larger, fewer of the drawing's pixels are close enough
+    h.state_mut().canvas.zoom_to(1.5);
+    h.run_steps(2);
+    let from = left(&h) + vec2(0.0, 40.0);
+    drag(&mut h, from, from + vec2(12.0, 30.0));
+    let b = els(&h)[2].clone();
+    assert!((b.x - els(&h)[0].x - 8.0).abs() < 0.01, "{}", b.x - els(&h)[0].x);
+    drag(&mut h, from + vec2(12.0, 30.0), from + vec2(6.0, 60.0));
+    assert!((els(&h)[2].x - els(&h)[0].x).abs() < 0.01);
+    // it's a preference
+    leave(&mut h);
+    let mut h = start_with(Some(dir), None);
+    assert!(h.state().prefs.snap);
+    key(&mut h, Key::S, Modifiers::ALT);
+    assert!(!h.state().prefs.snap);
+}
+
+fn right_click(h: &mut H, p: Pos2) {
+    h.event(Event::PointerMoved(p));
+    h.step();
+    button(h, p, PointerButton::Secondary, true, Modifiers::NONE);
+    button(h, p, PointerButton::Secondary, false, Modifiers::NONE);
+    h.run_steps(3);
+}
+
+/// What was put on the clipboard by clicking an entry.
+fn copied(h: &mut H, name: &str) -> Vec<egui::OutputCommand> {
+    h.get_by_label(name).click();
+    let mut out = vec![];
+    for _ in 0..3 {
+        h.step();
+        out.extend(h.output().platform_output.commands.iter().cloned());
+    }
+    out
+}
+
+#[test]
+fn the_canvas_has_a_menu() {
+    let dir = test_dir("canvas-menu");
+    let mut h = start_with(Some(dir.clone()), None);
+    let empty = pos2(900.0, 300.0);
+    // there's nothing to copy yet
+    right_click(&mut h, empty);
+    assert!(h.get_by_label("Copy to clipboard as PNG").accesskit_node().is_disabled());
+    press(&mut h, Key::Escape);
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    pause(&mut h);
+    let switches = ["Toggle grid", "Snap to objects", "Arrow binding", "Snap to midpoints", "Zen mode", "View mode", "Minimap"];
+    right_click(&mut h, empty);
+    for name in ["Paste", "Copy to clipboard as PNG", "Copy to clipboard as SVG", "Select all"].iter().chain(&switches) {
+        assert!(h.query_by_label(name).is_some(), "{name}");
+    }
+    shot(&mut h, "canvas-menu");
+    press(&mut h, Key::Escape);
+    // with any tool
+    press(&mut h, Key::D);
+    right_click(&mut h, empty);
+    menu(&mut h, "Select all");
+    assert_eq!(h.state().ed.selected.len(), 1);
+    // each does something, and is remembered
+    let on = |h: &H| {
+        let p = &h.state().prefs;
+        [p.grid, p.snap, !p.no_binding, !p.no_midpoints, p.minimap]
+    };
+    assert_eq!(on(&h), [false, false, true, true, false]);
+    for name in ["Toggle grid", "Snap to objects", "Arrow binding", "Snap to midpoints", "Minimap"] {
+        right_click(&mut h, empty);
+        menu(&mut h, name);
+    }
+    assert_eq!(on(&h), [false, true, false, false, true]);
+    // they're below the grid in the menu too, and it's the same ones
+    menu(&mut h, "Edit");
+    shot(&mut h, "menu-edit-switches");
+    let place = |h: &H, name: &str| h.get_by_label(name).rect().top();
+    let places: Vec<f32> = switches[1..6].iter().map(|n| place(&h, n)).collect();
+    assert!(place(&h, "Show grid Ctrl+'") < places[0] && places.is_sorted(), "{places:?}");
+    menu(&mut h, "Arrow binding");
+    leave(&mut h);
+    let mut h = start_with(Some(dir), None);
+    assert_eq!(on(&h), [false, true, true, false, true]);
+
+    // the selected shapes can be copied as a picture, or else everything
+    for x in [400.0, 700.0] {
+        press(&mut h, Key::R);
+        drag(&mut h, pos2(x, 200.0), pos2(x + 100.0, 300.0));
+    }
+    let shapes = |out: &[egui::OutputCommand]| match out {
+        [egui::OutputCommand::CopyText(svg)] => svg.matches("#1e1e1e").count(),
+        out => panic!("{} commands", out.len()),
+    };
+    right_click(&mut h, pos2(700.0, 250.0));
+    let one = shapes(&copied(&mut h, "Copy to clipboard as SVG"));
+    right_click(&mut h, pos2(900.0, 500.0));
+    assert!(h.state().ed.selected.is_empty());
+    assert_eq!(shapes(&copied(&mut h, "Copy to clipboard as SVG")), 2 * one);
+    right_click(&mut h, pos2(900.0, 500.0));
+    let out = copied(&mut h, "Copy to clipboard as PNG");
+    assert!(matches!(&out[..], [egui::OutputCommand::CopyImage(i)] if i.resolution()[0] > 400));
+    assert_eq!(els(&h).len(), 2);
+}
+
+#[test]
+fn zen_mode_leaves_only_the_tools() {
+    let mut h = start();
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    h.state_mut().prefs.minimap = true;
+    h.run_steps(3);
+    let others = ["Undo (Ctrl+Z)", "New (Ctrl+N)", "Opacity", "Minimap", "Slides"];
+    for name in others {
+        assert!(h.query_by_label(name).is_some(), "{name}");
+    }
+    key(&mut h, Key::Z, Modifiers::ALT);
+    h.run_steps(3);
+    shot(&mut h, "zen");
+    for name in others {
+        assert!(h.query_by_label(name).is_none(), "{name}");
+    }
+    assert!(h.query_by_label("Zoom in (Ctrl++)").is_some() && h.query_by_label("Edit").is_some());
+    // drawing goes on, up to below the menu
+    press(&mut h, Key::O);
+    drag(&mut h, pos2(700.0, 45.0), pos2(800.0, 120.0));
+    assert_eq!(els(&h).len(), 2);
+    assert_eq!((els(&h)[1].x, els(&h)[1].y), (700.0, 45.0));
+    menu(&mut h, "Exit zen mode");
+    assert!(!h.state().prefs.zen);
+    assert!(h.query_by_label("Undo (Ctrl+Z)").is_some() && h.query_by_label("Exit zen mode").is_none());
+}
+
+#[test]
+fn view_mode_changes_nothing() {
+    let mut h = start();
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    pause(&mut h);
+    let before = els(&h);
+    key(&mut h, Key::R, Modifiers::ALT);
+    h.run_steps(3);
+    assert!(h.state().view);
+    shot(&mut h, "view");
+    assert!(h.query_by_label("Undo (Ctrl+Z)").is_none() && h.query_by_label("Opacity").is_none());
+    // the mouse moves the canvas, whatever it's on
+    drag(&mut h, pos2(400.0, 250.0), pos2(500.0, 280.0));
+    assert_eq!(h.state().canvas.to_screen([400.0, 200.0]), pos2(500.0, 230.0));
+    for k in [Key::Delete, Key::ArrowLeft, Key::R, Key::E, Key::Enter] {
+        press(&mut h, k);
+    }
+    for (k, m) in [(Key::Z, CTRL), (Key::A, CTRL), (Key::D, CTRL)] {
+        key(&mut h, k, m);
+    }
+    h.event(Event::Paste("a text".into()));
+    h.run_steps(3);
+    let same = |h: &H| els(h).iter().zip(&before).all(|(a, b)| a == b) && els(h).len() == before.len();
+    assert!(same(&h) && h.state().tool == Tool::Select);
+    // what's left in the menus: the pictures, and what's about the view
+    pause(&mut h);
+    right_click(&mut h, pos2(900.0, 500.0));
+    shot(&mut h, "canvas-menu-view");
+    for (name, there) in [("Paste", false), ("Select all", false), ("Arrow binding", false), ("Zen mode", true), ("Minimap", true)] {
+        assert_eq!(h.query_by_label(name).is_some(), there, "{name}");
+    }
+    press(&mut h, Key::Escape);
+    right_click(&mut h, pos2(500.0, 260.0));
+    assert!(h.query_by_label("Copy Ctrl+C").is_some() && h.query_by_label("Cut Ctrl+X").is_none());
+    press(&mut h, Key::Escape);
+    menu(&mut h, "Edit");
+    assert!(h.get_by_label("Clear canvas").accesskit_node().is_disabled());
+    assert!(!h.get_by_label("Minimap").accesskit_node().is_disabled());
+    menu(&mut h, "View mode");
+    assert!(!h.state().view && same(&h) && h.state().ed.selected.is_empty());
+    // a new drawing is there to be drawn on
+    key(&mut h, Key::R, Modifiers::ALT);
+    key(&mut h, Key::N, CTRL);
+    assert!(!h.state().view);
+}
+
+#[test]
+fn the_minimap_shows_and_moves_the_view() {
+    let mut h = start();
+    for (a, b) in [((300.0, 200.0), (420.0, 280.0)), ((1000.0, 500.0), (1100.0, 600.0))] {
+        press(&mut h, Key::R);
+        drag(&mut h, a.into(), b.into());
+    }
+    press(&mut h, Key::A);
+    drag(&mut h, pos2(450.0, 300.0), pos2(900.0, 500.0));
+    press(&mut h, Key::F);
+    drag(&mut h, pos2(550.0, 520.0), pos2(850.0, 700.0));
+    menu(&mut h, "Edit");
+    menu(&mut h, "Minimap");
+    shot(&mut h, "minimap");
+    let map = |h: &H| h.get_by_label("Minimap").rect();
+    let r = map(&h);
+    assert_eq!(r.size(), vec2(200.0, 140.0));
+    let zoom = h.get_by_label("Zoom in (Ctrl++)").rect();
+    assert!(r.left() < zoom.left() && r.bottom() < zoom.top(), "{r:?} {zoom:?}");
+    // in the middle of what's in the window, larger, it's what the mouse holds
+    h.state_mut().canvas.zoom_to(3.0);
+    h.run_steps(2);
+    shot(&mut h, "minimap-close");
+    let middle = |h: &H| h.state().canvas.seen().center();
+    let near = |a: Pt, b: Pt, d: f64| (a[0] - b[0]).abs() < d && (a[1] - b[1]).abs() < d;
+    // a click beside it brings it there
+    let to = [1050.0, 550.0];
+    let at = h.state().on_minimap(r, to);
+    let count = els(&h).len();
+    click(&mut h, at);
+    assert!(near(middle(&h), to, 1.0), "{:?}", middle(&h));
+    // and it can be dragged from any place in it
+    let from = middle(&h);
+    let (a, b) = (h.state().on_minimap(r, from) + vec2(4.0, 3.0), h.state().on_minimap(r, [500.0, 300.0]) + vec2(4.0, 3.0));
+    drag(&mut h, a, b);
+    assert!(near(middle(&h), [500.0, 300.0], 12.0), "{:?}", middle(&h));
+    // held outside, it goes on until the drawing is just out of sight
+    let a = h.state().on_minimap(r, middle(&h));
+    button(&mut h, a, PointerButton::Primary, true, Modifiers::NONE);
+    h.event(Event::PointerMoved(pos2(r.right() + 6.0, a.y)));
+    h.run_steps(3);
+    let first = middle(&h)[0];
+    for _ in 0..10 {
+        h.run_steps(30);
+    }
+    let seen = h.state().canvas.seen();
+    assert!(first < middle(&h)[0] && (seen.x1 - 1100.0).abs() < 5.0, "{first} {seen:?}");
+    button(&mut h, pos2(r.right() + 6.0, a.y), PointerButton::Primary, false, Modifiers::NONE);
+    // the wheel zooms around the middle
+    let (before, z) = (middle(&h), h.state().canvas.zoom);
+    h.event(Event::PointerMoved(r.center()));
+    h.event(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -80.0),
+        source: egui::MouseWheelSource::Unknown,
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(20);
+    assert!(h.state().canvas.zoom < z && near(middle(&h), before, 0.5), "{}", h.state().canvas.zoom);
+    // none of it went to the canvas
+    assert_eq!(els(&h).len(), count);
+    h.set_size(vec2(900.0, 450.0));
+    h.run_steps(3);
+    assert!(h.query_by_label("Minimap").is_none(), "there's no room");
 }
 
 /// Clicks a menu, or any other button.

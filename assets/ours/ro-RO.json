@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Bună!",
+    "draw_what": "Ce doriți să desenați astăzi?",
+    "new_drawing": "Desen nou",
+    "open_file": "Deschide un fișier...",
+    "drop_here": "sau plasați un fișier aici",
+    "recent": "Recente",
+    "clear_recent": "Golește lista",
+    "no_recent": "Niciun desen recent",
+    "no_recent_about": "Fișierele deschise de pe disc vor apărea aici",
+    "today": "astăzi",
+    "yesterday": "ieri",
+    "version": "Versiunea {number}",
     "ai_app": "O aplicație IA",
     "ai_changed": "{who} a modificat desenul. Ctrl+Z anulează modificarea.",
     "ai_undid": "{who} și-a anulat ultima modificare",

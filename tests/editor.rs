@@ -17,8 +17,8 @@ fn add_arrow(ed: &mut Editor, a: Pt, b: Pt) -> String {
     let e = ed.new_element(Kind::Arrow, a);
     let id = ed.add(e);
     ed.edit(&id, |e| set_global_points(e, &[a, b]));
-    ed.move_point(&id, 0, a, Some(Attach { reach: 10.0, midpoints: true, aim: Aim::Along }));
-    ed.move_point(&id, 1, b, Some(Attach { reach: 10.0, midpoints: true, aim: Aim::Along }));
+    ed.move_point(&id, 0, a, Some(Attach { reach: 10.0, midpoints: true, aim: Aim::Along, mouse: None }));
+    ed.move_point(&id, 1, b, Some(Attach { reach: 10.0, midpoints: true, aim: Aim::Along, mouse: None }));
     id
 }
 
@@ -94,7 +94,7 @@ fn dragging_an_attached_arrow_away_detaches_it() {
 
 #[test]
 fn arrow_ends_are_drawn_to_the_middles_of_sides() {
-    let how = |midpoints| Some(Attach { reach: 10.0, midpoints, aim: Aim::Along });
+    let how = |midpoints| Some(Attach { reach: 10.0, midpoints, aim: Aim::Along, mouse: None });
     let mut ed = Editor::default();
     let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 200.0, 100.0);
     ed.edit(&a, |e| e.roundness = None);

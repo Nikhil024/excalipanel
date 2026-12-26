@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Hej!",
+    "draw_what": "Vad vill du rita idag?",
+    "new_drawing": "Ny ritning",
+    "open_file": "Öppna en fil...",
+    "drop_here": "eller släpp en fil här",
+    "recent": "Senaste",
+    "clear_recent": "Rensa listan",
+    "no_recent": "Inga senaste ritningar",
+    "no_recent_about": "Filer som öppnats från disken visas här",
+    "today": "idag",
+    "yesterday": "igår",
+    "version": "Version {number}",
     "ai_app": "En AI-app",
     "ai_changed": "{who} ändrade ritningen. Ctrl+Z ångrar det.",
     "ai_undid": "{who} ångrade sin senaste ändring",
@@ -130,7 +142,8 @@
   "labels": {
     "solid": "Heltäckande",
     "strokeStyle_solid": "Heldragen",
-    "showHints": "Tips i verktygsfältet"
+    "showHints": "Tips i verktygsfältet",
+    "minimap": "Minikarta"
   },
   "mermaid": {
     "inputPlaceholder": "Skriv Mermaid-diagrammets definition här..."

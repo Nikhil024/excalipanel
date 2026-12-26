@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Halo!",
+    "draw_what": "Apa yang ingin Anda gambar hari ini?",
+    "new_drawing": "Gambar baru",
+    "open_file": "Buka berkas...",
+    "drop_here": "atau jatuhkan berkas di sini",
+    "recent": "Terbaru",
+    "clear_recent": "Hapus daftar",
+    "no_recent": "Tidak ada gambar terbaru",
+    "no_recent_about": "Berkas yang dibuka dari disk akan muncul di sini",
+    "today": "hari ini",
+    "yesterday": "kemarin",
+    "version": "Versi {number}",
     "ai_app": "Sebuah aplikasi AI",
     "ai_changed": "{who} mengubah gambar. Ctrl+Z untuk mengurungkan.",
     "ai_undid": "{who} mengurungkan perubahan terakhirnya",
@@ -135,10 +147,12 @@
   },
   "labels": {
     "toggleGrid": "Tampilkan/sembunyikan kisi",
-    "showHints": "Petunjuk bilah alat"
+    "showHints": "Petunjuk bilah alat",
+    "minimap": "Peta mini"
   },
   "buttons": {
-    "reset": "Atur ulang"
+    "reset": "Atur ulang",
+    "objectsSnapMode": "Tempel ke objek"
   },
   "mermaid": {
     "inputPlaceholder": "Tulis definisi diagram Mermaid di sini..."

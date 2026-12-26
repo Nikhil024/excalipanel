@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Hei!",
+    "draw_what": "Hva vil du tegne i dag?",
+    "new_drawing": "Ny tegning",
+    "open_file": "Åpne en fil...",
+    "drop_here": "eller slipp en fil her",
+    "recent": "Nylige",
+    "clear_recent": "Tøm listen",
+    "no_recent": "Ingen nylige tegninger",
+    "no_recent_about": "Filer som er åpnet fra disken, vises her",
+    "today": "i dag",
+    "yesterday": "i går",
+    "version": "Versjon {number}",
     "ai_app": "En KI-app",
     "ai_changed": "{who} endret tegningen. Ctrl+Z angrer det.",
     "ai_undid": "{who} angret sin siste endring",
@@ -128,6 +140,7 @@
     "pptx_images_about": "Ser ut akkurat som tegningen, men kan ikke redigeres der."
   },
   "labels": {
-    "showHints": "Verktøylinjetips"
+    "showHints": "Verktøylinjetips",
+    "minimap": "Minikart"
   }
 }

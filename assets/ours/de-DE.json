@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Hallo!",
+    "draw_what": "Was möchten Sie heute zeichnen?",
+    "new_drawing": "Neue Zeichnung",
+    "open_file": "Datei öffnen...",
+    "drop_here": "oder eine Datei hier ablegen",
+    "recent": "Zuletzt verwendet",
+    "clear_recent": "Liste leeren",
+    "no_recent": "Keine zuletzt verwendeten Zeichnungen",
+    "no_recent_about": "Von der Festplatte geöffnete Dateien erscheinen hier",
+    "today": "heute",
+    "yesterday": "gestern",
+    "version": "Version {number}",
     "ai_app": "Eine KI-App",
     "ai_changed": "{who} hat die Zeichnung geändert. Mit Ctrl+Z machst du es rückgängig.",
     "ai_undid": "{who} hat die letzte eigene Änderung zurückgenommen",

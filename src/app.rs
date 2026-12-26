@@ -8,9 +8,11 @@ use crate::describe::Describe;
 use crate::editor::{ArrowType, Editor, Snapshot, same_elements, set_arrow_type};
 use crate::export::{self, Settings as ExportSettings};
 use crate::geom::*;
+use crate::home::Home;
 use crate::keys::{Action, Combo, Keys};
 use crate::lang::{self, fill, fill_plain, plain, t};
 use crate::link::Link;
+use crate::minimap::Minimap;
 use crate::model::*;
 use crate::pdf;
 use crate::pptx;
@@ -125,6 +127,15 @@ pub enum Ask {
 pub struct Preferences {
     pub dark: bool,
     pub grid: bool,
+    /// Line up what's moved, sized and drawn with what's around it.
+    pub snap: bool,
+    /// Don't attach arrows to shapes.
+    pub no_binding: bool,
+    /// Don't draw them to the middles of sides.
+    pub no_midpoints: bool,
+    /// Leave out all but the tools.
+    pub zen: bool,
+    pub minimap: bool,
     pub recent: Vec<PathBuf>,
     /// Don't let AI apps see and change the drawing.
     pub refuse_agents: bool,
@@ -184,6 +195,9 @@ pub struct App {
     pub file_dialogs: bool,
     pub canvas: Canvas,
     pub prefs: Preferences,
+    /// The drawing can only be looked at.
+    pub view: bool,
+    pub minimap: Minimap,
     pub path: Option<PathBuf>,
     pub dialog: Option<Dialog>,
     pub ask: Option<Ask>,
@@ -214,6 +228,8 @@ pub struct App {
     asking: Option<(Ask, Instant, Receiver<Vec<PathBuf>>)>,
     pub recording: Recording,
     pub slides: Slides,
+    /// What's there instead while no drawing is open.
+    pub home: Home,
 }
 
 /// A copy of unsaved work, for after a crash. The lock tells a running instance's
@@ -300,6 +316,8 @@ impl App {
             file_dialogs: true,
             canvas: Canvas::default(),
             prefs,
+            view: false,
+            minimap: Minimap::default(),
             path: None,
             dialog: None,
             ask: None,
@@ -323,6 +341,7 @@ impl App {
             asking: None,
             recording: Recording::default(),
             slides: Slides::default(),
+            home: Home::default(),
         };
         app.allow_agents(ctx, !app.prefs.refuse_agents);
         if let Some(d) = &app.data_dir {
@@ -355,6 +374,7 @@ impl App {
             }
             app.say(ctx, t("app.recovered", "Recovered unsaved work from last time"));
         }
+        app.home.open = app.tabs.len() == 1 && app.path.is_none() && app.ed.elements().is_empty();
         app
     }
 
@@ -377,7 +397,7 @@ impl App {
     // ------------------------------------------------------------------ tabs
 
     pub fn tab_count(&self) -> usize {
-        self.tabs.len()
+        if self.home.open { 0 } else { self.tabs.len() }
     }
 
     pub fn front_tab(&self) -> usize {
@@ -390,11 +410,6 @@ impl App {
 
     pub fn tab_is_dirty(&self, i: usize) -> bool {
         if i == self.front { self.ed.is_dirty() } else { self.tabs[i].ed.is_dirty() }
-    }
-
-    /// Closing the only tab leaves an empty one, so with that there's nothing to close.
-    pub fn can_close_tab(&self, i: usize) -> bool {
-        self.tabs.len() > 1 || self.tab_path(i).is_some() || self.tab_is_dirty(i)
     }
 
     pub fn tab_name(&self, i: usize) -> String {
@@ -453,6 +468,13 @@ impl App {
 
     /// Starts an empty drawing in a tab of its own.
     pub fn new_tab(&mut self) {
+        self.view = false;
+        if std::mem::take(&mut self.home.open) {
+            // the one that's there already
+            self.canvas.reset();
+            self.tool = Tool::Select;
+            return;
+        }
         let recovery = self.new_recovery();
         self.tabs.push(Tab { number: self.free_number(), recovery, ..Default::default() });
         self.show_tab(self.tabs.len() - 1);
@@ -482,8 +504,9 @@ impl App {
 
     fn drop_tab(&mut self, i: usize) {
         if self.tabs.len() == 1 {
-            // there's always one
+            // there's always one, though the page for starting is there instead
             self.load(Editor::default(), None);
+            self.home.open = true;
             self.agent_left = None;
             self.tabs[0].number = 1;
             return self.drop_recovery_file();
@@ -508,6 +531,7 @@ impl App {
         self.path = path;
         self.tool = Tool::Select;
         self.canvas.reset();
+        self.home.open = false;
     }
 
     /// Opens a drawing in a tab, or shows the one it's open in.
@@ -563,6 +587,7 @@ impl App {
                     }
                 }
                 self.path = Some(path.into());
+                self.home.open = false;
                 self.remember(path);
                 self.drop_recovery_file();
                 self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
@@ -798,8 +823,27 @@ impl App {
         export::svg(&scene.elements, &scene.files, scene.background(), &s)
     }
 
+    /// What's selected, or else everything.
+    fn copy_scope(&self) -> (Scene, ExportSettings) {
+        if self.dialog.is_none() && !self.ed.selected.is_empty() {
+            return (self.ed.selection_scene(), ExportSettings::default());
+        }
+        self.export_scope()
+    }
+
+    pub fn copy_svg(&mut self, ctx: &Context) {
+        let (scene, s) = self.copy_scope();
+        match export::svg(&scene.elements, &scene.files, scene.background(), &s) {
+            Ok(svg) => {
+                ctx.copy_text(svg);
+                self.say(ctx, t("toast.copyToClipboard", "Copied to the clipboard as SVG"));
+            }
+            Err(e) => self.say(ctx, lang::visual(&e)),
+        }
+    }
+
     pub fn copy_png(&mut self, ctx: &Context) {
-        let (scene, s) = self.export_scope();
+        let (scene, s) = self.copy_scope();
         match export::pixmap(&scene.elements, &scene.files, scene.background(), &s) {
             Ok(p) => {
                 let size = [p.width() as usize, p.height() as usize];
@@ -917,8 +961,10 @@ impl App {
                 self.open_path(ctx, p);
                 continue;
             }
-            let at = self.canvas.paste_position();
-            self.insert_image_file(ctx, p, at);
+            if !self.view {
+                let at = self.canvas.paste_position();
+                self.insert_image_file(ctx, p, at);
+            }
         }
     }
 
@@ -1091,7 +1137,36 @@ impl App {
 
     pub fn toggle_grid(&mut self) {
         self.prefs.grid = !self.prefs.grid;
+        self.prefs.snap = false;
         self.save_preferences();
+    }
+
+    /// It's one or the other.
+    pub fn toggle_snap(&mut self) {
+        self.prefs.snap = !self.prefs.snap;
+        self.prefs.grid = false;
+        self.save_preferences();
+    }
+
+    /// Turns one of the preferences around.
+    pub fn switch(&mut self, which: impl Fn(&mut Preferences) -> &mut bool) {
+        let on = which(&mut self.prefs);
+        *on = !*on;
+        self.save_preferences();
+    }
+
+    /// Whether something that's only on or off is on.
+    pub fn is_on(&self, a: Action) -> bool {
+        match a {
+            Action::Grid => self.prefs.grid,
+            Action::Snap => self.prefs.snap,
+            Action::Binding => !self.prefs.no_binding,
+            Action::Midpoints => !self.prefs.no_midpoints,
+            Action::Zen => self.prefs.zen,
+            Action::View => self.view,
+            Action::Minimap => self.prefs.minimap,
+            _ => false,
+        }
     }
 
     pub fn open_export(&mut self) {
@@ -1130,6 +1205,12 @@ impl App {
     fn shortcut(&mut self, ctx: &Context, key: Key, physical: Option<Key>, m: Modifiers) {
         if let Some(a) = self.prefs.keys.find(key, physical, m) {
             return self.act(ctx, a);
+        }
+        if self.view {
+            if key == Key::Escape {
+                self.tool = Tool::Select;
+            }
+            return;
         }
         // these are always the same
         let shift = m.shift;
@@ -1184,7 +1265,10 @@ impl App {
     }
 
     /// Does what a shortcut is for.
-    fn act(&mut self, ctx: &Context, action: Action) {
+    pub fn act(&mut self, ctx: &Context, action: Action) {
+        if self.view && !action.works_in_view_mode() {
+            return;
+        }
         let placing = matches!(self.canvas.gesture, Gesture::Points { .. });
         match action {
             // the line comes first
@@ -1200,6 +1284,14 @@ impl App {
             Action::Fit => self.fit(false),
             Action::FitSelection => self.fit(true),
             Action::Grid => self.toggle_grid(),
+            Action::Snap => self.toggle_snap(),
+            Action::Binding => self.switch(|p| &mut p.no_binding),
+            Action::Midpoints => self.switch(|p| &mut p.no_midpoints),
+            Action::Zen => self.switch(|p| &mut p.zen),
+            Action::View => self.toggle_view(),
+            Action::Minimap => self.switch(|p| &mut p.minimap),
+            Action::CopyPng => self.copy_png(ctx),
+            Action::CopySvg => self.copy_svg(ctx),
             Action::Dark => self.toggle_dark(),
             Action::Preferences => self.open_preferences(ctx, Page::Appearance),
             Action::Shortcuts => self.open_preferences(ctx, Page::Shortcuts),
@@ -1212,6 +1304,7 @@ impl App {
             Action::PreviousTab => self.next_tab(true),
             Action::Export => self.open_export(),
             Action::Present => self.present(),
+            Action::Slides if self.prefs.zen => {}
             Action::Slides => self.slides.open = !self.slides.open,
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),
@@ -1288,8 +1381,17 @@ impl App {
             if typing {
                 continue;
             }
+            if self.home.open {
+                if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = e
+                    && let Some(a) = self.prefs.keys.find(key, physical_key, m).filter(|a| a.works_without_drawing())
+                {
+                    self.act(ctx, a);
+                }
+                continue;
+            }
             match e {
                 egui::Event::Copy => self.copy(ctx),
+                egui::Event::Cut | egui::Event::Paste(_) | egui::Event::PasteImage(_) if self.view => {}
                 egui::Event::Cut => self.cut(ctx),
                 egui::Event::Paste(s) => self.paste_text(&s),
                 egui::Event::PasteImage(i) => self.paste_image(ctx, &i),
@@ -1412,9 +1514,18 @@ impl eframe::App for App {
             }
         }
         let presenting = self.presented().is_some() && self.show_presentation(ui);
-        if !presenting {
+        if self.home.open {
+            self.show_home(ui);
+            self.show_panels(&ctx);
+        } else if !presenting {
+            self.home = Home::default();
             self.show_canvas(ui);
             self.show_panels(&ctx);
+        }
+        if self.home.open && !self.ed.elements().is_empty() {
+            // a picture that was dropped, or a diagram
+            self.home.open = false;
+            ctx.request_repaint();
         }
         if let Some(full) = self.full_screen_change() {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(full));
@@ -1438,7 +1549,10 @@ impl eframe::App for App {
         if self.ed.is_dirty() && self.recovery.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_secs(3));
         }
-        let title = format!("{}{} - Excalidraw RS", if self.ed.is_dirty() { "*" } else { "" }, self.document_name());
+        let title = match self.home.open {
+            true => "Excalidraw RS".into(),
+            false => format!("{}{} - Excalidraw RS", if self.ed.is_dirty() { "*" } else { "" }, self.document_name()),
+        };
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
             self.title = title;

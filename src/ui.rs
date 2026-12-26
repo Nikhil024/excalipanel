@@ -180,7 +180,7 @@ pub const TOP: f32 = BAR + TABS;
 pub const BAD: Color32 = Color32::from_rgb(0xe0, 0x31, 0x31);
 
 const DONATE: &str = "https://ko-fi.com/venom21";
-const ISSUES: &str = "https://github.com/Venom-a/excalidraw-rs/issues";
+pub const ISSUES: &str = "https://github.com/Venom-a/excalidraw-rs/issues";
 
 /// A name with its shortcut behind it.
 pub fn with_keys(name: &str, keys: &str) -> String {
@@ -322,34 +322,63 @@ impl App {
         }
         let height = screen.height() - BAR;
         let (rows, columns) = self.toolbar_size(height);
-        let left = columns as f32 * 34.0 + 6.0;
+        let zen = self.prefs.zen;
+        // nothing that's for changing the drawing
+        let left = if self.view { 0.0 } else { columns as f32 * 34.0 + 6.0 };
+        let slides = self.shows_slides();
         self.canvas.left = left;
-        area("tools", Align2::LEFT_TOP, 0.0, BAR).show(ctx, |ui| {
-            Frame::new().fill(ui.visuals().panel_fill).inner_margin(Margin::same(4)).show(ui, |ui| {
-                ui.set_min_size(vec2(left - 8.0, height - 8.0));
-                self.toolbar(ui, rows, columns);
+        self.canvas.top = if zen { BAR } else { TOP };
+        self.canvas.right = if slides { crate::present::PANEL } else { 0.0 };
+        if self.at_home() {
+            self.show_toast(ctx);
+            self.show_dialog(ctx);
+            return;
+        }
+        if !self.view {
+            area("tools", Align2::LEFT_TOP, 0.0, BAR).show(ctx, |ui| {
+                let fill = if zen { Color32::TRANSPARENT } else { ui.visuals().panel_fill };
+                Frame::new().fill(fill).inner_margin(Margin::same(4)).show(ui, |ui| {
+                    ui.set_min_size(vec2(left - 8.0, height - 8.0));
+                    self.toolbar(ui, rows, columns);
+                });
+                if !zen {
+                    let line = ui.visuals().window_stroke;
+                    ui.painter().vline(left, BAR..=screen.bottom(), line);
+                }
             });
-            let line = ui.visuals().window_stroke;
-            ui.painter().vline(left, BAR..=screen.bottom(), line);
-        });
-        area("tabs", Align2::LEFT_TOP, left, BAR).show(ctx, |ui| {
-            self.tab_strip(ui, Rect::from_x_y_ranges(left..=screen.right(), BAR..=TOP));
-        });
-        let right = if self.slides.open { crate::present::PANEL } else { 0.0 };
-        self.canvas.right = right;
-        if self.slides.open {
+        }
+        if !zen {
+            area("tabs", Align2::LEFT_TOP, left, BAR).show(ctx, |ui| {
+                self.tab_strip(ui, Rect::from_x_y_ranges(left..=screen.right(), BAR..=TOP));
+            });
+        }
+        let right = self.canvas.right;
+        if slides {
             area("slides", Align2::LEFT_TOP, screen.right() - right, TOP).show(ctx, |ui| {
                 self.slides_panel(ui, Rect::from_x_y_ranges(screen.right() - right..=screen.right(), TOP..=screen.bottom()));
             });
         }
         let drawing = (self.tool.kind().is_some() && self.tool != Tool::Frame) || matches!(self.tool, Tool::Sketch | Tool::Fill);
-        let properties = (drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some()) && self.dialog.is_none();
-        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && !self.prefs.hide_hints) {
+        let wanted = drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some();
+        let properties = wanted && self.dialog.is_none() && !zen && !self.view;
+        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && !self.prefs.hide_hints && !self.view) {
             // between the toolbar and the properties
             let width = screen.width() - 2.0 * (left + 8.0).max(right + if properties { 220.0 } else { 8.0 });
             area("hint", Align2::CENTER_TOP, 0.0, TOP + 12.0).interactable(false).show(ctx, |ui| hint.show(ui, width));
         }
-        area("view", Align2::LEFT_BOTTOM, left + 12.0, -12.0).show(ctx, |ui| self.view_bar(ui));
+        let bar = area("view", Align2::LEFT_BOTTOM, left + 12.0, -12.0).show(ctx, |ui| self.view_bar(ui));
+        if self.shows_minimap() {
+            let up = bar.response.rect.height() + 24.0;
+            area("minimap", Align2::LEFT_BOTTOM, left + 12.0, -up).show(ctx, |ui| self.show_minimap(ui));
+        }
+        if zen {
+            area("exit zen", Align2::RIGHT_BOTTOM, -12.0, -12.0).show(ctx, |ui| {
+                let b = egui::Button::new(RichText::new(t("buttons.exitZenMode", "Exit zen mode")).size(12.0));
+                if ui.add(b.min_size(vec2(0.0, 30.0))).clicked() {
+                    self.act(ctx, Action::Zen);
+                }
+            });
+        }
 
         if properties {
             let height = (screen.height() - TOP - 52.0).max(120.0);
@@ -626,17 +655,14 @@ impl App {
                     let mut job = egui::text::LayoutJob::simple_singleline(format!("{name}{star}"), font, color);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(180.0);
                     let text = ui.painter().layout_job(job);
-                    let closes = self.can_close_tab(i);
-                    let width = text.size().x + if closes { 42.0 } else { 24.0 };
+                    let width = text.size().x + 42.0;
                     let (at, resp) = ui.allocate_exact_size(vec2(width, TABS), Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &name));
                     let cross = Rect::from_center_size(at.right_center() - vec2(17.0, 0.0), vec2(20.0, 20.0));
-                    let x = closes.then(|| ui.interact(cross, resp.id.with("close"), Sense::click()));
+                    let x = ui.interact(cross, resp.id.with("close"), Sense::click());
                     let label = format!("{} {name}", t("buttons.close", "Close"));
-                    if let Some(x) = &x {
-                        x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-                    }
-                    let on_x = x.as_ref().is_some_and(|x| x.hovered());
+                    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    let on_x = x.hovered();
                     let v = ui.visuals();
                     if on {
                         ui.painter().rect_filled(at, 0.0, v.panel_fill);
@@ -650,13 +676,11 @@ impl App {
                     if on_x {
                         ui.painter().rect_filled(cross, 4.0, v.widgets.hovered.bg_fill);
                     }
-                    if closes {
-                        icons::paint(ui.painter(), cross.shrink(3.0), icons::CLOSE, color, 1.2);
-                    }
+                    icons::paint(ui.painter(), cross.shrink(3.0), icons::CLOSE, color, 1.2);
                     if on && moved {
                         resp.scroll_to_me(None);
                     }
-                    if x.is_some_and(|x| x.clicked()) || resp.middle_clicked() {
+                    if x.clicked() || resp.middle_clicked() {
                         close = Some(i);
                     } else if resp.clicked() {
                         show = Some(i);
@@ -696,6 +720,10 @@ impl App {
             });
         }
         ui.separator();
+        // the rest is for a drawing
+        if self.at_home() {
+            ui.disable();
+        }
         if item(ui, t("buttons.save", "Save"), &self.keys(Action::Save)) {
             self.save(ctx);
         }
@@ -710,9 +738,11 @@ impl App {
             self.open_export();
         }
         ui.separator();
-        if item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
-            self.slides.open = !self.slides.open;
-        }
+        ui.add_enabled_ui(!self.prefs.zen && !self.view, |ui| {
+            if item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
+                self.slides.open = !self.slides.open;
+            }
+        });
         if item(ui, Action::Present.name(), &self.keys(Action::Present)) {
             self.present();
         }
@@ -720,24 +750,37 @@ impl App {
 
     fn edit_menu(&mut self, ui: &mut Ui) {
         ui.set_width(240.0);
-        ui.add_enabled_ui(self.ed.can_undo(), |ui| {
+        let changes = !self.view;
+        ui.add_enabled_ui(self.ed.can_undo() && changes, |ui| {
             if item(ui, t("buttons.undo", "Undo"), &self.keys(Action::Undo)) {
                 self.undo();
             }
         });
-        ui.add_enabled_ui(self.ed.can_redo(), |ui| {
+        ui.add_enabled_ui(self.ed.can_redo() && changes, |ui| {
             if item(ui, t("buttons.redo", "Redo"), &self.keys(Action::Redo)) {
                 self.redo();
             }
         });
         ui.separator();
-        if item(ui, t("labels.clearCanvas", "Clear canvas"), "") {
-            self.dialog = Some(Dialog::ClearCanvas);
-        }
-        let grid = if self.prefs.grid { "Hide grid" } else { "Show grid" };
-        if item(ui, t("labels.toggleGrid", grid), &self.keys(Action::Grid)) {
-            self.toggle_grid();
-        }
+        ui.add_enabled_ui(!self.at_home(), |ui| {
+            ui.add_enabled_ui(changes, |ui| {
+                if item(ui, t("labels.clearCanvas", "Clear canvas"), "") {
+                    self.dialog = Some(Dialog::ClearCanvas);
+                }
+            });
+            let grid = if self.prefs.grid { "Hide grid" } else { "Show grid" };
+            if item(ui, t("labels.toggleGrid", grid), &self.keys(Action::Grid)) {
+                self.toggle_grid();
+            }
+            for (_, a) in &SWITCHES[1..] {
+                ui.add_enabled_ui(changes || a.works_in_view_mode(), |ui| {
+                    if switch_item(ui, a.name(), &self.keys(*a), self.is_on(*a)) {
+                        let ctx = ui.ctx().clone();
+                        self.act(&ctx, *a);
+                    }
+                });
+            }
+        });
         ui.separator();
         if item(ui, t("labels.preferences", "Preferences"), &self.keys(Action::Preferences)) {
             self.open_preferences(ui.ctx(), Page::Appearance);
@@ -786,7 +829,9 @@ impl App {
 
     fn view_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            island(ui).show(ui, |ui| {
+            let zen = self.prefs.zen;
+            let zoom = if zen { Frame::new().inner_margin(Margin::same(4)) } else { island(ui) };
+            zoom.show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let out = with_keys(t("buttons.zoomOut", "Zoom out"), &self.keys(Action::ZoomOut));
                 if icon_button(ui, icons::MINUS, &out, false, true, 30.0, "").clicked() {
@@ -802,6 +847,9 @@ impl App {
                     self.canvas.zoom_step(1);
                 }
             });
+            if zen || self.view {
+                return;
+            }
             island(ui).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let undo = with_keys(t("buttons.undo", "Undo"), &self.keys(Action::Undo));
@@ -1228,33 +1276,29 @@ impl App {
 
     pub fn context_menu(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        ui.set_width(220.0);
-        if !self.ed.selected.is_empty() {
-            if item(ui, t("labels.cut", "Cut"), "Ctrl+X") {
-                self.cut(&ctx);
-            }
-            if item(ui, t("labels.copy", "Copy"), "Ctrl+C") {
-                self.copy(&ctx);
-            }
+        if self.ed.selected.is_empty() {
+            return self.canvas_menu(ui);
         }
-        if item(ui, t("labels.paste", "Paste"), "Ctrl+V") {
+        ui.set_width(250.0);
+        if !self.view && item(ui, t("labels.cut", "Cut"), "Ctrl+X") {
+            self.cut(&ctx);
+        }
+        if item(ui, t("labels.copy", "Copy"), "Ctrl+C") {
+            self.copy(&ctx);
+        }
+        if !self.view && item(ui, t("labels.paste", "Paste"), "Ctrl+V") {
             self.paste_from_clipboard(&ctx);
         }
-        if self.ed.selected.is_empty() {
-            if item(ui, t("labels.selectAll", "Select all"), &self.keys(Action::SelectAll)) {
-                self.ed.select_all();
+        ui.separator();
+        for a in [Action::CopyPng, Action::CopySvg] {
+            if item(ui, a.name(), &self.keys(a)) {
+                self.act(&ctx, a);
             }
-            if let Some(id) = self.locked_at_pointer()
-                && item(ui, t("labels.elementLock.unlock", "Unlock"), "")
-            {
-                self.ed.set_locked(&[id].into(), false);
-            }
-            if self.ed.elements().iter().any(|e| e.locked) && item(ui, t("labels.elementLock.unlockAll", "Unlock everything"), "") {
-                let ids = self.ed.elements().iter().filter(|e| e.locked).map(|e| e.id.clone()).collect();
-                self.ed.set_locked(&ids, false);
-            }
+        }
+        if self.view {
             return;
         }
+        ui.separator();
         let selection = self.ed.selection();
         if let Some(e) = selection.iter().find(|e| e.link.as_deref().is_some_and(is_web))
             && item(ui, t("labels.link.label", "Open link"), "")
@@ -1305,6 +1349,52 @@ impl App {
         }
         if item(ui, t("labels.delete", "Delete"), "Del") {
             self.ed.delete_selected();
+        }
+    }
+
+    /// The menu of the canvas itself.
+    fn canvas_menu(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        ui.set_width(290.0);
+        ui.spacing_mut().item_spacing.y = 1.0;
+        if !self.view {
+            if icon_item(ui, icons::PASTE, t("labels.paste", "Paste"), "Ctrl+V", None) {
+                self.paste_from_clipboard(&ctx);
+            }
+            ui.separator();
+        }
+        ui.add_enabled_ui(!self.ed.elements().is_empty(), |ui| {
+            for (icon, a) in [(icons::PNG, Action::CopyPng), (icons::SVG, Action::CopySvg)] {
+                if icon_item(ui, icon, a.name(), &self.keys(a), None) {
+                    self.act(&ctx, a);
+                }
+            }
+        });
+        ui.separator();
+        if !self.view {
+            let all = Action::SelectAll;
+            if icon_item(ui, icons::SELECT_ALL, all.name(), &self.keys(all), None) {
+                self.act(&ctx, all);
+            }
+            if let Some(id) = self.locked_at_pointer()
+                && icon_item(ui, icons::UNLOCK, t("labels.elementLock.unlock", "Unlock"), "", None)
+            {
+                self.ed.set_locked(&[id].into(), false);
+            }
+            if self.ed.elements().iter().any(|e| e.locked)
+                && icon_item(ui, icons::UNLOCK, t("labels.elementLock.unlockAll", "Unlock everything"), "", None)
+            {
+                let ids = self.ed.elements().iter().filter(|e| e.locked).map(|e| e.id.clone()).collect();
+                self.ed.set_locked(&ids, false);
+            }
+            ui.separator();
+        }
+        let view = self.view;
+        for (icon, a) in SWITCHES.into_iter().filter(|(_, a)| !view || a.works_in_view_mode()) {
+            let name = if a == Action::Grid { t("labels.toggleGrid", "Toggle grid") } else { a.name() };
+            if icon_item(ui, icon, name, &self.keys(a), Some(self.is_on(a))) {
+                self.act(&ctx, a);
+            }
         }
     }
 
@@ -1529,16 +1619,71 @@ fn heading(ui: &mut Ui, s: &str) {
 }
 
 /// A menu entry with its shortcut.
+/// What's only on or off, in the order it's in the menus.
+const SWITCHES: [(&str, Action); 7] = [
+    (icons::GRID, Action::Grid),
+    (icons::MAGNET, Action::Snap),
+    (icons::BINDING, Action::Binding),
+    (icons::MIDPOINT, Action::Midpoints),
+    (icons::CUP, Action::Zen),
+    (icons::EYE, Action::View),
+    (icons::MAP, Action::Minimap),
+];
+
+/// An entry with an icon in front. Those that are on or off say which, with a tick at the end.
+fn icon_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: Option<bool>) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::click());
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| match on {
+        Some(on) => egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
+    });
+    let v = ui.visuals();
+    if resp.hovered() || resp.has_focus() {
+        ui.painter().rect_filled(r, 6.0, v.widgets.inactive.bg_fill);
+    }
+    let square = |x: f32, size: f32| Rect::from_center_size(egui::pos2(x, r.center().y), vec2(size, size));
+    icons::paint(ui.painter(), square(r.left() + 16.0, 17.0), icon, v.text_color(), 1.2);
+    if on == Some(true) {
+        icons::paint(ui.painter(), square(r.right() - 14.0, 16.0), icons::TICK, v.text_color(), 1.3);
+    }
+    let font = egui::FontId::proportional(13.0);
+    ui.painter().text(r.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, font, v.text_color());
+    let font = egui::FontId::proportional(11.0);
+    ui.painter().text(r.right_center() - vec2(32.0, 0.0), Align2::RIGHT_CENTER, keys, font, v.weak_text_color());
+    if resp.clicked() {
+        ui.close();
+    }
+    resp.clicked()
+}
+
 fn item(ui: &mut Ui, label: &str, keys: &str) -> bool {
+    entry(ui, label, keys).clicked()
+}
+
+/// One that's on or off, with a tick behind it if it's on.
+fn switch_item(ui: &mut Ui, label: &str, keys: &str, on: bool) -> bool {
+    let resp = entry(ui, label, keys);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
+    if on {
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let width = ui.painter().layout_no_wrap(label.into(), font, Color32::BLACK).size().x;
+        let at = resp.rect.left_center() + vec2(ui.spacing().button_padding.x + width + 16.0, 0.0);
+        icons::paint(ui.painter(), Rect::from_center_size(at, vec2(16.0, 16.0)), icons::TICK, accent(ui.visuals().dark_mode), 1.8);
+    }
+    resp.clicked()
+}
+
+fn entry(ui: &mut Ui, label: &str, keys: &str) -> egui::Response {
     let mut b = egui::Button::new(label);
     if !keys.is_empty() {
         b = b.shortcut_text(RichText::new(keys).size(11.0).weak());
     }
-    let hit = ui.add(b.min_size(vec2(ui.available_width(), 26.0))).clicked();
-    if hit {
+    let resp = ui.add(b.min_size(vec2(ui.available_width(), 26.0)));
+    if resp.clicked() {
         ui.close();
     }
-    hit
+    resp
 }
 
 /// A tool in the menu, with a tick if the toolbar has it.

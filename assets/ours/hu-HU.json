@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Üdvözöljük!",
+    "draw_what": "Mit szeretne ma rajzolni?",
+    "new_drawing": "Új rajz",
+    "open_file": "Fájl megnyitása...",
+    "drop_here": "vagy húzzon ide egy fájlt",
+    "recent": "Legutóbbiak",
+    "clear_recent": "Lista törlése",
+    "no_recent": "Nincsenek legutóbbi rajzok",
+    "no_recent_about": "A lemezről megnyitott fájlok itt jelennek meg",
+    "today": "ma",
+    "yesterday": "tegnap",
+    "version": "{number} verzió",
     "ai_app": "Egy MI-alkalmazás",
     "ai_changed": "{who} módosította a rajzot. A Ctrl+Z visszavonja.",
     "ai_undid": "{who} visszavonta a legutóbbi módosítását",

@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "안녕하세요!",
+    "draw_what": "오늘은 무엇을 그려 볼까요?",
+    "new_drawing": "새 그림",
+    "open_file": "파일 열기...",
+    "drop_here": "또는 여기에 파일을 놓으세요",
+    "recent": "최근 항목",
+    "clear_recent": "목록 지우기",
+    "no_recent": "최근 그림이 없습니다",
+    "no_recent_about": "디스크에서 연 파일이 여기에 표시됩니다",
+    "today": "오늘",
+    "yesterday": "어제",
+    "version": "버전 {number}",
     "ai_app": "AI 앱",
     "ai_changed": "{who}에서 그림을 변경했습니다. Ctrl+Z로 되돌릴 수 있습니다.",
     "ai_undid": "{who}에서 마지막 변경을 취소했습니다",

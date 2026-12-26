@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "你好！",
+    "draw_what": "今天想畫點什麼？",
+    "new_drawing": "新增繪圖",
+    "open_file": "開啟檔案...",
+    "drop_here": "或將檔案拖放到此處",
+    "recent": "最近使用",
+    "clear_recent": "清除清單",
+    "no_recent": "沒有最近的繪圖",
+    "no_recent_about": "從磁碟開啟的檔案會顯示在這裡",
+    "today": "今天",
+    "yesterday": "昨天",
+    "version": "版本 {number}",
     "ai_app": "一個 AI 應用程式",
     "ai_changed": "{who} 變更了繪圖。按 Ctrl+Z 可復原。",
     "ai_undid": "{who} 復原了它的上一次變更",
@@ -134,7 +146,8 @@
     "stickynote": "便利貼"
   },
   "labels": {
-    "showHints": "工具列提示"
+    "showHints": "工具列提示",
+    "minimap": "小地圖"
   },
   "buttons": {
     "reset": "重設"

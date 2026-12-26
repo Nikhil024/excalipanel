@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Merhaba!",
+    "draw_what": "Bugün ne çizmek istersiniz?",
+    "new_drawing": "Yeni çizim",
+    "open_file": "Dosya aç...",
+    "drop_here": "veya buraya bir dosya bırakın",
+    "recent": "Son kullanılanlar",
+    "clear_recent": "Listeyi temizle",
+    "no_recent": "Son kullanılan çizim yok",
+    "no_recent_about": "Diskten açılan dosyalar burada görünecek",
+    "today": "bugün",
+    "yesterday": "dün",
+    "version": "Sürüm {number}",
     "ai_app": "Bir yapay zekâ uygulaması",
     "ai_changed": "{who} çizimi değiştirdi. Ctrl+Z geri alır.",
     "ai_undid": "{who} son değişikliğini geri aldı",
@@ -143,7 +155,10 @@
     "arrowhead_cardinality_zero_or_many": "Kardinalite (sıfır veya çok)",
     "arrowhead_cardinality_zero_or_one": "Kardinalite (sıfır veya bir)",
     "pressure": "Basınç",
-    "showHints": "Araç çubuğu ipuçları"
+    "showHints": "Araç çubuğu ipuçları",
+    "minimap": "Mini harita",
+    "arrowBinding": "Okları şekillere bağla",
+    "midpointSnapping": "Orta noktalara yapış"
   },
   "toolBar": {
     "autoshape": "Şekle dönüştürerek çiz",

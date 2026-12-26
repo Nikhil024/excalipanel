@@ -154,6 +154,11 @@ impl App {
         self.slides.show.as_ref().map(|s| s.slide.as_str())
     }
 
+    /// Whether the panel is on the screen.
+    pub fn shows_slides(&self) -> bool {
+        self.slides.open && !self.prefs.zen && !self.view
+    }
+
     /// Starts the presentation, at the slide that's selected or has what's selected in it.
     /// Without slides, the panel tells how to make them.
     pub fn present(&mut self) {
@@ -163,7 +168,8 @@ impl App {
         self.settle();
         let slides = self.slides();
         let Some(first) = slides.first() else {
-            self.slides.open = true;
+            // the panel says how to make them
+            (self.slides.open, self.prefs.zen, self.view) = (true, false, false);
             return;
         };
         let selected = self.ed.selection();

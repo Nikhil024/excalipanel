@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "שלום!",
+    "draw_what": "מה תרצו לצייר היום?",
+    "new_drawing": "ציור חדש",
+    "open_file": "פתיחת קובץ...",
+    "drop_here": "או שחררו קובץ כאן",
+    "recent": "אחרונים",
+    "clear_recent": "ניקוי הרשימה",
+    "no_recent": "אין ציורים אחרונים",
+    "no_recent_about": "קבצים שנפתחו מהדיסק יופיעו כאן",
+    "today": "היום",
+    "yesterday": "אתמול",
+    "version": "גרסה {number}",
     "ai_app": "אפליקציית בינה מלאכותית",
     "ai_changed": "הציור שונה על ידי {who}. אפשר לבטל עם Ctrl+Z.",
     "ai_undid": "השינוי האחרון בוטל על ידי {who}",
@@ -134,7 +146,8 @@
     "stickynote": "פתק דביק"
   },
   "labels": {
-    "showHints": "רמזים בסרגל הכלים"
+    "showHints": "רמזים בסרגל הכלים",
+    "minimap": "מפה מוקטנת"
   },
   "buttons": {
     "reset": "איפוס"

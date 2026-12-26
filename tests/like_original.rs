@@ -6,6 +6,7 @@ use egui_kittest::Harness;
 use excalidraw_rs::app::{App, Dialog, Tool};
 use excalidraw_rs::canvas::Gesture;
 use excalidraw_rs::model::Kind;
+use excalidraw_rs::snapping::Guide;
 use serde_json::{Map, Value, json};
 
 /// Where this app does something else on purpose: the scenario, what differs, and why.
@@ -30,6 +31,10 @@ const ON_PURPOSE: &[(&str, &str, &str)] = &[
     ("key 8", ".tool", "the same"),
     ("key x", ".tool", "the same"),
     ("image key", ".tool", "the same"),
+    ("snap move alt", ".els.2.box", "there a copy lines up with where it just was, not with what it's a copy of"),
+    ("snap move alt", ".guides", "the same"),
+    ("snap draw text far", ".els.2.box", "there the text ends beside the line it should end at"),
+    ("snap draw text far", ".guides", "the same"),
 ];
 
 type H = Harness<'static, App>;
@@ -46,6 +51,7 @@ fn on(h: &H, x: &Value, y: &Value) -> Pos2 {
 
 struct Runner {
     h: H,
+    guides: Value,
 }
 
 impl Runner {
@@ -88,6 +94,14 @@ impl Runner {
             }
             "wait" => self.h.run_steps(40),
             "grid" => h.state_mut().prefs.grid = true,
+            "snap" => h.state_mut().prefs.snap = true,
+            // the clicks say themselves that Ctrl is held
+            "hold" | "let" => {}
+            "nobind" => h.state_mut().prefs.no_binding = true,
+            "nomid" => h.state_mut().prefs.no_midpoints = true,
+            "view" => h.state_mut().toggle_view(),
+            // the lines that show what's lined up, as they are at this moment
+            "guides" => self.guides = guides(h),
             "bg" => h.state_mut().ed.style.background = a[1].as_str().unwrap().into(),
             "down" => {
                 self.go(p, modifiers(&a[3]));
@@ -124,6 +138,17 @@ impl Runner {
         }
         self.h.run_steps(3);
     }
+}
+
+/// Each line as its points.
+fn guides(h: &H) -> Value {
+    let list = h.state().guides(&h.ctx).into_iter().map(|g| match g {
+        Guide::Points(pts) => ("points", pts),
+        Guide::Pointer(p, q) => ("pointer", vec![p, q]),
+        Guide::Gap(a, b, _) => ("gap", vec![a, b]),
+    });
+    let list: Vec<_> = list.map(|(kind, pts)| (kind, pts.iter().map(|p| p.map(|v| v.round() as i64)).collect::<Vec<_>>())).collect();
+    json!(list)
 }
 
 fn tool(t: Tool) -> &'static str {
@@ -211,16 +236,22 @@ fn run(steps: &Value) -> Value {
         .with_step_dt(1.0 / 60.0)
         .build_eframe(|cc| {
             let mut app = App::new(&cc.egui_ctx, None, None);
+            app.new_tab();
             app.file_dialogs = false;
             app
         });
     h.run_steps(3);
-    let mut r = Runner { h };
+    let mut r = Runner { h, guides: Value::Null };
     for a in steps.as_array().unwrap() {
         r.step(a);
     }
     r.h.run_steps(3);
-    state(&r.h)
+    let mut out = state(&r.h);
+    out["guides"] = r.guides;
+    let n = |v: f64| (v * 10.0).round() / 10.0;
+    let at = r.h.state().canvas.to_scene(Pos2::ZERO);
+    out["scroll"] = json!([n(-at[0]), n(-at[1])]);
+    out
 }
 
 fn once(points: &Value) -> Value {
@@ -256,6 +287,15 @@ fn differences(path: &str, a: &Value, b: &Value, out: &mut Vec<String>) {
                 let a = x.get(k).unwrap_or(&Value::Null);
                 match k.as_str() {
                     // a kind of popup
+                    // drawn in another order
+                    "guides" if a.is_array() && b.is_array() => {
+                        let sorted = |v: &Value| {
+                            let mut list = v.as_array().unwrap().clone();
+                            list.sort_by_key(|g| g.to_string());
+                            Value::Array(list)
+                        };
+                        differences(&format!("{path}.{k}"), &sorted(a), &sorted(b), out);
+                    }
                     "popup" if *a != "editor" && *b == false || *a == "editor" && *b == true => {}
                     // freehand lines may have the same point twice; and the bucket's
                     // outlines are put together otherwise, their boxes have to do

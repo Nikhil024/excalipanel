@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Hello!",
+    "draw_what": "What do you want to draw today?",
+    "new_drawing": "New drawing",
+    "open_file": "Open a file...",
+    "drop_here": "or drop a file here",
+    "recent": "Recent",
+    "clear_recent": "Clear list",
+    "no_recent": "No recent drawings",
+    "no_recent_about": "Files opened from disk will show here",
+    "today": "today",
+    "yesterday": "yesterday",
+    "version": "Version {number}",
     "ai_app": "An AI app",
     "ai_changed": "{who} changed the drawing. Ctrl+Z takes it back.",
     "ai_undid": "{who} took back its last change",

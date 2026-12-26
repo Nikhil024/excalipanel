@@ -27,6 +27,8 @@ The app tells you when there's a newer version, and installs it when you say so.
 ## What it does
 
 - Excalidraw's drawing tools and hand-drawn look, with tabs, dark mode and 30 languages
+- A home page to start a drawing, open a file, or go on with a recent one
+- Snapping to other shapes, zen mode, view mode and a minimap, in the Edit menu and with a right click on the canvas
 - **Presentations**: each frame is a slide. Put them in order in the slides panel, and press F5 to show them full screen, by hand or by themselves
 - **PDF and PowerPoint**: a page for each frame. PowerPoint gets shapes and texts you can edit, or images
 - **Text to diagram**: describe a diagram and an AI service of your choice draws it. It needs your own API key, or a model

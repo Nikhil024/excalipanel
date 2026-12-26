@@ -801,6 +801,7 @@ impl App {
                 };
                 self.ed.selected = before.1.into_iter().filter(|i| self.ed.get(i).is_some()).collect();
                 self.ed.commit();
+                self.home.open &= self.ed.elements().is_empty();
                 self.agent_left = Some(self.ed.scene.elements.clone());
                 let ids: Ids = ids.into_iter().collect();
                 if let Some(b) = self.ed.bounds_of(&ids).filter(|b| !self.canvas.shows(b)) {
@@ -872,6 +873,9 @@ impl App {
             "selected": self.ed.selected,
             "elements": all.iter().take(MANY).map(|e| describe(&self.ed, e)).collect::<Vec<_>>(),
         });
+        if self.at_home() {
+            v["note"] = json!("No drawing is open yet. Whatever you add starts a new one");
+        }
         if self.tab_count() > 1 {
             let others = (0..self.tab_count()).filter(|i| *i != self.front_tab());
             v["other_tabs"] = others.map(|i| json!({ "document": self.tab_name(i), "file": self.tab_path(i) })).collect();

@@ -20,6 +20,16 @@ pub enum Action {
     Fit,
     FitSelection,
     Grid,
+    Snap,
+    /// Arrows attach to shapes.
+    Binding,
+    /// To the middles of their sides as well.
+    Midpoints,
+    /// Only the tools around the drawing.
+    Zen,
+    /// The drawing can only be looked at.
+    View,
+    Minimap,
     Dark,
     Present,
     /// The panel with the slides.
@@ -37,6 +47,8 @@ pub enum Action {
     Undo,
     Redo,
     SelectAll,
+    CopyPng,
+    CopySvg,
     CopyStyle,
     PasteStyle,
     Duplicate,
@@ -69,7 +81,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 58] = {
+pub const SHORTCUTS: [Shortcut; 66] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -113,6 +125,12 @@ pub const SHORTCUTS: [Shortcut; 58] = {
         view(A::Fit, "zoom_to_fit", "helpDialog.zoomToFit", "Zoom to fit all elements", "Shift+1"),
         view(A::FitSelection, "zoom_to_selection", "helpDialog.zoomToSelection", "Zoom to selection", "Shift+2"),
         view(A::Grid, "grid", "labels.toggleGrid", "Show or hide the grid", "Ctrl+'"),
+        view(A::Snap, "snap_to_objects", "buttons.objectsSnapMode", "Snap to objects", "Alt+S"),
+        view(A::Binding, "arrow_binding", "labels.arrowBinding", "Arrow binding", ""),
+        view(A::Midpoints, "snap_to_midpoints", "labels.midpointSnapping", "Snap to midpoints", ""),
+        view(A::Zen, "zen_mode", "buttons.zenMode", "Zen mode", "Alt+Z"),
+        view(A::View, "view_mode", "labels.viewMode", "View mode", "Alt+R"),
+        view(A::Minimap, "minimap", "labels.minimap", "Minimap", ""),
         view(A::Dark, "dark_mode", "labels.toggleTheme", "Toggle light/dark theme", "Alt+Shift+D"),
         view(A::Present, "present", "app.present", "Start presentation", "F5"),
         view(A::Slides, "slides", "app.slides", "Slides", ""),
@@ -129,6 +147,8 @@ pub const SHORTCUTS: [Shortcut; 58] = {
         edit(A::Undo, "undo", "buttons.undo", "Undo", "Ctrl+Z"),
         edit(A::Redo, "redo", "buttons.redo", "Redo", "Ctrl+Shift+Z"),
         edit(A::SelectAll, "select_all", "labels.selectAll", "Select all", "Ctrl+A"),
+        edit(A::CopyPng, "copy_as_png", "labels.copyAsPng", "Copy to clipboard as PNG", "Alt+Shift+C"),
+        edit(A::CopySvg, "copy_as_svg", "labels.copyAsSvg", "Copy to clipboard as SVG", ""),
         edit(A::CopyStyle, "copy_styles", "labels.copyStyles", "Copy styles", "Ctrl+Alt+C"),
         edit(A::PasteStyle, "paste_styles", "labels.pasteStyles", "Paste styles", "Ctrl+Alt+V"),
         edit(A::Duplicate, "duplicate", "labels.duplicateSelection", "Duplicate", "Ctrl+D"),
@@ -175,6 +195,21 @@ impl Action {
     pub fn default_keys(self) -> Option<Combo> {
         static ALL: LazyLock<Vec<Option<Combo>>> = LazyLock::new(|| SHORTCUTS.iter().map(|s| Combo::parse(s.keys)).collect());
         ALL[self.place()]
+    }
+
+    /// These are of use on the page that's there while no drawing is open.
+    pub fn works_without_drawing(self) -> bool {
+        use Action::*;
+        matches!(self, New | Open | Preferences | Shortcuts | Dark)
+    }
+
+    /// These don't change the drawing.
+    pub fn works_in_view_mode(self) -> bool {
+        use Action::*;
+        let tool = matches!(self, Tool(crate::app::Tool::Hand | crate::app::Tool::Laser));
+        let view = matches!(self, ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present);
+        let file = matches!(self, Save | SaveAs | Close | NextTab | PreviousTab | Export | CopyPng | CopySvg);
+        tool || view || file || self.works_without_drawing()
     }
 
     /// These are of use while writing a text as well.

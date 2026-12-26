@@ -238,7 +238,7 @@ mod tests {
     fn the_keys_used_exist() {
         let known = read(0);
         let mut n = 0;
-        for file in ["ui.rs", "app.rs", "canvas.rs", "preferences.rs", "connect.rs", "ai.rs", "agent.rs", "model.rs", "export.rs", "update.rs", "keys.rs", "describe.rs", "present.rs"] {
+        for file in ["ui.rs", "app.rs", "canvas.rs", "preferences.rs", "connect.rs", "ai.rs", "agent.rs", "model.rs", "export.rs", "update.rs", "keys.rs", "describe.rs", "present.rs", "home.rs"] {
             let Ok(code) = std::fs::read_to_string(format!("{}/src/{file}", env!("CARGO_MANIFEST_DIR"))) else { continue };
             let parts: Vec<&str> = code.split('"').collect();
             for s in parts.iter().skip(1) {

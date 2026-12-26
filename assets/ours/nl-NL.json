@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Hallo!",
+    "draw_what": "Wat wil je vandaag tekenen?",
+    "new_drawing": "Nieuwe tekening",
+    "open_file": "Bestand openen...",
+    "drop_here": "of zet hier een bestand neer",
+    "recent": "Recent",
+    "clear_recent": "Lijst wissen",
+    "no_recent": "Geen recente tekeningen",
+    "no_recent_about": "Bestanden die van schijf zijn geopend, verschijnen hier",
+    "today": "vandaag",
+    "yesterday": "gisteren",
+    "version": "Versie {number}",
     "ai_app": "Een AI-app",
     "ai_changed": "{who} heeft de tekening gewijzigd. Ctrl+Z maakt het ongedaan.",
     "ai_undid": "{who} heeft de eigen laatste wijziging ongedaan gemaakt",

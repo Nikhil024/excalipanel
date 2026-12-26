@@ -1,5 +1,17 @@
 {
   "app": {
+    "hello": "Pozdravljeni!",
+    "draw_what": "Kaj želite danes narisati?",
+    "new_drawing": "Nova risba",
+    "open_file": "Odpri datoteko...",
+    "drop_here": "ali spustite datoteko sem",
+    "recent": "Nedavno",
+    "clear_recent": "Počisti seznam",
+    "no_recent": "Ni nedavnih risb",
+    "no_recent_about": "Tukaj bodo prikazane datoteke, odprte z diska",
+    "today": "danes",
+    "yesterday": "včeraj",
+    "version": "Različica {number}",
     "ai_app": "Aplikacija UI",
     "ai_changed": "Risbo je spremenila aplikacija: {who}. Ctrl+Z to razveljavi.",
     "ai_undid": "Svojo zadnjo spremembo je razveljavila aplikacija: {who}",
@@ -134,7 +146,8 @@
     "stickynote": "Samolepilni listek"
   },
   "labels": {
-    "showHints": "Namigi orodne vrstice"
+    "showHints": "Namigi orodne vrstice",
+    "minimap": "Mini zemljevid"
   },
   "buttons": {
     "reset": "Ponastavi"

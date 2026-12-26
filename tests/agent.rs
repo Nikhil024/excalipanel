@@ -292,3 +292,24 @@ fn connection() {
     drop(app);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// While no drawing is open, looking leaves the page there, and drawing starts one.
+#[test]
+fn drawing_from_the_home_page() {
+    let mut a = Agent::new();
+    assert!(a.app.at_home());
+    let v = a.ok("get_drawing", json!({}));
+    assert!(v["note"].as_str().unwrap().starts_with("No drawing is open") && v["other_tabs"].is_null());
+    a.fails("add_elements", json!({ "elements": [{ "type": "ellipse", "x": "far" }] }), "x");
+    a.fails("delete_elements", json!({ "ids": ["nope"] }), "nope");
+    assert!(a.app.at_home());
+    a.ok("add_elements", json!({ "elements": [{ "type": "ellipse", "id": "e", "x": 0, "y": 0 }] }));
+    assert!(!a.app.at_home() && a.app.tab_count() == 1);
+    assert!(a.ok("get_drawing", json!({}))["note"].is_null());
+    a.ok("undo", json!({}));
+    assert!(!a.app.at_home());
+
+    let mut a = Agent::new();
+    a.ok("new_drawing", json!({}));
+    assert!(!a.app.at_home() && a.app.tab_count() == 1);
+}
