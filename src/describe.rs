@@ -146,7 +146,7 @@ impl App {
         self.ed.paste(&diagram::draw(&d), at);
         self.ed.commit();
         let made = self.ed.selected.clone();
-        if let Some(b) = self.ed.bounds_of(&made).filter(|b| !self.canvas.view_bounds().contains_bounds(b)) {
+        if let Some(b) = self.ed.bounds_of(&made).filter(|b| !self.canvas.shows(b)) {
             self.canvas.fit(b);
         }
         self.tool = Tool::Select;

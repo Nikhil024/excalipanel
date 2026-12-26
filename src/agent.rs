@@ -736,6 +736,7 @@ impl App {
             // someone who only typed nothing yet is still busy
             let busy = !matches!(self.canvas.gesture, Gesture::None)
                 || self.canvas.editing.is_some()
+                || self.is_asking()
                 || matches!(self.dialog, Some(Dialog::Unsaved(_) | Dialog::Address { .. }))
                 || ctx.input(|i| i.pointer.any_down());
             if busy && !reads {
@@ -798,7 +799,7 @@ impl App {
                 self.ed.commit();
                 self.agent_left = Some(self.ed.scene.elements.clone());
                 let ids: Ids = ids.into_iter().collect();
-                if let Some(b) = self.ed.bounds_of(&ids).filter(|b| !self.canvas.view_bounds().contains_bounds(b)) {
+                if let Some(b) = self.ed.bounds_of(&ids).filter(|b| !self.canvas.shows(b)) {
                     self.canvas.fit(b);
                 }
                 let undo = match self.keys(Action::Undo) {
@@ -902,8 +903,8 @@ fn drawing_path(args: &Value) -> Result<Option<PathBuf>, String> {
     if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case("excalidraw")) {
         return Err("Only .excalidraw files can be used".into());
     }
-    // reaching for another computer could give away the user's sign-in
-    if !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))) {
+    // reaching for another computer could give away the user's sign-in. On Linux a path can't do that
+    if cfg!(windows) && !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))) {
         return Err("Only files on this computer's drives can be used".into());
     }
     Ok(Some(path.into()))

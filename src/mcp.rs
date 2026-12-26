@@ -4,9 +4,7 @@
 use crate::agent;
 use crate::link;
 use serde_json::{Value, json};
-use std::ffi::c_void;
 use std::io::{BufRead, Write};
-use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -85,6 +83,17 @@ fn name_of(client: &str) -> String {
 }
 
 /// Opens the window, so that it doesn't depend on the AI app in any way.
+#[cfg(not(windows))]
+fn open_window(_: &Path) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    let mut start = Command::new(crate::update::program()?);
+    // it stays open when the AI app quits
+    start.process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    start.spawn().map(drop)
+}
+
+/// Opens the window, so that it doesn't depend on the AI app in any way.
+#[cfg(windows)]
 fn open_window(data_dir: &Path) -> std::io::Result<()> {
     let program = std::env::current_exe()?;
     // Windows' desktop starts it as if it had been double-clicked: it stays open when
@@ -105,7 +114,10 @@ fn open_window(data_dir: &Path) -> std::io::Result<()> {
 
 /// Keeps what this program starts from holding on to the AI app's pipes, which would
 /// have it wait for the window to close.
+#[cfg(windows)]
 fn keep_pipes() {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn SetHandleInformation(handle: *mut c_void, mask: u32, flags: u32) -> i32;

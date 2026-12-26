@@ -40,19 +40,21 @@ pub struct Link {
 /// Where windows tell how to reach them. Not in AppData: Windows gives apps from the
 /// Store, and what they start, a copy of their own of what's written there.
 fn folder(data_dir: &Path) -> PathBuf {
-    match home().filter(|_| is_usual(data_dir)) {
+    match std::env::home_dir().filter(|_| cfg!(windows) && is_usual(data_dir)) {
         Some(home) => home.join(".excalidraw-rs"),
         None => data_dir.join("windows"),
     }
 }
 
-fn home() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE").map(PathBuf::from)
+/// Whether it's in the user's AppData, rather than elsewhere for a test.
+#[cfg(windows)]
+pub fn is_usual(data_dir: &Path) -> bool {
+    std::env::home_dir().is_some_and(|h| data_dir.starts_with(h.join("AppData").join("Roaming")))
 }
 
-/// Whether it's in the user's AppData, rather than elsewhere for a test.
+#[cfg(not(windows))]
 pub fn is_usual(data_dir: &Path) -> bool {
-    home().is_some_and(|h| data_dir.starts_with(h.join("AppData").join("Roaming")))
+    crate::app::default_data_dir().is_some_and(|d| d == data_dir)
 }
 
 impl Link {
@@ -61,7 +63,7 @@ impl Link {
         let address = listener.local_addr()?;
         let key: String = (0..4).map(|_| format!("{:016x}", rand::random::<u64>())).collect();
         let dir = folder(data_dir);
-        std::fs::create_dir_all(&dir)?;
+        crate::app::private_dir(&dir)?;
         let file = dir.join(format!("{}.json", std::process::id()));
         let notice = json!({ "port": address.port(), "key": key }).to_string();
         crate::app::write_file(&file, notice.as_bytes())?;

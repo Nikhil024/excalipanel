@@ -1,8 +1,14 @@
-//! A native Windows port of Excalidraw.
+//! A native port of Excalidraw, for Windows and Linux.
 
 pub mod agent;
 pub mod ai;
+#[cfg(not(windows))]
+#[path = "linux/alt.rs"]
+pub mod alt;
 pub mod app;
+#[cfg(not(windows))]
+#[path = "linux/appimage.rs"]
+pub mod appimage;
 pub mod canvas;
 pub mod color;
 pub mod connect;
@@ -27,10 +33,13 @@ pub mod preferences;
 pub mod raster;
 pub mod recognize;
 pub mod rough;
+#[cfg_attr(not(windows), path = "linux/secret.rs")]
 pub mod secret;
 pub mod shape;
+#[cfg_attr(not(windows), path = "linux/single.rs")]
 pub mod single;
 pub mod text;
 pub mod ui;
 pub mod update;
+#[cfg_attr(not(windows), path = "linux/window.rs")]
 pub mod window;

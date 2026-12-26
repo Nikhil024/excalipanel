@@ -173,6 +173,13 @@ impl App {
                 u.download(&ctx, r);
             }
         }
+        if self.updates.is_none() && !cfg!(windows) {
+            // only the AppImage can update itself there
+            if ui.button(t("app.update_page", "Download page")).on_hover_text(PAGE).clicked() {
+                self.open_page(PAGE);
+            }
+            return;
+        }
         ui.add_space(12.0);
         let mut by_itself = !self.prefs.no_update_check;
         if ui.checkbox(&mut by_itself, t("app.update_auto", "Check for updates automatically")).changed() {
@@ -280,7 +287,7 @@ impl App {
 
     fn key(&mut self, ui: &mut Ui) {
         if self.prefs.ai.has_key() {
-            ui.label(RichText::new(t("app.key_saved", "Saved, encrypted by Windows")).color(good(ui)));
+            ui.label(RichText::new(lang::system(t("app.key_saved", "Saved, encrypted by Windows"))).color(good(ui)));
             if ui.button(t("buttons.remove", "Remove")).clicked() {
                 self.prefs.ai.set_key("");
                 self.describe.models = None;
@@ -299,7 +306,7 @@ impl App {
             if self.prefs.ai.set_key(&key) {
                 self.save_preferences();
             } else {
-                self.say(&ui.ctx().clone(), t("app.cant_encrypt", "Windows couldn't encrypt the key, so it isn't saved"));
+                self.say(&ui.ctx().clone(), lang::system(t("app.cant_encrypt", "Windows couldn't encrypt the key, so it isn't saved")));
             }
             self.describe.models = None;
             key.clear();

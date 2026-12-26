@@ -68,6 +68,16 @@ fn login() -> Value {
 }
 
 #[test]
+fn a_new_diagram_is_in_view() {
+    let mut a = Agent::new();
+    // it starts in the corner, which the toolbar and the tabs are over
+    a.ok("create_diagram", json!({ "nodes": [{ "id": "a", "label": "Start" }, { "id": "b", "label": "End" }], "edges": [{ "from": "a", "to": "b" }] }));
+    let all = a.app.ed.scene.elements.iter().map(|e| e.id.clone()).collect();
+    let b = a.app.ed.bounds_of(&all).unwrap();
+    assert!(a.app.canvas.shows(&b));
+}
+
+#[test]
 fn diagrams() {
     let mut a = Agent::new();
     let v = a.ok("create_diagram", login());
@@ -182,7 +192,9 @@ fn files() {
     a.fails("save_drawing", json!({}), "path is needed");
     a.fails("save_drawing", json!({ "path": "a.excalidraw" }), "full path");
     a.fails("save_drawing", json!({ "path": dir.join("a.exe") }), "Only .excalidraw");
-    a.fails("open_drawing", json!({ "path": r"\\somewhere\share\a.excalidraw" }), "this computer");
+    if cfg!(windows) {
+        a.fails("open_drawing", json!({ "path": r"\\somewhere\share\a.excalidraw" }), "this computer");
+    }
     std::fs::write(&file, "something else").unwrap();
     let broken = dir.join("broken.excalidraw");
     std::fs::write(&broken, "something else").unwrap();

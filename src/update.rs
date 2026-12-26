@@ -26,11 +26,26 @@ const LARGEST: u64 = 300 << 20;
 pub enum Edition {
     Installed,
     Portable,
+    /// Linux' single file.
+    AppImage,
+}
+
+/// The file that starts this app. It may not be the one that runs.
+pub fn program() -> std::io::Result<PathBuf> {
+    #[cfg(not(windows))]
+    if let Some(f) = crate::appimage::file() {
+        return Ok(f.into());
+    }
+    std::env::current_exe()
 }
 
 impl Edition {
     /// The installer leaves its uninstaller next to the program.
     fn of(program: &Path) -> Edition {
+        #[cfg(not(windows))]
+        if crate::appimage::is_one(program) {
+            return Edition::AppImage;
+        }
         let files = program.parent().and_then(|d| d.read_dir().ok()).into_iter().flatten().flatten();
         let names = files.map(|f| f.file_name().to_string_lossy().to_lowercase());
         let installed = names.into_iter().any(|n| n.starts_with("unins") && n.ends_with(".exe"));
@@ -41,6 +56,7 @@ impl Edition {
         match self {
             Edition::Installed => "-setup.exe",
             Edition::Portable => "-portable.zip",
+            Edition::AppImage => "-x86_64.AppImage",
         }
     }
 }
@@ -68,10 +84,8 @@ fn is_here(address: &str) -> bool {
 }
 
 fn get(source: &str, address: &str, seconds: u64) -> Result<ureq::http::Response<ureq::Body>, String> {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
+        .tls_config(crate::ai::tls())
         .https_only(!is_here(source))
         .http_status_as_error(false)
         // GitHub wants to know a name
@@ -118,6 +132,13 @@ fn read(v: &Value, edition: Edition, version: &str) -> Option<Release> {
     })
 }
 
+#[cfg(not(windows))]
+fn sha256(data: &[u8]) -> Option<String> {
+    let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, data);
+    Some(hash.as_ref().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+#[cfg(windows)]
 fn sha256(data: &[u8]) -> Option<String> {
     use windows_sys::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
     let mut out = [0u8; 32];
@@ -165,6 +186,7 @@ fn prepare(edition: Edition, r: &Release, data: &[u8], program: &Path) -> Result
             Ok(file)
         }
         Edition::Portable => unpack(data, program).map(|()| program.to_path_buf()).map_err(failed),
+        Edition::AppImage => replace(data, program).map(|()| program.to_path_buf()).map_err(failed),
     }
 }
 
@@ -172,6 +194,24 @@ fn beside(program: &Path, end: &str) -> PathBuf {
     let mut name = program.file_name().unwrap_or_default().to_os_string();
     name.push(end);
     program.with_file_name(name)
+}
+
+/// Puts a new AppImage in the place of this one. What runs keeps the old one, though it has no name any more.
+fn replace(data: &[u8], program: &Path) -> std::io::Result<()> {
+    let fresh = beside(program, ".new");
+    let write = || {
+        std::fs::write(&fresh, data)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(program)?.permissions().mode();
+            std::fs::set_permissions(&fresh, PermissionsExt::from_mode(mode | 0o100))?;
+        }
+        std::fs::rename(&fresh, program)
+    };
+    write().inspect_err(|_| {
+        let _ = std::fs::remove_file(&fresh);
+    })
 }
 
 /// Puts the portable zip's program in the place of this one, which may be running.
@@ -255,7 +295,10 @@ pub struct Updates {
 impl Updates {
     /// For the program that's running.
     pub fn new() -> Option<Updates> {
-        let program = std::env::current_exe().ok()?;
+        // a copy that someone built themselves is theirs to replace
+        #[cfg(not(windows))]
+        crate::appimage::file()?;
+        let program = program().ok()?;
         clean_up(&program);
         Some(Updates::of(program, SOURCE))
     }
@@ -443,6 +486,34 @@ mod tests {
         let mut left: Vec<_> = dir.read_dir().unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
         assert_eq!(left, ["LICENSE.txt", "Mine.exe", "a drawing.excalidraw", "licenses"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn an_appimage_is_replaced() {
+        use std::os::unix::fs::PermissionsExt;
+        // whatever the user calls it
+        let dir = place(&["My drawings"]);
+        let program = dir.join("My drawings");
+        std::fs::write(&program, b"\x7fELF....AI\x02 old").unwrap();
+        std::fs::set_permissions(&program, PermissionsExt::from_mode(0o750)).unwrap();
+        let mut running = std::fs::File::open(&program).unwrap();
+        let data = b"\x7fELF....AI\x02 new".to_vec();
+        let mut u = Updates::of(program.clone(), &server("v99.0.0", "excalidraw-rs-x86_64.AppImage", data.clone(), digest(&data)));
+        assert_eq!(u.edition, Edition::AppImage);
+        u.look(&egui::Context::default(), true);
+        wait(&mut u);
+        let State::Available(r) = &u.state else { panic!("not found") };
+        u.download(&egui::Context::default(), r.clone());
+        wait(&mut u);
+        assert!(matches!(&u.state, State::Ready { start, .. } if *start == program));
+        assert_eq!(std::fs::read(&program).unwrap(), data);
+        assert_eq!(std::fs::metadata(&program).unwrap().permissions().mode() & 0o777, 0o750);
+        assert_eq!(dir.read_dir().unwrap().count(), 1);
+        let mut old = vec![];
+        running.read_to_end(&mut old).unwrap();
+        assert!(old.ends_with(b"old"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

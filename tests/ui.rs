@@ -29,6 +29,13 @@ fn start_with(dir: Option<PathBuf>, open: Option<PathBuf>) -> H {
     h
 }
 
+fn leave(h: &mut H) {
+    #[cfg(windows)]
+    eframe::App::on_exit(h.state_mut());
+    #[cfg(not(windows))]
+    eframe::App::on_exit(h.state_mut(), None);
+}
+
 fn start() -> H {
     start_with(None, None)
 }
@@ -564,12 +571,12 @@ fn files_are_saved_opened_and_recovered() {
     // opening a file first doesn't lose it either
     let mut other = start_with(Some(data.clone()), Some(file.clone()));
     assert!(els(&other).is_empty());
-    eframe::App::on_exit(other.state_mut());
+    leave(&mut other);
     drop(other);
     let mut third = start_with(Some(data.clone()), None);
     assert_eq!(els(&third).len(), 1);
     assert!(third.state().ed.is_dirty());
-    eframe::App::on_exit(third.state_mut());
+    leave(&mut third);
     assert!(std::fs::read_dir(data.join("recovery")).unwrap().flatten().all(|f| {
         f.path().extension().is_some_and(|e| e == "lock")
     }));
@@ -577,6 +584,28 @@ fn files_are_saved_opened_and_recovered() {
     assert!(fourth.state().toast.as_ref().unwrap().0.contains("Couldn't open"));
     drop(fourth);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_empty_tab_alone_has_nothing_to_close() {
+    let mut h = start();
+    let cross = |h: &H| h.query_by_label("Close Untitled").is_some();
+    assert!(!cross(&h));
+    shot(&mut h, "one-tab");
+    // with a drawing, or with another tab, there is
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    h.run_steps(2);
+    assert!(cross(&h));
+    key(&mut h, Key::Z, CTRL);
+    h.run_steps(2);
+    assert!(els(&h).is_empty() && !cross(&h));
+    key(&mut h, Key::N, CTRL);
+    h.run_steps(2);
+    assert!(cross(&h));
+    h.get_by_label("Close Untitled 2").click();
+    h.run_steps(3);
+    assert!(h.state().tab_count() == 1 && !cross(&h));
 }
 
 #[test]
@@ -677,7 +706,7 @@ fn drawings_are_open_in_tabs() {
     let last = h.get_by_label("Untitled 21").rect();
     assert!(last.max.x < 1440.0, "{last:?}");
     shot(&mut h, "many-tabs");
-    eframe::App::on_exit(h.state_mut());
+    leave(&mut h);
     assert_eq!(std::fs::read_dir(data.join("recovery")).unwrap().count(), 0);
     drop(h);
     std::fs::remove_dir_all(&dir).unwrap();
@@ -1758,7 +1787,7 @@ fn a_description_becomes_a_diagram() {
     click(&mut h, field);
     write(&mut h, "sk-very-secret");
     menu(&mut h, "Save key");
-    h.get_by_label_contains("encrypted by Windows");
+    h.get_by_label_contains(if cfg!(windows) { "encrypted by Windows" } else { "encrypted by Linux" });
     let saved = std::fs::read_to_string(dir.join("settings.json")).unwrap();
     assert!(saved.contains("\"Claude\"") && !saved.contains("very-secret"));
     h.get_by_label("Remove").click();
@@ -2062,4 +2091,51 @@ fn frames_are_renamed() {
     // elsewhere in it, a text begins as before
     twice(&mut h, at + vec2(200.0, 150.0));
     assert_eq!(els(&h).len(), 2);
+}
+
+#[test]
+fn held_keys_count_without_moving_the_mouse() {
+    let mut h = start();
+    let size = |h: &H| {
+        let e = &els(h)[0];
+        [e.x, e.y, e.width, e.height].map(f64::round)
+    };
+    let hold = |h: &mut H, m: Modifiers| {
+        h.event(Event::ModifiersChanged(m));
+        h.step();
+    };
+    let begin = |h: &mut H, a: Pos2, b: Pos2| {
+        h.event(Event::PointerMoved(a));
+        h.step();
+        button(h, a, PointerButton::Primary, true, Modifiers::NONE);
+        h.event(Event::PointerMoved(b));
+        h.step();
+    };
+    press(&mut h, Key::R);
+    let (a, b) = (pos2(500.0, 300.0), pos2(600.0, 360.0));
+    begin(&mut h, a, b);
+    let [x, y, w, t] = size(&h);
+    assert_eq!([w, t], [100.0, 60.0]);
+    // from the middle, and back
+    hold(&mut h, Modifiers::ALT);
+    assert_eq!(size(&h), [x - 100.0, y - 60.0, 200.0, 120.0]);
+    hold(&mut h, Modifiers::ALT | Modifiers::SHIFT);
+    assert_eq!(size(&h), [x - 100.0, y - 100.0, 200.0, 200.0]);
+    hold(&mut h, Modifiers::SHIFT);
+    assert_eq!(size(&h), [x, y, 100.0, 100.0]);
+    hold(&mut h, Modifiers::NONE);
+    assert_eq!(size(&h), [x, y, 100.0, 60.0]);
+    button(&mut h, b, PointerButton::Primary, false, Modifiers::NONE);
+    h.run_steps(2);
+    // once it's drawn, keys don't change it
+    hold(&mut h, Modifiers::ALT);
+    hold(&mut h, Modifiers::NONE);
+    assert_eq!(size(&h), [x, y, 100.0, 60.0]);
+    // the same when resizing
+    let corner = h.state().canvas.to_screen([x + w, y + t]) + vec2(4.0, 4.0);
+    begin(&mut h, corner, corner + vec2(20.0, 10.0));
+    assert_eq!(size(&h), [x, y, 120.0, 70.0]);
+    hold(&mut h, Modifiers::ALT);
+    assert_eq!(size(&h), [x - 20.0, y - 10.0, 140.0, 80.0]);
+    button(&mut h, corner + vec2(20.0, 10.0), PointerButton::Primary, false, Modifiers::ALT);
 }

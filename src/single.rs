@@ -143,7 +143,10 @@ unsafe extern "system" fn messages(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM, _
                 let text: Vec<u16> = bytes.as_chunks().0.iter().map(|b| u16::from_ne_bytes(*b)).collect();
                 let paths = text.split(|c| *c == 0).filter(|p| !p.is_empty());
                 let ear = &*(data as *const Ear);
-                let _ = ear.send.send(paths.map(|p| OsString::from_wide(p).into()).collect());
+                // when the app is closing, the later start goes on once this one is gone
+                if ear.send.send(paths.map(|p| OsString::from_wide(p).into()).collect()).is_err() {
+                    return 0;
+                }
                 ear.ctx.request_repaint();
                 return 1;
             }

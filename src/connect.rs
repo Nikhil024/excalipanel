@@ -5,7 +5,6 @@ use base64::Engine;
 use egui::Context;
 use serde_json::{Value, json};
 use std::ffi::OsStr;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -55,12 +54,19 @@ pub struct Places {
     pub real: bool,
 }
 
+/// What Claude Code's program can be called.
+#[cfg(windows)]
+const CLAUDE: [&str; 2] = ["claude.exe", "claude.cmd"];
+#[cfg(not(windows))]
+const CLAUDE: [&str; 1] = ["claude"];
+
 impl Places {
     pub fn usual() -> Option<Self> {
         let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let home = var("USERPROFILE")?;
+        let home = std::env::home_dir()?;
         let claude = var("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home.clone()).join(".claude.json");
-        Some(Places { roaming: var("APPDATA")?, local: var("LOCALAPPDATA")?, home, claude, real: true })
+        let local = if cfg!(windows) { var("LOCALAPPDATA")? } else { home.join(".local").join("share") };
+        Some(Places { roaming: crate::app::config_dir()?, local, home, claude, real: true })
     }
 
     /// All in one folder, for tests.
@@ -80,9 +86,9 @@ impl Places {
         if self.real
             && let Some(path) = std::env::var_os("PATH")
         {
-            own.extend(std::env::split_paths(&path).flat_map(|d| [d.join("claude.exe"), d.join("claude.cmd")]));
+            own.extend(std::env::split_paths(&path).flat_map(|d| CLAUDE.map(|c| d.join(c))));
         }
-        own.push(self.home.join(".local").join("bin").join("claude.exe"));
+        own.push(self.home.join(".local").join("bin").join(CLAUDE[0]));
         if let Some(p) = own.into_iter().find(|p| p.is_absolute() && p.is_file()) {
             return Some(p);
         }
@@ -94,7 +100,7 @@ impl Places {
         // a folder for each version, with the program in it or one further down
         let versions: Vec<PathBuf> = dirs.iter().flat_map(|d| children(&d.join("claude-code"))).collect();
         let deeper = versions.iter().flat_map(|v| children(v)).collect::<Vec<_>>();
-        let programs = versions.iter().chain(&deeper).map(|d| d.join("claude.exe"));
+        let programs = versions.iter().chain(&deeper).map(|d| d.join(CLAUDE[0]));
         let dated = programs.filter_map(|p| Some((p.metadata().ok().filter(|m| m.is_file())?.modified().ok()?, p)));
         dated.max_by_key(|(t, _): &(SystemTime, PathBuf)| *t).map(|p| p.1)
     }
@@ -130,6 +136,15 @@ fn children(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Whether there's an app for links of this kind.
+#[cfg(not(windows))]
+fn opens(scheme: &str) -> bool {
+    let mut ask = Command::new("xdg-mime");
+    ask.args(["query", "default", &format!("x-scheme-handler/{scheme}")]).stdin(Stdio::null()).stderr(Stdio::null());
+    ask.output().is_ok_and(|o| !o.stdout.trim_ascii().is_empty())
+}
+
+/// Whether there's an app for links of this kind.
+#[cfg(windows)]
 fn opens(scheme: &str) -> bool {
     use std::ffi::c_void;
     #[link(name = "advapi32")]
@@ -154,6 +169,9 @@ fn opens(scheme: &str) -> bool {
 }
 
 fn same(a: &str, b: &Path) -> bool {
+    if !cfg!(windows) {
+        return Path::new(a) == b;
+    }
     let plain = |s: &str| s.replace('/', "\\").to_lowercase();
     plain(a) == plain(&b.to_string_lossy())
 }
@@ -189,9 +207,13 @@ fn free_name(settings: &str, list: &str) -> &'static str {
 // --------------------------------------------------------------- Claude Code
 
 fn run(program: &Path, args: &[&OsStr], dir: &Path) -> Result<(), String> {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut c = Command::new(program);
-    c.args(args).current_dir(dir).stdin(Stdio::null()).creation_flags(CREATE_NO_WINDOW);
+    c.args(args).current_dir(dir).stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut c, CREATE_NO_WINDOW);
+    }
     let out = c.output().map_err(|e| cant_start(Client::Code, &e.to_string()))?;
     if out.status.success() {
         return Ok(());
@@ -264,6 +286,8 @@ pub fn link(c: Client, places: &Places, program: &Path) -> Option<String> {
 
 // ------------------------------------------------------------- the extension
 
+const START: &str = if cfg!(windows) { "server/start.cmd" } else { "server/start.sh" };
+
 /// An extension for the Claude desktop app, which starts this program.
 pub fn extension(program: &Path) -> Vec<u8> {
     let program = program.to_string_lossy();
@@ -280,17 +304,21 @@ pub fn extension(program: &Path) -> Vec<u8> {
         "icon": "icon.png",
         "server": {
             "type": "binary",
-            "entry_point": "server/start.cmd",
+            "entry_point": START,
             "mcp_config": { "command": program, "args": ["--mcp"] },
         },
         "tools": tools,
-        "compatibility": { "platforms": ["win32"] },
+        "compatibility": { "platforms": [if cfg!(windows) { "win32" } else { "linux" }] },
     });
     let manifest = serde_json::to_string_pretty(&manifest).expect("plain data");
     // there has to be a program in it, though it's the installed one that's started
-    let start = format!("@\"{}\" --mcp\r\n", program.replace('%', "%%"));
+    let start = if cfg!(windows) {
+        format!("@\"{}\" --mcp\r\n", program.replace('%', "%%"))
+    } else {
+        format!("#!/bin/sh\nexec '{}' --mcp\n", program.replace('\'', r"'\''"))
+    };
     let icon = crate::icons::app_icon(256).encode_png().unwrap_or_default();
-    zip(&[("manifest.json", manifest.as_bytes()), ("icon.png", &icon), ("server/start.cmd", start.as_bytes())])
+    zip(&[("manifest.json", manifest.as_bytes()), ("icon.png", &icon), (START, start.as_bytes())])
 }
 
 /// A zip file without compression.
@@ -327,6 +355,20 @@ fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
+/// Opens the folder that a file is in.
+#[cfg(windows)]
+fn show_file(path: &Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let mut c = Command::new("explorer.exe");
+    c.raw_arg(format!("/select,\"{}\"", path.display()));
+    c.spawn().map(drop)
+}
+
+#[cfg(not(windows))]
+fn show_file(path: &Path) -> std::io::Result<()> {
+    open::that_detached(path.parent().unwrap_or(path))
+}
+
 // ---------------------------------------------------------------- the dialog
 
 enum News {
@@ -354,7 +396,7 @@ impl Connections {
     pub fn new(places: Places, folder: &Path) -> Self {
         Connections {
             places,
-            program: std::env::current_exe().unwrap_or_default(),
+            program: crate::update::program().unwrap_or_default(),
             folder: folder.into(),
             statuses: None,
             busy: None,
@@ -453,9 +495,7 @@ impl Connections {
                 fill_plain("app.cant_save", "Couldn't save {name}: {reason}", &values)
             })?;
         if self.outside {
-            let mut c = Command::new("explorer.exe");
-            c.raw_arg(format!("/select,\"{}\"", path.display()));
-            c.spawn().map_err(|e| {
+            show_file(&path).map_err(|e| {
                 let values = [("name", "Explorer"), ("reason", &e.to_string())];
                 fill_plain("app.cant_open", "Couldn't open {name}: {reason}", &values)
             })?;
@@ -474,8 +514,10 @@ mod tests {
         let me = Path::new(r"C:\Apps\excalidraw-rs.exe");
         let with = |command: &str, args: Value| json!({ "mcpServers": { "x": { "command": command, "args": args } } }).to_string();
         let of = |s: &str| entry(s, "mcpServers", me).0;
-        assert_eq!(of(&with(r"c:\apps\Excalidraw-rs.exe", json!(["--mcp"]))), Status::Connected);
-        assert_eq!(of(&with(r"D:\old\excalidraw-rs.exe", json!(["--mcp"]))), Status::Moved);
+        // only Windows takes these for the same
+        let other = if cfg!(windows) { r"c:\apps\Excalidraw-rs.exe" } else { r"C:\Apps\excalidraw-rs.exe" };
+        assert_eq!(of(&with(other, json!(["--mcp"]))), Status::Connected);
+        assert_eq!(of(&with(if cfg!(windows) { r"D:\old\excalidraw-rs.exe" } else { "/old/excalidraw-rs" }, json!(["--mcp"]))), Status::Moved);
         // someone else's
         assert_eq!(of(&with("npx", json!(["-y", "mcp-excalidraw"]))), Status::Ready);
         assert_eq!(of(""), Status::Ready);
@@ -494,10 +536,10 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(30));
             p
         };
-        put(places.roaming.join("Claude/claude-code/1.0/claude.exe"));
-        let new = put(places.local.join("Claude-Data/claude_x/claude-code/2.0/abc/claude.exe"));
+        put(places.roaming.join("Claude/claude-code/1.0").join(CLAUDE[0]));
+        let new = put(places.local.join("Claude-Data/claude_x/claude-code/2.0/abc").join(CLAUDE[0]));
         assert_eq!(places.claude_code(), Some(new));
-        let installed = put(places.home.join(".local/bin/claude.exe"));
+        let installed = put(places.home.join(".local/bin").join(CLAUDE[0]));
         assert_eq!(places.claude_code(), Some(installed));
         std::fs::remove_dir_all(&dir).unwrap();
     }

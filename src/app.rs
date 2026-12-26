@@ -22,6 +22,8 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tool {
@@ -192,9 +194,13 @@ pub struct App {
     pub describe: Describe,
     /// The menu bar is the window's title bar as well.
     pub own_title_bar: bool,
+    /// The desktop has just been asked to move the window.
+    pub(crate) window_moves: bool,
     pub icon: Option<egui::TextureHandle>,
     /// Not in tests, which mustn't reach out.
     pub updates: Option<Updates>,
+    /// A file dialog that's open beside the window.
+    asking: Option<(Ask, Instant, Receiver<Vec<PathBuf>>)>,
     pub recording: Recording,
 }
 
@@ -228,7 +234,27 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 pub fn default_data_dir() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|d| Path::new(&d).join("excalidraw-rs"))
+    Some(config_dir()?.join("excalidraw-rs"))
+}
+
+/// Where programs keep their settings.
+#[cfg(windows)]
+pub fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(PathBuf::from)
+}
+
+#[cfg(not(windows))]
+pub fn config_dir() -> Option<PathBuf> {
+    let set = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|d| d.is_absolute());
+    set.or_else(|| Some(std::env::home_dir()?.join(".config")))
+}
+
+/// Makes a folder that other users can't look into. In Windows' AppData none can anyway.
+pub fn private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(())
 }
 
 /// Replaces a file in one go, so a crash can't leave half of it.
@@ -279,8 +305,10 @@ impl App {
             focused: false,
             describe: Describe::default(),
             own_title_bar: false,
+            window_moves: false,
             icon: None,
             updates: None,
+            asking: None,
             recording: Recording::default(),
         };
         app.allow_agents(ctx, !app.prefs.refuse_agents);
@@ -349,6 +377,11 @@ impl App {
 
     pub fn tab_is_dirty(&self, i: usize) -> bool {
         if i == self.front { self.ed.is_dirty() } else { self.tabs[i].ed.is_dirty() }
+    }
+
+    /// Closing the only tab leaves an empty one, so with that there's nothing to close.
+    pub fn can_close_tab(&self, i: usize) -> bool {
+        self.tabs.len() > 1 || self.tab_path(i).is_some() || self.tab_is_dirty(i)
     }
 
     pub fn tab_name(&self, i: usize) -> String {
@@ -465,7 +498,7 @@ impl App {
     /// Opens a drawing in a tab, or shows the one it's open in.
     /// Opens what the app was started with since, once there's no dialog in the way.
     fn open_for_later_starts(&mut self, ctx: &Context) {
-        if self.dialog.is_some() || self.quitting || ctx.input(|i| i.pointer.any_down()) {
+        if self.dialog.is_some() || self.asking.is_some() || self.quitting || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
         let paths: Vec<_> = self.later_starts.iter().flat_map(|r| r.try_iter().flatten()).collect();
@@ -608,7 +641,7 @@ impl App {
 
     pub fn save_preferences(&self) {
         if let Some(d) = &self.data_dir {
-            let _ = std::fs::create_dir_all(d);
+            let _ = private_dir(d);
             let s = serde_json::to_string_pretty(&self.prefs).expect("plain data");
             let _ = write_file(&d.join("settings.json"), s.as_bytes());
         }
@@ -623,46 +656,91 @@ impl App {
         let dialog = || rfd::FileDialog::new().set_parent(frame);
         let drawing = |d: rfd::FileDialog| d.add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json"]);
         let name = self.document_name();
-        match ask {
-            Ask::Open => {
-                if let Some(p) = drawing(dialog()).add_filter(plain("app.all_files", "All files"), &["*"]).pick_file() {
-                    self.open_path(ctx, &p);
-                }
-            }
-            Ask::SaveAs => {
-                let d = dialog()
-                    .add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw"])
-                    .set_file_name(format!("{name}.excalidraw"));
-                match d.save_file() {
-                    Some(p) if self.save_path(ctx, &p) => self.continue_after_save(ctx),
-                    Some(_) => {}
-                    None => self.after_save = None,
-                }
-            }
+        let d = match ask {
+            Ask::Open => drawing(dialog()).add_filter(plain("app.all_files", "All files"), &["*"]),
+            Ask::SaveAs => dialog()
+                .add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw"])
+                .set_file_name(format!("{name}.excalidraw")),
             Ask::Image => {
-                let d = dialog().add_filter(plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]);
-                if let Some(paths) = d.pick_files() {
-                    for p in paths {
-                        let at = self.canvas.view_center();
-                        self.insert_image_file(ctx, &p, at);
+                dialog().add_filter(plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"])
+            }
+            Ask::ExportPng => dialog().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png")),
+            Ask::ExportSvg => dialog().add_filter("SVG", &["svg"]).set_file_name(format!("{name}.svg")),
+        };
+        let run = move || match ask {
+            Ask::Open => d.pick_file().into_iter().collect(),
+            Ask::Image => d.pick_files().unwrap_or_default(),
+            Ask::SaveAs => d.save_file().map(|p| with_ending(p, "excalidraw")).into_iter().collect(),
+            Ask::ExportPng => d.save_file().map(|p| with_ending(p, "png")).into_iter().collect(),
+            Ask::ExportSvg => d.save_file().map(|p| with_ending(p, "svg")).into_iter().collect(),
+        };
+        if cfg!(windows) {
+            // the window goes on by itself behind it
+            return self.answered(ctx, ask, run());
+        }
+        // Linux would take a window that waits for one that hangs, and could end it
+        let (send, receive) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = send.send(run());
+            ctx.request_repaint();
+        });
+        self.asking = Some((ask, Instant::now(), receive));
+    }
+
+    /// Goes on with what a file dialog was for, once it's closed.
+    fn hear_dialog(&mut self, ctx: &Context) {
+        let Some((ask, since, answer)) = &self.asking else { return };
+        let paths = match answer.try_recv() {
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => vec![],
+            Ok(paths) => paths,
+        };
+        let mut nothing = None;
+        // nobody closes one that fast: there's nothing that shows them
+        if paths.is_empty() && since.elapsed() < Duration::from_millis(300) {
+            let reason = plain("app.missing", "Not on this computer");
+            nothing = Some(cant_open("zenity / xdg-desktop-portal", reason));
+        }
+        let ask = *ask;
+        self.asking = None;
+        if let Some(m) = nothing {
+            self.say(ctx, m);
+        }
+        self.answered(ctx, ask, paths);
+    }
+
+    fn answered(&mut self, ctx: &Context, ask: Ask, paths: Vec<PathBuf>) {
+        if paths.is_empty() && ask == Ask::SaveAs {
+            self.after_save = None;
+        }
+        for p in paths {
+            match ask {
+                Ask::Open => self.open_path(ctx, &p),
+                Ask::SaveAs => {
+                    if self.save_path(ctx, &p) {
+                        self.continue_after_save(ctx);
                     }
                 }
-            }
-            Ask::ExportPng => {
-                let d = dialog().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png"));
-                if let Some(p) = d.save_file() {
+                Ask::Image => {
+                    let at = self.canvas.view_center();
+                    self.insert_image_file(ctx, &p, at);
+                }
+                Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, &p, result);
                 }
-            }
-            Ask::ExportSvg => {
-                let d = dialog().add_filter("SVG", &["svg"]).set_file_name(format!("{name}.svg"));
-                if let Some(p) = d.save_file() {
+                Ask::ExportSvg => {
                     let result = self.export_svg().map(String::into_bytes);
                     self.finish_export(ctx, &p, result);
                 }
             }
         }
+    }
+
+    /// Whether a file dialog is open.
+    pub fn is_asking(&self) -> bool {
+        self.asking.is_some()
     }
 
     // ---------------------------------------------------------------- export
@@ -845,7 +923,7 @@ impl App {
     /// Every drawing has a recovery file of its own.
     fn new_recovery(&self) -> Option<Recovery> {
         let dir = self.data_dir.as_ref()?.join("recovery");
-        std::fs::create_dir_all(&dir).ok()?;
+        private_dir(self.data_dir.as_ref()?).and_then(|()| private_dir(&dir)).ok()?;
         let lock_path = dir.join(format!("{}.lock", new_id()));
         let lock = File::create(&lock_path).ok()?;
         lock.try_lock().ok()?;
@@ -1222,7 +1300,37 @@ pub fn file_name(p: &Path) -> String {
     p.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
+/// Adds a file's ending if the dialog didn't, as on Linux. Not if that's another file,
+/// which the user wasn't asked about.
+fn with_ending(path: PathBuf, ending: &str) -> PathBuf {
+    if cfg!(windows) || path.extension().is_some() {
+        return path;
+    }
+    let full = path.with_extension(ending);
+    if full.exists() { path } else { full }
+}
+
 impl eframe::App for App {
+    /// While a file dialog is open, it has the user's attention.
+    fn raw_input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
+        let moves = std::mem::take(&mut self.window_moves);
+        #[cfg(not(windows))]
+        crate::alt::hear_press(ctx, input);
+        #[cfg(not(windows))]
+        if self.own_title_bar {
+            crate::window::take_edges(ctx, input);
+            if moves {
+                crate::window::let_go(ctx, input);
+            }
+        }
+        #[cfg(windows)]
+        let _ = (ctx, moves);
+        if self.asking.is_some() {
+            input.events.retain(|e| matches!(e, egui::Event::WindowFocused(_) | egui::Event::PointerGone));
+            input.dropped_files.clear();
+        }
+    }
+
     /// Runs even while the window is minimised.
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         let focused = ctx.input(|i| i.viewport().focused == Some(true));
@@ -1243,6 +1351,7 @@ impl eframe::App for App {
         }
         self.focused = focused;
         self.open_for_later_starts(ctx);
+        self.hear_dialog(ctx);
         self.serve_agents(ctx);
         self.hear_ai();
         if let Some(u) = &mut self.updates {
@@ -1256,7 +1365,9 @@ impl eframe::App for App {
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.leave(&ctx, Next::Quit);
+            if self.asking.is_none() {
+                self.leave(&ctx, Next::Quit);
+            }
         }
         if self.dialog.is_none() {
             self.keyboard(&ctx);
@@ -1267,6 +1378,12 @@ impl eframe::App for App {
         }
         self.show_canvas(ui);
         self.show_panels(&ctx);
+        #[cfg(not(windows))]
+        if self.own_title_bar {
+            crate::window::show_edges(&ctx);
+        }
+        #[cfg(not(windows))]
+        crate::alt::claim(self.focused && ctx.pointer_hover_pos().is_some_and(|p| p.y > crate::ui::TOP));
 
         // whatever changed since the last quiet moment is one step to undo
         let pressed = ctx.input(|i| i.pointer.any_down());
@@ -1288,8 +1405,10 @@ impl eframe::App for App {
         }
     }
 
-    fn on_exit(&mut self) {
+    fn on_exit(&mut self, #[cfg(not(windows))] _: Option<&eframe::glow::Context>) {
         self.link = None;
+        // whoever starts it from here on, as an update does, gets a window of their own
+        self.later_starts = None;
         let update = self.updates.take().filter(|u| u.restart);
         if update.is_some() {
             // the one in front last, so that it's there again

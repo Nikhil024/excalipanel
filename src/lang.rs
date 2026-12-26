@@ -217,6 +217,11 @@ fn mirrored(c: char) -> char {
     }
 }
 
+/// A text about Windows, for the system that this is.
+pub fn system(text: &str) -> String {
+    if cfg!(windows) { text.into() } else { text.replace("Windows", "Linux").replace("ویندوز", "لینوکس") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

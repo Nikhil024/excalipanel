@@ -125,6 +125,8 @@ pub struct Canvas {
     /// When and where the mouse was pressed, to tell double clicks.
     clicked: Option<(f64, Pos2)>,
     twice: bool,
+    /// The keys like Alt that were held last.
+    held: egui::Modifiers,
     /// How the arrow at hand attaches, given the keys held.
     attach: Option<Attach>,
     beams: Vec<Beam>,
@@ -154,6 +156,7 @@ impl Default for Canvas {
             hovered: false,
             clicked: None,
             twice: false,
+            held: egui::Modifiers::NONE,
             attach: None,
             beams: vec![],
             time: 0.0,
@@ -202,6 +205,11 @@ impl Canvas {
     }
     pub fn view_bounds(&self) -> Bounds {
         Bounds::from_corners(self.to_scene(self.rect.min), self.to_scene(self.rect.max))
+    }
+    /// Whether all of it can be seen, with nothing of the toolbar, the tabs and so on over it.
+    pub fn shows(&self, b: &Bounds) -> bool {
+        let free = Rect::from_min_max(self.rect.min + vec2(self.left, crate::ui::TOP), self.rect.max - vec2(0.0, 68.0));
+        Bounds::from_corners(self.to_scene(free.min), self.to_scene(free.max)).contains_bounds(b)
     }
     pub fn view_center(&self) -> Pt {
         self.view_bounds().center()
@@ -1392,6 +1400,18 @@ impl App {
                 }
                 _ => {}
             }
+        }
+        // keys count at once, not only when the mouse moves again
+        let m = ctx.input(|i| i.modifiers);
+        let shaping = matches!(
+            self.canvas.gesture,
+            Gesture::Create { .. } | Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Point { .. } | Gesture::Points { .. }
+        );
+        if std::mem::replace(&mut self.canvas.held, m) != m
+            && shaping
+            && let Some(pos) = self.canvas.pointer
+        {
+            self.drag(pos, m);
         }
         if matches!(self.tool, Tool::Select | Tool::Lasso) {
             response.context_menu(|ui| self.context_menu(ui));

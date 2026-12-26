@@ -33,7 +33,7 @@ pub fn gallery() -> Scene {
     e.push(el("freedraw", 0.0, 700.0, 177.0, 40.0, json!({"points": wave, "simulatePressure": true, "pressures": []})));
     e.push(el("freedraw", 220.0, 700.0, 177.0, 40.0, json!({"points": wave, "strokeWidth": 1, "strokeOptions": {"variability": "constant", "streamline": 0.5}, "strokeColor": "#e03131"})));
     e.push(el("ellipse", 450.0, 670.0, 80.0, 80.0, json!({"arc": {"start": 0.5, "sweep": 4.0}, "backgroundColor": "#d0bfff", "fillStyle": "solid"})));
-    for (i, (font, text)) in [(5, "Hand-drawn Žluťoučký"), (6, "Normal Привет"), (8, "Code fn main()"), (1, "Virgil"), (7, "Lilita"), (2, "Arial مرحبا"), (5, "漢字 🙂 日本")].iter().enumerate() {
+    for (i, (font, text)) in [(5, "Hand-drawn Žluťoučký"), (6, "Normal Привет"), (8, "Code fn main()"), (1, "Virgil"), (7, "Lilita"), (2, "Arial مرحبا"), (5, "漢字 🙂 日本"), (5, "👩‍💻 👍🏽 ❤️ 🇫🇷 1️⃣ 🫠")].iter().enumerate() {
         e.push(el("text", 700.0, i as f64 * 40.0, 200.0, 25.0, json!({"text": text, "fontSize": 24, "fontFamily": font})));
     }
     e.push(el("rectangle", 720.0, 330.0, 140.0, 90.0, json!({"angle": 0.5, "backgroundColor": "#1971c2", "fillStyle": "solid", "opacity": 40})));

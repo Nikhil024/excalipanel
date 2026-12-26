@@ -124,7 +124,7 @@ impl Settings {
     pub fn access(&self) -> Result<Access, String> {
         let key = match self.keys.get(&self.service) {
             Some(k) => secret::unlock(k).ok_or_else(|| {
-                plain("app.cant_decrypt", "Windows can't decrypt the saved key. Enter it again in the preferences.")
+                lang::system(plain("app.cant_decrypt", "Windows can't decrypt the saved key. Enter it again in the preferences."))
             })?,
             None => String::new(),
         };
@@ -157,11 +157,16 @@ pub fn aside<T: Send + 'static>(ctx: &egui::Context, work: impl FnOnce() -> T + 
 
 // ------------------------------------------------------------------ requests
 
-fn agent(timeout: u64) -> ureq::Agent {
+/// Protected connections, with the certificates that the system trusts.
+pub fn tls() -> ureq::tls::TlsConfig {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+    let provider = if cfg!(windows) { TlsProvider::NativeTls } else { TlsProvider::Rustls };
+    TlsConfig::builder().provider(provider).root_certs(RootCerts::PlatformVerifier).build()
+}
+
+fn agent(timeout: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .tls_config(tls)
+        .tls_config(tls())
         .http_status_as_error(false)
         // the key goes nowhere else
         .max_redirects(0)

@@ -26,7 +26,13 @@ pub fn font_family(id: i64) -> egui::FontFamily {
 
 pub fn setup(ctx: &Context) {
     let mut fonts = egui::FontDefinitions::default();
-    let fallback = fonts.families[&egui::FontFamily::Proportional].clone();
+    #[allow(unused_mut)]
+    let mut fallback = fonts.families[&egui::FontFamily::Proportional].clone();
+    #[cfg(not(windows))]
+    {
+        fonts.font_data.insert("emoji".into(), Arc::new(egui::FontData::from_static(text::EMOJI)));
+        fallback.push("emoji".into());
+    }
     for (id, _) in text::FONTS {
         let mut names = vec![];
         for (i, bytes) in text::family_files(id).into_iter().enumerate() {
@@ -526,6 +532,7 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
         } else if handle.drag_started_by(egui::PointerButton::Primary) {
             ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            self.window_moves = true;
         }
         let middle = if maximized { t("app.restore", "Restore") } else { t("app.maximize", "Maximize") };
         let close = with_keys(t("buttons.close", "Close"), "Alt+F4");
@@ -612,30 +619,37 @@ impl App {
                     let mut job = egui::text::LayoutJob::simple_singleline(format!("{name}{star}"), font, color);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(180.0);
                     let text = ui.painter().layout_job(job);
-                    let (at, resp) = ui.allocate_exact_size(vec2(text.size().x + 42.0, TABS), Sense::click());
+                    let closes = self.can_close_tab(i);
+                    let width = text.size().x + if closes { 42.0 } else { 24.0 };
+                    let (at, resp) = ui.allocate_exact_size(vec2(width, TABS), Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &name));
                     let cross = Rect::from_center_size(at.right_center() - vec2(17.0, 0.0), vec2(20.0, 20.0));
-                    let x = ui.interact(cross, resp.id.with("close"), Sense::click());
+                    let x = closes.then(|| ui.interact(cross, resp.id.with("close"), Sense::click()));
                     let label = format!("{} {name}", t("buttons.close", "Close"));
-                    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    if let Some(x) = &x {
+                        x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    }
+                    let on_x = x.as_ref().is_some_and(|x| x.hovered());
                     let v = ui.visuals();
                     if on {
                         ui.painter().rect_filled(at, 0.0, v.panel_fill);
                         ui.painter().hline(at.x_range(), at.top() + 1.0, Stroke::new(2.0, accent(dark)));
-                    } else if resp.hovered() || x.hovered() {
+                    } else if resp.hovered() || on_x {
                         ui.painter().rect_filled(at, 0.0, v.panel_fill.gamma_multiply(0.5));
                     }
                     ui.painter().vline(at.right(), at.y_range(), line);
                     let middle = at.center().y - text.size().y / 2.0;
                     ui.painter().galley(egui::pos2(at.left() + 12.0, middle), text, color);
-                    if x.hovered() {
+                    if on_x {
                         ui.painter().rect_filled(cross, 4.0, v.widgets.hovered.bg_fill);
                     }
-                    icons::paint(ui.painter(), cross.shrink(3.0), icons::CLOSE, color, 1.2);
+                    if closes {
+                        icons::paint(ui.painter(), cross.shrink(3.0), icons::CLOSE, color, 1.2);
+                    }
                     if on && moved {
                         resp.scroll_to_me(None);
                     }
-                    if x.clicked() || resp.middle_clicked() {
+                    if x.is_some_and(|x| x.clicked()) || resp.middle_clicked() {
                         close = Some(i);
                     } else if resp.clicked() {
                         show = Some(i);

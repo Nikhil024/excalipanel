@@ -50,33 +50,112 @@ const COMIC_SHANNS: &[&[u8]] = &[
 const VIRGIL: &[&[u8]] = &[font!("Virgil-0.ttf")];
 const LILITA: &[&[u8]] = &[font!("Lilita-0.ttf"), font!("Lilita-1.ttf")];
 
-const FALLBACKS: [&str; 9] = [
-    "segoeui.ttf",
-    "seguisym.ttf",
-    "seguiemj.ttf",
-    "msyh.ttc",
-    "YuGothM.ttc",
-    "malgun.ttf",
-    "Nirmala.ttc",
-    "LeelawUI.ttf",
-    "ebrima.ttf",
-];
+#[cfg(not(windows))]
+pub const EMOJI: &[u8] = font!("NotoEmoji.ttf");
 
-fn system_font(name: &str) -> Option<&'static [u8]> {
-    let dir = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
-    let bytes = std::fs::read(std::path::Path::new(&dir).join("Fonts").join(name)).ok()?;
-    Some(Box::leak(bytes.into_boxed_slice()))
+/// Fonts of the system: like Arial, for code, and for what others lack.
+#[cfg(windows)]
+mod system {
+    /// Windows' fonts have what's needed in the order below.
+    pub const EMOJI: &str = "";
+    pub const ARIAL: &[&str] = &["arial.ttf"];
+    pub const CODE: &[&str] = &["CascadiaMono.ttf", "consola.ttf"];
+    pub const FALLBACKS: &[&str] = &[
+        "segoeui.ttf",
+        "seguisym.ttf",
+        "seguiemj.ttf",
+        "msyh.ttc",
+        "YuGothM.ttc",
+        "malgun.ttf",
+        "Nirmala.ttc",
+        "LeelawUI.ttf",
+        "ebrima.ttf",
+    ];
+
+    /// The font's file, and which one in it.
+    pub fn font(name: &str) -> Option<(&'static [u8], u32)> {
+        let dir = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+        let bytes = std::fs::read(std::path::Path::new(&dir).join("Fonts").join(name)).ok()?;
+        Some((Box::leak(bytes.into_boxed_slice()), 0))
+    }
+}
+
+#[cfg(not(windows))]
+mod system {
+    use resvg::usvg::fontdb::{Database, Family, Query};
+    use std::sync::LazyLock;
+
+    pub const ARIAL: &[&str] = &["Arial", "Liberation Sans", "Arimo", "Nimbus Sans"];
+    pub const CODE: &[&str] = &["Cascadia Mono", "Cascadia Code", "Consolas"];
+    pub const FALLBACKS: &[&str] = &[
+        "Noto Sans",
+        "DejaVu Sans",
+        EMOJI,
+        "Noto Sans Symbols",
+        "Noto Sans Symbols 2",
+        "Noto Sans Symbols2",
+        "Noto Sans Math",
+        "Noto Sans CJK SC",
+        "Noto Sans SC",
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Noto Sans CJK KR",
+        "Noto Sans KR",
+        "Source Han Sans SC",
+        "WenQuanYi Micro Hei",
+        "WenQuanYi Zen Hei",
+        "Droid Sans Fallback",
+        "Noto Sans Arabic",
+        "Noto Sans Hebrew",
+        "Noto Sans Devanagari",
+        "Noto Sans Bengali",
+        "Noto Sans Tamil",
+        "Noto Sans Telugu",
+        "Noto Sans Gujarati",
+        "Noto Sans Gurmukhi",
+        "Noto Sans Kannada",
+        "Noto Sans Malayalam",
+        "Noto Sans Sinhala",
+        "Noto Sans Thai",
+        "Noto Sans Lao",
+        "Noto Sans Khmer",
+        "Noto Sans Myanmar",
+        "Noto Sans Armenian",
+        "Noto Sans Georgian",
+        "Noto Sans Ethiopic",
+        "FreeSans",
+    ];
+    /// Comes with the program: Linux' own usually has pictures, which can't be drawn as outlines.
+    pub const EMOJI: &str = "Noto Emoji";
+
+    /// The font's file, and which one in it.
+    pub fn font(name: &str) -> Option<(&'static [u8], u32)> {
+        static FONTS: LazyLock<Database> = LazyLock::new(|| {
+            let mut d = Database::new();
+            d.load_system_fonts();
+            d
+        });
+        if name == EMOJI {
+            return Some((super::EMOJI, 0));
+        }
+        let id = FONTS.query(&Query { families: &[Family::Name(name)], ..Default::default() })?;
+        FONTS.with_face_data(id, |data, i| (&*Box::leak(data.to_vec().into_boxed_slice()), i))
+    }
+}
+
+fn first(names: &[&str]) -> Option<&'static [u8]> {
+    names.iter().find_map(|n| system::font(n)).map(|f| f.0)
 }
 
 /// The font files for a family, most used first.
 pub fn family_files(id: i64) -> Vec<&'static [u8]> {
     match id {
         1 => VIRGIL.to_vec(),
-        2 | 9 => match system_font("arial.ttf") {
+        2 | 9 => match first(system::ARIAL) {
             Some(f) => vec![f],
             None => NUNITO.to_vec(),
         },
-        3 => match system_font("CascadiaMono.ttf").or_else(|| system_font("consola.ttf")) {
+        3 => match first(system::CODE) {
             Some(f) => vec![f],
             None => COMIC_SHANNS.to_vec(),
         },
@@ -146,14 +225,18 @@ impl Fonts {
             .clone()
     }
 
-    fn face_for(&mut self, family: &[Rc<Face>], c: char) -> Rc<Face> {
-        if let Some(f) = family.iter().find(|f| f.glyph_index(c).is_some()) {
+    /// The font for a character, which may have to be shown as an emoji.
+    fn face_for(&mut self, family: &[Rc<Face>], c: char, emoji: bool) -> Rc<Face> {
+        if let Some(f) = family.iter().find(|f| f.glyph_index(c).is_some()).filter(|_| !emoji) {
             return f.clone();
         }
-        self.fallbacks.resize(FALLBACKS.len(), None);
-        for (i, name) in FALLBACKS.iter().enumerate() {
+        self.fallbacks.resize(system::FALLBACKS.len(), None);
+        // others have a few emoji too, which wouldn't go together
+        let first = system::FALLBACKS.iter().position(|n| emoji && *n == system::EMOJI);
+        for i in first.into_iter().chain(0..system::FALLBACKS.len()) {
+            let name = system::FALLBACKS[i];
             let slot = self.fallbacks[i].get_or_insert_with(|| {
-                system_font(name).and_then(|b| Face::from_slice(b, 0)).map(Rc::new)
+                system::font(name).and_then(|(b, i)| Face::from_slice(b, i)).map(Rc::new)
             });
             if let Some(f) = slot.as_ref().filter(|f| f.glyph_index(c).is_some()) {
                 return f.clone();
@@ -186,12 +269,18 @@ impl Fonts {
                 let rtl = levels[run.start].is_rtl();
                 // split the run wherever another font has to step in
                 let mut parts: Vec<(Rc<Face>, String)> = vec![];
-                for c in text[run].chars() {
-                    let joins = c.is_whitespace() || matches!(c, '\u{200c}' | '\u{200d}' | '\u{fe0f}');
+                let mut before = ' ';
+                let mut chars = text[run].chars().peekable();
+                while let Some(c) = chars.next() {
+                    // marks in the text say what's an emoji among older characters: ❤ and ❤️, 1 and 1️⃣
+                    let marked = chars.peek() == Some(&'\u{fe0f}') || (before == '\u{200d}' && matches!(c, '\u{2600}'..='\u{27bf}'));
+                    let emoji = !system::EMOJI.is_empty() && (('\u{1f000}'..'\u{20000}').contains(&c) || marked);
+                    before = c;
+                    let joins = c.is_whitespace() || matches!(c, '\u{200c}' | '\u{200d}' | '\u{fe0f}' | '\u{20e3}' | '\u{e0020}'..='\u{e007f}');
                     match parts.last_mut() {
                         Some((_, s)) if joins => s.push(c),
                         last => {
-                            let face = self.face_for(&family, c);
+                            let face = self.face_for(&family, c, emoji);
                             match last {
                                 Some((f, s)) if Rc::ptr_eq(f, &face) => s.push(c),
                                 _ => parts.push((face, c.into())),
@@ -381,6 +470,19 @@ mod tests {
         for s in ["مرحبا", "漢字", "🙂"] {
             assert!(!outlines(5, 20.0, 1.25, s, "left", 0.0).is_empty(), "{s} has no outlines");
         }
+    }
+
+    /// Several characters can be one emoji.
+    #[cfg(not(windows))]
+    #[test]
+    fn emoji_are_whole() {
+        let one = line_width(5, 20.0, "🙂");
+        for s in ["🫠", "👩\u{200d}💻", "👨\u{200d}👩\u{200d}👧\u{200d}👦", "👍🏽", "❤\u{fe0f}", "❤\u{fe0f}\u{200d}🔥", "🏃\u{200d}♀\u{fe0f}", "🇫🇷", "1\u{fe0f}\u{20e3}"] {
+            assert!(STATE.with_borrow_mut(|f| f.line(5, s).glyphs.iter().all(|g| g.id != 0)), "{s}");
+            assert_eq!(line_width(5, 20.0, s), one, "{s}");
+        }
+        // without the mark it's a character like others
+        assert!(line_width(5, 20.0, "1") < one / 2.0);
     }
 
     #[test]
