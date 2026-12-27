@@ -17,6 +17,7 @@ use crate::recognize::recognize;
 use crate::shape::{self, Drawing};
 use crate::snapping::{self, Around, Guide};
 use crate::text;
+use crate::trail::{self, Trail};
 use egui::{Color32, CursorIcon, Pos2, Rect, Sense, Shape as Paint, Stroke, TextureHandle, pos2, vec2};
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -29,6 +30,8 @@ const MIN_ZOOM: f64 = 0.1;
 const MAX_ZOOM: f64 = 30.0;
 /// How far the box around a text is from it, in pixels.
 const TEXT_BOX: f64 = 4.0;
+/// How large the points of a line are while they're edited, in pixels. Else they're half as large.
+const POINT: f64 = 10.0;
 /// Elements with more pixels than this are only rasterised around the window.
 const WHOLE_LIMIT: f64 = 4e6;
 
@@ -52,18 +55,12 @@ pub enum Gesture {
     /// Dragging a side of the text that's written in.
     TextSide { from: Snapshot, handle: Handle, offset: Pt, moved: bool },
     Draw { id: String },
-    Erase { ids: Ids, trail: Vec<Pos2>, moved: bool },
+    Erase { ids: Ids, last: Pt, trail: Trail, moved: bool },
     Lasso { line: Vec<Pt>, base: Ids },
     /// A stroke that's to become a shape. The scene has what it looks like so far.
     Sketch { line: Vec<Pt>, from: Snapshot, shape: Option<String> },
     Laser,
     Pour { at: Pt },
-}
-
-/// What the laser pointer leaves for a moment: points and when they were drawn.
-struct Beam {
-    points: Vec<(Pt, f64)>,
-    done: bool,
 }
 
 pub struct TextEditing {
@@ -144,7 +141,8 @@ pub struct Canvas {
     guides: Vec<Guide>,
     /// Whether Ctrl is held, which lets go of the grid.
     free: bool,
-    beams: Vec<Beam>,
+    /// What the laser pointer leaves for a moment.
+    beams: Vec<Trail>,
     /// The time of this frame, in seconds.
     pub time: f64,
     force: Option<f64>,
@@ -627,17 +625,14 @@ impl App {
         if let Some(e) = self.single_line() {
             let pts = global_points(&e);
             let ends_only = e.is_elbow();
-            for (i, q) in pts.iter().enumerate() {
-                if near(*q, 8.0) && (!ends_only || i == 0 || i == pts.len() - 1) {
+            // the last ones are drawn on top
+            for (i, q) in pts.iter().enumerate().rev() {
+                if near(*q, POINT + 1.0) && (!ends_only || i == 0 || i == pts.len() - 1) {
                     return Target::Point(e.id.clone(), i);
                 }
             }
-            if !ends_only {
-                for (i, w) in pts.windows(2).enumerate() {
-                    if dist(w[0], w[1]) > self.canvas.px(40.0) && near(self.middle(&e, i, &pts), 7.0) {
-                        return Target::Middle(e.id.clone(), i + 1);
-                    }
-                }
+            if let Some((i, _)) = self.middles(&e, &pts).into_iter().find(|(_, q)| near(*q, POINT + 1.0)) {
+                return Target::Middle(e.id.clone(), i + 1);
             }
         }
         if self.line_editing().is_some() {
@@ -665,6 +660,16 @@ impl App {
             return Target::Selection;
         }
         Target::Nothing
+    }
+
+    /// The middles of a line's segments, to add a point at. Only while its points are
+    /// edited, or for one that's straight.
+    pub fn middles(&self, e: &Element, pts: &[Pt]) -> Vec<(usize, Pt)> {
+        if e.is_elbow() || (self.line_editing().is_none() && pts.len() != 2) {
+            return vec![];
+        }
+        let long = pts.windows(2).enumerate().filter(|(_, w)| dist(w[0], w[1]) >= self.canvas.px(POINT * 4.0));
+        long.map(|(i, _)| (i, self.middle(e, i, pts))).collect()
     }
 
     /// Where the handle to add a point between two others is.
@@ -807,7 +812,12 @@ impl App {
             Tool::Hand => self.canvas.gesture = Gesture::Pan { last: pos },
             Tool::Select => self.press_select(p, m),
             Tool::Eraser => {
-                self.canvas.gesture = Gesture::Erase { ids: self.erased(p, false), trail: vec![pos], moved: false };
+                self.canvas.gesture = Gesture::Erase {
+                    ids: self.erased(p, false),
+                    last: p,
+                    trail: Trail::new(p, self.canvas.time),
+                    moved: false,
+                };
             }
             Tool::Lasso => match self.target(p) {
                 Target::Element(id) if self.ed.selected.contains(&id) => self.press_select(p, m),
@@ -820,7 +830,7 @@ impl App {
                 _ => self.press_select(p, m),
             },
             Tool::Laser => {
-                self.canvas.beams.push(Beam { points: vec![(p, self.canvas.time)], done: false });
+                self.canvas.beams.push(Trail::new(p, self.canvas.time));
                 self.canvas.gesture = Gesture::Laser;
             }
             Tool::Sketch => {
@@ -1305,9 +1315,9 @@ impl App {
                     (e.width, e.height) = (b.width(), b.height());
                 });
             }
-            Gesture::Erase { ids, trail, moved } => {
+            Gesture::Erase { ids, last, trail, moved } => {
                 // also what lies between two mouse positions
-                let last = self.canvas.to_scene(*trail.last().expect("starts with a position"));
+                let last = std::mem::replace(last, p);
                 if last != p {
                     if !*moved {
                         ids.clear();
@@ -1322,10 +1332,7 @@ impl App {
                             ids.extend(under);
                         }
                     }
-                    trail.push(pos);
-                    if trail.len() > 24 {
-                        trail.remove(0);
-                    }
+                    trail.follow(p, self.canvas.time, self.canvas.px(2.0), &trail::ERASER);
                 }
             }
             Gesture::Lasso { line, base } => {
@@ -1350,9 +1357,9 @@ impl App {
                 }
             }
             Gesture::Laser => {
+                let least = self.canvas.px(2.0);
                 if let Some(b) = self.canvas.beams.last_mut() {
-                    let last = b.points[b.points.len() - 1].0;
-                    b.points.push((lerp(last, p, 0.6), self.canvas.time));
+                    b.follow(p, self.canvas.time, least, &trail::LASER);
                 }
             }
             Gesture::Pour { .. } => {}
@@ -1462,10 +1469,12 @@ impl App {
                 self.finish_sketch(&line, was_arrow, m);
             }
             Gesture::Laser => {
-                let end = self.canvas.pointer.map(|p| (self.canvas.to_scene(p), self.canvas.time));
+                let end = self.canvas.pointer.map(|p| self.canvas.to_scene(p));
                 if let Some(b) = self.canvas.beams.last_mut() {
-                    b.done = true;
-                    b.points.extend(end);
+                    match end {
+                        Some(p) => b.end(p, self.canvas.time),
+                        None => b.done = true,
+                    }
                 }
             }
             Gesture::Pour { at } => {
@@ -2050,6 +2059,51 @@ impl App {
         p.map(|p| self.pointer_guides(p, ctx.input(|i| i.modifiers)).1).unwrap_or_default()
     }
 
+    /// The points of the only line that's selected.
+    fn paint_points(&self, painter: &egui::Painter, e: &Element) {
+        let color = |c: &str, alpha: f32| {
+            let c = color::resolve(c, self.prefs.dark);
+            Color32::from_rgb(c.0, c.1, c.2).gamma_multiply(alpha)
+        };
+        let screen = |p: Pt| self.canvas.to_screen(p);
+        let ring = Stroke::new(1.0, color("#5e5ad8", 1.0));
+        let pts = global_points(e);
+        let editing = self.line_editing();
+        let radius = if editing.is_some() { POINT } else { POINT / 2.0 } as f32;
+        let chosen = |i: usize| editing.is_some_and(|l| l.points.contains(&i));
+        let last = pts.len() - 1;
+        let polygon = e.extra.get("polygon").is_some_and(|p| p.as_bool() == Some(true));
+        for (i, p) in pts.iter().enumerate() {
+            if e.is_elbow() && i != 0 && i != last {
+                continue;
+            }
+            // one on top of another is a ring around it
+            let below = if i == last { pts[0] } else { pts[i.max(1) - 1] };
+            let covers = i > 0 && !(i == last && polygon) && dist(*p, below) <= self.canvas.px(2.0);
+            let on = chosen(i) || polygon && i == last && chosen(0);
+            let fill = match (on, covers) {
+                (true, _) => color("#8683e2", 0.9),
+                (_, true) => Color32::TRANSPARENT,
+                _ => color("#ffffff", 0.9),
+            };
+            let larger = if !covers { 1.0 } else if editing.is_some() { 1.5 } else { 2.0 };
+            painter.circle(screen(*p), radius * larger, fill, ring);
+        }
+        for (_, p) in self.middles(e, &pts) {
+            painter.circle_filled(screen(p), POINT as f32 / 2.0, color("#b197fc", 0.7));
+        }
+        // what a click would take
+        let over = matches!(self.canvas.gesture, Gesture::None) && self.tool == Tool::Select && self.dialog.is_none();
+        let lit = self.canvas.pointer.filter(|_| over && self.canvas.hovered).and_then(|p| match self.target(self.canvas.to_scene(p)) {
+            Target::Point(_, i) => pts.get(i).copied().filter(|_| !chosen(i)),
+            Target::Middle(_, i) => Some(self.middle(e, i - 1, &pts)),
+            _ => None,
+        });
+        if let Some(p) = lit {
+            painter.circle_filled(screen(p), POINT as f32, color("#6965db", 0.4));
+        }
+    }
+
     fn paint_guides(&self, painter: &egui::Painter) {
         // only the marks without the lines in zen mode, and larger
         let zen = self.prefs.zen;
@@ -2173,20 +2227,7 @@ impl App {
                 painter.circle(screen(p), 4.5, fill, Stroke::new(1.0, accent));
             }
             if let Some(e) = line.filter(|_| !self.view) {
-                let pts = global_points(&e);
-                if !e.is_elbow() {
-                    for (i, w) in pts.windows(2).enumerate() {
-                        if dist(w[0], w[1]) > self.canvas.px(40.0) {
-                            painter.circle_filled(screen(self.middle(&e, i, &pts)), 4.0, accent.gamma_multiply(0.35));
-                        }
-                    }
-                }
-                for (i, p) in pts.iter().enumerate() {
-                    if !e.is_elbow() || i == 0 || i == pts.len() - 1 {
-                        let chosen = self.line_editing().is_some_and(|l| l.points.contains(&i));
-                        painter.circle(screen(*p), 5.0, if chosen { accent } else { fill }, Stroke::new(1.5, accent));
-                    }
-                }
+                self.paint_points(painter, &e);
             }
         }
 
@@ -2210,8 +2251,8 @@ impl App {
                 }
             }
             Gesture::Erase { trail, .. } => {
-                let grey = Color32::from_gray(128).gamma_multiply(0.4);
-                painter.add(Paint::line(trail.clone(), Stroke::new(6.0, grey)));
+                let color = if self.prefs.dark { Color32::from_white_alpha(51) } else { Color32::from_black_alpha(51) };
+                self.paint_trail(painter, trail, &trail::ERASER, color);
             }
             Gesture::Lasso { line, .. } if line.len() > 2 => {
                 let mut pts: Vec<Pos2> = line.iter().map(|p| screen(*p)).collect();
@@ -2277,32 +2318,24 @@ impl App {
         painter.add(Paint::mesh(mesh));
     }
 
+    /// A trail up to the mouse, and what's left of it the next moment.
+    fn paint_trail(&self, painter: &egui::Painter, t: &Trail, look: &trail::Look, color: Color32) {
+        let now = self.canvas.time;
+        if !t.fades(now, look) {
+            return;
+        }
+        let line = t.line(now, look, self.canvas.pointer, |p| self.canvas.to_screen(p));
+        painter.add(Paint::mesh(trail::paint(&line, color, painter.clip_rect(), painter.pixels_per_point())));
+        painter.ctx().request_repaint();
+    }
+
     /// The laser pointer and its trails, which get thinner towards their ends and
     /// vanish after a second.
     fn paint_beams(&mut self, painter: &egui::Painter) {
         let now = self.canvas.time;
-        self.canvas.beams.retain(|b| !b.done || b.points.last().is_some_and(|p| now - p.1 < 1.0));
-        let ease = |k: f64| 1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(4);
+        self.canvas.beams.retain_mut(|b| b.fade(now, &trail::LASER));
         for b in &self.canvas.beams {
-            let n = b.points.len();
-            let mut pts: Vec<(Pos2, f32)> = b
-                .points
-                .iter()
-                .enumerate()
-                .map(|(i, (p, t))| {
-                    let from_tail = 1.0 - (n - i) as f64 / 50.0;
-                    (self.canvas.to_screen(*p), 2.0 * ease(from_tail.min(1.0 - (now - t))) as f32)
-                })
-                .collect();
-            // the trail is smoothed, and a bit behind
-            pts.extend(self.canvas.pointer.filter(|_| !b.done).map(|p| (p, 2.0)));
-            for w in pts.windows(2).filter(|w| w[1].1 > 0.05) {
-                painter.line_segment([w[0].0, w[1].0], Stroke::new(w[1].1 * 2.0, Color32::RED));
-                painter.circle_filled(w[1].0, w[1].1, Color32::RED);
-            }
-        }
-        if !self.canvas.beams.is_empty() {
-            painter.ctx().request_repaint();
+            self.paint_trail(painter, b, &trail::LASER, Color32::RED);
         }
         if self.tool == Tool::Laser
             && let Some(p) = self.canvas.pointer.filter(|_| self.canvas.hovered)

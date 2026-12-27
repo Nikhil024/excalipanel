@@ -7,6 +7,7 @@ use crate::connect::{Connections, Places};
 use crate::describe::Describe;
 use crate::editor::{ArrowType, Editor, Snapshot, same_elements, set_arrow_type};
 use crate::export::{self, Settings as ExportSettings};
+use crate::files::FileWindow;
 use crate::geom::*;
 use crate::home::Home;
 use crate::keys::{Action, Combo, Keys};
@@ -98,6 +99,8 @@ pub enum Dialog {
     /// Asks before taking these out of the library.
     RemoveItems(Vec<String>),
     ResetLibrary,
+    /// A file that couldn't be saved, and what was open before.
+    CantSave { ask: Ask, path: PathBuf, reason: String, blocked: bool, under: Option<Box<Dialog>> },
 }
 
 /// A page of the preferences.
@@ -130,6 +133,39 @@ pub enum Ask {
     SaveLibrary,
 }
 
+impl Ask {
+    pub fn saves(self) -> bool {
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image)
+    }
+
+    /// What the files are called and how their names end. New ones get the first ending.
+    pub fn kind(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "excalidrawlib"]),
+            Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
+            Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
+            Ask::SaveLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib"]),
+            Ask::Image => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
+            Ask::ExportPng => ("PNG", &["png"]),
+            Ask::ExportSvg => ("SVG", &["svg"]),
+            Ask::ExportPdf => ("PDF", &["pdf"]),
+            Ask::ExportPptx => ("PowerPoint", &["pptx"]),
+        }
+    }
+}
+
+/// A file dialog of the desktop's that hasn't answered yet.
+pub(crate) struct Asking {
+    ask: Ask,
+    since: Instant,
+    answer: Receiver<Vec<PathBuf>>,
+    /// Whether another window was in front since, as the dialog is once it's there.
+    left: bool,
+}
+
+/// How long the desktop has to show a file dialog.
+const PATIENCE: Duration = Duration::from_secs(5);
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -158,6 +194,8 @@ pub struct Preferences {
     pub no_update_check: bool,
     /// Leave out the instructions above the canvas.
     pub hide_hints: bool,
+    /// Whether the panel at the right stays when there's a click outside of it.
+    pub side_pinned: bool,
     /// The shortcuts that were changed.
     pub keys: Keys,
     /// For how many seconds a slide is shown when they change by themselves. 0 is as at first.
@@ -212,7 +250,7 @@ pub struct App {
     pub dialog: Option<Dialog>,
     pub ask: Option<Ask>,
     pub toast: Option<(String, f64)>,
-    after_save: Option<Next>,
+    pub(crate) after_save: Option<Next>,
     style_source: Option<(Arc<Element>, Option<Arc<Element>>)>,
     title: String,
     quitting: bool,
@@ -235,7 +273,14 @@ pub struct App {
     /// Not in tests, which mustn't reach out.
     pub updates: Option<Updates>,
     /// A file dialog that's open beside the window.
-    asking: Option<(Ask, Instant, Receiver<Vec<PathBuf>>)>,
+    pub(crate) asking: Option<Asking>,
+    /// The app's own file window, while it's open.
+    pub files: Option<FileWindow>,
+    /// Whether the desktop has shown that it has no file dialogs.
+    own_files: bool,
+    /// Where the buttons are that open and close the panel at the right.
+    pub side_buttons: egui::Rect,
+    pub(crate) last_folder: Option<PathBuf>,
     pub recording: Recording,
     pub slides: Slides,
     pub library: Library,
@@ -311,6 +356,17 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
+/// Whether Windows protects the folder from apps it doesn't know. It says then that there isn't
+/// such a file, which there needn't be to make one.
+pub fn is_blocked(path: &Path, e: &std::io::Error) -> bool {
+    cfg!(windows) && e.raw_os_error() == Some(2) && path.parent().is_some_and(|p| p.is_dir())
+}
+
+/// Why a file couldn't be saved.
+fn reason(path: &Path, e: &std::io::Error) -> String {
+    if is_blocked(path, e) { plain("app.blocked", "Windows stopped the app from saving").into() } else { e.to_string() }
+}
+
 impl App {
     /// `data_dir` is where preferences and recovery files go; `None` keeps nothing.
     pub fn new(ctx: &Context, data_dir: Option<PathBuf>, open: Option<PathBuf>) -> Self {
@@ -351,6 +407,10 @@ impl App {
             icon: None,
             updates: None,
             asking: None,
+            files: None,
+            own_files: false,
+            side_buttons: egui::Rect::NOTHING,
+            last_folder: None,
             recording: Recording::default(),
             slides: Slides::default(),
             library,
@@ -550,7 +610,7 @@ impl App {
     /// Opens a drawing in a tab, or shows the one it's open in.
     /// Opens what the app was started with since, once there's no dialog in the way.
     fn open_for_later_starts(&mut self, ctx: &Context) {
-        if self.dialog.is_some() || self.asking.is_some() || self.quitting || ctx.input(|i| i.pointer.any_down()) {
+        if self.dialog.is_some() || self.is_asking() || self.quitting || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
         let paths: Vec<_> = self.later_starts.iter().flat_map(|r| r.try_iter().flatten()).collect();
@@ -590,41 +650,53 @@ impl App {
     }
 
     pub fn save_path(&mut self, ctx: &Context, path: &Path) -> bool {
-        match write_file(path, self.ed.scene.to_file().as_bytes()) {
-            Ok(()) => {
-                self.ed.mark_saved();
-                // another tab that had this file keeps its drawing, without the file
-                for i in (0..self.tabs.len()).filter(|i| *i != self.front) {
-                    if self.tab_path(i).is_some_and(|p| same_file(p, path)) {
-                        let number = self.free_number();
-                        let t = &mut self.tabs[i];
-                        (t.path, t.number) = (None, number);
-                        t.ed.mark_unsaved();
-                    }
-                }
-                self.path = Some(path.into());
-                self.home.open = false;
-                self.remember(path);
-                self.drop_recovery_file();
-                self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
-                true
-            }
-            Err(e) => {
-                self.after_save = None;
-                self.say(ctx, fill("app.cant_save", "Couldn't save {name}: {reason}", &[("name", &file_name(path)), ("reason", &e.to_string())]));
-                false
+        let saved = self.write_drawing(ctx, path);
+        if let Err(e) = &saved {
+            let values = [("name", &*file_name(path)), ("reason", &reason(path, e))];
+            self.say(ctx, fill("app.cant_save", "Couldn't save {name}: {reason}", &values));
+        }
+        saved.is_ok()
+    }
+
+    /// Saves it for the user, and goes on with what that was for.
+    fn save_to(&mut self, ctx: &Context, path: &Path) {
+        match self.write_drawing(ctx, path) {
+            Ok(()) => self.continue_after_save(ctx),
+            Err(e) => self.cant_save(Ask::SaveAs, path, &e),
+        }
+    }
+
+    /// Says why a file wasn't saved, and what can be done.
+    pub fn cant_save(&mut self, ask: Ask, path: &Path, e: &std::io::Error) {
+        let under = self.dialog.take().map(Box::new);
+        let (reason, blocked) = (reason(path, e), is_blocked(path, e));
+        self.dialog = Some(Dialog::CantSave { ask, path: path.into(), reason, blocked, under });
+    }
+
+    fn write_drawing(&mut self, ctx: &Context, path: &Path) -> std::io::Result<()> {
+        write_file(path, self.ed.scene.to_file().as_bytes())?;
+        self.ed.mark_saved();
+        // another tab that had this file keeps its drawing, without the file
+        for i in (0..self.tabs.len()).filter(|i| *i != self.front) {
+            if self.tab_path(i).is_some_and(|p| same_file(p, path)) {
+                let number = self.free_number();
+                let t = &mut self.tabs[i];
+                (t.path, t.number) = (None, number);
+                t.ed.mark_unsaved();
             }
         }
+        self.path = Some(path.into());
+        self.home.open = false;
+        self.remember(path);
+        self.drop_recovery_file();
+        self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
+        Ok(())
     }
 
     pub fn save(&mut self, ctx: &Context) {
         self.settle();
         match self.path.clone() {
-            Some(p) => {
-                if self.save_path(ctx, &p) {
-                    self.continue_after_save(ctx);
-                }
-            }
+            Some(p) => self.save_to(ctx, &p),
             None => self.ask = Some(Ask::SaveAs),
         }
     }
@@ -710,36 +782,27 @@ impl App {
 
     /// Runs a native file dialog and what follows from it.
     fn answer(&mut self, ctx: &Context, frame: &eframe::Frame, ask: Ask) {
-        let dialog = || rfd::FileDialog::new().set_parent(frame);
-        let drawing = |d: rfd::FileDialog| d.add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "excalidrawlib"]);
-        let name = self.document_name();
-        let d = match ask {
-            Ask::Open => drawing(dialog()).add_filter(plain("app.all_files", "All files"), &["*"]),
-            Ask::SaveAs => dialog()
-                .add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw"])
-                .set_file_name(format!("{name}.excalidraw")),
-            Ask::OpenLibrary => dialog().add_filter(plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
-            Ask::SaveLibrary => {
-                let d = dialog().add_filter(plain("toolBar.library", "Library"), &["excalidrawlib"]);
-                d.set_file_name("library.excalidrawlib")
-            }
-            Ask::Image => {
-                dialog().add_filter(plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"])
-            }
-            Ask::ExportPng => dialog().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png")),
-            Ask::ExportSvg => dialog().add_filter("SVG", &["svg"]).set_file_name(format!("{name}.svg")),
-            Ask::ExportPdf => dialog().add_filter("PDF", &["pdf"]).set_file_name(format!("{name}.pdf")),
-            Ask::ExportPptx => dialog().add_filter("PowerPoint", &["pptx"]).set_file_name(format!("{name}.pptx")),
-        };
+        if self.own_files {
+            return self.ask_here(ask);
+        }
+        let (about, endings) = ask.kind();
+        #[cfg(windows)]
+        if ask.saves()
+            && let Ok(path) = crate::savewindow::ask(frame, about, endings[0], &self.name_for(ask))
+        {
+            return self.answered(ctx, ask, path.into_iter().collect());
+        }
+        let mut d = rfd::FileDialog::new().set_parent(frame).add_filter(about, endings);
+        if ask == Ask::Open {
+            d = d.add_filter(plain("app.all_files", "All files"), &["*"]);
+        }
+        if ask.saves() {
+            d = d.set_file_name(self.name_for(ask));
+        }
         let run = move || match ask {
-            Ask::Open | Ask::OpenLibrary => d.pick_file().into_iter().collect(),
-            Ask::SaveLibrary => d.save_file().map(|p| with_ending(p, "excalidrawlib")).into_iter().collect(),
             Ask::Image => d.pick_files().unwrap_or_default(),
-            Ask::SaveAs => d.save_file().map(|p| with_ending(p, "excalidraw")).into_iter().collect(),
-            Ask::ExportPng => d.save_file().map(|p| with_ending(p, "png")).into_iter().collect(),
-            Ask::ExportSvg => d.save_file().map(|p| with_ending(p, "svg")).into_iter().collect(),
-            Ask::ExportPdf => d.save_file().map(|p| with_ending(p, "pdf")).into_iter().collect(),
-            Ask::ExportPptx => d.save_file().map(|p| with_ending(p, "pptx")).into_iter().collect(),
+            _ if ask.saves() => d.save_file().map(|p| with_ending(p, endings[0])).into_iter().collect(),
+            _ => d.pick_file().into_iter().collect(),
         };
         if cfg!(windows) {
             // the window goes on by itself behind it
@@ -747,37 +810,69 @@ impl App {
         }
         // Linux would take a window that waits for one that hangs, and could end it
         let (send, receive) = channel();
+        self.wait_for_dialog(ask, Instant::now(), receive);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let _ = send.send(run());
             ctx.request_repaint();
         });
-        self.asking = Some((ask, Instant::now(), receive));
+    }
+
+    /// What a file that's saved is called at first.
+    fn name_for(&self, ask: Ask) -> String {
+        let name = if ask == Ask::SaveLibrary { "library".into() } else { self.document_name() };
+        format!("{name}.{}", ask.kind().1[0])
+    }
+
+    /// Has the app show its own file window.
+    pub fn ask_here(&mut self, ask: Ask) {
+        let beside = self.path.as_ref().and_then(|p| p.parent()).map(Into::into);
+        self.files = Some(FileWindow::new(ask, self.name_for(ask), self.last_folder.clone().or(beside)));
+    }
+
+    pub fn wait_for_dialog(&mut self, ask: Ask, since: Instant, answer: Receiver<Vec<PathBuf>>) {
+        #[cfg(not(windows))]
+        crate::files::failure::take();
+        self.asking = Some(Asking { ask, since, answer, left: false });
     }
 
     /// Goes on with what a file dialog was for, once it's closed.
     fn hear_dialog(&mut self, ctx: &Context) {
-        let Some((ask, since, answer)) = &self.asking else { return };
-        let paths = match answer.try_recv() {
-            Err(TryRecvError::Empty) => return,
+        let Some(a) = &self.asking else { return };
+        let (ask, waited) = (a.ask, a.since.elapsed());
+        let paths = match a.answer.try_recv() {
+            Err(TryRecvError::Empty) => {
+                // something may hang, and nothing else can be done meanwhile
+                let nothing = !a.left && self.files.is_none();
+                match PATIENCE.checked_sub(waited) {
+                    Some(rest) if nothing => ctx.request_repaint_after(rest),
+                    None if nothing => self.ask_here(ask),
+                    _ => {}
+                }
+                return;
+            }
             Err(TryRecvError::Disconnected) => vec![],
             Ok(paths) => paths,
         };
-        let mut nothing = None;
-        // nobody closes one that fast: there's nothing that shows them
-        if paths.is_empty() && since.elapsed() < Duration::from_millis(300) {
-            let reason = plain("app.missing", "Not on this computer");
-            nothing = Some(cant_open("zenity / xdg-desktop-portal", reason));
+        // a dialog that failed looks like one that was cancelled. But nobody closes one that fast,
+        // or without having gone to it
+        #[allow(unused_mut)]
+        let mut failed = waited < Duration::from_millis(300) || !a.left;
+        #[cfg(not(windows))]
+        {
+            failed |= crate::files::failure::take();
         }
-        let ask = *ask;
         self.asking = None;
-        if let Some(m) = nothing {
-            self.say(ctx, m);
+        self.own_files = paths.is_empty() && failed;
+        if !self.own_files {
+            self.files = None;
+            self.answered(ctx, ask, paths);
+        } else if self.files.is_none() {
+            self.ask_here(ask);
         }
-        self.answered(ctx, ask, paths);
     }
 
-    fn answered(&mut self, ctx: &Context, ask: Ask, paths: Vec<PathBuf>) {
+    pub(crate) fn answered(&mut self, ctx: &Context, ask: Ask, paths: Vec<PathBuf>) {
         if paths.is_empty() && ask == Ask::SaveAs {
             self.after_save = None;
         }
@@ -786,26 +881,22 @@ impl App {
                 Ask::Open => self.open_path(ctx, &p),
                 Ask::OpenLibrary => self.open_library(ctx, &p),
                 Ask::SaveLibrary => self.save_library(ctx, &p),
-                Ask::SaveAs => {
-                    if self.save_path(ctx, &p) {
-                        self.continue_after_save(ctx);
-                    }
-                }
+                Ask::SaveAs => self.save_to(ctx, &p),
                 Ask::Image => {
                     let at = self.canvas.view_center();
                     self.insert_image_file(ctx, &p, at);
                 }
                 Ask::ExportPng => {
                     let result = self.export_png();
-                    self.finish_export(ctx, &p, result);
+                    self.finish_export(ctx, ask, &p, result);
                 }
                 Ask::ExportSvg => {
                     let result = self.export_svg().map(String::into_bytes);
-                    self.finish_export(ctx, &p, result);
+                    self.finish_export(ctx, ask, &p, result);
                 }
                 Ask::ExportPdf | Ask::ExportPptx => {
                     let result = self.export_pages(ask == Ask::ExportPptx);
-                    self.finish_export(ctx, &p, result);
+                    self.finish_export(ctx, ask, &p, result);
                 }
             }
         }
@@ -813,7 +904,7 @@ impl App {
 
     /// Whether a file dialog is open.
     pub fn is_asking(&self) -> bool {
-        self.asking.is_some()
+        self.asking.is_some() || self.files.is_some()
     }
 
     // ---------------------------------------------------------------- export
@@ -879,12 +970,13 @@ impl App {
         }
     }
 
-    fn finish_export(&mut self, ctx: &Context, path: &Path, result: Result<Vec<u8>, String>) {
-        match result.and_then(|b| write_file(path, &b).map_err(|e| e.to_string())) {
-            Ok(()) => {
+    fn finish_export(&mut self, ctx: &Context, ask: Ask, path: &Path, result: Result<Vec<u8>, String>) {
+        match result.map(|b| write_file(path, &b)) {
+            Ok(Ok(())) => {
                 self.dialog = None;
                 self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
             }
+            Ok(Err(e)) => self.cant_save(ask, path, &e),
             Err(e) => self.say(ctx, fill("app.cant_export", "Couldn't export: {reason}", &[("reason", &e)])),
         }
     }
@@ -1258,6 +1350,8 @@ impl App {
                     self.finish_points();
                 } else if self.line_editing().is_some() && !self.canvas.busy() {
                     self.canvas.line = None;
+                } else if self.side_is_loose() && !self.canvas.busy() && !egui::Popup::is_any_open(ctx) {
+                    self.open_side(None);
                 } else if matches!(self.tool, Tool::Hand | Tool::Eraser) {
                     self.canvas.cancel(&mut self.ed);
                     self.back();
@@ -1487,7 +1581,10 @@ impl eframe::App for App {
         }
         #[cfg(windows)]
         let _ = (ctx, moves);
-        if self.asking.is_some() {
+        if let Some(a) = &mut self.asking {
+            a.left |= input.events.contains(&egui::Event::WindowFocused(false));
+        }
+        if self.asking.is_some() && self.files.is_none() {
             input.events.retain(|e| matches!(e, egui::Event::WindowFocused(_) | egui::Event::PointerGone));
             input.dropped_files.clear();
         }
@@ -1528,11 +1625,15 @@ impl eframe::App for App {
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            if self.files.take().is_some() {
+                self.asking = None;
+                self.after_save = None;
+            }
             if self.asking.is_none() {
                 self.leave(&ctx, Next::Quit);
             }
         }
-        if self.presented().is_none() && self.dialog.is_none() {
+        if self.presented().is_none() && self.dialog.is_none() && self.files.is_none() {
             self.keyboard(&ctx);
             let dropped = ctx.input(|i| i.raw.dropped_files.clone());
             if !dropped.is_empty() {
@@ -1548,6 +1649,7 @@ impl eframe::App for App {
             self.show_canvas(ui);
             self.show_panels(&ctx);
         }
+        self.show_files(&ctx);
         if self.home.open && !self.ed.elements().is_empty() {
             // a picture that was dropped, or a diagram
             self.home.open = false;

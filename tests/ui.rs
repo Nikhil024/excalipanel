@@ -2,7 +2,7 @@
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2, vec2};
 use egui_kittest::{Harness, kittest::{NodeT, Queryable}};
-use excalidraw_rs::app::{App, Dialog, Next, Tool};
+use excalidraw_rs::app::{App, Ask, Dialog, Next, Tool};
 use excalidraw_rs::color;
 use excalidraw_rs::connect::{Client, Connections, Status};
 use excalidraw_rs::editor::{ArrowType, global_points};
@@ -594,6 +594,163 @@ fn files_are_saved_opened_and_recovered() {
     let fourth = start_with(Some(data), Some(dir.join("missing.excalidraw")));
     assert!(fourth.state().toast.as_ref().unwrap().0.contains("Couldn't open"));
     drop(fourth);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_file_that_cant_be_saved_can_be_tried_again() {
+    let dir = test_dir("cant-save");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("plan.excalidraw");
+    // it's written beside it first, and that's in the way
+    let obstacle = dir.join("plan.excalidraw.tmp");
+    let mut h = start_with(Some(dir.join("data")), None);
+    let ctx = h.ctx.clone();
+    draw_box(&mut h, pos2(400.0, 200.0), "");
+    assert!(h.state_mut().save_path(&ctx, &file));
+    press(&mut h, Key::Delete);
+    std::fs::create_dir_all(&obstacle).unwrap();
+
+    // it says so, and the drawing is still there
+    key(&mut h, Key::S, CTRL);
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog, Some(Dialog::CantSave { blocked: false, .. })));
+    shot(&mut h, "cant-save");
+    offers(&h, &["The file wasn't saved", "Try again", "Save somewhere else..."], &["Open the Windows setting"]);
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none() && h.state().ed.is_dirty());
+
+    // giving up doesn't close the drawing that was to be saved for it
+    key(&mut h, Key::W, CTRL);
+    h.get_by_label("Save").click();
+    h.run_steps(3);
+    press(&mut h, Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none() && h.state().ed.is_dirty() && !h.state().at_home());
+    key(&mut h, Key::S, CTRL);
+    h.run_steps(3);
+    h.get_by_label("Try again").click();
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog, Some(Dialog::CantSave { .. })), "nothing has changed");
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+
+    // once it works, it goes on with that
+    key(&mut h, Key::W, CTRL);
+    h.get_by_label("Save").click();
+    h.run_steps(3);
+    std::fs::remove_dir(&obstacle).unwrap();
+    h.get_by_label("Try again").click();
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none() && h.state().at_home());
+    assert!(Scene::parse(&std::fs::read_to_string(&file).unwrap()).unwrap().elements.is_empty());
+
+    // what was open before it is there again
+    key(&mut h, Key::N, CTRL);
+    draw_box(&mut h, pos2(400.0, 200.0), "");
+    let error = || std::io::Error::from_raw_os_error(2);
+    for name in ["Cancel", "Save somewhere else..."] {
+        h.state_mut().open_export();
+        h.run_steps(3);
+        h.state_mut().cant_save(Ask::ExportPng, &dir.join("plan.png"), &error());
+        h.run_steps(3);
+        h.get_by_label(name).click();
+        h.run_steps(2);
+        assert!(matches!(h.state().dialog, Some(Dialog::Export { .. })), "{name}");
+    }
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Windows says there's no such file if it keeps an app out of a folder.
+#[test]
+fn a_save_that_windows_stops_is_explained() {
+    use excalidraw_rs::app::is_blocked;
+    let dir = test_dir("blocked");
+    std::fs::create_dir_all(&dir).unwrap();
+    let error = |code| std::io::Error::from_raw_os_error(code);
+    assert_eq!(is_blocked(&dir.join("a.png"), &error(2)), cfg!(windows));
+    assert!(!is_blocked(&dir.join("a.png"), &error(5)) && !is_blocked(&dir.join("missing/a.png"), &error(2)));
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let mut h = start();
+    system_fonts(&h);
+    draw_box(&mut h, pos2(400.0, 200.0), "");
+    let path = PathBuf::from("Documents").join("plan.excalidraw");
+    let blocked = Dialog::CantSave { ask: Ask::SaveAs, path, reason: String::new(), blocked: true, under: None };
+    h.state_mut().dialog = Some(blocked);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("save in “Documents”").is_some());
+    offers(&h, &["Open the Windows setting", "Try again", "Save somewhere else...", "Cancel"], &[]);
+    shot(&mut h, "blocked");
+    h.state_mut().prefs.dark = true;
+    shot(&mut h, "blocked-dark");
+    for code in ["de-DE", "ru-RU", "he-IL", "ja-JP", "hu-HU"] {
+        excalidraw_rs::lang::set(code);
+        shot(&mut h, &format!("blocked-{code}"));
+    }
+}
+
+#[test]
+fn the_menus_at_the_top_look_alike() {
+    let dir = test_dir("menus");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = start_with(Some(dir.join("data")), None);
+    let ctx = h.ctx.clone();
+    for name in ["plan", "a drawing with quite a long name to see where it ends"] {
+        assert!(h.state_mut().save_path(&ctx, &dir.join(format!("{name}.excalidraw"))));
+    }
+    h.state_mut().prefs.grid = true;
+    let ticked = |h: &mut H, name: &str, file: &str| {
+        let r = h.get_by_label(name).rect();
+        let img = shot(h, file);
+        // the purple of the tick is only in the column in front
+        let purple = |x: f32| (r.top() as u32 + 3..r.bottom() as u32 - 3).any(|y| {
+            let [red, green, blue, _] = img.get_pixel(x as u32, y).0;
+            blue as i32 - green as i32 > 60 && blue as i32 - red as i32 > 60
+        });
+        let at: Vec<f32> = (r.left() as u32..r.right() as u32).map(|x| x as f32).filter(|x| purple(*x)).map(|x| x - r.left()).collect();
+        assert!(at.iter().all(|x| (1.0..18.0).contains(x)), "{name}: {at:?}");
+        !at.is_empty()
+    };
+    menu(&mut h, "Edit");
+    assert!(ticked(&mut h, "Show grid", "top-edit") && !ticked(&mut h, "Zen mode", "top-edit"));
+    // it goes off with the same name
+    menu(&mut h, "Show grid");
+    assert!(!h.state().prefs.grid);
+    menu(&mut h, "Edit");
+    assert!(!ticked(&mut h, "Show grid", "top-edit-off"));
+    press(&mut h, Key::Escape);
+    menu(&mut h, "Tools");
+    assert!(ticked(&mut h, "Diamond", "top-tools"));
+    press(&mut h, Key::Escape);
+    menu(&mut h, "Help");
+    shot(&mut h, "top-help");
+    press(&mut h, Key::Escape);
+
+    menu(&mut h, "File");
+    menu(&mut h, "Open recent");
+    shot(&mut h, "top-file");
+    menu(&mut h, "plan.excalidraw");
+    assert_eq!(h.state().path.as_deref(), Some(&*dir.join("plan.excalidraw")));
+    assert!(h.query_by_label("Open recent").is_none(), "the menus are closed");
+
+    system_fonts(&h);
+    h.state_mut().prefs.dark = true;
+    for (code, file, edit) in [("de-DE", "Datei", "Bearbeiten"), ("hu-HU", "", ""), ("ru-RU", "", ""), ("he-IL", "", "")] {
+        excalidraw_rs::lang::set(code);
+        h.run_steps(3);
+        let own = |key: &str, en: &'static str| excalidraw_rs::lang::t(key, en).to_string();
+        let names = [own("app.file", "File"), own("buttons.edit", "Edit")];
+        assert!(file.is_empty() || names == [file, edit]);
+        for (i, name) in names.iter().enumerate() {
+            menu(&mut h, name);
+            shot(&mut h, &format!("top-{code}-{i}"));
+            press(&mut h, Key::Escape);
+        }
+    }
+    drop(h);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1338,7 +1495,7 @@ fn things_snap_to_each_other() {
     drag(&mut h, pos2(500.0, 480.0), pos2(303.0, 480.0));
     assert_eq!(left(&h), pos2(303.0, 450.0));
     menu(&mut h, "Edit");
-    menu(&mut h, "Show grid Ctrl+'");
+    menu(&mut h, "Show grid");
     menu(&mut h, "Edit");
     menu(&mut h, "Snap to objects");
     assert!(h.state().prefs.snap && !h.state().prefs.grid, "one or the other");
@@ -1447,7 +1604,7 @@ fn the_canvas_has_a_menu() {
     shot(&mut h, "menu-edit-switches");
     let place = |h: &H, name: &str| h.get_by_label(name).rect().top();
     let places: Vec<f32> = switches[1..6].iter().map(|n| place(&h, n)).collect();
-    assert!(place(&h, "Show grid Ctrl+'") < places[0] && places.is_sorted(), "{places:?}");
+    assert!(place(&h, "Show grid") < places[0] && places.is_sorted(), "{places:?}");
     menu(&mut h, "Arrow binding");
     leave(&mut h);
     let mut h = start_with(Some(dir), None);
@@ -2731,6 +2888,8 @@ fn full_screen(h: &H) -> Option<bool> {
 #[test]
 fn frames_are_presented() {
     let mut h = with_slides();
+    // it's started from the panel, the menu or with the key, not from below the canvas
+    assert!(h.query_by_label("Slides (F4)").is_some() && h.query_by_label("Start presentation (F5)").is_none());
     let before = (els(&h), h.state().canvas.view());
     h.state_mut().ed.selected = ["r2".to_string()].into();
     h.key_down(Key::F5);
@@ -2816,6 +2975,7 @@ fn a_click_points_or_goes_on() {
 #[test]
 fn slides_are_listed_and_put_in_order() {
     let mut h = with_slides();
+    h.state_mut().prefs.side_pinned = true;
     h.get_by_label("Slides (F4)").click();
     h.run_steps(6);
     let at = |h: &H, label: &str| h.get_by_label(label).rect();
@@ -3024,6 +3184,7 @@ fn slides_are_exported() {
 #[test]
 fn without_frames_the_panel_says_how_to_make_slides() {
     let mut h = start();
+    h.state_mut().prefs.side_pinned = true;
     press(&mut h, Key::F5);
     assert_eq!(h.state().presented(), None);
     shot(&mut h, "no-slides");
@@ -3067,6 +3228,7 @@ const TICK: egui::accesskit::Role = egui::accesskit::Role::CheckBox;
 fn things_are_kept_in_the_library() {
     let dir = test_dir("library");
     let mut h = start_with(Some(dir.clone()), None);
+    h.state_mut().prefs.side_pinned = true;
     h.get_by_role_and_label(TILE, "Library (F6)").click();
     h.run_steps(5);
     wait_for(&mut h, "No items added yet...");
@@ -3119,7 +3281,7 @@ fn things_are_kept_in_the_library() {
     assert_eq!(els(&h).len(), before + 2);
     let ids = h.state().ed.selected.clone();
     let c = h.state().ed.bounds_of(&ids).unwrap().center();
-    let seen = h.state().canvas.rect.center() - vec2(excalidraw_rs::library::PANEL / 2.0, 0.0);
+    let seen = h.state().canvas.rect.center() - vec2(excalidraw_rs::side::PANEL / 2.0, 0.0);
     let middle = h.state().canvas.to_scene(seen);
     assert!((c[0] - middle[0]).abs() < 1.0 && (c[1] - middle[1]).abs() < 1.0);
     pause(&mut h);
@@ -3238,6 +3400,138 @@ fn things_are_kept_in_the_library() {
     h.get_by_label("Delete").click();
     h.run_steps(3);
     assert!(kept(&mut h).is_empty());
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_loose_panel_closes_by_a_click_elsewhere() {
+    let dir = test_dir("side");
+    let mut h = start_with(Some(dir.clone()), None);
+    let open = |h: &H| (h.state().library.open, h.state().slides.open);
+    let pin = "Keep sidebar open";
+    draw_box(&mut h, pos2(400.0, 200.0), "Log in");
+    assert!(h.query_by_label("Opacity").is_some());
+    h.get_by_role_and_label(TILE, "Library (F6)").click();
+    h.run_steps(3);
+    wait_for(&mut h, "Browse libraries");
+    shot(&mut h, "side-loose");
+    assert!(h.query_by_label("Opacity").is_none(), "the panel lies over the properties");
+    // the search and the dots are there without anything in it, on one line
+    let (search, menu) = (h.get_by_role(egui::accesskit::Role::TextInput).rect(), h.get_by_label("Menu").rect());
+    assert!((search.center().y - menu.center().y).abs() < 1.0 && search.right() < menu.left(), "{search:?} {menu:?}");
+
+    // what's selected is still so, and naming it isn't a reason to close
+    h.get_by_label("Add to library").click();
+    h.run_steps(3);
+    write(&mut h, "Door");
+    click(&mut h, pos2(300.0, 600.0));
+    h.run_steps(3);
+    assert_eq!((kept(&mut h), open(&h)), (vec!["Door".to_string()], (true, false)));
+    pause(&mut h);
+
+    // nor is dragging something out of it
+    let (from, to) = (tile(&h, "Door", TILE).center(), pos2(300.0, 500.0));
+    let before = els(&h).len();
+    drag(&mut h, from, to);
+    h.run_steps(2);
+    assert_eq!((els(&h).len(), open(&h)), (before + 2, (true, false)));
+    pause(&mut h);
+
+    // nor its menus, which are closed first, and what they ask
+    h.get_by_label("Menu").click();
+    h.run_steps(3);
+    click(&mut h, pos2(300.0, 650.0));
+    h.run_steps(3);
+    assert!(h.query_by_label("Reset library").is_none() && open(&h).0);
+    pause(&mut h);
+    h.get_by_label("Menu").click();
+    h.run_steps(3);
+    press(&mut h, Key::Escape);
+    h.run_steps(2);
+    assert!(h.query_by_label("Reset library").is_none() && open(&h).0);
+    h.get_by_label("Menu").click();
+    h.run_steps(3);
+    h.get_by_label("Reset library").click();
+    h.run_steps(3);
+    let p = h.get_by_label("Cancel").rect().center();
+    click(&mut h, p);
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none() && open(&h).0);
+    pause(&mut h);
+
+    // the button below closes it, and doesn't open it again right away
+    let p = h.get_by_role_and_label(TILE, "Library (F6)").rect().center();
+    click(&mut h, p);
+    h.run_steps(3);
+    assert_eq!(open(&h), (false, false));
+    pause(&mut h);
+    // the one beside it shows the other
+    click(&mut h, p);
+    h.run_steps(3);
+    let slides = h.get_by_label("Slides (F4)").rect().center();
+    click(&mut h, slides);
+    h.run_steps(3);
+    assert_eq!(open(&h), (false, true));
+    shot(&mut h, "side-slides-loose");
+    pause(&mut h);
+    click(&mut h, pos2(300.0, 650.0));
+    h.run_steps(3);
+    assert_eq!(open(&h), (false, false), "the slides close too");
+    pause(&mut h);
+
+    // Esc closes it and nothing else
+    key(&mut h, Key::A, CTRL);
+    let selected = h.state().ed.selected.clone();
+    press(&mut h, Key::F6);
+    h.run_steps(3);
+    press(&mut h, Key::Escape);
+    assert_eq!((open(&h), &h.state().ed.selected), ((false, false), &selected));
+    press(&mut h, Key::Escape);
+    assert!(h.state().ed.selected.is_empty());
+
+    // pinned it stays, beside the properties
+    key(&mut h, Key::A, CTRL);
+    press(&mut h, Key::F6);
+    h.run_steps(3);
+    h.get_by_label(pin).click();
+    h.run_steps(3);
+    shot(&mut h, "side-pinned");
+    let edge = h.get_by_label("Opacity").rect().right();
+    assert!(edge < h.get_by_label("Menu").rect().right() - 200.0);
+    click(&mut h, pos2(300.0, 650.0));
+    press(&mut h, Key::Escape);
+    h.run_steps(3);
+    assert_eq!(open(&h), (true, false));
+    pause(&mut h);
+    // for both, and one is as wide as the other
+    let close = h.get_by_label("Close").rect();
+    h.get_by_role_and_label(TILE, "Slides").click();
+    h.run_steps(3);
+    assert_eq!((open(&h), h.get_by_label("Close").rect()), ((false, true), close));
+    click(&mut h, pos2(300.0, 650.0));
+    h.run_steps(3);
+    assert_eq!(open(&h), (false, true));
+    h.get_by_role_and_label(TILE, "Library").click();
+    h.run_steps(3);
+    assert_eq!(open(&h), (true, false));
+
+    // it's as it was the next time
+    leave(&mut h);
+    drop(h);
+    let mut h = start_with(Some(dir.clone()), None);
+    assert!(h.state().prefs.side_pinned);
+    h.state_mut().prefs.dark = true;
+    press(&mut h, Key::F6);
+    wait_for(&mut h, "Browse libraries");
+    shot(&mut h, "side-pinned-dark");
+    h.get_by_label(pin).click();
+    h.run_steps(3);
+    shot(&mut h, "side-loose-dark");
+    pause(&mut h);
+    click(&mut h, pos2(300.0, 650.0));
+    h.run_steps(3);
+    assert_eq!(open(&h), (false, false));
     drop(h);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -3617,4 +3911,244 @@ fn the_menu_of_the_selection_fits_in_every_language() {
         press(&mut h, Key::Escape);
         press(&mut h, Key::Escape);
     }
+}
+
+/// Drawings and folders to choose from.
+fn files_dir(name: &str) -> PathBuf {
+    let dir = test_dir(name);
+    std::fs::create_dir_all(dir.join("Sub")).unwrap();
+    for f in ["b.excalidraw", "a.png", ".hidden.excalidraw", "Sub/c.excalidraw"] {
+        std::fs::write(dir.join(f), Scene::default().to_file()).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn the_file_window_saves() {
+    let dir = files_dir("own_save");
+    let mut h = start_with(None, Some(dir.join("b.excalidraw")));
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    h.state_mut().ask_here(Ask::SaveAs);
+    h.run_steps(3);
+    assert!(h.query_by_label("Sub").is_some() && h.query_by_label("b.excalidraw").is_some());
+    assert!(h.query_by_label("a.png").is_none() && h.query_by_label(".hidden.excalidraw").is_none());
+    // the name is ready to be typed over, but not its ending
+    h.event(Event::Text("new".into()));
+    h.run_steps(2);
+    h.get_by_label("Sub").click();
+    h.run_steps(3);
+    h.get_by_label("Save").click();
+    h.run_steps(3);
+    let new = dir.join("Sub").join("new.excalidraw");
+    assert!(std::fs::read_to_string(&new).unwrap().contains("rectangle"));
+    assert!(h.state().files.is_none() && !h.state().ed.is_dirty());
+
+    // replacing a file takes a second look
+    let was = std::fs::read(dir.join("Sub/c.excalidraw")).unwrap();
+    h.state_mut().ask_here(Ask::SaveAs);
+    h.run_steps(3);
+    h.get_by_label("c.excalidraw").click();
+    h.run_steps(3);
+    h.get_by_label("Save").click();
+    h.run_steps(3);
+    shot(&mut h, "file-window");
+    assert!(h.query_by_label_contains("is already there").is_some());
+    assert_eq!(std::fs::read(dir.join("Sub/c.excalidraw")).unwrap(), was);
+    h.get_by_label("Replace").click();
+    h.run_steps(3);
+    assert_ne!(std::fs::read(dir.join("Sub/c.excalidraw")).unwrap(), was);
+    assert!(h.state().files.is_none());
+}
+
+#[test]
+fn the_file_window_opens_and_cancels() {
+    let dir = files_dir("own_open");
+    let mut h = start_with(None, Some(dir.join("b.excalidraw")));
+    h.state_mut().ask_here(Ask::Open);
+    h.run_steps(3);
+    h.get_by_label("Sub").click();
+    // or it would go on with the click on the folder
+    h.run_steps(25);
+    let c = h.get_by_label("c.excalidraw").rect().center();
+    click(&mut h, c);
+    click(&mut h, c);
+    h.run_steps(3);
+    assert!(h.state().files.is_none());
+    assert_eq!(h.state().document_name(), "c");
+
+    // the export's own dialog stays when this one is closed
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    h.state_mut().dialog = Some(Dialog::Export { settings: Default::default(), selection: false, preview: None });
+    h.run_steps(3);
+    h.state_mut().ask_here(Ask::ExportPng);
+    h.run_steps(3);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().files.is_none() && h.state().dialog.is_some());
+    h.state_mut().ask_here(Ask::ExportPng);
+    h.run_steps(3);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert!(std::fs::read(dir.join("Sub/c.png")).unwrap().starts_with(b"\x89PNG"));
+}
+
+#[test]
+fn a_file_dialog_that_fails_or_hangs_is_stood_in_for() {
+    use std::time::{Duration, Instant};
+    let ago = |s| Instant::now() - Duration::from_secs(s);
+    let mut h = start();
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    // cancelled by the user, who went to it
+    let (send, receive) = std::sync::mpsc::channel();
+    h.state_mut().wait_for_dialog(Ask::SaveAs, ago(20), receive);
+    let ctx = h.ctx.clone();
+    let mut input = egui::RawInput { events: vec![Event::WindowFocused(false), Event::Text("x".into())], ..Default::default() };
+    eframe::App::raw_input_hook(h.state_mut(), &ctx, &mut input);
+    assert_eq!(input.events.len(), 1);
+    h.run_steps(2);
+    assert!(h.state().is_asking() && h.state().files.is_none());
+    send.send(vec![]).unwrap();
+    h.run_steps(2);
+    assert!(!h.state().is_asking());
+
+    // never answers
+    let (send, receive) = std::sync::mpsc::channel();
+    h.state_mut().wait_for_dialog(Ask::SaveAs, ago(1), receive);
+    h.run_steps(2);
+    assert!(h.state().files.is_none());
+    h.state_mut().wait_for_dialog(Ask::SaveAs, ago(6), std::sync::mpsc::channel().1);
+    drop(send);
+    h.run_steps(3);
+    assert!(h.state().files.is_some());
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert!(!h.state().is_asking());
+
+    // fails after a while, with nothing shown
+    let (send, receive) = std::sync::mpsc::channel();
+    h.state_mut().wait_for_dialog(Ask::SaveAs, ago(2), receive);
+    send.send(vec![]).unwrap();
+    h.run_steps(3);
+    assert!(h.state().files.is_some() && h.state().ed.is_dirty());
+}
+
+#[test]
+fn the_middles_of_a_line_show_while_its_points_are_edited() {
+    let dir = test_dir("middles");
+    let file = dir.join("hexagon.excalidraw");
+    let points = "[[0,0],[-62,19],[-63,79],[-8,104],[52,79],[53,21],[0,0]]";
+    let e = format!(r##"{{"id":"h","type":"line","x":413,"y":280,"width":116,"height":104,"points":{points},"backgroundColor":"#228be6","fillStyle":"solid","seed":3}}"##);
+    std::fs::write(&file, format!(r#"{{"type":"excalidraw","version":2,"elements":[{e}],"appState":{{}},"files":{{}}}}"#)).unwrap();
+    let mut h = start_with(None, Some(file));
+    let middles = |h: &H| h.state().middles(&els(h)[0], &global_points(&els(h)[0]));
+    let at = |h: &H, p: Pt| h.state().canvas.to_screen(p);
+    // selected, it has only its points
+    let center = at(&h, [405.0, 330.0]);
+    click(&mut h, center);
+    h.run_steps(30);
+    assert_eq!(h.state().ed.selected.len(), 1);
+    assert!(middles(&h).is_empty());
+    let before = shot(&mut h, "line-selected");
+
+    // edited, each side has one that's easy to see
+    click(&mut h, center);
+    click(&mut h, center);
+    h.run_steps(3);
+    assert!(h.state().line_editing().is_some());
+    let mids = middles(&h);
+    assert_eq!(mids.len(), 6);
+    let img = shot(&mut h, "line-edited");
+    for (i, m) in &mids {
+        let p = at(&h, *m);
+        let (a, b) = (before.get_pixel(p.x as u32, p.y as u32), img.get_pixel(p.x as u32, p.y as u32));
+        let change: i32 = (0..3).map(|c| (a[c] as i32 - b[c] as i32).abs()).sum();
+        assert!(change > 60, "side {i}: {a:?} {b:?}");
+    }
+
+    // and dragging it makes a corner of it
+    let from = at(&h, mids[1].1);
+    drag(&mut h, from, from - vec2(40.0, 0.0));
+    assert_eq!(els(&h)[0].points.len(), 8);
+}
+
+#[test]
+fn a_slide_alone_does_not_change_by_itself() {
+    let mut h = with_slides();
+    let (auto, all) = ("Change slides by themselves", h.state().ed.scene.elements.clone());
+    let mut only = all.clone();
+    only.retain(|e| e.id == "f1" || e.id == "r1");
+    h.state_mut().ed.scene.elements = only.clone();
+    press(&mut h, Key::F5);
+    let wake = |h: &mut H| {
+        for x in [590.0, 600.0] {
+            h.event(Event::PointerMoved(pos2(x, 300.0)));
+            h.step();
+        }
+    };
+    wake(&mut h);
+    shot(&mut h, "slides-bar-one");
+    for name in [auto, "5 s"] {
+        assert!(h.get_by_label(name).accesskit_node().is_disabled(), "{name}");
+        let at = h.get_by_label(name).rect().center();
+        click(&mut h, at);
+        h.run_steps(3);
+        assert!(h.query_by_label("Start over after the last slide").is_none());
+    }
+    // it can be left
+    assert!(!h.get_by_label("End presentation (Esc)").accesskit_node().is_disabled());
+
+    // with more of them both can be used
+    h.state_mut().ed.scene.elements = all;
+    wake(&mut h);
+    for name in [auto, "5 s"] {
+        assert!(!h.get_by_label(name).accesskit_node().is_disabled(), "{name}");
+    }
+    // and it's over when the others are gone meanwhile
+    h.get_by_label(auto).click();
+    h.run_steps(2);
+    h.state_mut().ed.scene.elements = only;
+    h.run_steps(2);
+    let node = h.get_by_label(auto);
+    assert!(node.accesskit_node().is_disabled() && node.accesskit_node().is_selected() != Some(true));
+}
+
+#[test]
+fn trails_are_as_long_with_a_mouse_that_reports_often() {
+    // half a second along a curve, with one report or 16 in each picture
+    let mut widths = vec![];
+    for reports in [1, 16] {
+        for (key, name) in [(Key::K, "laser"), (Key::E, "eraser")] {
+            let mut h = start();
+            press(&mut h, key);
+            let at = |k: f32| pos2(300.0 + 500.0 * k, 350.0 + 80.0 * (k * 9.0).sin());
+            h.event(Event::PointerMoved(at(0.0)));
+            h.step();
+            button(&mut h, at(0.0), PointerButton::Primary, true, Modifiers::NONE);
+            for i in 0..30 {
+                // all at once: `event` would draw a picture for each
+                for r in 1..=reports {
+                    let to = at((i as f32 + r as f32 / reports as f32) / 30.0);
+                    h.input_mut().events.push(Event::PointerMoved(to));
+                }
+                h.step();
+            }
+            let img = shot(&mut h, &format!("trail-{name}-{reports}"));
+            let marked = |x: u32| (255..445).any(|y| {
+                let p = img.get_pixel(x, y).0;
+                if name == "laser" { p[0] > 200 && p[1] < 120 } else { p[0] < 225 }
+            });
+            widths.push(800 - (300..800).find(|x| marked(*x)).expect("a trail"));
+            // once the mouse rests it's gone, though it's still held
+            h.run_steps(70);
+            let img = shot(&mut h, "trail-gone");
+            let left = (300..780).flat_map(|x| (255..445).map(move |y| (x, y))).filter(|(x, y)| img.get_pixel(*x, *y).0[1] < 225).count();
+            assert_eq!(left, 0, "{name}");
+        }
+    }
+    let [l1, e1, l16, e16] = widths[..] else { unreachable!() };
+    assert!(l1 > 350 && l1.abs_diff(l16) < 50, "{l1} {l16}");
+    assert!((60..200).contains(&e1) && e1.abs_diff(e16) < 40, "{e1} {e16}");
 }

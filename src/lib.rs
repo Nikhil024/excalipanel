@@ -18,6 +18,7 @@ pub mod diagram;
 pub mod editor;
 pub mod elbow;
 pub mod export;
+pub mod files;
 pub mod fill;
 pub mod freehand;
 pub mod geom;
@@ -42,11 +43,15 @@ pub mod recognize;
 pub mod rough;
 #[cfg_attr(not(windows), path = "linux/secret.rs")]
 pub mod secret;
+#[cfg(windows)]
+pub mod savewindow;
 pub mod shape;
+pub mod side;
 #[cfg_attr(not(windows), path = "linux/single.rs")]
 pub mod single;
 pub mod snapping;
 pub mod text;
+pub mod trail;
 pub mod ui;
 pub mod update;
 #[cfg_attr(not(windows), path = "linux/window.rs")]

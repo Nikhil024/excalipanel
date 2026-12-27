@@ -179,7 +179,7 @@ pub const TOP: f32 = BAR + TABS;
 /// The colour of what went wrong.
 pub const BAD: Color32 = Color32::from_rgb(0xe0, 0x31, 0x31);
 /// The same on something dark.
-const BAD_IN_DARK: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa5);
+pub const BAD_IN_DARK: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa5);
 
 const DONATE: &str = "https://ko-fi.com/venom21";
 pub const ISSUES: &str = "https://github.com/Venom-a/excalidraw-rs/issues";
@@ -327,14 +327,11 @@ impl App {
         let zen = self.prefs.zen;
         // nothing that's for changing the drawing
         let left = if self.view { 0.0 } else { columns as f32 * 34.0 + 6.0 };
-        let (slides, library) = (self.shows_slides(), self.shows_library());
+        self.close_loose_side(ctx);
+        let side = self.shown_side();
         self.canvas.left = left;
         self.canvas.top = if zen { BAR } else { TOP };
-        self.canvas.right = match (slides, library) {
-            (true, _) => crate::present::PANEL,
-            (_, true) => crate::library::PANEL,
-            _ => 0.0,
-        };
+        self.canvas.right = if side.is_some() { crate::side::PANEL } else { 0.0 };
         if self.at_home() {
             self.show_toast(ctx);
             self.show_dialog(ctx);
@@ -358,19 +355,21 @@ impl App {
                 self.tab_strip(ui, Rect::from_x_y_ranges(left..=screen.right(), BAR..=TOP));
             });
         }
-        let right = self.canvas.right;
-        if slides {
-            area("slides", Align2::LEFT_TOP, screen.right() - right, TOP).show(ctx, |ui| {
-                self.slides_panel(ui, Rect::from_x_y_ranges(screen.right() - right..=screen.right(), TOP..=screen.bottom()));
+        // not pinned, it lies over the rest, and nothing moves for it
+        let loose = self.side_is_loose();
+        let right = if loose { 0.0 } else { self.canvas.right };
+        if let Some(side) = side {
+            let left = screen.right() - self.canvas.right;
+            let shown = area("side", Align2::LEFT_TOP, left, TOP).show(ctx, |ui| {
+                self.side_panel(ui, Rect::from_x_y_ranges(left..=screen.right(), TOP..=screen.bottom()), side);
             });
-        } else if library {
-            area("library", Align2::LEFT_TOP, screen.right() - right, TOP).show(ctx, |ui| {
-                self.library_panel(ui, Rect::from_x_y_ranges(screen.right() - right..=screen.right(), TOP..=screen.bottom()));
-            });
+            if loose {
+                ctx.move_to_top(shown.response.layer_id);
+            }
         }
         let drawing = (self.tool.kind().is_some() && self.tool != Tool::Frame) || matches!(self.tool, Tool::Sketch | Tool::Fill);
         let wanted = drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some();
-        let properties = wanted && self.dialog.is_none() && !zen && !self.view;
+        let properties = wanted && self.dialog.is_none() && !zen && !self.view && !loose;
         if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && !self.prefs.hide_hints && !self.view) {
             // between the toolbar and the properties, in the middle of what a panel leaves
             let width = screen.width() - right - 2.0 * (left + 8.0).max(if properties { 220.0 } else { 8.0 });
@@ -714,18 +713,32 @@ impl App {
         }
     }
 
+    /// Makes the menu wide enough for these.
+    fn top_width(&self, ui: &mut Ui, all: &[Action]) {
+        let keys: Vec<_> = all.iter().map(|a| (a.name(), self.keys(*a))).collect();
+        // the names start further to the left in the other menus
+        ui.set_width(menu_width(ui, keys.iter().map(|(name, keys)| (*name, &**keys))).max(250.0) - 10.0);
+    }
+
     fn file_menu(&mut self, ui: &mut Ui, ctx: &Context) {
-        ui.set_width(240.0);
-        if item(ui, t("app.new", "New"), &self.keys(Action::New)) {
+        use Action::*;
+        self.top_width(ui, &[New, Open, Save, SaveAs, Close, Export, Slides, Library, Present]);
+        if top_item(ui, t("app.new", "New"), &self.keys(Action::New)) {
             self.new_tab();
         }
-        if item(ui, t("buttons.load", "Open"), &self.keys(Action::Open)) {
+        if top_item(ui, t("buttons.load", "Open"), &self.keys(Action::Open)) {
             self.ask = Some(Ask::Open);
         }
         if !self.prefs.recent.is_empty() {
-            ui.menu_button(t("app.open_recent", "Open recent"), |ui| {
-                for p in self.prefs.recent.clone() {
-                    if ui.button(file_name(&p)).on_hover_text(p.display().to_string()).clicked() {
+            let resp = top_row(ui, "", t("app.open_recent", "Open recent"), "", false);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("app.open_recent", "Open recent")));
+            let at = Rect::from_center_size(resp.rect.right_center() - vec2(14.0, 0.0), vec2(14.0, 14.0));
+            icons::paint(ui.painter(), at, icons::CHEVRON, ui.visuals().text_color(), 1.3);
+            egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
+                let names: Vec<String> = self.prefs.recent.iter().map(|p| crate::lang::visual(&file_name(p))).collect();
+                ui.set_width(menu_width(ui, names.iter().map(|n| (&**n, ""))));
+                for (p, name) in self.prefs.recent.clone().into_iter().zip(&names) {
+                    if top_entry(ui, name, "").on_hover_text(p.display().to_string()).clicked() {
                         self.open_path(ctx, &p);
                     }
                 }
@@ -736,60 +749,59 @@ impl App {
         if self.at_home() {
             ui.disable();
         }
-        if item(ui, t("buttons.save", "Save"), &self.keys(Action::Save)) {
+        if top_item(ui, t("buttons.save", "Save"), &self.keys(Action::Save)) {
             self.save(ctx);
         }
-        if item(ui, t("buttons.saveAs", "Save as"), &self.keys(Action::SaveAs)) {
+        if top_item(ui, t("buttons.saveAs", "Save as"), &self.keys(Action::SaveAs)) {
             self.ask = Some(Ask::SaveAs);
         }
-        if item(ui, t("buttons.close", "Close"), &self.keys(Action::Close)) {
+        if top_item(ui, t("buttons.close", "Close"), &self.keys(Action::Close)) {
             self.close_tab(ctx, self.front_tab());
         }
         ui.separator();
-        if item(ui, t("buttons.exportImage", "Export image..."), &self.keys(Action::Export)) {
+        if top_item(ui, t("buttons.exportImage", "Export image..."), &self.keys(Action::Export)) {
             self.open_export();
         }
         ui.separator();
         ui.add_enabled_ui(!self.prefs.zen && !self.view, |ui| {
-            if item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
+            if top_item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
                 self.toggle_slides();
             }
-            if item(ui, Action::Library.name(), &self.keys(Action::Library)) {
+            if top_item(ui, Action::Library.name(), &self.keys(Action::Library)) {
                 self.toggle_library();
             }
         });
-        if item(ui, Action::Present.name(), &self.keys(Action::Present)) {
+        if top_item(ui, Action::Present.name(), &self.keys(Action::Present)) {
             self.present();
         }
     }
 
     fn edit_menu(&mut self, ui: &mut Ui) {
-        ui.set_width(240.0);
+        use Action::*;
+        self.top_width(ui, &[Undo, Redo, Grid, Snap, Binding, Midpoints, Zen, View, Minimap, Preferences]);
         let changes = !self.view;
         ui.add_enabled_ui(self.ed.can_undo() && changes, |ui| {
-            if item(ui, t("buttons.undo", "Undo"), &self.keys(Action::Undo)) {
+            if top_item(ui, t("buttons.undo", "Undo"), &self.keys(Action::Undo)) {
                 self.undo();
             }
         });
         ui.add_enabled_ui(self.ed.can_redo() && changes, |ui| {
-            if item(ui, t("buttons.redo", "Redo"), &self.keys(Action::Redo)) {
+            if top_item(ui, t("buttons.redo", "Redo"), &self.keys(Action::Redo)) {
                 self.redo();
             }
         });
         ui.separator();
         ui.add_enabled_ui(!self.at_home(), |ui| {
             ui.add_enabled_ui(changes, |ui| {
-                if item(ui, t("labels.clearCanvas", "Clear canvas"), "") {
+                if top_item(ui, t("labels.clearCanvas", "Clear canvas"), "") {
                     self.dialog = Some(Dialog::ClearCanvas);
                 }
             });
-            let grid = if self.prefs.grid { "Hide grid" } else { "Show grid" };
-            if item(ui, t("labels.toggleGrid", grid), &self.keys(Action::Grid)) {
-                self.toggle_grid();
-            }
-            for (_, a) in &SWITCHES[1..] {
+            for (_, a) in &SWITCHES {
+                // it's what the tick is for
+                let name = if *a == Action::Grid { t("labels.toggleGrid", "Show grid") } else { a.name() };
                 ui.add_enabled_ui(changes || a.works_in_view_mode(), |ui| {
-                    if switch_item(ui, a.name(), &self.keys(*a), self.is_on(*a)) {
+                    if switch_item(ui, name, &self.keys(*a), self.is_on(*a)) {
                         let ctx = ui.ctx().clone();
                         self.act(&ctx, *a);
                     }
@@ -797,7 +809,7 @@ impl App {
             }
         });
         ui.separator();
-        if item(ui, t("labels.preferences", "Preferences"), &self.keys(Action::Preferences)) {
+        if top_item(ui, t("labels.preferences", "Preferences"), &self.keys(Action::Preferences)) {
             self.open_preferences(ui.ctx(), Page::Appearance);
         }
     }
@@ -810,17 +822,17 @@ impl App {
             Some(version) => crate::lang::fill("app.update_to", "Update to {version}", &[("version", version)]),
             None => t("app.update_look", "Check for updates").into(),
         };
-        if item(ui, &update, "") {
+        if top_item(ui, &update, "") {
             self.open_preferences(&ctx, Page::Updates);
             if let Some(u) = self.updates.as_mut().filter(|_| newer.is_none()) {
                 u.look(&ctx, true);
             }
         }
         ui.separator();
-        if item(ui, t("helpDialog.github", "Report an issue"), "") {
+        if top_item(ui, t("helpDialog.github", "Report an issue"), "") {
             self.open_page(ISSUES);
         }
-        if item(ui, t("app.donate", "Donate"), "") {
+        if top_item(ui, t("app.donate", "Donate"), "") {
             self.open_page(DONATE);
         }
     }
@@ -881,21 +893,18 @@ impl App {
                     self.redo();
                 }
             });
-            island(ui).show(ui, |ui| {
+            let buttons = island(ui).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let slides = with_keys(Action::Slides.name(), &self.keys(Action::Slides));
                 if icon_button(ui, icons::SLIDES, &slides, self.slides.open, true, 30.0, "").clicked() {
                     self.toggle_slides();
-                }
-                let present = with_keys(Action::Present.name(), &self.keys(Action::Present));
-                if icon_button(ui, icons::PLAY, &present, false, true, 30.0, "").clicked() {
-                    self.present();
                 }
                 let library = with_keys(Action::Library.name(), &self.keys(Action::Library));
                 if icon_button(ui, icons::LIBRARY, &library, self.library.open, true, 30.0, "").clicked() {
                     self.toggle_library();
                 }
             });
+            self.side_buttons = buttons.response.rect;
         });
     }
 
@@ -1576,6 +1585,7 @@ impl App {
     fn show_dialog(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.dialog.take() else { return };
         let mut keep = true;
+        let mut cancelled = false;
         let modal = egui::Modal::new(egui::Id::unique("dialog"));
         let frame = Frame::window(&ctx.global_style()).inner_margin(20);
         let modal = modal.frame(frame).show(ctx, |ui| {
@@ -1642,6 +1652,40 @@ impl App {
                         }
                     });
                 }
+                Dialog::CantSave { ask, path, reason, blocked, under } => {
+                    ui.set_width(480.0);
+                    if *blocked {
+                        ui.heading(t("app.blocked", "Windows stopped the app from saving"));
+                        let folder = path.parent().map(crate::app::file_name).unwrap_or_default();
+                        let en = "To protect your files from ransomware, Windows only lets apps it knows save in “{folder}”.";
+                        wrapped(ui, &fill_plain("app.blocked_why", en, &[("folder", &folder)]), |t| t);
+                        ui.add_space(2.0);
+                        let program = std::env::current_exe().map(|p| crate::app::file_name(&p)).unwrap_or_default();
+                        let en = "To allow this app, open the Windows setting and add {program} from the apps blocked recently. Then try again.";
+                        wrapped(ui, &fill_plain("app.blocked_how", en, &[("program", &program)]), |t| t);
+                    } else {
+                        ui.heading(t("app.not_saved", "The file wasn't saved"));
+                        let values = [("name", &*crate::app::file_name(path)), ("reason", &**reason)];
+                        wrapped(ui, &fill_plain("app.cant_save", "Couldn't save {name}: {reason}", &values), |t| t);
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal_wrapped(|ui| {
+                        if *blocked && ui.button(t("app.open_setting", "Open the Windows setting")).clicked() {
+                            self.open_page("windowsdefender://allowappthroughfolder/");
+                        }
+                        if ui.button(t("app.try_again", "Try again")).clicked() {
+                            keep = false;
+                            self.dialog = under.take().map(|d| *d);
+                            self.answered(ctx, *ask, vec![path.clone()]);
+                        }
+                        if ui.button(t("app.save_elsewhere", "Save somewhere else...")).clicked() {
+                            keep = false;
+                            self.dialog = under.take().map(|d| *d);
+                            self.ask = Some(*ask);
+                        }
+                        cancelled = ui.button(t("buttons.cancel", "Cancel")).clicked();
+                    });
+                }
                 Dialog::Libraries => keep &= self.show_libraries(ui),
                 Dialog::Address { id, text, problem } => {
                     ui.set_width(380.0);
@@ -1683,7 +1727,15 @@ impl App {
                 self.export_dialog(ui, &mut dialog, &mut keep);
             }
         });
-        if keep && !modal.should_close() && self.dialog.is_none() {
+        // the file window is above it
+        let close = self.files.is_none() && modal.should_close();
+        if let Dialog::CantSave { under, .. } = &mut dialog
+            && keep
+            && (close || cancelled)
+        {
+            self.dialog = under.take().map(|d| *d);
+            self.after_save = None;
+        } else if keep && !close && self.dialog.is_none() {
             self.dialog = Some(dialog);
         } else if matches!(dialog, Dialog::Describe) {
             // the answer isn't wanted any more
@@ -1925,19 +1977,6 @@ pub fn danger_item(ui: &mut Ui, label: &str) -> bool {
     .inner
 }
 
-/// One that's on or off, with a tick behind it if it's on.
-fn switch_item(ui: &mut Ui, label: &str, keys: &str, on: bool) -> bool {
-    let resp = entry(ui, label, keys);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
-    if on {
-        let font = egui::TextStyle::Button.resolve(ui.style());
-        let width = ui.painter().layout_no_wrap(label.into(), font, Color32::BLACK).size().x;
-        let at = resp.rect.left_center() + vec2(ui.spacing().button_padding.x + width + 16.0, 0.0);
-        icons::paint(ui.painter(), Rect::from_center_size(at, vec2(16.0, 16.0)), icons::TICK, accent(ui.visuals().dark_mode), 1.8);
-    }
-    resp.clicked()
-}
-
 fn entry(ui: &mut Ui, label: &str, keys: &str) -> egui::Response {
     let mut b = egui::Button::new(label);
     if !keys.is_empty() {
@@ -1950,23 +1989,59 @@ fn entry(ui: &mut Ui, label: &str, keys: &str) -> egui::Response {
     resp
 }
 
-/// A tool in the menu, with a tick if the toolbar has it.
-fn tool_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: bool) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
+/// An entry of a menu at the top. They all have room for a tick in front, so they look alike.
+fn top_row(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: bool) -> egui::Response {
+    let size = vec2(ui.available_width(), if icon.is_empty() { 26.0 } else { 27.0 });
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
     let v = ui.visuals();
     if resp.hovered() || resp.has_focus() {
         ui.painter().rect_filled(r, 6.0, v.widgets.inactive.bg_fill);
     }
     let square = |x: f32, size: f32| Rect::from_center_size(r.left_center() + vec2(x, 0.0), vec2(size, size));
     if on {
-        icons::paint(ui.painter(), square(15.0, 16.0), icons::TICK, accent(v.dark_mode), 1.8);
+        icons::paint(ui.painter(), square(8.0, 16.0), icons::TICK, accent(v.dark_mode), 1.8);
     }
-    icons::paint(ui.painter(), square(40.0, 17.0), icon, v.text_color(), 1.3);
+    let mut start = 20.0;
+    if !icon.is_empty() {
+        icons::paint(ui.painter(), square(start + 8.5, 17.0), icon, v.text_color(), 1.3);
+        start += 25.0;
+    }
     let font = egui::FontId::proportional(13.0);
-    ui.painter().text(r.left_center() + vec2(58.0, 0.0), Align2::LEFT_CENTER, label, font, v.text_color());
+    ui.painter().text(r.left_center() + vec2(start, 0.0), Align2::LEFT_CENTER, label, font, v.text_color());
     let font = egui::FontId::proportional(11.0);
     ui.painter().text(r.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, keys, font, v.weak_text_color());
+    resp
+}
+
+fn top_entry(ui: &mut Ui, label: &str, keys: &str) -> egui::Response {
+    let resp = top_row(ui, "", label, keys, false);
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{label} {keys}").trim_end()));
+    if resp.clicked() {
+        ui.close();
+    }
+    resp
+}
+
+fn top_item(ui: &mut Ui, label: &str, keys: &str) -> bool {
+    top_entry(ui, label, keys).clicked()
+}
+
+/// One that's on or off.
+fn switch_item(ui: &mut Ui, label: &str, keys: &str, on: bool) -> bool {
+    let resp = top_row(ui, "", label, keys, on);
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on, label));
+    if resp.clicked() {
+        ui.close();
+    }
+    resp.clicked()
+}
+
+/// A tool, with a tick if the toolbar has it. The menu stays open.
+fn tool_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: bool) -> bool {
+    let resp = top_row(ui, icon, label, keys, on);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
     resp.clicked()
 }
 
