@@ -137,6 +137,28 @@
     "export_one_page": "يحصل كل إطار على صفحة في PDF وPowerPoint. من دون إطارات، يكون كل شيء في صفحة واحدة.",
     "pptx_shapes": "أشكال قابلة للتعديل",
     "pptx_images": "صور",
-    "pptx_images_about": "يبدو مطابقًا للرسم تمامًا، لكن لا يمكن تعديله هناك."
+    "pptx_images_about": "يبدو مطابقًا للرسم تمامًا، لكن لا يمكن تعديله هناك.",
+    "item": "عنصر {number}",
+    "export_library": "تصدير المكتبة",
+    "export_ticked": "تصدير {count}...",
+    "add_to_drawing": "إضافة إلى الرسم",
+    "rename": "إعادة تسمية",
+    "rename_about": "انقر نقرًا مزدوجًا لإعادة تسميته",
+    "name_hint": "اكتب اسمًا ثم اضغط Enter",
+    "libraries": "المكتبات",
+    "search_libraries": "ابحث في {count} مكتبة",
+    "popular": "الأكثر شعبية",
+    "newest": "الأحدث",
+    "add": "إضافة",
+    "added": "تمت الإضافة",
+    "by": "بواسطة {author}",
+    "downloads": "{count} تنزيل",
+    "remove_library": "انقر لإزالة عناصرها من مكتبتك",
+    "libraries_failed": "تعذّر تحميل المكتبات.",
+    "check_internet": "تحقق من اتصالك بالإنترنت وحاول مرة أخرى.",
+    "try_again": "حاول مرة أخرى"
+  },
+  "labels": {
+    "arrange": "ترتيب"
   }
 }

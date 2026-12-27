@@ -137,10 +137,30 @@
     "export_one_page": "PDF og PowerPoint får én side for hver ramme. Uten rammer er alt på én side.",
     "pptx_shapes": "Redigerbare former",
     "pptx_images": "Bilder",
-    "pptx_images_about": "Ser ut akkurat som tegningen, men kan ikke redigeres der."
+    "pptx_images_about": "Ser ut akkurat som tegningen, men kan ikke redigeres der.",
+    "item": "Element {number}",
+    "export_library": "Eksporter bibliotek",
+    "export_ticked": "Eksporter {count}...",
+    "add_to_drawing": "Legg til i tegningen",
+    "rename": "Gi nytt navn",
+    "rename_about": "Dobbeltklikk for å gi nytt navn",
+    "name_hint": "Skriv et navn, og trykk Enter",
+    "libraries": "Biblioteker",
+    "search_libraries": "Søk i {count} biblioteker",
+    "popular": "Populære",
+    "newest": "Nyeste",
+    "add": "Legg til",
+    "added": "Lagt til",
+    "by": "av {author}",
+    "downloads": "{count} nedlastinger",
+    "remove_library": "Klikk for å fjerne elementene fra biblioteket ditt",
+    "libraries_failed": "Bibliotekene kunne ikke lastes inn.",
+    "check_internet": "Sjekk internettforbindelsen og prøv igjen.",
+    "try_again": "Prøv igjen"
   },
   "labels": {
     "showHints": "Verktøylinjetips",
-    "minimap": "Minikart"
+    "minimap": "Minikart",
+    "arrange": "Ordne"
   }
 }

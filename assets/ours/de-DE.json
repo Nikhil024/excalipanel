@@ -137,6 +137,28 @@
     "export_one_page": "PDF und PowerPoint erhalten eine Seite pro Rahmen. Ohne Rahmen steht alles auf einer Seite.",
     "pptx_shapes": "Bearbeitbare Formen",
     "pptx_images": "Bilder",
-    "pptx_images_about": "Sieht genau wie die Zeichnung aus, lässt sich dort aber nicht bearbeiten."
+    "pptx_images_about": "Sieht genau wie die Zeichnung aus, lässt sich dort aber nicht bearbeiten.",
+    "item": "Element {number}",
+    "export_library": "Bibliothek exportieren",
+    "export_ticked": "{count} exportieren...",
+    "add_to_drawing": "Zur Zeichnung hinzufügen",
+    "rename": "Umbenennen",
+    "rename_about": "Zum Umbenennen doppelklicken",
+    "name_hint": "Namen eingeben und Enter drücken",
+    "libraries": "Bibliotheken",
+    "search_libraries": "{count} Bibliotheken durchsuchen",
+    "popular": "Beliebt",
+    "newest": "Neueste",
+    "add": "Hinzufügen",
+    "added": "Hinzugefügt",
+    "by": "von {author}",
+    "downloads": "{count} Downloads",
+    "remove_library": "Klicken, um ihre Elemente aus deiner Bibliothek zu entfernen",
+    "libraries_failed": "Die Bibliotheken konnten nicht geladen werden.",
+    "check_internet": "Prüfe deine Internetverbindung und versuche es erneut.",
+    "try_again": "Erneut versuchen"
+  },
+  "labels": {
+    "arrange": "Anordnen"
   }
 }

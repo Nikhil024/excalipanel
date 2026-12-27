@@ -238,7 +238,7 @@ mod tests {
     fn the_keys_used_exist() {
         let known = read(0);
         let mut n = 0;
-        for file in ["ui.rs", "app.rs", "canvas.rs", "preferences.rs", "connect.rs", "ai.rs", "agent.rs", "model.rs", "export.rs", "update.rs", "keys.rs", "describe.rs", "present.rs", "home.rs"] {
+        for file in ["ui.rs", "app.rs", "canvas.rs", "preferences.rs", "connect.rs", "ai.rs", "agent.rs", "model.rs", "export.rs", "update.rs", "keys.rs", "describe.rs", "present.rs", "home.rs", "library.rs", "browse.rs"] {
             let Ok(code) = std::fs::read_to_string(format!("{}/src/{file}", env!("CARGO_MANIFEST_DIR"))) else { continue };
             let parts: Vec<&str> = code.split('"').collect();
             for s in parts.iter().skip(1) {
@@ -246,9 +246,9 @@ mod tests {
                 let families = [
                     "labels", "buttons", "toolBar", "hints", "helpDialog", "imageExportDialog", "alerts", "errors", "toast",
                     "chat", "colors", "colorPicker", "welcomeScreen", "bucketfill", "clearCanvasDialog", "stats", "element",
-                    "publishDialog", "keys", "mermaid", "app",
+                    "publishDialog", "keys", "mermaid", "library", "confirmDialog", "app",
                 ];
-                let is_key = s.contains('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_'));
+                let is_key = s.contains('.') && ![".excalidrawlib", ".json"].iter().any(|e| s.ends_with(e)) && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_'));
                 if is_key && families.contains(&family) {
                     assert!(known.contains_key(*s), "{file}: {s}");
                     // ours are translated from what the code has

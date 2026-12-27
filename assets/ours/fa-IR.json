@@ -137,6 +137,28 @@
     "export_one_page": "در PDF و PowerPoint هر قاب یک صفحه دارد. بدون قاب، همه‌چیز در یک صفحه است.",
     "pptx_shapes": "شکل‌های قابل ویرایش",
     "pptx_images": "تصویر",
-    "pptx_images_about": "دقیقاً مانند طراحی دیده می‌شود، اما آنجا قابل ویرایش نیست."
+    "pptx_images_about": "دقیقاً مانند طراحی دیده می‌شود، اما آنجا قابل ویرایش نیست.",
+    "item": "مورد {number}",
+    "export_library": "خروجی گرفتن از کتابخانه",
+    "export_ticked": "خروجی گرفتن از {count}...",
+    "add_to_drawing": "افزودن به طراحی",
+    "rename": "تغییر نام",
+    "rename_about": "برای تغییر نام دوبار کلیک کنید",
+    "name_hint": "نامی بنویسید و Enter را بزنید",
+    "libraries": "کتابخانه‌ها",
+    "search_libraries": "جستجو در {count} کتابخانه",
+    "popular": "محبوب",
+    "newest": "جدیدترین",
+    "add": "افزودن",
+    "added": "افزوده شد",
+    "by": "از {author}",
+    "downloads": "{count} بارگیری",
+    "remove_library": "برای حذف موارد آن از کتابخانه خود کلیک کنید",
+    "libraries_failed": "کتابخانه‌ها بارگذاری نشدند.",
+    "check_internet": "اتصال اینترنت خود را بررسی و دوباره تلاش کنید.",
+    "try_again": "تلاش دوباره"
+  },
+  "labels": {
+    "arrange": "چیدمان"
   }
 }

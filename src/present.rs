@@ -11,8 +11,8 @@ use crate::lang::{fill, t, visual};
 use crate::model::*;
 use crate::raster;
 use crate::shape;
-use crate::ui::{accent, icon_button, island, paragraph, with_keys};
-use egui::{Align2, Color32, Context, CornerRadius, Key, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use crate::ui::{Naming, accent, first_button, icon_button, island, paragraph, with_keys};
+use egui::{Align2, Color32, Context, CornerRadius, Key, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,7 +34,7 @@ pub struct Slides {
     show: Option<Show>,
     /// Whether the window was told to fill the screen.
     full: bool,
-    rename: Option<Rename>,
+    rename: Option<Naming>,
     /// Where they are in the panel, on their way to where they belong.
     cards: HashMap<String, Card>,
     /// The one that's being dragged, and where on it the mouse is.
@@ -67,12 +67,6 @@ struct Show {
 struct Card {
     at: Vec2,
     lift: f32,
-}
-
-struct Rename {
-    id: String,
-    text: String,
-    fresh: bool,
 }
 
 /// A slide as the panel shows it, and what it was made from.
@@ -159,6 +153,12 @@ impl App {
         self.slides.open && !self.prefs.zen && !self.view
     }
 
+    /// Opens or closes the panel. It's where the library is, so it's one or the other.
+    pub fn toggle_slides(&mut self) {
+        self.slides.open = !self.slides.open;
+        self.library.open &= !self.slides.open;
+    }
+
     /// Starts the presentation, at the slide that's selected or has what's selected in it.
     /// Without slides, the panel tells how to make them.
     pub fn present(&mut self) {
@@ -170,6 +170,7 @@ impl App {
         let Some(first) = slides.first() else {
             // the panel says how to make them
             (self.slides.open, self.prefs.zen, self.view) = (true, false, false);
+            self.library.open = false;
             return;
         };
         let selected = self.ed.selection();
@@ -421,11 +422,8 @@ impl App {
             return;
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            let dark = ui.visuals().dark_mode;
-            let ink = if dark { Color32::from_rgb(0x12, 0x12, 0x12) } else { Color32::WHITE };
-            let start = RichText::new(Action::Present.name()).color(ink);
-            let start = egui::Button::new(start).fill(accent(dark));
-            if ui.add_sized(vec2(ui.available_width(), 34.0), start).on_hover_text(self.keys(Action::Present)).clicked() {
+            let start = first_button(ui, Action::Present.name(), vec2(ui.available_width(), 34.0));
+            if start.on_hover_text(self.keys(Action::Present)).clicked() {
                 self.present();
             }
             ui.add_space(6.0);
@@ -475,7 +473,7 @@ impl App {
                 from = Some(i);
             }
             if resp.double_clicked() {
-                self.slides.rename = Some(Rename { id: f.id.clone(), text: f.title().into(), fresh: true });
+                self.slides.rename = Some(Naming::new(f.id.clone(), f.title().into()));
             } else if resp.clicked() {
                 go = Some(f.clone());
             }
@@ -633,21 +631,10 @@ impl App {
             ui.painter().galley(at, name, color);
             return;
         };
-        let edit = egui::TextEdit::singleline(&mut n.text).font(font).margin(Margin::symmetric(4, 2));
-        let out = ui.put(r.shrink2(vec2(0.0, 1.0)), edit);
-        if std::mem::take(&mut n.fresh) {
-            out.request_focus();
-            let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(n.text.chars().count()));
-            let mut state = egui::text_edit::TextEditState::load(ui.ctx(), out.id).unwrap_or_default();
-            state.cursor.set_char_range(Some(all));
-            state.store(ui.ctx(), out.id);
-        } else if !out.has_focus() {
-            let name = n.text.trim().to_string();
-            self.slides.rename = None;
-            let given_up = ui.input(|i| i.key_pressed(Key::Escape));
-            if !given_up && name != f.title() {
-                self.ed.edit(&f.id, |e| e.name = Some(name).filter(|n| !n.is_empty()));
-            }
+        let Some(name) = n.show(ui, r.shrink2(vec2(0.0, 1.0)), 13.0) else { return };
+        self.slides.rename = None;
+        if let Some(name) = name.filter(|n| n != f.title()) {
+            self.ed.edit(&f.id, |e| e.name = Some(name).filter(|n| !n.is_empty()));
         }
     }
 }

@@ -389,7 +389,12 @@ impl Element {
     pub fn from_json(v: &Value) -> Option<Element> {
         let mut m = v.as_object()?.clone();
         m.get("type")?.as_str()?;
-        let is = |t: &str| v["type"] == t;
+        // what lines were once called
+        let old_line = v["type"] == "draw";
+        if old_line {
+            m.insert("type".into(), "line".into());
+        }
+        let is = |t: &str| v["type"] == t || old_line && t == "line";
         // a missing end arrowhead means "arrow", an explicit null means none
         if is("arrow") && !m.contains_key("endArrowhead") {
             m.insert("endArrowhead".into(), "arrow".into());
@@ -399,6 +404,12 @@ impl Element {
             m.insert("roundness".into(), json!({ "type": kind }));
         }
         m.retain(|_, v| !v.is_null());
+        for k in ["x", "y", "width", "height", "angle", "strokeWidth", "roughness", "opacity", "fontSize", "lineHeight"] {
+            // some have numbers in quotes
+            if let Some(f) = m.get(k).and_then(Value::as_str).and_then(|s| s.parse::<f64>().ok()) {
+                m.insert(k.into(), json!(f));
+            }
+        }
         for k in ["seed", "version", "versionNonce", "updated"] {
             if let Some(f) = m.get(k).and_then(Value::as_f64) {
                 m.insert(k.into(), json!(f as i64));

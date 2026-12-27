@@ -83,7 +83,8 @@ fn is_here(address: &str) -> bool {
     address.starts_with("http://127.0.0.1:")
 }
 
-fn get(source: &str, address: &str, seconds: u64) -> Result<ureq::http::Response<ureq::Body>, String> {
+/// Asks for something on the web. `source` is what it's for.
+pub(crate) fn get(source: &str, address: &str, seconds: u64) -> Result<ureq::http::Response<ureq::Body>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .tls_config(crate::ai::tls())
         .https_only(!is_here(source))

@@ -137,6 +137,28 @@
     "export_one_page": "PDF 和 PowerPoint 中每个画框占一页。没有画框时，所有内容都在一页上。",
     "pptx_shapes": "可编辑的形状",
     "pptx_images": "图片",
-    "pptx_images_about": "与绘图完全一致，但无法在 PowerPoint 中编辑。"
+    "pptx_images_about": "与绘图完全一致，但无法在 PowerPoint 中编辑。",
+    "item": "素材 {number}",
+    "export_library": "导出素材库",
+    "export_ticked": "导出 {count} 项...",
+    "add_to_drawing": "添加到绘图",
+    "rename": "重命名",
+    "rename_about": "双击可重命名",
+    "name_hint": "输入名称，然后按 Enter",
+    "libraries": "素材库",
+    "search_libraries": "搜索 {count} 个素材库",
+    "popular": "热门",
+    "newest": "最新",
+    "add": "添加",
+    "added": "已添加",
+    "by": "作者：{author}",
+    "downloads": "{count} 次下载",
+    "remove_library": "点击可从你的素材库中移除其内容",
+    "libraries_failed": "无法加载素材库。",
+    "check_internet": "请检查网络连接后重试。",
+    "try_again": "重试"
+  },
+  "labels": {
+    "arrange": "排列"
   }
 }

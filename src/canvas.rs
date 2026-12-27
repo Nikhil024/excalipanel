@@ -761,8 +761,7 @@ impl App {
         if matches!(self.canvas.gesture, Gesture::None)
             && let Some(id) = self.on_width_handle(p)
         {
-            self.ed.edit(&id, |e| e.auto_resize = Some(true));
-            self.ed.remeasure(&id);
+            self.ed.auto_size(&id);
             self.ed.commit();
             // another click isn't a double click on what's below
             self.canvas.clicked = None;

@@ -137,7 +137,26 @@
     "export_one_page": "PDF in PowerPoint imata stran za vsak okvir. Brez okvirov je vse na eni strani.",
     "pptx_shapes": "Uredljive oblike",
     "pptx_images": "Slike",
-    "pptx_images_about": "Videti je natanko kot risba, vendar je tam ni mogoče urejati."
+    "pptx_images_about": "Videti je natanko kot risba, vendar je tam ni mogoče urejati.",
+    "item": "Element {number}",
+    "export_library": "Izvozi knjižnico",
+    "export_ticked": "Izvozi {count}...",
+    "add_to_drawing": "Dodaj na risbo",
+    "rename": "Preimenuj",
+    "rename_about": "Dvokliknite za preimenovanje",
+    "name_hint": "Vpišite ime in pritisnite Enter",
+    "libraries": "Knjižnice",
+    "search_libraries": "Išči po knjižnicah ({count})",
+    "popular": "Priljubljene",
+    "newest": "Najnovejše",
+    "add": "Dodaj",
+    "added": "Dodano",
+    "by": "avtor: {author}",
+    "downloads": "Prenosi: {count}",
+    "remove_library": "Kliknite, da odstranite njene elemente iz svoje knjižnice",
+    "libraries_failed": "Knjižnic ni bilo mogoče naložiti.",
+    "check_internet": "Preverite internetno povezavo in poskusite znova.",
+    "try_again": "Poskusi znova"
   },
   "hints": {
     "stickynote": "Kliknite, da postavite listek, ali povlecite, da mu določite velikost"
@@ -147,7 +166,9 @@
   },
   "labels": {
     "showHints": "Namigi orodne vrstice",
-    "minimap": "Mini zemljevid"
+    "minimap": "Mini zemljevid",
+    "arrange": "Razporedi",
+    "removeFrame": "Odstrani okvir"
   },
   "buttons": {
     "reset": "Ponastavi"

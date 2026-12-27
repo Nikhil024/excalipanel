@@ -137,6 +137,28 @@
     "export_one_page": "PDF y PowerPoint tienen una página por cada marco. Sin marcos, todo va en una sola página.",
     "pptx_shapes": "Formas editables",
     "pptx_images": "Imágenes",
-    "pptx_images_about": "Se ve exactamente como el dibujo, pero no se puede editar allí."
+    "pptx_images_about": "Se ve exactamente como el dibujo, pero no se puede editar allí.",
+    "item": "Elemento {number}",
+    "export_library": "Exportar biblioteca",
+    "export_ticked": "Exportar {count}...",
+    "add_to_drawing": "Añadir al dibujo",
+    "rename": "Cambiar nombre",
+    "rename_about": "Haz doble clic para cambiarle el nombre",
+    "name_hint": "Escribe un nombre y pulsa Intro",
+    "libraries": "Bibliotecas",
+    "search_libraries": "Buscar en {count} bibliotecas",
+    "popular": "Populares",
+    "newest": "Más recientes",
+    "add": "Añadir",
+    "added": "Añadida",
+    "by": "de {author}",
+    "downloads": "{count} descargas",
+    "remove_library": "Haz clic para quitar sus elementos de tu biblioteca",
+    "libraries_failed": "No se pudieron cargar las bibliotecas.",
+    "check_internet": "Comprueba tu conexión a internet e inténtalo de nuevo.",
+    "try_again": "Reintentar"
+  },
+  "labels": {
+    "arrange": "Organizar"
   }
 }

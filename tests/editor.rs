@@ -315,3 +315,159 @@ fn text_scales_by_its_corners_and_wraps_by_its_sides() {
     assert!(narrow.shown_text().contains('\n') && narrow.size() == 20.0);
     assert!(near([narrow.x, narrow.y], [0.0, 0.0], 0.01), "{} {}", narrow.x, narrow.y);
 }
+
+fn add_text(ed: &mut Editor, s: &str, x: f64, y: f64) -> String {
+    let e = ed.new_element(Kind::Text, [x, y]);
+    let id = ed.add(e);
+    ed.set_text(&id, s);
+    id
+}
+
+#[test]
+fn a_frame_goes_around_the_selection() {
+    let mut ed = Editor::default();
+    let under = add_shape(&mut ed, Kind::Rectangle, -200.0, 0.0, 50.0, 50.0);
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 100.0, 100.0);
+    let label = ed.ensure_label(&a).unwrap();
+    let within = add_shape(&mut ed, Kind::Ellipse, 120.0, 10.0, 20.0, 20.0);
+    let above = add_shape(&mut ed, Kind::Rectangle, -200.0, 100.0, 50.0, 50.0);
+    let b = add_shape(&mut ed, Kind::Rectangle, 200.0, 0.0, 100.0, 100.0);
+    // half of it is outside
+    let far = add_shape(&mut ed, Kind::Rectangle, 290.0, 50.0, 100.0, 100.0);
+    ed.selected = ids(&[&a, &b]);
+    assert_eq!(ed.frame_to_remove(), None);
+    ed.wrap_in_frame();
+    let frame = ed.selected.iter().next().unwrap().clone();
+    let f = ed.get(&frame).unwrap();
+    assert_eq!((f.x, f.y, f.width, f.height), (-16.0, -16.0, 332.0, 132.0));
+    let order: Vec<&String> = ed.elements().iter().map(|e| &e.id).collect();
+    assert_eq!(order, [&under, &a, &label, &within, &b, &frame, &above, &far]);
+    let held = |ed: &Editor, id: &String| ed.get(id).unwrap().frame_id.clone();
+    for id in [&a, &label, &within, &b] {
+        assert_eq!(held(&ed, id), Some(frame.clone()));
+    }
+    assert_eq!((held(&ed, &far), held(&ed, &under)), (None, None));
+
+    // with all of what's in it selected it's taken away
+    ed.select_inside(&frame);
+    assert_eq!(ed.selected, ids(&[&a, &within, &b]));
+    assert_eq!(ed.frame_to_remove(), Some(frame.clone()));
+    ed.selected.remove(&within);
+    assert_eq!(ed.frame_to_remove(), None);
+    ed.selected.insert(within.clone());
+    ed.remove_frame();
+    assert!(ed.get(&frame).is_none() && held(&ed, &label).is_none());
+    assert_eq!(ed.selected, ids(&[&a, &within, &b]));
+
+    // or emptied, and stays
+    ed.wrap_in_frame();
+    let frame = ed.selected.iter().next().unwrap().clone();
+    ed.empty_frame(&frame);
+    assert!(ed.elements().iter().all(|e| e.frame_id.is_none()));
+    assert_eq!(ed.selected, ids(&[&frame]));
+}
+
+#[test]
+fn a_frame_takes_whole_groups_and_fits_pictures() {
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 100.0, 100.0);
+    let c = add_shape(&mut ed, Kind::Rectangle, 10.0, 10.0, 20.0, 20.0);
+    let d = add_shape(&mut ed, Kind::Rectangle, 300.0, 10.0, 20.0, 20.0);
+    // a group that reaches out of it stays out
+    ed.selected = ids(&[&c, &d]);
+    ed.group_selected();
+    ed.selected = ids(&[&a]);
+    ed.wrap_in_frame();
+    assert_eq!(ed.elements().iter().filter(|e| e.frame_id.is_some()).count(), 1);
+
+    let mut ed = Editor::default();
+    let picture = add_shape(&mut ed, Kind::Image, 0.0, 0.0, 200.0, 100.0);
+    let mark = add_shape(&mut ed, Kind::Ellipse, 50.0, 50.0, 20.0, 20.0);
+    ed.selected = ids(&[&picture, &mark]);
+    ed.wrap_in_frame();
+    let f = ed.selection()[0].clone();
+    assert_eq!((f.x, f.y, f.width, f.height), (0.0, 0.0, 200.0, 100.0));
+
+    // one that's selected in an open group leaves it
+    let mut ed = Editor::default();
+    let a = add_shape(&mut ed, Kind::Rectangle, 0.0, 0.0, 100.0, 100.0);
+    let b = add_shape(&mut ed, Kind::Rectangle, 300.0, 0.0, 100.0, 100.0);
+    ed.selected = ids(&[&a, &b]);
+    ed.group_selected();
+    ed.open_group = ed.get(&a).unwrap().group_ids.last().cloned();
+    ed.selected = ids(&[&a]);
+    ed.wrap_in_frame();
+    assert!(ed.get(&a).unwrap().group_ids.is_empty() && ed.open_group.is_none());
+}
+
+#[test]
+fn a_text_gets_a_box_and_leaves_it() {
+    let mut ed = Editor::default();
+    let t = add_text(&mut ed, "some words", 300.0, 100.0);
+    let before = ed.get(&t).unwrap().clone();
+    let arrow = add_arrow(&mut ed, [100.0, before.y + 10.0], [before.x - 4.0, before.y + before.height / 2.0]);
+    let bound = |ed: &Editor| ed.get(&arrow).unwrap().end_binding.as_ref().map(|b| b.element_id.clone());
+    assert_eq!(bound(&ed), Some(t.clone()));
+    ed.edit(&t, |e| (e.stroke_color, e.angle) = ("#e03131".into(), 0.4));
+    ed.selected = ids(&[&t]);
+    ed.wrap_texts();
+    let c = ed.selection()[0].clone();
+    let now = ed.get(&t).unwrap().clone();
+    assert_eq!((c.kind.clone(), c.stroke_color.as_str(), c.angle), (Kind::Rectangle, "#e03131", 0.4));
+    assert_eq!((now.text.clone(), now.container_id.clone()), (before.text.clone(), Some(c.id.clone())));
+    assert!(near([now.x, now.y], [before.x, before.y], 1.0), "it stays where it was");
+    assert!((c.width - before.width - 10.0).abs() <= 1.0 && (c.height - before.height - 10.0).abs() <= 1.0);
+    assert_eq!(ed.index(&c.id).unwrap() + 1, ed.index(&t).unwrap());
+    // the arrow is at the box
+    assert_eq!(bound(&ed), Some(c.id.clone()));
+    assert!(ed.get(&c.id).unwrap().bound_elements.iter().flatten().any(|b| b.id == arrow));
+    assert!(ed.get(&t).unwrap().bound_elements.is_none());
+
+    ed.unbind_texts();
+    let free = ed.get(&t).unwrap().clone();
+    assert!(near([free.x, free.y], [now.x, now.y], 0.01) && free.text == now.text && free.angle == 0.4);
+    assert_eq!((free.container_id.clone(), free.auto_resize), (None, Some(false)));
+    assert_eq!(ed.selected, ids(&[&t, &c.id]));
+    assert!(ed.labelled().is_empty());
+}
+
+#[test]
+fn a_text_is_put_in_the_selected_shape() {
+    let words = "a text that is longer than the box it goes in";
+    for kind in [Kind::Rectangle, Kind::Ellipse, Kind::Diamond, Kind::StickyNote] {
+        let mut ed = Editor::default();
+        let t = add_text(&mut ed, words, 400.0, 0.0);
+        let c = add_shape(&mut ed, kind.clone(), 0.0, 0.0, 120.0, 30.0);
+        let over = add_shape(&mut ed, Kind::Rectangle, 900.0, 0.0, 10.0, 10.0);
+        ed.selected = ids(&[&t, &c]);
+        assert_eq!(ed.text_and_shape(), Some((t.clone(), c.clone())));
+        assert!(ed.free_texts().is_empty(), "the shape is the one to put it in");
+        ed.bind_text();
+        assert_eq!(ed.selected, ids(&[&c]));
+        assert_eq!(ed.elements().iter().map(|e| &e.id).collect::<Vec<_>>(), [&c, &t, &over]);
+        let (shape, text) = (ed.get(&c).unwrap().clone(), ed.get(&t).unwrap().clone());
+        assert!(shape.height > 30.0 && text.shown_text().contains('\n'), "{kind:?}");
+        assert!(near(shape::center(&shape), shape::center(&text), 12.0), "{kind:?}");
+        // and out again: the shape is as high as before
+        ed.unbind_texts();
+        let text = ed.get(&t).unwrap();
+        assert!(text.container_id.is_none() && text.shown_text().contains('\n') && text.source_text() == words);
+        if kind != Kind::StickyNote {
+            assert_eq!(ed.get(&c).unwrap().height, 30.0, "{kind:?}");
+        }
+        // as wide as its words again
+        ed.auto_size(&t);
+        assert_eq!(ed.get(&t).unwrap().shown_text(), words);
+    }
+    // an arrow has its text half way
+    let mut ed = Editor::default();
+    let t = add_text(&mut ed, "yes", 400.0, 300.0);
+    let arrow = add_arrow(&mut ed, [0.0, 0.0], [200.0, 0.0]);
+    ed.selected = ids(&[&t, &arrow]);
+    ed.bind_text();
+    assert!(near(shape::center(ed.get(&t).unwrap()), [100.0, 0.0], 1.0));
+    // a shape that has a text takes no other
+    let other = add_text(&mut ed, "no", 0.0, 300.0);
+    ed.selected = ids(&[&other, &arrow]);
+    assert_eq!((ed.text_and_shape(), ed.free_texts()), (None, vec![other]));
+}

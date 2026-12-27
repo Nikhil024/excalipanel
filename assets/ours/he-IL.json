@@ -137,7 +137,26 @@
     "export_one_page": "ב-PDF וב-PowerPoint יש עמוד לכל מסגרת. בלי מסגרות, הכול בעמוד אחד.",
     "pptx_shapes": "צורות שניתן לערוך",
     "pptx_images": "תמונות",
-    "pptx_images_about": "נראה בדיוק כמו הציור, אבל אי אפשר לערוך אותו שם."
+    "pptx_images_about": "נראה בדיוק כמו הציור, אבל אי אפשר לערוך אותו שם.",
+    "item": "פריט {number}",
+    "export_library": "ייצוא הספריה",
+    "export_ticked": "ייצוא {count}...",
+    "add_to_drawing": "הוספה לציור",
+    "rename": "שינוי שם",
+    "rename_about": "לחצו לחיצה כפולה כדי לשנות את השם",
+    "name_hint": "הקלידו שם ולחצו Enter",
+    "libraries": "ספריות",
+    "search_libraries": "חיפוש ב-{count} ספריות",
+    "popular": "פופולריות",
+    "newest": "החדשות ביותר",
+    "add": "הוספה",
+    "added": "נוספה",
+    "by": "מאת {author}",
+    "downloads": "{count} הורדות",
+    "remove_library": "לחצו כדי להסיר את הפריטים שלה מהספרייה שלכם",
+    "libraries_failed": "לא ניתן היה לטעון את הספריות.",
+    "check_internet": "בדקו את החיבור לאינטרנט ונסו שוב.",
+    "try_again": "ניסיון נוסף"
   },
   "hints": {
     "stickynote": "לחיצה תמקם פתק, גרירה תקבע את גודלו"
@@ -147,7 +166,9 @@
   },
   "labels": {
     "showHints": "רמזים בסרגל הכלים",
-    "minimap": "מפה מוקטנת"
+    "minimap": "מפה מוקטנת",
+    "arrange": "סידור",
+    "removeFrame": "הסרת המסגרת"
   },
   "buttons": {
     "reset": "איפוס"

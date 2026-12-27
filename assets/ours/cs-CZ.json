@@ -137,9 +137,31 @@
     "export_one_page": "PDF a PowerPoint mají stránku pro každý rám. Bez rámů je vše na jedné stránce.",
     "pptx_shapes": "Upravitelné tvary",
     "pptx_images": "Obrázky",
-    "pptx_images_about": "Vypadá přesně jako kresba, ale nedá se tam upravovat."
+    "pptx_images_about": "Vypadá přesně jako kresba, ale nedá se tam upravovat.",
+    "item": "Položka {number}",
+    "export_library": "Exportovat knihovnu",
+    "export_ticked": "Exportovat {count}...",
+    "add_to_drawing": "Přidat do kresby",
+    "rename": "Přejmenovat",
+    "rename_about": "Přejmenujete ji dvojitým kliknutím",
+    "name_hint": "Napište název a stiskněte Enter",
+    "libraries": "Knihovny",
+    "search_libraries": "Hledat v knihovnách ({count})",
+    "popular": "Oblíbené",
+    "newest": "Nejnovější",
+    "add": "Přidat",
+    "added": "Přidáno",
+    "by": "autor: {author}",
+    "downloads": "Stažení: {count}",
+    "remove_library": "Kliknutím odeberete její položky ze své knihovny",
+    "libraries_failed": "Knihovny se nepodařilo načíst.",
+    "check_internet": "Zkontrolujte připojení k internetu a zkuste to znovu.",
+    "try_again": "Zkusit znovu"
   },
   "toolBar": {
     "embeddable": "Vložený web"
+  },
+  "labels": {
+    "arrange": "Uspořádat"
   }
 }

@@ -137,9 +137,31 @@
     "export_one_page": "PDF și PowerPoint au câte o pagină pentru fiecare cadru. Fără cadre, totul este pe o singură pagină.",
     "pptx_shapes": "Forme editabile",
     "pptx_images": "Imagini",
-    "pptx_images_about": "Arată exact ca desenul, dar nu poate fi editat acolo."
+    "pptx_images_about": "Arată exact ca desenul, dar nu poate fi editat acolo.",
+    "item": "Element {number}",
+    "export_library": "Exportare bibliotecă",
+    "export_ticked": "Exportare {count}...",
+    "add_to_drawing": "Adaugă în desen",
+    "rename": "Redenumește",
+    "rename_about": "Dă dublu clic pentru a redenumi",
+    "name_hint": "Scrie un nume, apoi apasă Enter",
+    "libraries": "Biblioteci",
+    "search_libraries": "Caută în biblioteci ({count})",
+    "popular": "Populare",
+    "newest": "Cele mai noi",
+    "add": "Adaugă",
+    "added": "Adăugată",
+    "by": "de {author}",
+    "downloads": "Descărcări: {count}",
+    "remove_library": "Dă clic pentru a-i elimina elementele din biblioteca ta",
+    "libraries_failed": "Bibliotecile nu au putut fi încărcate.",
+    "check_internet": "Verifică conexiunea la internet și încearcă din nou.",
+    "try_again": "Încearcă din nou"
   },
   "keys": {
     "spacebar": "Spațiu"
+  },
+  "labels": {
+    "arrange": "Aranjare"
   }
 }

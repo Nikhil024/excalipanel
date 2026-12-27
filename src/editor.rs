@@ -178,6 +178,8 @@ pub struct Editor {
     /// The group whose elements are selected one by one.
     pub open_group: Option<String>,
     pub style: Style,
+    /// The height of shapes that grew with their text: before, and since.
+    grown: HashMap<String, (f64, f64)>,
     undo: Vec<State>,
     redo: Vec<State>,
     base: State,
@@ -213,6 +215,7 @@ impl Editor {
             selected: Ids::new(),
             open_group: None,
             style: Style::default(),
+            grown: HashMap::new(),
             undo: vec![],
             redo: vec![],
         };
@@ -715,7 +718,14 @@ impl Editor {
     pub fn remeasure(&mut self, id: &str) {
         let Some(t) = self.get(id).cloned() else { return };
         if let Some(c) = &t.container_id {
+            let height = |ed: &Self| ed.get(c).map_or(0.0, |c| c.height);
+            let before = height(self);
             self.refresh(&HashSet::from([c.clone()]));
+            let after = height(self);
+            if after != before {
+                let first = self.grown.get(c).filter(|(_, grown)| *grown == before).map_or(before, |g| g.0);
+                self.grown.insert(c.clone(), (first, after));
+            }
             return;
         }
         let (font, size, lh) = (t.font(), t.size(), t.line_height());
@@ -1760,6 +1770,249 @@ impl Editor {
         for id in inside {
             self.edit(&id, |e| e.frame_id = Some(frame.into()));
         }
+    }
+
+    // ------------------------------------------------- frames around the selection
+
+    /// The frame that has the selection and nothing else in it.
+    pub fn frame_to_remove(&self) -> Option<String> {
+        let frame = self.selection().first()?.frame_id.clone()?;
+        self.get(&frame)?;
+        let inside = self.children(&frame);
+        (inside == self.selected).then_some(frame)
+    }
+
+    /// What's in a frame, without the labels.
+    fn children(&self, frame: &str) -> Ids {
+        let within = |e: &&Arc<Element>| e.container_id.is_none() && e.frame_id.as_deref() == Some(frame);
+        self.scene.elements.iter().filter(within).map(|e| e.id.clone()).collect()
+    }
+
+    /// Puts a new frame around the selection and whatever lies within it.
+    pub fn wrap_in_frame(&mut self) {
+        const PADDING: f64 = 16.0;
+        let Some(b) = self.bounds_of(&self.selected) else { return };
+        let mut inside = self.selected.clone();
+        inside.extend(self.framed_along(b, b.expand(PADDING)));
+        // a picture with something drawn on it fills its frame
+        let picture = self
+            .selection()
+            .iter()
+            .any(|e| e.kind == Kind::Image && shape::scene_bounds(e).contains_bounds(&b));
+        let b = if picture { b } else { self.bounds_of(&inside).unwrap_or(b).expand(PADDING) };
+        // a part of a group leaves it
+        if let Some(open) = self.open_group.take() {
+            for id in self.with_labels(&self.selected) {
+                self.edit(&id, |e| {
+                    if let Some(i) = e.group_ids.iter().position(|g| *g == open) {
+                        e.group_ids.truncate(i);
+                    }
+                });
+            }
+        }
+        let mut frame = self.new_element(Kind::Frame, [b.x1, b.y1]);
+        (frame.width, frame.height) = (b.width(), b.height());
+        let id = frame.id.clone();
+        // it goes where its lowest element was, with all of them right below it
+        let inside = self.with_labels(&inside);
+        let at = self.scene.elements.iter().position(|e| inside.contains(&e.id)).unwrap_or(0);
+        let (mut children, mut rest): (Vec<_>, Vec<_>) =
+            self.scene.elements.drain(..).partition(|e| inside.contains(&e.id));
+        children.push(Arc::new(frame));
+        rest.splice(at..at, children);
+        self.scene.elements = rest;
+        for e in &inside {
+            self.edit(e, |e| e.frame_id = Some(id.clone()));
+        }
+        self.selected = Ids::from([id]);
+    }
+
+    /// What isn't selected but within the new frame too. Groups come whole or not at all.
+    fn framed_along(&self, selection: Bounds, frame: Bounds) -> Ids {
+        let fits = |e: &Element| {
+            e.kind != Kind::Frame && e.frame_id.is_none() && frame.contains_bounds(&shape::scene_bounds(e))
+        };
+        let mut out = Ids::new();
+        for e in &self.scene.elements {
+            if e.locked || e.container_id.is_some() || self.selected.contains(&e.id) || !fits(e) {
+                continue;
+            }
+            let group = self.elements_of(&self.whole_group(&e.id));
+            let touches = |e: &Arc<Element>| shape::scene_bounds(e).intersects(&selection);
+            if group.iter().all(|e| fits(e)) && group.iter().any(touches) {
+                out.extend(group.iter().filter(|e| e.container_id.is_none()).map(|e| e.id.clone()));
+            }
+        }
+        out
+    }
+
+    /// Takes the frame around the selection away.
+    pub fn remove_frame(&mut self) {
+        if let Some(f) = self.frame_to_remove() {
+            self.delete(&Ids::from([f]));
+        }
+    }
+
+    /// Selects what's in a frame instead of the frame.
+    pub fn select_inside(&mut self, frame: &str) {
+        self.selected = self.children(frame);
+    }
+
+    /// Takes everything out of a frame, and leaves it where it is.
+    pub fn empty_frame(&mut self, frame: &str) {
+        for id in self.with_labels(&self.children(frame)) {
+            self.edit(&id, |e| e.frame_id = None);
+        }
+    }
+
+    // ----------------------------------------------------- texts and their shapes
+
+    /// The selected text and the selected shape that it can be put in.
+    pub fn text_and_shape(&self) -> Option<(String, String)> {
+        let two = self.selection();
+        let [a, b] = &two[..] else { return None };
+        let (text, shape) = if a.is_text() { (a, b) } else { (b, a) };
+        let free = shape.can_hold_text() && shape.bound_text_id().is_none_or(|t| self.get(t).is_none());
+        (text.is_text() && text.container_id.is_none() && free).then(|| (text.id.clone(), shape.id.clone()))
+    }
+
+    /// The selected texts that can get a shape of their own.
+    pub fn free_texts(&self) -> Vec<String> {
+        if self.text_and_shape().is_some() {
+            return vec![];
+        }
+        self.selection().iter().filter(|e| e.is_text() && e.container_id.is_none()).map(|e| e.id.clone()).collect()
+    }
+
+    /// Arrows at one element go to another.
+    fn move_arrows(&mut self, from: &str, to: &str) {
+        let arrows: Vec<BoundRef> = self.get(from).and_then(|e| e.bound_elements.clone()).unwrap_or_default();
+        for a in arrows {
+            self.edit(&a.id, |e| {
+                for b in [&mut e.start_binding, &mut e.end_binding].into_iter().flatten().filter(|b| b.element_id == from) {
+                    b.element_id = to.into();
+                }
+            });
+            self.edit(to, |e| e.add_bound(&a.id, &a.kind));
+        }
+        self.edit(from, |e| e.bound_elements = None);
+    }
+
+    /// Makes a text the label of a shape.
+    fn put_in(&mut self, text: &str, shape: &str) {
+        let Some(c) = self.get(shape).cloned() else { return };
+        self.edit(text, |t| {
+            t.container_id = Some(c.id.clone());
+            t.text_align = Some("center".into());
+            t.vertical_align = Some("middle".into());
+            t.auto_resize = Some(true);
+            t.angle = if c.kind == Kind::Arrow { 0.0 } else { c.angle };
+            t.group_ids = c.group_ids.clone();
+            t.frame_id = c.frame_id.clone();
+            t.extra.remove("labelPosition");
+        });
+        self.edit(shape, |c| c.add_bound(text, "text"));
+        // right above its shape
+        if let Some(i) = self.index(text) {
+            let t = self.scene.elements.remove(i);
+            let at = self.index(shape).map_or(i, |i| i + 1);
+            self.scene.elements.insert(at, t);
+        }
+        self.remeasure(text);
+        self.refresh(&HashSet::from([shape.to_string()]));
+    }
+
+    /// Puts the selected text in the selected shape.
+    pub fn bind_text(&mut self) {
+        let Some((text, shape)) = self.text_and_shape() else { return };
+        let (Some(t), Some(c)) = (self.get(&text).cloned(), self.get(&shape).cloned()) else { return };
+        if c.is_bindable() {
+            self.move_arrows(&text, &shape);
+        }
+        if c.kind == Kind::StickyNote {
+            // a note and its text have the same colour
+            let ink = if color::is_transparent(&t.stroke_color) { c.stroke_color.clone() } else { t.stroke_color.clone() };
+            self.edit(&shape, |c| c.stroke_color = ink.clone());
+            self.edit(&text, |t| {
+                t.stroke_color = ink;
+                t.extra.insert("baseFontSize".into(), json!(t.size()));
+            });
+        }
+        self.put_in(&text, &shape);
+        self.selected = Ids::from([shape]);
+    }
+
+    /// Draws a box around each selected text, with the text as its label.
+    pub fn wrap_texts(&mut self) {
+        let mut boxes = Ids::new();
+        for text in self.free_texts() {
+            let Some(t) = self.get(&text).cloned() else { continue };
+            let mut c = Element::new(Kind::Rectangle);
+            c.stroke_color = t.stroke_color.clone();
+            c.roundness = Some(Roundness { kind: 3, value: None });
+            [c.x, c.y] = [t.x - LABEL_PADDING, t.y - LABEL_PADDING];
+            (c.width, c.height) = (t.width.ceil() + LABEL_PADDING * 2.0, t.height.ceil() + LABEL_PADDING * 2.0);
+            c.angle = t.angle;
+            c.group_ids = t.group_ids.clone();
+            c.frame_id = t.frame_id.clone();
+            let id = c.id.clone();
+            let at = self.index(&text).unwrap_or(0);
+            self.scene.elements.insert(at, Arc::new(c));
+            self.move_arrows(&text, &id);
+            self.put_in(&text, &id);
+            boxes.insert(id);
+        }
+        self.selected = boxes;
+    }
+
+    /// The selected shapes that have a text in them.
+    pub fn labelled(&self) -> Vec<(String, String)> {
+        let label = |c: &Arc<Element>| {
+            let t = c.bound_text_id().filter(|t| self.get(t).is_some())?;
+            Some((c.id.clone(), t.to_string()))
+        };
+        self.selection().iter().filter_map(label).collect()
+    }
+
+    /// Takes the texts out of the selected shapes. They stay where they are, as they are.
+    pub fn unbind_texts(&mut self) {
+        for (shape, text) in self.labelled() {
+            self.edit(&text, |t| {
+                t.container_id = None;
+                t.auto_resize = Some(false);
+                t.extra.remove("labelPosition");
+                t.extra.remove("baseFontSize");
+            });
+            self.edit(&shape, |c| c.remove_bound(&text));
+            // a shape that grew with its text is as before again
+            if let (Some((before, grown)), Some(c)) = (self.grown.remove(&shape), self.get(&shape).cloned())
+                && c.height == grown
+            {
+                self.grow(&c, c.width, before);
+            }
+            self.refresh(&HashSet::from([shape]));
+            self.selected.insert(text);
+        }
+    }
+
+    /// Lets a text of a fixed width be as wide as what's in it again.
+    pub fn auto_size(&mut self, text: &str) {
+        self.edit(text, |e| e.auto_resize = Some(true));
+        self.remeasure(text);
+    }
+
+    // ------------------------------------------------- what the selection allows
+
+    /// Whether there's more than one thing to line up.
+    pub fn can_align(&self) -> bool {
+        self.units().len() > 1 && !self.selection().iter().any(|e| e.kind == Kind::Frame)
+    }
+    pub fn can_distribute(&self) -> bool {
+        self.units().len() > 2 && !self.selection().iter().any(|e| e.kind == Kind::Frame)
+    }
+    pub fn can_group(&self) -> bool {
+        let own = |e: &Arc<Element>| e.frame_id.as_ref().is_some_and(|f| self.selected.contains(f));
+        self.selected.len() > 1 && self.units().len() > 1 && !self.selection().iter().any(own)
     }
 }
 

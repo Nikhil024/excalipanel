@@ -1239,7 +1239,7 @@ fn export_and_other_dialogs() {
     button(&mut h, p, PointerButton::Secondary, true, Modifiers::NONE);
     button(&mut h, p, PointerButton::Secondary, false, Modifiers::NONE);
     shot(&mut h, "context");
-    h.get_by_label("Duplicate Ctrl+D").click();
+    h.get_by_label("Duplicate").click();
     h.run_steps(3);
     assert_eq!(els(&h).len(), 2);
 }
@@ -1421,7 +1421,7 @@ fn the_canvas_has_a_menu() {
     let switches = ["Toggle grid", "Snap to objects", "Arrow binding", "Snap to midpoints", "Zen mode", "View mode", "Minimap"];
     right_click(&mut h, empty);
     for name in ["Paste", "Copy to clipboard as PNG", "Copy to clipboard as SVG", "Select all"].iter().chain(&switches) {
-        assert!(h.query_by_label(name).is_some(), "{name}");
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
     }
     shot(&mut h, "canvas-menu");
     press(&mut h, Key::Escape);
@@ -1438,7 +1438,8 @@ fn the_canvas_has_a_menu() {
     assert_eq!(on(&h), [false, false, true, true, false]);
     for name in ["Toggle grid", "Snap to objects", "Arrow binding", "Snap to midpoints", "Minimap"] {
         right_click(&mut h, empty);
-        menu(&mut h, name);
+        in_menu(&h, name).click();
+        h.run_steps(3);
     }
     assert_eq!(on(&h), [false, true, false, false, true]);
     // they're below the grid in the menu too, and it's the same ones
@@ -1450,7 +1451,7 @@ fn the_canvas_has_a_menu() {
     menu(&mut h, "Arrow binding");
     leave(&mut h);
     let mut h = start_with(Some(dir), None);
-    assert_eq!(on(&h), [false, true, true, false, true]);
+    assert_eq!(on(&h), [false, true, true, false, false], "all but the minimap");
 
     // the selected shapes can be copied as a picture, or else everything
     for x in [400.0, 700.0] {
@@ -1479,9 +1480,9 @@ fn zen_mode_leaves_only_the_tools() {
     drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
     h.state_mut().prefs.minimap = true;
     h.run_steps(3);
-    let others = ["Undo (Ctrl+Z)", "New (Ctrl+N)", "Opacity", "Minimap", "Slides"];
+    let others = ["Undo (Ctrl+Z)", "New (Ctrl+N)", "Opacity", "Minimap", "Slides (F4)"];
     for name in others {
-        assert!(h.query_by_label(name).is_some(), "{name}");
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
     }
     key(&mut h, Key::Z, Modifiers::ALT);
     h.run_steps(3);
@@ -1530,15 +1531,15 @@ fn view_mode_changes_nothing() {
     right_click(&mut h, pos2(900.0, 500.0));
     shot(&mut h, "canvas-menu-view");
     for (name, there) in [("Paste", false), ("Select all", false), ("Arrow binding", false), ("Zen mode", true), ("Minimap", true)] {
-        assert_eq!(h.query_by_label(name).is_some(), there, "{name}");
+        assert_eq!(h.query_all_by_label(name).next().is_some(), there, "{name}");
     }
     press(&mut h, Key::Escape);
     right_click(&mut h, pos2(500.0, 260.0));
-    assert!(h.query_by_label("Copy Ctrl+C").is_some() && h.query_by_label("Cut Ctrl+X").is_none());
+    offers(&h, &["Copy", "Copy to clipboard as PNG"], &["Cut", "Arrange", "Delete"]);
     press(&mut h, Key::Escape);
     menu(&mut h, "Edit");
     assert!(h.get_by_label("Clear canvas").accesskit_node().is_disabled());
-    assert!(!h.get_by_label("Minimap").accesskit_node().is_disabled());
+    assert!(!in_menu(&h, "Minimap").accesskit_node().is_disabled());
     menu(&mut h, "View mode");
     assert!(!h.state().view && same(&h) && h.state().ed.selected.is_empty());
     // a new drawing is there to be drawn on
@@ -1558,10 +1559,22 @@ fn the_minimap_shows_and_moves_the_view() {
     drag(&mut h, pos2(450.0, 300.0), pos2(900.0, 500.0));
     press(&mut h, Key::F);
     drag(&mut h, pos2(550.0, 520.0), pos2(850.0, 700.0));
+    // from the menu, or with the button after the zoom
     menu(&mut h, "Edit");
-    menu(&mut h, "Minimap");
+    in_menu(&h, "Minimap").click();
+    h.run_steps(3);
+    assert!(h.state().prefs.minimap);
+    h.get_by_role_and_label(TILE, "Minimap").click();
+    h.run_steps(3);
+    let image = egui::accesskit::Role::Image;
+    assert!(!h.state().prefs.minimap && h.query_by_role_and_label(image, "Minimap").is_none());
+    let b = h.get_by_role_and_label(TILE, "Minimap").rect();
+    let plus = h.get_by_label("Zoom in (Ctrl++)").rect();
+    assert!(b.left() >= plus.right() && b.left() < plus.right() + 4.0 && b.top() == plus.top(), "{b:?} {plus:?}");
+    h.get_by_role_and_label(TILE, "Minimap").click();
+    h.run_steps(3);
     shot(&mut h, "minimap");
-    let map = |h: &H| h.get_by_label("Minimap").rect();
+    let map = |h: &H| h.get_by_role_and_label(image, "Minimap").rect();
     let r = map(&h);
     assert_eq!(r.size(), vec2(200.0, 140.0));
     let zoom = h.get_by_label("Zoom in (Ctrl++)").rect();
@@ -1611,7 +1624,27 @@ fn the_minimap_shows_and_moves_the_view() {
     assert_eq!(els(&h).len(), count);
     h.set_size(vec2(900.0, 450.0));
     h.run_steps(3);
-    assert!(h.query_by_label("Minimap").is_none(), "there's no room");
+    assert!(h.query_by_label("Minimap").is_none(), "there's no room for it, so no button either");
+}
+
+#[test]
+fn the_minimap_is_hidden_at_each_start() {
+    let dir = test_dir("minimap");
+    // 1.4.0 kept it
+    std::fs::write(dir.join("settings.json"), r#"{"minimap": true, "grid": true}"#).unwrap();
+    let mut h = start_with(Some(dir.clone()), None);
+    assert!(h.state().prefs.grid && !h.state().prefs.minimap);
+    h.get_by_role_and_label(TILE, "Minimap").click();
+    h.run_steps(3);
+    assert!(h.state().shows_minimap());
+    drop(h);
+    let h = start_with(Some(dir.clone()), None);
+    assert!(h.state().prefs.grid && !h.state().shows_minimap());
+}
+
+/// An entry of the open menu whose name is on a button elsewhere too: it's the widest.
+fn in_menu<'a>(h: &'a H, name: &'a str) -> egui_kittest::Node<'a> {
+    h.get_all_by_label(name).max_by(|a, b| a.rect().width().total_cmp(&b.rect().width())).expect(name)
 }
 
 /// Clicks a menu, or any other button.
@@ -2783,7 +2816,7 @@ fn a_click_points_or_goes_on() {
 #[test]
 fn slides_are_listed_and_put_in_order() {
     let mut h = with_slides();
-    h.get_by_label("Slides").click();
+    h.get_by_label("Slides (F4)").click();
     h.run_steps(6);
     let at = |h: &H, label: &str| h.get_by_label(label).rect();
     let img = shot(&mut h, "slides");
@@ -2843,7 +2876,7 @@ fn slides_are_listed_and_put_in_order() {
 #[test]
 fn slides_make_room_for_the_one_being_dragged() {
     let mut h = with_slides();
-    h.get_by_label("Slides").click();
+    h.get_by_label("Slides (F4)").click();
     h.run_steps(6);
     let at = |h: &H, name: &str| h.get_by_label_contains(name).rect();
     let homes = ["1 One", "2 Two", "3 Three"].map(|n| at(&h, n));
@@ -3003,4 +3036,585 @@ fn without_frames_the_panel_says_how_to_make_slides() {
     drag(&mut h, pos2(300.0, 200.0), pos2(700.0, 450.0));
     h.run_steps(3);
     assert!(h.query_by_label("1 Frame").is_some());
+}
+
+/// A box with a text in it, that's selected.
+fn draw_box(h: &mut H, from: Pos2, text: &str) {
+    press(h, Key::R);
+    drag(h, from, from + vec2(160.0, 80.0));
+    if !text.is_empty() {
+        press(h, Key::Enter);
+        write(h, text);
+        press(h, Key::Escape);
+    }
+    pause(h);
+}
+
+/// The names in the library, in the order they're shown.
+fn kept(h: &mut H) -> Vec<String> {
+    h.state_mut().library.items().into_iter().map(|i| i.name).collect()
+}
+
+/// Where something in the library is, or its tick box.
+fn tile(h: &H, name: &str, role: egui::accesskit::Role) -> egui::Rect {
+    h.get_by_role_and_label(role, name).rect()
+}
+
+const TILE: egui::accesskit::Role = egui::accesskit::Role::Button;
+const TICK: egui::accesskit::Role = egui::accesskit::Role::CheckBox;
+
+#[test]
+fn things_are_kept_in_the_library() {
+    let dir = test_dir("library");
+    let mut h = start_with(Some(dir.clone()), None);
+    h.get_by_role_and_label(TILE, "Library (F6)").click();
+    h.run_steps(5);
+    wait_for(&mut h, "No items added yet...");
+    shot(&mut h, "library-empty");
+    h.get_by_role_and_label(TILE, "Library (F6)").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Browse libraries").is_none());
+
+    // from the menu, and it opens the panel and asks for a name
+    draw_box(&mut h, pos2(400.0, 200.0), "Log in");
+    right_click(&mut h, pos2(480.0, 201.0));
+    h.get_by_label("Add to library").click();
+    h.run_steps(5);
+    assert_eq!(kept(&mut h), ["Log in"]);
+    shot(&mut h, "library-naming");
+    assert!(h.query_by_label("Type a name, then press Enter").is_some());
+    write(&mut h, "Sign r");
+    press(&mut h, Key::Enter);
+    assert_eq!(kept(&mut h), ["Sign r"]);
+    assert_eq!((els(&h).len(), h.state().tool), (2, Tool::Select), "the letters weren't shortcuts");
+    press(&mut h, Key::F6);
+    assert!(!h.state().library.open, "F6 closes it");
+    press(&mut h, Key::F6);
+    assert!(h.state().library.open, "and opens it again");
+    press(&mut h, Key::F4);
+    assert!(h.state().slides.open && !h.state().library.open, "F4 shows the slides instead");
+    press(&mut h, Key::F6);
+    assert!(h.state().library.open && !h.state().slides.open);
+    h.get_by_label("Menu").click();
+    h.run_steps(3);
+    offers(&h, &["Export library"], &["Export 1..."]);
+    shot(&mut h, "library-menu-all");
+    press(&mut h, Key::Escape);
+
+    // with the + and with Esc, which keeps what was suggested
+    h.state_mut().ed.selected.clear();
+    draw_box(&mut h, pos2(400.0, 400.0), "");
+    h.get_by_label("Add to library").click();
+    h.run_steps(3);
+    write(&mut h, "no");
+    press(&mut h, Key::Escape);
+    assert_eq!(kept(&mut h), ["Item 2", "Sign r"]);
+    assert_eq!(h.state().ed.selected.len(), 1, "Esc only ended the typing");
+
+    // a click puts one in the middle, a drag where it's dropped
+    let before = els(&h).len();
+    let p = tile(&h, "Sign r", TILE).center();
+    click(&mut h, p);
+    h.run_steps(2);
+    assert_eq!(els(&h).len(), before + 2);
+    let ids = h.state().ed.selected.clone();
+    let c = h.state().ed.bounds_of(&ids).unwrap().center();
+    let seen = h.state().canvas.rect.center() - vec2(excalidraw_rs::library::PANEL / 2.0, 0.0);
+    let middle = h.state().canvas.to_scene(seen);
+    assert!((c[0] - middle[0]).abs() < 1.0 && (c[1] - middle[1]).abs() < 1.0);
+    pause(&mut h);
+    let to = pos2(300.0, 600.0);
+    h.event(Event::PointerMoved(p));
+    h.step();
+    button(&mut h, p, PointerButton::Primary, true, Modifiers::NONE);
+    for i in 1..=5 {
+        h.event(Event::PointerMoved(p + (to - p) * (i as f32 / 5.0)));
+        h.step();
+    }
+    shot(&mut h, "library-dragging");
+    button(&mut h, to, PointerButton::Primary, false, Modifiers::NONE);
+    h.run_steps(2);
+    assert_eq!(els(&h).len(), before + 4);
+    let ids = h.state().ed.selected.clone();
+    let c = h.state().ed.bounds_of(&ids).unwrap().center();
+    assert_eq!(c, h.state().canvas.to_scene(to));
+    // back on the panel, or with Esc, nothing comes of it
+    pause(&mut h);
+    drag(&mut h, p, p + vec2(20.0, 200.0));
+    h.event(Event::PointerMoved(p));
+    h.step();
+    button(&mut h, p, PointerButton::Primary, true, Modifiers::NONE);
+    h.event(Event::PointerMoved(to));
+    h.run_steps(2);
+    press(&mut h, Key::Escape);
+    button(&mut h, to, PointerButton::Primary, false, Modifiers::NONE);
+    h.run_steps(2);
+    assert_eq!(els(&h).len(), before + 4);
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!(els(&h).len(), before + 2, "each is one step");
+
+    // both together
+    pause(&mut h);
+    for n in ["Sign r", "Item 2"] {
+        let t = tile(&h, n, TICK).center();
+        click(&mut h, t);
+        pause(&mut h);
+    }
+    shot(&mut h, "library-ticked");
+    click(&mut h, p);
+    h.run_steps(2);
+    assert_eq!(els(&h).len(), before + 5);
+    h.get_by_label("Menu").click();
+    h.run_steps(3);
+    offers(&h, &["Export 2..."], &["Export library"]);
+    shot(&mut h, "library-menu");
+    press(&mut h, Key::Escape);
+
+    // a new name, with a double click and from the menu
+    for n in ["Item 2", "Sign r"] {
+        let t = tile(&h, n, TICK).center();
+        click(&mut h, t);
+        pause(&mut h);
+    }
+    let r = tile(&h, "Item 2", TILE);
+    let name = r.center_bottom() + vec2(0.0, 10.0);
+    click(&mut h, name);
+    click(&mut h, name);
+    h.run_steps(2);
+    write(&mut h, "Box");
+    click(&mut h, pos2(200.0, 700.0));
+    h.run_steps(2);
+    assert_eq!(kept(&mut h), ["Box", "Sign r"]);
+    pause(&mut h);
+    right_click(&mut h, r.center());
+    shot(&mut h, "library-item-menu");
+    h.get_by_label("Rename").click();
+    h.run_steps(3);
+    write(&mut h, "no");
+    press(&mut h, Key::Escape);
+    assert_eq!(kept(&mut h), ["Box", "Sign r"], "Esc keeps the old one");
+
+    // it's there the next time, and in dark mode
+    leave(&mut h);
+    drop(h);
+    let mut h = start_with(Some(dir.clone()), None);
+    h.state_mut().prefs.dark = true;
+    h.get_by_role_and_label(TILE, "Library (F6)").click();
+    wait_for(&mut h, "Browse libraries");
+    h.run_steps(5);
+    assert_eq!(kept(&mut h), ["Box", "Sign r"]);
+    shot(&mut h, "library-dark");
+
+    // looking for something
+    h.get_by_role(egui::accesskit::Role::TextInput).focus();
+    h.run_steps(2);
+    write(&mut h, "SIGN");
+    assert!(h.query_by_label("Library matches").is_some() && h.query_by_role_and_label(TILE, "Box").is_none());
+    h.get_by_label("Clear search").click();
+    h.run_steps(2);
+
+    // deleting asks first
+    for (button, left) in [("Cancel", 2), ("Delete", 1)] {
+        let at = tile(&h, "Box", TILE).center();
+        right_click(&mut h, at);
+        h.get_by_label("Delete").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Delete 1 item(s) from library?").is_some());
+        h.get_by_label(button).click();
+        h.run_steps(3);
+        assert_eq!(kept(&mut h).len(), left);
+    }
+    // the slides are in the same place, so it's one or the other
+    h.get_by_label("Slides (F4)").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Browse libraries").is_none());
+    h.get_by_role_and_label(TILE, "Library (F6)").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Browse libraries").is_some() && h.query_by_label("Start presentation").is_none());
+    h.get_by_label("Menu").click();
+    h.run_steps(3);
+    h.get_by_label("Reset library").click();
+    h.run_steps(3);
+    h.get_by_label("Delete").click();
+    h.run_steps(3);
+    assert!(kept(&mut h).is_empty());
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn library_files_are_opened_and_saved() {
+    let dir = test_dir("library-files");
+    let mut h = start();
+    let ctx = h.ctx.clone();
+    let shape = |id: &str| serde_json::json!({ "id": id, "type": "ellipse", "x": 0, "y": 0, "width": 90, "height": 60 });
+    let items = serde_json::json!([
+        { "id": "a", "status": "unpublished", "name": "Mine", "elements": [shape("1")] },
+        { "id": "b", "status": "published", "name": "Theirs", "elements": [shape("2")] },
+        { "id": "c", "status": "published", "elements": [shape("3")] },
+    ]);
+    let file = dir.join("things.excalidrawlib");
+    std::fs::write(&file, serde_json::json!({ "type": "excalidrawlib", "version": 2, "libraryItems": items }).to_string()).unwrap();
+    h.state_mut().open_path(&ctx, &file);
+    h.run_steps(5);
+    assert!(h.state().library.open && els(&h).is_empty() && h.state().tab_count() == 1, "it isn't a drawing");
+    assert_eq!(kept(&mut h), ["Mine", "Theirs", "Item 3"]);
+    assert!(h.query_by_label("Excalidraw Library").is_some());
+    // what's there isn't added again
+    h.state_mut().open_path(&ctx, &file);
+    assert_eq!(kept(&mut h).len(), 3);
+
+    let out = dir.join("out.excalidrawlib");
+    h.state_mut().save_library(&ctx, &out);
+    let saved = excalidraw_rs::library::parse(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(saved.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Mine", "Theirs", "Item 3"]);
+    std::fs::write(&file, "something else").unwrap();
+    h.state_mut().open_path(&ctx, &file);
+    assert!(h.state().toast.as_ref().unwrap().0.contains("Couldn't load library"));
+    // images can't be kept, as in the original
+    let id = new_id();
+    h.state_mut().ed.add(Element { id: id.clone(), width: 50.0, height: 50.0, ..Element::new(Kind::Image) });
+    h.state_mut().ed.selected = [id].into();
+    h.state_mut().add_to_library(&ctx);
+    assert_eq!(kept(&mut h).len(), 3);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A site with public libraries, on this computer. Gives its address, and what it was asked for.
+fn library_site() -> (String, std::sync::mpsc::Receiver<String>) {
+    use std::io::{BufRead, BufReader, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", l.local_addr().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let names = ["Cloud icons", "Stick figures", "Web kit", "UML", "Drwnio", "Data flow", "Forms", "Office plan"];
+        let list: Vec<_> = names.iter().enumerate().map(|(i, n)| serde_json::json!({
+            "name": n, "description": "Shapes to draw with", "authors": [{ "name": format!("Author {i}") }],
+            "source": format!("a{i}/my lib.excalidrawlib"), "preview": format!("a{i}/p.png"), "created": format!("2024-01-0{}", i + 1),
+        })).collect();
+        let shape = |id: &str, kind: &str| serde_json::json!({ "id": id, "type": kind, "x": 0, "y": 0, "width": 90, "height": 60 });
+        let library = serde_json::json!({ "type": "excalidrawlib", "version": 1,
+            "library": [[shape("1", "ellipse")], [shape("2", "diamond")]] });
+        let mut png = std::io::Cursor::new(vec![]);
+        image::RgbaImage::from_pixel(600, 300, image::Rgba([0, 0, 255, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let lines = BufReader::new(s.try_clone().unwrap()).lines().map_while(Result::ok);
+            let head: Vec<String> = lines.take_while(|l| !l.is_empty()).collect();
+            let path = head[0].split(' ').nth(1).unwrap_or_default().to_string();
+            let body = match path.as_str() {
+                "/libraries.json" => serde_json::to_vec(&list).unwrap(),
+                "/stats.json" => br#"{"a1-my lib":{"total":201634},"a2-my lib":{"total":50}}"#.to_vec(),
+                p if p.ends_with(".png") => png.get_ref().clone(),
+                p if p.starts_with("/libraries/a5/") => b"broken".to_vec(),
+                p if p.ends_with("/my%20lib.excalidrawlib") => library.to_string().into_bytes(),
+                _ => b"no".to_vec(),
+            };
+            let _ = tx.send(path);
+            let _ = write!(s, "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+            let _ = s.write_all(&body);
+        }
+    });
+    (at, rx)
+}
+
+#[test]
+fn public_libraries_are_browsed() {
+    let (site, asked) = library_site();
+    let dir = test_dir("browse");
+    let mut h = start_with(Some(dir.clone()), None);
+    // without a connection it says so
+    h.state_mut().library.browse.site = Some("http://127.0.0.1:9".into());
+    h.get_by_role_and_label(TILE, "Library (F6)").click();
+    wait_for(&mut h, "Browse libraries");
+    h.get_by_label("Browse libraries").click();
+    wait_for(&mut h, "The libraries couldn't be loaded.");
+    shot(&mut h, "browse-failed");
+    assert!(asked.try_recv().is_err());
+    h.state_mut().library.browse.site = Some(site);
+    h.get_by_label("Try again").click();
+    wait_for(&mut h, "Add Stick figures");
+    // the pictures come by themselves
+    let blue = |img: &image::RgbaImage| img.pixels().filter(|p| p.0[..3] == [0, 0, 255]).count();
+    for _ in 0..200 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(blue(&shot(&mut h, "browse")) > 20000);
+    let left = |h: &H, n: &str| h.get_by_label(&format!("Add {n}")).rect().min;
+    // the one that's downloaded most is the first
+    assert!(left(&h, "Stick figures").y == left(&h, "Web kit").y && left(&h, "Stick figures").x < left(&h, "Web kit").x);
+    h.get_by_label("Newest").click();
+    h.run_steps(3);
+    assert!(left(&h, "Office plan").x < left(&h, "Forms").x);
+
+    // one that can't be added says so
+    h.get_by_label("Add Data flow").click();
+    for _ in 0..200 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        if h.state().toast.is_some() {
+            break;
+        }
+    }
+    assert!(h.state().toast.as_ref().unwrap().0.contains("Data flow") && h.query_by_label("Add Data flow").is_some());
+    shot(&mut h, "browse-broken");
+
+    // the field has the focus
+    write(&mut h, "author 1");
+    h.run_steps(3);
+    assert!(h.query_by_label("Add Forms").is_none());
+    h.get_by_label("Add Stick figures").click();
+    wait_for(&mut h, "Added Stick figures");
+    assert_eq!(kept(&mut h), ["Item 1", "Item 2"]);
+    assert!(els(&h).is_empty() && h.state().tool == Tool::Select);
+    // however slowly the mouse gets there, past the hint of the card
+    let (button, about) = (h.get_by_label("Added Stick figures").rect(), "Shapes to draw with");
+    let hint = "Click to remove its items from your library";
+    h.event(Event::PointerMoved(button.left_center() - vec2(12.0, 0.0)));
+    h.run_steps(60);
+    assert!(h.query_by_label(about).is_some() && h.query_by_label(hint).is_none());
+    for x in 0..30 {
+        h.event(Event::PointerMoved(button.left_center() + vec2(x as f32 - 10.0, 0.0)));
+        h.step();
+    }
+    h.run_steps(60);
+    shot(&mut h, "browse-hint");
+    assert!(h.query_by_label(hint).is_some() && h.query_by_label(about).is_none());
+    // and it can be taken out again
+    h.get_by_label("Added Stick figures").click();
+    h.run_steps(3);
+    assert!(kept(&mut h).is_empty());
+    h.get_by_label("Add Stick figures").click();
+    wait_for(&mut h, "Added Stick figures");
+    h.state_mut().prefs.dark = true;
+    shot(&mut h, "browse-dark");
+    h.state_mut().prefs.dark = false;
+    press(&mut h, Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none() && h.query_by_label("Excalidraw Library").is_some());
+    shot(&mut h, "browse-after");
+    leave(&mut h);
+    drop(h);
+
+    // it's there without the site
+    let mut h = start_with(Some(dir.clone()), None);
+    assert_eq!(kept(&mut h), ["Item 1", "Item 2"]);
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_library_fits_in_every_language() {
+    let (site, _asked) = library_site();
+    let mut h = start();
+    system_fonts(&h);
+    h.state_mut().library.browse.site = Some(site);
+    draw_box(&mut h, pos2(400.0, 200.0), "Log in");
+    let ctx = h.ctx.clone();
+    h.state_mut().add_to_library(&ctx);
+    h.run_steps(5);
+    press(&mut h, Key::Enter);
+    h.state_mut().browse_libraries(&ctx);
+    for _ in 0..60 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.set_size(vec2(900.0, 560.0));
+    for code in ["de-DE", "ru-RU", "fr-FR", "he-IL", "ja-JP", "hu-HU"] {
+        excalidraw_rs::lang::set(code);
+        shot(&mut h, &format!("browse-{code}"));
+    }
+    h.state_mut().dialog = None;
+    for code in ["de-DE", "ru-RU", "he-IL"] {
+        excalidraw_rs::lang::set(code);
+        shot(&mut h, &format!("library-{code}"));
+    }
+}
+
+/// Whether each entry is in the menu that's open.
+fn offers(h: &H, there: &[&str], missing: &[&str]) {
+    for name in there {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name} is missing");
+    }
+    for name in missing {
+        assert!(h.query_all_by_label(name).next().is_none(), "{name} is there");
+    }
+}
+
+/// Clicks an entry of the menu that "Arrange" opens.
+fn arrange(h: &mut H, name: &str) {
+    let p = h.get_by_label("Arrange").rect().center();
+    h.event(Event::PointerMoved(p));
+    h.run_steps(4);
+    // the panel at the right can have the same
+    let all = h.query_all_by_label(name).map(|n| n.rect().center());
+    let to = all.min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    // across to it, along the entry
+    for i in 1..=6 {
+        h.event(Event::PointerMoved(p + vec2((to.x - p.x) * i as f32 / 6.0, 0.0)));
+        h.step();
+    }
+    click(h, to);
+    h.run_steps(3);
+}
+
+#[test]
+fn the_selection_has_a_menu() {
+    let mut h = start();
+    draw_box(&mut h, pos2(300.0, 150.0), "One");
+    right_click(&mut h, pos2(380.0, 151.0));
+    shot(&mut h, "menu-one");
+    offers(
+        &h,
+        &["Cut", "Copy", "Paste", "Wrap selection in frame", "Copy to clipboard as PNG", "Copy to clipboard as SVG",
+          "Copy to clipboard as text", "Copy styles", "Paste styles", "Unbind text", "Add to library", "Arrange", "Duplicate", "Lock", "Delete"],
+        &["Group selection", "Ungroup selection", "Wrap text in a container", "Copy link to object", "Edit line", "Remove frame"],
+    );
+    // the texts, those in shapes too
+    let out = copied(&mut h, "Copy to clipboard as text");
+    assert!(matches!(&out[..], [egui::OutputCommand::CopyText(s)] if s == "One"));
+    assert!(h.query_by_label("Cut").is_none(), "it closed");
+
+    // what's beside "Arrange" depends on how much there is
+    right_click(&mut h, pos2(380.0, 151.0));
+    let p = h.get_by_label("Arrange").rect().center();
+    h.event(Event::PointerMoved(p));
+    h.run_steps(4);
+    offers(&h, &["Send to back", "Flip horizontal"], &["Center horizontally", "Distribute horizontally"]);
+    press(&mut h, Key::Escape);
+    press(&mut h, Key::Escape);
+    draw_box(&mut h, pos2(520.0, 280.0), "");
+    draw_box(&mut h, pos2(340.0, 430.0), "");
+    key(&mut h, Key::A, CTRL);
+    pause(&mut h);
+    right_click(&mut h, pos2(380.0, 151.0));
+    let p = h.get_by_label("Arrange").rect().center();
+    h.event(Event::PointerMoved(p));
+    h.run_steps(4);
+    shot(&mut h, "menu-arrange");
+    offers(&h, &["Align left", "Center horizontally", "Distribute vertically", "Group selection"], &[]);
+    h.state_mut().prefs.dark = true;
+    shot(&mut h, "menu-arrange-dark");
+    h.state_mut().prefs.dark = false;
+    arrange(&mut h, "Align left");
+    assert!(h.query_by_label("Cut").is_none(), "both menus closed");
+    assert!(els(&h).iter().filter(|e| e.kind == Kind::Rectangle).all(|e| e.x == 300.0));
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!(els(&h).iter().filter(|e| e.kind == Kind::Rectangle).map(|e| e.x).collect::<Vec<_>>(), [300.0, 520.0, 340.0]);
+
+    // a frame around them, and away again
+    pause(&mut h);
+    key(&mut h, Key::A, CTRL);
+    right_click(&mut h, pos2(380.0, 151.0));
+    h.get_by_label("Wrap selection in frame").click();
+    h.run_steps(3);
+    let frame = els(&h).iter().find(|e| e.kind == Kind::Frame).cloned().unwrap();
+    assert_eq!((frame.x, frame.y, frame.width, frame.height), (284.0, 134.0, 412.0, 392.0));
+    assert_eq!(h.state().ed.selected, [frame.id.clone()].into());
+    shot(&mut h, "menu-framed");
+    pause(&mut h);
+    right_click(&mut h, pos2(284.0, 300.0));
+    offers(&h, &["Select all elements in frame", "Remove all elements from frame"], &["Wrap selection in frame", "Paste text"]);
+    h.get_by_label("Select all elements in frame").click();
+    h.run_steps(3);
+    assert_eq!(h.state().ed.selected.len(), 3);
+    right_click(&mut h, pos2(380.0, 151.0));
+    h.get_by_label("Remove frame").click();
+    h.run_steps(3);
+    assert!(els(&h).iter().all(|e| e.kind != Kind::Frame && e.frame_id.is_none()));
+    assert_eq!((els(&h).len(), h.state().ed.selected.len()), (4, 3));
+
+    // a small window scrolls it
+    h.set_size(vec2(680.0, 420.0));
+    h.run_steps(3);
+    right_click(&mut h, pos2(380.0, 151.0));
+    shot(&mut h, "menu-low");
+    let below = h.get_by_label("Cut").rect().top();
+    assert!(below > 32.0, "it's below the title bar, not at {below}");
+    // the last entry is reached with the wheel
+    h.event(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -900.0),
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+    });
+    h.run_steps(40);
+    let last = h.get_by_label("Delete").rect();
+    assert!(last.bottom() < 420.0);
+    click(&mut h, last.center());
+    h.run_steps(3);
+    assert!(els(&h).is_empty());
+}
+
+#[test]
+fn texts_go_in_and_out_of_shapes_from_the_menu() {
+    let mut h = start();
+    press(&mut h, Key::T);
+    click(&mut h, pos2(400.0, 250.0));
+    write(&mut h, "Hello there");
+    press(&mut h, Key::Escape);
+    pause(&mut h);
+    let text = els(&h)[0].clone();
+    let middle = pos2((text.x + text.width / 2.0) as f32, (text.y + text.height / 2.0) as f32);
+    right_click(&mut h, middle);
+    offers(&h, &["Wrap text in a container"], &["Unbind text", "Bind text to the container", "Enable text auto-resizing"]);
+    h.get_by_label("Wrap text in a container").click();
+    h.run_steps(3);
+    let (list, chosen) = (els(&h), h.state().ed.selected.clone());
+    assert_eq!((list.len(), list[0].kind.clone()), (2, Kind::Rectangle));
+    assert_eq!((chosen, list[1].container_id.as_ref()), ([list[0].id.clone()].into(), Some(&list[0].id)));
+    shot(&mut h, "menu-wrapped");
+    pause(&mut h);
+    right_click(&mut h, middle);
+    h.get_by_label("Unbind text").click();
+    h.run_steps(3);
+    assert!(els(&h)[1].container_id.is_none() && h.state().ed.selected.len() == 2);
+    right_click(&mut h, middle);
+    offers(&h, &["Bind text to the container"], &["Wrap text in a container", "Unbind text"]);
+    press(&mut h, Key::Escape);
+    h.state_mut().ed.selected = [text.id.clone()].into();
+    pause(&mut h);
+    right_click(&mut h, middle);
+    h.get_by_label("Enable text auto-resizing").click();
+    h.run_steps(3);
+    assert_eq!(els(&h).iter().find(|e| e.is_text()).unwrap().auto_resize, Some(true));
+
+    // the points of a line
+    h.state_mut().ed.selected.clear();
+    press(&mut h, Key::L);
+    drag(&mut h, pos2(400.0, 400.0), pos2(600.0, 500.0));
+    pause(&mut h);
+    right_click(&mut h, pos2(460.0, 430.0));
+    h.get_by_label("Edit line").click();
+    h.run_steps(3);
+    assert!(h.state().line_editing().is_some());
+}
+
+#[test]
+fn the_menu_of_the_selection_fits_in_every_language() {
+    let mut h = start();
+    system_fonts(&h);
+    draw_box(&mut h, pos2(100.0, 150.0), "One");
+    draw_box(&mut h, pos2(100.0, 300.0), "Two");
+    draw_box(&mut h, pos2(100.0, 450.0), "Three");
+    press(&mut h, Key::T);
+    click(&mut h, pos2(100.0, 600.0));
+    write(&mut h, "Four");
+    press(&mut h, Key::Escape);
+    key(&mut h, Key::A, CTRL);
+    h.state_mut().ed.group_selected();
+    pause(&mut h);
+    for code in ["de-DE", "ru-RU", "fr-FR", "he-IL", "hu-HU", "el-GR"] {
+        excalidraw_rs::lang::set(code);
+        right_click(&mut h, pos2(180.0, 151.0));
+        let p = h.get_by_label(excalidraw_rs::lang::t("labels.arrange", "Arrange")).rect().center();
+        h.event(Event::PointerMoved(p));
+        h.run_steps(4);
+        shot(&mut h, &format!("menu-{code}"));
+        press(&mut h, Key::Escape);
+        press(&mut h, Key::Escape);
+    }
 }

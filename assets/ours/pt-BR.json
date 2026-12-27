@@ -137,6 +137,28 @@
     "export_one_page": "O PDF e o PowerPoint têm uma página para cada quadro. Sem quadros, tudo fica em uma só página.",
     "pptx_shapes": "Formas editáveis",
     "pptx_images": "Imagens",
-    "pptx_images_about": "Fica exatamente igual ao desenho, mas não pode ser editado lá."
+    "pptx_images_about": "Fica exatamente igual ao desenho, mas não pode ser editado lá.",
+    "item": "Item {number}",
+    "export_library": "Exportar biblioteca",
+    "export_ticked": "Exportar {count}...",
+    "add_to_drawing": "Adicionar ao desenho",
+    "rename": "Renomear",
+    "rename_about": "Clique duas vezes para renomear",
+    "name_hint": "Digite um nome e pressione Enter",
+    "libraries": "Bibliotecas",
+    "search_libraries": "Buscar em {count} bibliotecas",
+    "popular": "Populares",
+    "newest": "Mais recentes",
+    "add": "Adicionar",
+    "added": "Adicionada",
+    "by": "por {author}",
+    "downloads": "{count} downloads",
+    "remove_library": "Clique para remover os itens dela da sua biblioteca",
+    "libraries_failed": "Não foi possível carregar as bibliotecas.",
+    "check_internet": "Verifique sua conexão com a internet e tente novamente.",
+    "try_again": "Tentar novamente"
+  },
+  "labels": {
+    "arrange": "Organizar"
   }
 }

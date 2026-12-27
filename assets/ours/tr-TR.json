@@ -137,7 +137,26 @@
     "export_one_page": "PDF ve PowerPoint'te her çerçeve için bir sayfa olur. Çerçeve yoksa her şey tek sayfadadır.",
     "pptx_shapes": "Düzenlenebilir şekiller",
     "pptx_images": "Görüntüler",
-    "pptx_images_about": "Çizimle tıpatıp aynı görünür, ancak orada düzenlenemez."
+    "pptx_images_about": "Çizimle tıpatıp aynı görünür, ancak orada düzenlenemez.",
+    "item": "Öğe {number}",
+    "export_library": "Kütüphaneyi dışa aktar",
+    "export_ticked": "{count} öğeyi dışa aktar...",
+    "add_to_drawing": "Çizime ekle",
+    "rename": "Yeniden adlandır",
+    "rename_about": "Yeniden adlandırmak için çift tıklayın",
+    "name_hint": "Bir ad yazın, sonra Enter'a basın",
+    "libraries": "Kütüphaneler",
+    "search_libraries": "{count} kütüphanede ara",
+    "popular": "Popüler",
+    "newest": "En yeni",
+    "add": "Ekle",
+    "added": "Eklendi",
+    "by": "yapan: {author}",
+    "downloads": "{count} indirme",
+    "remove_library": "Öğelerini kütüphanenizden kaldırmak için tıklayın",
+    "libraries_failed": "Kütüphaneler yüklenemedi.",
+    "check_internet": "İnternet bağlantınızı denetleyip yeniden deneyin.",
+    "try_again": "Yeniden dene"
   },
   "bucketfill": {
     "noRegion": "Burada doldurulacak kapalı bir alan bulunamadı.",
@@ -158,7 +177,9 @@
     "showHints": "Araç çubuğu ipuçları",
     "minimap": "Mini harita",
     "arrowBinding": "Okları şekillere bağla",
-    "midpointSnapping": "Orta noktalara yapış"
+    "midpointSnapping": "Orta noktalara yapış",
+    "arrange": "Düzenle",
+    "removeFrame": "Çerçeveyi kaldır"
   },
   "toolBar": {
     "autoshape": "Şekle dönüştürerek çiz",

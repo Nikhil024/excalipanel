@@ -137,6 +137,28 @@
     "export_one_page": "A PDF és a PowerPoint minden kerethez egy oldalt kap. Keretek nélkül minden egy oldalra kerül.",
     "pptx_shapes": "Szerkeszthető alakzatok",
     "pptx_images": "Képek",
-    "pptx_images_about": "Pontosan úgy néz ki, mint a rajz, de ott nem szerkeszthető."
+    "pptx_images_about": "Pontosan úgy néz ki, mint a rajz, de ott nem szerkeszthető.",
+    "item": "{number}. elem",
+    "export_library": "Könyvtár exportálása",
+    "export_ticked": "{count} exportálása...",
+    "add_to_drawing": "Hozzáadás a rajzhoz",
+    "rename": "Átnevezés",
+    "rename_about": "Kattints duplán az átnevezéshez",
+    "name_hint": "Írj be egy nevet, majd nyomj Entert",
+    "libraries": "Könyvtárak",
+    "search_libraries": "Keresés {count} könyvtárban",
+    "popular": "Népszerű",
+    "newest": "Legújabb",
+    "add": "Hozzáadás",
+    "added": "Hozzáadva",
+    "by": "szerző: {author}",
+    "downloads": "{count} letöltés",
+    "remove_library": "Kattints, hogy eltávolítsd az elemeit a könyvtáradból",
+    "libraries_failed": "A könyvtárakat nem sikerült betölteni.",
+    "check_internet": "Ellenőrizd az internetkapcsolatot, és próbáld újra.",
+    "try_again": "Újra"
+  },
+  "labels": {
+    "arrange": "Elrendezés"
   }
 }

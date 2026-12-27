@@ -137,7 +137,26 @@
     "export_one_page": "O PDF e o PowerPoint têm uma página por cada moldura. Sem molduras, fica tudo numa só página.",
     "pptx_shapes": "Formas editáveis",
     "pptx_images": "Imagens",
-    "pptx_images_about": "Fica exatamente igual ao desenho, mas não pode ser editado lá."
+    "pptx_images_about": "Fica exatamente igual ao desenho, mas não pode ser editado lá.",
+    "item": "Item {number}",
+    "export_library": "Exportar biblioteca",
+    "export_ticked": "Exportar {count}...",
+    "add_to_drawing": "Adicionar ao desenho",
+    "rename": "Mudar o nome",
+    "rename_about": "Faça duplo clique para mudar o nome",
+    "name_hint": "Escreva um nome e prima Enter",
+    "libraries": "Bibliotecas",
+    "search_libraries": "Pesquisar em {count} bibliotecas",
+    "popular": "Populares",
+    "newest": "Mais recentes",
+    "add": "Adicionar",
+    "added": "Adicionada",
+    "by": "de {author}",
+    "downloads": "{count} transferências",
+    "remove_library": "Clique para remover os seus itens da sua biblioteca",
+    "libraries_failed": "Não foi possível carregar as bibliotecas.",
+    "check_internet": "Verifique a ligação à internet e tente novamente.",
+    "try_again": "Tentar novamente"
   },
   "bucketfill": {
     "noRegion": "Não foi encontrada aqui nenhuma região fechada para preencher.",
@@ -150,7 +169,9 @@
   "labels": {
     "pressure": "Pressão",
     "showHints": "Dicas da barra de ferramentas",
-    "minimap": "Minimapa"
+    "minimap": "Minimapa",
+    "arrange": "Dispor",
+    "removeFrame": "Remover moldura"
   },
   "toolBar": {
     "autoshape": "Desenhar para forma",

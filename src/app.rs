@@ -11,6 +11,7 @@ use crate::geom::*;
 use crate::home::Home;
 use crate::keys::{Action, Combo, Keys};
 use crate::lang::{self, fill, fill_plain, plain, t};
+use crate::library::{Library, is_library};
 use crate::link::Link;
 use crate::minimap::Minimap;
 use crate::model::*;
@@ -92,6 +93,11 @@ pub enum Dialog {
     ClearCanvas,
     /// Asks for the web page of an embed.
     Address { id: String, text: String, problem: bool },
+    /// The public libraries.
+    Libraries,
+    /// Asks before taking these out of the library.
+    RemoveItems(Vec<String>),
+    ResetLibrary,
 }
 
 /// A page of the preferences.
@@ -120,6 +126,8 @@ pub enum Ask {
     ExportSvg,
     ExportPdf,
     ExportPptx,
+    OpenLibrary,
+    SaveLibrary,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -135,6 +143,8 @@ pub struct Preferences {
     pub no_midpoints: bool,
     /// Leave out all but the tools.
     pub zen: bool,
+    /// Not kept: each start is without it.
+    #[serde(skip)]
     pub minimap: bool,
     pub recent: Vec<PathBuf>,
     /// Don't let AI apps see and change the drawing.
@@ -228,6 +238,7 @@ pub struct App {
     asking: Option<(Ask, Instant, Receiver<Vec<PathBuf>>)>,
     pub recording: Recording,
     pub slides: Slides,
+    pub library: Library,
     /// What's there instead while no drawing is open.
     pub home: Home,
 }
@@ -306,6 +317,7 @@ impl App {
         crate::ui::setup(ctx);
         let prefs = data_dir.as_deref().map(Preferences::read).unwrap_or_default();
         lang::set(&prefs.language);
+        let library = Library::new(data_dir.as_ref().map(|d| d.join("library")));
         let mut app = App {
             tabs: vec![Tab { number: 1, ..Default::default() }],
             front: 0,
@@ -341,6 +353,7 @@ impl App {
             asking: None,
             recording: Recording::default(),
             slides: Slides::default(),
+            library,
             home: Home::default(),
         };
         app.allow_agents(ctx, !app.prefs.refuse_agents);
@@ -547,6 +560,9 @@ impl App {
     }
 
     pub fn open_path(&mut self, ctx: &Context, path: &Path) {
+        if is_library(path) {
+            return self.open_library(ctx, path);
+        }
         let read = std::fs::read_to_string(path).map_err(|e| e.to_string());
         let open = (0..self.tabs.len()).find(|i| self.tab_path(*i).is_some_and(|p| same_file(p, path)));
         if let Some(i) = open {
@@ -695,13 +711,18 @@ impl App {
     /// Runs a native file dialog and what follows from it.
     fn answer(&mut self, ctx: &Context, frame: &eframe::Frame, ask: Ask) {
         let dialog = || rfd::FileDialog::new().set_parent(frame);
-        let drawing = |d: rfd::FileDialog| d.add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json"]);
+        let drawing = |d: rfd::FileDialog| d.add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "excalidrawlib"]);
         let name = self.document_name();
         let d = match ask {
             Ask::Open => drawing(dialog()).add_filter(plain("app.all_files", "All files"), &["*"]),
             Ask::SaveAs => dialog()
                 .add_filter(plain("app.drawing", "Excalidraw drawing"), &["excalidraw"])
                 .set_file_name(format!("{name}.excalidraw")),
+            Ask::OpenLibrary => dialog().add_filter(plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
+            Ask::SaveLibrary => {
+                let d = dialog().add_filter(plain("toolBar.library", "Library"), &["excalidrawlib"]);
+                d.set_file_name("library.excalidrawlib")
+            }
             Ask::Image => {
                 dialog().add_filter(plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"])
             }
@@ -711,7 +732,8 @@ impl App {
             Ask::ExportPptx => dialog().add_filter("PowerPoint", &["pptx"]).set_file_name(format!("{name}.pptx")),
         };
         let run = move || match ask {
-            Ask::Open => d.pick_file().into_iter().collect(),
+            Ask::Open | Ask::OpenLibrary => d.pick_file().into_iter().collect(),
+            Ask::SaveLibrary => d.save_file().map(|p| with_ending(p, "excalidrawlib")).into_iter().collect(),
             Ask::Image => d.pick_files().unwrap_or_default(),
             Ask::SaveAs => d.save_file().map(|p| with_ending(p, "excalidraw")).into_iter().collect(),
             Ask::ExportPng => d.save_file().map(|p| with_ending(p, "png")).into_iter().collect(),
@@ -762,6 +784,8 @@ impl App {
         for p in paths {
             match ask {
                 Ask::Open => self.open_path(ctx, &p),
+                Ask::OpenLibrary => self.open_library(ctx, &p),
+                Ask::SaveLibrary => self.save_library(ctx, &p),
                 Ask::SaveAs => {
                     if self.save_path(ctx, &p) {
                         self.continue_after_save(ctx);
@@ -957,7 +981,7 @@ impl App {
         for f in files {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-            if ext == "excalidraw" || ext == "json" {
+            if ext == "excalidraw" || ext == "json" || is_library(p) {
                 self.open_path(ctx, p);
                 continue;
             }
@@ -1304,8 +1328,9 @@ impl App {
             Action::PreviousTab => self.next_tab(true),
             Action::Export => self.open_export(),
             Action::Present => self.present(),
-            Action::Slides if self.prefs.zen => {}
-            Action::Slides => self.slides.open = !self.slides.open,
+            Action::Slides | Action::Library if self.prefs.zen => {}
+            Action::Slides => self.toggle_slides(),
+            Action::Library => self.toggle_library(),
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),
             Action::SelectAll => {
@@ -1367,7 +1392,7 @@ impl App {
 
     fn keyboard(&mut self, ctx: &Context) {
         let events = ctx.input(|i| i.events.clone());
-        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some() || self.slides.busy();
+        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some() || self.slides.busy() || self.library.busy();
         for e in events {
             if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = &e
                 && typing
@@ -1491,6 +1516,7 @@ impl eframe::App for App {
         self.hear_dialog(ctx);
         self.serve_agents(ctx);
         self.hear_ai();
+        self.hear_libraries(ctx);
         if let Some(u) = &mut self.updates {
             u.update(ctx, !self.prefs.no_update_check);
         }

@@ -137,6 +137,28 @@
     "export_one_page": "PDF et PowerPoint ont une page par cadre. Sans cadre, tout est sur une seule page.",
     "pptx_shapes": "Formes modifiables",
     "pptx_images": "Images",
-    "pptx_images_about": "Identique au dessin, mais non modifiable dans PowerPoint."
+    "pptx_images_about": "Identique au dessin, mais non modifiable dans PowerPoint.",
+    "item": "Élément {number}",
+    "export_library": "Exporter la bibliothèque",
+    "export_ticked": "Exporter {count}...",
+    "add_to_drawing": "Ajouter au dessin",
+    "rename": "Renommer",
+    "rename_about": "Double-cliquez pour le renommer",
+    "name_hint": "Saisissez un nom, puis appuyez sur Entrée",
+    "libraries": "Bibliothèques",
+    "search_libraries": "Rechercher dans {count} bibliothèques",
+    "popular": "Populaires",
+    "newest": "Plus récentes",
+    "add": "Ajouter",
+    "added": "Ajoutée",
+    "by": "par {author}",
+    "downloads": "{count} téléchargements",
+    "remove_library": "Cliquez pour retirer ses éléments de votre bibliothèque",
+    "libraries_failed": "Impossible de charger les bibliothèques.",
+    "check_internet": "Vérifiez votre connexion internet et réessayez.",
+    "try_again": "Réessayer"
+  },
+  "labels": {
+    "arrange": "Organiser"
   }
 }

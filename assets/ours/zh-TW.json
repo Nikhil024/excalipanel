@@ -137,7 +137,26 @@
     "export_one_page": "PDF 和 PowerPoint 中每個框架占一頁。沒有框架時，所有內容都在一頁上。",
     "pptx_shapes": "可編輯的形狀",
     "pptx_images": "圖片",
-    "pptx_images_about": "與繪圖完全一致，但無法在 PowerPoint 中編輯。"
+    "pptx_images_about": "與繪圖完全一致，但無法在 PowerPoint 中編輯。",
+    "item": "項目 {number}",
+    "export_library": "匯出資料庫",
+    "export_ticked": "匯出 {count} 項...",
+    "add_to_drawing": "加入繪圖",
+    "rename": "重新命名",
+    "rename_about": "按兩下即可重新命名",
+    "name_hint": "輸入名稱，然後按 Enter",
+    "libraries": "資料庫",
+    "search_libraries": "搜尋 {count} 個資料庫",
+    "popular": "熱門",
+    "newest": "最新",
+    "add": "加入",
+    "added": "已加入",
+    "by": "作者：{author}",
+    "downloads": "{count} 次下載",
+    "remove_library": "按一下即可從您的資料庫移除其項目",
+    "libraries_failed": "無法載入資料庫。",
+    "check_internet": "請檢查網路連線後再試一次。",
+    "try_again": "再試一次"
   },
   "hints": {
     "stickynote": "點擊放置便利貼，或拖曳以調整大小"
@@ -147,7 +166,9 @@
   },
   "labels": {
     "showHints": "工具列提示",
-    "minimap": "小地圖"
+    "minimap": "小地圖",
+    "arrange": "排列",
+    "removeFrame": "移除框架"
   },
   "buttons": {
     "reset": "重設"

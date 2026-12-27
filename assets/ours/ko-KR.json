@@ -137,9 +137,31 @@
     "export_one_page": "PDF와 PowerPoint에서는 프레임마다 한 페이지가 됩니다. 프레임이 없으면 모두 한 페이지에 들어갑니다.",
     "pptx_shapes": "편집 가능한 도형",
     "pptx_images": "이미지",
-    "pptx_images_about": "그림과 똑같이 보이지만 PowerPoint에서 편집할 수 없습니다."
+    "pptx_images_about": "그림과 똑같이 보이지만 PowerPoint에서 편집할 수 없습니다.",
+    "item": "항목 {number}",
+    "export_library": "라이브러리 내보내기",
+    "export_ticked": "{count}개 내보내기...",
+    "add_to_drawing": "그림에 추가",
+    "rename": "이름 바꾸기",
+    "rename_about": "두 번 클릭하여 이름 바꾸기",
+    "name_hint": "이름을 입력한 다음 Enter를 누르세요",
+    "libraries": "라이브러리",
+    "search_libraries": "라이브러리 {count}개 검색",
+    "popular": "인기",
+    "newest": "최신",
+    "add": "추가",
+    "added": "추가됨",
+    "by": "제작: {author}",
+    "downloads": "다운로드 {count}회",
+    "remove_library": "클릭하면 이 항목들이 내 라이브러리에서 제거됩니다",
+    "libraries_failed": "라이브러리를 불러올 수 없습니다.",
+    "check_internet": "인터넷 연결을 확인하고 다시 시도하세요.",
+    "try_again": "다시 시도"
   },
   "keys": {
     "spacebar": "스페이스바"
+  },
+  "labels": {
+    "arrange": "정렬"
   }
 }

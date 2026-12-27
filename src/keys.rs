@@ -34,6 +34,8 @@ pub enum Action {
     Present,
     /// The panel with the slides.
     Slides,
+    /// The panel with things to draw with again.
+    Library,
     Preferences,
     Shortcuts,
     New,
@@ -81,7 +83,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 66] = {
+pub const SHORTCUTS: [Shortcut; 67] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -133,7 +135,8 @@ pub const SHORTCUTS: [Shortcut; 66] = {
         view(A::Minimap, "minimap", "labels.minimap", "Minimap", ""),
         view(A::Dark, "dark_mode", "labels.toggleTheme", "Toggle light/dark theme", "Alt+Shift+D"),
         view(A::Present, "present", "app.present", "Start presentation", "F5"),
-        view(A::Slides, "slides", "app.slides", "Slides", ""),
+        view(A::Slides, "slides", "app.slides", "Slides", "F4"),
+        view(A::Library, "library", "toolBar.library", "Library", "F6"),
         view(A::Preferences, "preferences", "labels.preferences", "Preferences", "Ctrl+K"),
         view(A::Shortcuts, "shortcuts", "helpDialog.shortcuts", "Keyboard shortcuts", "?"),
         edit(A::New, "new", "app.new", "New", "Ctrl+N"),

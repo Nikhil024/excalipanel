@@ -137,13 +137,34 @@
     "export_one_page": "PDF och PowerPoint får en sida för varje ram. Utan ramar hamnar allt på en sida.",
     "pptx_shapes": "Redigerbara former",
     "pptx_images": "Bilder",
-    "pptx_images_about": "Ser ut precis som ritningen, men kan inte redigeras där."
+    "pptx_images_about": "Ser ut precis som ritningen, men kan inte redigeras där.",
+    "item": "Objekt {number}",
+    "export_library": "Exportera bibliotek",
+    "export_ticked": "Exportera {count}...",
+    "add_to_drawing": "Lägg till i ritningen",
+    "rename": "Byt namn",
+    "rename_about": "Dubbelklicka för att byta namn",
+    "name_hint": "Skriv ett namn och tryck på Enter",
+    "libraries": "Bibliotek",
+    "search_libraries": "Sök i {count} bibliotek",
+    "popular": "Populära",
+    "newest": "Nyaste",
+    "add": "Lägg till",
+    "added": "Tillagt",
+    "by": "av {author}",
+    "downloads": "{count} nedladdningar",
+    "remove_library": "Klicka för att ta bort dess objekt från ditt bibliotek",
+    "libraries_failed": "Biblioteken kunde inte läsas in.",
+    "check_internet": "Kontrollera internetanslutningen och försök igen.",
+    "try_again": "Försök igen"
   },
   "labels": {
     "solid": "Heltäckande",
     "strokeStyle_solid": "Heldragen",
     "showHints": "Tips i verktygsfältet",
-    "minimap": "Minikarta"
+    "minimap": "Minikarta",
+    "arrange": "Ordna",
+    "removeFrame": "Ta bort ram"
   },
   "mermaid": {
     "inputPlaceholder": "Skriv Mermaid-diagrammets definition här..."

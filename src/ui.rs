@@ -10,7 +10,7 @@ use crate::lang::{fill_plain, is_rtl, lines, plain, t};
 use crate::model::{Element, Kind, Roundness};
 use crate::note;
 use crate::text;
-use egui::{Align2, Color32, Context, CornerRadius, Frame, Margin, Rect, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align2, Color32, Context, CornerRadius, Frame, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2, vec2};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -178,6 +178,8 @@ const TABS: f32 = 32.0;
 pub const TOP: f32 = BAR + TABS;
 /// The colour of what went wrong.
 pub const BAD: Color32 = Color32::from_rgb(0xe0, 0x31, 0x31);
+/// The same on something dark.
+const BAD_IN_DARK: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa5);
 
 const DONATE: &str = "https://ko-fi.com/venom21";
 pub const ISSUES: &str = "https://github.com/Venom-a/excalidraw-rs/issues";
@@ -325,10 +327,14 @@ impl App {
         let zen = self.prefs.zen;
         // nothing that's for changing the drawing
         let left = if self.view { 0.0 } else { columns as f32 * 34.0 + 6.0 };
-        let slides = self.shows_slides();
+        let (slides, library) = (self.shows_slides(), self.shows_library());
         self.canvas.left = left;
         self.canvas.top = if zen { BAR } else { TOP };
-        self.canvas.right = if slides { crate::present::PANEL } else { 0.0 };
+        self.canvas.right = match (slides, library) {
+            (true, _) => crate::present::PANEL,
+            (_, true) => crate::library::PANEL,
+            _ => 0.0,
+        };
         if self.at_home() {
             self.show_toast(ctx);
             self.show_dialog(ctx);
@@ -357,14 +363,20 @@ impl App {
             area("slides", Align2::LEFT_TOP, screen.right() - right, TOP).show(ctx, |ui| {
                 self.slides_panel(ui, Rect::from_x_y_ranges(screen.right() - right..=screen.right(), TOP..=screen.bottom()));
             });
+        } else if library {
+            area("library", Align2::LEFT_TOP, screen.right() - right, TOP).show(ctx, |ui| {
+                self.library_panel(ui, Rect::from_x_y_ranges(screen.right() - right..=screen.right(), TOP..=screen.bottom()));
+            });
         }
         let drawing = (self.tool.kind().is_some() && self.tool != Tool::Frame) || matches!(self.tool, Tool::Sketch | Tool::Fill);
         let wanted = drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some();
         let properties = wanted && self.dialog.is_none() && !zen && !self.view;
         if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && !self.prefs.hide_hints && !self.view) {
-            // between the toolbar and the properties
-            let width = screen.width() - 2.0 * (left + 8.0).max(right + if properties { 220.0 } else { 8.0 });
-            area("hint", Align2::CENTER_TOP, 0.0, TOP + 12.0).interactable(false).show(ctx, |ui| hint.show(ui, width));
+            // between the toolbar and the properties, in the middle of what a panel leaves
+            let width = screen.width() - right - 2.0 * (left + 8.0).max(if properties { 220.0 } else { 8.0 });
+            if width > 150.0 {
+                area("hint", Align2::CENTER_TOP, -right / 2.0, TOP + 12.0).interactable(false).show(ctx, |ui| hint.show(ui, width));
+            }
         }
         let bar = area("view", Align2::LEFT_BOTTOM, left + 12.0, -12.0).show(ctx, |ui| self.view_bar(ui));
         if self.shows_minimap() {
@@ -740,7 +752,10 @@ impl App {
         ui.separator();
         ui.add_enabled_ui(!self.prefs.zen && !self.view, |ui| {
             if item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
-                self.slides.open = !self.slides.open;
+                self.toggle_slides();
+            }
+            if item(ui, Action::Library.name(), &self.keys(Action::Library)) {
+                self.toggle_library();
             }
         });
         if item(ui, Action::Present.name(), &self.keys(Action::Present)) {
@@ -846,6 +861,11 @@ impl App {
                 if icon_button(ui, icons::PLUS, &closer, false, true, 30.0, "").clicked() {
                     self.canvas.zoom_step(1);
                 }
+                let map = with_keys(Action::Minimap.name(), &self.keys(Action::Minimap));
+                let shown = !zen && self.fits_minimap();
+                if shown && icon_button(ui, icons::MAP, &map, self.prefs.minimap, true, 30.0, "").clicked() {
+                    self.switch(|p| &mut p.minimap);
+                }
             });
             if zen || self.view {
                 return;
@@ -865,11 +885,15 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let slides = with_keys(Action::Slides.name(), &self.keys(Action::Slides));
                 if icon_button(ui, icons::SLIDES, &slides, self.slides.open, true, 30.0, "").clicked() {
-                    self.slides.open = !self.slides.open;
+                    self.toggle_slides();
                 }
                 let present = with_keys(Action::Present.name(), &self.keys(Action::Present));
                 if icon_button(ui, icons::PLAY, &present, false, true, 30.0, "").clicked() {
                     self.present();
+                }
+                let library = with_keys(Action::Library.name(), &self.keys(Action::Library));
+                if icon_button(ui, icons::LIBRARY, &library, self.library.open, true, 30.0, "").clicked() {
+                    self.toggle_library();
                 }
             });
         });
@@ -1232,7 +1256,7 @@ impl App {
                 ui,
                 &[
                     (Align::Left, icons::ALIGN_LEFT, t("labels.alignLeft", "Align left")),
-                    (Align::CenterX, icons::ALIGN_CENTER_X, t("labels.centerHorizontally", "Centre horizontally")),
+                    (Align::CenterX, icons::ALIGN_CENTER_X, t("labels.centerHorizontally", "Center horizontally")),
                     (Align::Right, icons::ALIGN_RIGHT, t("labels.alignRight", "Align right")),
                 ],
             )
@@ -1240,7 +1264,7 @@ impl App {
                 ui,
                 &[
                     (Align::Top, icons::ALIGN_TOP, t("labels.alignTop", "Align top")),
-                    (Align::CenterY, icons::ALIGN_CENTER_Y, t("labels.centerVertically", "Centre vertically")),
+                    (Align::CenterY, icons::ALIGN_CENTER_Y, t("labels.centerVertically", "Center vertically")),
                     (Align::Bottom, icons::ALIGN_BOTTOM, t("labels.alignBottom", "Align bottom")),
                 ],
             ));
@@ -1275,87 +1299,219 @@ impl App {
     }
 
     pub fn context_menu(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
         if self.ed.selected.is_empty() {
             return self.canvas_menu(ui);
         }
-        ui.set_width(250.0);
-        if !self.view && item(ui, t("labels.cut", "Cut"), "Ctrl+X") {
-            self.cut(&ctx);
+        let entries = self.selection_entries();
+        if let Some(what) = self.show_entries(ui, &entries) {
+            let ctx = ui.ctx().clone();
+            self.choose(&ctx, what);
         }
-        if item(ui, t("labels.copy", "Copy"), "Ctrl+C") {
-            self.copy(&ctx);
-        }
-        if !self.view && item(ui, t("labels.paste", "Paste"), "Ctrl+V") {
-            self.paste_from_clipboard(&ctx);
-        }
-        ui.separator();
-        for a in [Action::CopyPng, Action::CopySvg] {
-            if item(ui, a.name(), &self.keys(a)) {
-                self.act(&ctx, a);
-            }
+    }
+
+    /// What can be done with the selection, in groups that a line goes between.
+    fn selection_entries(&self) -> Vec<Vec<Entry>> {
+        let ed = &self.ed;
+        let selection = ed.selection();
+        let one = if let [e] = &selection[..] { Some(e) } else { None };
+        let act = |icon, a: Action| Entry::new(icon, a.name(), self.keys(a), Do::Act(a));
+        let entry = |icon, label, what| Entry::new(icon, label, String::new(), what);
+        let copy = Entry::new(icons::COPY, t("labels.copy", "Copy"), "Ctrl+C".into(), Do::Copy);
+        let mut pictures = vec![act(icons::PNG, Action::CopyPng), act(icons::SVG, Action::CopySvg)];
+        if self.selected_text().is_some() {
+            pictures.push(entry(icons::COPY, t("labels.copyText", "Copy to clipboard as text"), Do::CopyText));
         }
         if self.view {
-            return;
+            return vec![vec![copy], pictures];
         }
-        ui.separator();
-        let selection = self.ed.selection();
-        if let Some(e) = selection.iter().find(|e| e.link.as_deref().is_some_and(is_web))
-            && item(ui, t("labels.link.label", "Open link"), "")
-        {
-            self.open_embed(e);
+        let edit = vec![
+            Entry::new(icons::CUT, t("labels.cut", "Cut"), "Ctrl+X".into(), Do::Cut),
+            copy,
+            Entry::new(icons::PASTE, t("labels.paste", "Paste"), "Ctrl+V".into(), Do::Paste),
+        ];
+        let mut frames = vec![];
+        if one.is_some_and(|e| e.kind == Kind::Frame) {
+            frames.push(entry(icons::FRAME, t("labels.selectAllElementsInFrame", "Select all elements in frame"), Do::SelectInside));
+            frames.push(entry(icons::FRAME, t("labels.removeAllElementsFromFrame", "Remove all elements from frame"), Do::EmptyFrame));
         }
-        if let [e] = &selection[..]
-            && e.is_embed()
-            && item(ui, t("labels.link.editEmbed", "Edit web address…"), "Enter")
-        {
-            self.ask_address(e);
+        if !selection.iter().any(|e| e.kind == Kind::Frame) {
+            frames.push(match ed.frame_to_remove() {
+                Some(_) => entry(icons::FRAME, t("labels.removeFrame", "Remove frame"), Do::RemoveFrame),
+                None => entry(icons::FRAME, t("labels.wrapSelectionInFrame", "Wrap selection in frame"), Do::WrapInFrame),
+            });
         }
-        ui.separator();
-        if item(ui, t("labels.copyStyles", "Copy styles"), &self.keys(Action::CopyStyle)) {
-            self.copy_style();
+        let styles = vec![act(icons::PAINT, Action::CopyStyle), act(icons::PAINT, Action::PasteStyle)];
+        let mut together = vec![];
+        if ed.can_group() {
+            together.push(act(icons::GROUP, Action::Group));
         }
-        if item(ui, t("labels.pasteStyles", "Paste styles"), &self.keys(Action::PasteStyle)) {
-            self.paste_style();
+        if one.is_some_and(|e| e.is_text() && e.container_id.is_none() && e.auto_resize == Some(false)) {
+            together.push(entry(icons::AUTO_SIZE, t("labels.autoResize", "Enable text auto-resizing"), Do::AutoSize));
         }
-        ui.separator();
-        for (label, o) in [
-            (t("labels.sendBackward", "Send backward"), Order::Backward),
-            (t("labels.bringForward", "Bring forward"), Order::Forward),
-            (t("labels.sendToBack", "Send to back"), Order::Back),
-            (t("labels.bringToFront", "Bring to front"), Order::Front),
-        ] {
-            if item(ui, label, &self.keys(Action::Order(o))) {
-                self.ed.reorder(o);
+        if !ed.labelled().is_empty() {
+            together.push(entry(icons::UNBIND, t("labels.unbindText", "Unbind text"), Do::UnbindText));
+        }
+        if ed.text_and_shape().is_some() {
+            together.push(entry(icons::IN_CONTAINER, t("labels.bindText", "Bind text to the container"), Do::BindText));
+        }
+        if !ed.free_texts().is_empty() {
+            let label = t("labels.createContainerFromText", "Wrap text in a container");
+            together.push(entry(icons::IN_CONTAINER, label, Do::WrapText));
+        }
+        if selection.iter().any(|e| !e.group_ids.is_empty()) {
+            together.push(act(icons::UNGROUP, Action::Ungroup));
+        }
+        let mut line = vec![];
+        if let Some(e) = one.filter(|e| e.is_linear() && !e.is_elbow() && self.line_editing().is_none()) {
+            let arrow = e.kind == Kind::Arrow;
+            let label = if arrow { t("labels.lineEditor.editArrow", "Edit arrow") } else { t("labels.lineEditor.edit", "Edit line") };
+            line.push(entry(icons::EDIT_LINE, label, Do::EditLine));
+        }
+        let mut link = vec![];
+        if selection.iter().any(|e| e.link.as_deref().is_some_and(is_web)) {
+            link.push(entry(icons::LINK, t("labels.link.label", "Open link"), Do::OpenLink));
+        }
+        if one.is_some_and(|e| e.is_embed()) {
+            link.push(Entry::new(icons::LINK, t("labels.link.editEmbed", "Edit web address…"), "Enter".into(), Do::Address));
+        }
+        let lock = if selection.iter().any(|e| e.locked) {
+            entry(icons::UNLOCK, t("labels.elementLock.unlock", "Unlock"), Do::Unlock)
+        } else {
+            let keys = self.keys(Action::Lock);
+            Entry::new(icons::LOCK, t("labels.elementLock.lock", "Lock"), keys, Do::Act(Action::Lock))
+        };
+        vec![
+            edit,
+            frames,
+            pictures,
+            styles,
+            together,
+            vec![entry(icons::LIBRARY, t("labels.addToLibrary", "Add to library"), Do::AddToLibrary)],
+            vec![entry(icons::ARRANGE, t("labels.arrange", "Arrange"), Do::Arrange)],
+            line,
+            link,
+            vec![act(icons::COPY_PLUS, Action::Duplicate), lock],
+            vec![Entry::new(icons::DELETE, t("labels.delete", "Delete"), "Del".into(), Do::Delete)],
+        ]
+    }
+
+    /// The entries of the menu that opens beside "Arrange".
+    fn arrange_entries(&self) -> Vec<Vec<Entry>> {
+        let act = |icon, a: Action| Entry::new(icon, a.name(), self.keys(a), Do::Act(a));
+        let entry = |icon, label, what| Entry::new(icon, label, String::new(), what);
+        let mut all = vec![vec![
+            act(icons::BACKWARD, Action::Order(Order::Backward)),
+            act(icons::FORWARD, Action::Order(Order::Forward)),
+            act(icons::TO_BACK, Action::Order(Order::Back)),
+            act(icons::TO_FRONT, Action::Order(Order::Front)),
+        ]];
+        if self.ed.can_align() {
+            all.push(vec![
+                act(icons::ALIGN_LEFT, Action::Align(Align::Left)),
+                entry(icons::ALIGN_CENTER_X, t("labels.centerHorizontally", "Center horizontally"), Do::Align(Align::CenterX)),
+                act(icons::ALIGN_RIGHT, Action::Align(Align::Right)),
+            ]);
+            all.push(vec![
+                act(icons::ALIGN_TOP, Action::Align(Align::Top)),
+                entry(icons::ALIGN_CENTER_Y, t("labels.centerVertically", "Center vertically"), Do::Align(Align::CenterY)),
+                act(icons::ALIGN_BOTTOM, Action::Align(Align::Bottom)),
+            ]);
+        }
+        if self.ed.can_distribute() {
+            all.push(vec![
+                entry(icons::DISTRIBUTE_X, t("labels.distributeHorizontally", "Distribute horizontally"), Do::Distribute(true)),
+                entry(icons::DISTRIBUTE_Y, t("labels.distributeVertically", "Distribute vertically"), Do::Distribute(false)),
+            ]);
+        }
+        all.push(vec![act(icons::FLIP_X, Action::FlipX), act(icons::FLIP_Y, Action::FlipY)]);
+        all
+    }
+
+    fn show_entries(&self, ui: &mut Ui, groups: &[Vec<Entry>]) -> Option<Do> {
+        ui.set_width(menu_width(ui, groups.iter().flatten().map(|e| (&e.label[..], &e.keys[..]))));
+        ui.spacing_mut().item_spacing.y = 1.0;
+        // in a low window it scrolls, below the title bar
+        let height = ui.ctx().content_rect().height() - 56.0;
+        ui.set_max_height(height);
+        egui::ScrollArea::vertical().max_height(height).show(ui, |ui| self.entry_rows(ui, groups)).inner
+    }
+
+    fn entry_rows(&self, ui: &mut Ui, groups: &[Vec<Entry>]) -> Option<Do> {
+        let mut chosen = None;
+        for (n, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
+            if n > 0 {
+                ui.separator();
+            }
+            for e in group {
+                if e.what == Do::Arrange {
+                    let inner = sub_menu(ui, e.icon, &e.label, |ui| {
+                        self.show_entries(ui, &self.arrange_entries())
+                    });
+                    chosen = chosen.or(inner.flatten());
+                    continue;
+                }
+                let red = if ui.visuals().dark_mode { BAD_IN_DARK } else { BAD };
+                if icon_row(ui, e.icon, &e.label, &e.keys, None, (e.what == Do::Delete).then_some(red)) {
+                    chosen = Some(e.what);
+                }
             }
         }
-        ui.separator();
-        if item(ui, t("labels.flipHorizontal", "Flip horizontally"), &self.keys(Action::FlipX)) {
-            self.ed.flip(true);
+        chosen
+    }
+
+    fn choose(&mut self, ctx: &Context, what: Do) {
+        let selection = self.ed.selection();
+        let Some(first) = selection.first() else { return };
+        match what {
+            Do::Act(a) => self.act(ctx, a),
+            Do::Cut => self.cut(ctx),
+            Do::Copy => self.copy(ctx),
+            Do::Paste => self.paste_from_clipboard(ctx),
+            Do::CopyText => {
+                if let Some(s) = self.selected_text() {
+                    ctx.copy_text(s);
+                }
+            }
+            Do::WrapInFrame => self.ed.wrap_in_frame(),
+            Do::RemoveFrame => self.ed.remove_frame(),
+            Do::SelectInside => self.ed.select_inside(&first.id),
+            Do::EmptyFrame => self.ed.empty_frame(&first.id),
+            Do::AutoSize => self.ed.auto_size(&first.id),
+            Do::UnbindText => self.ed.unbind_texts(),
+            Do::BindText => self.ed.bind_text(),
+            Do::WrapText => self.ed.wrap_texts(),
+            Do::AddToLibrary => self.add_to_library(ctx),
+            Do::Arrange => {}
+            Do::Align(a) => self.ed.align(a),
+            Do::Distribute(across) => self.ed.distribute(across),
+            Do::EditLine => self.edit_line(&first.id),
+            Do::OpenLink => {
+                if let Some(e) = selection.iter().find(|e| e.link.as_deref().is_some_and(is_web)) {
+                    self.open_embed(e);
+                }
+            }
+            Do::Address => self.ask_address(first),
+            Do::Unlock => {
+                let ids = self.ed.selected.clone();
+                self.ed.set_locked(&ids, false);
+            }
+            Do::Delete => self.ed.delete_selected(),
         }
-        if item(ui, t("labels.flipVertical", "Flip vertically"), &self.keys(Action::FlipY)) {
-            self.ed.flip(false);
-        }
-        ui.separator();
-        if self.ed.selected.len() > 1 && item(ui, t("labels.group", "Group"), &self.keys(Action::Group)) {
-            self.ed.group_selected();
-        }
-        if item(ui, t("labels.duplicateSelection", "Duplicate"), &self.keys(Action::Duplicate)) {
-            self.ed.duplicate([10.0, 10.0]);
-        }
-        if item(ui, t("labels.elementLock.lock", "Lock"), &self.keys(Action::Lock)) {
-            let ids = self.ed.selected.clone();
-            self.ed.set_locked(&ids, true);
-        }
-        if item(ui, t("labels.delete", "Delete"), "Del") {
-            self.ed.delete_selected();
-        }
+    }
+
+    /// The selected texts, those in shapes too.
+    fn selected_text(&self) -> Option<String> {
+        let all = self.ed.elements_of(&self.ed.with_labels(&self.ed.selected));
+        let texts: Vec<&str> = all.iter().filter(|e| e.is_text()).map(|e| e.shown_text()).collect();
+        (!texts.is_empty()).then(|| texts.join("\n\n"))
     }
 
     /// The menu of the canvas itself.
     fn canvas_menu(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        ui.set_width(290.0);
+        let shown = [Action::CopyPng, Action::CopySvg].into_iter().chain(SWITCHES.map(|s| s.1));
+        let shown: Vec<_> = shown.map(|a| (a.name(), self.keys(a))).collect();
+        ui.set_width(menu_width(ui, shown.iter().map(|(n, k)| (*n, &k[..]))));
         ui.spacing_mut().item_spacing.y = 1.0;
         if !self.view {
             if icon_item(ui, icons::PASTE, t("labels.paste", "Paste"), "Ctrl+V", None) {
@@ -1461,6 +1617,32 @@ impl App {
                         }
                     });
                 }
+                Dialog::RemoveItems(_) | Dialog::ResetLibrary => {
+                    ui.set_width(320.0);
+                    ui.heading(Action::Library.name());
+                    let text = match &dialog {
+                        Dialog::RemoveItems(ids) => {
+                            let count = ids.len().to_string();
+                            fill_plain("alerts.removeItemsFromsLibrary", "Delete {{count}} item(s) from library?", &[("count", &count)])
+                        }
+                        _ => plain("alerts.resetLibrary", "This will clear your library. Are you sure?").into(),
+                    };
+                    wrapped(ui, &text, |t| t);
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button(t("labels.delete", "Delete")).clicked() {
+                            keep = false;
+                            match &dialog {
+                                Dialog::RemoveItems(ids) => self.remove_items(ctx, ids),
+                                _ => self.reset_library(ctx),
+                            }
+                        }
+                        if ui.button(t("buttons.cancel", "Cancel")).clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+                Dialog::Libraries => keep &= self.show_libraries(ui),
                 Dialog::Address { id, text, problem } => {
                     ui.set_width(380.0);
                     ui.heading(t("toolBar.embeddable", "Web embed"));
@@ -1630,8 +1812,80 @@ const SWITCHES: [(&str, Action); 7] = [
     (icons::MAP, Action::Minimap),
 ];
 
+/// What an entry of the menu of the selection does.
+#[derive(Clone, Copy, PartialEq)]
+enum Do {
+    Act(Action),
+    Cut,
+    Copy,
+    Paste,
+    CopyText,
+    WrapInFrame,
+    RemoveFrame,
+    SelectInside,
+    EmptyFrame,
+    AutoSize,
+    UnbindText,
+    BindText,
+    WrapText,
+    AddToLibrary,
+    /// Opens a menu of its own.
+    Arrange,
+    Align(Align),
+    /// Horizontally or not.
+    Distribute(bool),
+    EditLine,
+    OpenLink,
+    Address,
+    Unlock,
+    Delete,
+}
+
+struct Entry {
+    icon: &'static str,
+    label: String,
+    keys: String,
+    what: Do,
+}
+
+impl Entry {
+    fn new(icon: &'static str, label: &str, keys: String, what: Do) -> Self {
+        Entry { icon, label: label.into(), keys, what }
+    }
+}
+
+/// Room for the longest entry with its shortcut.
+fn menu_width<'a>(ui: &Ui, entries: impl Iterator<Item = (&'a str, &'a str)>) -> f32 {
+    let wide = |s: &str, size: f32| {
+        ui.painter().layout_no_wrap(s.into(), egui::FontId::proportional(size), Color32::BLACK).size().x
+    };
+    entries.map(|(label, keys)| 34.0 + wide(label, 13.0) + 24.0 + wide(keys, 11.0) + 32.0).fold(250.0, f32::max).ceil()
+}
+
+/// An entry that opens another menu beside it.
+fn sub_menu<R>(ui: &mut Ui, icon: &str, label: &str, content: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let v = ui.visuals().clone();
+    let square = |x: f32, size: f32| Rect::from_center_size(egui::pos2(x, r.center().y), vec2(size, size));
+    icons::paint(ui.painter(), square(r.left() + 16.0, 17.0), icon, v.text_color(), 1.2);
+    icons::paint(ui.painter(), square(r.right() - 14.0, 14.0), icons::CHEVRON, v.text_color(), 1.3);
+    let font = egui::FontId::proportional(13.0);
+    ui.painter().text(r.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, font, v.text_color());
+    let inner = egui::containers::menu::SubMenu::new().show(ui, &resp, content);
+    if inner.is_some() || resp.hovered() || resp.has_focus() {
+        ui.painter().set(behind, egui::Shape::rect_filled(r, 6.0, v.widgets.inactive.bg_fill));
+    }
+    inner.map(|i| i.inner)
+}
+
 /// An entry with an icon in front. Those that are on or off say which, with a tick at the end.
 fn icon_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: Option<bool>) -> bool {
+    icon_row(ui, icon, label, keys, on, None)
+}
+
+fn icon_row(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: Option<bool>, ink: Option<Color32>) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::click());
     let enabled = ui.is_enabled();
     resp.widget_info(|| match on {
@@ -1643,12 +1897,13 @@ fn icon_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: Option<bool>)
         ui.painter().rect_filled(r, 6.0, v.widgets.inactive.bg_fill);
     }
     let square = |x: f32, size: f32| Rect::from_center_size(egui::pos2(x, r.center().y), vec2(size, size));
-    icons::paint(ui.painter(), square(r.left() + 16.0, 17.0), icon, v.text_color(), 1.2);
+    let ink = ink.unwrap_or(v.text_color());
+    icons::paint(ui.painter(), square(r.left() + 16.0, 17.0), icon, ink, 1.2);
     if on == Some(true) {
         icons::paint(ui.painter(), square(r.right() - 14.0, 16.0), icons::TICK, v.text_color(), 1.3);
     }
     let font = egui::FontId::proportional(13.0);
-    ui.painter().text(r.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, font, v.text_color());
+    ui.painter().text(r.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, font, ink);
     let font = egui::FontId::proportional(11.0);
     ui.painter().text(r.right_center() - vec2(32.0, 0.0), Align2::RIGHT_CENTER, keys, font, v.weak_text_color());
     if resp.clicked() {
@@ -1657,8 +1912,17 @@ fn icon_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: Option<bool>)
     resp.clicked()
 }
 
-fn item(ui: &mut Ui, label: &str, keys: &str) -> bool {
+pub fn item(ui: &mut Ui, label: &str, keys: &str) -> bool {
     entry(ui, label, keys).clicked()
+}
+
+/// One that takes something away.
+pub fn danger_item(ui: &mut Ui, label: &str) -> bool {
+    ui.scope(|ui| {
+        ui.visuals_mut().override_text_color = Some(BAD);
+        item(ui, label, "")
+    })
+    .inner
 }
 
 /// One that's on or off, with a tick behind it if it's on.
@@ -1704,6 +1968,45 @@ fn tool_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, on: bool) -> bool
     let font = egui::FontId::proportional(11.0);
     ui.painter().text(r.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, keys, font, v.weak_text_color());
     resp.clicked()
+}
+
+/// The button for what's most likely wanted.
+pub fn first_button(ui: &mut Ui, text: &str, size: Vec2) -> egui::Response {
+    let dark = ui.visuals().dark_mode;
+    let ink = if dark { Color32::from_rgb(0x12, 0x12, 0x12) } else { Color32::WHITE };
+    ui.add_sized(size, egui::Button::new(RichText::new(text).color(ink)).fill(accent(dark)))
+}
+
+/// A name that's being typed in the place where it's shown.
+pub struct Naming {
+    /// What it's for.
+    pub id: String,
+    text: String,
+    pub fresh: bool,
+}
+
+impl Naming {
+    pub fn new(id: String, text: String) -> Self {
+        Naming { id, text, fresh: true }
+    }
+
+    /// Shows the field. Once that's over, gives the new name, or nothing if it was given up.
+    pub fn show(&mut self, ui: &mut Ui, r: Rect, size: f32) -> Option<Option<String>> {
+        let font = egui::FontId::proportional(size);
+        let edit = egui::TextEdit::singleline(&mut self.text).font(font).margin(Margin::symmetric(4, 2));
+        let out = ui.put(r, edit);
+        if std::mem::take(&mut self.fresh) {
+            out.request_focus();
+            let end = egui::text::CCursor::new(self.text.chars().count());
+            let mut state = egui::text_edit::TextEditState::load(ui.ctx(), out.id).unwrap_or_default();
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
+            state.store(ui.ctx(), out.id);
+        } else if !out.has_focus() {
+            let given_up = ui.input(|i| i.key_pressed(egui::Key::Escape));
+            return Some((!given_up).then(|| self.text.trim().to_string()));
+        }
+        None
+    }
 }
 
 /// A text that may take several lines.

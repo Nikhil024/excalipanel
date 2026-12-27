@@ -137,7 +137,26 @@
     "export_one_page": "PDF dan PowerPoint mendapat satu halaman untuk setiap bingkai. Tanpa bingkai, semuanya ada di satu halaman.",
     "pptx_shapes": "Bentuk yang bisa diedit",
     "pptx_images": "Gambar",
-    "pptx_images_about": "Tampak persis seperti gambar aslinya, tetapi tidak bisa diedit di sana."
+    "pptx_images_about": "Tampak persis seperti gambar aslinya, tetapi tidak bisa diedit di sana.",
+    "item": "Item {number}",
+    "export_library": "Ekspor pustaka",
+    "export_ticked": "Ekspor {count}...",
+    "add_to_drawing": "Tambahkan ke gambar",
+    "rename": "Ganti nama",
+    "rename_about": "Klik dua kali untuk mengganti namanya",
+    "name_hint": "Ketik nama, lalu tekan Enter",
+    "libraries": "Pustaka",
+    "search_libraries": "Cari di {count} pustaka",
+    "popular": "Populer",
+    "newest": "Terbaru",
+    "add": "Tambah",
+    "added": "Ditambahkan",
+    "by": "oleh {author}",
+    "downloads": "{count} unduhan",
+    "remove_library": "Klik untuk menghapus itemnya dari pustaka Anda",
+    "libraries_failed": "Pustaka tidak dapat dimuat.",
+    "check_internet": "Periksa koneksi internet Anda dan coba lagi.",
+    "try_again": "Coba lagi"
   },
   "hints": {
     "stickynote": "Klik untuk menaruh catatan, atau seret untuk menentukan ukurannya"
@@ -148,7 +167,9 @@
   "labels": {
     "toggleGrid": "Tampilkan/sembunyikan kisi",
     "showHints": "Petunjuk bilah alat",
-    "minimap": "Peta mini"
+    "minimap": "Peta mini",
+    "arrange": "Susun",
+    "removeFrame": "Hapus bingkai"
   },
   "buttons": {
     "reset": "Atur ulang",

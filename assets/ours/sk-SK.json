@@ -137,7 +137,26 @@
     "export_one_page": "PDF a PowerPoint majú stranu pre každý rám. Bez rámov je všetko na jednej strane.",
     "pptx_shapes": "Upraviteľné tvary",
     "pptx_images": "Obrázky",
-    "pptx_images_about": "Vyzerá presne ako kresba, ale nedá sa tam upravovať."
+    "pptx_images_about": "Vyzerá presne ako kresba, ale nedá sa tam upravovať.",
+    "item": "Položka {number}",
+    "export_library": "Exportovať knižnicu",
+    "export_ticked": "Exportovať {count}...",
+    "add_to_drawing": "Pridať do kresby",
+    "rename": "Premenovať",
+    "rename_about": "Premenujete ju dvojitým kliknutím",
+    "name_hint": "Napíšte názov a stlačte Enter",
+    "libraries": "Knižnice",
+    "search_libraries": "Hľadať v knižniciach ({count})",
+    "popular": "Obľúbené",
+    "newest": "Najnovšie",
+    "add": "Pridať",
+    "added": "Pridané",
+    "by": "autor: {author}",
+    "downloads": "Stiahnutia: {count}",
+    "remove_library": "Kliknutím odstránite jej položky zo svojej knižnice",
+    "libraries_failed": "Knižnice sa nepodarilo načítať.",
+    "check_internet": "Skontrolujte pripojenie k internetu a skúste to znova.",
+    "try_again": "Skúsiť znova"
   },
   "bucketfill": {
     "noRegion": "Nenašla sa tu žiadna uzavretá oblasť na vyplnenie.",
@@ -150,7 +169,9 @@
   "labels": {
     "pressure": "Tlak",
     "showHints": "Tipy panela nástrojov",
-    "minimap": "Minimapa"
+    "minimap": "Minimapa",
+    "arrange": "Usporiadať",
+    "removeFrame": "Odstrániť rám"
   },
   "toolBar": {
     "autoshape": "Kresba na tvar",

@@ -137,6 +137,25 @@
     "export_one_page": "PDF and PowerPoint get one page for each frame. Without frames, everything is on one page.",
     "pptx_shapes": "Editable shapes",
     "pptx_images": "Images",
-    "pptx_images_about": "Looks exactly like the drawing, but can't be edited there."
+    "pptx_images_about": "Looks exactly like the drawing, but can't be edited there.",
+    "item": "Item {number}",
+    "export_library": "Export library",
+    "export_ticked": "Export {count}...",
+    "add_to_drawing": "Add to drawing",
+    "rename": "Rename",
+    "rename_about": "Double-click to rename it",
+    "name_hint": "Type a name, then press Enter",
+    "libraries": "Libraries",
+    "search_libraries": "Search {count} libraries",
+    "popular": "Popular",
+    "newest": "Newest",
+    "add": "Add",
+    "added": "Added",
+    "by": "by {author}",
+    "downloads": "{count} downloads",
+    "remove_library": "Click to remove its items from your library",
+    "libraries_failed": "The libraries couldn't be loaded.",
+    "check_internet": "Check your internet connection and try again.",
+    "try_again": "Try again"
   }
 }

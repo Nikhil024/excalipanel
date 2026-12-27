@@ -137,6 +137,28 @@
     "export_one_page": "PDF i PowerPoint mają po jednej stronie na każdą ramkę. Bez ramek wszystko jest na jednej stronie.",
     "pptx_shapes": "Edytowalne kształty",
     "pptx_images": "Obrazy",
-    "pptx_images_about": "Wygląda dokładnie jak rysunek, ale nie można go tam edytować."
+    "pptx_images_about": "Wygląda dokładnie jak rysunek, ale nie można go tam edytować.",
+    "item": "Element {number}",
+    "export_library": "Eksportuj bibliotekę",
+    "export_ticked": "Eksportuj {count}...",
+    "add_to_drawing": "Dodaj do rysunku",
+    "rename": "Zmień nazwę",
+    "rename_about": "Kliknij dwukrotnie, aby zmienić nazwę",
+    "name_hint": "Wpisz nazwę i naciśnij Enter",
+    "libraries": "Biblioteki",
+    "search_libraries": "Szukaj w bibliotekach ({count})",
+    "popular": "Popularne",
+    "newest": "Najnowsze",
+    "add": "Dodaj",
+    "added": "Dodano",
+    "by": "autor: {author}",
+    "downloads": "Pobrania: {count}",
+    "remove_library": "Kliknij, aby usunąć jej elementy ze swojej biblioteki",
+    "libraries_failed": "Nie udało się wczytać bibliotek.",
+    "check_internet": "Sprawdź połączenie z internetem i spróbuj ponownie.",
+    "try_again": "Spróbuj ponownie"
+  },
+  "labels": {
+    "arrange": "Rozmieść"
   }
 }

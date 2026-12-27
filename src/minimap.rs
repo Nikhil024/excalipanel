@@ -116,7 +116,12 @@ fn keep(v: f64, min: f64, max: f64, pan: &mut f64) -> f64 {
 impl App {
     /// Whether it's on the screen now.
     pub fn shows_minimap(&self) -> bool {
-        self.prefs.minimap && !self.prefs.zen && self.canvas.rect.height() >= MIN_HEIGHT
+        self.prefs.minimap && !self.prefs.zen && self.fits_minimap()
+    }
+
+    /// Whether the window is high enough for it.
+    pub fn fits_minimap(&self) -> bool {
+        self.canvas.rect.height() >= MIN_HEIGHT
     }
 
     /// Labels are where what they're on is.

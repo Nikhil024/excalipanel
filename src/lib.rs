@@ -9,6 +9,7 @@ pub mod app;
 #[cfg(not(windows))]
 #[path = "linux/appimage.rs"]
 pub mod appimage;
+pub mod browse;
 pub mod canvas;
 pub mod color;
 pub mod connect;
@@ -25,6 +26,7 @@ pub mod icons;
 pub mod keys;
 pub mod lang;
 pub mod layout;
+pub mod library;
 pub mod link;
 pub mod mcp;
 pub mod mermaid;

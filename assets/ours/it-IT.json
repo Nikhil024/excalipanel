@@ -137,6 +137,28 @@
     "export_one_page": "PDF e PowerPoint hanno una pagina per ogni cornice. Senza cornici, tutto è su una sola pagina.",
     "pptx_shapes": "Forme modificabili",
     "pptx_images": "Immagini",
-    "pptx_images_about": "Identico al disegno, ma non modificabile in PowerPoint."
+    "pptx_images_about": "Identico al disegno, ma non modificabile in PowerPoint.",
+    "item": "Elemento {number}",
+    "export_library": "Esporta libreria",
+    "export_ticked": "Esporta {count}...",
+    "add_to_drawing": "Aggiungi al disegno",
+    "rename": "Rinomina",
+    "rename_about": "Fai doppio clic per rinominarlo",
+    "name_hint": "Scrivi un nome, poi premi Invio",
+    "libraries": "Librerie",
+    "search_libraries": "Cerca in {count} librerie",
+    "popular": "Popolari",
+    "newest": "Più recenti",
+    "add": "Aggiungi",
+    "added": "Aggiunta",
+    "by": "di {author}",
+    "downloads": "{count} download",
+    "remove_library": "Fai clic per rimuovere i suoi elementi dalla tua libreria",
+    "libraries_failed": "Impossibile caricare le librerie.",
+    "check_internet": "Controlla la connessione a internet e riprova.",
+    "try_again": "Riprova"
+  },
+  "labels": {
+    "arrange": "Disponi"
   }
 }

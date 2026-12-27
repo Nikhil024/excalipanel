@@ -137,7 +137,26 @@
     "export_one_page": "PDFak eta PowerPointek orri bat dute marko bakoitzeko. Markorik gabe, dena orri bakarrean dago.",
     "pptx_shapes": "Forma editagarriak",
     "pptx_images": "Irudiak",
-    "pptx_images_about": "Marrazkiaren itxura berbera du, baina ezin da han editatu."
+    "pptx_images_about": "Marrazkiaren itxura berbera du, baina ezin da han editatu.",
+    "item": "{number}. elementua",
+    "export_library": "Esportatu liburutegia",
+    "export_ticked": "Esportatu {count}...",
+    "add_to_drawing": "Gehitu marrazkira",
+    "rename": "Aldatu izena",
+    "rename_about": "Egin klik bikoitza izena aldatzeko",
+    "name_hint": "Idatzi izen bat eta sakatu Enter",
+    "libraries": "Liburutegiak",
+    "search_libraries": "Bilatu {count} liburutegitan",
+    "popular": "Ezagunenak",
+    "newest": "Berrienak",
+    "add": "Gehitu",
+    "added": "Gehituta",
+    "by": "egilea: {author}",
+    "downloads": "{count} deskarga",
+    "remove_library": "Egin klik bere elementuak zure liburutegitik kentzeko",
+    "libraries_failed": "Ezin izan dira liburutegiak kargatu.",
+    "check_internet": "Egiaztatu interneteko konexioa eta saiatu berriro.",
+    "try_again": "Saiatu berriro"
   },
   "bucketfill": {
     "noRegion": "Ez da hemen betetzeko eremu itxirik aurkitu.",
@@ -150,7 +169,9 @@
   "labels": {
     "pressure": "Presioa",
     "showHints": "Tresna-barrako aholkuak",
-    "minimap": "Minimapa"
+    "minimap": "Minimapa",
+    "arrange": "Antolatu",
+    "removeFrame": "Kendu markoa"
   },
   "toolBar": {
     "autoshape": "Marraztu forma bihurtzeko",
