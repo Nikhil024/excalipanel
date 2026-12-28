@@ -234,6 +234,7 @@ impl Canvas {
         (self.bar, self.pointer, self.time) = (other.bar, other.pointer, other.time);
         // they'd take up memory for nothing
         other.cache.clear();
+        other.images.drop_unused();
         other.beams.clear();
         other.line = None;
     }
@@ -2135,7 +2136,17 @@ impl App {
             );
             self.canvas.cache.insert(e.id.clone(), entry);
         }
-        if self.canvas.frame.is_multiple_of(120) {
+        let mut dropped = false;
+        if !self.canvas.images.is_empty() {
+            let used = all.iter().filter_map(|e| e.file_id.as_deref()).collect();
+            let next;
+            (dropped, next) = self.canvas.images.sweep(&used, ctx.input(|i| i.time));
+            if let Some(s) = next {
+                // nothing else may happen until then
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(s.max(0.0)));
+            }
+        }
+        if dropped || self.canvas.frame.is_multiple_of(120) {
             // on a slide too, or the others would have to be drawn again afterwards
             let known: std::collections::HashSet<&str> = all.iter().map(|e| e.id.as_str()).collect();
             self.canvas.cache.retain(|id, _| known.contains(id.as_str()));
