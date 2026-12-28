@@ -432,17 +432,24 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Replaces a file in one go, so a crash can't leave half of it.
 pub fn cant_open(name: &str, reason: &str) -> String {
     fill("app.cant_open", "Couldn't open {name}: {reason}", &[("name", name), ("reason", reason)])
 }
 
+/// Replaces a file in one go, so a crash can't leave half of it.
 pub fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_file_with(path, |f| std::io::Write::write_all(f, bytes))
+}
+
+/// The same for what's too large to have it all in memory.
+pub fn write_file_with(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".tmp");
     let tmp = path.with_file_name(name);
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
+    let mut file = std::fs::File::create(&tmp)?;
+    let filled = fill(&mut file);
+    drop(file);
+    filled.and_then(|()| std::fs::rename(&tmp, path)).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
 }
@@ -1836,6 +1843,7 @@ impl eframe::App for App {
         self.serve_agents(ctx);
         self.hear_ai();
         self.hear_libraries(ctx);
+        self.hear_library_files(ctx);
         if let Some(u) = &mut self.updates {
             u.update(ctx, !self.prefs.no_update_check);
         }

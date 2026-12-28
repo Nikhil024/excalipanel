@@ -216,7 +216,10 @@
     "chart_jan": "Gen",
     "chart_feb": "Feb",
     "chart_march": "Marzo",
-    "side_panel": "Pannello laterale"
+    "side_panel": "Pannello laterale",
+    "library_images": "Le immagini di questa libreria si vedono solo in Excalidraw RS",
+    "missing_image": "L'immagine completa manca dalla cartella della libreria",
+    "saving_library": "Salvataggio della libreria…"
   },
   "labels": {
     "arrange": "Disponi"

@@ -134,13 +134,13 @@ fn read(v: &Value, edition: Edition, version: &str) -> Option<Release> {
 }
 
 #[cfg(not(windows))]
-fn sha256(data: &[u8]) -> Option<String> {
+pub(crate) fn sha256(data: &[u8]) -> Option<String> {
     let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, data);
     Some(hash.as_ref().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 #[cfg(windows)]
-fn sha256(data: &[u8]) -> Option<String> {
+pub(crate) fn sha256(data: &[u8]) -> Option<String> {
     use windows_sys::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
     let mut out = [0u8; 32];
     // SAFETY: both buffers are as long as said, and there's no key

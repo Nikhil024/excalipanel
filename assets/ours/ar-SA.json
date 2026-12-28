@@ -216,7 +216,10 @@
     "chart_jan": "يناير",
     "chart_feb": "فبراير",
     "chart_march": "مارس",
-    "side_panel": "اللوحة الجانبية"
+    "side_panel": "اللوحة الجانبية",
+    "library_images": "الصور في هذه المكتبة تظهر فقط في Excalidraw RS",
+    "missing_image": "الصورة الكاملة مفقودة من مجلد المكتبة",
+    "saving_library": "جارٍ حفظ المكتبة…"
   },
   "labels": {
     "arrange": "ترتيب"

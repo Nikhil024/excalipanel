@@ -3951,6 +3951,162 @@ fn a_closed_library_keeps_its_pictures() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The library only has previews of large images, and the drawing gets them as they were.
+#[test]
+fn large_images_are_beside_the_library() {
+    use excalidraw_rs::side::Side;
+    let dir = test_dir("library-originals");
+    std::fs::create_dir_all(&dir).unwrap();
+    let photo = dir.join("photo.jpg");
+    let mut s = 1u32;
+    let noise = image::RgbImage::from_fn(1600, 1200, |x, y| {
+        s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+        image::Rgb([(x / 7) as u8 ^ (s >> 27) as u8, (y / 5) as u8 ^ (s >> 27) as u8, 90])
+    });
+    noise.save(&photo).unwrap();
+    let bytes = std::fs::read(&photo).unwrap();
+    let shelf = dir.join("library").join("personal.excalidrawlib");
+    let images = || -> Vec<PathBuf> {
+        dir.join("library").join("images").read_dir().map(|d| d.map(|f| f.unwrap().path()).collect()).unwrap_or_default()
+    };
+    // what the drawing has of its images
+    let drawn = |h: &H| -> Vec<Option<Vec<u8>>> {
+        let ed = &h.state().ed;
+        let ids = ed.elements().iter().filter_map(|e| e.file_id.clone());
+        ids.map(|id| ed.scene.files[&id].bytes().filter(|_| ed.scene.files[&id].extra.is_empty())).collect()
+    };
+    let add = |h: &mut H, name: &str| {
+        let ctx = h.ctx.clone();
+        h.state_mut().add_to_library(&ctx);
+        h.run_steps(3);
+        write(h, name);
+        press(h, Key::Enter);
+        h.run_steps(3);
+    };
+    // reading and saving is done aside
+    let said = |h: &mut H, text: &str| {
+        for _ in 0..400 {
+            h.step();
+            if h.state().toast.as_ref().is_some_and(|t| t.0.contains(text)) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("{text} isn't said, but {:?}", h.state().toast);
+    };
+    let clear = |h: &mut H| {
+        h.state_mut().ed.select_all();
+        h.state_mut().ed.delete_selected();
+        h.run_steps(2);
+    };
+    let insert = |h: &mut H, name: &str| {
+        let id = h.state_mut().library.items().into_iter().find(|i| i.name == name).unwrap().id;
+        h.state_mut().insert_items(&[id], [300.0, 300.0]);
+        h.run_steps(2);
+    };
+
+    let mut h = start_with(Some(dir.clone()), None);
+    let ctx = h.ctx.clone();
+    h.state_mut().insert_image_file(&ctx, &photo, [300.0, 300.0]);
+    h.run_steps(3);
+    add(&mut h, "Photo");
+    assert_eq!((images().len(), std::fs::read(&images()[0]).unwrap() == bytes), (1, true));
+    assert!(shelf.metadata().unwrap().len() < 60_000 && bytes.len() > 200_000);
+    assert!(drawn(&h) == [Some(bytes.clone())], "the drawing keeps its own");
+    shot(&mut h, "library-preview");
+    // the one that's there already is used
+    insert(&mut h, "Photo");
+    assert_eq!((els(&h).len(), h.state().ed.scene.files.len()), (2, 1));
+    h.state_mut().ed.selected = [els(&h)[0].id.clone()].into();
+    add(&mut h, "Again");
+    assert_eq!((kept(&mut h).len(), images().len()), (2, 1));
+    leave(&mut h);
+    drop(h);
+
+    let mut h = start_with(Some(dir.clone()), None);
+    let ctx = h.ctx.clone();
+    clear(&mut h);
+    insert(&mut h, "Photo");
+    assert!(drawn(&h) == [Some(bytes.clone())]);
+
+    // a file for others has it all, and nothing of where it was
+    let out = dir.join("out.excalidrawlib");
+    h.state_mut().save_library(&ctx, &out);
+    said(&mut h, "The images in this library only show in Excalidraw RS");
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(!text.contains("\"original\"") && !dir.join("out.excalidrawlib.tmp").exists());
+    let all = excalidraw_rs::library::parse(&text).unwrap();
+    assert!(all.len() == 2 && all.iter().all(|i| i.files.values().all(|f| f.bytes().unwrap() == bytes)));
+    // where it can't be saved
+    h.state_mut().save_library(&ctx, &dir.join("nowhere").join("out.excalidrawlib"));
+    for _ in 0..200 {
+        h.step();
+        if h.state().dialog.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(matches!(h.state().dialog, Some(Dialog::CantSave { .. })) && h.state().toast.is_none());
+    press(&mut h, Key::Escape);
+    h.run_steps(3);
+    h.state_mut().dialog = None;
+
+    // opening it changes nothing, as it's all there
+    h.state_mut().open_path(&ctx, &out);
+    said(&mut h, "Added to library");
+    assert_eq!((kept(&mut h).len(), images().len()), (2, 1));
+
+    // someone took the image away
+    let (place, before) = (images()[0].clone(), els(&h).len());
+    std::fs::remove_file(&place).unwrap();
+    insert(&mut h, "Photo");
+    said(&mut h, "The full image is missing from the library folder");
+    assert_eq!(els(&h).len(), before);
+    shot(&mut h, "library-image-missing");
+    h.state_mut().save_library(&ctx, &dir.join("less.excalidrawlib"));
+    said(&mut h, "Excalidraw RS\nThe full image is missing");
+    let less = excalidraw_rs::library::parse(&std::fs::read_to_string(dir.join("less.excalidrawlib")).unwrap()).unwrap();
+    assert!(less.iter().all(|i| i.files.values().all(|f| f.bytes().unwrap().len() < 60_000)));
+    // opening the file brings it back
+    h.state_mut().open_path(&ctx, &out);
+    said(&mut h, "Added to library");
+    insert(&mut h, "Photo");
+    assert!(els(&h).len() == before + 1 && drawn(&h).iter().all(|b| b.as_ref() == Some(&bytes)));
+
+    // it goes with the last one that has it
+    let id = |h: &mut H, name: &str| h.state_mut().library.items().into_iter().find(|i| i.name == name).unwrap().id;
+    let one = id(&mut h, "Again");
+    h.state_mut().remove_items(&ctx, &[one]);
+    assert!(images() == std::slice::from_ref(&place));
+    let one = id(&mut h, "Photo");
+    h.state_mut().remove_items(&ctx, &[one]);
+    assert!(kept(&mut h).is_empty() && !place.parent().unwrap().exists());
+    assert!(drawn(&h).iter().all(|b| b.as_ref() == Some(&bytes)));
+    leave(&mut h);
+    drop(h);
+
+    // one with everything in it, as they were for a while, is changed once it's read
+    std::fs::copy(&out, &shelf).unwrap();
+    let mut h = start_with(Some(dir.clone()), None);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_side(Some(Side::Library));
+    wait_for(&mut h, "Browse libraries");
+    assert_eq!((kept(&mut h).len(), images()), (2, vec![place.clone()]));
+    assert!(shelf.metadata().unwrap().len() < 60_000);
+    // nothing is lost if it can't be kept
+    std::fs::remove_file(&shelf).unwrap();
+    std::fs::create_dir(&shelf).unwrap();
+    let other = dir.join("other.png");
+    noise.save(&other).unwrap();
+    clear(&mut h);
+    h.state_mut().insert_image_file(&ctx, &other, [300.0, 300.0]);
+    h.run_steps(3);
+    h.state_mut().add_to_library(&ctx);
+    assert_eq!((kept(&mut h).len(), images()), (2, vec![place]));
+    drop(h);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn things_are_kept_in_the_library() {
     let dir = test_dir("library");
@@ -4329,6 +4485,10 @@ fn library_files_are_opened_and_saved() {
     h.state_mut().save_library(&ctx, &out_with_img);
     let saved_with_img = excalidraw_rs::library::parse(&std::fs::read_to_string(&out_with_img).unwrap()).unwrap();
     assert!(saved_with_img.iter().any(|i| !i.files.is_empty()));
+    let note = "The images in this library only show in Excalidraw RS";
+    assert!(h.state().toast.as_ref().unwrap().0.ends_with(note));
+    h.run_steps(2);
+    shot(&mut h, "library-images-note");
 
     // inserting the library image restores its file payload on the canvas
     h.state_mut().ed.scene.elements.clear();

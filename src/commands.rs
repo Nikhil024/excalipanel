@@ -36,6 +36,8 @@ pub struct Commands {
     text: String,
     at: usize,
     all: Vec<Command>,
+    /// Whether what's in the library isn't among them yet, as it may have to be read first.
+    waiting: bool,
     /// The list goes back to its start.
     to_top: bool,
 }
@@ -98,7 +100,9 @@ fn makes_sense(a: Action, ed: &Editor) -> bool {
 impl App {
     pub fn open_commands(&mut self) {
         self.canvas.finish(&mut self.ed);
-        self.dialog = Some(Dialog::Commands(Commands { text: String::new(), at: 0, all: self.commands(), to_top: true }));
+        let waiting = !self.at_home() && !self.view;
+        let c = Commands { text: String::new(), at: 0, all: self.commands(), waiting, to_top: true };
+        self.dialog = Some(Dialog::Commands(c));
     }
 
     fn commands(&mut self) -> Vec<Command> {
@@ -151,17 +155,23 @@ impl App {
             let name = format!("{}: {}", t("app.open_recent", "Open recent"), crate::app::file_name(p));
             add(&name, t("helpDialog.editor", "Editor"), Does::Open(p.clone()), false);
         }
-        if !home && !self.view {
-            for (id, name) in self.library.named() {
-                add(&name, t("toolBar.library", "Library"), Does::Item(id), false);
-            }
-        }
         out
     }
 
     /// Returns whether it stays open.
     pub fn commands_dialog(&mut self, ui: &mut Ui, c: &mut Commands) -> bool {
         const WIDTH: f32 = 520.0;
+        if c.waiting && self.library.wake(ui.ctx()) {
+            c.waiting = false;
+            let group = t("toolBar.library", "Library");
+            c.all.extend(self.library.named().into_iter().map(|(id, name)| Command {
+                name,
+                keys: String::new(),
+                group,
+                does: Does::Item(id),
+                on: false,
+            }));
+        }
         ui.set_width(WIDTH);
         ui.set_height((ui.ctx().content_rect().height() - 120.0).min(440.0));
         let mut step = 0i32;

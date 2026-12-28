@@ -216,7 +216,10 @@
     "chart_jan": "Jan.",
     "chart_feb": "Febr.",
     "chart_march": "Március",
-    "side_panel": "Oldalsó panel"
+    "side_panel": "Oldalsó panel",
+    "library_images": "A könyvtárban lévő képek csak az Excalidraw RS-ben jelennek meg",
+    "missing_image": "A teljes kép hiányzik a könyvtár mappájából",
+    "saving_library": "Könyvtár mentése…"
   },
   "labels": {
     "arrange": "Elrendezés"

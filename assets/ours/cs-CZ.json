@@ -216,7 +216,10 @@
     "chart_jan": "Led",
     "chart_feb": "Úno",
     "chart_march": "Březen",
-    "side_panel": "Postranní panel"
+    "side_panel": "Postranní panel",
+    "library_images": "Obrázky v této knihovně se zobrazí jen v Excalidraw RS",
+    "missing_image": "Úplný obrázek chybí ve složce knihovny",
+    "saving_library": "Ukládání knihovny…"
   },
   "toolBar": {
     "embeddable": "Vložený web"

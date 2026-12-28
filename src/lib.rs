@@ -45,6 +45,7 @@ pub mod mermaid;
 pub mod minimap;
 pub mod model;
 pub mod note;
+pub mod originals;
 pub mod pdf;
 pub mod pptx;
 pub mod preferences;

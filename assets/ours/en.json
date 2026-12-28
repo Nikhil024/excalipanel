@@ -216,6 +216,9 @@
     "chart_jan": "Jan",
     "chart_feb": "Feb",
     "chart_march": "March",
-    "side_panel": "Side panel"
+    "side_panel": "Side panel",
+    "library_images": "The images in this library only show in Excalidraw RS",
+    "missing_image": "The full image is missing from the library folder",
+    "saving_library": "Saving library…"
   }
 }

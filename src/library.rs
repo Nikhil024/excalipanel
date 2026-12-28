@@ -1,32 +1,39 @@
 //! The library: things to draw with again, in a panel beside the canvas. What the user keeps is in
 //! one file, and each public library that was added in a file of its own, all as the original has them.
 
-use crate::app::{App, Ask, Dialog, Tool, cant_open, file_name, private_dir, write_file};
+use crate::app::{App, Ask, Dialog, Tool, cant_open, file_name, private_dir, write_file, write_file_with};
 use crate::browse::Browse;
 use crate::editor::same_elements;
 use crate::geom::*;
 use crate::icons;
 use crate::lang::{fill, fill_plain, plain, t, visual};
 use crate::model::*;
+use crate::originals;
 use crate::raster;
 use crate::shape;
 use crate::side::Side;
 use crate::ui::{Naming, accent, danger_item, first_button, icon_button, item, paragraph, search_box, wrapped};
 use egui::{Align2, Color32, Context, CornerRadius, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
+use serde::ser::SerializeMap;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
+const MISSING: &str = "The full image is missing from the library folder";
 const COLUMNS: usize = 3;
 /// The height of a name.
 const NAME: f32 = 20.0;
 /// How far apart several things are put on the canvas.
 const APART: f64 = 50.0;
 const ENDING: &str = "excalidrawlib";
+/// How many bytes a file can have to be read without the window waiting for it.
+const LARGE: u64 = 4_000_000;
 
 /// Something to draw with.
 #[derive(Clone, Debug)]
@@ -34,7 +41,7 @@ pub struct Item {
     pub id: String,
     pub name: String,
     pub elements: Arc<Vec<Arc<Element>>>,
-    /// Image payloads referenced by `elements`.
+    /// Image payloads referenced by `elements`. Those of large ones are only previews.
     pub files: Files,
     /// Whether it's from a public library.
     pub published: bool,
@@ -44,7 +51,10 @@ pub struct Item {
 }
 
 fn same_file(a: &FileData, b: &FileData) -> bool {
-    a.mime_type == b.mime_type && a.data_url == b.data_url
+    match (originals::name(a), originals::name(b)) {
+        (None, None) => a.mime_type == b.mime_type && a.data_url == b.data_url,
+        (a, b) => a == b,
+    }
 }
 
 fn collect_files(elements: &[Arc<Element>], source: &Files) -> Files {
@@ -107,6 +117,9 @@ impl Eq for Content {}
 impl Hash for Content {
     /// There can be many megabytes, for which a checksum is faster. Comparing looks at everything.
     fn hash<H: Hasher>(&self, state: &mut H) {
+        if let Some(name) = originals::name(&self.0) {
+            return name.hash(state);
+        }
         state.write_usize(self.0.data_url.len());
         state.write_u32(crc32fast::hash(self.0.data_url.as_bytes()));
     }
@@ -145,7 +158,65 @@ fn settle_files(items: &mut [Item], mut known: Files) {
     }
 }
 
+/// Puts large images in files of their own, and leaves previews of them. Gives whether there were any.
+fn keep_originals(items: &mut [Item], library: Option<&Path>) -> bool {
+    let Some(library) = library else { return false };
+    struct Job {
+        file: Arc<FileData>,
+        part: f64,
+        places: Vec<(usize, String)>,
+    }
+    let mut jobs: Vec<Job> = vec![];
+    let mut known: HashMap<*const FileData, usize> = HashMap::new();
+    for (n, i) in items.iter().enumerate() {
+        for (id, f) in i.files.iter().filter(|(_, f)| originals::is_large(f)) {
+            let at = *known.entry(Arc::as_ptr(f)).or_insert_with(|| {
+                jobs.push(Job { file: f.clone(), part: 1.0, places: vec![] });
+                jobs.len() - 1
+            });
+            // one that's cropped needs more detail
+            let crops = i.elements.iter().filter(|e| e.file_id.as_ref() == Some(id)).filter_map(|e| e.crop.as_ref());
+            let part = crops.map(|c| (c.width / c.natural_width).max(c.height / c.natural_height)).filter(|p| *p > 0.0);
+            jobs[at].part = part.fold(jobs[at].part, f64::min);
+            jobs[at].places.push((n, id.clone()));
+        }
+    }
+    if jobs.is_empty() {
+        return false;
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut out = vec![];
+        while let Some(j) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            out.extend(originals::keep(library, &j.file, j.part).map(|f| (j, Arc::new(f))));
+        }
+        out
+    };
+    let most = std::thread::available_parallelism().map_or(1, |n| n.get()).min(6).min(jobs.len());
+    let done: Vec<_> = std::thread::scope(|s| {
+        let others: Vec<_> = (1..most).map(|_| s.spawn(work)).collect();
+        let own = work();
+        own.into_iter().chain(others.into_iter().flat_map(|t| t.join().unwrap_or_default())).collect()
+    });
+    for (n, id, f) in done.iter().flat_map(|(j, f)| j.places.iter().map(move |(n, id)| (*n, id, f))) {
+        items[n].files.insert(id.clone(), f.clone());
+    }
+    !done.is_empty()
+}
+
+/// The files with the images that these have previews of.
+fn names_of<'a>(items: impl IntoIterator<Item = &'a Item>) -> HashSet<String> {
+    items.into_iter().flat_map(|i| i.files.values()).filter_map(|f| originals::name(f)).map(Into::into).collect()
+}
+
 impl Item {
+    /// With its images as they were, if they're all there.
+    fn whole(&self, library: Option<&Path>) -> Option<Item> {
+        let load = |(id, f): (&String, &Arc<FileData>)| Some((id.clone(), originals::load(library, f)?));
+        let files = self.files.iter().map(load).collect::<Option<_>>()?;
+        Some(Item { files, ..self.clone() })
+    }
+
     fn bounds(&self) -> Bounds {
         self.elements.iter().fold(Bounds::EMPTY, |b, e| b.union(shape::scene_bounds(e)))
     }
@@ -170,10 +241,12 @@ fn not_a_library() -> String {
     plain("errors.importLibraryError", "Couldn't load library").into()
 }
 
-/// Reads a library. What has no name in it is left without one.
+/// Reads a library from elsewhere. What has no name in it is left without one.
 pub fn parse(text: &str) -> Result<Vec<Item>, String> {
     let mut v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{} ({e})", not_a_library()))?;
-    read_items(&mut v)
+    let mut items = read_items(&mut v)?;
+    items.iter_mut().for_each(|i| originals::distrust(&mut i.files));
+    Ok(items)
 }
 
 fn read_items(v: &mut Value) -> Result<Vec<Item>, String> {
@@ -205,8 +278,8 @@ fn read_items(v: &mut Value) -> Result<Vec<Item>, String> {
     Ok(items.collect())
 }
 
-/// The file with these things, which the web app opens as well.
-pub fn to_file<'a>(items: impl Iterator<Item = &'a Item>) -> Value {
+/// What a file with these things has in it: the things, and their images.
+fn contents<'a>(items: impl Iterator<Item = &'a Item>) -> (Vec<Value>, Files) {
     let mut library_items = vec![];
     let mut files = Files::new();
     for item in items {
@@ -217,6 +290,12 @@ pub fn to_file<'a>(items: impl Iterator<Item = &'a Item>) -> Value {
             }
         }
     }
+    (library_items, files)
+}
+
+/// The file with these things, which the web app opens as well. Large images are only previews.
+pub fn to_file<'a>(items: impl Iterator<Item = &'a Item>) -> Value {
+    let (library_items, files) = contents(items);
     let mut v = json!({
         "type": ENDING,
         "version": 2,
@@ -227,6 +306,74 @@ pub fn to_file<'a>(items: impl Iterator<Item = &'a Item>) -> Value {
         v["files"] = files_to_json(&files);
     }
     v
+}
+
+/// A library for elsewhere, with all images as they were.
+#[derive(serde::Serialize)]
+struct Export<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    version: u8,
+    source: &'a str,
+    #[serde(rename = "libraryItems")]
+    items: Vec<Value>,
+    #[serde(skip_serializing_if = "Whole::is_empty")]
+    files: Whole<'a>,
+}
+
+/// Reads the images one after the other while they're written, as they can be large.
+struct Whole<'a> {
+    files: Files,
+    library: Option<&'a Path>,
+    missing: &'a Cell<bool>,
+}
+
+impl Whole<'_> {
+    fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+}
+
+impl serde::Serialize for Whole<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut map = s.serialize_map(Some(self.files.len()))?;
+        for (id, f) in &self.files {
+            // the preview is better than nothing
+            let mut one = Files::from([(id.clone(), originals::load(self.library, f).unwrap_or_else(|| {
+                self.missing.set(true);
+                f.clone()
+            }))]);
+            originals::distrust(&mut one);
+            map.serialize_entry(id, &files_to_json(&one)[id])?;
+        }
+        map.end()
+    }
+}
+
+/// How saving a library went.
+struct Exported {
+    images: bool,
+    /// Whether some were only there as previews.
+    missing: bool,
+}
+
+fn export(path: &Path, items: &[Item], library: Option<&Path>) -> std::io::Result<Exported> {
+    let (items, files) = contents(items.iter());
+    let (images, missing) = (!files.is_empty(), Cell::new(false));
+    let whole = Whole { files, library, missing: &missing };
+    let all = Export { kind: ENDING, version: 2, source: "excalidraw-rs", items, files: whole };
+    write_file_with(path, |f| {
+        let mut w = std::io::BufWriter::new(f);
+        serde_json::to_writer_pretty(&mut w, &all)?;
+        w.flush()
+    })?;
+    Ok(Exported { images, missing: missing.get() })
+}
+
+/// What was done with a library file, aside if it's large.
+enum Done {
+    Read(PathBuf, Result<Vec<Item>, String>),
+    Saved(PathBuf, Vec<String>, std::io::Result<Exported>),
 }
 
 /// What the text in it says, if that's of use as a name.
@@ -304,6 +451,14 @@ impl Store {
         }
         others.sort_by_key(|s| std::cmp::Reverse(s.origin.as_ref().map(|o| o.added)));
         let mut store = Store { dir, shelves: std::iter::once(own).chain(others).collect() };
+        for i in 0..store.shelves.len() {
+            // large images that are still in the library's own file
+            if keep_originals(&mut store.shelves[i].items, store.dir.as_deref())
+                && let Err(e) = store.write(i)
+            {
+                eprintln!("the library can't be written: {e}");
+            }
+        }
         let mut shared = Shared::default();
         store.shelves.iter_mut().flat_map(|s| &mut s.items).for_each(|i| shared.share(&mut i.files));
         store
@@ -353,9 +508,17 @@ impl Store {
         write_file(&file, v.to_string().as_bytes())
     }
 
+    /// Deletes those of these images that nothing here has anymore.
+    fn drop_originals(&self, names: &HashSet<String>) {
+        if let Some(dir) = &self.dir {
+            names.difference(&names_of(self.items())).for_each(|n| originals::delete(dir, n));
+        }
+    }
+
     /// Takes these out, and libraries that have nothing left.
     fn remove(&mut self, ids: &HashSet<String>) -> std::io::Result<()> {
         let mut result = Ok(());
+        let images = names_of(self.items().filter(|i| ids.contains(&i.id)));
         for i in (0..self.shelves.len()).rev() {
             let had = self.shelves[i].items.len();
             self.shelves[i].items.retain(|i| !ids.contains(&i.id));
@@ -364,6 +527,9 @@ impl Store {
             }
             let done = if i > 0 && self.shelves[i].items.is_empty() { self.drop_shelf(i) } else { self.write(i) };
             result = result.and(done);
+        }
+        if result.is_ok() {
+            self.drop_originals(&images);
         }
         result
     }
@@ -401,6 +567,8 @@ pub struct Library {
     pictures: HashMap<String, Picture>,
     /// What goes in the file that's asked for.
     saving: Vec<String>,
+    /// Files that are being read or saved.
+    files: Vec<Receiver<Done>>,
     pub browse: Browse,
 }
 
@@ -433,6 +601,7 @@ impl Library {
             held: None,
             pictures: HashMap::new(),
             saving: vec![],
+            files: vec![],
             browse: Browse::default(),
         }
     }
@@ -452,7 +621,7 @@ impl Library {
     }
 
     /// Reads the files aside, as there can be a lot in them. Gives whether that's done.
-    fn wake(&mut self, ctx: &Context) -> bool {
+    pub fn wake(&mut self, ctx: &Context) -> bool {
         if matches!(self.state, State::Asleep) {
             let dir = self.dir.clone();
             self.state = State::Coming(crate::ai::aside(ctx, move || Store::read(dir)));
@@ -483,12 +652,12 @@ impl Library {
         own.into_iter().chain(public).collect()
     }
 
-    /// The public libraries that were added.
     /// Those that have a name, with their ids.
     pub fn named(&mut self) -> Vec<(String, String)> {
         self.items().into_iter().filter(|i| !i.name.trim().is_empty()).map(|i| (i.id, i.name)).collect()
     }
 
+    /// The public libraries that were added.
     pub fn origins(&mut self) -> Vec<Origin> {
         self.store().shelves.iter().filter_map(|s| s.origin.clone()).collect()
     }
@@ -503,6 +672,9 @@ impl Library {
         origin.added = now_ms();
         let store = self.store();
         let known: HashSet<String> = store.items().map(|i| i.id.clone()).collect();
+        let before = names_of(store.items());
+        keep_originals(&mut items, store.dir.as_deref());
+        let new = names_of(&items);
         settle_files(&mut items, store.all_files(Some(&origin.source)));
         for i in &mut items {
             i.published = true;
@@ -513,9 +685,14 @@ impl Library {
         }
         store.shelves.retain(|s| s.origin.as_ref().is_none_or(|o| o.source != origin.source));
         store.shelves.insert(1, Shelf { origin: Some(origin), items });
-        store.write(1).map_err(|e| e.to_string()).inspect_err(|_| {
+        let done = store.write(1).map_err(|e| e.to_string());
+        if done.is_ok() {
+            store.drop_originals(&before);
+        } else {
             store.shelves.remove(1);
-        })
+            store.drop_originals(&(&new - &before));
+        }
+        done
     }
 
     pub fn remove_public(&mut self, source: &str) -> std::io::Result<()> {
@@ -524,7 +701,11 @@ impl Library {
             return Ok(());
         };
         let removed: HashSet<String> = store.shelves[i].items.iter().map(|it| it.id.clone()).collect();
+        let images = names_of(&store.shelves[i].items);
         let done = store.drop_shelf(i);
+        if done.is_ok() {
+            store.drop_originals(&images);
+        }
         self.ticked.retain(|id| !removed.contains(id));
         self.pictures.retain(|id, _| !removed.contains(id));
         self.pictures.shrink_to_fit();
@@ -614,21 +795,22 @@ impl App {
             }
         }
         let mut files = collect_files(&elements, &self.ed.scene.files);
+        originals::distrust(&mut files);
         let store = self.library.store();
-        if !files.is_empty() {
-            let existing = store.all_files(None);
-            resolve_file_conflicts(&mut elements, &mut files, &existing);
-            Shared::of(&existing).share(&mut files);
-        }
         let own = &store.shelves[0].items;
         let number = |n: usize| fill_plain("app.item", "Item {number}", &[("number", &n.to_string())]);
         let free = || (own.len() + 1..).map(number).find(|n| own.iter().all(|i| i.name != *n)).expect("some are free");
         let name = written(&elements).unwrap_or_else(free);
-        let item = Item { id: new_id(), name: name.clone(), elements: Arc::new(elements), files, published: false, library: String::new(), created: now_ms() };
+        let mut item = Item { id: new_id(), name: name.clone(), elements: Arc::new(elements), files, published: false, library: String::new(), created: now_ms() };
+        if !item.files.is_empty() {
+            keep_originals(std::slice::from_mut(&mut item), store.dir.as_deref());
+            settle_files(std::slice::from_mut(&mut item), store.all_files(None));
+        }
         let id = item.id.clone();
         store.shelves[0].items.insert(0, item);
         if let Err(e) = store.write(0) {
-            store.shelves[0].items.remove(0);
+            let item = store.shelves[0].items.remove(0);
+            store.drop_originals(&names_of([&item]));
             return self.cant_change_library(ctx, "alerts.errorAddingToLibrary", "Couldn't add item to the library", &e);
         }
         if self.prefs.zen {
@@ -679,12 +861,70 @@ impl App {
 
     /// Adds what's in a file to what the user keeps, except for what's there already.
     pub fn open_library(&mut self, ctx: &Context, path: &Path) {
-        let read = std::fs::read_to_string(path).map_err(|e| e.to_string());
-        let mut items = match read.and_then(|t| parse(&t)) {
-            Ok(i) => i,
-            Err(e) => return self.say(ctx, cant_open(&file_name(path), &e)),
-        };
+        let large = path.metadata().is_ok_and(|m| m.len() > LARGE);
+        let (path, dir) = (path.to_path_buf(), self.library.dir.clone());
+        self.with_library_file(ctx, large, t("labels.libraryLoadingMessage", "Loading library…"), move || {
+            let read = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+            let items = read.and_then(|t| parse(&t)).map(|mut items| {
+                keep_originals(&mut items, dir.as_deref());
+                items
+            });
+            Done::Read(path, items)
+        });
+    }
+
+    /// Does this aside if it takes long, and says so meanwhile.
+    fn with_library_file(&mut self, ctx: &Context, long: bool, message: &str, work: impl FnOnce() -> Done + Send + 'static) {
+        if !long {
+            return self.library_file_done(ctx, work());
+        }
+        // until something else is said
+        self.toast = Some((message.into(), ctx.input(|i| i.time) + 3600.0));
+        self.library.files.push(crate::ai::aside(ctx, work));
+    }
+
+    pub(crate) fn hear_library_files(&mut self, ctx: &Context) {
+        let mut done = vec![];
+        self.library.files.retain(|r| match r.try_recv() {
+            Ok(d) => {
+                done.push(d);
+                false
+            }
+            Err(e) => e == std::sync::mpsc::TryRecvError::Empty,
+        });
+        done.into_iter().for_each(|d| self.library_file_done(ctx, d));
+    }
+
+    fn library_file_done(&mut self, ctx: &Context, done: Done) {
+        match done {
+            Done::Read(path, Err(e)) => self.say(ctx, cant_open(&file_name(&path), &e)),
+            Done::Read(_, Ok(items)) => self.add_all_to_library(ctx, items),
+            Done::Saved(path, _, Ok(e)) => {
+                let mut text = fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(&path))]);
+                if e.images {
+                    // the web app has no images in libraries
+                    text += "\n";
+                    text += t("app.library_images", "The images in this library only show in Excalidraw RS");
+                }
+                if e.missing {
+                    text += "\n";
+                    text += t("app.missing_image", MISSING);
+                }
+                let seconds = if e.images { 8.0 } else { 4.0 };
+                self.toast = Some((text, ctx.input(|i| i.time) + seconds));
+            }
+            Done::Saved(path, ids, Err(e)) => {
+                // for the next try
+                self.toast = None;
+                self.library.saving = ids;
+                self.cant_save(Ask::SaveLibrary, &path, &e);
+            }
+        }
+    }
+
+    fn add_all_to_library(&mut self, ctx: &Context, mut items: Vec<Item>) {
         let store = self.library.store();
+        let (before, images) = (names_of(store.items()), names_of(&items));
         items.retain(|i| store.items().all(|o| o.id != i.id && !same_item(o, i)));
         settle_files(&mut items, store.all_files(None));
         let own = store.shelves[0].items.len();
@@ -693,8 +933,10 @@ impl App {
         store.shelves[0].items.splice(0..0, items);
         if let Err(e) = store.write(0) {
             store.shelves[0].items.drain(..new);
+            store.drop_originals(&(&images - &before));
             return self.cant_change_library(ctx, "alerts.errorAddingToLibrary", "Couldn't add item to the library", &e);
         }
+        store.drop_originals(&images);
         self.open_side(Some(Side::Library));
         self.say(ctx, t("toast.addedToLibrary", "Added to library"));
     }
@@ -707,18 +949,14 @@ impl App {
 
     pub fn save_library(&mut self, ctx: &Context, path: &Path) {
         let ids = std::mem::take(&mut self.library.saving);
-        let items = self.library.items();
-        let file = to_file(items.iter().filter(|i| ids.is_empty() || ids.contains(&i.id)));
-        let text = serde_json::to_string_pretty(&file).expect("plain data");
-        let name = file_name(path);
-        match write_file(path, text.as_bytes()) {
-            Ok(()) => self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &name)])),
-            Err(e) => {
-                // for the next try
-                self.library.saving = ids;
-                self.cant_save(Ask::SaveLibrary, path, &e);
-            }
-        }
+        let mut items = self.library.items();
+        items.retain(|i| ids.is_empty() || ids.contains(&i.id));
+        let long = !names_of(&items).is_empty();
+        let (path, dir) = (path.to_path_buf(), self.library.dir.clone());
+        self.with_library_file(ctx, long, t("app.saving_library", "Saving library…"), move || {
+            let result = export(&path, &items, dir.as_deref());
+            Done::Saved(path, ids, result)
+        });
     }
 
     /// The middle of what the panel leaves of the canvas.
@@ -731,8 +969,15 @@ impl App {
     pub fn insert_items(&mut self, ids: &[String], at: Pt) {
         self.settle();
         let store = self.library.store();
-        let items: Vec<&Item> = ids.iter().filter_map(|i| store.get(i)).collect();
-        let (elements, files) = arrange(&items, &self.ed.scene.files);
+        let found: Vec<&Item> = ids.iter().filter_map(|i| store.get(i)).collect();
+        let items: Vec<Item> = found.iter().filter_map(|i| i.whole(store.dir.as_deref())).collect();
+        if items.len() < found.len() {
+            self.toast = Some((t("app.missing_image", MISSING).into(), self.canvas.time + 6.0));
+        }
+        if items.is_empty() {
+            return;
+        }
+        let (elements, files) = arrange(&items.iter().collect::<Vec<_>>(), &self.ed.scene.files);
         let scene = Scene { elements, files, ..Default::default() };
         self.ed.paste(&scene, at);
         let new = self.ed.selected.clone();

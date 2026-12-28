@@ -216,7 +216,10 @@
     "chart_jan": "Jan",
     "chart_feb": "Feb",
     "chart_march": "Mars",
-    "side_panel": "Sidepanel"
+    "side_panel": "Sidepanel",
+    "library_images": "Bileta i dette biblioteket viser berre i Excalidraw RS",
+    "missing_image": "Det fullstendige biletet manglar i bibliotekmappa",
+    "saving_library": "Lagrar biblioteket…"
   },
   "labels": {
     "showHints": "Verktøylinjetips",

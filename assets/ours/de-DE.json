@@ -216,7 +216,10 @@
     "chart_jan": "Jan",
     "chart_feb": "Feb",
     "chart_march": "März",
-    "side_panel": "Seitenleiste"
+    "side_panel": "Seitenleiste",
+    "library_images": "Die Bilder in dieser Bibliothek werden nur in Excalidraw RS angezeigt",
+    "missing_image": "Das vollständige Bild fehlt im Bibliotheksordner",
+    "saving_library": "Bibliothek wird gespeichert…"
   },
   "labels": {
     "arrange": "Anordnen"

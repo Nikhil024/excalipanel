@@ -216,7 +216,10 @@
     "chart_jan": "Jan",
     "chart_feb": "Feb",
     "chart_march": "Mars",
-    "side_panel": "Sidopanel"
+    "side_panel": "Sidopanel",
+    "library_images": "Bilderna i det här biblioteket visas bara i Excalidraw RS",
+    "missing_image": "Den fullständiga bilden saknas i biblioteksmappen",
+    "saving_library": "Sparar biblioteket…"
   },
   "labels": {
     "solid": "Heltäckande",

@@ -216,7 +216,10 @@
     "chart_jan": "ژانویه",
     "chart_feb": "فوریه",
     "chart_march": "مارس",
-    "side_panel": "پنل کناری"
+    "side_panel": "پنل کناری",
+    "library_images": "تصویرهای این کتابخانه فقط در Excalidraw RS نمایش داده می‌شوند",
+    "missing_image": "تصویر کامل در پوشهٔ کتابخانه نیست",
+    "saving_library": "در حال ذخیرهٔ کتابخانه…"
   },
   "labels": {
     "arrange": "چیدمان"

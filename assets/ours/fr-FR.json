@@ -216,7 +216,10 @@
     "chart_jan": "Janv.",
     "chart_feb": "Févr.",
     "chart_march": "Mars",
-    "side_panel": "Panneau latéral"
+    "side_panel": "Panneau latéral",
+    "library_images": "Les images de cette bibliothèque ne s'affichent que dans Excalidraw RS",
+    "missing_image": "L'image complète manque dans le dossier de la bibliothèque",
+    "saving_library": "Enregistrement de la bibliothèque…"
   },
   "labels": {
     "arrange": "Organiser"

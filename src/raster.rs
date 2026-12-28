@@ -76,7 +76,8 @@ impl Images {
     }
 }
 
-pub fn decode(bytes: &[u8]) -> Option<Pixmap> {
+/// An image, turned as the camera noted.
+pub fn decode_upright(bytes: &[u8]) -> Option<image::DynamicImage> {
     use image::ImageDecoder;
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut decoder = reader.into_decoder().ok()?;
@@ -85,7 +86,11 @@ pub fn decode(bytes: &[u8]) -> Option<Pixmap> {
     if let Some(o) = orientation {
         img.apply_orientation(o);
     }
-    let img = img.into_rgba8();
+    Some(img)
+}
+
+pub fn decode(bytes: &[u8]) -> Option<Pixmap> {
+    let img = decode_upright(bytes)?.into_rgba8();
     from_rgba(img.width(), img.height(), img.into_raw())
 }
 

@@ -216,7 +216,10 @@
     "chart_jan": "Jan",
     "chart_feb": "Feb",
     "chart_march": "Maart",
-    "side_panel": "Zijpaneel"
+    "side_panel": "Zijpaneel",
+    "library_images": "De afbeeldingen in deze bibliotheek zijn alleen zichtbaar in Excalidraw RS",
+    "missing_image": "De volledige afbeelding ontbreekt in de bibliotheekmap",
+    "saving_library": "Bibliotheek opslaan…"
   },
   "toolBar": {
     "hand": "Hand (verplaatsen)",

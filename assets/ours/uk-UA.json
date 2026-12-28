@@ -216,7 +216,10 @@
     "chart_jan": "Січ",
     "chart_feb": "Лют",
     "chart_march": "Березень",
-    "side_panel": "Бічна панель"
+    "side_panel": "Бічна панель",
+    "library_images": "Зображення з цієї бібліотеки видно лише в Excalidraw RS",
+    "missing_image": "Повного зображення немає в папці бібліотеки",
+    "saving_library": "Збереження бібліотеки…"
   },
   "keys": {
     "spacebar": "Пробіл"
