@@ -5,6 +5,7 @@
 use crate::color::{self, Rgba};
 use crate::editor::label_room;
 use crate::export::{Page, escape, shown_part};
+use crate::fonts;
 use crate::geom::*;
 use crate::lang::plain;
 use crate::model::{Element, Kind, StrokeOptions};
@@ -43,20 +44,28 @@ const COMIC: [u16; 95] = [
     421, 366, 598,
 ];
 
-/// A font most computers have that comes close to one of ours.
-fn typeface(font: i64) -> &'static str {
+/// A font most computers have that comes close to one of ours. The user's own are used as they are.
+fn typeface(font: i64) -> String {
+    if font >= fonts::FIRST && !fonts::is_missing(font) {
+        return fonts::name(font).unwrap_or_default();
+    }
     match font {
         2 | 6 | 9 | 10 => "Arial",
         3 | 8 => "Consolas",
         7 => "Impact",
         _ => "Comic Sans MS",
     }
+    .into()
 }
 
 /// How much smaller a text has to be in that font to take as much room as in ours.
 fn shrink(e: &Element) -> f64 {
     let font = e.font();
-    let width = |line: &str| match typeface(font) {
+    if font >= fonts::FIRST && !fonts::is_missing(font) {
+        return 1.0;
+    }
+    let face = typeface(font);
+    let width = |line: &str| match &*face {
         "Comic Sans MS" => line.chars().map(|c| match (c as usize).checked_sub(32).and_then(|i| COMIC.get(i)) {
             Some(w) => *w as f64 / 1000.0,
             None => text::line_width(font, 1.0, c.encode_utf8(&mut [0; 4])),
@@ -300,7 +309,7 @@ impl Slide<'_, '_> {
             Some("right") => "r",
             _ => "l",
         };
-        let face = typeface(t.font());
+        let face = xml_text(&typeface(t.font()));
         let ink = color(color::resolve(&t.stroke_color, self.cx.dark), t.opacity / 100.0);
         let run = format!("sz=\"{sz}\">{ink}<a:latin typeface=\"{face}\"/><a:cs typeface=\"{face}\"/>");
         let mut out = format!(
@@ -309,7 +318,7 @@ impl Slide<'_, '_> {
             self.units(insets[0]), self.units(insets[1]), self.units(insets[2]), self.units(insets[3]),
         );
         for l in if wrap { t.source_text() } else { t.shown_text() }.split('\n') {
-            let rtl = if text::is_rtl(l) { " rtl=\"1\"" } else { "" };
+            let rtl = if t.direction().unwrap_or_else(|| text::is_rtl(l)) { " rtl=\"1\"" } else { "" };
             let _ = write!(out, "<a:p><a:pPr algn=\"{align}\"{rtl}><a:lnSpc><a:spcPts val=\"{spacing}\"/></a:lnSpc></a:pPr>");
             if !l.trim().is_empty() {
                 let _ = write!(out, "<a:r><a:rPr {run}</a:rPr><a:t>{}</a:t></a:r>", xml_text(l));
@@ -583,4 +592,20 @@ fn theme() -> String {
          <a:lnStyleLst>{line}</a:lnStyleLst><a:effectStyleLst>{effect}</a:effectStyleLst><a:bgFillStyleLst>{fill}</a:bgFillStyleLst>\
          </a:fmtScheme></a:themeElements></a:theme>"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_computers_fonts_keep_their_name() {
+        let font = |f: &str| fonts::number(&f.into()).unwrap();
+        let some = &fonts::installed()[0];
+        assert_eq!(typeface(font(&fonts::family_of(some))), *some);
+        let e = Element { font_family: Some(fonts::family_of(some).into()), ..Element::new(Kind::Text) };
+        assert_eq!(shrink(&e), 1.0);
+        // like the hand-drawn one, which it looks like here
+        assert_eq!(typeface(font("com.example:Nobody Has This")), typeface(5));
+    }
 }

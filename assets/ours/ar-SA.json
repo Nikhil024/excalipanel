@@ -219,7 +219,16 @@
     "side_panel": "اللوحة الجانبية",
     "library_images": "الصور في هذه المكتبة تظهر فقط في Excalidraw RS",
     "missing_image": "الصورة الكاملة مفقودة من مجلد المكتبة",
-    "saving_library": "جارٍ حفظ المكتبة…"
+    "saving_library": "جارٍ حفظ المكتبة…",
+    "built_in": "مدمجة",
+    "on_computer": "على هذا الحاسوب",
+    "not_installed": "غير موجود على هذا الحاسوب",
+    "missing_fonts": "يستخدم هذا الرسم خطوطًا غير موجودة على هذا الحاسوب: {names}",
+    "search_fonts": "البحث في الخطوط",
+    "add_favorite": "إضافة إلى المفضلة",
+    "text_direction": "اتجاه النص",
+    "left_to_right": "من اليسار إلى اليمين",
+    "right_to_left": "من اليمين إلى اليسار"
   },
   "labels": {
     "arrange": "ترتيب"
@@ -234,5 +243,9 @@
     "arcStart": "البداية",
     "arcShowInDegrees": "{{property}} (انقر للدرجات)",
     "arcShowInPercent": "{{property}} (انقر للنسبة المئوية)"
+  },
+  "fontList": {
+    "favoriteFonts": "المفضلة",
+    "removeFromFavorites": "إزالة من المفضلة"
   }
 }

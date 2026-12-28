@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "excalidraw-rs"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "arboard",
  "aws-lc-rs",
@@ -1327,6 +1327,7 @@ dependencies = [
  "serde_json",
  "tiny-skia 0.12.0",
  "unicode-bidi",
+ "unicode-segmentation",
  "ureq",
  "windows",
  "windows-sys 0.61.2",

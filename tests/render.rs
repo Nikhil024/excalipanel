@@ -253,3 +253,25 @@ fn frames_become_pages() {
     std::fs::write(format!("{dir}/gallery.pdf"), excalidraw_rs::pdf::pdf(&pages, "All kinds", export::Paper::AsDrawn, true, &cx)).unwrap();
     std::fs::write(format!("{dir}/gallery.pptx"), excalidraw_rs::pptx::pptx(&pages, true, false, &cx).unwrap()).unwrap();
 }
+
+/// The direction that was chosen for a text is in all the files, and in none if there's none.
+#[test]
+fn exports_have_the_direction() {
+    let images = Default::default();
+    let made = |custom: Value| {
+        let text = "WhatsApp رسالة.";
+        let e = el("text", 0.0, 0.0, 200.0, 25.0, json!({"text": text, "originalText": text, "fontSize": 20, "fontFamily": 5, "customData": custom}));
+        let s = Scene::parse(&json!({"type": "excalidraw", "elements": [e]}).to_string()).unwrap();
+        let cx = excalidraw_rs::raster::Context { dark: false, canvas: s.background(), files: &s.files, images: &images };
+        let pages = export::pages(&s.elements, "one", &Settings::default(), &cx).unwrap();
+        let file = excalidraw_rs::pptx::pptx(&pages, true, false, &cx).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(file)).unwrap();
+        let slide = std::io::read_to_string(zip.by_name("ppt/slides/slide1.xml").unwrap()).unwrap();
+        let ink = format!("{:?}", excalidraw_rs::shape::draw(&s.elements[0], false, "#ffffff"));
+        (slide.contains("rtl=\"1\""), ink, s.to_file())
+    };
+    let (none, ltr, rtl) = (made(json!({})), made(json!({"textDirection": "ltr"})), made(json!({"textDirection": "rtl"})));
+    assert_eq!((none.0, ltr.0, rtl.0), (false, false, true));
+    assert!(none.1 == ltr.1 && ltr.1 != rtl.1);
+    assert!(rtl.2.contains("textDirection") && !none.2.contains("textDirection"));
+}

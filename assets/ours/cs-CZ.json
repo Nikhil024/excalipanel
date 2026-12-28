@@ -219,7 +219,16 @@
     "side_panel": "Postranní panel",
     "library_images": "Obrázky v této knihovně se zobrazí jen v Excalidraw RS",
     "missing_image": "Úplný obrázek chybí ve složce knihovny",
-    "saving_library": "Ukládání knihovny…"
+    "saving_library": "Ukládání knihovny…",
+    "built_in": "Vestavěná",
+    "on_computer": "V tomto počítači",
+    "not_installed": "Není v tomto počítači",
+    "missing_fonts": "Tato kresba používá písma, která v tomto počítači nejsou: {names}",
+    "search_fonts": "Hledat písma",
+    "add_favorite": "Přidat do oblíbených",
+    "text_direction": "Směr textu",
+    "left_to_right": "Zleva doprava",
+    "right_to_left": "Zprava doleva"
   },
   "toolBar": {
     "embeddable": "Vložený web"
@@ -237,5 +246,9 @@
     "arcStart": "Začátek",
     "arcShowInDegrees": "{{property}} (kliknutím na stupně)",
     "arcShowInPercent": "{{property}} (kliknutím na procenta)"
+  },
+  "fontList": {
+    "favoriteFonts": "Oblíbené",
+    "removeFromFavorites": "Odebrat z oblíbených"
   }
 }

@@ -219,7 +219,16 @@
     "side_panel": "Panel lateral",
     "library_images": "Las imágenes de esta biblioteca solo se ven en Excalidraw RS",
     "missing_image": "Falta la imagen completa en la carpeta de la biblioteca",
-    "saving_library": "Guardando la biblioteca…"
+    "saving_library": "Guardando la biblioteca…",
+    "built_in": "Incluidas",
+    "on_computer": "En este equipo",
+    "not_installed": "No está en este equipo",
+    "missing_fonts": "Este dibujo usa fuentes que no están en este equipo: {names}",
+    "search_fonts": "Buscar fuentes",
+    "add_favorite": "Añadir a favoritos",
+    "text_direction": "Dirección del texto",
+    "left_to_right": "De izquierda a derecha",
+    "right_to_left": "De derecha a izquierda"
   },
   "labels": {
     "arrange": "Organizar"
@@ -234,5 +243,9 @@
     "arcStart": "Inicio",
     "arcShowInDegrees": "{{property}} (clic para grados)",
     "arcShowInPercent": "{{property}} (clic para porcentaje)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favoritos",
+    "removeFromFavorites": "Quitar de favoritos"
   }
 }

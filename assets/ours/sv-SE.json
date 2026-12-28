@@ -219,7 +219,16 @@
     "side_panel": "Sidopanel",
     "library_images": "Bilderna i det här biblioteket visas bara i Excalidraw RS",
     "missing_image": "Den fullständiga bilden saknas i biblioteksmappen",
-    "saving_library": "Sparar biblioteket…"
+    "saving_library": "Sparar biblioteket…",
+    "built_in": "Inbyggda",
+    "on_computer": "På den här datorn",
+    "not_installed": "Finns inte på den här datorn",
+    "missing_fonts": "Den här teckningen använder typsnitt som inte finns på den här datorn: {names}",
+    "search_fonts": "Sök typsnitt",
+    "add_favorite": "Lägg till i favoriter",
+    "text_direction": "Textriktning",
+    "left_to_right": "Vänster till höger",
+    "right_to_left": "Höger till vänster"
   },
   "labels": {
     "solid": "Heltäckande",
@@ -242,5 +251,9 @@
     "arcStart": "Början",
     "arcShowInDegrees": "{{property}} (klicka för grader)",
     "arcShowInPercent": "{{property}} (klicka för procent)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favoriter",
+    "removeFromFavorites": "Ta bort från favoriter"
   }
 }

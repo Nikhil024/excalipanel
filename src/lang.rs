@@ -238,7 +238,7 @@ mod tests {
     fn the_keys_used_exist() {
         let known = read(0);
         let mut n = 0;
-        for file in ["ui.rs", "app.rs", "canvas.rs", "preferences.rs", "connect.rs", "ai.rs", "agent.rs", "model.rs", "export.rs", "export_window.rs", "hyperlink.rs", "update.rs", "keys.rs", "numbers.rs", "describe.rs", "present.rs", "home.rs", "library.rs", "originals.rs", "browse.rs", "commands.rs", "chart.rs", "chart_window.rs"] {
+        for file in ["ui.rs", "app.rs", "canvas.rs", "preferences.rs", "connect.rs", "ai.rs", "agent.rs", "model.rs", "export.rs", "export_window.rs", "hyperlink.rs", "update.rs", "keys.rs", "numbers.rs", "describe.rs", "present.rs", "home.rs", "library.rs", "originals.rs", "browse.rs", "commands.rs", "chart.rs", "chart_window.rs", "font_window.rs"] {
             let Ok(code) = std::fs::read_to_string(format!("{}/src/{file}", env!("CARGO_MANIFEST_DIR"))) else { continue };
             let parts: Vec<&str> = code.split('"').collect();
             for s in parts.iter().skip(1) {
@@ -246,7 +246,7 @@ mod tests {
                 let families = [
                     "labels", "buttons", "toolBar", "hints", "helpDialog", "imageExportDialog", "alerts", "errors", "toast",
                     "chat", "colors", "colorPicker", "welcomeScreen", "bucketfill", "clearCanvasDialog", "stats", "element",
-                    "publishDialog", "keys", "mermaid", "library", "confirmDialog", "app",
+                    "publishDialog", "keys", "mermaid", "library", "confirmDialog", "fontList", "app",
                 ];
                 let is_key = s.contains('.') && ![".excalidrawlib", ".json"].iter().any(|e| s.ends_with(e)) && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_'));
                 if is_key && families.contains(&family) {

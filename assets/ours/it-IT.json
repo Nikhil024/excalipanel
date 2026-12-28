@@ -219,7 +219,16 @@
     "side_panel": "Pannello laterale",
     "library_images": "Le immagini di questa libreria si vedono solo in Excalidraw RS",
     "missing_image": "L'immagine completa manca dalla cartella della libreria",
-    "saving_library": "Salvataggio della libreria…"
+    "saving_library": "Salvataggio della libreria…",
+    "built_in": "Inclusi",
+    "on_computer": "Su questo computer",
+    "not_installed": "Non presente su questo computer",
+    "missing_fonts": "Questo disegno usa caratteri che non sono su questo computer: {names}",
+    "search_fonts": "Cerca caratteri",
+    "add_favorite": "Aggiungi ai preferiti",
+    "text_direction": "Direzione del testo",
+    "left_to_right": "Da sinistra a destra",
+    "right_to_left": "Da destra a sinistra"
   },
   "labels": {
     "arrange": "Disponi"
@@ -234,5 +243,9 @@
     "arcStart": "Inizio",
     "arcShowInDegrees": "{{property}} (clic per i gradi)",
     "arcShowInPercent": "{{property}} (clic per la percentuale)"
+  },
+  "fontList": {
+    "favoriteFonts": "Preferiti",
+    "removeFromFavorites": "Rimuovi dai preferiti"
   }
 }

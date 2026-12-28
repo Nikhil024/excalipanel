@@ -2,11 +2,17 @@
 //! canvas, PNG and SVG all show the same thing. Right-to-left and joined scripts
 //! are handled; characters missing from a font come from Windows' own fonts.
 
+use crate::fonts;
 use crate::geom::PathOp;
 use rustybuzz::{Direction, UnicodeBuffer, ttf_parser};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use unicode_bidi::{BidiClass, Level};
+use unicode_segmentation::UnicodeSegmentation;
+
+/// What's shown for a tab.
+const TAB: &str = "        ";
 
 /// The fonts offered: (id in files, name shown).
 pub const FONTS: [(i64, &str); 7] = [
@@ -83,8 +89,7 @@ mod system {
 
 #[cfg(not(windows))]
 mod system {
-    use resvg::usvg::fontdb::{Database, Family, Query};
-    use std::sync::LazyLock;
+    use resvg::usvg::fontdb::{Family, Query};
 
     pub const ARIAL: &[&str] = &["Arial", "Liberation Sans", "Arimo", "Nimbus Sans"];
     pub const CODE: &[&str] = &["Cascadia Mono", "Cascadia Code", "Consolas"];
@@ -131,16 +136,12 @@ mod system {
 
     /// The font's file, and which one in it.
     pub fn font(name: &str) -> Option<(&'static [u8], u32)> {
-        static FONTS: LazyLock<Database> = LazyLock::new(|| {
-            let mut d = Database::new();
-            d.load_system_fonts();
-            d
-        });
         if name == EMOJI {
             return Some((super::EMOJI, 0));
         }
-        let id = FONTS.query(&Query { families: &[Family::Name(name)], ..Default::default() })?;
-        FONTS.with_face_data(id, |data, i| (&*Box::leak(data.to_vec().into_boxed_slice()), i))
+        let fonts = crate::fonts::system();
+        let id = fonts.query(&Query { families: &[Family::Name(name)], ..Default::default() })?;
+        fonts.with_face_data(id, |data, i| (&*Box::leak(data.to_vec().into_boxed_slice()), i))
     }
 }
 
@@ -148,9 +149,12 @@ fn first(names: &[&str]) -> Option<&'static [u8]> {
     names.iter().find_map(|n| system::font(n)).map(|f| f.0)
 }
 
-/// The font files for a family, most used first.
-pub fn family_files(id: i64) -> Vec<&'static [u8]> {
-    match id {
+/// The font files for a family, most used first, and which font in them.
+pub fn family_files(id: i64) -> Vec<fonts::Data> {
+    if let Some(d) = fonts::data(id) {
+        return vec![d];
+    }
+    let files = match id {
         1 => VIRGIL.to_vec(),
         2 | 9 => match first(system::ARIAL) {
             Some(f) => vec![f],
@@ -164,11 +168,15 @@ pub fn family_files(id: i64) -> Vec<&'static [u8]> {
         7 => LILITA.to_vec(),
         8 => COMIC_SHANNS.to_vec(),
         _ => EXCALIFONT.to_vec(),
-    }
+    };
+    files.into_iter().map(|f| (f, 0)).collect()
 }
 
 /// Font metrics as listed in the web app: (ascender, descender, line height), in ems.
 fn metrics(id: i64) -> (f64, f64, f64) {
+    if let Some(m) = fonts::metrics(id) {
+        return m;
+    }
     match id {
         6 => (1.011, -0.353, 1.25),
         7 => (0.923, -0.220, 1.15),
@@ -191,7 +199,9 @@ type Face = rustybuzz::Face<'static>;
 struct Fonts {
     families: HashMap<i64, Vec<Rc<Face>>>,
     fallbacks: Vec<Option<Option<Rc<Face>>>>,
-    lines: HashMap<(i64, String), Rc<Line>>,
+    lines: HashMap<(i64, Option<bool>, String), Rc<Line>>,
+    /// What the ones with names were like when these were made.
+    changes: u64,
 }
 
 struct Glyph {
@@ -206,6 +216,17 @@ struct Glyph {
 struct Line {
     glyphs: Vec<Glyph>,
     width: f64,
+    places: Vec<Place>,
+    rtl: bool,
+}
+
+/// Where a character of a line stands. One that belongs to the character before it has no width.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Place {
+    pub left: f64,
+    pub right: f64,
+    /// Whether what comes next is to the left of it.
+    pub rtl: bool,
 }
 
 thread_local! {
@@ -219,7 +240,7 @@ impl Fonts {
             .or_insert_with(|| {
                 family_files(id)
                     .into_iter()
-                    .filter_map(|b| Face::from_slice(b, 0))
+                    .filter_map(|(b, i)| Face::from_slice(b, i))
                     .map(Rc::new)
                     .collect()
             })
@@ -246,30 +267,43 @@ impl Fonts {
         family[0].clone()
     }
 
-    fn line(&mut self, id: i64, text: &str) -> Rc<Line> {
-        let key = (id, text.to_string());
+    /// `rtl` is the direction the line is read in, which is otherwise that of its first letter.
+    fn line(&mut self, id: i64, text: &str, rtl: Option<bool>) -> Rc<Line> {
+        let changes = fonts::changes();
+        if self.changes != changes {
+            self.changes = changes;
+            self.families.retain(|id, _| *id < fonts::FIRST);
+            self.lines.retain(|(id, ..), _| *id < fonts::FIRST);
+        }
+        let key = (id, rtl, text.to_string());
         if let Some(l) = self.lines.get(&key) {
             return l.clone();
         }
         if self.lines.len() > 4000 {
             self.lines.clear();
         }
-        let l = Rc::new(self.shape(id, text));
+        let l = Rc::new(self.shape(id, text, rtl));
         self.lines.insert(key, l.clone());
         l
     }
 
-    fn shape(&mut self, id: i64, text: &str) -> Line {
+    fn shape(&mut self, id: i64, text: &str, rtl: Option<bool>) -> Line {
         let family = self.family(id);
-        let text = text.replace('\t', "        ");
-        let mut out = Line { glyphs: vec![], width: 0.0 };
-        let bidi = unicode_bidi::BidiInfo::new(&text, None);
+        let source = text;
+        let text = text.replace('\t', TAB);
+        let bidi = unicode_bidi::BidiInfo::new(&text, rtl.map(|r| if r { Level::rtl() } else { Level::ltr() }));
+        let rtl = bidi.paragraphs.first().map_or(rtl == Some(true), |p| p.level.is_rtl());
+        let mut out = Line { glyphs: vec![], width: 0.0, places: vec![], rtl };
+        // by the byte each character starts at
+        let mut places = vec![Place::default(); text.len()];
         for para in &bidi.paragraphs {
             let (levels, runs) = bidi.visual_runs(para, para.range.clone());
             for run in runs {
                 let rtl = levels[run.start].is_rtl();
                 // split the run wherever another font has to step in
                 let mut parts: Vec<(Rc<Face>, String)> = vec![];
+                let mut end = run.end;
+                let mut start = run.start;
                 let mut before = ' ';
                 let mut chars = text[run].chars().peekable();
                 while let Some(c) = chars.next() {
@@ -295,6 +329,9 @@ impl Fonts {
                     parts.reverse();
                 }
                 for (face, s) in parts {
+                    let at = if rtl { end - s.len() } else { start };
+                    (start, end) = (start + s.len(), at);
+                    let mut clusters: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
                     let mut buf = UnicodeBuffer::new();
                     buf.push_str(&s);
                     buf.guess_segment_properties();
@@ -309,17 +346,48 @@ impl Fonts {
                             y: -p.y_offset as f64 * scale,
                             scale,
                         });
+                        let left = out.width;
                         out.width += p.x_advance as f64 * scale;
+                        clusters.entry(g.cluster as usize).or_insert((left, 0.0)).1 = out.width;
+                    }
+                    let ends: Vec<usize> = clusters.keys().skip(1).copied().chain([s.len()]).collect();
+                    for ((from, (left, right)), to) in clusters.into_iter().zip(ends) {
+                        // several letters can be one glyph
+                        let letters = s[from..to].graphemes(true).count().max(1) as f64;
+                        let after = |n: usize| {
+                            let part = (right - left) * n as f64 / letters;
+                            if rtl { right - part } else { left + part }
+                        };
+                        for (n, (i, letter)) in s[from..to].grapheme_indices(true).enumerate() {
+                            let (a, b) = (after(n), after(n + 1));
+                            for (j, _) in letter.char_indices() {
+                                let a = if j == 0 { a } else { b };
+                                places[at + from + i + j] = Place { left: a.min(b), right: a.max(b), rtl };
+                            }
+                        }
                     }
                 }
             }
+        }
+        let mut at = 0;
+        for c in source.chars() {
+            let len = if c == '\t' { TAB.len() } else { c.len_utf8() };
+            let (a, b) = (places[at], places[at + if c == '\t' { len - 1 } else { 0 }]);
+            out.places.push(Place { left: a.left.min(b.left), right: a.right.max(b.right), rtl: a.rtl });
+            at += len;
         }
         out
     }
 }
 
 pub fn line_width(font: i64, size: f64, text: &str) -> f64 {
-    STATE.with_borrow_mut(|f| f.line(font, text).width) * size
+    STATE.with_borrow_mut(|f| f.line(font, text, None).width) * size
+}
+
+/// Where the characters of a line stand, and whether it's read from right to left.
+pub fn places(font: i64, size: f64, line: &str, rtl: Option<bool>) -> (Vec<Place>, bool) {
+    let l = STATE.with_borrow_mut(|f| f.line(font, line, rtl));
+    (l.places.iter().map(|p| Place { left: p.left * size, right: p.right * size, ..*p }).collect(), l.rtl)
 }
 
 /// Width and height of text that may span lines.
@@ -385,9 +453,25 @@ fn words(line: &str) -> Vec<String> {
     out
 }
 
-/// Whether a line is read from right to left.
+/// Whether a line is read from right to left, if nothing else was chosen.
 pub fn is_rtl(line: &str) -> bool {
     unicode_bidi::BidiInfo::new(line, None).paragraphs.first().is_some_and(|p| p.level.is_rtl())
+}
+
+/// Whether a text is read from right to left, by its first letter.
+pub fn starts_rtl(text: &str) -> bool {
+    text.chars()
+        .find_map(|c| match unicode_bidi::bidi_class(c) {
+            BidiClass::L => Some(false),
+            BidiClass::R | BidiClass::AL => Some(true),
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
+/// Whether a text has anything that's read from right to left.
+pub fn has_rtl(text: &str) -> bool {
+    !text.is_ascii() && unicode_bidi::BidiInfo::new(text, None).has_rtl()
 }
 
 /// Distance from the top of a line to its baseline.
@@ -430,11 +514,16 @@ impl ttf_parser::OutlineBuilder for Pen<'_> {
 
 /// The outlines of a block of text of the given width, its top left at the origin.
 pub fn outlines(font: i64, size: f64, line_height: f64, text: &str, align: &str, width: f64) -> Vec<PathOp> {
+    outlines_read(font, size, line_height, text, align, width, None)
+}
+
+/// The same for a text that's read from right to left or not, whatever letters it has.
+pub fn outlines_read(font: i64, size: f64, line_height: f64, text: &str, align: &str, width: f64, rtl: Option<bool>) -> Vec<PathOp> {
     let mut out = vec![];
     let base = baseline(font, size, line_height);
     STATE.with_borrow_mut(|f| {
         for (i, l) in text.split('\n').enumerate() {
-            let line = f.line(font, l);
+            let line = f.line(font, l, rtl);
             let left = match align {
                 "center" => (width - line.width * size) / 2.0,
                 "right" => width - line.width * size,
@@ -453,6 +542,26 @@ pub fn outlines(font: i64, size: f64, line_height: f64, text: &str, align: &str,
         }
     });
     out
+}
+
+/// The outlines of a line in just this font from where it stands on, and its width, if the font has
+/// all that's in it.
+pub fn one_line(face: &rustybuzz::Face, text: &str, size: f64) -> Option<(Vec<PathOp>, f64)> {
+    let mut buf = UnicodeBuffer::new();
+    buf.push_str(text);
+    buf.guess_segment_properties();
+    let shaped = rustybuzz::shape(face, &[], buf);
+    let k = size / face.units_per_em() as f64;
+    let (mut out, mut x) = (vec![], 0.0);
+    for (g, p) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
+        if g.glyph_id == 0 {
+            return None;
+        }
+        let mut pen = Pen { out: &mut out, x: x + p.x_offset as f64 * k, y: -p.y_offset as f64 * k, k };
+        face.outline_glyph(ttf_parser::GlyphId(g.glyph_id as u16), &mut pen);
+        x += p.x_advance as f64 * k;
+    }
+    Some((out, x))
 }
 
 #[cfg(test)]
@@ -486,7 +595,7 @@ mod tests {
     fn emoji_are_whole() {
         let one = line_width(5, 20.0, "🙂");
         for s in ["🫠", "👩\u{200d}💻", "👨\u{200d}👩\u{200d}👧\u{200d}👦", "👍🏽", "❤\u{fe0f}", "❤\u{fe0f}\u{200d}🔥", "🏃\u{200d}♀\u{fe0f}", "🇫🇷", "1\u{fe0f}\u{20e3}"] {
-            assert!(STATE.with_borrow_mut(|f| f.line(5, s).glyphs.iter().all(|g| g.id != 0)), "{s}");
+            assert!(STATE.with_borrow_mut(|f| f.line(5, s, None).glyphs.iter().all(|g| g.id != 0)), "{s}");
             assert_eq!(line_width(5, 20.0, s), one, "{s}");
         }
         // without the mark it's a character like others
@@ -499,12 +608,39 @@ mod tests {
         let mut bad = vec![];
         for font in [1, 2, 3, 5, 6, 7, 8] {
             for s in ["A cell", "Привет мир", "zażółć gęślą ł a", "Ă b", "đi đâu", "₫ 5", "Ελλάδα και", "مرحبا بك", "漢字 です"] {
-                if STATE.with_borrow_mut(|f| f.line(font, s).glyphs.iter().any(|g| g.id == 0)) {
+                if STATE.with_borrow_mut(|f| f.line(font, s, None).glyphs.iter().any(|g| g.id == 0)) {
                     bad.push((font, s));
                 }
             }
         }
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    /// Each letter is after the one before it in the direction it's read in, and has its own place.
+    #[test]
+    fn letters_have_places() {
+        let near = |a: f64, b: f64| (a - b).abs() < 0.001;
+        for font in [1, 5, 6] {
+            for s in ["Hello world", "مرحبا بالعالم", "السلام", "a\tb", "שלום 12"] {
+                let (p, rtl) = places(font, 20.0, s, None);
+                assert_eq!((p.len(), rtl), (s.chars().count(), starts_rtl(s)), "{s}");
+                assert!(p.iter().all(|p| p.right > p.left), "{s}: {p:?}");
+                let (first, last) = (p[0], p[p.len() - 1]);
+                if !s.contains('1') {
+                    let (a, b) = if rtl { (last.left, first.right) } else { (first.left, last.right) };
+                    assert!(near(a, 0.0) && near(b, line_width(font, 20.0, s)), "{s}");
+                    assert!(p.windows(2).all(|w| if rtl { near(w[1].right, w[0].left) } else { near(w[0].right, w[1].left) }), "{s}: {p:?}");
+                }
+            }
+        }
+        // the same letters read the other way: the words change places, and the letters in them don't
+        let s = "WhatsApp رسالة.";
+        let ((a, l), (b, r)) = (places(5, 20.0, s, Some(false)), places(5, 20.0, s, Some(true)));
+        assert!(!l && r && a[0].left == 0.0 && b[14].left == 0.0);
+        assert!(a[0].left < a[7].left && b[0].left < b[7].left && a[7].left < a[9].left && b[0].left > b[9].left);
+        // a mark is part of the letter before it
+        let p = places(5, 20.0, "بَب", None).0;
+        assert!(near(p[1].left, p[1].right) && near(p[1].left, p[0].left) && p[2].right > p[2].left, "{p:?}");
     }
 
     #[test]

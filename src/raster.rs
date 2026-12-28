@@ -149,7 +149,7 @@ pub struct Context<'a> {
     pub images: &'a Images,
 }
 
-fn build(ops: &[PathOp]) -> Option<Path> {
+pub(crate) fn build(ops: &[PathOp]) -> Option<Path> {
     let mut b = PathBuilder::new();
     let f = |p: Pt| (p[0] as f32, p[1] as f32);
     for op in ops {

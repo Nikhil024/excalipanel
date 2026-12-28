@@ -20,6 +20,7 @@ use crate::shape::{self, Drawing};
 use crate::snapping::{self, Around, Guide};
 use crate::text;
 use crate::trail::{self, Trail};
+use crate::typing;
 use egui::{Color32, CursorIcon, Pos2, Rect, Sense, Shape as Paint, Stroke, TextureHandle, pos2, vec2};
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -78,6 +79,22 @@ pub struct TextEditing {
     /// Where to put the cursor to begin with.
     caret: Option<Caret>,
     rect: Rect,
+    /// What egui can't tell about a text that's read from right to left.
+    hand: Hand,
+}
+
+#[derive(Default)]
+struct Hand {
+    /// The part that was clicked, which stays selected while the mouse moves on.
+    held: Option<(usize, usize)>,
+    /// When and where it was pressed last, and how many times in a row.
+    press: Option<(f64, Pos2)>,
+    clicks: usize,
+    /// How far to the right the cursor stays when it goes up and down.
+    column: Option<f64>,
+    /// Where the cursor and the other end of the selection were, and since when.
+    seen: (usize, usize),
+    since: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -226,6 +243,11 @@ impl Canvas {
     /// One in the same place, with nothing on it.
     fn successor(&self) -> Self {
         Canvas { rect: self.rect, left: self.left, top: self.top, bar: self.bar, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
+    }
+
+    /// Has everything be drawn again.
+    pub fn forget_shapes(&mut self) {
+        self.cache.clear();
     }
 
     /// Comes in the place of another drawing's canvas.
@@ -415,7 +437,7 @@ impl Canvas {
             ed.selected = container.into_iter().collect();
         } else {
             if ed.get(&t.id).is_some_and(|e| e.source_text() != t.text) {
-                ed.set_text(&t.id, &t.text);
+                ed.type_text(&t.id, &t.text);
             }
             let shown = ed.get(&t.id).and_then(|e| e.container_id.clone()).unwrap_or(t.id);
             ed.selected = Ids::from([shown]);
@@ -430,15 +452,19 @@ impl Canvas {
     fn edit_name(&mut self, ed: &mut Editor, id: &str) {
         if let Some(e) = ed.get(id) {
             self.editing =
-                Some(TextEditing { id: id.into(), text: e.title().into(), caret: Some(Caret::All), rect: Rect::NOTHING });
+                Some(TextEditing { id: id.into(), text: e.title().into(), caret: Some(Caret::All), rect: Rect::NOTHING, hand: Hand::default() });
             ed.selected = Ids::from([id.into()]);
         }
     }
 
     fn edit_text_at(&mut self, ed: &mut Editor, id: &str, caret: Caret) {
+        // a new text gets the direction that was chosen last, whatever is typed
+        if ed.style.rtl && ed.get(id).is_some_and(|e| e.source_text().is_empty() && e.direction().is_none()) {
+            ed.edit(id, |e| e.set_direction(true));
+        }
         if let Some(e) = ed.get(id) {
             self.editing =
-                Some(TextEditing { id: id.into(), text: e.source_text().into(), caret: Some(caret), rect: Rect::NOTHING });
+                Some(TextEditing { id: id.into(), text: e.source_text().into(), caret: Some(caret), rect: Rect::NOTHING, hand: Hand::default() });
             ed.selected.clear();
         }
     }
@@ -1358,7 +1384,7 @@ impl App {
                     }
                     self.ed.resize(from, &ids, *handle, q, false, m.alt);
                     // what was typed since
-                    self.ed.set_text(&id, &text);
+                    self.ed.type_text(&id, &text);
                     if snaps {
                         self.show_guides(&ids);
                     }
@@ -2006,9 +2032,15 @@ impl App {
                 self.paint_frame(painter, e, if erasing.contains(&e.id) { 0.2 } else { 1.0 });
                 continue;
             }
-            if editing.as_ref() == Some(&e.id) {
+            let upright;
+            let e = if editing.as_ref() != Some(&e.id) {
+                e
+            } else if typing::is_mixed(e) {
+                upright = Arc::new(Element { angle: 0.0, ..(**e).clone() });
+                &upright
+            } else {
                 continue;
-            }
+            };
             let hole = e
                 .bound_text_id()
                 .filter(|_| e.kind == Kind::Arrow)
@@ -2678,9 +2710,11 @@ impl App {
         let at = self.canvas.to_screen([x, y]);
         let rect = Rect::from_min_size(at, vec2((width * zoom) as f32, (th * zoom) as f32));
         let rgba = color::resolve(&e.stroke_color, self.prefs.dark);
-        let color = Color32::from_rgba_unmultiplied(rgba.0, rgba.1, rgba.2, rgba.3);
+        let mixed = typing::is_mixed(&e).then(|| typing::Lines::new(&e));
+        // it's drawn with the others then
+        let color = if mixed.is_some() { Color32::TRANSPARENT } else { Color32::from_rgba_unmultiplied(rgba.0, rgba.1, rgba.2, rgba.3) };
         let format = egui::TextFormat {
-            font_id: egui::FontId::new((size * zoom) as f32, crate::ui::font_family(font)),
+            font_id: egui::FontId::new((size * zoom) as f32, crate::ui::text_font(ui.ctx(), font)),
             line_height: Some((size * lh * zoom) as f32),
             color,
             ..Default::default()
@@ -2695,10 +2729,22 @@ impl App {
             ui.fonts_mut(|f| f.layout_job(job))
         };
         let id = ui.scope_id().with(("text", &t.id));
+        let to_text = {
+            let (view, scroll, x, y) = (self.canvas.rect.min, self.canvas.scroll, e.x, e.y);
+            move |p: Pos2| [scroll[0] + (p.x - view.x) as f64 / zoom - x, scroll[1] + (p.y - view.y) as f64 / zoom - y]
+        };
+        let origin = self.canvas.to_screen([e.x, e.y]);
         let t = self.canvas.editing.as_mut().expect("checked above");
         let before = t.text.clone();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         child.set_clip_rect(self.canvas.rect);
+        if let Some(lines) = &mixed {
+            let v = child.visuals_mut();
+            (v.selection.bg_fill, v.selection.stroke.color) = (Color32::TRANSPARENT, Color32::TRANSPARENT);
+            (v.text_cursor.stroke.color, v.text_cursor.preview) = (Color32::TRANSPARENT, false);
+            t.hand.paint(ui, id, lines, &ui.painter_at(self.canvas.rect), origin, zoom);
+            t.hand.keys(ui, id, lines, |p| rect.contains(p).then(|| to_text(p)));
+        }
         let out = egui::TextEdit::multiline(&mut t.text)
             .id(id)
             .frame(egui::Frame::NONE)
@@ -2711,22 +2757,27 @@ impl App {
             .show(&mut child);
         t.rect = out.response.rect.union(rect).expand(4.0);
         if let Some(caret) = t.caret.take() {
-            place_caret(&out, &t.text, caret);
+            place_caret(&out, &t.text, caret, mixed.as_ref().map(|l| |p| l.at(to_text(p))));
         } else if ui.memory(|m| m.focused().is_none()) {
             // letting go of the mouse or using a button in a panel doesn't end typing
             out.response.request_focus();
+        }
+        if let Some(lines) = &mixed {
+            t.hand.mouse(&out, &t.text, |p| lines.at(to_text(p)));
         }
         let done = ui.input(|i| {
             i.key_pressed(egui::Key::Escape) || (i.key_pressed(egui::Key::Enter) && i.modifiers.command)
         });
         let changed = t.text != before;
-        let (id, text) = (t.id.clone(), t.text.clone());
+        let (id, typed) = (t.id.clone(), t.text.clone());
         if done {
             self.canvas.finish_text(&mut self.ed);
             self.tool_done();
         } else if changed {
             // labels grow their container while typing
-            self.ed.set_text(&id, &text);
+            self.ed.type_text(&id, &typed);
+            // some of it is drawn before what's typed is known
+            ui.request_repaint();
         }
     }
 }
@@ -2763,7 +2814,7 @@ impl App {
             .show(&mut child);
         let done = ui.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Enter));
         if let Some(caret) = t.caret.take() {
-            place_caret(&out, &t.text, caret);
+            place_caret(&out, &t.text, caret, None::<fn(Pos2) -> usize>);
         } else if !done && ui.memory(|m| m.focused().is_none()) {
             out.response.request_focus();
         }
@@ -2777,17 +2828,149 @@ impl App {
     }
 }
 
-/// Puts the cursor somewhere in a text that's written in.
-fn place_caret(out: &egui::text_edit::TextEditOutput, text: &str, caret: Caret) {
+/// The range of characters from one place in a text to another, where the cursor is.
+fn selected(from: usize, to: usize) -> egui::text::CCursorRange {
+    egui::text::CCursorRange::two(egui::text::CCursor::new(from), egui::text::CCursor::new(to))
+}
+
+fn ends(ctx: &egui::Context, id: egui::Id) -> Option<(usize, usize)> {
+    let r = egui::text_edit::TextEditState::load(ctx, id)?.cursor.char_range()?;
+    Some((r.secondary.index.into(), r.primary.index.into()))
+}
+
+fn select(ctx: &egui::Context, id: egui::Id, from: usize, to: usize) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(selected(from, to)));
+    state.store(ctx, id);
+}
+
+impl Hand {
+    /// The cursor and the selection of a text that's drawn with the others.
+    fn paint(&mut self, ui: &egui::Ui, id: egui::Id, lines: &typing::Lines, painter: &egui::Painter, origin: Pos2, zoom: f64) {
+        let Some((from, to)) = ends(ui.ctx(), id).filter(|_| ui.memory(|m| m.has_focus(id))) else { return };
+        let at = |x: f64, y: f64| origin + vec2((x * zoom) as f32, (y * zoom) as f32);
+        for b in lines.areas(from.min(to), from.max(to)) {
+            painter.rect_filled(Rect::from_min_max(at(b.x1, b.y1), at(b.x2, b.y2)), 0.0, ui.visuals().selection.bg_fill);
+        }
+        let [x, y] = lines.cursor(to);
+        let cursor = Rect::from_min_max(at(x, y), at(x, y + lines.height));
+        let now = ui.input(|i| i.time);
+        if self.seen != (from, to) {
+            (self.seen, self.since) = ((from, to), now);
+        }
+        if ui.input(|i| i.focused) {
+            egui::text_selection::visuals::paint_text_cursor(ui, painter, cursor, now - self.since);
+        }
+    }
+
+    /// Keys that go by where things are. `inside` is where a point is in the text.
+    fn keys(&mut self, ui: &egui::Ui, id: egui::Id, lines: &typing::Lines, inside: impl Fn(Pos2) -> Option<[f64; 2]>) {
+        use egui::{Event, Key};
+        let Some((mut from, mut to)) = ends(ui.ctx(), id).filter(|_| ui.memory(|m| m.has_focus(id))) else { return };
+        let before = (from, to);
+        ui.input_mut(|i| {
+            i.events.retain_mut(|event| {
+                match event {
+                    Event::Key { key, pressed: true, modifiers: m, .. } => {
+                        let plain = !m.command && !m.alt;
+                        let next = match key {
+                            Key::ArrowLeft | Key::ArrowRight => {
+                                // the same way as it's read
+                                if lines.is_rtl(to) {
+                                    *key = if *key == Key::ArrowLeft { Key::ArrowRight } else { Key::ArrowLeft };
+                                }
+                                None
+                            }
+                            Key::ArrowUp | Key::ArrowDown if plain => {
+                                let x = *self.column.get_or_insert(lines.cursor(to)[0]);
+                                to = lines.next(to, x, *key == Key::ArrowDown);
+                                if !m.shift {
+                                    from = to;
+                                }
+                                return false;
+                            }
+                            Key::Home | Key::End if plain => Some(lines.end(to, *key == Key::End)),
+                            _ => None,
+                        };
+                        self.column = None;
+                        if let Some(n) = next {
+                            to = n;
+                            if !m.shift {
+                                from = to;
+                            }
+                        }
+                        next.is_none()
+                    }
+                    Event::MiddleClickPaste { pos, text } => {
+                        if let Some(p) = inside(*pos) {
+                            to = lines.at(p);
+                            from = to;
+                            *event = Event::Paste(std::mem::take(text));
+                        }
+                        true
+                    }
+                    Event::Text(_) | Event::Paste(_) | Event::PointerButton { .. } => {
+                        self.column = None;
+                        true
+                    }
+                    _ => true,
+                }
+            })
+        });
+        if (from, to) != before {
+            select(ui.ctx(), id, from, to);
+        }
+    }
+
+    /// What the mouse selects. egui chose something too, but by its own lines.
+    fn mouse(&mut self, out: &egui::text_edit::TextEditOutput, text: &str, at: impl Fn(Pos2) -> usize) {
+        let (ctx, id) = (&out.response.ctx, out.response.id);
+        let (pressed, down, now, shift) =
+            ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.time, i.modifiers.shift));
+        if let Some(pos) = out.response.interact_pointer_pos() {
+            if pressed {
+                let again = self.press.is_some_and(|(t, q)| now - t < 0.4 && q.distance(pos) < 6.0);
+                self.clicks = if again { self.clicks + 1 } else { 1 };
+                self.press = Some((now, pos));
+            }
+            let (p, clicks) = (at(pos), self.clicks);
+            // letters, words or whole lines
+            let part = |p: usize| match clicks {
+                0 | 1 => (p, p),
+                2 => word_at(text, p),
+                _ => line_at(text, p),
+            };
+            if pressed && out.response.hovered() {
+                self.held = Some(if shift { (self.seen.0, self.seen.0) } else { part(p) });
+            }
+            if let Some((a, b)) = self.held {
+                let (c, d) = part(p);
+                if c < a { select(ctx, id, b, c) } else { select(ctx, id, a, b.max(d)) }
+            }
+        }
+        if !down {
+            self.held = None;
+        }
+        if ends(ctx, id).is_some_and(|e| e != self.seen) {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// Puts the cursor somewhere in a text that's written in. `at` finds the place, if egui can't.
+fn place_caret(out: &egui::text_edit::TextEditOutput, text: &str, caret: Caret, at: Option<impl Fn(Pos2) -> usize>) {
     use egui::text::{CCursor, CCursorRange};
     out.response.request_focus();
-    let at = |p: Pos2| out.galley.cursor_from_pos(p - out.galley_pos);
+    let at = |p: Pos2| at.as_ref().map_or_else(|| out.galley.cursor_from_pos(p - out.galley_pos), |f| CCursor::new(f(p)));
     let end = CCursor::new(text.chars().count());
     let range = match caret {
         Caret::All => CCursorRange::two(CCursor::new(0), end),
         Caret::End => CCursorRange::one(end),
         Caret::At(p) => CCursorRange::one(at(p)),
-        Caret::Word(p) => word_at(text, at(p)),
+        Caret::Word(p) => {
+            let (from, to) = word_at(text, at(p).index.into());
+            selected(from, to)
+        }
     };
     let mut state = out.state.clone();
     state.cursor.set_char_range(Some(range));
@@ -2795,13 +2978,22 @@ fn place_caret(out: &egui::text_edit::TextEditOutput, text: &str, caret: Caret) 
 }
 
 /// The word around a position in a text.
-fn word_at(text: &str, at: egui::text::CCursor) -> egui::text::CCursorRange {
+fn word_at(text: &str, at: usize) -> (usize, usize) {
+    // the marks on letters too
+    around(text, at, |c| c.is_alphanumeric() || *c == '_' || unicode_bidi::bidi_class(*c) == unicode_bidi::BidiClass::NSM)
+}
+
+fn line_at(text: &str, at: usize) -> (usize, usize) {
+    around(text, at, |c| *c != '\n')
+}
+
+fn around(text: &str, at: usize, part: impl Fn(&char) -> bool) -> (usize, usize) {
     let chars: Vec<char> = text.chars().collect();
-    let i = usize::from(at.index).min(chars.len());
-    let part = |c: &&char| c.is_alphanumeric() || **c == '_';
+    let i = at.min(chars.len());
+    let part = |c: &&char| part(c);
     let start = i - chars[..i].iter().rev().take_while(part).count();
     let end = i + chars[i..].iter().take_while(part).count();
-    egui::text::CCursorRange::two(egui::text::CCursor::new(start), egui::text::CCursor::new(end))
+    (start, end)
 }
 
 fn same_hole(a: Option<Bounds>, b: Option<Bounds>) -> bool {
@@ -2832,6 +3024,7 @@ fn looks_same(a: &Element, b: &Element) -> bool {
         && a.font_size == b.font_size
         && a.font_family == b.font_family
         && a.text_align == b.text_align
+        && a.direction() == b.direction()
         && a.line_height == b.line_height
         && a.start_arrowhead == b.start_arrowhead
         && a.end_arrowhead == b.end_arrowhead

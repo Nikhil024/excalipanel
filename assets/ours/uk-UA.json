@@ -219,7 +219,16 @@
     "side_panel": "Бічна панель",
     "library_images": "Зображення з цієї бібліотеки видно лише в Excalidraw RS",
     "missing_image": "Повного зображення немає в папці бібліотеки",
-    "saving_library": "Збереження бібліотеки…"
+    "saving_library": "Збереження бібліотеки…",
+    "built_in": "Вбудовані",
+    "on_computer": "На цьому комп'ютері",
+    "not_installed": "Немає на цьому комп'ютері",
+    "missing_fonts": "У цьому малюнку є шрифти, яких немає на цьому комп'ютері: {names}",
+    "search_fonts": "Пошук шрифтів",
+    "add_favorite": "Додати до вибраного",
+    "text_direction": "Напрямок тексту",
+    "left_to_right": "Зліва направо",
+    "right_to_left": "Справа наліво"
   },
   "keys": {
     "spacebar": "Пробіл"
@@ -237,5 +246,9 @@
     "arcStart": "Початок",
     "arcShowInDegrees": "{{property}} (натисніть для градусів)",
     "arcShowInPercent": "{{property}} (натисніть для відсотків)"
+  },
+  "fontList": {
+    "favoriteFonts": "Вибране",
+    "removeFromFavorites": "Вилучити з вибраного"
   }
 }

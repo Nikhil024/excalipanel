@@ -219,7 +219,16 @@
     "side_panel": "Stranska plošča",
     "library_images": "Slike v tej knjižnici so vidne samo v Excalidraw RS",
     "missing_image": "Celotna slika manjka v mapi knjižnice",
-    "saving_library": "Shranjevanje knjižnice…"
+    "saving_library": "Shranjevanje knjižnice…",
+    "built_in": "Vgrajene",
+    "on_computer": "V tem računalniku",
+    "not_installed": "Ni v tem računalniku",
+    "missing_fonts": "Ta risba uporablja pisave, ki jih ni v tem računalniku: {names}",
+    "search_fonts": "Išči pisave",
+    "add_favorite": "Dodaj med priljubljene",
+    "text_direction": "Smer besedila",
+    "left_to_right": "Od leve proti desni",
+    "right_to_left": "Od desne proti levi"
   },
   "hints": {
     "stickynote": "Kliknite, da postavite listek, ali povlecite, da mu določite velikost"
@@ -249,5 +258,9 @@
     "arcStart": "Začetek",
     "arcShowInDegrees": "{{property}} (kliknite za stopinje)",
     "arcShowInPercent": "{{property}} (kliknite za odstotke)"
+  },
+  "fontList": {
+    "favoriteFonts": "Priljubljene",
+    "removeFromFavorites": "Odstrani iz priljubljenih"
   }
 }

@@ -219,7 +219,16 @@
     "side_panel": "Sidepanel",
     "library_images": "Bileta i dette biblioteket viser berre i Excalidraw RS",
     "missing_image": "Det fullstendige biletet manglar i bibliotekmappa",
-    "saving_library": "Lagrar biblioteket…"
+    "saving_library": "Lagrar biblioteket…",
+    "built_in": "Innebygde",
+    "on_computer": "På denne datamaskina",
+    "not_installed": "Ikkje på denne datamaskina",
+    "missing_fonts": "Denne teikninga bruker skrifttypar som ikkje finst på denne datamaskina: {names}",
+    "search_fonts": "Søk etter skrifttypar",
+    "add_favorite": "Legg til i favorittar",
+    "text_direction": "Tekstretning",
+    "left_to_right": "Venstre til høgre",
+    "right_to_left": "Høgre til venstre"
   },
   "labels": {
     "showHints": "Verktøylinjetips",
@@ -236,5 +245,9 @@
     "arcStart": "Byrjing",
     "arcShowInDegrees": "{{property}} (klikk for grader)",
     "arcShowInPercent": "{{property}} (klikk for prosent)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favorittar",
+    "removeFromFavorites": "Fjern frå favorittar"
   }
 }

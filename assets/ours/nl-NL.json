@@ -219,7 +219,16 @@
     "side_panel": "Zijpaneel",
     "library_images": "De afbeeldingen in deze bibliotheek zijn alleen zichtbaar in Excalidraw RS",
     "missing_image": "De volledige afbeelding ontbreekt in de bibliotheekmap",
-    "saving_library": "Bibliotheek opslaan…"
+    "saving_library": "Bibliotheek opslaan…",
+    "built_in": "Ingebouwd",
+    "on_computer": "Op deze computer",
+    "not_installed": "Niet op deze computer",
+    "missing_fonts": "Deze tekening gebruikt lettertypes die niet op deze computer staan: {names}",
+    "search_fonts": "Lettertypes zoeken",
+    "add_favorite": "Toevoegen aan favorieten",
+    "text_direction": "Tekstrichting",
+    "left_to_right": "Van links naar rechts",
+    "right_to_left": "Van rechts naar links"
   },
   "toolBar": {
     "hand": "Hand (verplaatsen)",
@@ -238,5 +247,9 @@
     "arcStart": "Begin",
     "arcShowInDegrees": "{{property}} (klik voor graden)",
     "arcShowInPercent": "{{property}} (klik voor procenten)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favorieten",
+    "removeFromFavorites": "Verwijderen uit favorieten"
   }
 }

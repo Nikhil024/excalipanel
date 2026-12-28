@@ -219,7 +219,16 @@
     "side_panel": "사이드 패널",
     "library_images": "이 라이브러리의 이미지는 Excalidraw RS에서만 표시됩니다",
     "missing_image": "라이브러리 폴더에 원본 이미지가 없습니다",
-    "saving_library": "라이브러리 저장 중…"
+    "saving_library": "라이브러리 저장 중…",
+    "built_in": "기본",
+    "on_computer": "이 컴퓨터",
+    "not_installed": "이 컴퓨터에 없음",
+    "missing_fonts": "이 그림은 이 컴퓨터에 없는 글꼴을 사용합니다: {names}",
+    "search_fonts": "글꼴 검색",
+    "add_favorite": "즐겨찾기에 추가",
+    "text_direction": "텍스트 방향",
+    "left_to_right": "왼쪽에서 오른쪽으로",
+    "right_to_left": "오른쪽에서 왼쪽으로"
   },
   "keys": {
     "spacebar": "스페이스바"
@@ -237,5 +246,9 @@
     "arcStart": "시작",
     "arcShowInDegrees": "{{property}} (클릭하면 도로 표시)",
     "arcShowInPercent": "{{property}} (클릭하면 퍼센트로 표시)"
+  },
+  "fontList": {
+    "favoriteFonts": "즐겨찾기",
+    "removeFromFavorites": "즐겨찾기에서 제거"
   }
 }

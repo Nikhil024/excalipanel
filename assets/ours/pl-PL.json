@@ -219,7 +219,16 @@
     "side_panel": "Panel boczny",
     "library_images": "Obrazy z tej biblioteki są widoczne tylko w Excalidraw RS",
     "missing_image": "Brakuje pełnego obrazu w folderze biblioteki",
-    "saving_library": "Zapisywanie biblioteki…"
+    "saving_library": "Zapisywanie biblioteki…",
+    "built_in": "Wbudowane",
+    "on_computer": "Na tym komputerze",
+    "not_installed": "Brak na tym komputerze",
+    "missing_fonts": "Ten rysunek używa czcionek, których nie ma na tym komputerze: {names}",
+    "search_fonts": "Szukaj czcionek",
+    "add_favorite": "Dodaj do ulubionych",
+    "text_direction": "Kierunek tekstu",
+    "left_to_right": "Od lewej do prawej",
+    "right_to_left": "Od prawej do lewej"
   },
   "labels": {
     "arrange": "Rozmieść"
@@ -234,5 +243,9 @@
     "arcStart": "Początek",
     "arcShowInDegrees": "{{property}} (kliknij, aby pokazać stopnie)",
     "arcShowInPercent": "{{property}} (kliknij, aby pokazać procenty)"
+  },
+  "fontList": {
+    "favoriteFonts": "Ulubione",
+    "removeFromFavorites": "Usuń z ulubionych"
   }
 }

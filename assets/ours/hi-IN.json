@@ -219,7 +219,16 @@
     "side_panel": "साइड पैनल",
     "library_images": "इस संग्रह की छवियाँ केवल Excalidraw RS में दिखती हैं",
     "missing_image": "पूरी छवि संग्रह फ़ोल्डर में नहीं है",
-    "saving_library": "संग्रह सहेजा जा रहा है…"
+    "saving_library": "संग्रह सहेजा जा रहा है…",
+    "built_in": "पहले से मौजूद",
+    "on_computer": "इस कंप्यूटर पर",
+    "not_installed": "इस कंप्यूटर पर नहीं है",
+    "missing_fonts": "इस चित्र में ऐसे फ़ॉन्ट हैं जो इस कंप्यूटर पर नहीं हैं: {names}",
+    "search_fonts": "फ़ॉन्ट खोजें",
+    "add_favorite": "पसंदीदा में जोड़ें",
+    "text_direction": "पाठ की दिशा",
+    "left_to_right": "बाएँ से दाएँ",
+    "right_to_left": "दाएँ से बाएँ"
   },
   "labels": {
     "arrange": "व्यवस्थित करें"
@@ -234,5 +243,9 @@
     "arcStart": "शुरुआत",
     "arcShowInDegrees": "{{property}} (डिग्री के लिए क्लिक करें)",
     "arcShowInPercent": "{{property}} (प्रतिशत के लिए क्लिक करें)"
+  },
+  "fontList": {
+    "favoriteFonts": "पसंदीदा",
+    "removeFromFavorites": "पसंदीदा से हटाएँ"
   }
 }

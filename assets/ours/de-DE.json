@@ -219,7 +219,16 @@
     "side_panel": "Seitenleiste",
     "library_images": "Die Bilder in dieser Bibliothek werden nur in Excalidraw RS angezeigt",
     "missing_image": "Das vollständige Bild fehlt im Bibliotheksordner",
-    "saving_library": "Bibliothek wird gespeichert…"
+    "saving_library": "Bibliothek wird gespeichert…",
+    "built_in": "Mitgeliefert",
+    "on_computer": "Auf diesem Computer",
+    "not_installed": "Nicht auf diesem Computer",
+    "missing_fonts": "Diese Zeichnung verwendet Schriften, die auf diesem Computer fehlen: {names}",
+    "search_fonts": "Schriften suchen",
+    "add_favorite": "Zu Favoriten hinzufügen",
+    "text_direction": "Textrichtung",
+    "left_to_right": "Von links nach rechts",
+    "right_to_left": "Von rechts nach links"
   },
   "labels": {
     "arrange": "Anordnen"
@@ -234,5 +243,9 @@
     "arcStart": "Anfang",
     "arcShowInDegrees": "{{property}} (klicken für Grad)",
     "arcShowInPercent": "{{property}} (klicken für Prozent)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favoriten",
+    "removeFromFavorites": "Aus Favoriten entfernen"
   }
 }

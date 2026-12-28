@@ -4153,7 +4153,7 @@ fn things_are_kept_in_the_library() {
     h.run_steps(3);
     write(&mut h, "no");
     press(&mut h, Key::Escape);
-    assert_eq!(kept(&mut h), ["Item 2", "Sign r"]);
+    assert_eq!(kept(&mut h), ["Item 1", "Sign r"]);
     assert_eq!(h.state().ed.selected.len(), 1, "Esc only ended the typing");
 
     // a click puts one in the middle, a drag where it's dropped
@@ -4200,7 +4200,7 @@ fn things_are_kept_in_the_library() {
 
     // both together
     pause(&mut h);
-    for n in ["Sign r", "Item 2"] {
+    for n in ["Sign r", "Item 1"] {
         let t = tile(&h, n, TICK).center();
         click(&mut h, t);
         pause(&mut h);
@@ -4216,12 +4216,12 @@ fn things_are_kept_in_the_library() {
     press(&mut h, Key::Escape);
 
     // a new name, with a double click and from the menu
-    for n in ["Item 2", "Sign r"] {
+    for n in ["Item 1", "Sign r"] {
         let t = tile(&h, n, TICK).center();
         click(&mut h, t);
         pause(&mut h);
     }
-    let r = tile(&h, "Item 2", TILE);
+    let r = tile(&h, "Item 1", TILE);
     let name = r.center_bottom() + vec2(0.0, 10.0);
     click(&mut h, name);
     click(&mut h, name);
@@ -4443,7 +4443,7 @@ fn library_files_are_opened_and_saved() {
     h.state_mut().open_path(&ctx, &file);
     h.run_steps(5);
     assert!(h.state().library.open && els(&h).is_empty() && h.state().tab_count() == 1, "it isn't a drawing");
-    assert_eq!(kept(&mut h), ["Mine", "Theirs", "Item 3"]);
+    assert_eq!(kept(&mut h), ["Mine", "Theirs", "Item 1"]);
     assert!(h.query_by_label("Excalidraw Library").is_some());
     // what's there isn't added again
     h.state_mut().open_path(&ctx, &file);
@@ -4452,7 +4452,7 @@ fn library_files_are_opened_and_saved() {
     let out = dir.join("out.excalidrawlib");
     h.state_mut().save_library(&ctx, &out);
     let saved = excalidraw_rs::library::parse(&std::fs::read_to_string(&out).unwrap()).unwrap();
-    assert_eq!(saved.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Mine", "Theirs", "Item 3"]);
+    assert_eq!(saved.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Mine", "Theirs", "Item 1"]);
     std::fs::write(&file, "something else").unwrap();
     h.state_mut().open_path(&ctx, &file);
     assert!(h.state().toast.as_ref().unwrap().0.contains("Couldn't load library"));
@@ -4471,9 +4471,11 @@ fn library_files_are_opened_and_saved() {
     h.run_steps(3);
     h.state_mut().add_to_library(&ctx);
     h.run_steps(5);
+    assert_eq!(kept(&mut h), ["Item 1", "Mine", "Theirs", "Item 1"], "the published one doesn't count");
+    write(&mut h, "Red");
     press(&mut h, Key::Enter);
     h.run_steps(5);
-    assert_eq!(kept(&mut h).len(), 4);
+    assert_eq!(kept(&mut h), ["Red", "Mine", "Theirs", "Item 1"]);
     let panel_img = shot(&mut h, "library-with-image");
     let red_in_panel = panel_img
         .enumerate_pixels()
@@ -4493,7 +4495,7 @@ fn library_files_are_opened_and_saved() {
     // inserting the library image restores its file payload on the canvas
     h.state_mut().ed.scene.elements.clear();
     h.state_mut().ed.scene.files.clear();
-    let r = tile(&h, "Item 4", TILE);
+    let r = tile(&h, "Red", TILE);
     click(&mut h, r.center());
     h.run_steps(3);
     assert_eq!(els(&h).len(), 1);
@@ -5621,7 +5623,7 @@ fn exact_sizes_are_below_the_other_properties() {
 fn exact_sizes(window: bool) {
     let mut h = start();
     // all the properties are to be seen
-    h.set_size(vec2(1440.0, 1100.0));
+    h.set_size(vec2(1440.0, 1200.0));
     let shot = |h: &mut H, name: &str| shot(h, &if window { name.to_string() } else { format!("{name}-below") });
     draw_box(&mut h, pos2(400.0, 300.0), "label");
     press(&mut h, Key::Escape);
@@ -6168,4 +6170,399 @@ fn a_chart_is_made_from_typed_numbers() {
     press(&mut h, Key::Enter);
     h.run_steps(3);
     h.get_by_label("Example of the table");
+}
+
+/// Opens the list of fonts for the text that's selected or about to be typed.
+fn open_fonts(h: &mut H) {
+    key(h, Key::F, Modifiers::SHIFT);
+    h.run_steps(3);
+    wait_for(h, "On this computer");
+}
+
+#[test]
+fn texts_can_have_the_computers_fonts() {
+    let dir = test_dir("fonts");
+    let all = excalidraw_rs::fonts::installed();
+    let name = all.iter().find(|n| *n == "Georgia").unwrap_or(&all[0]).clone();
+    let family = serde_json::json!(excalidraw_rs::fonts::family_of(&name));
+    let mut h = start_with(Some(dir.clone()), None);
+    let font = |h: &H| els(h)[0].font_family.clone();
+    press(&mut h, Key::T);
+    click(&mut h, pos2(600.0, 300.0));
+    write(&mut h, "Hello fonts");
+    press(&mut h, Key::Escape);
+    let hand = els(&h)[0].width;
+    open_fonts(&mut h);
+    h.get_by_label("Built-in");
+    shot(&mut h, "font-list");
+    assert!(h.query_by_label("Favorites").is_none());
+    // what's typed goes into the search box, and not to the tools
+    write(&mut h, "no such font");
+    h.run_steps(2);
+    h.get_by_label("No fonts found");
+    assert!(h.query_by_label("Built-in").is_none());
+    h.get_by_label("Clear search").click();
+    h.run_steps(3);
+    h.get_by_label("Built-in");
+    press(&mut h, Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label("On this computer").is_none());
+    assert_eq!((h.state().ed.selected.len(), els(&h).len()), (1, 1));
+    // it starts over the next time, and is as high as the window has room for
+    h.set_size(vec2(1000.0, 520.0));
+    h.run_steps(3);
+    key(&mut h, Key::F, Modifiers::SHIFT);
+    h.run_steps(4);
+    shot(&mut h, "font-list-small");
+    press(&mut h, Key::Escape);
+    h.set_size(vec2(1440.0, 800.0));
+    h.run_steps(3);
+    open_fonts(&mut h);
+    h.get_by_label("Built-in");
+    write(&mut h, &name.to_uppercase());
+    h.run_steps(3);
+    shot(&mut h, "font-search");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, &name).click();
+    h.run_steps(4);
+    assert!(h.query_by_label("On this computer").is_none(), "it closes");
+    assert_eq!(font(&h), Some(family.clone()));
+    assert_ne!(els(&h)[0].width, hand);
+    shot(&mut h, "font-used");
+    // undone and redone like anything else
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!((font(&h), els(&h)[0].width), (Some(serde_json::json!(5)), hand));
+    key(&mut h, Key::Z, CTRL | Modifiers::SHIFT);
+    assert_eq!(font(&h), Some(family.clone()));
+    // files have its name
+    let path = dir.join("a.excalidraw");
+    write_drawing(&path, &[]);
+    h.state_mut().path = Some(path.clone());
+    key(&mut h, Key::S, CTRL);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains(&format!("\"fontFamily\": {family}")), "{saved}");
+    // it can be typed in, and the list opened meanwhile
+    press(&mut h, Key::Enter);
+    h.run_steps(4);
+    write(&mut h, "Typing");
+    h.run_steps(2);
+    shot(&mut h, "font-typing");
+    h.query_all_by_role(egui::accesskit::Role::ComboBox).next().unwrap().click();
+    h.run_steps(3);
+    wait_for(&mut h, "On this computer");
+    write(&mut h, "lilita");
+    press(&mut h, Key::Enter);
+    h.run_steps(4);
+    assert_eq!(font(&h), Some(serde_json::json!(7)), "Enter takes the first");
+    press(&mut h, Key::Escape);
+    assert_eq!(els(&h)[0].source_text(), "Typing");
+}
+
+#[test]
+fn favourite_fonts_come_first() {
+    let dir = test_dir("favourite-fonts");
+    let all = excalidraw_rs::fonts::installed();
+    let name = all.iter().find(|n| *n == "Georgia").unwrap_or(&all[0]).clone();
+    let family = serde_json::json!(excalidraw_rs::fonts::family_of(&name));
+    let mut h = start_with(Some(dir.clone()), None);
+    press(&mut h, Key::T);
+    h.run_steps(2);
+    open_fonts(&mut h);
+    let place = |h: &H, label: &str| h.get_by_label(label).rect().top();
+    let before = place(&h, "Code");
+    h.get_by_label("Add to favorites: Code").click();
+    h.run_steps(3);
+    write(&mut h, &name);
+    h.run_steps(3);
+    h.get_by_label(&format!("Add to favorites: {name}")).click();
+    h.run_steps(3);
+    h.get_by_label("Clear search").click();
+    h.run_steps(3);
+    shot(&mut h, "font-favorites");
+    assert_eq!(h.state().prefs.favorite_fonts, [serde_json::json!(8), family]);
+    let code = place(&h, "Code");
+    assert!(place(&h, "Favorites") < code && code < place(&h, "Built-in"));
+    assert_eq!(h.query_all_by_label("Code").count(), 1, "it's only there once");
+    // a star doesn't choose the font
+    assert_eq!(h.state().ed.style.font, 5);
+    leave(&mut h);
+    drop(h);
+    let mut h = start_with(Some(dir), None);
+    press(&mut h, Key::T);
+    h.run_steps(2);
+    open_fonts(&mut h);
+    assert_eq!(h.state().prefs.favorite_fonts.len(), 2);
+    for f in ["Code", &name] {
+        h.get_by_label(&format!("Remove favorite: {f}")).click();
+        h.run_steps(3);
+    }
+    assert!(h.query_by_label("Favorites").is_none());
+    assert_eq!(place(&h, "Code"), before);
+}
+
+#[test]
+fn missing_fonts_are_told() {
+    let dir = test_dir("missing-fonts");
+    let path = dir.join("a.excalidraw");
+    let mut s = Scene::default();
+    let text = |family: &str, y: f64| {
+        let (font_family, text) = (Some(serde_json::json!(family)), Some("Hello".to_string()));
+        let e = Element { y, width: 60.0, height: 25.0, font_family, text, font_size: Some(20.0), ..Element::new(Kind::Text) };
+        std::sync::Arc::new(e)
+    };
+    s.elements = vec![text("com.example.fonts:Nobody Has This", 0.0), text("nonsense", 60.0)];
+    std::fs::write(&path, s.to_file()).unwrap();
+    let mut h = start_with(Some(dir.join("data")), None);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_path(&ctx, &path);
+    h.run_steps(3);
+    assert_eq!(h.state().toast.as_ref().unwrap().0, "This drawing uses fonts this computer doesn't have: Nobody Has This");
+    key(&mut h, Key::A, CTRL);
+    shot(&mut h, "font-missing");
+    // it's still known when it's saved again
+    key(&mut h, Key::ArrowRight, Modifiers::NONE);
+    key(&mut h, Key::S, CTRL);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("com.example.fonts:Nobody Has This") && saved.contains("\"nonsense\""));
+}
+
+#[test]
+fn the_font_list_in_other_looks() {
+    for (code, dark) in [("de-DE", true), ("hu-HU", false), ("ar-SA", false)] {
+        let mut h = start_with(Some(test_dir("fonts-looks")), None);
+        system_fonts(&h);
+        h.state_mut().prefs.dark = dark;
+        excalidraw_rs::lang::set(code);
+        h.state_mut().prefs.favorite_fonts = vec![serde_json::json!(6)];
+        press(&mut h, Key::T);
+        h.run_steps(2);
+        key(&mut h, Key::F, Modifiers::SHIFT);
+        h.run_steps(3);
+        let label = excalidraw_rs::lang::t("app.on_computer", "On this computer");
+        wait_for(&mut h, label);
+        shot(&mut h, &format!("font-list-{code}"));
+        excalidraw_rs::lang::set("en");
+    }
+}
+
+/// Where the cursor is in the text that's written, and the other end of what's selected.
+fn caret(h: &H) -> (usize, usize) {
+    let id = h.ctx.memory(|m| m.focused()).expect("something is written in");
+    let r = egui::text_edit::TextEditState::load(&h.ctx, id).unwrap().cursor.char_range().unwrap();
+    let len = h.state().canvas.editing.as_ref().unwrap().text.chars().count();
+    (usize::from(r.secondary.index).min(len), usize::from(r.primary.index).min(len))
+}
+
+/// The place of the cursor before a letter of a text, on the screen.
+fn before_letter(h: &H, i: usize) -> Pos2 {
+    let e = &els(h)[0];
+    let l = excalidraw_rs::typing::Lines::new(e);
+    let [x, y] = l.cursor(i);
+    h.state().canvas.to_screen([e.x + x, e.y + y + l.height / 2.0])
+}
+
+#[test]
+fn right_to_left_is_typed_as_its_shown() {
+    let mut h = start();
+    system_fonts(&h);
+    press(&mut h, Key::T);
+    // chosen before anything is typed
+    h.get_by_label("Right to left").click();
+    h.run_steps(2);
+    shot(&mut h, "direction-tool");
+    assert!(els(&h).is_empty());
+    click(&mut h, pos2(600.0, 300.0));
+    write(&mut h, "مرحبا");
+    write(&mut h, " ");
+    write(&mut h, "بالعالم");
+    h.event(Event::PointerMoved(pos2(900.0, 600.0)));
+    let typed = shot(&mut h, "rtl-typing");
+    assert_eq!(caret(&h), (13, 13));
+    // the cursor is at the left end, and the text looks the same when it's done
+    let left = before_letter(&h, 13).x;
+    assert!((left - h.state().canvas.to_screen([els(&h)[0].x, 0.0]).x).abs() < 1.0);
+    // the arrows go the way they point
+    press(&mut h, Key::ArrowRight);
+    assert_eq!(caret(&h), (12, 12));
+    press(&mut h, Key::ArrowLeft);
+    press(&mut h, Key::ArrowLeft);
+    assert_eq!(caret(&h), (13, 13));
+    press(&mut h, Key::Home);
+    assert_eq!(caret(&h), (0, 0));
+    key(&mut h, Key::ArrowLeft, Modifiers::SHIFT);
+    key(&mut h, Key::ArrowLeft, Modifiers::SHIFT);
+    assert_eq!(caret(&h), (0, 2));
+    shot(&mut h, "rtl-selected");
+    // a click puts it where it is, a drag selects from there, and a double click a word
+    let to = before_letter(&h, 3);
+    click(&mut h, to);
+    h.run_steps(2);
+    assert_eq!(caret(&h), (3, 3));
+    write(&mut h, "X");
+    assert_eq!(els(&h)[0].source_text(), "مرحXبا بالعالم");
+    press(&mut h, Key::Backspace);
+    pause(&mut h);
+    let (from, to) = (before_letter(&h, 2), before_letter(&h, 9));
+    drag(&mut h, from, to);
+    h.run_steps(2);
+    assert_eq!(caret(&h), (2, 9));
+    pause(&mut h);
+    let on = before_letter(&h, 9);
+    click(&mut h, on);
+    click(&mut h, on);
+    h.run_steps(2);
+    assert_eq!(caret(&h), (6, 13));
+    // a line further down, and up again to where it was
+    pause(&mut h);
+    press(&mut h, Key::End);
+    press(&mut h, Key::Enter);
+    write(&mut h, "سطر آخر");
+    press(&mut h, Key::Home);
+    press(&mut h, Key::ArrowUp);
+    let up = caret(&h).1;
+    assert!(up < 13 && (before_letter(&h, up).x - before_letter(&h, 14).x).abs() < 8.0, "{up}");
+    press(&mut h, Key::ArrowDown);
+    assert_eq!(caret(&h), (14, 14));
+    press(&mut h, Key::ArrowDown);
+    assert_eq!(caret(&h), (21, 21));
+    key(&mut h, Key::A, CTRL);
+    write(&mut h, "مرحبا بالعالم");
+    press(&mut h, Key::Escape);
+    press(&mut h, Key::Escape);
+    h.event(Event::PointerMoved(pos2(900.0, 600.0)));
+    let done = shot(&mut h, "rtl-done");
+    // the cursor is all that's different around the text
+    let part = |i: &image::RgbaImage| image::imageops::crop_imm(i, left as u32 + 5, 285, 100, 40).to_image();
+    let differ = part(&typed).pixels().zip(part(&done).pixels()).filter(|(a, b)| a != b).count();
+    assert!(differ < 40, "{differ} pixels are different");
+}
+
+#[test]
+fn texts_can_be_turned_around() {
+    let dir = test_dir("direction");
+    let mut h = start_with(Some(dir.clone()), None);
+    system_fonts(&h);
+    press(&mut h, Key::T);
+    click(&mut h, pos2(600.0, 300.0));
+    write(&mut h, "WhatsApp رسالة إلى الزبون.");
+    h.get_by_label("Text direction");
+    let now = |h: &H| (els(h)[0].direction(), els(h)[0].text_align.clone().unwrap());
+    assert_eq!(now(&h), (Some(false), "left".into()));
+    let ltr = shot(&mut h, "direction-ltr");
+    // also while it's written, which goes on
+    h.get_by_label("Right to left").click();
+    h.run_steps(4);
+    assert_eq!(now(&h), (Some(true), "right".into()));
+    assert!(h.state().canvas.editing.is_some());
+    assert_ne!(shot(&mut h, "direction-rtl"), ltr);
+    write(&mut h, "!");
+    assert!(els(&h)[0].source_text().ends_with("الزبون.!"));
+    press(&mut h, Key::Escape);
+    shot(&mut h, "direction-done");
+    // when it's selected, and back again
+    h.get_by_label("Left to right").click();
+    h.run_steps(3);
+    assert_eq!(now(&h), (Some(false), "left".into()));
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!(now(&h), (Some(true), "right".into()));
+    // it's in the file, where the web app leaves it
+    let path = dir.join("a.excalidraw");
+    write_drawing(&path, &[]);
+    h.state_mut().path = Some(path.clone());
+    key(&mut h, Key::S, CTRL);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["elements"][0]["customData"]["textDirection"], "rtl");
+    drop(h);
+    // a label in a shape, which stays in the middle, with lines that are broken
+    let mut h = start();
+    system_fonts(&h);
+    h.state_mut().prefs.dark = true;
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(500.0, 300.0), pos2(700.0, 420.0));
+    press(&mut h, Key::Enter);
+    write(&mut h, "رسالة WhatsApp إلى الزبون ثم الدفع عند التسليم");
+    shot(&mut h, "direction-label");
+    let e = els(&h)[1].clone();
+    assert!(e.shown_text().contains('\n') && e.text_align.as_deref() == Some("center"));
+    h.get_by_label("Right to left").click();
+    h.run_steps(3);
+    assert_eq!((els(&h)[1].direction(), els(&h)[1].text_align.clone()), (Some(true), e.text_align.clone()));
+    press(&mut h, Key::Escape);
+    shot(&mut h, "direction-label-done");
+    // and a text without such letters
+    let mut h = start();
+    press(&mut h, Key::T);
+    click(&mut h, pos2(600.0, 300.0));
+    write(&mut h, "Hello there.");
+    h.get_by_label("Right to left").click();
+    h.run_steps(3);
+    shot(&mut h, "direction-latin");
+    let lines = excalidraw_rs::typing::Lines::new(&els(&h)[0]);
+    assert!(lines.is_rtl(0) && lines.cursor(12)[0] < lines.cursor(11)[0], "the full stop is at the left");
+}
+
+#[test]
+fn only_the_buttons_turn_texts() {
+    let mut h = start();
+    system_fonts(&h);
+    let last = |h: &H| els(h).last().unwrap().clone();
+    let turned = |h: &H, i: usize| excalidraw_rs::typing::Lines::new(&last(h)).is_rtl(i);
+    let new = |h: &mut H, at: Pos2, parts: &[&str]| {
+        press(h, Key::T);
+        click(h, at);
+        for (i, s) in parts.iter().enumerate() {
+            write(h, s);
+            if i == 0 {
+                press(h, Key::Enter);
+            }
+        }
+    };
+    // Arabic first, and a line that starts with it, change nothing
+    new(&mut h, pos2(400.0, 200.0), &["مرحبا abc", "سطر"]);
+    assert!(!turned(&h, 0) && !turned(&h, 12));
+    shot(&mut h, "manual-ltr");
+    // and neither does English once it's turned
+    h.get_by_label("Right to left").click();
+    h.run_steps(3);
+    key(&mut h, Key::A, CTRL);
+    for s in ["abc ", "مرحبا"] {
+        write(&mut h, s);
+        assert!(turned(&h, 0));
+    }
+    press(&mut h, Key::Escape);
+    assert_eq!(last(&h).direction(), Some(true));
+    // the next text is like it, until the other one is chosen
+    new(&mut h, pos2(600.0, 400.0), &["Hello.", "مرحبا"]);
+    assert!(turned(&h, 0) && turned(&h, 8) && last(&h).text_align.as_deref() == Some("right"));
+    press(&mut h, Key::Escape);
+    press(&mut h, Key::Escape);
+    press(&mut h, Key::T);
+    h.get_by_label("Left to right").click();
+    h.run_steps(2);
+    new(&mut h, pos2(800.0, 500.0), &["Hello", "there"]);
+    press(&mut h, Key::Escape);
+    // which is one step, and it isn't kept where it makes no difference
+    let count = els(&h).len();
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!(els(&h).len(), count - 1);
+    key(&mut h, Key::Z, CTRL | Modifiers::SHIFT);
+    assert!(last(&h).direction().is_none() && !last(&h).extra.contains_key("customData"));
+    assert_eq!(last(&h).text_align.as_deref(), Some("left"));
+
+    // older texts look as they did, also when they're changed
+    let mut h = start();
+    system_fonts(&h);
+    new(&mut h, pos2(400.0, 200.0), &["مرحبا", "abc"]);
+    press(&mut h, Key::Escape);
+    let id = last(&h).id.clone();
+    h.state_mut().ed.edit(&id, |e| e.forget_direction());
+    h.run_steps(2);
+    assert!(turned(&h, 0) && !turned(&h, 7));
+    press(&mut h, Key::Enter);
+    h.run_steps(3);
+    press(&mut h, Key::Escape);
+    assert_eq!(last(&h).direction(), None);
+    press(&mut h, Key::Enter);
+    key(&mut h, Key::A, CTRL);
+    write(&mut h, "abc مرحبا");
+    assert_eq!(last(&h).direction(), Some(true));
 }

@@ -4,6 +4,7 @@ use crate::side::PANEL;
 use crate::app::{App, Ask, Dialog, Page, Tool, Toolbar, file_name, web_address};
 use crate::color;
 use crate::editor::{Align, ArrowType, Ids, Order, arrow_type, stroke_width};
+use crate::fonts;
 use crate::icons;
 use crate::keys::Action;
 use crate::lang::{fill_plain, is_rtl, lines, plain, t};
@@ -11,7 +12,6 @@ use crate::model::{Element, Kind, Roundness};
 use crate::note;
 use crate::text;
 use egui::{Align2, Color32, Context, CornerRadius, Frame, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2, vec2};
-use serde_json::json;
 use std::sync::Arc;
 
 pub fn accent(dark: bool) -> Color32 {
@@ -22,6 +22,26 @@ pub fn accent(dark: bool) -> Color32 {
 pub fn font_family(id: i64) -> egui::FontFamily {
     let known = text::FONTS.iter().any(|f| f.0 == id);
     egui::FontFamily::Name(if known { id.to_string() } else { "5".into() }.into())
+}
+
+/// What a text in this font is written in. One with a name is handed to egui when it's first needed,
+/// and is there from the next frame on.
+pub fn text_font(ctx: &Context, id: i64) -> egui::FontFamily {
+    let Some((bytes, index)) = fonts::data(id) else { return font_family(id) };
+    let name = format!("own {:p} {index}", bytes.as_ptr());
+    let family = egui::FontFamily::Name(name.clone().into());
+    let mut all = ctx.fonts(|f| f.definitions().clone());
+    if all.families.contains_key(&family) {
+        return family;
+    }
+    let mut font = egui::FontData::from_static(bytes);
+    font.index = index;
+    all.font_data.insert(name.clone(), Arc::new(font));
+    let others = all.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    all.families.insert(family, std::iter::once(name).chain(others).collect());
+    ctx.set_fonts(all);
+    ctx.request_repaint();
+    font_family(id)
 }
 
 pub fn setup(ctx: &Context) {
@@ -35,7 +55,7 @@ pub fn setup(ctx: &Context) {
     }
     for (id, _) in text::FONTS {
         let mut names = vec![];
-        for (i, bytes) in text::family_files(id).into_iter().enumerate() {
+        for (i, (bytes, _)) in text::family_files(id).into_iter().enumerate() {
             let name = format!("{id}-{i}");
             fonts.font_data.insert(name.clone(), Arc::new(egui::FontData::from_static(bytes)));
             names.push(name);
@@ -1362,24 +1382,15 @@ impl App {
         let s = self.ed.style.clone();
         heading(ui, t("labels.fontFamily", "Font"));
         let font = now.as_ref().map_or(s.font, |e| e.font());
-        let shown = text::FONTS.iter().find(|f| f.0 == font).map_or(t("app.other", "Other"), |f| f.1);
-        if style_asked_for(ui, "font") {
-            egui::Popup::toggle_id(ui.ctx(), ui.make_persistent_id(egui::IdSalt::new("font")).with("popup"));
-        }
-        egui::ComboBox::from_id_salt("font").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-            for (id, name) in text::FONTS {
-                let label = RichText::new(name).family(font_family(id)).size(15.0);
-                if ui.selectable_label(id == font, label).clicked() {
-                    self.ed.style.font = id;
-                    self.change(|e| {
-                        if e.is_text() {
-                            e.font_family = Some(json!(id));
-                            e.line_height = Some(text::default_line_height(id));
-                        }
-                    });
+        if let Some(id) = self.font_choice(ui, font) {
+            self.ed.style.font = id;
+            self.change(|e| {
+                if e.is_text() {
+                    e.font_family = Some(fonts::value(id));
+                    e.line_height = Some(text::default_line_height(id));
                 }
-            }
-        });
+            });
+        }
         heading(ui, t("labels.fontSize", "Font size"));
         let mut size = now.as_ref().map_or(s.font_size, |e| e.base_size());
         ui.horizontal(|ui| {
@@ -1417,7 +1428,7 @@ impl App {
                 }
             });
         }
-        if now.is_some_and(|e| e.container_id.is_some()) {
+        if now.as_ref().is_some_and(|e| e.container_id.is_some()) {
             let now = self.subjects().iter().find_map(|e| e.vertical_align.clone()).unwrap_or_default();
             let choice = choices(
                 ui,
@@ -1431,6 +1442,30 @@ impl App {
                     }
                 });
             }
+        }
+        heading(ui, t("app.text_direction", "Text direction"));
+        // that of texts nothing was chosen for is that of their first letter
+        let rtl = now.map_or(s.rtl, |e| e.direction().unwrap_or_else(|| text::starts_rtl(e.source_text())));
+        let choice = choices(
+            ui,
+            &rtl,
+            &[(false, icons::LEFT_TO_RIGHT, t("app.left_to_right", "Left to right")), (true, icons::RIGHT_TO_LEFT, t("app.right_to_left", "Right to left"))],
+        );
+        if let Some(rtl) = choice {
+            // it starts at the side it's read from
+            let side = if rtl { "right" } else { "left" };
+            self.ed.style.rtl = rtl;
+            if self.ed.style.align != "center" {
+                self.ed.style.align = side.into();
+            }
+            self.change(|e| {
+                if e.is_text() {
+                    e.set_direction(rtl);
+                    if e.text_align.as_deref() != Some("center") {
+                        e.text_align = Some(side.into());
+                    }
+                }
+            });
         }
     }
 
@@ -2363,7 +2398,7 @@ pub fn color_row(ui: &mut Ui, id: &str, picks: &[&str; 5], now: &str, dark: bool
 }
 
 /// Whether a shortcut is to open this.
-fn style_asked_for(ui: &Ui, what: &str) -> bool {
+pub(crate) fn style_asked_for(ui: &Ui, what: &str) -> bool {
     let id = egui::Id::unique("open style");
     let asked = ui.data(|d| d.get_temp::<&'static str>(id)) == Some(what);
     if asked {

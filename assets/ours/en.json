@@ -219,6 +219,15 @@
     "side_panel": "Side panel",
     "library_images": "The images in this library only show in Excalidraw RS",
     "missing_image": "The full image is missing from the library folder",
-    "saving_library": "Saving library…"
+    "saving_library": "Saving library…",
+    "built_in": "Built-in",
+    "on_computer": "On this computer",
+    "not_installed": "Not on this computer",
+    "missing_fonts": "This drawing uses fonts this computer doesn't have: {names}",
+    "search_fonts": "Search fonts",
+    "add_favorite": "Add to favorites",
+    "text_direction": "Text direction",
+    "left_to_right": "Left to right",
+    "right_to_left": "Right to left"
   }
 }

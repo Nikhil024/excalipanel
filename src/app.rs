@@ -252,6 +252,8 @@ pub struct Preferences {
     pub slides_repeat: bool,
     /// Whether PowerPoint gets pictures of the slides.
     pub slide_pictures: bool,
+    /// The fonts that are first in the list, as drawings have them.
+    pub favorite_fonts: Vec<serde_json::Value>,
     /// The drawings to open again after an update.
     pub reopen: Vec<PathBuf>,
 }
@@ -334,6 +336,7 @@ pub struct App {
     focused: bool,
     pub describe: Describe,
     pub charts: ChartWindow,
+    pub font_list: crate::font_window::FontList,
     /// The menu bar is the window's title bar as well.
     pub own_title_bar: bool,
     /// The desktop has just been asked to move the window.
@@ -502,6 +505,7 @@ impl App {
             focused: false,
             describe: Describe::default(),
             charts: ChartWindow::default(),
+            font_list: Default::default(),
             own_title_bar: false,
             window_moves: false,
             icon: None,
@@ -766,6 +770,7 @@ impl App {
                 } else {
                     self.remember(path);
                 }
+                self.tell_missing_fonts(ctx);
             }
             Err(e) => {
                 self.prefs.recent.retain(|p| p != path);
@@ -1873,6 +1878,7 @@ impl eframe::App for App {
                 self.drop_files(&ctx, &dropped);
             }
         }
+        self.follow_fonts(&ctx);
         let presenting = self.presented().is_some() && self.show_presentation(ui);
         if self.home.open {
             self.show_home(ui);

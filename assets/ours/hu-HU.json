@@ -219,7 +219,16 @@
     "side_panel": "Oldalsó panel",
     "library_images": "A könyvtárban lévő képek csak az Excalidraw RS-ben jelennek meg",
     "missing_image": "A teljes kép hiányzik a könyvtár mappájából",
-    "saving_library": "Könyvtár mentése…"
+    "saving_library": "Könyvtár mentése…",
+    "built_in": "Beépített",
+    "on_computer": "Ezen a gépen",
+    "not_installed": "Nincs ezen a gépen",
+    "missing_fonts": "Ez a rajz olyan betűtípusokat használ, amelyek nincsenek ezen a gépen: {names}",
+    "search_fonts": "Betűtípusok keresése",
+    "add_favorite": "Hozzáadás a kedvencekhez",
+    "text_direction": "Szövegirány",
+    "left_to_right": "Balról jobbra",
+    "right_to_left": "Jobbról balra"
   },
   "labels": {
     "arrange": "Elrendezés"
@@ -234,5 +243,9 @@
     "arcStart": "Kezdet",
     "arcShowInDegrees": "{{property}} (kattintson a fokhoz)",
     "arcShowInPercent": "{{property}} (kattintson a százalékhoz)"
+  },
+  "fontList": {
+    "favoriteFonts": "Kedvencek",
+    "removeFromFavorites": "Eltávolítás a kedvencekből"
   }
 }

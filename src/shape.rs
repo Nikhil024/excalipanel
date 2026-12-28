@@ -341,13 +341,14 @@ pub fn draw(e: &Element, dark: bool, canvas: &str) -> Drawing {
             out.extend(freehand_stroke(e, stroke));
         }
         Kind::Text => {
-            let ops = text::outlines(
+            let ops = text::outlines_read(
                 e.font(),
                 e.size(),
                 e.line_height(),
                 e.shown_text(),
                 e.text_align.as_deref().unwrap_or("left"),
                 w,
+                e.direction(),
             );
             out.push(Item::Path { ops, paint: Paint::Fill { color: stroke, even_odd: false } });
         }

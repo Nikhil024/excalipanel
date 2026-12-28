@@ -219,7 +219,16 @@
     "side_panel": "Bočný panel",
     "library_images": "Obrázky v tejto knižnici sa zobrazia len v Excalidraw RS",
     "missing_image": "Úplný obrázok chýba v priečinku knižnice",
-    "saving_library": "Ukladá sa knižnica…"
+    "saving_library": "Ukladá sa knižnica…",
+    "built_in": "Vstavané",
+    "on_computer": "V tomto počítači",
+    "not_installed": "Nie je v tomto počítači",
+    "missing_fonts": "Táto kresba používa písma, ktoré v tomto počítači nie sú: {names}",
+    "search_fonts": "Hľadať písma",
+    "add_favorite": "Pridať medzi obľúbené",
+    "text_direction": "Smer textu",
+    "left_to_right": "Zľava doprava",
+    "right_to_left": "Sprava doľava"
   },
   "bucketfill": {
     "noRegion": "Nenašla sa tu žiadna uzavretá oblasť na vyplnenie.",
@@ -266,5 +275,9 @@
     "arcStart": "Začiatok",
     "arcShowInDegrees": "{{property}} (kliknutím na stupne)",
     "arcShowInPercent": "{{property}} (kliknutím na percentá)"
+  },
+  "fontList": {
+    "favoriteFonts": "Obľúbené",
+    "removeFromFavorites": "Odstrániť z obľúbených"
   }
 }

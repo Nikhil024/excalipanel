@@ -327,7 +327,7 @@ impl Element {
         self.bound_elements.iter().flatten().find(|b| b.kind == "text").map(|b| b.id.as_str())
     }
     pub fn font(&self) -> i64 {
-        self.font_family.as_ref().and_then(Value::as_i64).unwrap_or(5)
+        self.font_family.as_ref().and_then(crate::fonts::number).unwrap_or(5)
     }
     pub fn size(&self) -> f64 {
         self.font_size.unwrap_or(20.0)
@@ -345,6 +345,36 @@ impl Element {
     /// The height a sticky note was given. It gets larger if its text needs it.
     pub fn base_height(&self) -> f64 {
         self.extra.get("baseHeight").and_then(Value::as_f64).filter(|h| *h > 0.0).unwrap_or(self.height)
+    }
+    /// Something of ours that the web app keeps, but has no use for.
+    pub fn custom(&self, key: &str) -> Option<&Value> {
+        self.extra.get("customData")?.get(key)
+    }
+    pub fn set_custom(&mut self, key: &str, v: Value) {
+        let data = self.extra.entry("customData").or_insert_with(|| serde_json::json!({}));
+        if !data.is_object() {
+            *data = serde_json::json!({});
+        }
+        data[key] = v;
+    }
+    /// Whether a text is to be read from right to left, or from left to right, if that was chosen.
+    pub fn direction(&self) -> Option<bool> {
+        match self.custom("textDirection")?.as_str()? {
+            "rtl" => Some(true),
+            "ltr" => Some(false),
+            _ => None,
+        }
+    }
+    pub fn set_direction(&mut self, rtl: bool) {
+        self.set_custom("textDirection", if rtl { "rtl" } else { "ltr" }.into());
+    }
+    pub fn forget_direction(&mut self) {
+        if let Some(Value::Object(data)) = self.extra.get_mut("customData") {
+            data.remove("textDirection");
+            if data.is_empty() {
+                self.extra.remove("customData");
+            }
+        }
     }
     /// When it was made, in milliseconds since 1970.
     pub fn created(&self) -> Option<f64> {

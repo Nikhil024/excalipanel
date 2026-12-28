@@ -219,7 +219,16 @@
     "side_panel": "側邊欄",
     "library_images": "此資料庫中的圖片僅在 Excalidraw RS 中顯示",
     "missing_image": "資料庫資料夾中缺少完整圖片",
-    "saving_library": "正在儲存資料庫…"
+    "saving_library": "正在儲存資料庫…",
+    "built_in": "內建",
+    "on_computer": "在這部電腦上",
+    "not_installed": "不在這部電腦上",
+    "missing_fonts": "此繪圖使用了這部電腦沒有的字型：{names}",
+    "search_fonts": "搜尋字型",
+    "add_favorite": "加入我的最愛",
+    "text_direction": "文字方向",
+    "left_to_right": "由左至右",
+    "right_to_left": "由右至左"
   },
   "hints": {
     "stickynote": "點擊放置便利貼，或拖曳以調整大小"
@@ -249,5 +258,9 @@
     "arcStart": "起點",
     "arcShowInDegrees": "{{property}}（點擊切換為度數）",
     "arcShowInPercent": "{{property}}（點擊切換為百分比）"
+  },
+  "fontList": {
+    "favoriteFonts": "我的最愛",
+    "removeFromFavorites": "從我的最愛移除"
   }
 }

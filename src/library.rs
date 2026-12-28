@@ -36,7 +36,7 @@ const ENDING: &str = "excalidrawlib";
 const LARGE: u64 = 4_000_000;
 
 /// Something to draw with.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Item {
     pub id: String,
     pub name: String,
@@ -385,10 +385,19 @@ fn written(elements: &[Arc<Element>]) -> Option<String> {
     Some(name.chars().take(40).collect::<String>().trim_end().into())
 }
 
-/// Gives names to those that have none.
-fn name_all(items: &mut [Item], number: impl Fn(usize) -> String) {
-    for (n, i) in items.iter_mut().enumerate().filter(|(_, i)| i.name.is_empty()) {
-        i.name = written(&i.elements).unwrap_or_else(|| number(n + 1));
+/// Gives names to those that have none: what's written in them, or the lowest number that's free. The user's own
+/// things and the published ones are numbered apart, as they're shown.
+fn name_all(items: &mut [Item], others: &[Item]) {
+    let key = |i: &Item| (i.published, i.name.clone());
+    for i in items.iter_mut().filter(|i| i.name.is_empty()) {
+        i.name = written(&i.elements).unwrap_or_default();
+    }
+    let taken: HashSet<(bool, String)> = others.iter().chain(items.iter()).map(key).collect();
+    let number = |n: usize| fill_plain("app.item", "Item {number}", &[("number", &n.to_string())]);
+    let (mut own, mut published) = ((1..).map(number), (1..).map(number));
+    for i in items.iter_mut().filter(|i| i.name.is_empty()) {
+        let numbers = if i.published { &mut published } else { &mut own };
+        i.name = numbers.find(|n| !taken.contains(&(i.published, n.clone()))).expect("some are free");
     }
 }
 
@@ -586,6 +595,10 @@ struct Picture {
 }
 
 impl Library {
+    pub fn forget_pictures(&mut self) {
+        self.pictures.clear();
+    }
+
     /// `dir` is where it's kept; `None` keeps nothing.
     pub fn new(dir: Option<PathBuf>) -> Self {
         Library {
@@ -668,7 +681,7 @@ impl Library {
         if items.is_empty() {
             return Err(not_a_library());
         }
-        name_all(&mut items, |n| fill_plain("app.item", "Item {number}", &[("number", &n.to_string())]));
+        name_all(&mut items, &[]);
         origin.added = now_ms();
         let store = self.store();
         let known: HashSet<String> = store.items().map(|i| i.id.clone()).collect();
@@ -797,16 +810,14 @@ impl App {
         let mut files = collect_files(&elements, &self.ed.scene.files);
         originals::distrust(&mut files);
         let store = self.library.store();
-        let own = &store.shelves[0].items;
-        let number = |n: usize| fill_plain("app.item", "Item {number}", &[("number", &n.to_string())]);
-        let free = || (own.len() + 1..).map(number).find(|n| own.iter().all(|i| i.name != *n)).expect("some are free");
-        let name = written(&elements).unwrap_or_else(free);
-        let mut item = Item { id: new_id(), name: name.clone(), elements: Arc::new(elements), files, published: false, library: String::new(), created: now_ms() };
+        let (name, library) = (String::new(), String::new());
+        let mut item = Item { id: new_id(), name, elements: Arc::new(elements), files, published: false, library, created: now_ms() };
+        name_all(std::slice::from_mut(&mut item), &store.shelves[0].items);
         if !item.files.is_empty() {
             keep_originals(std::slice::from_mut(&mut item), store.dir.as_deref());
             settle_files(std::slice::from_mut(&mut item), store.all_files(None));
         }
-        let id = item.id.clone();
+        let (id, name) = (item.id.clone(), item.name.clone());
         store.shelves[0].items.insert(0, item);
         if let Err(e) = store.write(0) {
             let item = store.shelves[0].items.remove(0);
@@ -927,8 +938,7 @@ impl App {
         let (before, images) = (names_of(store.items()), names_of(&items));
         items.retain(|i| store.items().all(|o| o.id != i.id && !same_item(o, i)));
         settle_files(&mut items, store.all_files(None));
-        let own = store.shelves[0].items.len();
-        name_all(&mut items, |n| fill_plain("app.item", "Item {number}", &[("number", &(own + n).to_string())]));
+        name_all(&mut items, &store.shelves[0].items);
         let new = items.len();
         store.shelves[0].items.splice(0..0, items);
         if let Err(e) = store.write(0) {
@@ -1370,8 +1380,8 @@ mod tests {
         assert_eq!(items.len(), 2, "what has nothing in it is left out");
         assert_eq!(items[1].elements[0].kind, Kind::Line, "what lines were once called");
         assert_eq!(items[1].elements[0].stroke_width, 3.0);
-        name_all(&mut items, |n| format!("Item {n}"));
-        assert_eq!((items[0].name.as_str(), items[1].name.as_str()), ("Web server", "Item 2"));
+        name_all(&mut items, &[]);
+        assert_eq!((items[0].name.as_str(), items[1].name.as_str()), ("Web server", "Item 1"));
 
         let new = json!({ "type": "excalidrawlib", "version": 2, "libraryItems": [
             { "id": "x", "status": "published", "created": 5, "name": " Cloud ", "elements": [shape("a", 0.0, 0.0)] },
@@ -1384,6 +1394,17 @@ mod tests {
         for bad in ["", "{}", "[]", r#"{"type":"excalidraw","libraryItems":[]}"#, r#"{"type":"excalidrawlib"}"#] {
             assert!(parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_lowest_free_number_is_taken() {
+        let item = |name: &str, published: bool| Item { id: new_id(), name: name.into(), published, ..Default::default() };
+        let names = |items: &[Item]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>();
+        let kept = [item("Item 2", false), item("Cloud", false), item("Item 1", true), item("Item 3", true), item("Jira", true)];
+        // the published ones don't count, and neither do those with other names
+        let mut new = [item("", false), item("", false), item("Item 4", false), item("", false), item("", true)];
+        name_all(&mut new, &kept);
+        assert_eq!(names(&new), ["Item 1", "Item 3", "Item 4", "Item 5", "Item 2"]);
     }
 
     #[test]

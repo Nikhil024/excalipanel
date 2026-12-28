@@ -219,7 +219,16 @@
     "side_panel": "Yan panel",
     "library_images": "Bu kütüphanedeki resimler yalnızca Excalidraw RS'de görünür",
     "missing_image": "Tam resim kütüphane klasöründe yok",
-    "saving_library": "Kütüphane kaydediliyor…"
+    "saving_library": "Kütüphane kaydediliyor…",
+    "built_in": "Yerleşik",
+    "on_computer": "Bu bilgisayarda",
+    "not_installed": "Bu bilgisayarda yok",
+    "missing_fonts": "Bu çizim, bu bilgisayarda olmayan yazı tipleri kullanıyor: {names}",
+    "search_fonts": "Yazı tipi ara",
+    "add_favorite": "Favorilere ekle",
+    "text_direction": "Metin yönü",
+    "left_to_right": "Soldan sağa",
+    "right_to_left": "Sağdan sola"
   },
   "bucketfill": {
     "noRegion": "Burada doldurulacak kapalı bir alan bulunamadı.",
@@ -276,5 +285,9 @@
     "arcStart": "Başlangıç",
     "arcShowInDegrees": "{{property}} (derece için tıklayın)",
     "arcShowInPercent": "{{property}} (yüzde için tıklayın)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favoriler",
+    "removeFromFavorites": "Favorilerden çıkar"
   }
 }

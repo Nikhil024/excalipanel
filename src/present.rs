@@ -42,6 +42,10 @@ pub struct Slides {
 }
 
 impl Slides {
+    pub fn forget_pictures(&mut self) {
+        self.pictures.clear();
+    }
+
     /// Whether a name is being typed or a slide dragged. Esc takes the focus away before the app hears of it.
     pub fn busy(&self) -> bool {
         self.open && (self.rename.is_some() || self.held.is_some())
@@ -87,17 +91,13 @@ impl Picture {
     }
 }
 
-/// The place in the order a frame was given. The web app keeps it, but has no use for it.
+/// The place in the order a frame was given.
 fn place(e: &Element) -> Option<f64> {
-    e.extra.get("customData")?.get("slide")?.as_f64()
+    e.custom("slide")?.as_f64()
 }
 
 fn set_place(e: &mut Element, n: usize) {
-    let data = e.extra.entry("customData").or_insert_with(|| serde_json::json!({}));
-    if !data.is_object() {
-        *data = serde_json::json!({});
-    }
-    data["slide"] = n.into();
+    e.set_custom("slide", n.into());
 }
 
 /// The frames of a drawing in the order they're shown: as they were put, then the others from

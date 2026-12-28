@@ -219,7 +219,16 @@
     "side_panel": "Боковая панель",
     "library_images": "Изображения из этой библиотеки видны только в Excalidraw RS",
     "missing_image": "Полного изображения нет в папке библиотеки",
-    "saving_library": "Сохранение библиотеки…"
+    "saving_library": "Сохранение библиотеки…",
+    "built_in": "Встроенные",
+    "on_computer": "На этом компьютере",
+    "not_installed": "Нет на этом компьютере",
+    "missing_fonts": "В этом рисунке есть шрифты, которых нет на этом компьютере: {names}",
+    "search_fonts": "Поиск шрифтов",
+    "add_favorite": "Добавить в избранное",
+    "text_direction": "Направление текста",
+    "left_to_right": "Слева направо",
+    "right_to_left": "Справа налево"
   },
   "labels": {
     "arrange": "Упорядочить"
@@ -234,5 +243,9 @@
     "arcStart": "Начало",
     "arcShowInDegrees": "{{property}} (нажмите для градусов)",
     "arcShowInPercent": "{{property}} (нажмите для процентов)"
+  },
+  "fontList": {
+    "favoriteFonts": "Избранное",
+    "removeFromFavorites": "Убрать из избранного"
   }
 }

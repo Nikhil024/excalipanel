@@ -205,7 +205,7 @@ fn label(s: &str, whole: &str, font: i64, size: f64, at: Pt, part: Pt) -> Elemen
     let (w, h) = text::measure(font, size, height, s);
     (e.width, e.height) = (w, h);
     [e.x, e.y] = [at[0] - w * part[0], at[1] - h * part[1]];
-    e.font_family = Some(json!(font));
+    e.font_family = Some(crate::fonts::value(font));
     e.font_size = Some(size);
     e.line_height = Some(height);
     e.text_align = Some(if part[0] == 0.0 { "left" } else if part[0] == 1.0 { "right" } else { "center" }.into());

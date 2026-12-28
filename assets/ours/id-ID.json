@@ -219,7 +219,16 @@
     "side_panel": "Panel samping",
     "library_images": "Gambar di pustaka ini hanya tampil di Excalidraw RS",
     "missing_image": "Gambar lengkap tidak ada di folder pustaka",
-    "saving_library": "Menyimpan pustaka…"
+    "saving_library": "Menyimpan pustaka…",
+    "built_in": "Bawaan",
+    "on_computer": "Di komputer ini",
+    "not_installed": "Tidak ada di komputer ini",
+    "missing_fonts": "Gambar ini memakai font yang tidak ada di komputer ini: {names}",
+    "search_fonts": "Cari font",
+    "add_favorite": "Tambah ke favorit",
+    "text_direction": "Arah teks",
+    "left_to_right": "Kiri ke kanan",
+    "right_to_left": "Kanan ke kiri"
   },
   "hints": {
     "stickynote": "Klik untuk menaruh catatan, atau seret untuk menentukan ukurannya"
@@ -251,5 +260,9 @@
     "arcStart": "Awal",
     "arcShowInDegrees": "{{property}} (klik untuk derajat)",
     "arcShowInPercent": "{{property}} (klik untuk persen)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favorit",
+    "removeFromFavorites": "Hapus dari favorit"
   }
 }

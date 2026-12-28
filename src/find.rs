@@ -122,7 +122,9 @@ fn matches_in(e: &Element, wanted: &[char]) -> Vec<Match> {
                 _ => 0.0,
             };
             let top = if frame { -3.0 - height } else { line as f64 * height };
-            Bounds { x1: x + width(&l[..from]), y1: top, x2: x + width(&l[..to]), y2: top + height }
+            let places = text::places(font, size, &l.iter().collect::<String>(), e.direction()).0;
+            let (x1, x2) = places[from..to].iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.left), b.max(p.right)));
+            Bounds { x1: x + x1, y1: top, x2: x + x2, y2: top + height }
         };
         let lines: Vec<Bounds> = areas.into_iter().map(area).collect();
         Match { id: e.id.clone(), frame, lines, parts: excerpt(&all, start, wanted.len()) }
@@ -357,5 +359,10 @@ mod tests {
         e.text_align = Some("right".into());
         let right = matches_in(&e, &chars("apple Big"));
         assert!((right[0].lines[0].x2 - 200.0).abs() < 1e-9);
+        // the first word of a text that's read from right to left is at its right end
+        e.text = Some("مرحبا بالعالم".into());
+        e.original_text = e.text.clone();
+        let (first, last) = (matches_in(&e, &chars("مرحبا")), matches_in(&e, &chars("بالعالم")));
+        assert!((first[0].lines[0].x2 - 200.0).abs() < 1e-9 && last[0].lines[0].x2 < first[0].lines[0].x1);
     }
 }

@@ -219,7 +219,16 @@
     "side_panel": "サイドパネル",
     "library_images": "このライブラリの画像は Excalidraw RS でのみ表示されます",
     "missing_image": "元の画像がライブラリのフォルダーにありません",
-    "saving_library": "ライブラリを保存中…"
+    "saving_library": "ライブラリを保存中…",
+    "built_in": "内蔵",
+    "on_computer": "このコンピューター",
+    "not_installed": "このコンピューターにありません",
+    "missing_fonts": "この図では、このコンピューターにないフォントが使われています: {names}",
+    "search_fonts": "フォントを検索",
+    "add_favorite": "お気に入りに追加",
+    "text_direction": "文字の方向",
+    "left_to_right": "左から右",
+    "right_to_left": "右から左"
   },
   "labels": {
     "arrange": "配置"
@@ -234,5 +243,9 @@
     "arcStart": "開始位置",
     "arcShowInDegrees": "{{property}}（クリックで度に切り替え）",
     "arcShowInPercent": "{{property}}（クリックでパーセントに切り替え）"
+  },
+  "fontList": {
+    "favoriteFonts": "お気に入り",
+    "removeFromFavorites": "お気に入りから削除"
   }
 }

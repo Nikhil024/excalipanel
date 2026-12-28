@@ -42,6 +42,8 @@ pub struct Style {
     pub font: i64,
     pub font_size: f64,
     pub align: String,
+    /// Whether texts are read from right to left.
+    pub rtl: bool,
     pub pressure: bool,
     /// Sticky notes have colours of their own.
     pub note_ink: String,
@@ -72,6 +74,7 @@ impl Default for Style {
             font: 5,
             font_size: 20.0,
             align: "left".into(),
+            rtl: false,
             pressure: false,
             note_ink: note::INK.into(),
             note_background: note::BACKGROUND.into(),
@@ -749,7 +752,7 @@ impl Editor {
             }
             Kind::Text => {
                 e.background_color = "transparent".into();
-                e.font_family = Some(json!(s.font));
+                e.font_family = Some(crate::fonts::value(s.font));
                 e.font_size = Some(s.font_size);
                 e.line_height = Some(text::default_line_height(s.font));
                 e.text_align = Some(s.align.clone());
@@ -823,6 +826,17 @@ impl Editor {
     pub fn set_text(&mut self, id: &str, raw: &str) {
         self.edit(id, |e| e.original_text = Some(raw.into()));
         self.remeasure(id);
+    }
+
+    /// The same for what's typed, which doesn't change the direction it's read in, also when it
+    /// gets another first letter.
+    pub fn type_text(&mut self, id: &str, raw: &str) {
+        self.edit(id, |e| match e.direction().unwrap_or_else(|| text::starts_rtl(e.source_text())) {
+            // most texts look the same without it
+            false if !text::has_rtl(raw) => e.forget_direction(),
+            rtl => e.set_direction(rtl),
+        });
+        self.set_text(id, raw);
     }
 
     /// Lays a text out again after its text or font changed.

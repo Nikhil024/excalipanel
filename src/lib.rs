@@ -30,6 +30,8 @@ pub mod export_window;
 pub mod hyperlink;
 pub mod files;
 pub mod fill;
+pub mod font_window;
+pub mod fonts;
 pub mod flowchart;
 pub mod freehand;
 pub mod geom;
@@ -64,6 +66,7 @@ pub mod single;
 pub mod snapping;
 pub mod text;
 pub mod trail;
+pub mod typing;
 pub mod ui;
 pub mod update;
 #[cfg_attr(not(windows), path = "linux/window.rs")]

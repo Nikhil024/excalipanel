@@ -219,7 +219,16 @@
     "side_panel": "Sidepanel",
     "library_images": "Bildene i dette biblioteket vises bare i Excalidraw RS",
     "missing_image": "Det fullstendige bildet mangler i bibliotekmappen",
-    "saving_library": "Lagrer biblioteket…"
+    "saving_library": "Lagrer biblioteket…",
+    "built_in": "Innebygde",
+    "on_computer": "På denne datamaskinen",
+    "not_installed": "Ikke på denne datamaskinen",
+    "missing_fonts": "Denne tegningen bruker skrifttyper som ikke finnes på denne datamaskinen: {names}",
+    "search_fonts": "Søk etter skrifttyper",
+    "add_favorite": "Legg til i favoritter",
+    "text_direction": "Tekstretning",
+    "left_to_right": "Venstre til høyre",
+    "right_to_left": "Høyre til venstre"
   },
   "labels": {
     "showHints": "Verktøylinjetips",
@@ -236,5 +245,9 @@
     "arcStart": "Begynnelse",
     "arcShowInDegrees": "{{property}} (klikk for grader)",
     "arcShowInPercent": "{{property}} (klikk for prosent)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favoritter",
+    "removeFromFavorites": "Fjern fra favoritter"
   }
 }

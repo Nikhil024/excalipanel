@@ -219,7 +219,16 @@
     "side_panel": "Panou lateral",
     "library_images": "Imaginile din această bibliotecă apar doar în Excalidraw RS",
     "missing_image": "Imaginea completă lipsește din dosarul bibliotecii",
-    "saving_library": "Se salvează biblioteca…"
+    "saving_library": "Se salvează biblioteca…",
+    "built_in": "Incluse",
+    "on_computer": "Pe acest computer",
+    "not_installed": "Nu este pe acest computer",
+    "missing_fonts": "Acest desen folosește fonturi care nu sunt pe acest computer: {names}",
+    "search_fonts": "Caută fonturi",
+    "add_favorite": "Adaugă la favorite",
+    "text_direction": "Direcția textului",
+    "left_to_right": "De la stânga la dreapta",
+    "right_to_left": "De la dreapta la stânga"
   },
   "keys": {
     "spacebar": "Spațiu"
@@ -237,5 +246,9 @@
     "arcStart": "Început",
     "arcShowInDegrees": "{{property}} (clic pentru grade)",
     "arcShowInPercent": "{{property}} (clic pentru procente)"
+  },
+  "fontList": {
+    "favoriteFonts": "Favorite",
+    "removeFromFavorites": "Elimină din favorite"
   }
 }

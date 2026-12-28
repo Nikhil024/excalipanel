@@ -219,7 +219,16 @@
     "side_panel": "پنل کناری",
     "library_images": "تصویرهای این کتابخانه فقط در Excalidraw RS نمایش داده می‌شوند",
     "missing_image": "تصویر کامل در پوشهٔ کتابخانه نیست",
-    "saving_library": "در حال ذخیرهٔ کتابخانه…"
+    "saving_library": "در حال ذخیرهٔ کتابخانه…",
+    "built_in": "داخلی",
+    "on_computer": "در این رایانه",
+    "not_installed": "در این رایانه نیست",
+    "missing_fonts": "این طرح از قلم‌هایی استفاده می‌کند که در این رایانه نیستند: {names}",
+    "search_fonts": "جستجوی قلم‌ها",
+    "add_favorite": "افزودن به علاقه‌مندی‌ها",
+    "text_direction": "جهت متن",
+    "left_to_right": "چپ به راست",
+    "right_to_left": "راست به چپ"
   },
   "labels": {
     "arrange": "چیدمان"
@@ -234,5 +243,9 @@
     "arcStart": "شروع",
     "arcShowInDegrees": "{{property}} (برای درجه کلیک کنید)",
     "arcShowInPercent": "{{property}} (برای درصد کلیک کنید)"
+  },
+  "fontList": {
+    "favoriteFonts": "علاقه‌مندی‌ها",
+    "removeFromFavorites": "حذف از علاقه‌مندی‌ها"
   }
 }
