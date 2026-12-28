@@ -7,11 +7,13 @@ use crate::app::{App, Dialog, Tool};
 use crate::color;
 use crate::editor::*;
 use crate::fill;
+use crate::flowchart::Flow;
 use crate::geom::*;
 use crate::icons;
 use crate::lang::t;
 use crate::model::*;
 use crate::note;
+use crate::pie::{self, Slicing};
 use crate::raster::{self, Images, PixelRect};
 use crate::recognize::recognize;
 use crate::shape::{self, Drawing};
@@ -38,7 +40,8 @@ const WHOLE_LIMIT: f64 = 4e6;
 pub enum Gesture {
     None,
     Pan { last: Pos2 },
-    Marquee { start: Pt, end: Pt, base: Ids },
+    /// `deep` is whether groups don't count.
+    Marquee { start: Pt, end: Pt, base: Ids, deep: bool },
     Move { from: Snapshot, start: Pt, moved: bool, copied: bool, clicked: Option<String>, was_selected: bool },
     Resize { from: Snapshot, handle: Handle, offset: Pt },
     Rotate { from: Snapshot, center: Pt, start: f64, base: f64 },
@@ -61,6 +64,12 @@ pub enum Gesture {
     Sketch { line: Vec<Pt>, from: Snapshot, shape: Option<String> },
     Laser,
     Pour { at: Pt },
+    /// Dragging a side of a pie slice.
+    Slice(Slicing),
+    /// Dragging a side of an image that's cropped.
+    Crop { from: Snapshot, handle: Handle, offset: Pt },
+    /// Dragging the picture below what's shown of it.
+    SlideImage { from: Snapshot, start: Pt },
 }
 
 pub struct TextEditing {
@@ -115,21 +124,35 @@ pub struct Canvas {
     pub left: f32,
     /// And the menu and the tabs.
     pub top: f32,
+    /// How high the toolbar is if it lies over the canvas, with the space above it.
+    pub bar: f32,
     /// And the panel at the other side.
     pub right: f32,
     pub gesture: Gesture,
+    /// What was selected when it began.
+    before: crate::editor::Ids,
     pub editing: Option<TextEditing>,
     pub line: Option<LineEditing>,
+    /// Shapes that are added by keyboard.
+    /// The image that's cropped.
+    pub cropping: Option<String>,
+    pub flow: Option<Flow>,
     pub images: Images,
     cache: HashMap<String, Cached>,
-    pointer: Option<Pos2>,
+    pub pointer: Option<Pos2>,
     /// Whether the mouse is over the canvas and not over a panel.
     hovered: bool,
     /// When and where the mouse was pressed, to tell double clicks.
     clicked: Option<(f64, Pos2)>,
     twice: bool,
+    /// Whether the first click was on the end of an arrow. The one that finishes an arrow isn't.
+    on_end: bool,
+    /// The element whose link the mouse was pressed on.
+    on_link: Option<String>,
+    /// The one it's on, and since when.
+    pub link_since: Option<(String, f64)>,
     /// The keys like Alt that were held last.
-    held: egui::Modifiers,
+    pub held: egui::Modifiers,
     /// How the arrow at hand attaches, given the keys held.
     attach: Option<Attach>,
     /// What the gesture lines things up with, once that's needed.
@@ -161,16 +184,23 @@ impl Default for Canvas {
             rect: Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0)),
             left: 0.0,
             top: 0.0,
+            bar: 0.0,
             right: 0.0,
             gesture: Gesture::None,
+            before: Default::default(),
             editing: None,
             line: None,
+            cropping: None,
+            flow: None,
             images: Images::default(),
             cache: HashMap::new(),
             pointer: None,
             hovered: false,
             clicked: None,
             twice: false,
+            on_end: false,
+            on_link: None,
+            link_since: None,
             held: egui::Modifiers::NONE,
             attach: None,
             around: None,
@@ -195,13 +225,13 @@ impl Canvas {
 
     /// One in the same place, with nothing on it.
     fn successor(&self) -> Self {
-        Canvas { rect: self.rect, left: self.left, top: self.top, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
+        Canvas { rect: self.rect, left: self.left, top: self.top, bar: self.bar, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
     }
 
     /// Comes in the place of another drawing's canvas.
     pub fn take_over(&mut self, other: &mut Canvas) {
         (self.rect, self.left, self.top, self.right) = (other.rect, other.left, other.top, other.right);
-        (self.pointer, self.time) = (other.pointer, other.time);
+        (self.bar, self.pointer, self.time) = (other.bar, other.pointer, other.time);
         // they'd take up memory for nothing
         other.cache.clear();
         other.beams.clear();
@@ -224,13 +254,17 @@ impl Canvas {
     fn rect_to_screen(&self, b: Bounds) -> Rect {
         Rect::from_min_max(self.to_screen([b.x1, b.y1]), self.to_screen([b.x2, b.y2]))
     }
+    /// Where the mouse is, if it's over the canvas.
+    pub fn pointer_over(&self) -> Option<Pos2> {
+        self.pointer.filter(|_| self.hovered)
+    }
     /// The part of the drawing that isn't below a panel.
     pub fn seen(&self) -> Bounds {
         let r = self.free_rect();
         Bounds::from_corners(self.to_scene(r.min), self.to_scene(r.max))
     }
-    fn free_rect(&self) -> Rect {
-        Rect::from_min_max(self.rect.min + vec2(self.left, self.top), self.rect.max - vec2(self.right, 0.0))
+    pub fn free_rect(&self) -> Rect {
+        Rect::from_min_max(self.rect.min + vec2(self.left, self.top + self.bar), self.rect.max - vec2(self.right, 0.0))
     }
     pub fn move_by(&mut self, d: Pt) {
         self.scroll = add(self.scroll, d);
@@ -244,8 +278,15 @@ impl Canvas {
     }
     /// Whether all of it can be seen, with nothing of the toolbar, the tabs and so on over it.
     pub fn shows(&self, b: &Bounds) -> bool {
-        let free = Rect::from_min_max(self.rect.min + vec2(self.left, crate::ui::TOP), self.rect.max - vec2(self.right, 68.0));
+        let free = Rect::from_min_max(self.rect.min + vec2(self.left, crate::ui::TOP + self.bar), self.rect.max - vec2(self.right, 68.0));
         Bounds::from_corners(self.to_scene(free.min), self.to_scene(free.max)).contains_bounds(b)
+    }
+    /// Moves to something if not all of it can be seen.
+    pub fn reveal(&mut self, b: Bounds) {
+        if !self.shows(&b) {
+            let c = self.free_rect().center() - self.rect.min;
+            self.scroll = sub(b.center(), [c.x as f64 / self.zoom, c.y as f64 / self.zoom]);
+        }
     }
     pub fn view_center(&self) -> Pt {
         self.view_bounds().center()
@@ -273,7 +314,7 @@ impl Canvas {
     }
     pub fn fit(&mut self, b: Bounds) {
         // next to the toolbar, below the tabs and the hint, and above what's at the bottom
-        let (left, top) = (self.left as f64 + 24.0, crate::ui::TOP as f64 + 40.0);
+        let (left, top) = (self.left as f64 + 24.0, (crate::ui::TOP + self.bar) as f64 + 40.0);
         let (w, h) = (self.rect.width() as f64 - left - self.right as f64 - 24.0, self.rect.height() as f64 - top - 68.0);
         let zoom = (w / b.width().max(1.0)).min(h / b.height().max(1.0));
         self.zoom = zoom.clamp(MIN_ZOOM, 1.0);
@@ -303,13 +344,17 @@ impl Canvas {
     // -------------------------------------------------------------- gestures
 
     pub fn busy(&self) -> bool {
-        self.editing.is_some() || !matches!(self.gesture, Gesture::None | Gesture::Pan { .. })
+        self.editing.is_some() || self.flow.is_some() || !matches!(self.gesture, Gesture::None | Gesture::Pan { .. })
     }
 
     /// Abandons what's going on. Returns whether there was anything.
     pub fn cancel(&mut self, ed: &mut Editor) -> bool {
         if self.editing.is_some() {
             self.finish_text(ed);
+            return true;
+        }
+        if let Some(f) = self.flow.take() {
+            ed.scene.elements = f.from;
             return true;
         }
         match std::mem::replace(&mut self.gesture, Gesture::None) {
@@ -324,7 +369,12 @@ impl Canvas {
                 self.gesture = g;
                 self.finish(ed);
             }
-            _ => ed.revert(),
+            _ => {
+                ed.revert();
+                // not what was selected last, if nothing was
+                ed.selected = std::mem::take(&mut self.before);
+                ed.selected.retain(|id| ed.scene.elements.iter().any(|e| e.id == *id));
+            }
         }
         true
     }
@@ -332,6 +382,9 @@ impl Canvas {
     /// Completes text editing and lines in progress.
     pub fn finish(&mut self, ed: &mut Editor) {
         self.finish_text(ed);
+        if let Some(f) = self.flow.take() {
+            ed.selected = f.new.into_iter().take(1).collect();
+        }
         if let Gesture::Points { id, points, from } = std::mem::replace(&mut self.gesture, Gesture::None) {
             ed.scene.elements = from;
             if points.len() < 2 {
@@ -430,6 +483,20 @@ impl Canvas {
     }
 }
 
+/// The cursor to move something along a direction.
+fn along(angle: f64) -> CursorIcon {
+    match (angle / (PI / 4.0)).round().rem_euclid(4.0) as i32 {
+        0 => CursorIcon::ResizeHorizontal,
+        1 => CursorIcon::ResizeNwSe,
+        2 => CursorIcon::ResizeVertical,
+        _ => CursorIcon::ResizeNeSw,
+    }
+}
+
+fn across(angle: f64) -> CursorIcon {
+    along(angle + PI / 2.0)
+}
+
 /// `p`, or the closest point to it at a multiple of 15 degrees around `o`.
 fn snap_angle(o: Pt, p: Pt, on: bool) -> Pt {
     if !on || o == p {
@@ -446,6 +513,8 @@ enum Target {
     Point(String, usize),
     Middle(String, usize),
     Rotate,
+    /// A side of a pie slice: whether it's the one it ends at.
+    Slice(Arc<Element>, bool),
     Handle(Handle),
     Element(String),
     /// Inside of the selection's box, but not on an element.
@@ -529,7 +598,11 @@ impl App {
     fn selection_box(&self) -> Option<(Bounds, f64)> {
         let (b, a) = self.ed.transform_box(&self.ed.scene.elements, &self.ed.selected)?;
         // a line's box isn't to be in the way of its points
-        let margin = if self.single_line().is_some() { 12.0 } else { 6.0 };
+        let margin = match () {
+            _ if self.cropping().is_some() => 0.0,
+            _ if self.single_line().is_some() => 12.0,
+            _ => 6.0,
+        };
         Some((b.expand(self.canvas.px(margin)), a))
     }
 
@@ -557,7 +630,8 @@ impl App {
         }
         let (b, a) = self.ed.transform_box(&self.ed.scene.elements, &self.ed.selected)?;
         let q = rotate(p, b.center(), -a);
-        let b = b.expand(self.canvas.px(8.0));
+        // on the edge itself while it's cropped
+        let b = b.expand(if self.cropping().is_some() { 0.0 } else { self.canvas.px(8.0) });
         let [nw, ne, se, sw] = b.corners();
         [(nw, ne), (ne, se), (se, sw), (sw, nw)]
             .into_iter()
@@ -578,6 +652,19 @@ impl App {
         self.canvas.line.as_ref().filter(|l| l.id == line.id)
     }
 
+    /// Whether the selection is a line or an arrow with points to edit.
+    pub fn can_edit_line(&self) -> bool {
+        self.single().is_some_and(|e| e.is_linear() && !e.is_elbow())
+    }
+
+    pub fn toggle_line_editing(&mut self) {
+        if self.line_editing().is_some() {
+            self.canvas.line = None;
+        } else if let Some(e) = self.single().filter(|_| self.can_edit_line() && !self.canvas.busy()) {
+            self.edit_line(&e.id);
+        }
+    }
+
     pub fn edit_line(&mut self, id: &str) {
         self.canvas.line = Some(LineEditing { id: id.into(), points: vec![] });
     }
@@ -587,7 +674,7 @@ impl App {
         let Some((id, mut gone)) = self.line_editing().map(|l| (l.id.clone(), l.points.clone())) else { return false };
         let mut pts = self.ed.get(&id).map(|e| global_points(e)).unwrap_or_default();
         let n = pts.len();
-        let closed = n > 3 && pts[0] == pts[n - 1];
+        let closed = self.ed.get(&id).is_some_and(|e| is_closed(e));
         if closed && (gone.contains(&0) || gone.contains(&(n - 1))) {
             gone.extend([0, n - 1]);
         }
@@ -638,7 +725,7 @@ impl App {
         if self.line_editing().is_some() {
             return Target::Nothing;
         }
-        if self.rotation_handle().is_some_and(|q| near(q, 6.0)) {
+        if self.cropping().is_none() && self.rotation_handle().is_some_and(|q| near(q, 6.0)) {
             return Target::Rotate;
         }
         // corners first, they're smaller targets
@@ -650,6 +737,12 @@ impl App {
         if let Some(h) = self.side(p) {
             return Target::Handle(h);
         }
+        if self.cropping().is_some_and(|e| encloses(&e, p)) {
+            return Target::Selection;
+        }
+        if let Some((e, end)) = self.slice_side(p) {
+            return Target::Slice(e, end);
+        }
         if let Some(id) = self.ed.hit(p, self.canvas.px(6.0)) {
             return Target::Element(id);
         }
@@ -660,6 +753,13 @@ impl App {
             return Target::Selection;
         }
         Target::Nothing
+    }
+
+    /// Whether the mouse is on an end of the selected arrow.
+    pub fn on_arrow_end(&self) -> bool {
+        let Some(p) = self.canvas.pointer.filter(|_| self.canvas.hovered && !self.canvas.busy()) else { return false };
+        let Some(e) = self.single_line().filter(|e| e.kind == Kind::Arrow && self.line_editing().is_none()) else { return false };
+        matches!(self.target(self.canvas.to_scene(p)), Target::Point(_, i) if i == 0 || i == e.points.len() - 1)
     }
 
     /// The middles of a line's segments, to add a point at. Only while its points are
@@ -761,7 +861,10 @@ impl App {
             self.canvas.gesture = Gesture::Pan { last: pos };
             return;
         }
+        self.end_flowchart();
+        self.switcher = None;
         self.canvas.free = m.command;
+        self.canvas.before = self.ed.selected.clone();
         let p = self.canvas.to_scene(pos);
         if matches!(self.canvas.gesture, Gesture::None)
             && let Some(id) = self.on_width_handle(p)
@@ -813,7 +916,7 @@ impl App {
             Tool::Select => self.press_select(p, m),
             Tool::Eraser => {
                 self.canvas.gesture = Gesture::Erase {
-                    ids: self.erased(p, false),
+                    ids: self.erased(None, p),
                     last: p,
                     trail: Trail::new(p, self.canvas.time),
                     moved: false,
@@ -890,6 +993,21 @@ impl App {
                 }
             }
         }
+        if self.cropping().is_some() {
+            match target {
+                Target::Handle(handle) => {
+                    let (b, a) = self.ed.transform_box(&from, &self.ed.selected).expect("has handles");
+                    let at = rotate(handle.at(b), b.center(), a);
+                    self.canvas.gesture = Gesture::Crop { from, handle, offset: sub(at, p) };
+                    return;
+                }
+                Target::Selection => {
+                    self.canvas.gesture = Gesture::SlideImage { from, start: p };
+                    return;
+                }
+                _ => self.canvas.cropping = None,
+            }
+        }
         self.canvas.gesture = match target {
             Target::Point(id, index) => {
                 let at = self.ed.get(&id).map_or(p, |e| global_points(e)[index]);
@@ -908,12 +1026,17 @@ impl App {
                 let at = rotate(handle.at(b), b.center(), a);
                 Gesture::Resize { from, handle, offset: sub(at, p) }
             }
+            Target::Slice(e, end) => self.start_slicing(&e, end, p).map_or(Gesture::None, Gesture::Slice),
             Target::Element(id) => {
+                if m.command {
+                    self.canvas.gesture = self.press_deep(p, id, m.shift);
+                    return;
+                }
                 self.ed.stay_in_group(Some(&id));
-                let group = if m.command { Ids::from([id.clone()]) } else { self.ed.group_of(&id) };
+                let group = self.ed.group_of(&id);
                 let was_selected = group.is_subset(&self.ed.selected);
                 // what's below the selected one is up when the mouse is let go
-                let cycles = m.alt && !m.shift && !m.command && self.below(p).is_some();
+                let cycles = m.alt && !m.shift && self.below(p).is_some();
                 if !was_selected && !cycles {
                     if !m.shift {
                         self.ed.selected.clear();
@@ -922,14 +1045,33 @@ impl App {
                 }
                 self.start_move(p, Some(id), was_selected)
             }
+            Target::Selection if m.command => {
+                let base = if m.shift { self.ed.selected.clone() } else { Ids::new() };
+                self.ed.selected = base.clone();
+                Gesture::Marquee { start: p, end: p, base, deep: true }
+            }
             Target::Selection => self.start_move(p, None, true),
             Target::Nothing => {
                 self.ed.stay_in_group(None);
                 let base = if m.shift { self.ed.selected.clone() } else { Ids::new() };
                 self.ed.selected = base.clone();
-                Gesture::Marquee { start: p, end: p, base }
+                Gesture::Marquee { start: p, end: p, base, deep: false }
             }
         };
+    }
+
+    /// Selects one element, whatever group it's in. Dragging draws a box from there, rather than
+    /// moving it.
+    fn press_deep(&mut self, p: Pt, id: String, add: bool) -> Gesture {
+        let base = if add { self.ed.selected.clone() } else { Ids::new() };
+        self.ed.selected = base.clone();
+        if !base.contains(&id) {
+            self.ed.selected.insert(id);
+        } else {
+            self.ed.selected.remove(&id);
+        }
+        self.ed.open_innermost();
+        Gesture::Marquee { start: p, end: p, base, deep: true }
     }
 
     fn start_move(&mut self, p: Pt, clicked: Option<String>, was_selected: bool) -> Gesture {
@@ -952,10 +1094,12 @@ impl App {
         Some(units[(i + 1) % units.len()].clone())
     }
 
-    /// What the eraser takes away at a point: by dragging, with the rest of its group.
-    fn erased(&self, p: Pt, groups: bool) -> Ids {
+    /// What the eraser takes away at a point, or on its way from another one: then with the
+    /// rest of its group.
+    fn erased(&self, from: Option<Pt>, p: Pt) -> Ids {
         let mut out = Ids::new();
-        for id in self.ed.hit_all(p, self.canvas.px(if groups { 0.0 } else { 6.0 })) {
+        let (groups, px) = (from.is_some(), self.canvas.px(1.0));
+        for id in from.map_or_else(|| self.ed.hit_all(p, 6.0 * px), |from| self.ed.touched(from, p, px)) {
             let id = self.ed.get(&id).and_then(|e| e.container_id.clone()).unwrap_or(id);
             let whole = if groups { self.ed.whole_group(&id) } else { Ids::from([id]) };
             out.extend(whole);
@@ -1047,16 +1191,34 @@ impl App {
             return;
         }
         let sketching = self.tool == Tool::Sketch;
+        if self.cropping().is_some() && !self.canvas.busy() {
+            if let Target::Handle(h) = self.target(self.canvas.to_scene(pos)) {
+                self.uncrop(h, m.alt);
+            }
+            return;
+        }
         if !(self.tool == Tool::Select || sketching) || self.canvas.busy() || m.alt && !sketching {
             return;
         }
         let p = self.canvas.to_scene(pos);
+        if self.single_image().is_some_and(|e| self.ed.hits(&e, p, self.canvas.px(6.0))) && !m.command {
+            return self.start_cropping();
+        }
         // names are above everything else
         let named = self.ed.elements().iter().rev().find(|e| on_name(e, p, self.canvas.px(1.0)));
         if let Some(id) = named.filter(|_| !sketching).map(|e| e.id.clone()) {
             return self.canvas.edit_name(&mut self.ed, &id);
         }
         if let Some(e) = self.single_line() {
+            if let Target::Point(id, i) = self.target(p)
+                && self.canvas.on_end
+                && e.kind == Kind::Arrow
+                && self.line_editing().is_none()
+                && !m.command
+                && (i == 0 || i == e.points.len() - 1)
+            {
+                return self.ed.toggle_head(&id, i == 0);
+            }
             if self.line_editing().is_some() {
                 return;
             }
@@ -1148,10 +1310,20 @@ impl App {
                 let k = self.canvas.zoom;
                 self.canvas.scroll = sub(self.canvas.scroll, [d.x as f64 / k, d.y as f64 / k]);
             }
-            Gesture::Marquee { start, end, base } => {
+            Gesture::Marquee { start, end, base, deep } => {
+                if *deep && *start == *end && dist(p, *start) < self.canvas.px(3.0) {
+                    // still a click on something
+                    self.canvas.gesture = g;
+                    return;
+                }
                 *end = p;
+                self.ed.stay_in_group(None);
                 self.ed.selected = base.clone();
-                self.ed.selected.extend(self.ed.inside(Bounds::from_corners(*start, p)));
+                let deep = *deep || m.command;
+                self.ed.selected.extend(self.ed.boxed(Bounds::from_corners(*start, p), self.prefs.select_touched, deep));
+                if deep {
+                    self.ed.open_innermost();
+                }
             }
             Gesture::Middle { id, index, start } => {
                 if dist(p, *start) >= self.canvas.px(if self.line_editing().is_some() { 1.0 } else { 10.0 }) {
@@ -1323,14 +1495,11 @@ impl App {
                         ids.clear();
                     }
                     *moved = true;
-                    let steps = (dist(last, p) / self.canvas.px(2.0)).ceil().clamp(1.0, 400.0) as usize;
-                    for i in 0..=steps {
-                        let under = self.erased(lerp(last, p, i as f64 / steps as f64), true);
-                        if m.alt {
-                            ids.retain(|id| !under.contains(id));
-                        } else {
-                            ids.extend(under);
-                        }
+                    let under = self.erased(Some(last), p);
+                    if m.alt {
+                        ids.retain(|id| !under.contains(id));
+                    } else {
+                        ids.extend(under);
                     }
                     trail.follow(p, self.canvas.time, self.canvas.px(2.0), &trail::ERASER);
                 }
@@ -1339,7 +1508,8 @@ impl App {
                 if dist(line[line.len() - 1], p) >= self.canvas.px(1.0) {
                     line.push(p);
                     self.ed.selected = base.clone();
-                    self.ed.selected.extend(self.ed.enclosed(line, self.canvas.px(5.0)));
+                    let found = self.ed.lassoed(line, self.canvas.px(5.0), self.prefs.select_touched);
+                    self.ed.selected.extend(found);
                 }
             }
             Gesture::Sketch { line, from, shape } => {
@@ -1359,10 +1529,24 @@ impl App {
             Gesture::Laser => {
                 let least = self.canvas.px(2.0);
                 if let Some(b) = self.canvas.beams.last_mut() {
-                    b.follow(p, self.canvas.time, least, &trail::LASER);
+                    b.follow(p, self.canvas.time, least, &trail::laser(self.prefs.laser_time()));
                 }
             }
             Gesture::Pour { .. } => {}
+            Gesture::Slice(s) => self.slice_to(s, p, m.shift),
+            Gesture::Crop { from, handle, offset } => {
+                let mut q = self.snap(add(p, *offset));
+                let ids = self.ed.selected.clone();
+                let snaps = self.snaps(m);
+                if snaps {
+                    q = self.snap_side(from, &ids, *handle, q);
+                }
+                self.crop_to(from, *handle, q, m.shift, m.alt);
+                if snaps && self.canvas.around.is_some() {
+                    self.show_guides(&ids);
+                }
+            }
+            Gesture::SlideImage { from, start } => self.slide_image(from, sub(p, *start)),
         }
         self.canvas.gesture = g;
     }
@@ -1381,7 +1565,7 @@ impl App {
                 match clicked {
                     _ if below.is_some() => self.ed.selected = below.unwrap_or_default(),
                     Some(id) if was_selected => {
-                        let group = if m.command { Ids::from([id.clone()]) } else { self.ed.group_of(&id) };
+                        let group = self.ed.group_of(&id);
                         if m.shift {
                             self.ed.selected.retain(|i| !group.contains(i));
                             return;
@@ -1547,7 +1731,14 @@ impl App {
         }
 
         let mut touch = false;
+        if self.cropping().is_none() {
+            self.canvas.cropping = None;
+        }
         for event in ctx.input(|i| i.events.clone()) {
+            if self.picking.is_some() {
+                self.pick_with(&event, over);
+                continue;
+            }
             match event {
                 egui::Event::Touch { force, .. } => {
                     self.canvas.force = force.map(f64::from).filter(|f| *f > 0.0);
@@ -1574,6 +1765,18 @@ impl App {
                         self.canvas.twice =
                             self.canvas.clicked.is_some_and(|(t, at)| now - t < 0.5 && at.distance(pos) < 4.0);
                         self.canvas.clicked = Some((now, pos));
+                        if !self.canvas.twice {
+                            self.canvas.on_end = self.tool == Tool::Select && self.on_arrow_end();
+                        }
+                    }
+                    self.canvas.on_link = None;
+                    let on_link = self.linked_at(pos).filter(|_| button == egui::PointerButton::Primary && !space && !self.canvas.busy());
+                    if let Some(e) = on_link {
+                        self.canvas.on_link = Some(e.id.clone());
+                        // the canvas can still be moved from there
+                        if !self.view {
+                            continue;
+                        }
                     }
                     match button {
                         egui::PointerButton::Primary if space => {
@@ -1596,6 +1799,13 @@ impl App {
                     self.canvas.pointer = Some(pos);
                     self.release(modifiers);
                     let dragged = self.canvas.clicked.is_none_or(|(_, at)| at.distance(pos) >= 4.0);
+                    if let Some(id) = self.canvas.on_link.take()
+                        && let Some(e) = self.linked_at(pos).filter(|e| e.id == id && !dragged)
+                    {
+                        self.open_link(e.link.as_deref().unwrap_or_default());
+                        (self.canvas.twice, self.canvas.clicked) = (false, None);
+                        continue;
+                    }
                     if std::mem::take(&mut self.canvas.twice) && !dragged {
                         self.double_click(pos, modifiers);
                         self.canvas.clicked = None;
@@ -1610,7 +1820,7 @@ impl App {
         let m = ctx.input(|i| i.modifiers);
         let shaping = matches!(
             self.canvas.gesture,
-            Gesture::Create { .. } | Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Point { .. } | Gesture::Points { .. }
+            Gesture::Create { .. } | Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Point { .. } | Gesture::Points { .. } | Gesture::Marquee { .. } | Gesture::Slice(_) | Gesture::Crop { .. }
         );
         if std::mem::replace(&mut self.canvas.held, m) != m
             && shaping
@@ -1624,12 +1834,24 @@ impl App {
 
         let painter = ui.painter_at(rect);
         self.paint_scene(&ctx, &painter, None);
+        self.paint_links(&painter);
         self.paint_overlays(&painter);
+        self.paint_sample(&painter);
         self.paint_beams(&painter);
         self.show_text_editor(ui);
         let resizing = matches!(self.canvas.gesture, Gesture::TextSide { .. });
         if over && (resizing || !self.canvas.pointer.is_some_and(|p| self.in_text(p))) {
-            ctx.set_cursor_icon(self.cursor(space, ctx.input(|i| i.modifiers)));
+            let link = self.canvas.pointer.filter(|_| !space && !self.canvas.busy()).and_then(|p| self.linked_at(p));
+            let icon = if link.is_some() { CursorIcon::PointingHand } else { self.cursor(space, ctx.input(|i| i.modifiers)) };
+            ctx.set_cursor_icon(icon);
+            self.show_link_tip(&ctx, link);
+            if icon == CursorIcon::None
+                && self.tool == Tool::Eraser
+                && let Some(p) = self.canvas.pointer
+            {
+                let (fill, edge) = if self.prefs.dark { (Color32::BLACK, Color32::WHITE) } else { (Color32::WHITE, Color32::BLACK) };
+                painter.circle(p, 5.0, fill, Stroke::new(1.0, edge));
+            }
         }
     }
 
@@ -1688,9 +1910,13 @@ impl App {
     }
 
     fn cursor(&self, space: bool, m: egui::Modifiers) -> CursorIcon {
+        if self.picking.is_some() {
+            return CursorIcon::Crosshair;
+        }
         match (&self.canvas.gesture, self.tool) {
             (Gesture::Pan { .. }, _) => return CursorIcon::Grabbing,
             (Gesture::Rotate { .. }, _) => return CursorIcon::Grabbing,
+            (Gesture::Slice(s), _) if !s.end => return CursorIcon::Grabbing,
             (Gesture::Move { moved: true, .. }, _) => return CursorIcon::Move,
             _ if space || self.view && self.tool != Tool::Laser => return CursorIcon::Grab,
             (_, Tool::Hand) => return CursorIcon::Grab,
@@ -1715,8 +1941,8 @@ impl App {
                     None => CursorIcon::Crosshair,
                 };
             }
-            // it's drawn as a dot
-            (_, Tool::Laser) => return CursorIcon::None,
+            // they're drawn as a dot and a circle
+            (_, Tool::Laser | Tool::Eraser) => return CursorIcon::None,
             (Gesture::Lasso { .. }, _) => return CursorIcon::Crosshair,
             (_, Tool::Select | Tool::Lasso) => {}
             _ => return CursorIcon::Crosshair,
@@ -1725,16 +1951,12 @@ impl App {
         match self.target(self.canvas.to_scene(p)) {
             Target::Point(..) | Target::Middle(..) => CursorIcon::PointingHand,
             Target::Rotate => CursorIcon::Grab,
+            Target::Slice(_, false) => CursorIcon::Grab,
+            Target::Slice(e, true) => pie::end_direction(&e).map_or(CursorIcon::Default, across),
             Target::Handle(h) => {
                 let (x, y) = h.dir();
                 let turn = self.selection_box().map_or(0.0, |b| b.1);
-                let a = (y as f64).atan2(x as f64) + turn;
-                match (a / (PI / 4.0)).round().rem_euclid(4.0) as i32 {
-                    0 => CursorIcon::ResizeHorizontal,
-                    1 => CursorIcon::ResizeNwSe,
-                    2 => CursorIcon::ResizeVertical,
-                    _ => CursorIcon::ResizeNeSw,
-                }
+                along((y as f64).atan2(x as f64) + turn)
             }
             Target::Element(id) if self.tool == Tool::Lasso && !self.ed.selected.contains(&id) => CursorIcon::Crosshair,
             Target::Element(_) | Target::Selection => CursorIcon::Move,
@@ -1763,13 +1985,20 @@ impl App {
         let mut stale = false;
 
         let all = self.ed.scene.elements.clone();
-        let elements = slide.map_or_else(|| all.clone(), |f| crate::present::contents(&all, f));
+        let mut elements = slide.map_or_else(|| all.clone(), |f| crate::present::contents(&all, f));
+        if let Some(e) = self.cropping().filter(|e| slide.is_none() && e.crop.is_some())
+            && let Some(at) = elements.iter().position(|o| o.id == e.id)
+        {
+            // what's cut off is seen a little
+            let ghost = Element { id: format!("{} whole", e.id), opacity: e.opacity * 0.15, frame_id: None, ..crate::crop::whole(&e) };
+            elements.insert(at, Arc::new(ghost));
+        }
         let by_id: HashMap<&str, &Arc<Element>> = elements.iter().map(|e| (e.id.as_str(), e)).collect();
         let canvas_color = self.ed.scene.background().to_string();
         let editing = self.canvas.editing.as_ref().map(|t| t.id.clone());
         let erasing = match &self.canvas.gesture {
             Gesture::Erase { ids, .. } => self.ed.with_labels(ids),
-            _ => Ids::new(),
+            _ => self.canvas.flow.iter().flat_map(|f| f.new.iter().cloned()).collect(),
         };
         for e in &elements {
             if e.kind == Kind::Frame {
@@ -2104,6 +2333,23 @@ impl App {
         }
     }
 
+    /// Thick corners, and a mark at each side.
+    fn paint_crop(&self, painter: &egui::Painter, b: Bounds, a: f64) {
+        let stroke = Stroke::new(3.0, crate::ui::accent(self.prefs.dark));
+        let long = [self.canvas.px(20.0).min(b.width() / 4.0), self.canvas.px(20.0).min(b.height() / 4.0)];
+        let screen = |p: Pt| self.canvas.to_screen(rotate(p, b.center(), a));
+        for h in Handle::ALL {
+            let (at, (x, y)) = (h.at(b), h.dir());
+            let (dx, dy) = ([long[0], 0.0], [0.0, long[1]]);
+            let line = match (x, y) {
+                (0, _) => vec![sub(at, mul(dx, 0.5)), add(at, mul(dx, 0.5))],
+                (_, 0) => vec![sub(at, mul(dy, 0.5)), add(at, mul(dy, 0.5))],
+                _ => vec![sub(at, mul(dx, x as f64)), at, sub(at, mul(dy, y as f64))],
+            };
+            painter.add(Paint::line(line.into_iter().map(screen).collect(), stroke));
+        }
+    }
+
     fn paint_guides(&self, painter: &egui::Painter) {
         // only the marks without the lines in zen mode, and larger
         let zen = self.prefs.zen;
@@ -2198,6 +2444,7 @@ impl App {
             painter.circle_filled(screen(p), 4.0, blue);
         }
 
+        self.paint_found(painter);
         self.paint_guides(painter);
 
         let hide = matches!(
@@ -2213,6 +2460,11 @@ impl App {
             }
             let line = self.single_line();
             let points_only = self.line_editing().is_some();
+            let cropping = self.cropping().is_some();
+            if let Some((b, a)) = self.selection_box().filter(|_| cropping && !matches!(self.canvas.gesture, Gesture::Crop { .. })) {
+                self.paint_crop(painter, b, a);
+            }
+            let points_only = points_only || cropping;
             if let Some((b, a)) = self.selection_box()
                 && (self.view || !self.box_handles().is_empty())
                 && !points_only
@@ -2241,9 +2493,18 @@ impl App {
         }
 
         match &self.canvas.gesture {
-            Gesture::Marquee { start, end, .. } => {
+            Gesture::Marquee { start, end, .. } if start != end => {
                 let r = Rect::from_two_pos(screen(*start), screen(*end));
                 painter.rect(r, 0.0, accent.gamma_multiply(0.08), Stroke::new(1.0, accent), egui::StrokeKind::Middle);
+            }
+            Gesture::Slice(s) => {
+                if let Some((text, at)) = self.slice_note(s) {
+                    let ink = if self.prefs.dark { Color32::from_gray(0x1e) } else { Color32::WHITE };
+                    let text = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), ink);
+                    let r = Rect::from_center_size(screen(at), text.size() + vec2(10.0, 4.0));
+                    painter.rect_filled(r, 4.0, accent);
+                    painter.galley(r.min + vec2(5.0, 2.0), text, ink);
+                }
             }
             Gesture::TextBox { start, end } => {
                 if let Some(b) = self.dragged_text(*start, *end) {
@@ -2330,17 +2591,21 @@ impl App {
     }
 
     /// The laser pointer and its trails, which get thinner towards their ends and
-    /// vanish after a second.
+    /// vanish after the time the user likes.
     fn paint_beams(&mut self, painter: &egui::Painter) {
         let now = self.canvas.time;
-        self.canvas.beams.retain_mut(|b| b.fade(now, &trail::LASER));
+        let look = trail::laser(self.prefs.laser_time());
+        // the same in dark mode, like the picker shows it
+        let c = color::resolve(self.prefs.laser_color(), false);
+        let color = Color32::from_rgb(c.0, c.1, c.2);
+        self.canvas.beams.retain_mut(|b| b.fade(now, &look));
         for b in &self.canvas.beams {
-            self.paint_trail(painter, b, &trail::LASER, Color32::RED);
+            self.paint_trail(painter, b, &look, color);
         }
         if self.tool == Tool::Laser
             && let Some(p) = self.canvas.pointer.filter(|_| self.canvas.hovered)
         {
-            painter.circle(p, 4.0, Color32::RED, Stroke::new(1.5, Color32::WHITE));
+            painter.circle(p, 4.0, color, Stroke::new(1.5, Color32::WHITE));
         }
     }
 

@@ -16,8 +16,13 @@ pub struct Look {
     pub follow: f64,
 }
 
-pub const LASER: Look = Look { radius: 2.0, time: 1.0, length: 50.0, follow: 0.6 };
+pub const LASER: Look = laser(1.0);
 pub const ERASER: Look = Look { radius: 5.0, time: 0.2, length: 10.0, follow: 0.8 };
+
+/// The laser's, for a line that's gone after so many seconds. It gets longer the longer it stays.
+pub const fn laser(time: f64) -> Look {
+    Look { radius: 2.0, time, length: 50.0 * time, follow: 0.6 }
+}
 
 struct Spot {
     at: Pt,
@@ -121,7 +126,11 @@ fn curve(pts: &[(Pos2, f32)]) -> Vec<(Pos2, f32)> {
         let steps = ((a.0.distance(w[1].0) + w[1].0.distance(b.0)) / 3.0).ceil().clamp(1.0, 24.0);
         for i in 0..=steps as usize {
             let t = i as f32 / steps;
-            out.push(mix(mix(a, w[1], t), mix(w[1], b, t), t));
+            let p = mix(mix(a, w[1], t), mix(w[1], b, t), t);
+            // closer ones only take time
+            if out.last().is_none_or(|l| l.0.distance(p.0) >= 1.5) {
+                out.push(p);
+            }
         }
     }
     out.push(*last);
@@ -175,6 +184,13 @@ pub fn paint(line: &[(Pos2, f32)], color: Color32, clip: Rect, scale: f32) -> Me
     for (y, (from, to)) in rows.into_iter().enumerate() {
         let mut x = from;
         while x < to {
+            // over what's empty in larger steps
+            while x + 64 <= to && covered[y * w + x..][..64] == [0; 64] {
+                x += 64;
+            }
+            if x == to {
+                break;
+            }
             let k = covered[y * w + x];
             let start = x;
             while x < to && covered[y * w + x] == k {
@@ -217,6 +233,15 @@ mod tests {
                 assert!((l - right).abs() < right * 0.12, "{l} with {pictures} pictures and {reports} reports");
             }
         }
+    }
+
+    #[test]
+    fn the_laser_can_stay_longer() {
+        let (short, usual) = (length(&laser(0.5), 60, 125), length(&LASER, 60, 125));
+        assert!((usual / short - 2.0).abs() < 0.2, "{short} {usual}");
+        let mut t = Trail::new([0.0, 0.0], 0.0);
+        t.end([50.0, 0.0], 0.0);
+        assert!(t.fade(9.5, &laser(10.0)) && !t.fade(10.5, &laser(10.0)));
     }
 
     #[test]

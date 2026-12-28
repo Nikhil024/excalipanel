@@ -11,8 +11,8 @@ use crate::model::*;
 use crate::raster;
 use crate::shape;
 use crate::side::Side;
-use crate::ui::{Naming, accent, danger_item, first_button, icon_button, item, paragraph, wrapped};
-use egui::{Align2, Color32, Context, CornerRadius, FontId, Key, Margin, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use crate::ui::{Naming, accent, danger_item, first_button, icon_button, item, paragraph, search_box, wrapped};
+use egui::{Align2, Color32, Context, CornerRadius, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -345,6 +345,11 @@ impl Library {
     }
 
     /// The public libraries that were added.
+    /// Those that have a name, with their ids.
+    pub fn named(&mut self) -> Vec<(String, String)> {
+        self.items().into_iter().filter(|i| !i.name.trim().is_empty()).map(|i| (i.id, i.name)).collect()
+    }
+
     pub fn origins(&mut self) -> Vec<Origin> {
         self.store().shelves.iter().filter_map(|s| s.origin.clone()).collect()
     }
@@ -551,11 +556,12 @@ impl App {
 
     /// The middle of what the panel leaves of the canvas.
     fn seen_center(&self) -> Pt {
-        self.canvas.to_scene(self.canvas.rect.center() - vec2(self.canvas.right / 2.0, 0.0))
+        let taken = if self.side_at_left() { self.canvas.left } else { 0.0 } - self.canvas.right;
+        self.canvas.to_scene(self.canvas.rect.center() + vec2(taken / 2.0, 0.0))
     }
 
     /// Puts copies of these on the canvas, around `at`.
-    fn insert_items(&mut self, ids: &[String], at: Pt) {
+    pub fn insert_items(&mut self, ids: &[String], at: Pt) {
         self.settle();
         let store = self.library.store();
         let items: Vec<&Item> = ids.iter().filter_map(|i| store.get(i)).collect();
@@ -642,16 +648,9 @@ impl App {
 
     fn library_search(&mut self, ui: &mut Ui, width: f32) {
         let hint = t("library.search.inputPlaceholder", "Search library");
-        let edit = egui::TextEdit::singleline(&mut self.library.search).hint_text(hint).margin(Margin::symmetric(8, 5));
-        let edit = ui.add_sized(vec2(width, 28.0), edit);
+        let edit = search_box(ui, &mut self.library.search, hint, width);
         self.library.searching = edit.has_focus();
-        if self.library.search.is_empty() {
-            return;
-        }
-        let at = Rect::from_center_size(edit.rect.right_center() - vec2(14.0, 0.0), vec2(20.0, 20.0));
-        let mut over = ui.new_child(egui::UiBuilder::new().max_rect(at));
-        let clear = icon_button(&mut over, icons::CLOSE, t("library.search.clearSearch", "Clear search"), false, true, 20.0, "");
-        if clear.clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape))) {
+        if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
             self.library.search.clear();
         }
     }
