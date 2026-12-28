@@ -94,8 +94,8 @@ fn decode_svg(bytes: &[u8]) -> Option<Pixmap> {
     // "nested": an image inside of a drawing must not load other files
     let tree = usvg::Tree::from_data_nested(bytes, &Default::default(), &resolvers).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
-    // vector images are kept at a size that still looks sharp zoomed in
-    let k = (2048.0 / w.max(h)).clamp(0.01, 4.0);
+    // vector images are kept at a size that still looks sharp zoomed in, however large they say they are
+    let k = (2048.0 / w.max(h)).min(4.0);
     let mut p = sk::Pixmap::new((w * k).ceil() as u32, (h * k).ceil() as u32)?;
     resvg::render(&tree, sk::Transform::from_scale(k, k), &mut p.as_mut());
     let (w, h) = (p.width(), p.height());

@@ -26,6 +26,8 @@ const MANY: usize = 500;
 const PICTURE: f64 = 1400.0;
 /// The longest side of an added image, unless a size is given.
 const IMAGE: f64 = 500.0;
+/// The longest code of an image that is sent as such.
+const SVG: usize = 1 << 20;
 
 type Answer = Result<Value, String>;
 
@@ -35,7 +37,7 @@ pub const INSTRUCTIONS: &str = "Draws in Excalidraw RS, a hand-drawn style white
 the user sees every change right away and can undo it. For flowcharts, architecture, processes, mind maps and other \
 boxes with arrows, use create_diagram: it places everything itself. Use add_elements for anything else, with \
 positions of your own: x grows to the right, y downwards, in pixels, and a box with a short label is about 160x70. \
-It also adds images, from files on this computer. \
+It also adds images, from files on this computer or from SVG code of your own, for logos, icons and simple pictures. \
 Look at the result with view_drawing and correct overlaps with update_elements. Call get_drawing first when the user \
 refers to what's already there. The user's own work is in the same drawing, so only change or delete what they asked for. \
 Several drawings can be open in tabs; all of this is about the one in front.";
@@ -85,6 +87,7 @@ pub fn tools() -> Value {
             "to": { "type": "string", "description": "For arrows: the id of the shape it points to" },
             "points": points,
             "path": { "type": "string", "description": "For images: the full path of a PNG, JPEG, GIF, WebP, BMP or SVG file. With only a width or a height the image keeps its proportions, and with neither it's at most 500 large" },
+            "svg": { "type": "string", "description": "For images, instead of a path: the picture itself as SVG code, at most 1 MB. It needs xmlns=\"http://www.w3.org/2000/svg\", a width and a height, which should be about as large as it's shown to look sharp. It can't load anything from elsewhere" },
             "arrow_type": { "type": "string", "enum": ["straight", "curved", "elbow"] },
             "heads": { "type": "string", "enum": ["end", "start", "both", "none"] },
             "rounded": { "type": "boolean", "description": "Rounded corners, the default except for images" },
@@ -455,6 +458,17 @@ fn add_box(ed: &mut Editor, kind: Kind, v: &Value) -> Result<String, String> {
     Ok(id)
 }
 
+/// An image from the disk, and what to say if it turns out not to be one.
+fn image_file(path: &str) -> Result<(FileData, String), String> {
+    let path = local_path(path)?;
+    let mime = image_type(&path).ok_or("Only PNG, JPEG, GIF, WebP, BMP and SVG files can be added as images")?;
+    if !path.is_file() {
+        return Err(format!("There's no file {}", path.display()));
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{} can't be read: {e}", path.display()))?;
+    Ok((FileData::from_bytes(mime, &bytes), format!("{} isn't an image that can be read", path.display())))
+}
+
 fn add_image(ed: &mut Editor, images: &Images, v: &Value) -> Result<String, String> {
     let (Some(x), Some(y)) = (number(v, "x")?, number(v, "y")?) else {
         return Err("x and y are needed".into());
@@ -462,17 +476,24 @@ fn add_image(ed: &mut Editor, images: &Images, v: &Value) -> Result<String, Stri
     if string(v, "text")?.is_some_and(|s| !s.is_empty()) {
         return Err("Images can't have a text, add one next to it".into());
     }
-    let path = local_path(string(v, "path")?.ok_or("An image needs a path")?)?;
-    let mime = image_type(&path).ok_or("Only PNG, JPEG, GIF, WebP, BMP and SVG files can be added as images")?;
-    if !path.is_file() {
-        return Err(format!("There's no file {}", path.display()));
-    }
-    let bytes = std::fs::read(&path).map_err(|e| format!("{} can't be read: {e}", path.display()))?;
-    let file = FileData::from_bytes(mime, &bytes);
+    let (file, unreadable) = match (string(v, "path")?, string(v, "svg")?) {
+        (Some(_), Some(_)) => return Err("An image has either a path or an svg, not both".into()),
+        (None, None) => return Err("An image needs a path or an svg".into()),
+        (Some(path), None) => image_file(path)?,
+        (None, Some(svg)) if svg.len() > SVG => return Err("This SVG is larger than 1 MB".into()),
+        (None, Some(svg)) => {
+            let help = "This SVG can't be read. It needs xmlns=\"http://www.w3.org/2000/svg\", a width and a height, and all tags closed";
+            // it can be drawn here without, but not in a browser
+            if !svg.contains("http://www.w3.org/2000/svg") {
+                return Err(help.into());
+            }
+            (FileData::from_bytes("image/svg+xml", svg.trim().as_bytes()), help.into())
+        }
+    };
     let files = Files::from([(file.id.clone(), Arc::new(file))]);
     let (id, file) = files.first_key_value().expect("just put there");
     let size = images.get(id, &files).and_then(|_| images.natural_size(id, &files));
-    let (w, h) = size.ok_or_else(|| format!("{} isn't an image that can be read", path.display()))?;
+    let (w, h) = size.ok_or(unreadable)?;
     let mut e = ed.new_element(Kind::Image, [x, y]);
     if let Some(id) = new_name(ed, v)? {
         e.id = id;
@@ -523,8 +544,8 @@ fn add_elements(ed: &mut Editor, images: &Images, args: &Value) -> Result<(Vec<S
         let name = string(v, "type")?.unwrap_or_default();
         let kind = KINDS.iter().find(|k| k.0 == name).map(|k| k.1.clone());
         kinds.push(kind.ok_or_else(|| format!("elements[{i}]: \"{name}\" isn't a type that can be drawn"))?);
-        if kinds[i] != Kind::Image && !v["path"].is_null() {
-            return Err(format!("elements[{i}]: Only images have a path"));
+        if kinds[i] != Kind::Image && !(v["path"].is_null() && v["svg"].is_null()) {
+            return Err(format!("elements[{i}]: Only images have a path or an svg"));
         }
     }
     // shapes first, for arrows to attach to

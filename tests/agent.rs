@@ -268,7 +268,7 @@ fn images() {
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         json!({ "elements": [v] })
     };
-    a.fails("add_elements", one(json!({})), "needs a path");
+    a.fails("add_elements", one(json!({})), "needs a path or an svg");
     a.fails("add_elements", one(json!({ "path": "a.png" })), "full path");
     a.fails("add_elements", one(json!({ "path": dir.join("nope.png") })), "no file");
     a.fails("add_elements", one(json!({ "path": text })), "Only PNG");
@@ -285,6 +285,69 @@ fn images() {
     a.ok("undo", json!({}));
     assert!(a.app.ed.elements().is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn pictures_as_code() {
+    let mut a = Agent::new();
+    let svg = |size: &str, inside: &str| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {size}>{inside}</svg>"#);
+    let blue = svg(r#"width="80" height="40""#, r##"<rect width="80" height="40" fill="#0000ff"/>"##);
+    a.ok("add_elements", json!({ "elements": [
+        { "type": "image", "id": "logo", "x": 0, "y": 0, "width": 160, "svg": format!("\n  {blue}\n") },
+        { "type": "rectangle", "id": "box", "x": -300, "y": 0, "text": "Shop" },
+        { "type": "arrow", "id": "to", "from": "box", "to": "logo" },
+        { "type": "image", "id": "own", "x": 0, "y": 200, "svg": blue },
+    ] }));
+    assert_eq!((a.get("logo").width, a.get("logo").height), (160.0, 80.0));
+    assert_eq!((a.get("own").width, a.get("own").height), (80.0, 40.0));
+    assert_eq!(a.get("to").end_binding.as_ref().unwrap().element_id, "logo");
+    // it's kept in the drawing as it was sent
+    let file = &a.app.ed.scene.files[a.get("logo").file_id.as_ref().unwrap()];
+    assert_eq!((file.mime_type.as_str(), file.bytes().unwrap()), ("image/svg+xml", blue.clone().into_bytes()));
+    let colour = |a: &mut Agent, id: &str| {
+        let v = a.ok("view_drawing", json!({ "ids": [id] }));
+        let seen = base64::engine::general_purpose::STANDARD.decode(v["image"].as_str().unwrap()).unwrap();
+        let seen = image::load_from_memory(&seen).unwrap().into_rgba8();
+        seen.get_pixel(seen.width() / 2, seen.height() / 2).0
+    };
+    assert_eq!(colour(&mut a, "logo"), [0, 0, 255, 255]);
+
+    let (files, elements) = (a.app.ed.scene.files.len(), a.app.ed.elements().len());
+    let one = |svg: &str| json!({ "elements": [{ "type": "image", "x": 0, "y": 0, "svg": svg }] });
+    a.fails("add_elements", one("a logo"), "can't be read");
+    a.fails("add_elements", one(""), "can't be read");
+    a.fails("add_elements", one("<svg width='9' height='9'></svg>"), "xmlns");
+    a.fails("add_elements", one(&blue.replace("/>", ">")), "can't be read");
+    a.fails("add_elements", one(&svg("width='9' height='9'", &" ".repeat(1 << 20))), "larger than 1 MB");
+    a.fails("add_elements", json!({ "elements": [{ "type": "image", "x": 0, "y": 0, "svg": blue, "path": "a.png" }] }), "not both");
+    a.fails("add_elements", json!({ "elements": [{ "type": "rectangle", "x": 0, "y": 0, "svg": blue }] }), "Only images");
+    assert_eq!((a.app.ed.scene.files.len(), a.app.ed.elements().len()), (files, elements));
+
+    // other files aren't loaded, and scripts are left out
+    let dir = std::env::temp_dir().join(format!("excalidraw-rs-svg-{}", new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let secret = dir.join("secret.png");
+    image::RgbaImage::from_pixel(80, 40, image::Rgba([224, 49, 49, 255])).save(&secret).unwrap();
+    for (i, href) in [secret.display().to_string(), format!("file:///{}", secret.display())].iter().enumerate() {
+        let id = format!("outside{i}");
+        let inside = format!(
+            r##"<rect width="80" height="40" fill="#0000ff"/><script>alert(1)</script><image href="{href}" width="80" height="40"/>"##
+        );
+        let svg = svg(r#"width="80" height="40""#, &inside);
+        a.ok("add_elements", json!({ "elements": [{ "type": "image", "id": id, "x": 0, "y": 400, "svg": svg }] }));
+        assert_eq!(colour(&mut a, &id), [0, 0, 255, 255]);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // one that says it's enormous takes no more memory than others
+    let huge = svg(r#"width="4000000" height="2000000""#, r##"<rect width="4000000" height="2000000" fill="#0000ff"/>"##);
+    a.ok("add_elements", json!({ "elements": [{ "type": "image", "id": "huge", "x": 0, "y": 600, "svg": huge }] }));
+    assert_eq!((a.get("huge").width, a.get("huge").height), (500.0, 250.0));
+    let id = a.get("huge").file_id.clone().unwrap();
+    assert_eq!(a.app.canvas.images.get(&id, &a.app.ed.scene.files).unwrap().width(), 2048);
+
+    a.ok("undo", json!({}));
+    assert!(a.app.ed.get("huge").is_none());
 }
 
 #[test]
