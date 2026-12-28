@@ -1,6 +1,6 @@
 //! Where the cursor and the selection go in a text that's read from right to left, or has parts
 //! that are. egui knows only one direction, so such a text is drawn as when it's done, and what's
-//! typed goes where that has it.
+//! typed goes where that has it. In all other texts egui is told where the lines break.
 
 use crate::geom::Bounds;
 use crate::model::Element;
@@ -30,11 +30,38 @@ pub fn is_mixed(e: &Element) -> bool {
     e.direction() == Some(true) || text::has_rtl(e.source_text())
 }
 
+/// The lines of a text as it's shown, with the spaces they were broken at. The second value is
+/// whether a line ends where a new one was typed.
+pub fn broken<'a>(source: &'a str, shown: &str) -> Vec<(&'a str, bool)> {
+    let mut out = vec![];
+    let mut rest = source;
+    for line in shown.split('\n') {
+        // it may have lost spaces in front too
+        let front = if line.starts_with(char::is_whitespace) { 0 } else { rest.len() - rest.trim_start_matches(blank).len() };
+        let mut end = rest[front..].char_indices().nth(line.chars().count()).map_or(rest.len(), |(i, _)| front + i);
+        end = rest[..end].find('\n').unwrap_or(end);
+        end = rest.len() - rest[end..].trim_start_matches(blank).len();
+        let typed = rest[end..].starts_with('\n');
+        out.push((&rest[..end], typed));
+        rest = &rest[end + usize::from(typed)..];
+        if rest.is_empty() && !typed {
+            return out;
+        }
+    }
+    // nothing that was typed may be missing
+    let left = rest.split('\n').count();
+    out.extend(rest.split('\n').enumerate().map(|(i, l)| (l, i + 1 < left)));
+    out
+}
+
+fn blank(c: char) -> bool {
+    c.is_whitespace() && c != '\n'
+}
+
 impl Lines {
     pub fn new(e: &Element) -> Lines {
         let (font, size) = (e.font(), e.size());
         let source: Vec<char> = e.source_text().chars().collect();
-        let blank = |c: Option<&char>| c.is_some_and(|c| c.is_whitespace() && *c != '\n');
         let mut at = 0;
         let mut rows = vec![];
         for line in e.shown_text().split('\n') {
@@ -42,7 +69,7 @@ impl Lines {
             let start = at;
             at += places.len();
             // spaces a line was broken at aren't shown
-            while blank(source.get(at)) {
+            while source.get(at).is_some_and(|c| blank(*c)) {
                 at += 1;
             }
             at += usize::from(source.get(at) == Some(&'\n'));
@@ -164,6 +191,23 @@ mod tests {
             e.set_direction(r);
         }
         e
+    }
+
+    #[test]
+    fn broken_lines_have_everything_that_was_typed() {
+        let l = |a, b| broken(a, b);
+        assert_eq!(l("one two  three", "one\ntwo\nthree"), [("one ", false), ("two  ", false), ("three", false)]);
+        assert_eq!(l("abcdef", "abc\ndef"), [("abc", false), ("def", false)]);
+        assert_eq!(l("a \n\n b\n", "a \n\n b\n"), [("a ", true), ("", true), (" b", true), ("", false)]);
+        assert_eq!(l("", ""), [("", false)]);
+        assert_eq!(l("  long er", "long\ner"), [("  long ", false), ("er", false)]);
+        // when they don't belong together
+        for (source, shown) in [("a b\nc", "x"), ("a", "a\nb\nc"), ("a\nb\n", "a"), ("é\nü", "éüö"), ("a\n", "a")] {
+            let lines = l(source, shown);
+            let all: String = lines.iter().map(|(l, typed)| format!("{l}{}", if *typed { "\n" } else { "" })).collect();
+            assert_eq!(all, source);
+            assert!(!lines.last().unwrap().1 && lines.iter().all(|(l, _)| !l.contains('\n')), "{lines:?}");
+        }
     }
 
     #[test]

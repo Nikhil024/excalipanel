@@ -12,7 +12,6 @@ use crate::geom::*;
 use crate::icons;
 use crate::lang::t;
 use crate::model::*;
-use crate::note;
 use crate::pie::{self, Slicing};
 use crate::raster::{self, Images, PixelRect};
 use crate::recognize::recognize;
@@ -2673,21 +2672,17 @@ impl App {
         };
         // the width lines wrap at, in the scene
         let limit = match &container {
-            Some(c) if c.kind == Kind::Arrow => Some((c.width * 0.7).max(size * 11.0)),
-            Some(c) => Some(match c.kind {
-                Kind::Ellipse => c.width / std::f64::consts::SQRT_2 - 10.0,
-                Kind::Diamond => c.width / 2.0 - 10.0,
-                Kind::StickyNote => c.width - note::PADDING * 2.0,
-                _ => c.width - 10.0,
-            }.max(size)),
+            Some(c) => Some(label_width(c, size)),
             None if e.auto_resize == Some(false) => Some(e.width),
             None => None,
         };
-        let shown = match limit {
-            Some(w) => text::wrap(font, size, &t.text, w),
-            None => t.text.clone(),
+        // the same lines as when it's done
+        let shown = |s: &str| match limit {
+            _ if s == e.source_text() => e.shown_text().to_string(),
+            Some(w) => text::wrap(font, size, s, w),
+            None => s.into(),
         };
-        let (tw, th) = text::measure(font, size, lh, &shown);
+        let (tw, th) = text::measure(font, size, lh, &shown(&t.text));
         // a bit wider than the text, for the cursor and what's typed next
         let slack = size;
         let width = limit.unwrap_or(tw + slack);
@@ -2719,14 +2714,25 @@ impl App {
             color,
             ..Default::default()
         };
-        let wrap = if limit.is_some() { (width * zoom) as f32 + 1.0 } else { f32::INFINITY };
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _: f32| {
-            let mut job = egui::text::LayoutJob::single_section(buf.as_str().to_owned(), format.clone());
-            job.wrap.max_width = wrap;
-            job.halign = align;
-            // or a space wouldn't move the cursor until something follows it
-            job.keep_trailing_whitespace = true;
-            ui.fonts_mut(|f| f.layout_job(job))
+            let job = |s: &str, whole: bool| {
+                let mut job = egui::text::LayoutJob::single_section(s.to_owned(), format.clone());
+                job.halign = align;
+                // or a space wouldn't move the cursor until something follows it
+                job.keep_trailing_whitespace = whole;
+                job
+            };
+            let source = buf.as_str();
+            let lines = typing::broken(source, &shown(source));
+            let last = lines.len() - 1;
+            // egui would break them elsewhere, as its letters aren't exactly as wide
+            let rows: Vec<_> =
+                lines.iter().enumerate().map(|(i, (l, typed))| ui.fonts_mut(|f| f.layout_job(job(l, *typed || i == last)))).collect();
+            let mut all = egui::Galley::concat(Arc::new(job(source, true)), &rows, ui.pixels_per_point());
+            for (row, (_, typed)) in all.rows.iter_mut().zip(&lines) {
+                row.ends_with_newline = *typed;
+            }
+            Arc::new(all)
         };
         let id = ui.scope_id().with(("text", &t.id));
         let to_text = {

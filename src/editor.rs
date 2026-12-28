@@ -247,6 +247,16 @@ pub fn label_room(kind: &Kind, side: f64) -> f64 {
     room - LABEL_PADDING * 2.0
 }
 
+/// The width the lines of a shape's text are broken at.
+pub fn label_width(c: &Element, size: f64) -> f64 {
+    match c.kind {
+        Kind::Arrow => (c.width * 0.7).max(size * 11.0),
+        Kind::StickyNote => (c.width - note::PADDING * 2.0).max(size),
+        // at least one character fits
+        _ => label_room(&c.kind, c.width).max(size),
+    }
+}
+
 pub fn same_elements(a: &[Arc<Element>], b: &[Arc<Element>]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b) || a == b)
 }
@@ -887,8 +897,7 @@ impl Editor {
         let Some(t) = c.bound_text_id().and_then(|t| self.get(t)).cloned() else { return };
         let (font, size, lh) = (t.font(), t.size(), t.line_height());
         if c.kind == Kind::Arrow {
-            let max = (c.width * 0.7).max(size * 11.0);
-            let shown = text::wrap(font, size, t.source_text(), max);
+            let shown = text::wrap(font, size, t.source_text(), label_width(&c, size));
             let (w, h) = text::measure(font, size, lh, &shown);
             let at = t.extra.get("labelPosition").and_then(Value::as_f64).unwrap_or(0.5);
             let p = along(&global_line(&c), at);
@@ -906,9 +915,7 @@ impl Editor {
             Kind::Diamond => 2.0 * (side.ceil() + pad),
             _ => side.ceil() + pad,
         };
-        // at least one character fits
-        let max_w = inner(c.width).max(size);
-        let shown = text::wrap(font, size, t.source_text(), max_w);
+        let shown = text::wrap(font, size, t.source_text(), label_width(&c, size));
         let (w, h) = text::measure(font, size, lh, &shown);
         let (mut cw, mut ch) = (c.width, c.height);
         if h > inner(ch) {

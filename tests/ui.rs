@@ -6360,6 +6360,84 @@ fn before_letter(h: &H, i: usize) -> Pos2 {
     h.state().canvas.to_screen([e.x + x, e.y + y + l.height / 2.0])
 }
 
+/// The first and the last column with a bright pixel, in each line of a text on the screen.
+fn sides(h: &H, image: &image::RgbaImage, e: &Element) -> Vec<Option<(u32, u32)>> {
+    let (b, canvas) = (shape::unrotated_bounds(e), &h.state().canvas);
+    let r = egui::Rect::from_min_max(canvas.to_screen([b.x1, b.y1]), canvas.to_screen([b.x2, b.y2]));
+    let lines = e.shown_text().split('\n').count();
+    let high = r.height() / lines as f32;
+    let (from, to) = (r.left() as u32 - 8, r.right() as u32 + 8);
+    let line = |n: usize| {
+        let y = r.top() + n as f32 * high;
+        let inked = |x: &u32| (y as u32 + 2..(y + high) as u32 - 2).any(|y| image.get_pixel(*x, y)[0] < 90);
+        Some(((from..to).find(inked)?, (from..to).rev().find(inked)?))
+    };
+    (0..lines).map(line).collect()
+}
+
+/// Texts look the same while they're written in shapes of many widths and when they're done.
+fn lines_stay(tool: Key, font: i64, first: f32) {
+    let mut h = start();
+    system_fonts(&h);
+    let texts = ["sdfdsfsdsdfsd", "some words and a verylongwordindeed", "one\n\ntwo of them  here"];
+    let name = format!("lines-{tool:?}-{font}");
+    for (i, wide) in (0..9).map(|i| (i, first + i as f32 * 13.0)) {
+        h.state_mut().ed.style.font = font;
+        press(&mut h, tool);
+        drag(&mut h, pos2(500.0, 250.0), pos2(500.0 + wide, 480.0));
+        press(&mut h, Key::Enter);
+        for (k, line) in texts[i % 3].split('\n').enumerate() {
+            if k > 0 {
+                press(&mut h, Key::Enter);
+            }
+            write(&mut h, line);
+        }
+        h.event(Event::PointerMoved(pos2(1000.0, 650.0)));
+        h.run_steps(2);
+        let typing = shot(&mut h, &format!("{name}-typing"));
+        if i == 0 {
+            key(&mut h, Key::A, CTRL);
+            shot(&mut h, &format!("{name}-selected"));
+        }
+        press(&mut h, Key::Escape);
+        press(&mut h, Key::Escape);
+        h.run_steps(2);
+        let done = shot(&mut h, &format!("{name}-done-{i}"));
+        let label = els(&h).into_iter().find(|e| e.is_text()).unwrap();
+        let (a, b) = (sides(&h, &typing, &label), sides(&h, &done, &label));
+        let near = |a: u32, b: u32| a.abs_diff(b) <= 5;
+        let same = a.iter().zip(&b).all(|(a, b)| match (a, b) {
+            (Some(a), Some(b)) => near(a.0, b.0) && near(a.1, b.1),
+            (a, b) => a.is_none() && b.is_none(),
+        });
+        assert!(same, "{wide}: {:?}\n{a:?}\n{b:?}", label.shown_text());
+        key(&mut h, Key::A, CTRL);
+        press(&mut h, Key::Delete);
+        assert!(els(&h).is_empty());
+        pause(&mut h);
+    }
+}
+
+#[test]
+fn lines_stay_in_ellipses() {
+    lines_stay(Key::O, 2, 150.0);
+}
+
+#[test]
+fn lines_stay_in_ellipses_by_hand() {
+    lines_stay(Key::O, 5, 159.0);
+}
+
+#[test]
+fn lines_stay_in_diamonds() {
+    lines_stay(Key::D, 5, 153.0);
+}
+
+#[test]
+fn lines_stay_in_rectangles() {
+    lines_stay(Key::R, 2, 156.0);
+}
+
 #[test]
 fn right_to_left_is_typed_as_its_shown() {
     let mut h = start();
