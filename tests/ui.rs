@@ -1652,6 +1652,33 @@ fn export_and_other_dialogs() {
 }
 
 #[test]
+fn an_svg_has_the_size_thats_chosen() {
+    let mut h = start();
+    press(&mut h, Key::R);
+    drag(&mut h, pos2(400.0, 200.0), pos2(600.0, 320.0));
+    key(&mut h, Key::E, CTRL | Modifiers::SHIFT);
+    h.get_by_label("SVG").click();
+    h.run_steps(2);
+    let width = |h: &H| {
+        let svg = h.state().export_svg().unwrap();
+        let after = svg.split(" width=\"").nth(1).unwrap();
+        after.split('"').next().unwrap().parse::<f64>().unwrap()
+    };
+    let twice = width(&h);
+    shot(&mut h, "export-svg-scale");
+    h.get_by_label("1×").click();
+    h.run_steps(2);
+    assert!((width(&h) * 2.0 - twice).abs() < 0.1, "{} and {twice}", width(&h));
+    h.get_by_label("3×").click();
+    h.run_steps(2);
+    assert!((width(&h) * 2.0 - twice * 3.0).abs() < 0.1);
+    // paper has a size of its own
+    h.get_by_label("PDF").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("3×").is_none());
+}
+
+#[test]
 fn a_big_drawing_stays_quick() {
     let mut scene = Scene::default();
     let ed = excalidraw_rs::editor::Editor::default();
@@ -3859,7 +3886,7 @@ fn pictures_can_have_the_drawing_in_them() {
     h.run_steps(3);
     shot(&mut h, "export-svg");
     let svg = h.state().export_svg().unwrap();
-    assert!(svg.contains("<metadata>") && h.query_by_label("3×").is_none());
+    assert!(svg.contains("<metadata>") && h.query_by_label("3×").is_some());
     press(&mut h, Key::Escape);
     assert!(h.state().dialog.is_none());
     for (name, bytes) in [("one.png", &png[..]), ("two.svg", svg.as_bytes()), ("none.png", &plain)] {

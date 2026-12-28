@@ -107,7 +107,7 @@ impl App {
 
         let badge = Rect::from_center_size(pos2(r.center().x, r.bottom() - 30.0), vec2(220.0, 36.0));
         let pages = shown.pages;
-        if *format == Format::Png {
+        if !paged {
             let px = shown.size.map(|v| (v * s.scale).ceil() as u32);
             let text = format!("{} × {} px", px[0], px[1]);
             let text = ui.painter().layout_no_wrap(text, FontId::proportional(12.0), ui.visuals().text_color());
@@ -163,8 +163,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 let frames = scene.elements.iter().any(|e| e.kind == Kind::Frame);
                 match format {
-                    Format::Png => scales(ui, &mut s.scale),
-                    Format::Svg => {}
+                    Format::Png | Format::Svg => scales(ui, &mut s.scale),
                     Format::Pdf => {
                         toggle(ui, plain("app.pdf_frames", "One page per frame"), "", &mut s.each_frame, frames);
                         papers(ui, &mut s.paper);

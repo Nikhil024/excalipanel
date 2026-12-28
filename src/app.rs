@@ -97,10 +97,8 @@ pub enum Next {
 }
 
 fn svg_of(scene: &Scene, s: &ExportSettings) -> Result<String, String> {
-    // there's no choice of a scale for it
-    let s = ExportSettings { scale: ExportSettings::default().scale, ..*s };
     let drawing = s.drawing.then(|| scene.to_file());
-    export::svg(&scene.elements, &scene.files, scene.background(), &s, drawing.as_deref())
+    export::svg(&scene.elements, &scene.files, scene.background(), s, drawing.as_deref())
 }
 
 pub enum Dialog {
