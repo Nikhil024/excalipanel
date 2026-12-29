@@ -11,6 +11,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use excalidraw_rs::architecture::search::Hit;
 use excalidraw_rs::architecture::shared::Delta;
 use excalidraw_rs::architecture::{Id, Kind, Model};
 use rusqlite::{OptionalExtension, params};
@@ -74,6 +75,14 @@ pub struct Used {
     /// The last time within the days that were asked for. 0 if it never was.
     pub last_viewed: i64,
     pub last_changed: i64,
+}
+
+/// Something that was looked for, and what the landscape is called that it's in.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub landscape: Id,
+    pub within: String,
+    pub hit: Hit,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -178,10 +187,30 @@ impl Service {
     }
 
     /// The landscapes that somebody may look at, or one of them.
-    fn seen_landscapes(&self, organization: &str, user: &str, one: Option<&str>) -> Result<Vec<LandscapeInfo>> {
+    pub(crate) fn seen_landscapes(&self, organization: &str, user: &str, one: Option<&str>) -> Result<Vec<LandscapeInfo>> {
         let mut all = self.landscapes(organization, user)?;
         all.retain(|l| one.is_none_or(|o| l.id == o));
         if one.is_some() && all.is_empty() { Err(Error::NotFound) } else { Ok(all) }
+    }
+
+    /// What fits some words in the landscapes that somebody may look at, or in one of them. The best of each come first, `most` at most.
+    pub fn search(&self, organization: &str, user: &str, text: &str, one: Option<&str>, most: usize) -> Result<Vec<Found>> {
+        let text: String = text.trim().chars().take(200).collect();
+        let mut out = vec![];
+        for l in self.seen_landscapes(organization, user, one)?.into_iter().filter(|_| !text.is_empty()) {
+            let hits = self.hub.look(&l.id, |x| {
+                let (p, m) = (x.project(), &x.project().model);
+                excalidraw_rs::architecture::search::search(p, m, &excalidraw_rs::architecture::Graph::new(m), &text, None)
+            });
+            let hits = match hits {
+                Ok(h) => h,
+                // it was deleted just now
+                Err(Error::NotFound) => continue,
+                Err(e) => return Err(e),
+            };
+            out.extend(hits.into_iter().take(most).map(|hit| Found { landscape: l.id.clone(), within: l.name.clone(), hit }));
+        }
+        Ok(out)
     }
 
     /// How much each diagram and flow was used in some days. Only what's still there, and only of landscapes that whoever asks may

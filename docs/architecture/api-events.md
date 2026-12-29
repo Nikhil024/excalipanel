@@ -1,0 +1,142 @@
+# Webhooks
+
+With a webhook another program is told of a change right after it happened. The server sends it a request, signed so that it can tell who it's from. It's a part of
+[the API](api.md), and works the same for people on the web page and for programs with a key.
+
+## Begin
+
+An admin turns on *Other programs can get at landscapes* in the settings, and makes a webhook under *Programs*. The secret is shown once. A key for admins of all
+landscapes can do the same:
+
+```bash
+curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: application/json" \
+  -d '{ "name": "Service catalog", "url": "https://catalog.example.com/changes", "events": ["object", "connection.deleted"] }' https://diagrams.example.com/api/v1/webhooks
+```
+
+| Operation | |
+|---|---|
+| `GET /webhooks`, `GET /webhooks/{webhook}` | What there is, and how it's doing. Never a secret |
+| `POST /webhooks` | A new one, with its secret this once |
+| `PATCH /webhooks/{webhook}` | Another name, address, events or landscapes, or on and off with `active` |
+| `POST /webhooks/{webhook}/secret` | Another secret. With `hours` it's signed with the one before too, for up to a week |
+| `DELETE /webhooks/{webhook}` | Gone, with its history |
+| `GET /webhook-events` | What was sent in the last 30 days, the last first |
+| `POST /webhooks/{webhook}/events/{event}/resend` | Once more, with the same id |
+| `GET /webhook-events/types` | What there can be events of |
+
+- `events` has to be said. There's none that somebody gets without choosing it
+- Without `landscapes` it's all of them, also those that come later
+- **Whoever gets events learns what's in these landscapes.** So only admins make webhooks, and a key for some landscapes can't
+- It belongs to the organization. If whoever made it leaves, it goes on, so look through the list then
+
+## What there are events of
+
+| | `.created` | `.changed` | `.deleted` | In the API this was compared with |
+|---|---|---|---|---|
+| `object` | Yes | Yes | Yes | There, as far as its list of names tells |
+| `connection` | Yes | Yes | Yes | There, as far as its list of names tells |
+| `diagram`, `diagram-group`, `flow` | Yes | Yes | Yes | *Provisional* |
+| `tag`, `tag-group` | Yes | Yes | Yes | *Provisional* |
+| `domain`, `technology`, `version` | Yes | Yes | Yes | Not in its list |
+| Comments | No | No | No | They're between people, and can be for some of them only |
+| Teams | No | No | No | They belong to the organization, and are in landscapes as copies |
+| Decisions, proposals | No | No | No | They can be drafts. Once a proposal is taken over, what it changed is told |
+| Landscapes themselves | No | No | No | Ask for the list |
+
+**Provisional** means that the names of these events are known, but not what's in them, when they're sent, how often, or in which order: the pages that say so
+couldn't be looked at. What's here is what Excalipanel does, and isn't meant to be the same. The first two rows have the same limit for anything beyond their names.
+
+An example of each is in [`service/tests/data/events`](../../service/tests/data/events), and the test `there_is_an_example_of_each` makes them. The exact fields are under
+`webhooks` in the [description of the API](api/openapi.json).
+
+## What's sent
+
+```
+POST /changes HTTP/1.1
+content-type: application/json
+webhook-id: evt_5f0c61dd0c1e4d3f9a6c7b8e2d4a1f03
+webhook-timestamp: 1798804800
+webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
+```
+
+```json
+{
+  "type": "object.changed",
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "data": {
+    "organization": "…", "landscape": "…", "revision": 12, "by": "…", "id": "shop",
+    "record": { "id": "shop", "name": "Online shop", "kind": "system", "domain": "commerce", "parent": "r-commerce" },
+    "before": { "name": "Shop" }
+  }
+}
+```
+
+- `record` is the whole record, as `GET` gives it. If it was deleted, it's as it was before
+- `before` only has the fields that are different, as they were
+- `revision` is the one that the landscape got, as in the header `Revision`. All that was changed at once has the same, and each record has an event of its own.
+  What's new or changed comes first, with tags before objects, objects before connections, and these before diagrams. What's deleted comes last, the other way around
+- `by` is the id of the person or key that did it, so a program can leave out what it did itself. Names of people aren't in it, but for `author` of a new version
+- With a record of more than 64 KB, `tooLarge` is there instead of `record` and `before`. Ask for it with its `id`
+- What a new landscape comes with isn't told, and neither is anything that happens in a proposal
+
+## Checking it
+
+The headers and the signature are those of [Standard Webhooks](https://www.standardwebhooks.com), so its libraries can check them: HMAC-SHA-256 over
+`{webhook-id}.{webhook-timestamp}.{body}`, with what's behind `whsec_` as the key, in Base64. In the time of a change of the secret there are two signatures, with a space
+between. One that fits is enough.
+
+There are complete receivers in [Python, Node and Java](../../service/examples/webhooks). Each does these four things, and yours should too:
+
+1. Check the body as it came, before reading it as JSON
+2. Refuse what's older than five minutes. The libraries do
+3. Remember each `webhook-id` that's done, and do nothing if it comes again
+4. Answer with 2xx once it's safe with you, within 15 seconds. What takes longer is done after that
+
+## What's promised
+
+- **Only what was kept is told, and all of it.** Events are made from the changes that the server keeps anyway, and how far that got is kept in the same step as the events. A
+  change that's refused or taken back halfway is nowhere in there. If the server goes down in between, it goes on from there
+- **At least once.** If an answer gets lost, the same event comes again, with the same id and the same body. Only the time of sending and the signature are new
+- **In order for each landscape.** The next event of a landscape is sent once the one before it arrived or was given up. That way a copy of a landscape is never put together
+  in the wrong order, and somebody who's away isn't asked thousands of times. The price: one event that fails again and again holds up the others of its landscape.
+  Between landscapes there's no order, and what's sent by hand is out of order. To be sure, compare `revision`
+- **Eight times.** Anything but 2xx within 15 seconds is tried again, after 10 seconds, 1, 5 and 30 minutes, and 2, 5 and 10 hours. That's about 18 hours. `410` means that nothing more is
+  wanted, and turns the webhook off at once
+- **Then it's turned off.** If an event was given up and nothing got through since its first try, the webhook is turned off. The page says why, and admins get a mail
+- **What happens while it's off isn't told, also not later.** The same goes for what was waiting then, but that's in the history and can be sent by hand. After a longer break, load the
+  landscape again. It's the same if the organization doesn't let other programs in for a while
+- **Nobody waits for others.** At once there are 8 requests of an organization at most, of these 4 to the same server, and 64 in all. If there's more to tell than 1,000 events, the rest waits as
+  changes until there's room
+- The history is kept for 30 days, with what was sent, and has the last 5,000 events of each webhook. Of an answer only the status is kept, and nothing else is ever looked at or shown
+
+## Where it can be sent
+
+Only to `https`, and only to computers on the internet. That's looked at when a webhook is made, and again each time that something is sent:
+
+- The name is looked up, and if any of its addresses is one of this computer, a private network, link-local (where clouds tell their secrets), unique local, shared, multicast, reserved or
+  for documentation, nothing is sent. That's also so for IPv4 in IPv6, however it's written. For IPv6, only what's given out as public counts
+- The connection goes to the very addresses that were looked at. The name isn't looked up a second time, so it's of no use to have it stand for something else by then
+- Nothing that an answer leads to is followed, and no name or password can be in the address
+- Whether a name is unknown or inside isn't told, or somebody could find out what there is inside
+
+For a program in your own network, whoever runs the server names it in `EXCALIPANEL_WEBHOOKS_INSIDE`, such as `https://hooks.internal,http://localhost:9000`. It's the whole server with its port, and only that
+one. With `http` nothing is encrypted. The certificate always has to be one that browsers know, so one of your own authority doesn't work yet. Neither does a proxy for what
+goes out: the server has to reach the internet by itself.
+
+## How the secret is kept
+
+To sign, the server needs the secret itself, so a fingerprint as with keys isn't enough. It isn't written down either:
+
+- In the database there's a random word for each webhook, and a fingerprint of the secret. The secret is made from this word and a key each time it's needed
+- That key is in the file `webhooks.key` in the data folder, made with the first webhook, and only readable for the account that the server runs under
+- **Backups don't have it.** Whoever finds one can't sign anything. Keep the file somewhere else, apart from the backups
+- If it's missing or another one after a move, the server can tell by the fingerprint. It turns the webhooks off instead of sending what nobody can check. Give each a new secret then, or bring the
+  file back, and turn them on
+- Whoever can read the whole data folder can sign. They can also read all landscapes there
+
+If a request is repeated with the same `Idempotency-Key`, the answer comes without the secret, as it would have to be kept for that. Change the secret if the first answer got lost.
+
+## What was tried
+
+`cargo test -p excalipanel-service --test v1_hooks` has it all, with receivers on this computer. With `-- --ignored` the three examples take real events and check them with `standardwebhooks` 1.4.2 for
+Python, Node and Java. **Nothing was sent over the internet**, and no program of somebody else got any of it.

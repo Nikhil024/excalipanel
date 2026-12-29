@@ -1,0 +1,14 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-version",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "id": "new-version"
+    },
+    "revision": 13
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "version.deleted"
+}

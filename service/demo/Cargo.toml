@@ -1,0 +1,23 @@
+[package]
+name = "excalipanel-demo"
+version = "1.7.0"
+edition = "2024"
+description = "A server of Excalipanel with something in it, to be tried on one's own computer"
+license = "MIT"
+publish = false
+
+[dependencies]
+excalidraw-rs = { path = "../.." }
+excalipanel-service = { path = ".." }
+axum = "0.8"
+base64 = "0.23.1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
+rand = "0.10.5"
+rusqlite = { version = "0.44", features = ["backup", "bundled"] }
+rsa = { version = "0.10", features = ["encoding"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+serde_urlencoded = "0.7"
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+ureq = { version = "3.6", default-features = false, features = ["json", "platform-verifier", "rustls"] }

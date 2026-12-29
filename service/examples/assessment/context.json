@@ -1,0 +1,302 @@
+{
+  "format": "excalipanel-assessment-context",
+  "version": 1,
+  "about": {
+    "name": "Checkout example",
+    "revision": 1,
+    "exported": 1798804800000,
+    "texts": false
+  },
+  "domains": [
+    {
+      "id": "commerce",
+      "name": "Commerce"
+    },
+    {
+      "id": "payments",
+      "name": "Payments"
+    }
+  ],
+  "parts": [
+    {
+      "id": "agent",
+      "name": "Support agent",
+      "status": "live",
+      "technologies": [],
+      "tags": [],
+      "type": "actor",
+      "domain": "commerce",
+      "external": false
+    },
+    {
+      "id": "api",
+      "name": "Orders API",
+      "status": "live",
+      "technologies": [
+        "Rust"
+      ],
+      "tags": [
+        "Risk: Critical"
+      ],
+      "type": "app",
+      "domain": "commerce",
+      "external": false,
+      "within": "shop"
+    },
+    {
+      "id": "bank",
+      "name": "Bank",
+      "status": "live",
+      "technologies": [],
+      "tags": [
+        "Data: Card data"
+      ],
+      "type": "system",
+      "domain": "payments",
+      "external": true
+    },
+    {
+      "id": "db",
+      "name": "Orders DB",
+      "status": "live",
+      "technologies": [
+        "PostgreSQL"
+      ],
+      "tags": [
+        "Data: Personal data",
+        "Risk: Single point of failure"
+      ],
+      "type": "store",
+      "domain": "commerce",
+      "external": false,
+      "within": "shop"
+    },
+    {
+      "id": "events",
+      "name": "Order events",
+      "status": "live",
+      "technologies": [
+        "Apache Kafka"
+      ],
+      "tags": [],
+      "type": "store",
+      "domain": "commerce",
+      "external": false,
+      "within": "shop"
+    },
+    {
+      "id": "mail",
+      "name": "Mail service",
+      "status": "live",
+      "technologies": [],
+      "tags": [
+        "Data: Personal data"
+      ],
+      "type": "system",
+      "domain": "commerce",
+      "external": true
+    },
+    {
+      "id": "payer",
+      "name": "Payment client",
+      "status": "live",
+      "technologies": [
+        "Rust"
+      ],
+      "tags": [
+        "Data: Card data"
+      ],
+      "type": "component",
+      "domain": "commerce",
+      "external": false,
+      "within": "api"
+    },
+    {
+      "id": "shop",
+      "name": "Shop",
+      "status": "live",
+      "technologies": [],
+      "tags": [
+        "Risk: Critical"
+      ],
+      "type": "system",
+      "domain": "commerce",
+      "external": false
+    },
+    {
+      "id": "shopper",
+      "name": "Shopper",
+      "status": "live",
+      "technologies": [],
+      "tags": [
+        "Data: Personal data"
+      ],
+      "type": "actor",
+      "domain": "commerce",
+      "external": false
+    },
+    {
+      "id": "validator",
+      "name": "Order validator",
+      "status": "live",
+      "technologies": [
+        "Rust"
+      ],
+      "tags": [],
+      "type": "component",
+      "domain": "commerce",
+      "external": false,
+      "within": "api"
+    },
+    {
+      "id": "web",
+      "name": "Web shop",
+      "status": "live",
+      "technologies": [
+        "React"
+      ],
+      "tags": [],
+      "type": "app",
+      "domain": "commerce",
+      "external": false,
+      "within": "shop"
+    },
+    {
+      "id": "worker",
+      "name": "Receipts worker",
+      "status": "future",
+      "technologies": [
+        "Rust"
+      ],
+      "tags": [
+        "Data: Personal data"
+      ],
+      "type": "app",
+      "domain": "commerce",
+      "external": false,
+      "within": "shop"
+    }
+  ],
+  "connections": [
+    {
+      "id": "asks",
+      "name": "Looks up orders",
+      "status": "live",
+      "technologies": [],
+      "tags": [],
+      "from": "agent",
+      "to": "shop",
+      "direction": "outgoing"
+    },
+    {
+      "id": "buys",
+      "name": "Buys things",
+      "status": "live",
+      "technologies": [],
+      "tags": [],
+      "from": "shopper",
+      "to": "shop",
+      "direction": "outgoing"
+    },
+    {
+      "id": "charges",
+      "name": "Charges the card",
+      "status": "live",
+      "technologies": [],
+      "tags": [
+        "Data: Card data"
+      ],
+      "from": "payer",
+      "to": "bank",
+      "direction": "outgoing"
+    },
+    {
+      "id": "mails",
+      "name": "Sends mail",
+      "status": "future",
+      "technologies": [],
+      "tags": [],
+      "from": "worker",
+      "to": "mail",
+      "direction": "outgoing"
+    },
+    {
+      "id": "pays",
+      "name": "Authorizes payment",
+      "status": "live",
+      "technologies": [],
+      "tags": [
+        "Data: Card data"
+      ],
+      "from": "shop",
+      "to": "bank",
+      "direction": "outgoing"
+    },
+    {
+      "id": "places",
+      "name": "Places orders",
+      "status": "live",
+      "technologies": [],
+      "tags": [],
+      "from": "web",
+      "to": "api",
+      "direction": "outgoing"
+    },
+    {
+      "id": "sends",
+      "name": "Sends receipts",
+      "status": "live",
+      "technologies": [],
+      "tags": [],
+      "from": "shop",
+      "to": "mail",
+      "direction": "outgoing"
+    },
+    {
+      "id": "stores",
+      "name": "Reads and writes",
+      "status": "live",
+      "technologies": [],
+      "tags": [
+        "Data: Personal data"
+      ],
+      "from": "api",
+      "to": "db",
+      "direction": "outgoing"
+    },
+    {
+      "id": "tells",
+      "name": "Tells of new orders",
+      "status": "future",
+      "technologies": [
+        "Apache Kafka"
+      ],
+      "tags": [],
+      "from": "api",
+      "to": "worker",
+      "direction": "outgoing",
+      "via": "events"
+    },
+    {
+      "id": "then",
+      "name": "Then",
+      "status": "live",
+      "technologies": [],
+      "tags": [],
+      "from": "validator",
+      "to": "payer",
+      "direction": "outgoing"
+    },
+    {
+      "id": "uses",
+      "name": "Opens",
+      "status": "live",
+      "technologies": [],
+      "tags": [],
+      "from": "shopper",
+      "to": "web",
+      "direction": "outgoing"
+    }
+  ],
+  "outside": []
+}

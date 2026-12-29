@@ -307,7 +307,9 @@ impl App {
             if (e.width * self.canvas.zoom) < 70.0 || !(some || selected) || (self.view && !some) {
                 continue;
             }
-            all.push((placement, object, o.name.clone(), count, corner));
+            // one that's only there while it's selected goes above the row of tags, which has no room for it
+            let lift = if some || o.tags.is_empty() && o.teams.is_empty() { 0.0 } else { 22.0 * self.canvas.zoom.min(1.0) as f32 };
+            all.push((placement, object, o.name.clone(), count, corner - vec2(0.0, lift)));
         }
         // what lines go through is a button too
         let mut via = vec![];
@@ -315,7 +317,8 @@ impl App {
             let Some(edge) = e.part_of() else { continue };
             let connection = self.diagram().and_then(|d| Some(d.edges.get(edge)?.connection.clone()));
             let o = connection.and_then(|c| s.model().objects.get(s.model().connections.get(&c)?.via.as_ref()?).cloned());
-            let r = Rect::from_two_pos(self.canvas.to_screen([e.x, e.y]), self.canvas.to_screen([e.x + e.width, e.y + e.height]));
+            let b = crate::shape::scene_bounds(e);
+            let r = Rect::from_two_pos(self.canvas.to_screen([b.x1, b.y1]), self.canvas.to_screen([b.x2, b.y2]));
             via.extend(o.map(|o| (edge.to_string(), r, o)));
         }
         let mut wanted = None;
@@ -362,17 +365,19 @@ impl App {
         for (placement, object, name, count, corner) in all {
             let text = if count > 0 { count.to_string() } else { String::new() };
             let color = ui.visuals().text_color();
-            let text = ui.painter().layout_no_wrap(text, FontId::proportional(12.0), color);
-            let width = 24.0 + if count > 0 { text.size().x + 5.0 } else { 0.0 };
-            let r = Rect::from_min_size(corner - vec2(width + 5.0, 27.0), vec2(width, 22.0));
+            // it gets smaller along with the box, so that it stays clear of the tags and of the corner's curve
+            let k = (self.canvas.zoom as f32).clamp(0.5, 1.0);
+            let text = ui.painter().layout_no_wrap(text, FontId::proportional(12.0 * k), color);
+            let width = 24.0 * k + if count > 0 { text.size().x + 5.0 * k } else { 0.0 };
+            let r = Rect::from_min_size(corner - vec2(width + 16.0 * k, 31.0 * k), vec2(width, 22.0 * k));
             let resp = ui.interact(r, egui::Id::unique(("into", &placement)), Sense::click());
             let label = fill("arch.go_into", "Go into {name}", &[("name", &name)]);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
             let v = ui.visuals();
             let line = egui::Stroke::new(1.0, if resp.hovered() { accent(v.dark_mode) } else { Color32::from_gray(150) });
-            ui.painter().rect(r, 6.0, v.panel_fill, line, egui::StrokeKind::Inside);
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(14.0, 14.0)), INTO, color, 1.4);
-            ui.painter().galley(pos2(r.left() + 22.0, r.center().y - text.size().y / 2.0), text, color);
+            ui.painter().rect(r, 11.0 * k, v.panel_fill, line, egui::StrokeKind::Inside);
+            icons::paint(ui.painter(), Rect::from_center_size(pos2(r.left() + 12.0 * k, r.center().y), vec2(14.0, 14.0) * k), INTO, color, 1.4 * k);
+            ui.painter().galley(pos2(r.left() + 22.0 * k, r.center().y - text.size().y / 2.0), text, color);
             self.architecture.marks.push((placement, r));
             if resp.on_hover_text(label).clicked() {
                 go = Some(object);

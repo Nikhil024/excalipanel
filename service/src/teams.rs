@@ -22,7 +22,7 @@ use std::sync::Arc;
 /// So many objects are listed for each landscape. How many there are is always told.
 const MOST: usize = 200;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamInfo {
     pub id: Id,
@@ -32,10 +32,11 @@ pub struct TeamInfo {
     pub members: Vec<TeamMember>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct TeamMember {
     pub user: Id,
     pub name: String,
+    #[schemars(with = "String")]
     pub role: Role,
     /// Only for admins.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,7 +86,7 @@ pub fn records(db: &Connection, organization: &str) -> Result<BTreeMap<Id, Team>
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn is_color(c: &str) -> bool {
+pub(crate) fn is_color(c: &str) -> bool {
     c.is_empty() || c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -201,7 +202,8 @@ impl Service {
         self.store.all(|t| {
             admin(t, organization, by)?;
             t.query_row("SELECT 1 FROM teams WHERE id = ? AND organization = ?", params![team, organization], |_| Ok(())).optional()?.ok_or(Error::NotFound)?;
-            role(t, organization, user)?;
+            // a key has a role too, but it's nobody who could be in a team
+            crate::orgs::member_role(t, organization, user)?;
             let q = if is_in { "INSERT OR IGNORE INTO team_members (team, user) VALUES (?, ?)" } else { "DELETE FROM team_members WHERE team = ? AND user = ?" };
             t.execute(q, params![team, user])?;
             Ok(())
@@ -263,15 +265,15 @@ impl Service {
         self.mend_teams_of(None, "")
     }
 
-    /// What teams own in the landscapes that somebody may look at. `then` says what becomes of a lock.
-    fn holdings(&self, organization: &str, user: &str, fits: impl Fn(&Object) -> bool, then: impl Fn(&Object) -> Option<Then>) -> Result<Vec<Holding>> {
+    /// What teams own in the landscapes that somebody may look at, with so many objects of each at most. `then` says what becomes of a lock.
+    fn holdings(&self, organization: &str, user: &str, most: usize, fits: impl Fn(&Object) -> bool, then: impl Fn(&Object) -> Option<Then>) -> Result<Vec<Holding>> {
         let mut out = vec![];
         for l in self.landscapes(organization, user)? {
             let (count, objects) = self.hub.look(&l.id, |x| {
                 let mut all: Vec<&Arc<Object>> = x.project().model.objects.values().filter(|o| o.kind != ObjectKind::Root && fits(o)).collect();
                 all.sort_by_cached_key(|o| (!policy::is_locked(o), plain_name(&o.name), o.id.clone()));
                 let owned = |o: &&Arc<Object>| Owned { id: o.id.clone(), name: o.name.clone(), kind: o.kind, locked: policy::is_locked(o), then: then(o) };
-                (all.len(), all.iter().take(MOST).map(owned).collect())
+                (all.len(), all.iter().take(most).map(owned).collect())
             })?;
             if count > 0 {
                 out.push(Holding { landscape: l.id, name: l.name, count, objects });
@@ -282,7 +284,13 @@ impl Service {
 
     pub fn owned_by(&self, organization: &str, user: &str, team: &str) -> Result<Vec<Holding>> {
         self.team_there(organization, user, team)?;
-        self.holdings(organization, user, |o| o.teams.iter().any(|t| t == team), |_| None)
+        self.holdings(organization, user, MOST, |o| o.teams.iter().any(|t| t == team), |_| None)
+    }
+
+    /// The same with every object, for whoever takes it in parts.
+    pub fn all_owned_by(&self, organization: &str, user: &str, team: &str) -> Result<Vec<Holding>> {
+        self.team_there(organization, user, team)?;
+        self.holdings(organization, user, usize::MAX, |o| o.teams.iter().any(|t| t == team), |_| None)
     }
 
     fn team_there(&self, organization: &str, user: &str, team: &str) -> Result<()> {
@@ -333,7 +341,7 @@ impl Service {
                 _ => None,
             }
         };
-        self.holdings(organization, by, |o| then(o).is_some(), then)
+        self.holdings(organization, by, MOST, |o| then(o).is_some(), then)
     }
 
     /// Who owns what's called something, for anybody who may look at it.
@@ -375,7 +383,7 @@ fn teams_of(db: &Connection, organization: &str, user: &str) -> Result<Vec<TeamI
     Ok(out)
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct NewTeam {
     pub name: Option<String>,
     /// As in `#1971c2`, or empty.

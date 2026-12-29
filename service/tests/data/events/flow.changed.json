@@ -1,0 +1,21 @@
+{
+  "data": {
+    "before": {
+      "name": "Send a parcel"
+    },
+    "by": "person-1",
+    "id": "new-flow",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "created": 1798804800000,
+      "diagram": "new-diagram",
+      "id": "new-flow",
+      "name": "Another flow",
+      "updated": 1798804800000
+    },
+    "revision": 8
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "flow.changed"
+}

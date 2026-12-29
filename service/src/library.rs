@@ -37,8 +37,9 @@ pub struct AiPolicy {
     pub why: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "OrganizationTechnology")]
 pub struct Own {
     pub id: Id,
     pub name: String,
@@ -50,11 +51,11 @@ pub struct Own {
     /// `private`, `proposed`, `accepted` or `rejected`: what became of the last time that it was proposed.
     pub state: String,
     /// Why it was rejected.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct NewTechnology {
     pub name: Option<String>,
     pub description: Option<String>,
@@ -266,6 +267,20 @@ impl Service {
         })
     }
 
+    /// The picture of one that an organization has for itself, or without one of those that all have. These also if they were taken out
+    /// of the list since.
+    pub fn technology_picture(&self, own: Option<(&str, &str)>, id: &str) -> Result<Vec<u8>> {
+        let db = self.store.db();
+        let k = match own {
+            Some((organization, user)) => {
+                role(&db, organization, user)?;
+                kept(&db, "technologies", id, Some(organization))?
+            }
+            None => kept(&db, "common_technologies", id, None)?,
+        };
+        k.picture.ok_or(Error::NotFound)
+    }
+
     // ------------------------------------------------------------- for whoever runs the server
 
     pub fn proposals(&self, me: &Me) -> Result<Vec<Value>> {
@@ -378,31 +393,26 @@ async fn remove(State(s): State<App>, Who(me): Who, Path((o, t)): Path<(String, 
 }
 
 /// What's in here was drawn by this server, so it's a PNG whatever was sent.
-fn shown(k: Kept) -> Result<Response> {
-    let png = k.picture.ok_or(Error::NotFound)?;
-    Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("image/png")), (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"))], png).into_response())
+fn shown(png: Vec<u8>) -> Response {
+    ([(header::CONTENT_TYPE, HeaderValue::from_static("image/png")), (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"))], png).into_response()
 }
 
 async fn own_picture(State(s): State<App>, Who(me): Who, Path((o, t)): Path<(String, String)>) -> Result<Response> {
     let (o, t) = (checked(&o)?, checked(&t)?);
-    apart(move || {
-        let db = s.store.db();
-        role(&db, &o, &me.user)?;
-        shown(kept(&db, "technologies", &t, Some(&o))?)
-    }).await
+    apart(move || Ok(shown(s.technology_picture(Some((&o, &me.user)), &t)?))).await
 }
 
 /// Also of those that were taken out of the list since, for whoever has it open.
 async fn common_picture(State(s): State<App>, Who(_): Who, Path(t): Path<String>) -> Result<Response> {
     let t = checked(&t)?;
-    apart(move || shown(kept(&s.store.db(), "common_technologies", &t, None)?)).await
+    apart(move || Ok(shown(s.technology_picture(None, &t)?))).await
 }
 
 async fn proposed_picture(State(s): State<App>, Who(me): Who, Path(p): Path<String>) -> Result<Response> {
     let p = checked(&p)?;
     apart(move || {
         s.operator(&me)?;
-        shown(kept(&s.store.db(), "proposed_technologies", &p, None)?)
+        Ok(shown(kept(&s.store.db(), "proposed_technologies", &p, None)?.picture.ok_or(Error::NotFound)?))
     }).await
 }
 

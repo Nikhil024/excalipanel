@@ -3,7 +3,7 @@
 
 use crate::error::{Error, Result};
 use crate::hex;
-use excalidraw_rs::architecture::shared::Delta;
+use excalidraw_rs::architecture::shared::{Delta, DraftNews, VersionNews};
 use excalidraw_rs::architecture::{Id, Project};
 use excalidraw_rs::model::FileData;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -130,6 +130,8 @@ CREATE TABLE link_sessions (
 CREATE INDEX link_sessions_of ON link_sessions (link);
 ", crate::comments::TABLES, "
 CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+", crate::keys::TABLES, crate::assistants::TABLES, crate::logs::TABLES, crate::hooks::TABLES, crate::v1::jobs::TABLES, "
+ALTER TABLE links ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;
 "];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
@@ -240,6 +242,12 @@ impl Store {
             )?;
             if n != 1 {
                 return Err(Error::Conflict("The landscape isn't there any more, or something else changed it.".into()));
+            }
+            // whatever gets the same id one day, a link to what's gone doesn't show it
+            let versions = d.versions.iter().filter_map(|v| if let VersionNews::Gone(id) = v { Some(("version", id)) } else { None });
+            let drafts = d.drafts.iter().filter_map(|n| if let DraftNews::Gone(id) = n { Some(("draft", id)) } else { None });
+            for (kind, id) in versions.chain(drafts) {
+                t.execute("UPDATE links SET gone = 1 WHERE landscape = ? AND source ->> 'kind' = ? AND source ->> 'id' = ?", params![landscape, kind, id])?;
             }
             if d.seq.is_multiple_of(BETWEEN) {
                 checkpoint(t, landscape, d.seq, p, d.time)?;

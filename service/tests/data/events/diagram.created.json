@@ -1,0 +1,20 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-diagram",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "created": 1798804800000,
+      "group": "new-diagram-group",
+      "id": "new-diagram",
+      "level": "context",
+      "name": "Delivery",
+      "scope": "r-new",
+      "updated": 1798804800000
+    },
+    "revision": 1
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "diagram.created"
+}

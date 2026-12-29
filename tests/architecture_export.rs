@@ -422,3 +422,40 @@ fn exports_of_drawings_still_work() {
     assert_eq!(String::from_utf8_lossy(&pdf).matches("/Type /Page ").count(), 2);
     assert!(!String::from_utf8_lossy(&pdf).contains("/Type3") && svg.contains("<path"), "nothing about it is different");
 }
+
+/// Tags, teams and states are round, and stay clear of the box's curved corners and of each other, also in a box that's small.
+#[test]
+fn tags_stay_clear_of_the_corners() {
+    let p = example();
+    let sizes = [None, Some([170.0, 110.0]), Some([420.0, 260.0])];
+    let mut seen = 0;
+    for size in sizes {
+        for d in p.model.diagrams.clone().values() {
+            let mut d = (**d).clone();
+            for b in d.placements.values_mut().filter(|b| b.inside.is_none()) {
+                [b.width, b.height] = size.unwrap_or([b.width, b.height]);
+            }
+            let s = picture::picture(&p.model, &d, &p.files, &Shown::default());
+            for b in d.placements.keys() {
+                let Some(r) = s.elements.iter().find(|e| e.id == *b) else { continue };
+                let radius = excalidraw_rs::shape::corner_radius(r.width.min(r.height), r);
+                let on_it = |e: &&Arc<excalidraw_rs::model::Element>| e.id.starts_with(&format!("{b}-")) && e.id.ends_with("-back");
+                let pills: Vec<_> = s.elements.iter().filter(on_it).map(|e| excalidraw_rs::shape::scene_bounds(e)).collect();
+                for (i, t) in pills.iter().enumerate() {
+                    seen += 1;
+                    let half = (t.y2 - t.y1) / 2.0;
+                    // the round ends are what's nearest to a corner
+                    for x in [t.x1 + half, t.x2 - half] {
+                        let y = t.y1 + half;
+                        let (inner_x, inner_y) = (x.clamp(r.x + radius, r.x + r.width - radius), y.clamp(r.y + radius, r.y + r.height - radius));
+                        let clear = radius - (x - inner_x).hypot(y - inner_y) - half;
+                        assert!(clear >= 5.0, "{b} in {} at {size:?}: {clear} from the border", d.name);
+                    }
+                    let apart = |o: &excalidraw_rs::geom::Bounds| o.x2 <= t.x1 || t.x2 <= o.x1 || o.y2 <= t.y1 || t.y2 <= o.y1;
+                    assert!(pills[i + 1..].iter().all(apart), "{b} in {} at {size:?}: one lies on another", d.name);
+                }
+            }
+        }
+    }
+    assert!(seen > 20, "{seen}");
+}

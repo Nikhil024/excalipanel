@@ -26,6 +26,8 @@ pub enum Error {
     /// So much was changed since that it has to be loaded again.
     Behind,
     TooMany,
+    /// The same is being done just now, and takes longer than anybody waits.
+    Busy,
     /// Something here is broken. Has what for the log.
     Broken(String),
 }
@@ -79,6 +81,7 @@ impl Error {
             Error::Both(_) => (StatusCode::CONFLICT, "both", s("Somebody else changed the same.")),
             Error::Behind => (StatusCode::GONE, "behind", s("Too much was changed since. Load it again.")),
             Error::TooMany => (StatusCode::TOO_MANY_REQUESTS, "too-many", s("Too many at once. Try again in a while.")),
+            Error::Busy => (StatusCode::SERVICE_UNAVAILABLE, "busy", s("The same is still being done. Ask again in a moment.")),
             Error::Broken(_) => (StatusCode::INTERNAL_SERVER_ERROR, "broken", s("Something went wrong on the server. Nothing was changed.")),
         }
     }

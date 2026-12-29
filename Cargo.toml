@@ -1,5 +1,5 @@
 [workspace]
-members = ["service"]
+members = ["service", "service/demo"]
 # the server is only built when it's asked for
 default-members = ["."]
 
@@ -19,6 +19,10 @@ autobins = false
 name = "excalipanel"
 path = "src/main.rs"
 
+[features]
+# descriptions of the records, for the server's API
+schema = ["dep:schemars"]
+
 [dependencies]
 arboard = "3.7.0"
 base64 = "0.23.1"
@@ -34,6 +38,7 @@ raw-window-handle = "0.6.2"
 resvg = { version = "0.51.0", default-features = false, features = ["system-fonts", "text"] }
 rfd = "0.18.0"
 rustybuzz = "0.20.1"
+schemars = { version = "1.2", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 sha2 = "0.11"

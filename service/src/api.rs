@@ -24,7 +24,7 @@ use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;
 
 pub type App = Arc<Service>;
-type Asking = HashMap<String, String>;
+pub(crate) type Asking = HashMap<String, String>;
 
 const MB: usize = 1 << 20;
 
@@ -81,18 +81,35 @@ pub fn router(s: App) -> Router {
         .merge(crate::pages::api_routes())
         .merge(crate::comments::routes())
         .merge(crate::links::routes())
+        .merge(crate::v1::routes())
         .fallback(async || Error::NotFound)
-        .layer(DefaultBodyLimit::max(64 * MB));
+        .layer(DefaultBodyLimit::max(64 * MB))
+        .layer(middleware::from_fn_with_state(s.clone(), known_first));
     Router::new()
         .route("/health", get(health))
         .route("/sign-in", get(sign_in))
         .route("/sign-in/back", get(signed_in))
         .nest("/api", api)
         .merge(crate::pages::routes())
+        .merge(crate::assistants::routes())
+        .merge(crate::mcp::routes())
         .layer(middleware::from_fn(crate::pages::told))
         .merge(crate::viewer::routes())
         .layer(middleware::from_fn(careful))
         .with_state(s)
+}
+
+/// Nobody sends something large before it's known who they are. Operations for programs look at that themselves.
+async fn known_first(State(s): State<App>, r: Asked, next: Next) -> Response {
+    let length = r.headers().get(header::CONTENT_LENGTH).and_then(|l| l.to_str().ok()?.parse::<usize>().ok());
+    let small = r.method() == Method::GET || length.is_some_and(|l| l <= 64 << 10) || length.is_none() && !r.headers().contains_key(header::TRANSFER_ENCODING);
+    if !small && !r.uri().path().starts_with("/v1/") {
+        let (headers, method) = (r.headers().clone(), r.method().clone());
+        if let Err(e) = me(&s, &headers, &method).await {
+            return e.into_response();
+        }
+    }
+    next.run(r).await
 }
 
 /// What every answer has, whatever it is.
@@ -322,20 +339,9 @@ struct NewLandscape {
 async fn add_landscape(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>, Json(n): Json<NewLandscape>) -> Result<(StatusCode, Json<Value>)> {
     let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
     apart(move || {
-        let request = checked(&n.request).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
-        // before all of it is read, and again when it's kept
-        crate::orgs::admin(&s.store.db(), &o, &me.user)?;
-        let p = match n.project {
-            Some(v) => Project::parse(&v.to_string()).map_err(|e| Error::Bad(format!("The project can't be read: {e}")))?,
-            None => Project::empty(&crate::orgs::named(n.name.as_deref().unwrap_or_default())?, "Main"),
-        };
-        if let Some(e) = p.model.problems().into_iter().next() {
-            return Err(e.into());
-        }
-        let id = s.store.all(|t| {
-            crate::orgs::admin(t, &o, &me.user)?;
-            store::add_landscape(t, &o, &me.user, Some(&request), &p, s.now())
-        })?;
+        // one with a project has the name that's in it
+        let name = n.name.filter(|_| n.project.is_none());
+        let id = s.new_landscape(&o, &me.user, &n.request, name.as_deref(), n.project)?;
         Ok((StatusCode::CREATED, Json(json!(s.landscape_info(&id, &me.user)?))))
     }).await
 }
@@ -405,19 +411,8 @@ async fn put_image(State(s): State<App>, method: Method, headers: HeaderMap, Pat
 async fn search(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>, Query(q): Query<Asking>) -> Result<Json<Value>> {
     let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
     apart(move || {
-        let text = q.get("q").map(|t| t.trim().chars().take(200).collect::<String>()).unwrap_or_default();
-        let mut out = vec![];
-        for l in s.landscapes(&o, &me.user)?.into_iter().filter(|_| !text.is_empty()) {
-            let hits = s.hub.look(&l.id, |x| {
-                let (p, m) = (x.project(), &x.project().model);
-                excalidraw_rs::architecture::search::search(p, m, &excalidraw_rs::architecture::Graph::new(m), &text, None)
-            })?;
-            out.extend(hits.into_iter().take(20).map(|h| {
-                json!({ "landscape": l.id, "in": l.name, "target": h.target, "name": h.name, "place": h.place })
-            }));
-        }
-        out.truncate(100);
-        Ok(Json(json!(out)))
+        let all = s.search(&o, &me.user, q.get("q").map_or("", |t| t.as_str()), None, 20)?;
+        Ok(Json(all.into_iter().take(100).map(|f| json!({ "landscape": f.landscape, "in": f.within, "target": f.hit.target, "name": f.hit.name, "place": f.hit.place })).collect()))
     }).await
 }
 

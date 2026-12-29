@@ -1,0 +1,37 @@
+# A model that's kept next to the code
+
+With this, a file in a repository is what a landscape is made of. A pull request says what would change, and once it's merged it's imported.
+[github-actions.yml](github-actions.yml) and [gitlab-ci.yml](gitlab-ci.yml) are to be copied, and [landscape.yaml](landscape.yaml) is what a
+model looks like. `excalipanel-sync` does the work. [What it does and says](../../../docs/architecture/api-jobs.md#from-a-build).
+
+## Set it up
+
+1. Have an image with `excalipanel-sync`: `docker build -f service/Dockerfile -t registry.example.com/excalipanel .` in this repository, and
+   push it to where your builds can get it. It's the same one as for the server. No image is published
+2. Make a landscape, or take one. Its id is in its address
+3. Make two keys on the page of the organization, under **Programs**, both only for this landscape:
+   - one that **only reads**, for pull requests
+   - one for **admins**, for the import. It can do nothing in other landscapes
+4. Put them where the comments at the top of the two files say. The one that imports is only for the main branch
+
+## Try it first
+
+Use a landscape of its own for that, which can be deleted afterwards. Or a proposal of the real one: with `--draft <id>` nothing changes but
+the proposal, and a key that reads and changes is enough.
+
+```bash
+export EXCALIPANEL_ADDRESS=https://diagrams.example.com EXCALIPANEL_LANDSCAPE=<id>
+read -rs EXCALIPANEL_KEY && export EXCALIPANEL_KEY
+excalipanel-sync check landscape.yaml
+excalipanel-sync diff landscape.yaml
+excalipanel-sync import landscape.yaml
+excalipanel-sync import landscape.yaml   # there's nothing to change
+```
+
+## What to know
+
+- What's in the file is added and updated. **What's taken out of the file stays in the landscape**, as somebody may have put it on a diagram.
+  Delete it there
+- Diagrams are drawn in the app, and what's in the file doesn't change where things are
+- Texts of the file are in the log of the build, so who can read that can read these
+- A pull request from a fork gets no secrets, so it's only looked at whether the file is right by itself

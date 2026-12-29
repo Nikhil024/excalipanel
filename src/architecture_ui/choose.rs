@@ -446,7 +446,7 @@ impl App {
                     _ => {
                         // what's known of the one that was moved is the start for this one
                         let old = instead_of.as_ref().and_then(|e| self.session()?.model().connections.get(&d.edges.get(e)?.connection).cloned());
-                        let base = old.map(|k| Connection { external_id: None, handles: vec![], updated: 0, ..(*k).clone() }).unwrap_or_default();
+                        let base = old.map(|k| Connection { external_id: None, handles: vec![], labels: Default::default(), updated: 0, ..(*k).clone() }).unwrap_or_default();
                         let via = base.via.clone().filter(|v| *v != from.object && *v != to.object);
                         let k = Connection { id: new_id(), name: name.clone(), from: from.object.clone(), to: to.object.clone(), via, created: time, ..base };
                         let e = edge(&k.id, &from, &to);

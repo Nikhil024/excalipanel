@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod company;
+pub mod receiver;
 
 use excalidraw_rs::architecture::shared::{Deed, Delta, Request};
 use excalidraw_rs::architecture::{Command, Id, Kind, Model, Project};
@@ -350,6 +351,41 @@ impl User {
     /// Listens to what happens after a change.
     pub fn listen(&self, landscape: &str, after: u64) -> Events {
         follow(&format!("{}/api/landscapes/{landscape}/events?after={after}", self.address), Some(("authorization", format!("Bearer {}", self.token))))
+    }
+}
+
+/// Another program, with a key.
+#[derive(Clone, Debug)]
+pub struct Program {
+    pub id: Id,
+    pub key: String,
+    pub address: String,
+}
+
+impl Program {
+    pub fn send(&self, method: &str, path: &str, body: Option<Value>) -> Answer {
+        self.with(method, path, body, &[])
+    }
+    pub fn get(&self, path: &str) -> Answer {
+        self.send("GET", path, None)
+    }
+    /// With headers of its own.
+    pub fn with(&self, method: &str, path: &str, body: Option<Value>, headers: &[(&str, &str)]) -> Answer {
+        let auth = format!("Bearer {}", self.key);
+        let mut all = vec![("authorization", auth.as_str())];
+        all.extend(headers);
+        let body = body.map(|b| b.to_string());
+        http(method, &format!("{}/api/v1{path}", self.address), &all, body.as_ref().map(|b| ("application/json", b.as_bytes())))
+    }
+}
+
+impl User {
+    /// Lets other programs into an organization, and makes a key. `landscapes` are the only ones it's for, if there are any.
+    pub fn program(&self, organization: &str, name: &str, level: &str, landscapes: &[&str]) -> Program {
+        self.send("PATCH", &format!("/organizations/{organization}"), Some(json!({ "settings": { "integrations": true } }))).ok();
+        let some = (!landscapes.is_empty()).then_some(landscapes);
+        let k = self.send("POST", &format!("/organizations/{organization}/keys"), Some(json!({ "name": name, "level": level, "landscapes": some }))).ok();
+        Program { id: k["id"].as_str().unwrap().into(), key: k["key"].as_str().unwrap().into(), address: self.address.clone() }
     }
 }
 

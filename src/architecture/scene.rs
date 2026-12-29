@@ -24,6 +24,9 @@ const GROUP_SIZE: [f64; 2] = [560.0, 380.0];
 /// The side of the icon of a technology.
 const ICON: f64 = 24.0;
 const FONT: i64 = 5;
+/// What's left and right of the text in a tag and the like, and how far these are from each other.
+const PILL: f64 = 8.0;
+const BETWEEN: f64 = 6.0;
 /// What the app itself keeps besides the fields of a placement or an edge.
 pub(super) const OWN: [&str; 3] = ["groupIds", "frameId", "locked"];
 const INK: &str = "#1e1e1e";
@@ -252,22 +255,27 @@ fn cut(s: &str, size: f64, width: f64, lines: usize) -> String {
 /// A short text on a coloured ground, for the box or line `of`. Gives its width.
 fn pill(out: &mut Vec<Element>, of: &str, role: &str, s: &str, (ink, fill): (&str, &str), at: Pt, right: bool) -> f64 {
     let (w, h) = text::measure(FONT, 12.0, 1.25, s);
-    let x = if right { at[0] - w - 12.0 } else { at[0] };
+    let x = if right { at[0] - w - 2.0 * PILL } else { at[0] };
     let mark = |role: &str| json!({ "of": of, "role": role });
     let back = format!("{role}-back");
-    let mut b = element(Kind::Rectangle, format!("{of}-{back}"), mark(&back));
-    (b.x, b.y, b.width, b.height) = (x, at[1], w + 12.0, h + 4.0);
+    // a rectangle only gets corners of a quarter of its height, so this is a line around it, with half circles at its ends
+    let mut b = element(Kind::Line, format!("{of}-{back}"), mark(&back));
+    let (w, h) = (w + 2.0 * PILL, h + 4.0);
+    let r = h / 2.0;
+    let end = |middle: f64, from: f64| (0..=12).map(move |i| (from + f64::from(i) * 15.0).to_radians()).map(move |a| [middle + r * a.cos(), at[1] + r + r * a.sin()]);
+    let mut around: Vec<Pt> = end(x + w - r, -90.0).chain(end(x + r, 90.0)).collect();
+    around.push(around[0]);
+    set_global_points(&mut b, &around);
     (b.stroke_width, b.roughness) = (1.0, 0.0);
     b.fill_style = "solid".into();
     (b.stroke_color, b.background_color) = (ink.into(), fill.into());
-    b.roundness = Some(Roundness { kind: 3, value: None });
     out.push(b);
     let mut t = label(format!("{of}-{role}"), s, 12.0, mark(role));
-    (t.width, t.height) = (w, h);
-    [t.x, t.y] = [x + 6.0, at[1] + 2.0];
+    (t.width, t.height) = (w - 2.0 * PILL, h - 4.0);
+    [t.x, t.y] = [x + PILL, at[1] + 2.0];
     t.stroke_color = ink.into();
     out.push(t);
-    w + 12.0
+    w
 }
 
 /// The icon of a technology, in place of that of the kind.
@@ -333,10 +341,10 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
     };
     let mut out = vec![];
     for row in rows {
-        let width: f64 = row.iter().map(|r| text::measure(FONT, 12.0, 1.25, &r.1).0 + 18.0).sum::<f64>() - 6.0;
+        let width: f64 = row.iter().map(|r| text::measure(FONT, 12.0, 1.25, &r.1).0 + 2.0 * PILL + BETWEEN).sum::<f64>() - BETWEEN;
         let mut x = mid - width / 2.0;
         for (role, s, ink, fill) in row {
-            x += pill(&mut out, &a.id, &role, &s, (&ink, &fill), [x, y], false) + 6.0;
+            x += pill(&mut out, &a.id, &role, &s, (&ink, &fill), [x, y], false) + BETWEEN;
         }
         y += 23.0;
     }
@@ -347,7 +355,7 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
 }
 
 /// What's shown on an object besides its name. Can't be selected, and follows it.
-fn details(m: &Model, files: &Files, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
+fn details(m: &Model, files: &Files, o: &Object, has_inside: bool, r: &Element, name: &Element) -> Vec<Element> {
     let mut out: Vec<Element> = vec![];
     let id = |role: &str| format!("{}-{role}", r.id);
     let mark = |role: &str| json!({ "of": r.id, "role": role });
@@ -368,6 +376,10 @@ fn details(m: &Model, files: &Files, o: &Object, r: &Element, name: &Element) ->
     let mid = r.x + r.width / 2.0;
     let inner = (r.width - 24.0).max(20.0);
     let bottom = r.y + r.height;
+    // what's in a corner stays clear of its curve, which is smaller for a small box
+    let curve = crate::shape::corner_radius(r.width.min(r.height), r);
+    let (side, low) = (10.0 + curve * 0.25, 8.0 + curve * 0.0625);
+    let lowest = bottom - low - 19.0;
     // a frame has its name in the corner
     let frame = name.vertical_align.as_deref() == Some("top");
     if frame && o.kind != ObjectKind::Group {
@@ -383,18 +395,18 @@ fn details(m: &Model, files: &Files, o: &Object, r: &Element, name: &Element) ->
         };
         let y = name.y + name.height;
         let kind = text_at("type", &cut(&kind, 13.0, inner, 1), 13.0, FAINT, &|w, _| [mid - w / 2.0, y + 1.0]);
-        let y = kind.y + kind.height + 5.0;
+        let y = kind.y + kind.height + 3.0;
         out.push(kind);
         // the lowest row is for tags
         let tags = !o.tags.is_empty() || !o.teams.is_empty();
-        let room = bottom - y - if tags { 28.0 } else { 8.0 };
+        let room = bottom - y - if tags { low + 20.0 } else { 8.0 };
         let lines = (room / (14.0 * 1.25)).floor();
         if !o.caption.trim().is_empty() && lines >= 1.0 {
             let s = cut(&o.caption, 14.0, inner, lines as usize);
             out.push(text_at("caption", &s, 14.0, INK, &|w, _| [mid - w / 2.0, y]));
         }
     }
-    let at = [r.x + 10.0, r.y + 10.0];
+    let at = [r.x + 10.0 + curve * 0.15, r.y + 10.0 + curve * 0.1];
     let icon = technologies::shown_on(m, o).filter(|_| o.kind != ObjectKind::Group).and_then(|t| technologies::icon(t, files));
     out.extend(icon.iter().flat_map(|i| technology(i, &r.id, at)));
     let (lines, rounds) = if icon.is_none() { glyph(o.kind) } else { (&[][..], &[][..]) };
@@ -419,14 +431,14 @@ fn details(m: &Model, files: &Files, o: &Object, r: &Element, name: &Element) ->
         out.push(e);
     }
     if let Some((s, ink, fill)) = status_mark(o.status) {
-        pill(&mut out, &r.id, "status", s, (ink, fill), [r.x + r.width - 8.0, r.y + 9.0], true);
+        pill(&mut out, &r.id, "status", s, (ink, fill), [r.x + r.width - side, r.y + low], true);
     }
     // tags from the left and teams from the right, and how many there's no room for. The way into it is at the right of these
-    let (mut x, mut end) = (r.x + 10.0, r.x + r.width - if o.kind.level_inside().is_some() { 46.0 } else { 10.0 });
+    let (mut x, mut end) = (r.x + side, r.x + r.width - if has_inside && o.kind.level_inside().is_some() { side + 42.0 } else { side });
     let (tags, teams): (Vec<_>, Vec<_>) = (o.tags.iter().filter_map(|t| m.tags.get(t)).collect(), o.teams.iter().filter_map(|t| m.teams.get(t)).collect());
-    let width = |s: &str| text::measure(FONT, 12.0, 1.25, s).0 + 18.0;
+    let width = |s: &str| text::measure(FONT, 12.0, 1.25, s).0 + 2.0 * PILL + BETWEEN;
     let all: f64 = tags.iter().map(|t| width(&t.name)).chain(teams.iter().map(|t| width(&t.name))).sum();
-    let mut room = end - x + 6.0 - if all > end - x + 6.0 { width("+9") } else { 0.0 };
+    let mut room = end - x + BETWEEN - if all > end - x + BETWEEN { width("+9") } else { 0.0 };
     let mut fits = |s: &str| {
         let w = width(s);
         let fits = w <= room;
@@ -437,15 +449,15 @@ fn details(m: &Model, files: &Files, o: &Object, r: &Element, name: &Element) ->
     let shown_teams = teams.iter().take_while(|t| fits(&t.name)).count();
     for (i, t) in tags[..shown_tags].iter().enumerate() {
         let color = if t.color.is_empty() { "#e9ecef" } else { &t.color };
-        x += pill(&mut out, &r.id, &format!("tag{i}"), &t.name, (ink_on(color), color), [x, bottom - 27.0], false) + 6.0;
+        x += pill(&mut out, &r.id, &format!("tag{i}"), &t.name, (ink_on(color), color), [x, lowest], false) + BETWEEN;
     }
     let left = tags.len() + teams.len() - shown_tags - shown_teams;
     if left > 0 {
-        pill(&mut out, &r.id, "rest", &format!("+{left}"), (FAINT, "#ffffff"), [x, bottom - 27.0], false);
+        pill(&mut out, &r.id, "rest", &format!("+{left}"), (FAINT, "#ffffff"), [x, lowest], false);
     }
     for (i, t) in teams[..shown_teams].iter().enumerate() {
         let color = if t.color.is_empty() { FAINT } else { &t.color };
-        end -= pill(&mut out, &r.id, &format!("team{i}"), &t.name, (color, "#ffffff"), [end, bottom - 27.0], true) + 6.0;
+        end -= pill(&mut out, &r.id, &format!("team{i}"), &t.name, (color, "#ffffff"), [end, lowest], true) + BETWEEN;
     }
     out.into_iter().map(finish).collect()
 }
@@ -642,6 +654,8 @@ pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
 pub fn dress(m: &Model, files: &Files, all: &[Arc<Element>]) -> Vec<Arc<Element>> {
     let names: HashMap<&str, &Arc<Element>> =
         all.iter().filter_map(|e| Some((e.container_id.as_deref()?, e))).collect();
+    // these have a button in the corner that leads there
+    let inside: HashSet<&Id> = m.objects.values().filter_map(|o| o.parent.as_ref()).chain(m.diagrams.values().map(|d| &d.scope)).collect();
     let mut out = Vec::with_capacity(all.len() + 16);
     let mut waiting: Vec<Arc<Element>> = vec![];
     for e in all.iter().filter(|e| e.part_of().is_none() || part(e).is_none()) {
@@ -657,7 +671,7 @@ pub fn dress(m: &Model, files: &Files, all: &[Arc<Element>]) -> Vec<Arc<Element>
         if let Some(Part::Node { object, .. }) = part(e)
             && let (Some(o), Some(name)) = (m.objects.get(&object), names.get(e.id.as_str()))
         {
-            waiting = details(m, files, o, e, name).into_iter().map(Arc::new).collect();
+            waiting = details(m, files, o, inside.contains(&o.id), e, name).into_iter().map(Arc::new).collect();
         }
         if let Some(Part::Edge { connection, .. }) = part(e)
             && let Some(c) = m.connections.get(&connection)

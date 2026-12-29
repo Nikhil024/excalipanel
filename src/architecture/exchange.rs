@@ -17,6 +17,7 @@ fn unset<T: Default + PartialEq>(v: &T) -> bool {
 
 /// What an export is about. It never has more than that, apart from [`Exchange::references`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case", tag = "kind", content = "id")]
 pub enum Scope {
     Landscape,
@@ -335,13 +336,19 @@ pub fn redacted(s: &str) -> String {
     without(s, true)
 }
 
+/// The links that others get, without those that only work here or let somebody in.
+pub fn shared_links(l: &[Link]) -> Vec<XLink> {
+    let private = |l: &&Link| is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:") || redacted(&l.url) != l.url;
+    l.iter().filter(|l| !private(l)).map(|l| XLink { name: redacted(&l.name), url: l.url.clone() }).collect()
+}
+
 /// Only without addresses that hold secrets, and words that look like the key of a service.
 pub fn without_secrets(s: &str) -> String {
     without(s, false)
 }
 
 /// How the keys of some services begin.
-const KEYS: [&str; 12] = ["sk-", "sk_", "pk_live_", "rk_", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza", "eyJ"];
+const KEYS: [&str; 15] = ["exk_", "exa_", "whsec_", "sk-", "sk_", "pk_live_", "rk_", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza", "eyJ"];
 
 /// How an address of somebody looks within a link, such as in `?who=ann@example.com`.
 fn names_somebody(url: &str) -> bool {
@@ -614,14 +621,18 @@ impl Export<'_> {
     }
 
     fn links(&self, l: &[Link], left: &mut Left) -> Vec<XLink> {
-        let private = |l: &&Link| self.redact && (is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:") || redacted(&l.url) != l.url);
-        left.out("private links", l.iter().filter(private).count());
-        l.iter().filter(|l| !private(l)).map(|l| XLink { name: self.text(&l.name), url: l.url.clone() }).collect()
+        if !self.redact {
+            return l.iter().map(|l| XLink { name: l.name.clone(), url: l.url.clone() }).collect();
+        }
+        let out = shared_links(l);
+        left.out("private links", l.len() - out.len());
+        out
     }
 
     fn object(&self, o: &Object, left: &mut Left) -> XObject {
         let parent = o.parent.as_ref().and_then(|p| self.model.objects.get(p)).filter(|p| p.kind != ObjectKind::Root);
         left.out("unknown fields", o.extra.len());
+        left.out("labels of other programs", o.labels.len());
         XObject {
             id: o.id.clone(),
             name: self.text(&o.name),
@@ -646,6 +657,7 @@ impl Export<'_> {
 
     fn connection(&self, c: &Connection, left: &mut Left) -> XConnection {
         left.out("unknown fields", c.extra.len());
+        left.out("labels of other programs", c.labels.len());
         XConnection {
             id: c.id.clone(),
             name: self.text(&c.name),

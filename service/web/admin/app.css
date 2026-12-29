@@ -122,3 +122,23 @@ dialog form { gap: 1.1rem; }
   .tabs { gap: 0 1.1rem; }
 }
 @media (prefers-reduced-motion: no-preference) { button, .button { transition: border-color .12s; } }
+
+/* ---- tables and code ---- */
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--field); font-weight: 400; }
+thead th { color: var(--weak); font-size: .9rem; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+code { font-family: ui-monospace, monospace; font-size: .9em; color: var(--weak); overflow-wrap: anywhere; }
+
+/* ---- webhooks ---- */
+.choices { display: grid; gap: .45rem 1rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+td code, td.end button { white-space: nowrap; }
+[hidden] { display: none !important; }
+
+/* ---- what programs can ask for ---- */
+.operation { border: 1px solid var(--line); border-radius: 10px; background: var(--card, transparent); margin-top: .5rem; }
+.operation summary { padding: .6rem .8rem; cursor: pointer; overflow-wrap: anywhere; }
+.operation .inside { padding: 0 .8rem .8rem; display: grid; gap: .5rem; overflow-x: auto; }
+.operation h4 { margin: .5rem 0 0; font-size: 1rem; }
+.operation td, .operation th { vertical-align: top; }
+.method { display: inline-block; min-width: 4.2rem; font: 650 .8rem ui-monospace, monospace; }

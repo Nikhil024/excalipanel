@@ -222,16 +222,16 @@ function alone(title, ...inside) {
   m.replaceChildren(h('h1', {}, title), ...inside.filter(Boolean));
 }
 
-const signInAt = other => '/sign-in?' + (other ? 'other=1&' : '') + 'next=' + encodeURIComponent(location.pathname);
+const signInAt = other => '/sign-in?' + (other ? 'other=1&' : '') + 'next=' + encodeURIComponent(location.pathname + location.search);
 
 function signIn() {
   document.getElementById('top').replaceChildren();
   if (!about.provider) {
     return alone('Nobody can sign in here yet', h('p', {}, 'Whoever runs this server has to say first who people sign in with. How that’s done is in its README.'));
   }
-  const invited = location.pathname.startsWith('/invitations/');
+  const invited = location.pathname.startsWith('/invitations/'), asked = location.pathname.startsWith('/assistants/');
   alone(invited ? 'You’re invited' : 'Excalipanel',
-    h('p', {}, invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
+    h('p', {}, asked ? 'An assistant wants to work with your landscapes. Sign in, and then decide what it may do.' : invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
     h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
     h('p', { class: 'weak' }, 'No account is made here. ' + about.provider + ' tells this server your name and your mail address, and nothing else.'));
 }
@@ -306,7 +306,7 @@ function newOrganization() {
 
 // ------------------------------------------------------------------------------- an organization
 
-const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['settings', 'Settings']];
+const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['settings', 'Settings']];
 
 async function organization(id, part) {
   const o = me.organizations.find(x => x.id === id);
@@ -314,10 +314,10 @@ async function organization(id, part) {
   const isAdmin = o.role === 'admin';
   const invites = isAdmin || o.role === 'editor' && o.settings.editorsInvite;
   const waiting = isAdmin ? (await get(`/organizations/${id}/requests`)).filter(r => !r.settled).length : 0;
-  const parts = PARTS.filter(([p]) => isAdmin || !['requests', 'settings'].includes(p) && (p !== 'invitations' || invites));
+  const parts = PARTS.filter(([p]) => isAdmin || !['requests', 'programs', 'settings'].includes(p) && (p !== 'invitations' || invites));
   if (!parts.some(p => p[0] === part)) return gone();
   const to = `/organizations/${id}`;
-  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, settings: settingsPage }[part]({ o, to, isAdmin });
+  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, settings: settingsPage }[part]({ o, to, isAdmin });
   show(`${parts.find(p => p[0] === part)[1]} of ${o.name}`, h('h1', {}, o.name),
     h('nav', { class: 'tabs', 'aria-label': o.name }, parts.map(([p, name]) => h('a', { href: `/o/${id}` + (p && '/' + p), 'aria-current': p === part ? 'page' : null }, name,
       p === 'requests' && waiting > 0 && h('span', { class: 'count' }, String(waiting), h('span', { class: 'hidden' }, ' waiting'))))),
@@ -659,8 +659,9 @@ async function settingsPage({ o, to }) {
       set('editorsInvite', 'Editors can invite people', 'With no more than they have themselves. Admins always can.'),
       set('links', 'There can be links to landscapes', 'Whoever has such a link sees what it’s for, without signing in.'),
       set('editorsShare', 'Editors can make links too', 'Only counts if there can be links.'),
-      set('integrations', 'Other programs can get at landscapes', 'With keys of their own, which admins make.'))),
+      set('integrations', 'Other programs can get at landscapes', 'With keys of their own, which admins make under Programs.'))),
     await domainsPart(to),
+    assistantsPolicy(s, save),
     section('AI', h('div', { class: 'card' },
       set('ai', 'AI may be used on landscapes of this organization', 'As long as this is off, the app refuses it for everybody here, whatever they’ve set on their computer. It can’t keep anybody from copying texts to another program.'),
       form(async () => save({ settings: { aiModels: models.value.split('\n').map(m => m.trim()).filter(Boolean) } }), field('Only these models', models, 'One on each line, as their service calls them. Any, if there are none.'), h('div', {}, h('button', {}, 'Save the models'))))),
@@ -711,6 +712,7 @@ async function account() {
           say('Saved');
         } catch (e) { await render(); say(e.message); }
       })),
+    await assistantsPart(),
     h('section', { 'aria-label': 'Where you’re signed in' }, h('div', { class: 'head' }, h('h2', {}, 'Where you’re signed in'), all.length > 1 && act('Sign out everywhere else', {}, async () => { await api('DELETE', '/sessions'); await render(); say('Signed out everywhere else'); })),
       h('ul', { class: 'list' }, all.map(s => h('li', {}, h('div', { class: 'what' }, h('span', {}, s.device), h('p', { class: 'weak' }, `Since ${day(s.created)}, used ${within(when(s.seen))}`)),
         s.thisOne ? mark('This one', 'good') : act('Sign out', { 'aria-label': `Sign out ${s.device}` }, async () => { await api('DELETE', '/sessions/' + s.id); await render(); })))),
@@ -720,6 +722,7 @@ async function account() {
 async function render() {
   const [, first, id, part = ''] = location.pathname.split('/');
   try {
+    if (first === 'reference') return await reference();
     if (!me) return signIn();
     me = await get('/me');
     frame();
@@ -729,6 +732,7 @@ async function render() {
     else if (first === 'invitations') await invitation(id);
     else if (first === 'account') await account();
     else if (first === 'proposals') await proposals();
+    else if (first === 'assistants') await letIn();
     else gone();
   } catch (e) {
     if (e.status === 401) signIn();

@@ -248,7 +248,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             let more = json!({
                 "parent": parent.map(|p| named(m, Kind::Object, p)), "description": o.description, "links": links_of(&o.links),
                 "technologies": all_named(m, Kind::Technology, &o.technologies), "tags": all_named(m, Kind::Tag, &o.tags),
-                "groups": all_named(m, Kind::Object, &o.groups), "group_parent": o.group_parent.as_ref().map(|p| named(m, Kind::Object, p)), "external_id": o.external_id, "known_as": o.handles,
+                "groups": all_named(m, Kind::Object, &o.groups), "group_parent": o.group_parent.as_ref().map(|p| named(m, Kind::Object, p)), "external_id": o.external_id, "known_as": o.handles, "labels": o.labels,
                 "inside": g.children(id).iter().map(|c| object_row(m, &m.objects[c])).collect::<Vec<_>>(),
                 "outgoing": lines(true), "incoming": lines(false),
                 "shown_on": all_named(m, Kind::Diagram, g.shown_in(id)), "diagrams_inside": all_named(m, Kind::Diagram, g.diagrams(id)),
@@ -261,7 +261,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             let mut v = connection_row(m, c);
             let more = json!({
                 "description": c.description, "links": links_of(&c.links), "technologies": all_named(m, Kind::Technology, &c.technologies),
-                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "known_as": c.handles, "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
+                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "known_as": c.handles, "labels": c.labels, "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
                 "flows": super::inventory::told_in(m, id).iter().map(|f| named(m, Kind::Flow, f)).collect::<Vec<_>>(),
             });
             v.as_object_mut().zip(more.as_object()).into_iter().for_each(|(v, more)| v.extend(more.clone()));
@@ -912,7 +912,8 @@ impl Outcome {
     }
 }
 
-fn effect(e: &Effect) -> String {
+/// What a change comes with, in plain words.
+pub fn effect(e: &Effect) -> String {
     match e {
         Effect::TakenOff(o, d) => format!("{o} is taken off the diagram {d}"),
         Effect::LineGone(c, d) => format!("{c} is no longer drawn on the diagram {d}"),

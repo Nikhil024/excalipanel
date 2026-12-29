@@ -70,11 +70,13 @@ fn inner(r: &Record) -> Map<String, Value> {
 /// Fields where the order means nothing, so both sides can add and take away.
 const SETS: [&str; 9] = ["tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts", "handles"];
 /// Fields that hold things by their id.
-const MAPS: [&str; 3] = ["placements", "edges", "landings"];
+const MAPS: [&str; 4] = ["placements", "edges", "landings", "labels"];
 /// They say when something was done, or what was in view, which isn't a change.
 const QUIET: [&str; 4] = ["updated", "created", "camera", "transitions"];
 
 struct Fields<'a> {
+    /// Whether lists are one thing each, and not put together of what both sides did.
+    whole: bool,
     kind: Kind,
     id: &'a str,
     choices: &'a Choices,
@@ -146,7 +148,7 @@ impl Fields<'_> {
                 _ if at.is_empty() && QUIET.contains(&k.as_str()) => l.or(d).cloned(),
                 _ if d == b || d == l => l.cloned(),
                 _ if l == b => d.cloned(),
-                _ if at.is_empty() && SETS.contains(&k.as_str()) => Some(sets(b, d, l)),
+                _ if !self.whole && at.is_empty() && SETS.contains(&k.as_str()) => Some(sets(b, d, l)),
                 _ if deep > 0 || at.is_empty() && MAPS.contains(&k.as_str()) => match (d, l) {
                     (Some(Value::Object(d)), Some(Value::Object(l))) => {
                         let none = Map::new();
@@ -181,8 +183,13 @@ fn sets(base: Option<&Value>, draft: Option<&Value>, latest: Option<&Value>) -> 
 
 /// What the model would be with a draft in it. What isn't decided yet stays as it is now, and is among the conflicts.
 pub fn merge(d: &Draft, latest: &Model, choices: &Choices) -> Merged {
+    merge_as(d, latest, choices, false)
+}
+
+/// The same, where lists can be one thing each.
+pub(super) fn merge_as(d: &Draft, latest: &Model, choices: &Choices, whole: bool) -> Merged {
     let changes = history::diff(&d.base, &d.model).changes;
-    let mut x = Joining { d, latest, choices, out: latest.clone(), conflicts: vec![], wanted: BTreeSet::new(), touched: BTreeSet::new() };
+    let mut x = Joining { whole, d, latest, choices, out: latest.clone(), conflicts: vec![], wanted: BTreeSet::new(), touched: BTreeSet::new() };
     for c in &changes {
         x.take(c);
     }
@@ -206,6 +213,7 @@ pub fn merge(d: &Draft, latest: &Model, choices: &Choices) -> Merged {
 
 /// A draft on its way into the model.
 struct Joining<'a> {
+    whole: bool,
     d: &'a Draft,
     latest: &'a Model,
     choices: &'a Choices,
@@ -276,7 +284,7 @@ impl Joining<'_> {
                 _ => return,
             },
             (b, Some(r), Some(l)) => {
-                let mut f = Fields { kind: c.kind, id: &c.id, choices: self.choices, conflicts: vec![] };
+                let mut f = Fields { whole: self.whole, kind: c.kind, id: &c.id, choices: self.choices, conflicts: vec![] };
                 let base = b.as_ref().map(inner).unwrap_or_default();
                 let fields = f.all("", &base, &inner(r), &inner(l), 0);
                 let name = self.name(c.kind, &c.id);
@@ -351,7 +359,8 @@ impl Joining<'_> {
             if e.code == Code::AlreadyPlaced && there.edges.contains_key(&at) {
                 let of = &d.edges[&at].connection;
                 at = d.edges.values().find(|x| x.connection == *of && !there.edges.contains_key(&x.id)).map_or(at, |x| x.id.clone());
-            } else if !matches!(field, "from" | "to") || e.code != Code::MissingReference {
+            } else if self.whole || !matches!(field, "from" | "to") || e.code != Code::MissingReference {
+                // what goes without a word in the app is said to a program, which has nobody who'd see it
                 self.ask(Kind::Diagram, &e.id, &format!("edges.{at}"), Clash::Invalid(e.clone()));
             }
             if n.edges.remove(&at).is_none() {

@@ -1,0 +1,730 @@
+{
+  "connections": [
+    {
+      "from": "agent",
+      "id": "asks",
+      "name": "Looks up orders",
+      "to": "shop"
+    },
+    {
+      "from": "shopper",
+      "id": "buys",
+      "name": "Buys things",
+      "to": "shop"
+    },
+    {
+      "from": "payer",
+      "id": "charges",
+      "name": "Charges the card",
+      "tags": [
+        "t-cards"
+      ],
+      "to": "bank"
+    },
+    {
+      "from": "worker",
+      "id": "mails",
+      "name": "Sends mail",
+      "status": "future",
+      "to": "mail"
+    },
+    {
+      "from": "shop",
+      "id": "pays",
+      "name": "Authorizes payment",
+      "tags": [
+        "t-cards"
+      ],
+      "to": "bank"
+    },
+    {
+      "from": "web",
+      "id": "places",
+      "name": "Places orders",
+      "to": "api"
+    },
+    {
+      "from": "shop",
+      "id": "sends",
+      "name": "Sends receipts",
+      "to": "mail"
+    },
+    {
+      "from": "api",
+      "id": "stores",
+      "name": "Reads and writes",
+      "tags": [
+        "t-personal"
+      ],
+      "to": "db"
+    },
+    {
+      "from": "api",
+      "id": "tells",
+      "name": "Tells of new orders",
+      "status": "future",
+      "technologies": [
+        "tech-kafka"
+      ],
+      "to": "worker",
+      "via": "events"
+    },
+    {
+      "from": "validator",
+      "id": "then",
+      "name": "Then",
+      "to": "payer"
+    },
+    {
+      "from": "shopper",
+      "id": "uses",
+      "name": "Opens",
+      "to": "web"
+    }
+  ],
+  "description": "A small shop, to look at how things work. Change whatever you like.",
+  "diagrams": [
+    {
+      "connections": [
+        {
+          "connection": "buys",
+          "from": "shopper",
+          "to": "shop"
+        },
+        {
+          "connection": "pays",
+          "from": "shop",
+          "to": "bank"
+        },
+        {
+          "connection": "sends",
+          "from": "shop",
+          "to": "mail"
+        }
+      ],
+      "description": "Who buys, and who's paid",
+      "id": "business",
+      "level": "context",
+      "name": "Business",
+      "objects": [
+        {
+          "height": 150.0,
+          "object": "bank",
+          "width": 240.0,
+          "x": 900.0,
+          "y": 120.0
+        },
+        {
+          "height": 150.0,
+          "object": "mail",
+          "width": 240.0,
+          "x": 900.0,
+          "y": 400.0
+        },
+        {
+          "height": 150.0,
+          "object": "shop",
+          "width": 240.0,
+          "x": 480.0,
+          "y": 120.0
+        },
+        {
+          "height": 150.0,
+          "object": "shopper",
+          "width": 240.0,
+          "x": 60.0,
+          "y": 120.0
+        }
+      ],
+      "scope": "commerce"
+    },
+    {
+      "connections": [
+        {
+          "connection": "mails",
+          "from": "worker",
+          "to": "mail"
+        },
+        {
+          "connection": "places",
+          "from": "web",
+          "to": "api"
+        },
+        {
+          "connection": "stores",
+          "from": "api",
+          "to": "db"
+        },
+        {
+          "connection": "tells",
+          "from": "api",
+          "to": "worker"
+        },
+        {
+          "connection": "uses",
+          "from": "shopper",
+          "to": "web"
+        }
+      ],
+      "id": "inside",
+      "level": "app",
+      "name": "Inside the shop",
+      "objects": [
+        {
+          "height": 150.0,
+          "object": "api",
+          "width": 240.0,
+          "x": 900.0,
+          "y": 120.0
+        },
+        {
+          "height": 150.0,
+          "object": "db",
+          "width": 240.0,
+          "x": 900.0,
+          "y": 420.0
+        },
+        {
+          "height": 150.0,
+          "object": "mail",
+          "width": 240.0,
+          "x": 60.0,
+          "y": 420.0
+        },
+        {
+          "height": 150.0,
+          "object": "shopper",
+          "width": 240.0,
+          "x": 60.0,
+          "y": 120.0
+        },
+        {
+          "height": 150.0,
+          "object": "web",
+          "width": 240.0,
+          "x": 480.0,
+          "y": 120.0
+        },
+        {
+          "height": 150.0,
+          "object": "worker",
+          "width": 240.0,
+          "x": 480.0,
+          "y": 420.0
+        }
+      ],
+      "scope": "shop"
+    },
+    {
+      "connections": [
+        {
+          "connection": "charges",
+          "from": "payer",
+          "to": "bank"
+        },
+        {
+          "connection": "then",
+          "from": "validator",
+          "to": "payer"
+        }
+      ],
+      "id": "orders",
+      "level": "component",
+      "name": "Orders API",
+      "objects": [
+        {
+          "height": 150.0,
+          "object": "bank",
+          "width": 240.0,
+          "x": 900.0,
+          "y": 460.0
+        },
+        {
+          "height": 150.0,
+          "object": "payer",
+          "width": 240.0,
+          "x": 900.0,
+          "y": 160.0
+        },
+        {
+          "height": 150.0,
+          "object": "validator",
+          "width": 240.0,
+          "x": 480.0,
+          "y": 160.0
+        },
+        {
+          "height": 150.0,
+          "object": "web",
+          "width": 240.0,
+          "x": 60.0,
+          "y": 160.0
+        }
+      ],
+      "scope": "api"
+    },
+    {
+      "connections": [
+        {
+          "connection": "asks",
+          "from": "agent",
+          "to": "shop"
+        },
+        {
+          "connection": "pays",
+          "from": "shop",
+          "to": "bank"
+        }
+      ],
+      "description": "The same shop, as support sees it",
+      "id": "support",
+      "level": "context",
+      "name": "Support",
+      "objects": [
+        {
+          "height": 150.0,
+          "object": "agent",
+          "width": 240.0,
+          "x": 60.0,
+          "y": 120.0
+        },
+        {
+          "height": 150.0,
+          "object": "bank",
+          "width": 240.0,
+          "x": 520.0,
+          "y": 420.0
+        },
+        {
+          "height": 150.0,
+          "object": "shop",
+          "width": 240.0,
+          "x": 520.0,
+          "y": 120.0
+        }
+      ],
+      "scope": "commerce"
+    }
+  ],
+  "domains": [
+    {
+      "id": "commerce",
+      "name": "Commerce"
+    },
+    {
+      "id": "payments",
+      "name": "Payments"
+    }
+  ],
+  "flows": [
+    {
+      "description": "From the basket to the receipt",
+      "diagram": "inside",
+      "id": "flow-order",
+      "name": "Place an order",
+      "steps": [
+        {
+          "id": "o1",
+          "kind": "introduction",
+          "title": "A shopper has filled the basket"
+        },
+        {
+          "connection": "uses",
+          "from": "shopper",
+          "id": "o2",
+          "kind": "message",
+          "title": "Opens the basket",
+          "to": "web"
+        },
+        {
+          "connection": "places",
+          "from": "web",
+          "id": "o3",
+          "kind": "message",
+          "title": "Orders what is in it",
+          "to": "api"
+        },
+        {
+          "id": "o4",
+          "kind": "alternate",
+          "paths": [
+            {
+              "id": "o4a",
+              "name": "In stock",
+              "steps": [
+                {
+                  "connection": "stores",
+                  "detail": "In one transaction, so that nothing is sold twice.",
+                  "from": "api",
+                  "id": "o5",
+                  "kind": "message",
+                  "title": "Stores the order",
+                  "to": "db"
+                },
+                {
+                  "connection": "tells",
+                  "from": "api",
+                  "id": "o6",
+                  "kind": "message",
+                  "title": "Tells of the order",
+                  "to": "worker"
+                },
+                {
+                  "connection": "mails",
+                  "from": "worker",
+                  "id": "o7",
+                  "kind": "message",
+                  "title": "Sends the receipt",
+                  "to": "mail"
+                }
+              ]
+            },
+            {
+              "id": "o4b",
+              "name": "Sold out",
+              "steps": [
+                {
+                  "connection": "places",
+                  "from": "api",
+                  "id": "o8",
+                  "kind": "message",
+                  "response": true,
+                  "title": "Says that it is sold out",
+                  "to": "web"
+                }
+              ]
+            }
+          ],
+          "title": "Is it in stock?"
+        },
+        {
+          "id": "o9",
+          "kind": "conclusion",
+          "title": "The shopper knows what happens next"
+        }
+      ]
+    },
+    {
+      "diagram": "business",
+      "id": "flow-pay",
+      "name": "Pay",
+      "steps": [
+        {
+          "connection": "buys",
+          "from": "shopper",
+          "id": "p1",
+          "kind": "message",
+          "title": "Buys something",
+          "to": "shop"
+        },
+        {
+          "connection": "pays",
+          "from": "shop",
+          "id": "p2",
+          "kind": "message",
+          "title": "Authorizes the card",
+          "to": "bank"
+        },
+        {
+          "connection": "pays",
+          "from": "bank",
+          "id": "p3",
+          "kind": "message",
+          "response": true,
+          "title": "Says yes or no",
+          "to": "shop"
+        },
+        {
+          "flow": "flow-order",
+          "id": "p4",
+          "kind": "subflow",
+          "title": "What happens inside"
+        }
+      ]
+    }
+  ],
+  "format": "excalipanel-model",
+  "name": "Checkout example",
+  "objects": [
+    {
+      "caption": "Helps with orders",
+      "domain": "commerce",
+      "id": "agent",
+      "name": "Support agent",
+      "type": "actor"
+    },
+    {
+      "caption": "Takes and tracks orders",
+      "description": "Takes orders and keeps them.\n\n- Orders are checked by the **Order validator** first\n- The card is only charged once an order is stored\n\nSee the [runbook](https://example.com/runbook).",
+      "domain": "commerce",
+      "id": "api",
+      "links": [
+        {
+          "name": "Runbook",
+          "url": "https://example.com/runbook"
+        }
+      ],
+      "name": "Orders API",
+      "parent": "shop",
+      "tags": [
+        "t-critical"
+      ],
+      "teams": [
+        "team-storefront",
+        "team-payments"
+      ],
+      "technologies": [
+        "tech-rust"
+      ],
+      "type": "app"
+    },
+    {
+      "caption": "Moves the money",
+      "domain": "payments",
+      "external": true,
+      "id": "bank",
+      "name": "Bank",
+      "tags": [
+        "t-cards"
+      ],
+      "teams": [
+        "team-payments"
+      ],
+      "type": "system"
+    },
+    {
+      "caption": "All orders",
+      "domain": "commerce",
+      "id": "db",
+      "name": "Orders DB",
+      "parent": "shop",
+      "tags": [
+        "t-personal",
+        "t-single"
+      ],
+      "teams": [
+        "team-storefront"
+      ],
+      "technologies": [
+        "tech-postgresql"
+      ],
+      "type": "store"
+    },
+    {
+      "caption": "A queue",
+      "domain": "commerce",
+      "id": "events",
+      "name": "Order events",
+      "parent": "shop",
+      "teams": [
+        "team-payments"
+      ],
+      "technologies": [
+        "tech-kafka"
+      ],
+      "type": "store"
+    },
+    {
+      "caption": "Sends messages",
+      "domain": "commerce",
+      "external": true,
+      "id": "mail",
+      "name": "Mail service",
+      "tags": [
+        "t-personal"
+      ],
+      "type": "system"
+    },
+    {
+      "caption": "Talks to the bank",
+      "domain": "commerce",
+      "id": "payer",
+      "name": "Payment client",
+      "parent": "api",
+      "tags": [
+        "t-cards"
+      ],
+      "teams": [
+        "team-payments"
+      ],
+      "technologies": [
+        "tech-rust"
+      ],
+      "type": "component"
+    },
+    {
+      "caption": "Sells things online",
+      "description": "Ask (address left out)",
+      "domain": "commerce",
+      "externalId": "Private-external",
+      "id": "shop",
+      "name": "Shop",
+      "tags": [
+        "t-critical"
+      ],
+      "teams": [
+        "team-storefront"
+      ],
+      "type": "system",
+      "updated": 1798804800000
+    },
+    {
+      "caption": "Buys things",
+      "domain": "commerce",
+      "id": "shopper",
+      "name": "Shopper",
+      "tags": [
+        "t-personal"
+      ],
+      "type": "actor"
+    },
+    {
+      "caption": "Checks what's ordered",
+      "domain": "commerce",
+      "id": "validator",
+      "name": "Order validator",
+      "parent": "api",
+      "teams": [
+        "team-storefront"
+      ],
+      "technologies": [
+        "tech-rust"
+      ],
+      "type": "component"
+    },
+    {
+      "caption": "What shoppers use",
+      "domain": "commerce",
+      "id": "web",
+      "name": "Web shop",
+      "parent": "shop",
+      "teams": [
+        "team-storefront"
+      ],
+      "technologies": [
+        "tech-react"
+      ],
+      "type": "app"
+    },
+    {
+      "caption": "Sends receipts",
+      "domain": "commerce",
+      "id": "worker",
+      "name": "Receipts worker",
+      "parent": "shop",
+      "status": "future",
+      "tags": [
+        "t-personal"
+      ],
+      "teams": [
+        "team-payments"
+      ],
+      "technologies": [
+        "tech-rust"
+      ],
+      "type": "app"
+    }
+  ],
+  "omitted": [
+    {
+      "count": 1,
+      "what": "decisions"
+    },
+    {
+      "count": 1,
+      "what": "drawn elements"
+    },
+    {
+      "count": 1,
+      "what": "labels of other programs"
+    },
+    {
+      "count": 1,
+      "what": "private links"
+    }
+  ],
+  "scope": {
+    "kind": "landscape"
+  },
+  "source": {
+    "app": "excalipanel",
+    "exported": 1798804800000,
+    "project": "project-1",
+    "revision": 1
+  },
+  "tagGroups": [
+    {
+      "icon": "shield",
+      "id": "g-data",
+      "name": "Data",
+      "tags": [
+        {
+          "color": "#d0bfff",
+          "id": "t-personal",
+          "name": "Personal data"
+        },
+        {
+          "color": "#ffc9c9",
+          "id": "t-cards",
+          "name": "Card data"
+        }
+      ]
+    },
+    {
+      "icon": "flag",
+      "id": "g-risk",
+      "name": "Risk",
+      "tags": [
+        {
+          "color": "#ffa8a8",
+          "id": "t-critical",
+          "name": "Critical"
+        },
+        {
+          "color": "#ffec99",
+          "id": "t-single",
+          "name": "Single point of failure"
+        }
+      ]
+    }
+  ],
+  "teams": [
+    {
+      "color": "#2f9e44",
+      "id": "team-payments",
+      "name": "Payments"
+    },
+    {
+      "color": "#1971c2",
+      "id": "team-storefront",
+      "name": "Storefront"
+    }
+  ],
+  "technologies": [
+    {
+      "icon": "kafka",
+      "id": "tech-kafka",
+      "name": "Apache Kafka",
+      "url": "https://kafka.apache.org"
+    },
+    {
+      "icon": "postgresql",
+      "id": "tech-postgresql",
+      "name": "PostgreSQL",
+      "url": "https://www.postgresql.org"
+    },
+    {
+      "icon": "react",
+      "id": "tech-react",
+      "name": "React",
+      "url": "https://react.dev"
+    },
+    {
+      "icon": "rust",
+      "id": "tech-rust",
+      "name": "Rust",
+      "url": "https://www.rust-lang.org"
+    }
+  ],
+  "version": 1
+}

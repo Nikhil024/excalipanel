@@ -1,0 +1,16 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-diagram-group",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "id": "new-diagram-group",
+      "name": "Another diagram-group",
+      "scope": "r-new"
+    },
+    "revision": 16
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "diagram-group.deleted"
+}

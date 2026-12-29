@@ -3,6 +3,7 @@
 
 use crate::api::{App, apart, on_landscape};
 use crate::error::{Error, Result, checked};
+use crate::keys::hears;
 use crate::orgs::{Caller, caller};
 use crate::policy::Right;
 use crate::{Service, new_id};
@@ -83,6 +84,8 @@ pub struct Change {
     pub category: Option<Category>,
     pub pinned: Option<bool>,
     pub resolved: Option<bool>,
+    /// What the first message says.
+    pub text: Option<String>,
 }
 
 fn said(text: &str) -> Result<String> {
@@ -104,7 +107,7 @@ fn about(m: &Model, a: &Anchor) -> Option<String> {
 }
 
 fn read(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Vec<Thread>> {
-    let q = "SELECT t.id, t.revision, t.anchor, t.about, t.category, t.pinned, t.resolved, u.name FROM threads t LEFT JOIN users u ON u.id = t.resolved_by
+    let q = "SELECT t.id, t.revision, t.anchor, t.about, t.category, t.pinned, t.resolved, u.name FROM threads t LEFT JOIN names u ON u.id = t.resolved_by
         WHERE t.landscape = ?1 AND (?2 IS NULL OR t.id = ?2) ORDER BY t.created, t.id";
     let mut q = db.prepare_cached(q)?;
     let rows = q.query_map(params![landscape, only], |r| {
@@ -118,7 +121,7 @@ fn read(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Vec<Thre
     })?;
     let mut all: Vec<Thread> = rows.collect::<rusqlite::Result<_>>()?;
     let at: BTreeMap<Id, usize> = all.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
-    let q = "SELECT m.thread, m.id, m.user, u.name, m.text, m.time, m.edited FROM messages m JOIN threads t ON t.id = m.thread JOIN users u ON u.id = m.user
+    let q = "SELECT m.thread, m.id, m.user, u.name, m.text, m.time, m.edited FROM messages m JOIN threads t ON t.id = m.thread JOIN names u ON u.id = m.user
         WHERE t.landscape = ?1 AND (?2 IS NULL OR t.id = ?2) ORDER BY m.time, m.rowid";
     let mut q = db.prepare_cached(q)?;
     let rows = q.query_map(params![landscape, only], |r| {
@@ -130,7 +133,7 @@ fn read(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Vec<Thre
             all[*i].messages.push(m);
         }
     }
-    let mut name = db.prepare_cached("SELECT name FROM users WHERE id = ?")?;
+    let mut name = db.prepare_cached("SELECT name FROM names WHERE id = ?")?;
     for t in &mut all {
         for u in t.messages.iter().flat_map(|m| mentioned(&m.text)).collect::<BTreeSet<_>>() {
             if let Some(n) = name.query_row([&u], |r| r.get::<_, String>(0)).optional()? {
@@ -149,7 +152,7 @@ fn one(db: &Connection, landscape: &str, id: &str) -> Result<Thread> {
 fn only_who_may(db: &Connection, landscape: &str, text: &str) -> Result<String> {
     let mut out = text.to_string();
     for u in mentioned(text) {
-        if caller(db, landscape, &u).is_err() {
+        if caller(db, landscape, &u).is_err() || hears(db, &u)?.as_ref() != Some(&u) {
             out = out.replace(&format!("<@{u}>"), "@somebody");
         }
     }
@@ -180,6 +183,8 @@ fn notify(t: &Connection, thread: &Thread, landscape: &str, (by, now): (&str, i6
     }
     let mut told: Vec<Id> = vec![];
     for (u, kind) in all {
+        // a program reads for itself what's new, and has no mailbox
+        let Some(u) = hears(t, &u)? else { continue };
         if u == by || told.contains(&u) || !known(&u) {
             continue;
         }
@@ -205,6 +210,27 @@ pub(crate) fn take_back_mail(t: &Connection, organization: &str, user: &str) -> 
     Ok(())
 }
 
+/// Has a message say something else. Gives who hears of it.
+fn rewrite(t: &Connection, c: &Caller, landscape: &str, was: &Thread, id: &str, text: &str, now: i64) -> Result<Vec<Id>> {
+    let m = was.messages.iter().find(|m| m.id == id).ok_or(Error::NotFound)?;
+    if m.user != c.user {
+        return Err(Error::NotAllowed("Only whoever wrote this can change it.".into()));
+    }
+    let text = only_who_may(t, landscape, text)?;
+    if text == m.text {
+        return Ok(vec![]);
+    }
+    t.execute("UPDATE messages SET text = ?, edited = ? WHERE id = ?", params![text, now, id])?;
+    touch(t, &was.id)?;
+    // whoever isn't mentioned any more needn't hear of it, and who was already doesn't hear of it twice
+    let (before, after) = (mentioned(&m.text), mentioned(&text));
+    for u in before.iter().filter(|u| !after.contains(u)) {
+        t.execute("DELETE FROM notices WHERE user = ? AND message = ? AND kind = 'mention' AND mailed IS NULL", params![u, id])?;
+    }
+    let new: Vec<Id> = after.into_iter().filter(|u| !before.contains(u)).collect();
+    notify(t, was, landscape, (&c.user, now), id, &new, "mention")
+}
+
 fn touch(t: &Connection, id: &str) -> Result<()> {
     t.execute("UPDATE threads SET revision = revision + 1 WHERE id = ?", [id])?;
     Ok(())
@@ -213,6 +239,10 @@ fn touch(t: &Connection, id: &str) -> Result<()> {
 impl Service {
     pub fn threads(&self, landscape: &str) -> Result<Vec<Thread>> {
         read(&self.store.db(), landscape, None)
+    }
+
+    pub fn thread(&self, landscape: &str, id: &str) -> Result<Thread> {
+        one(&self.store.db(), landscape, id)
     }
 
     /// Who can be mentioned: whoever may look at it. Addresses aren't told.
@@ -246,7 +276,7 @@ impl Service {
         checked(&a.diagram)?;
         a.draft.iter().chain(&a.object).try_for_each(|i| checked(i).map(drop))?;
         if !a.is_fine() {
-            return Err(Error::Bad("This isn't a place on a diagram.".into()));
+            return Err(Error::Bad("This isn't a place on a diagram. On an object, x and y go from 0 to 1 over its box.".into()));
         }
         let found = self.hub.look(landscape, |x| {
             let p = x.project();
@@ -285,9 +315,10 @@ impl Service {
 
     pub fn change_thread(&self, landscape: &str, user: &str, id: &str, n: &Change) -> Result<Thread> {
         let (about, now) = (n.anchor.as_ref().map(|a| self.about(landscape, a)).transpose()?, self.now());
+        let text = n.text.as_deref().map(said).transpose()?;
         let made = self.with_thread(landscape, user, id, |t, c| {
             let was = one(t, landscape, id)?;
-            let mut told = vec![];
+            let mut told = text.as_deref().map(|x| rewrite(t, c, landscape, &was, id, x, now)).transpose()?.unwrap_or_default();
             if let (Some(a), Some(about)) = (&n.anchor, &about) {
                 c.may_settle(&was)?;
                 t.execute("UPDATE threads SET anchor = ?, about = ? WHERE id = ?", params![serde_json::to_string(a)?, about, id])?;
@@ -304,7 +335,7 @@ impl Service {
                 Some(true) if was.resolved.is_none() => {
                     t.execute("UPDATE threads SET resolved = ?, resolved_by = ? WHERE id = ?", params![now, user, id])?;
                     // once for each time that it's settled
-                    told = notify(t, &was, landscape, (user, now), &format!("{id} {now}"), &[], "resolved")?;
+                    told.extend(notify(t, &was, landscape, (user, now), &format!("{id} {now}"), &[], "resolved")?);
                 }
                 Some(false) if was.resolved.is_some() => {
                     t.execute("UPDATE threads SET resolved = NULL, resolved_by = NULL WHERE id = ?", [id])?;
@@ -353,24 +384,7 @@ impl Service {
     pub fn edit_message(&self, landscape: &str, user: &str, thread: &str, id: &str, text: &str) -> Result<Thread> {
         let (text, now) = (said(text)?, self.now());
         let made = self.with_thread(landscape, user, thread, |t, c| {
-            let was = one(t, landscape, thread)?;
-            let m = was.messages.iter().find(|m| m.id == id).ok_or(Error::NotFound)?;
-            if m.user != c.user {
-                return Err(Error::NotAllowed("Only whoever wrote this can change it.".into()));
-            }
-            let text = only_who_may(t, landscape, &text)?;
-            if text == m.text {
-                return Ok(vec![]);
-            }
-            t.execute("UPDATE messages SET text = ?, edited = ? WHERE id = ?", params![text, now, id])?;
-            touch(t, thread)?;
-            // whoever isn't mentioned any more needn't hear of it, and who was already doesn't hear of it twice
-            let (before, after) = (mentioned(&m.text), mentioned(&text));
-            for u in before.iter().filter(|u| !after.contains(u)) {
-                t.execute("DELETE FROM notices WHERE user = ? AND message = ? AND kind = 'mention' AND mailed IS NULL", params![u, id])?;
-            }
-            let new: Vec<Id> = after.into_iter().filter(|u| !before.contains(u)).collect();
-            notify(t, &was, landscape, (user, now), id, &new, "mention")
+            rewrite(t, c, landscape, &one(t, landscape, thread)?, id, &text, now)
         })?;
         made.ok_or(Error::NotFound)
     }
@@ -397,7 +411,7 @@ impl Service {
     pub fn inbox(&self, user: &str) -> Result<Vec<Notice>> {
         let db = self.store.db();
         let q = "SELECT n.id, n.landscape, l.name, n.thread, t.about, n.kind, u.name, m.text, n.created, n.seen IS NOT NULL FROM notices n
-            JOIN landscapes l ON l.id = n.landscape JOIN threads t ON t.id = n.thread JOIN users u ON u.id = n.by
+            JOIN landscapes l ON l.id = n.landscape JOIN threads t ON t.id = n.thread JOIN names u ON u.id = n.by
             LEFT JOIN messages m ON m.id = CASE n.kind WHEN 'resolved' THEN n.thread ELSE n.message END
             WHERE n.user = ? ORDER BY n.created DESC, n.rowid DESC LIMIT 500";
         let mut q = db.prepare_cached(q)?;
@@ -408,7 +422,7 @@ impl Service {
             })
         })?.collect::<rusqlite::Result<_>>()?;
         let mut may: BTreeMap<Id, bool> = BTreeMap::new();
-        let mut name = db.prepare_cached("SELECT name FROM users WHERE id = ?")?;
+        let mut name = db.prepare_cached("SELECT name FROM names WHERE id = ?")?;
         let mut out = vec![];
         for mut n in all {
             if !*may.entry(n.landscape.clone()).or_insert_with(|| caller(&db, &n.landscape, user).is_ok()) {
@@ -432,7 +446,7 @@ impl Service {
         let now = self.now();
         let mut sent = 0;
         let q = "SELECT n.id, n.user, n.landscape, l.name, l.organization, n.kind, b.name, t.about, u.email, u.preferences, n.seen IS NOT NULL FROM notices n
-            JOIN landscapes l ON l.id = n.landscape JOIN threads t ON t.id = n.thread JOIN users u ON u.id = n.user JOIN users b ON b.id = n.by
+            JOIN landscapes l ON l.id = n.landscape JOIN threads t ON t.id = n.thread JOIN users u ON u.id = n.user JOIN names b ON b.id = n.by
             WHERE n.mailed IS NULL AND n.created <= ? ORDER BY n.created LIMIT 200";
         self.store.all(|t| {
             let mut q = t.prepare_cached(q)?;

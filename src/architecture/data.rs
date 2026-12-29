@@ -140,6 +140,7 @@ pub struct Model {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Landscape {
     pub id: Id,
@@ -158,6 +159,7 @@ pub struct Landscape {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Domain {
     pub id: Id,
@@ -180,6 +182,7 @@ pub struct Domain {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ObjectKind {
     /// The hidden top of a domain. Never shown on a diagram.
@@ -194,6 +197,7 @@ pub enum ObjectKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Status {
     #[default]
@@ -206,6 +210,7 @@ pub enum Status {
 
 /// Something in the model. Where it's shown, and how large, is up to the diagrams.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Object {
     pub id: Id,
@@ -253,6 +258,9 @@ pub struct Object {
     /// What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.
     #[serde(default, skip_serializing_if = "unset")]
     pub handles: Vec<String>,
+    /// What other programs noted about it, under names of their own.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub labels: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -262,6 +270,7 @@ pub struct Object {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Link {
     pub id: Id,
@@ -275,6 +284,7 @@ pub struct Link {
 
 /// Which ends of a connection have an arrowhead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
     #[default]
@@ -284,6 +294,7 @@ pub enum Direction {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
     pub id: Id,
@@ -314,6 +325,9 @@ pub struct Connection {
     /// What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.
     #[serde(default, skip_serializing_if = "unset")]
     pub handles: Vec<String>,
+    /// What other programs noted about it, under names of their own.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub labels: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -323,6 +337,7 @@ pub struct Connection {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Level {
     /// The actors and systems of a domain.
@@ -336,6 +351,7 @@ pub enum Level {
 
 /// A view of a part of the model. Nothing gets on it by itself.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Diagram {
     pub id: Id,
@@ -351,14 +367,18 @@ pub struct Diagram {
     #[serde(default, skip_serializing_if = "unset")]
     pub order: f64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<Id, Placement>"))]
     pub placements: BTreeMap<Id, Placement>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<Id, EdgeView>"))]
     pub edges: BTreeMap<Id, EdgeView>,
     /// What's drawn by hand over the objects.
     #[serde(default, skip_serializing_if = "unset", with = "elements")]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<Map<String, Value>>"))]
     pub drawing: Vec<Element>,
     /// What's drawn by hand behind the objects.
     #[serde(default, skip_serializing_if = "unset", with = "elements")]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<Map<String, Value>>"))]
     pub under: Vec<Element>,
     #[serde(default, skip_serializing_if = "unset")]
     pub background: Option<String>,
@@ -378,6 +398,7 @@ pub struct Diagram {
 
 /// An object on a diagram. Its name and the like are only in the object.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Placement {
     pub id: Id,
@@ -400,6 +421,7 @@ pub struct Placement {
 
 /// An object that's a frame around what's in it, or was one.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Inside {
     /// Whether it's a frame now.
@@ -410,9 +432,11 @@ pub struct Inside {
     pub height: f64,
     /// While it's closed, what was in it, to have it in the same places again. Nothing goes by these before that.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<Id, Placement>"))]
     pub placements: BTreeMap<Id, Placement>,
     /// The same for connections with an end in there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<Id, EdgeView>"))]
     pub edges: BTreeMap<Id, EdgeView>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -420,6 +444,7 @@ pub struct Inside {
 
 /// What looks different on one diagram. The values are those of an element.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Style {
     #[serde(default, skip_serializing_if = "unset")]
@@ -441,6 +466,7 @@ pub struct Style {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Route {
     #[default]
@@ -451,6 +477,7 @@ pub enum Route {
 
 /// A connection on a diagram. Its name and direction are only in the connection.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EdgeView {
     pub id: Id,
@@ -516,6 +543,7 @@ impl Default for EdgeView {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Camera {
     /// The scene point at the top left.
     pub scroll: Pt,
@@ -526,6 +554,7 @@ pub struct Camera {
 
 /// Holds diagrams of the same scope together in lists.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DiagramGroup {
     pub id: Id,
@@ -539,6 +568,7 @@ pub struct DiagramGroup {
 
 /// A story told on a diagram, step by step.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Flow {
     pub id: Id,
@@ -559,6 +589,7 @@ pub struct Flow {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(from = "RawStep")]
 pub struct Step {
     pub id: Id,
@@ -575,6 +606,7 @@ pub struct Step {
 
 /// A step that has nothing chosen yet has `None` for it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum StepKind {
     Introduction,
@@ -628,6 +660,7 @@ impl StepKind {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 struct RawStep {
     id: Id,
     #[serde(default)]
@@ -653,6 +686,7 @@ impl From<RawStep> for Step {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Path {
     pub id: Id,
@@ -665,6 +699,7 @@ pub struct Path {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TagGroup {
     pub id: Id,
@@ -679,6 +714,7 @@ pub struct TagGroup {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Tag {
     pub id: Id,
@@ -694,6 +730,7 @@ pub struct Tag {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Technology {
     pub id: Id,
@@ -713,6 +750,7 @@ pub struct Technology {
 
 /// Who owns something. Gives no access to anything.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Team {
     pub id: Id,
@@ -726,6 +764,7 @@ pub struct Team {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum DecisionStatus {
     #[default]
@@ -739,6 +778,7 @@ pub enum DecisionStatus {
 
 /// Who gave a decision a status, and when.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Transition {
     pub status: DecisionStatus,
@@ -750,6 +790,7 @@ pub struct Transition {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Decision {
     pub id: Id,
@@ -813,6 +854,7 @@ pub struct Version {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum DraftStatus {
     #[default]
@@ -854,6 +896,7 @@ pub struct Draft {
 
 /// Something that was done to the project.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct JournalEntry {
     pub id: Id,
@@ -876,6 +919,7 @@ pub struct JournalEntry {
 
 /// What an entry is about, with the name it had then.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Subject {
     /// That of a `Kind`, or "version" or "draft". There can be others, so that no entry makes a file unreadable.
@@ -888,6 +932,7 @@ pub struct Subject {
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FieldChange {
     pub subject: Subject,

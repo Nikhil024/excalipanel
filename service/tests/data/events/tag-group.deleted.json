@@ -1,0 +1,17 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-tag-group",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "icon": "flag",
+      "id": "new-tag-group",
+      "name": "Another tag-group",
+      "order": 2.0
+    },
+    "revision": 20
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "tag-group.deleted"
+}

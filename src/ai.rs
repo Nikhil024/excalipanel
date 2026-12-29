@@ -51,6 +51,11 @@ impl Service {
         }
     }
 
+    /// The one at an address. What isn't known is taken for something compatible.
+    pub fn at(address: &str) -> Service {
+        Service::ALL.into_iter().find(|s| s.address() == address.trim_end_matches('/')).unwrap_or(Service::Compatible)
+    }
+
     /// Where keys are made.
     pub fn keys_page(self) -> Option<&'static str> {
         match self {

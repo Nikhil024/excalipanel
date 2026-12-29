@@ -1001,7 +1001,7 @@ fn only_in_frames(d: &mut Diagram) {
 }
 
 /// Images with more dots than this aren't shown, as each of these takes 4 bytes of memory.
-const MOST_DOTS: u64 = 50_000_000;
+pub const MOST_DOTS: u64 = 50_000_000;
 
 /// An image as others may have it: nothing in it but what's seen. Programs put names, places and whole drawings into them, and an
 /// image that was cropped still has all of it. Nothing if it can't be read.
@@ -1146,7 +1146,7 @@ fn bare_jpeg(b: &[u8]) -> Option<Vec<u8>> {
 // ------------------------------------------------------- the view in an address
 
 /// What somebody wants others to see first. With the ids that the landscape has.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct View {
     pub diagram: Option<Id>,
@@ -1161,7 +1161,7 @@ pub struct View {
     pub dark: Option<bool>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct Wanted {
     pub about: String,
     pub value: Id,

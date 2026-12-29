@@ -1,0 +1,16 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-technology",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "id": "new-technology",
+      "name": "Another technology",
+      "url": "https://kafka.apache.org"
+    },
+    "revision": 21
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "technology.deleted"
+}

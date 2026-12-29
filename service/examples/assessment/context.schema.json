@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What a security assessment is told of an architecture",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "about", "domains", "parts", "connections", "outside"],
+  "properties": {
+    "format": { "const": "excalipanel-assessment-context" },
+    "version": { "const": 1 },
+    "about": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "revision", "exported", "texts"],
+      "properties": {
+        "name": { "type": "string", "description": "What the landscape is called." },
+        "label": { "type": "string", "description": "Which version or proposal it's of. Missing if it's how things were then." },
+        "revision": { "type": "integer", "description": "The revision it's of, to tell a later one from it." },
+        "exported": { "type": "integer", "description": "When, in milliseconds since 1970." },
+        "texts": { "type": "boolean", "description": "Whether captions and descriptions were given along." }
+      }
+    },
+    "domains": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "type", "domain", "external", "status", "technologies", "tags"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string" },
+          "type": { "enum": ["actor", "system", "app", "store", "component", "group"] },
+          "domain": { "type": ["string", "null"] },
+          "within": { "$ref": "#/$defs/id", "description": "The part it's a part of." },
+          "external": { "type": "boolean", "description": "Whether others run it." },
+          "status": { "$ref": "#/$defs/status" },
+          "technologies": { "$ref": "#/$defs/names" },
+          "tags": { "$ref": "#/$defs/names" },
+          "caption": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "from", "to", "direction", "status", "technologies", "tags"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string" },
+          "from": { "$ref": "#/$defs/id" },
+          "to": { "$ref": "#/$defs/id" },
+          "via": { "$ref": "#/$defs/id", "description": "What it goes through, such as a queue." },
+          "direction": { "enum": ["outgoing", "both", "none"] },
+          "status": { "$ref": "#/$defs/status" },
+          "technologies": { "$ref": "#/$defs/names" },
+          "tags": { "$ref": "#/$defs/names" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "outside": { "type": "array", "items": { "$ref": "#/$defs/named" }, "description": "What isn't in it, but is led to. Only its name is told." }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "named": { "type": "object", "additionalProperties": false, "required": ["id", "name"], "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string" } } },
+    "names": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["live", "future", "deprecated", "removed"] }
+  }
+}
