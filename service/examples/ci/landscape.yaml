@@ -1,0 +1,36 @@
+# What the shop is made of. The ids are kept, so the same file can be imported again and again.
+format: excalipanel-model
+version: 1
+name: Shop
+domains:
+  - id: sales
+    name: Sales
+    description: From the catalogue to the receipt
+technologies:
+  - { id: rust, name: Rust }
+  - { id: postgresql, name: PostgreSQL }
+objects:
+  - id: customer
+    name: Customer
+    type: actor
+    domain: sales
+  - id: shop
+    name: Shop
+    type: system
+    domain: sales
+    caption: Sells things
+    links:
+      - { name: Code, url: "https://example.com/shop" }
+  - id: shop-api
+    name: Shop API
+    type: app
+    parent: shop
+    technologies: [rust]
+  - id: shop-db
+    name: Shop database
+    type: store
+    parent: shop
+    technologies: [postgresql]
+connections:
+  - { id: customer-orders, name: Orders, from: customer, to: shop }
+  - { id: api-stores, name: Reads and writes, from: shop-api, to: shop-db }

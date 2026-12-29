@@ -11,6 +11,10 @@ publish = false
 name = "excalipanel-server"
 path = "src/main.rs"
 
+[[bin]]
+name = "excalipanel-sync"
+path = "src/bin/excalipanel-sync.rs"
+
 [dependencies]
 argon2 = "0.5"
 axum = "0.8"
@@ -33,6 +37,7 @@ sha2 = "0.11"
 tiny-skia = "0.12.0"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1"
+ureq = { version = "3.6", default-features = false, features = ["json", "platform-verifier", "rustls"] }
 
 [dev-dependencies]
 jsonschema = { version = "0.38", default-features = false }
@@ -41,4 +46,3 @@ egui = "0.38.1"
 egui_kittest = { version = "0.38.1", features = ["wgpu", "eframe"] }
 egui_system_font_provider = "0.38.1"
 rsa = { version = "0.10", features = ["encoding"] }
-ureq = { version = "3.6", default-features = false, features = ["json"] }

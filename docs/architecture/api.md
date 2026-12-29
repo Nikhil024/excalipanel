@@ -28,7 +28,8 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Idempotency-Key: ad
 | Change what isn't locked, comment, work on proposals | No | Yes | Yes |
 | Change what teams have locked | No | No | Yes |
 | Share by link | No | If editors can | If there can be links |
-| Go back to a version, import, members, invitations, new and deleted landscapes | No | No | Yes, if it's for all landscapes |
+| Go back to a version, import into a landscape | No | No | Yes |
+| Members, invitations, new and deleted landscapes | No | No | Yes, if it's for all landscapes |
 | Make keys, or delete the organization | No | No | No, only people do |
 
 - A key is for all landscapes of its organization, or for some. Any other is as if it weren't there

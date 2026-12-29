@@ -160,6 +160,15 @@ impl Hub {
 
     /// Does what somebody asks for, if they may, and tells everybody. Gives what came of it.
     pub fn ask(&self, landscape: &str, user: &str, r: &Request) -> Result<Arc<Delta>> {
+        self.asked(landscape, user, r, false)
+    }
+
+    /// The same, but only if nothing at all was changed since. For what's worked out from all of a landscape, such as an import.
+    pub fn ask_as_it_is(&self, landscape: &str, user: &str, r: &Request) -> Result<Arc<Delta>> {
+        self.asked(landscape, user, r, true)
+    }
+
+    fn asked(&self, landscape: &str, user: &str, r: &Request, as_it_is: bool) -> Result<Arc<Delta>> {
         crate::error::checked(&r.id).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
         let l = self.live(landscape)?;
         let mut l = held(&l);
@@ -168,6 +177,9 @@ impl Hub {
             return Ok(Arc::new(d));
         }
         c.check(policy::needed(&r.deed))?;
+        if as_it_is && r.base != l.seq {
+            return Err(Error::Behind);
+        }
         self.change(&mut l, landscape, Some(&c), &r.id, |l, time| {
             match &r.deed {
                 Deed::Change { draft, label, commands } if r.base != l.seq => {
