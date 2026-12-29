@@ -79,13 +79,15 @@ impl App {
                 self.duplicate_landscape();
             }
             ui.separator();
-            if !self.view && item(ui, t("arch.import_model", "Import a model…"), "") {
+            if !self.view && self.may("replace") && item(ui, t("arch.import_model", "Import a model…"), "") {
                 self.ask_import();
             }
             self.picture_entry(ui);
             if item(ui, t("arch.export_menu", "Export…"), "") {
                 self.ask_give(Some(crate::architecture::Scope::Landscape), None);
             }
+            ui.separator();
+            self.sharing_entries(ui);
             let others = self.other_landscapes();
             if !others.is_empty() {
                 ui.separator();
@@ -127,6 +129,9 @@ impl App {
 
     /// Opens a copy, which isn't in a file yet.
     pub fn duplicate_landscape(&mut self) {
+        if !self.may("export") {
+            return self.tell_no_right();
+        }
         self.settle();
         let Some(s) = self.session() else { return };
         let name = fill("arch.name_of_copy", "{name} copy", &[("name", &s.model().landscape.name)]);
@@ -138,6 +143,9 @@ impl App {
 
     /// Puts a copy of all that's here into another landscape, as domains of its own.
     pub fn copy_landscape_into(&mut self, ctx: &Context, to: &Other) {
+        if !self.may("export") {
+            return self.tell_no_right();
+        }
         self.settle();
         let Some(from) = self.session().map(|s| Project { model: s.model().clone(), ..s.project().clone() }) else { return };
         let here = self.arch.as_ref().map(|v| v.project);
@@ -145,6 +153,9 @@ impl App {
         if self.arch.as_ref().map(|v| v.project) == here {
             // it couldn't be opened, and that was said
             return;
+        }
+        if !self.may("replace") {
+            return self.tell_no_right();
         }
         let Project { model, files, .. } = from;
         let Some(s) = self.session_mut() else { return };

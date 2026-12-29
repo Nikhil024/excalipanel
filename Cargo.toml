@@ -1,3 +1,8 @@
+[workspace]
+members = ["service"]
+# the server is only built when it's asked for
+default-members = ["."]
+
 [package]
 name = "excalidraw-rs"
 version = "1.7.0"
@@ -30,7 +35,8 @@ resvg = { version = "0.51.0", default-features = false, features = ["system-font
 rfd = "0.18.0"
 rustybuzz = "0.20.1"
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+sha2 = "0.11"
 tiny-skia = "0.12.0"
 unicode-bidi = "0.3.18"
 unicode-segmentation = "1.14.0"

@@ -354,7 +354,7 @@ impl App {
 
     fn assist_preview(&mut self, ui: &mut Ui, a: &mut Asking) -> bool {
         self.make_context(a);
-        let access = self.prefs.architecture_ai.access(&self.prefs.ai);
+        let access = self.prefs.architecture_ai.access(&self.prefs.ai).and_then(|x| self.ai_may(a.project, Some(&x.model)).map(|()| x));
         let waiting = a.waiting.is_some();
         let nothing = a.purpose != Purpose::Picture && a.made.as_ref().is_none_or(|m| m.2.about.is_empty());
         if let Ok(to) = &access {
@@ -415,7 +415,14 @@ impl App {
 
     fn send(&mut self, ctx: &egui::Context, a: &mut Asking, to: Access, q: Question) {
         a.problem = None;
-        a.waiting = Some(ai::aside(ctx, move || ai::whole_answer(&to, &q)));
+        // a server is asked once more, right before anything goes out
+        let there = self.shared().map(|x| (x.account.clone(), x.landscape.clone()));
+        a.waiting = Some(ai::aside(ctx, move || {
+            if let Some((account, landscape)) = there {
+                super::sharing::ask_whether_ai_may(&account, &landscape, &to.model)?;
+            }
+            ai::whole_answer(&to, &q)
+        }));
     }
 
     /// The domains that it touches, each of which can be left out.

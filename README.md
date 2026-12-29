@@ -22,6 +22,8 @@ of Excalidraw RS, the Excalidraw team, or IcePanel. If the drawing is what you n
   decisions
 - AI only if you turn it on: texts and explanations with a preview of what's sent, and tools with which AI apps such as
   Claude Code read your models and, with your leave, change them
+- If you want it, [a server of your own](service/README.md) for landscapes that several people work on at once, with comments, teams, and links
+  that show a part of one in any browser. Without it nothing is missing, and nothing is ever sent
 - Everything in one `.excalipanel` file of yours. `.excalidraw` files stay regular ones
 
 See [the guide](docs/architecture/guide.md).
@@ -67,6 +69,8 @@ With [Rust](https://rustup.rs) installed:
 The program is `target/release/excalipanel`.
 
 `installer\build.ps1` makes the Windows downloads, and `linux\build.ps1` the AppImage, in Docker. `cargo test` runs the tests.
+
+The server is a program of its own: `cargo build --release -p excalipanel-service`, and `cargo test --workspace` tests both.
 
 ## License
 

@@ -1,0 +1,383 @@
+//! Organizations, who's in them, and what they've been given. Every question about rights ends up at `caller`.
+
+use crate::error::{Error, Result};
+use crate::policy::{self, Access, Right, Role};
+use crate::{Service, new_id};
+use excalidraw_rs::architecture::Id;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::collections::BTreeSet;
+
+/// What an organization has decided for itself. What's missing is as it is by default.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// How new lines are drawn: `curved`, `straight` or `orthogonal`.
+    pub line: String,
+    /// Whether editors may invite people. Admins always do.
+    pub editors_invite: bool,
+    /// Whether there can be links to landscapes at all, and whether editors make them.
+    pub links: bool,
+    pub editors_share: bool,
+    /// Whether AI may be used on landscapes of the organization.
+    pub ai: bool,
+    /// Only these models of AI, if there are any in here.
+    pub ai_models: Vec<String>,
+    /// Whether apps get at it with keys of their own.
+    pub integrations: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        // what gives something away has to be turned on
+        Settings { line: "curved".into(), editors_invite: false, links: false, editors_share: false, ai: false, ai_models: vec![], integrations: false }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Organization {
+    pub id: Id,
+    pub name: String,
+    pub settings: Settings,
+    /// Of whoever asks.
+    pub role: Role,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LandscapeInfo {
+    pub id: Id,
+    pub organization: Id,
+    pub name: String,
+    /// What whoever asks may do with it.
+    pub access: Access,
+    pub role: Role,
+    pub seq: u64,
+    pub created: i64,
+    pub changed: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub user: Id,
+    pub name: String,
+    /// Only for admins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    pub role: Role,
+    /// For landscapes without a grant of their own, also for those that come later. This and the last one are only for admins as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub everywhere: Option<Access>,
+    pub joined: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<i64>,
+}
+
+/// Somebody, as far as one landscape is concerned.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Caller {
+    pub user: Id,
+    /// As they're called now. What they do is noted under it.
+    pub name: String,
+    pub organization: Id,
+    pub role: Role,
+    /// Already with what the role makes of it.
+    pub access: Access,
+    pub teams: BTreeSet<Id>,
+    pub settings: Settings,
+}
+
+impl Caller {
+    pub fn may(&self, r: Right) -> bool {
+        policy::may(self.role, self.access, r, self.settings.links && self.settings.editors_share)
+    }
+
+    pub fn check(&self, r: Right) -> Result<()> {
+        if self.may(r) {
+            return Ok(());
+        }
+        Err(Error::NotAllowed(match r {
+            Right::Browse => return Err(Error::NotFound),
+            Right::Change => "You can look at this landscape, but not change it.",
+            Right::Comment => "You can't comment here.",
+            Right::Export => "You can't export this.",
+            Right::Share => "You can't make links to this.",
+            Right::Replace => "Only an admin can do this with the whole landscape.",
+            Right::Manage => "Only an admin can do this.",
+        }.into()))
+    }
+}
+
+/// Words are kept as they're in JSON.
+pub(crate) fn word<T: Serialize>(v: T) -> String {
+    serde_json::to_value(v).ok().and_then(|v| v.as_str().map(Into::into)).unwrap_or_default()
+}
+
+pub(crate) fn read<T: DeserializeOwned>(s: String) -> rusqlite::Result<T> {
+    serde_json::from_value(serde_json::Value::String(s)).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e)))
+}
+
+pub(crate) fn settings_of(db: &Connection, organization: &str) -> Result<Settings> {
+    let s: String = db.query_row("SELECT settings FROM organizations WHERE id = ?", [organization], |r| r.get(0)).optional()?.ok_or(Error::NotFound)?;
+    Ok(serde_json::from_str(&s)?)
+}
+
+/// The role of somebody in an organization. If they aren't in it, it's as if it weren't there.
+pub fn role(db: &Connection, organization: &str, user: &str) -> Result<Role> {
+    let r = db.query_row("SELECT role FROM members WHERE organization = ? AND user = ?", params![organization, user], |r| read::<Role>(r.get(0)?)).optional()?;
+    r.ok_or(Error::NotFound)
+}
+
+pub fn admin(db: &Connection, organization: &str, user: &str) -> Result<()> {
+    match role(db, organization, user)? {
+        Role::Admin => Ok(()),
+        _ => Err(Error::NotAllowed("Only an admin can do this.".into())),
+    }
+}
+
+/// What somebody may do with a landscape. If that's nothing, it's as if it weren't there.
+pub fn caller(db: &Connection, landscape: &str, user: &str) -> Result<Caller> {
+    let q = "SELECT l.organization, m.role, m.everywhere, g.access, u.name FROM landscapes l
+        JOIN members m ON m.organization = l.organization AND m.user = ?2
+        JOIN users u ON u.id = m.user
+        LEFT JOIN grants g ON g.landscape = l.id AND g.user = m.user
+        WHERE l.id = ?1 AND l.deleted IS NULL";
+    let found = db.query_row(q, params![landscape, user], |r| {
+        let given: Option<String> = r.get(3)?;
+        Ok((r.get::<_, String>(0)?, read::<Role>(r.get(1)?)?, read::<Access>(match given {
+            Some(g) => g,
+            None => r.get(2)?,
+        })?, r.get::<_, String>(4)?))
+    });
+    let (organization, role, given, name) = found.optional()?.ok_or(Error::NotFound)?;
+    let access = policy::access(role, given);
+    if access == Access::None {
+        return Err(Error::NotFound);
+    }
+    let mut q = db.prepare_cached("SELECT t.team FROM team_members t JOIN teams x ON x.id = t.team WHERE t.user = ? AND x.organization = ?")?;
+    let teams = q.query_map(params![user, organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let settings = settings_of(db, &organization)?;
+    Ok(Caller { user: user.into(), name, organization, role, access, teams, settings })
+}
+
+pub(crate) fn named(name: &str) -> Result<String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    match name.chars().count() {
+        0 => Err(Error::Bad("It needs a name.".into())),
+        n if n > 120 => Err(Error::Bad("The name is too long.".into())),
+        _ => Ok(name),
+    }
+}
+
+impl Service {
+    pub fn organizations(&self, user: &str) -> Result<Vec<Organization>> {
+        let db = self.store.db();
+        let mut q = db.prepare_cached("SELECT o.id, o.name, o.settings, m.role FROM organizations o JOIN members m ON m.organization = o.id WHERE m.user = ? ORDER BY o.name COLLATE NOCASE, o.id")?;
+        let rows = q.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, read::<Role>(r.get(3)?)?)))?;
+        rows.map(|r| {
+            let (id, name, settings, role) = r?;
+            Ok(Organization { id, name, settings: serde_json::from_str(&settings)?, role })
+        }).collect()
+    }
+
+    pub fn organization(&self, id: &str, user: &str) -> Result<Organization> {
+        self.organizations(user)?.into_iter().find(|o| o.id == id).ok_or(Error::NotFound)
+    }
+
+    pub fn add_organization(&self, user: &str, name: &str) -> Result<Organization> {
+        let name = named(name)?;
+        let now = self.now();
+        let id = self.store.all(|t| {
+            let email: String = t.query_row("SELECT email FROM users WHERE id = ?", [user], |r| r.get(0))?;
+            if !self.config.founders.is_empty() && !self.config.founders.contains(&email.to_lowercase()) {
+                return Err(Error::NotAllowed("Whoever runs this server decides who can make organizations. Ask them, or have somebody invite you.".into()));
+            }
+            let id = new_id();
+            t.execute("INSERT INTO organizations (id, name, created) VALUES (?, ?, ?)", params![id, name, now])?;
+            t.execute("INSERT INTO members (organization, user, role, everywhere, joined, seen) VALUES (?, ?, 'admin', 'edit', ?, ?)", params![id, user, now, now])?;
+            Ok(id)
+        })?;
+        self.organization(&id, user)
+    }
+
+    /// Changes the name, or settings one by one.
+    pub fn change_organization(&self, id: &str, user: &str, name: Option<&str>, settings: &serde_json::Map<String, serde_json::Value>) -> Result<Organization> {
+        let name = name.map(named).transpose()?;
+        self.store.all(|t| {
+            admin(t, id, user)?;
+            if let Some(n) = &name {
+                t.execute("UPDATE organizations SET name = ? WHERE id = ?", params![n, id])?;
+            }
+            let mut now = serde_json::to_value(settings_of(t, id)?)?;
+            for (k, v) in settings {
+                let known = now.get(k).ok_or_else(|| Error::Bad(format!("There's no setting {k}.")))?;
+                if std::mem::discriminant(known) != std::mem::discriminant(v) {
+                    return Err(Error::Bad(format!("{k} can't be that.")));
+                }
+                now[k] = v.clone();
+            }
+            let s: Settings = serde_json::from_value(now).map_err(|e| Error::Bad(format!("The settings can't be read: {e}.")))?;
+            if !matches!(s.line.as_str(), "curved" | "straight" | "orthogonal") {
+                return Err(Error::Bad("Lines are curved, straight or orthogonal.".into()));
+            }
+            t.execute("UPDATE organizations SET settings = ? WHERE id = ?", params![serde_json::to_string(&s)?, id])?;
+            Ok(())
+        })?;
+        self.hub.rights_changed(id, None);
+        self.organization(id, user)
+    }
+
+    /// Deletes one that has no landscapes any more.
+    pub fn delete_organization(&self, id: &str, user: &str) -> Result<()> {
+        self.store.all(|t| {
+            admin(t, id, user)?;
+            let left: i64 = t.query_row("SELECT count(*) FROM landscapes WHERE organization = ? AND deleted IS NULL", [id], |r| r.get(0))?;
+            if left > 0 {
+                return Err(Error::Conflict(format!("There are still {left} landscapes in it. Delete them, or copy them to another organization first.")));
+            }
+            t.execute("DELETE FROM landscapes WHERE organization = ?", [id])?;
+            t.execute("DELETE FROM organizations WHERE id = ?", [id])?;
+            Ok(())
+        })?;
+        self.hub.rights_changed(id, None);
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ people
+
+    /// Whoever is in an organization. Addresses are only for admins.
+    pub fn members(&self, organization: &str, user: &str) -> Result<Vec<Member>> {
+        let db = self.store.db();
+        let all = role(&db, organization, user)? == Role::Admin;
+        let mut q = db.prepare_cached("SELECT m.user, u.name, u.email, m.role, m.everywhere, m.joined, m.seen FROM members m JOIN users u ON u.id = m.user WHERE m.organization = ? ORDER BY u.name COLLATE NOCASE, u.id")?;
+        let rows = q.query_map([organization], |r| {
+            let (email, everywhere, seen) = (r.get(2)?, read(r.get(4)?)?, r.get(6)?);
+            Ok(Member { user: r.get(0)?, name: r.get(1)?, email: all.then_some(email), role: read(r.get(3)?)?, everywhere: all.then_some(everywhere), joined: r.get(5)?, seen: all.then_some(seen) })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Changes the role of somebody, or what they've been given. The last admin stays one.
+    pub fn change_member(&self, organization: &str, by: &str, user: &str, new_role: Option<Role>, everywhere: Option<Access>, grants: &[(Id, Option<Access>)]) -> Result<()> {
+        self.store.all(|t| {
+            admin(t, organization, by)?;
+            let was = role(t, organization, user)?;
+            let could = given(t, organization, user)?;
+            if let Some(r) = new_role {
+                if was == Role::Admin && r != Role::Admin {
+                    another_admin(t, organization, user)?;
+                }
+                t.execute("UPDATE members SET role = ? WHERE organization = ? AND user = ?", params![word(r), organization, user])?;
+            }
+            if let Some(a) = everywhere {
+                t.execute("UPDATE members SET everywhere = ? WHERE organization = ? AND user = ?", params![word(a), organization, user])?;
+            }
+            for (l, a) in grants {
+                let here: Option<String> = t.query_row("SELECT organization FROM landscapes WHERE id = ? AND deleted IS NULL", [l], |r| r.get(0)).optional()?;
+                if here.as_deref() != Some(organization) {
+                    return Err(Error::NotFound);
+                }
+                match a {
+                    Some(a) => t.execute("INSERT INTO grants (landscape, user, access) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET access = excluded.access", params![l, user, word(a)])?,
+                    None => t.execute("DELETE FROM grants WHERE landscape = ? AND user = ?", params![l, user])?,
+                };
+            }
+            // whoever may do less in any way doesn't let in others with what they had
+            let can = given(t, organization, user)?;
+            if role(t, organization, user)? < was || could.iter().any(|(l, a)| can.get(l).is_none_or(|b| b < a)) {
+                crate::invites::withdraw_all(t, organization, user, self.now())?;
+            }
+            crate::comments::take_back_mail(t, organization, user)?;
+            Ok(())
+        })?;
+        self.hub.rights_changed(organization, Some(user));
+        Ok(())
+    }
+
+    /// What somebody has been given one by one, for whoever manages it.
+    pub fn grants(&self, organization: &str, by: &str, user: &str) -> Result<Vec<(Id, Access)>> {
+        let db = self.store.db();
+        admin(&db, organization, by)?;
+        let mut q = db.prepare_cached("SELECT g.landscape, g.access FROM grants g JOIN landscapes l ON l.id = g.landscape WHERE l.organization = ? AND l.deleted IS NULL AND g.user = ?")?;
+        let rows = q.query_map(params![organization, user], |r| Ok((r.get(0)?, read(r.get(1)?)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Takes somebody out, or oneself. What they did stays under their name.
+    pub fn remove_member(&self, organization: &str, by: &str, user: &str) -> Result<()> {
+        let now = self.now();
+        self.store.all(|t| {
+            if by != user {
+                admin(t, organization, by)?;
+            }
+            if role(t, organization, user)? == Role::Admin {
+                another_admin(t, organization, user)?;
+            }
+            t.execute("DELETE FROM grants WHERE user = ? AND landscape IN (SELECT id FROM landscapes WHERE organization = ?)", params![user, organization])?;
+            t.execute("DELETE FROM team_members WHERE user = ? AND team IN (SELECT id FROM teams WHERE organization = ?)", params![user, organization])?;
+            t.execute("DELETE FROM members WHERE organization = ? AND user = ?", params![organization, user])?;
+            crate::invites::left(t, organization, user, by != user, now)?;
+            Ok(())
+        })?;
+        self.hub.rights_changed(organization, Some(user));
+        Ok(())
+    }
+
+    // -------------------------------------------------------------- landscapes
+
+    /// Those that somebody may look at. Others aren't mentioned.
+    pub fn landscapes(&self, organization: &str, user: &str) -> Result<Vec<LandscapeInfo>> {
+        let db = self.store.db();
+        role(&db, organization, user)?;
+        let mut q = db.prepare_cached("SELECT id, name, seq, created, changed FROM landscapes WHERE organization = ? AND deleted IS NULL ORDER BY name COLLATE NOCASE, id")?;
+        let all = q.query_map([organization], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut out = vec![];
+        for (id, name, seq, created, changed) in all {
+            match caller(&db, &id, user) {
+                Ok(c) => out.push(LandscapeInfo { id, organization: organization.into(), name, access: c.access, role: c.role, seq: seq as u64, created, changed }),
+                Err(Error::NotFound) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn landscape_info(&self, landscape: &str, user: &str) -> Result<LandscapeInfo> {
+        let db = self.store.db();
+        let c = caller(&db, landscape, user)?;
+        let info = db.query_row("SELECT name, seq, created, changed FROM landscapes WHERE id = ?", [landscape], |r| {
+            Ok(LandscapeInfo { id: landscape.into(), organization: c.organization.clone(), name: r.get(0)?, access: c.access, role: c.role, seq: r.get::<_, i64>(1)? as u64, created: r.get(2)?, changed: r.get(3)? })
+        })?;
+        Ok(info)
+    }
+
+    /// Takes a landscape away from everybody. For 30 days whoever runs the server can still get at it.
+    pub fn delete_landscape(&self, landscape: &str, user: &str) -> Result<()> {
+        let organization = self.store.all(|t| {
+            let c = caller(t, landscape, user)?;
+            c.check(Right::Manage)?;
+            t.execute("UPDATE landscapes SET deleted = ? WHERE id = ?", params![self.now(), landscape])?;
+            Ok(c.organization)
+        })?;
+        self.hub.rights_changed(&organization, None);
+        self.hub.close(landscape);
+        Ok(())
+    }
+}
+
+/// What somebody was given: for each landscape, and with an empty id for those that come later.
+fn given(t: &Connection, organization: &str, user: &str) -> Result<std::collections::BTreeMap<Id, Access>> {
+    let q = "SELECT '', m.everywhere FROM members m WHERE m.organization = ?1 AND m.user = ?2 UNION ALL
+        SELECT l.id, COALESCE(g.access, m.everywhere) FROM landscapes l JOIN members m ON m.organization = l.organization AND m.user = ?2
+        LEFT JOIN grants g ON g.landscape = l.id AND g.user = m.user WHERE l.organization = ?1 AND l.deleted IS NULL";
+    let mut q = t.prepare_cached(q)?;
+    let all = q.query_map(params![organization, user], |r| Ok((r.get(0)?, read(r.get(1)?)?)))?.collect::<rusqlite::Result<_>>()?;
+    Ok(all)
+}
+
+pub(crate) fn another_admin(db: &Connection, organization: &str, but: &str) -> Result<()> {
+    let n: i64 = db.query_row("SELECT count(*) FROM members WHERE organization = ? AND role = 'admin' AND user <> ?", params![organization, but], |r| r.get(0))?;
+    if n > 0 { Ok(()) } else { Err(Error::Conflict("An organization needs an admin. Make somebody else one first.".into())) }
+}

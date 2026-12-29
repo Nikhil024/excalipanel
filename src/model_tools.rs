@@ -315,6 +315,9 @@ impl App {
     fn projects_listed(&self) -> Value {
         let one = |p: &Open| {
             let m = p.session.current();
+            if let Err(why) = self.ai_may(p.key, None) {
+                return json!({ "project": p.session.project().id, "not_for_ai": why });
+            }
             let domains: Vec<Value> = tools::listed(m, Kind::Domain, &Narrow::default()).iter().map(|d| tools::row(m, Kind::Domain, d)).collect();
             json!({ "project": p.session.project().id, "name": m.landscape.name, "file": file_of(p), "revision": p.session.project().revision, "unsaved_changes": p.session.is_dirty(), "domains": domains })
         };
@@ -336,6 +339,7 @@ impl App {
             _ => {}
         }
         let i = self.project_named(args)?;
+        self.ai_may(self.projects[i].key, None)?;
         let p = &self.projects[i];
         match tool {
             "list_records" => list(p, args),

@@ -66,6 +66,9 @@ Root: HKA; Subkey: "Software\Classes\Excalipanel.Project\DefaultIcon"; ValueType
 Root: HKA; Subkey: "Software\Classes\Excalipanel.Project\shell\open\command"; ValueType: string; ValueData: """{app}\excalipanel.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\.excalipanel\OpenWithProgids"; ValueType: string; ValueName: "Excalipanel.Project"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\.excalipanel"; ValueType: string; ValueData: "Excalipanel.Project"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\excalipanel"; ValueType: string; ValueData: "URL:Excalipanel"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\excalipanel"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\excalipanel\shell\open\command"; ValueType: string; ValueData: """{app}\excalipanel.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\Excalipanel.Drawing"; ValueType: string; ValueData: "Excalidraw"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Excalipanel.Drawing\DefaultIcon"; ValueType: string; ValueData: "{app}\excalipanel.exe,0"
 Root: HKA; Subkey: "Software\Classes\Excalipanel.Drawing\shell\open\command"; ValueType: string; ValueData: """{app}\excalipanel.exe"" ""%1"""

@@ -331,6 +331,13 @@ impl App {
 
     /// What can be changed of an object, wherever it's shown.
     pub(super) fn object_fields(&mut self, ui: &mut Ui, id: &str) {
+        // whatever is only its owners' can be read, and no more
+        let may = self.lock_part(ui, id);
+        ui.add_enabled_ui(may, |ui| self.object_fields_open(ui, id));
+        self.lock_choice(ui, id);
+    }
+
+    fn object_fields_open(&mut self, ui: &mut Ui, id: &str) {
         let Some(s) = self.session() else { return };
         let Some(o) = s.model().objects.get(id).cloned() else { return };
         let m = s.model().clone();
@@ -419,6 +426,13 @@ impl App {
 
     /// What can be changed of a connection, wherever it's shown.
     pub(super) fn connection_fields(&mut self, ui: &mut Ui, id: &str) {
+        // it goes with what it goes out of
+        let from = self.session().and_then(|s| s.model().connections.get(id)).map(|c| c.from.clone()).unwrap_or_default();
+        let may = self.lock_part(ui, &from);
+        ui.add_enabled_ui(may, |ui| self.connection_fields_open(ui, id));
+    }
+
+    fn connection_fields_open(&mut self, ui: &mut Ui, id: &str) {
         let Some(s) = self.session() else { return };
         let Some(c) = s.model().connections.get(id).cloned() else { return };
         let ends = [&c.from, &c.to].map(|o| s.model().objects.get(o).map(|o| o.name.clone()).unwrap_or_default());

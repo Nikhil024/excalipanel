@@ -216,6 +216,7 @@ fn full_model() -> Model {
         technologies: vec![s("rust")],
         icon: id("rust"),
         teams: vec![s("team")],
+        locked: true,
         groups: vec![s("g")],
         group_parent: id("g"),
         external_id: Some(s("erp-1")),

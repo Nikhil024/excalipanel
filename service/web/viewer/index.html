@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Excalipanel</title>
+<link rel="stylesheet" href="../viewer/{edition}/viewer.css">
+<link rel="icon" href="data:,">
+<script type="module" src="../viewer/{edition}/viewer.js"></script>
+</head>
+<body class="waiting">
+<header hidden>
+  <div class="left" id="left"></div>
+  <div class="title">
+    <h1 id="title"></h1>
+    <span id="label" class="label" hidden></span>
+  </div>
+  <div class="tools" id="tools" role="toolbar" aria-label="View"></div>
+</header>
+<main hidden>
+  <nav id="tree" aria-label="What's in it" hidden></nav>
+  <section class="middle" aria-label="Diagram">
+    <div class="way" id="way"></div>
+    <div id="stage" tabindex="0" role="group" aria-label="Diagram. Arrow keys move it, plus and minus zoom, Tab goes to what's on it"></div>
+    <div class="zoom" id="zoom" role="group" aria-label="Zoom"></div>
+    <div class="bar" id="bar" role="group" aria-label="Telling a flow" hidden></div>
+    <p class="note" id="note" role="status" hidden></p>
+  </section>
+  <aside id="side" aria-label="Details" hidden></aside>
+</main>
+<div id="message" class="message">
+  <p>Loading…</p>
+  <noscript><p>This page needs JavaScript to show diagrams.</p></noscript>
+</div>
+<p id="said" class="quiet" aria-live="polite"></p>
+</body>
+</html>

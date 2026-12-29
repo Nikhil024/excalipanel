@@ -168,6 +168,7 @@ impl App {
             }
             self.landscape_menu(ui);
         });
+        self.shared_line(ui);
         self.state_pick(ui);
         self.assist_waiting(ui);
         self.page_list(ui);
@@ -292,13 +293,10 @@ impl App {
 
     /// What there is to see of the whole model, two in a row.
     fn page_list(&mut self, ui: &mut Ui) {
-        if super::Page::ALL.is_empty() {
-            return;
-        }
         let now = self.page();
         let width = (ui.available_width() - 4.0) / 2.0;
         ui.spacing_mut().item_spacing.y = 2.0;
-        for pair in super::Page::ALL.chunks(2) {
+        for pair in self.pages().chunks(2) {
             ui.horizontal(|ui| {
                 for p in pair {
                     let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());

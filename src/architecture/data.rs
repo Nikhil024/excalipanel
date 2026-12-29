@@ -238,6 +238,9 @@ pub struct Object {
     /// Who owns it. Says nothing about what's in it.
     #[serde(default, skip_serializing_if = "unset")]
     pub teams: Vec<Id>,
+    /// Whether only its teams change it, on a server that knows who's in them. A file is whoever's who has it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub locked: bool,
     /// The groups it belongs to, which has nothing to do with `parent`.
     #[serde(default, skip_serializing_if = "unset")]
     pub groups: Vec<Id>,

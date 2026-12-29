@@ -10,7 +10,7 @@ use support::*;
 /// The field with a label, and not only the label. Windows have some with the same one as what's behind them.
 fn fill_in(h: &mut H, label: &str, text: &str) {
     use egui::accesskit::Role::*;
-    let r = h.query_all_by_label(label).filter(|n| matches!(n.accesskit_node().role(), TextInput | MultilineTextInput)).next_back().unwrap().rect();
+    let r = h.query_all_by_label(label).rfind(|n| matches!(n.accesskit_node().role(), TextInput | MultilineTextInput)).unwrap().rect();
     click(h, r.center());
     key(h, Key::A, CTRL);
     write(h, text);

@@ -66,6 +66,7 @@ impl App {
 
     /// Notes that something was opened. That's nothing that's done to the project.
     pub(super) fn note_opened(&mut self, id: &str) {
+        self.tell_opened(id);
         self.with_usage(|u| u.opened.add(id, today(), crate::model::now_ms()));
     }
 

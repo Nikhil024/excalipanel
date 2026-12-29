@@ -1,11 +1,13 @@
 //! What a review of history, versions, proposals and decisions found, and what was mended since.
 
 mod support;
+#[path = "support/random.rs"]
+mod random;
 use excalidraw_rs::architecture::merge::{Choices, Clash, Merged, Side, Spot};
 use excalidraw_rs::architecture::{DecisionStatus, DraftStatus, Showing};
 use excalidraw_rs::architecture_ui::example;
 use serde_json::json;
-use std::collections::BTreeMap;
+use random::{Dice, anything, drawn};
 use support::*;
 
 fn open() -> Session {
@@ -175,69 +177,6 @@ fn merge_of_a_name_that_both_gave() {
     can_be_decided(&s, &a);
 }
 
-/// Numbers that are the same each time.
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % n.max(1) as u64) as usize
-    }
-    fn any<'a, T>(&mut self, all: &'a BTreeMap<Id, T>) -> Option<&'a T> {
-        let n = self.roll(all.len());
-        all.values().nth(n)
-    }
-}
-
-/// Something that could be done to a model, or not.
-fn anything(m: &Model, dice: &mut Dice, mark: &str) -> Option<Command> {
-    let n = dice.roll(1000);
-    let object = |d: &mut Dice| d.any(&m.objects).filter(|o| o.kind != ObjectKind::Root).cloned();
-    Some(match dice.roll(15) {
-        0 => patch(Kind::Object, &object(dice)?.id, json!({ "name": format!("Name {}", n % 7) })),
-        1 => patch(Kind::Object, &object(dice)?.id, json!({ "caption": format!("{mark}{n}") })),
-        2 | 3 => delete(Kind::Object, &object(dice)?.id),
-        4 => {
-            let p = object(dice)?;
-            let kind = [ObjectKind::App, ObjectKind::Store, ObjectKind::Component, ObjectKind::System][n % 4];
-            let parent = if kind == ObjectKind::System { m.domains.values().next()?.root.clone() } else { p.id.clone() };
-            // names meet now and then
-            new_object(m, &format!("{mark}-{n}"), &format!("New {}", n % 5), kind, &parent)
-        }
-        5 => {
-            let c = Connection { id: format!("{mark}-c{n}"), name: format!("Asks {n}"), from: object(dice)?.id.clone(), to: object(dice)?.id.clone(), ..Default::default() };
-            Command::Put { record: Record::Connection(Arc::new(c)) }
-        }
-        6 => delete(Kind::Connection, &dice.any(&m.connections)?.id),
-        7 => {
-            let (d, o) = (dice.any(&m.diagrams)?, object(dice)?);
-            let p = Placement { id: format!("{mark}-p{n}"), object: o.id.clone(), x: n as f64, y: 5.0, width: 200.0, height: 100.0, ..Default::default() };
-            Command::Place { diagram: d.id.clone(), placement: p }
-        }
-        8 => {
-            let d = dice.any(&m.diagrams)?;
-            Command::Unplace { diagram: d.id.clone(), placement: dice.any(&d.placements)?.id.clone() }
-        }
-        9 => {
-            let d = dice.any(&m.diagrams)?;
-            patch(Kind::Diagram, &d.id, json!({ "placements": { dice.any(&d.placements)?.id.clone(): { "x": n } } }))
-        }
-        10 => patch(Kind::Object, &object(dice)?.id, json!({ "tags": [dice.any(&m.tags)?.id] })),
-        11 => delete(Kind::Tag, &dice.any(&m.tags)?.id),
-        12 => delete(Kind::Diagram, &dice.any(&m.diagrams)?.id),
-        13 => {
-            let c = dice.any(&m.connections)?;
-            patch(Kind::Connection, &c.id, json!({ "to": object(dice)?.id }))
-        }
-        _ => {
-            let e: Vec<_> = (0..3).map(|i| drawn(&format!("r{}", (i + n) % 4), (n % 3) as f64)).collect();
-            patch(Kind::Diagram, &dice.any(&m.diagrams)?.id, json!({ "drawing": e[..n % 4 % 3], "under": e[n % 4 % 3..] }))
-        }
-    })
-}
-
 /// Whatever two people do, there's a way to decide it, what comes of it is whole, and nothing is lost that wasn't asked about.
 #[test]
 fn any_two_changes_can_be_merged() {
@@ -404,10 +343,6 @@ fn a_decision_that_comes_back_has_a_number_of_its_own() {
     let (m, _) = decide(&s, &a, Side::Draft);
     assert!(m.is_ready());
     assert_ne!(m.model.decisions["two"].number, m.model.decisions["other"].number);
-}
-
-fn drawn(id: &str, x: f64) -> serde_json::Value {
-    json!({ "id": id, "type": "rectangle", "x": x, "y": 0, "width": 50, "height": 50 })
 }
 
 #[test]

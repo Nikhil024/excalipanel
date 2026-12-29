@@ -184,6 +184,9 @@ pub(super) fn scope_name(m: &Model, s: &Scope) -> String {
 impl App {
     /// Asks what's to be exported, and how. Without a scope it's the diagram in front, or else all of it.
     pub fn ask_give(&mut self, scope: Option<Scope>, format: Option<Format>) {
+        if !self.may("export") {
+            return self.tell_no_right();
+        }
         self.settle();
         let here = self.arch.as_ref().and_then(|v| v.diagram.clone()).filter(|_| self.page().is_none());
         let scope = scope.or(here.map(Scope::Diagram)).unwrap_or(Scope::Landscape);

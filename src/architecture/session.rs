@@ -1,6 +1,7 @@
 //! A project while it's open: one model for all tabs that show it, with its history and its file.
 
 use super::files_of;
+use super::shared::Deed;
 use super::{
     Camera, ChangeSet, Code, Command, Domain, Draft, DraftStatus, Error, Graph, Id, JournalEntry, Kind, Landscape, Model, Object, ObjectKind, Project,
     ReadError, Record, Status, Subject, Transaction, Version, refit, refit_after, run, swap, tried,
@@ -50,7 +51,7 @@ struct Done {
 }
 
 #[derive(Debug, Default)]
-struct Steps {
+pub(super) struct Steps {
     undo: Vec<Done>,
     redo: Vec<Done>,
 }
@@ -76,6 +77,12 @@ pub struct Session {
     /// Who changes it now, for the history. Empty if that's not known.
     pub author: String,
     number: u64,
+    /// Why the last step couldn't be taken back.
+    pub last_problem: Option<String>,
+    /// If it's a copy of what a server has.
+    pub(super) mirror: Option<Box<super::mirror::Mirror>>,
+    /// The id that the next version or draft is to have.
+    pub(super) given: Option<Id>,
 }
 
 /// Why a file couldn't be opened as a project.
@@ -142,7 +149,7 @@ impl Session {
     /// A project that isn't in a file yet.
     pub fn new(project: Project) -> Session {
         let graph = Arc::new(Graph::new(&project.model));
-        Session { project, graph, fitted: None, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new(), number: next_number() }
+        Session { project, graph, fitted: None, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new(), number: next_number(), last_problem: None, mirror: None, given: None }
     }
 
     pub fn read(text: &str) -> Result<Session, OpenError> {
@@ -226,7 +233,11 @@ impl Session {
     pub fn number(&self) -> u64 {
         self.number
     }
+    /// A copy of what a server has is never to be saved: what's done to it is sent.
     pub fn is_dirty(&self) -> bool {
+        if self.mirror.is_some() {
+            return false;
+        }
         self.saved != Some(self.state)
     }
     /// Counts as changed from now on, such as after a crash or when its file is gone.
@@ -285,6 +296,9 @@ impl Session {
 
     /// Whether what's shown can be changed.
     pub fn is_read_only(&self) -> bool {
+        if self.mirror.as_ref().is_some_and(|m| !m.can_change) {
+            return true;
+        }
         match &self.showing {
             Showing::Current => false,
             Showing::Draft(id) => self.draft(id).is_none_or(|d| d.status != DraftStatus::InProgress),
@@ -313,9 +327,22 @@ impl Session {
 
     /// The same for a transaction from elsewhere, which may be stale. It's for what's shown.
     pub fn carry_out(&mut self, t: &Transaction, diagram: Option<&str>) -> Result<ChangeSet, Error> {
+        if self.mirror.as_ref().is_some_and(|m| !m.can_change) {
+            return Err(read_only("You may only look at this landscape."));
+        }
         let before = self.model().clone();
         let set = match self.showing.clone() {
-            Showing::Current => run(&mut self.project.model, &mut self.project.revision, t)?,
+            Showing::Current => {
+                let teams = self.mirror.as_ref().and_then(|m| m.teams.clone());
+                let set = run(&mut self.project.model, &mut self.project.revision, t)?;
+                // the server would say the same
+                if let Some(e) = teams.and_then(|t| super::locks::locks(&before, &self.project.model, &set, &t).err()) {
+                    self.project.model = before;
+                    self.project.revision -= 1;
+                    return Err(e);
+                }
+                set
+            }
             Showing::Draft(id) if !self.is_read_only() => {
                 let d = self.draft_mut(&id).expect("it's shown");
                 let t = proposed(d, t)?;
@@ -335,7 +362,46 @@ impl Session {
         if self.showing == Showing::Current {
             self.note(&before, &set, "", &t.author, t.time, &t.label);
         }
+        if self.mirror.is_some() {
+            let draft = if let Showing::Draft(d) = &self.showing { Some(d.clone()) } else { None };
+            self.queue_up(new_id(), Deed::Change { draft, label: t.label.clone(), commands: t.commands.clone() }, before);
+        }
         self.stepped_to(set.clone(), &t.label, diagram, Aside::default());
+        Ok(set)
+    }
+
+    /// Has what's shown be another model, as one step. It has to be whole, and is one that was made from this one.
+    pub fn become_model(&mut self, new: Model, label: &str, author: &str, time: i64) -> Result<ChangeSet, Error> {
+        if self.is_read_only() {
+            return Err(read_only("This can't be changed."));
+        }
+        if let Some(e) = new.problems().into_iter().next() {
+            return Err(e);
+        }
+        let before = self.model().clone();
+        let mut set = history::diff(&before, &new);
+        if set.changes.is_empty() {
+            return Ok(set);
+        }
+        match self.showing.clone() {
+            Showing::Draft(id) => {
+                let d = self.draft_mut(&id).expect("it's shown");
+                (d.model, d.updated) = (new, time);
+                d.revision += 1;
+                if !author.is_empty() && !d.contributors.iter().any(|c| c == author) {
+                    d.contributors.push(author.into());
+                }
+            }
+            _ => {
+                self.project.model = new;
+                self.project.revision += 1;
+            }
+        }
+        set.revision = self.revision();
+        if self.showing == Showing::Current {
+            self.note(&before, &set, "", author, time, label);
+        }
+        self.stepped_to(set.clone(), label, None, Aside::default());
         Ok(set)
     }
 
@@ -401,13 +467,72 @@ impl Session {
     pub fn undo(&mut self) -> Option<Option<Id>> {
         self.can_undo()?;
         let d = self.steps.get_mut(&self.showing)?.undo.pop()?;
+        if self.mirror.is_some() {
+            return Some(self.stepped_in_mirror(d, true));
+        }
         Some(self.stepped(d, true))
     }
 
     pub fn redo(&mut self) -> Option<Option<Id>> {
         self.can_redo()?;
         let d = self.steps.get_mut(&self.showing)?.redo.pop()?;
+        if self.mirror.is_some() {
+            return Some(self.stepped_in_mirror(d, false));
+        }
         Some(self.stepped(d, false))
+    }
+
+    /// Others may have changed something since, so only one's own part of it is taken back, as a change like any other. What
+    /// came of it is in `last_problem` if it doesn't fit any more.
+    fn stepped_in_mirror(&mut self, d: Done, back: bool) -> Option<Id> {
+        self.last_problem = match self.step_mirrored(&d.set, &d.label, back) {
+            Ok(true) => None,
+            Ok(false) => Some("Others changed this since, so nothing of yours is left to take back.".into()),
+            Err(e) => Some(e.message),
+        };
+        let diagram = d.diagram.clone().filter(|d| self.model().diagrams.contains_key(d));
+        if self.last_problem.is_none() {
+            let s = self.steps.entry(self.showing.clone()).or_default();
+            if back { s.redo.push(d) } else { s.undo.push(d) }
+        }
+        diagram
+    }
+
+    pub(super) fn steps_apart(&mut self) -> Steps {
+        std::mem::take(self.steps.entry(self.showing.clone()).or_default())
+    }
+
+    pub(super) fn steps_again(&mut self, s: Steps) {
+        self.steps.insert(self.showing.clone(), s);
+    }
+
+    /// Has all of it be another state of the same project, in which others did something. What's in view stays, and so do the
+    /// steps, which are only taken back as far as they're still one's own.
+    pub(super) fn become_project(&mut self, mut p: Project) {
+        let views = |m: &mut Model, old: &Model| {
+            for (id, d) in &old.diagrams {
+                if let Some(c) = &d.camera
+                    && let Some(n) = m.diagrams.get_mut(id)
+                {
+                    Arc::make_mut(n).camera = Some(c.clone());
+                }
+            }
+        };
+        views(&mut p.model, &self.project.model);
+        for d in &mut p.drafts {
+            if let Some(o) = self.project.drafts.iter().find(|o| o.id == d.id) {
+                views(&mut d.model, &o.model);
+            }
+        }
+        p.files = std::mem::take(&mut self.project.files);
+        self.project = p;
+        if self.model_of(&self.showing.clone()).is_none() {
+            // a proposal or version that somebody deleted
+            self.showing = Showing::Current;
+            self.look += 1;
+        }
+        self.state = self.next_state();
+        self.graph = Arc::new(Graph::new(self.model()));
     }
 
     fn stepped(&mut self, mut d: Done, back: bool) -> Option<Id> {
@@ -454,11 +579,24 @@ impl Session {
         diagram
     }
 
+    /// Whatever isn't a change of a model is sent as what was asked for.
+    fn sent_as(&mut self, deed: Deed) {
+        if self.mirror.is_none() {
+            return;
+        }
+        let before = self.project.model.clone();
+        // it's the server that puts all of a model in another's place, so that's not taken back step by step
+        if matches!(deed, Deed::Revert { .. } | Deed::Merge { .. }) {
+            self.steps.remove(&Showing::Current);
+        }
+        self.queue_up(new_id(), deed, before);
+    }
+
     // ---------------------------------------------------------------- versions
 
     fn version_now(&self, name: &str, notes: &str) -> Version {
         Version {
-            id: new_id(),
+            id: self.given.clone().unwrap_or_else(new_id),
             name: name.into(),
             notes: notes.into(),
             author: self.author.clone(),
@@ -475,6 +613,7 @@ impl Session {
         let id = v.id.clone();
         self.project.versions.push(v);
         self.note_about("version", "version", &id, name);
+        self.sent_as(Deed::KeepVersion { id: Some(id.clone()), name: name.into(), notes: notes.into() });
         id
     }
 
@@ -484,6 +623,7 @@ impl Session {
         if (v.name.as_str(), v.notes.as_str()) != (name, notes) {
             (v.name, v.notes) = (name.into(), notes.into());
             self.state = self.next_state();
+            self.sent_as(Deed::DescribeVersion { version: id.into(), name: name.into(), notes: notes.into() });
         }
         Ok(())
     }
@@ -495,6 +635,7 @@ impl Session {
         }
         let v = self.project.versions.remove(i);
         self.note_about("delete", "version", id, &v.name);
+        self.sent_as(Deed::DeleteVersion { version: id.into() });
         Ok(())
     }
 
@@ -515,7 +656,10 @@ impl Session {
         }
         let head = self.version_now(&format!("Before going back to {}", v.name), reason);
         self.project.versions.push(head.clone());
-        self.replace(new, set, "revert", &format!("Go back to {}", v.name), reason, Aside { merged: None, versions: vec![head] })
+        let deed = Deed::Revert { id: Some(head.id.clone()), version: id.into(), reason: reason.into() };
+        let done = self.replace(new, set, "revert", &format!("Go back to {}", v.name), reason, Aside { merged: None, versions: vec![head] })?;
+        self.sent_as(deed);
+        Ok(done)
     }
 
     /// Has the current model be another one, as one step.
@@ -539,8 +683,9 @@ impl Session {
 
     pub fn set_schedule(&mut self, s: schedule::Schedule) {
         if self.schedule() != s {
-            self.project.schedule = Some(s);
+            self.project.schedule = Some(s.clone());
             self.state = self.next_state();
+            self.sent_as(Deed::Plan { schedule: s });
         }
     }
 
@@ -564,7 +709,7 @@ impl Session {
     pub fn new_draft(&mut self, name: &str, description: &str) -> Id {
         let time = now_ms();
         let d = Draft {
-            id: new_id(),
+            id: self.given.clone().unwrap_or_else(new_id),
             name: name.into(),
             description: description.into(),
             author: self.author.clone(),
@@ -581,6 +726,7 @@ impl Session {
         let id = d.id.clone();
         self.project.drafts.push(d);
         self.note_about("draft", "draft", &id, name);
+        self.sent_as(Deed::NewDraft { id: Some(id.clone()), name: name.into(), description: description.into() });
         id
     }
 
@@ -589,6 +735,7 @@ impl Session {
         if (d.name.as_str(), d.description.as_str()) != (name, description) {
             (d.name, d.description) = (name.into(), description.into());
             self.state = self.next_state();
+            self.sent_as(Deed::DescribeDraft { draft: id.into(), name: name.into(), description: description.into() });
         }
         Ok(())
     }
@@ -604,6 +751,7 @@ impl Session {
             d.status = to;
             let name = d.name.clone();
             self.note_about(if archived { "archive" } else { "reopen" }, "draft", id, &name);
+            self.sent_as(Deed::ArchiveDraft { draft: id.into(), archived });
         }
         Ok(())
     }
@@ -616,6 +764,7 @@ impl Session {
         let d = self.project.drafts.remove(i);
         self.steps.remove(&Showing::Draft(id.into()));
         self.note_about("delete", "draft", id, &d.name);
+        self.sent_as(Deed::DeleteDraft { draft: id.into() });
         Ok(())
     }
 
@@ -649,7 +798,10 @@ impl Session {
         let after = Version { revision: self.project.revision + 1, model: Arc::new(m.model.clone()), ..self.version_now(&d.name, &d.description) };
         let after = Version { extra: [("draft".to_string(), json!(id))].into_iter().collect(), ..after };
         self.project.versions.push(after.clone());
-        self.replace(m.model, set, "merge", &format!("Merge {}", d.name), "", Aside { merged: Some((id.into(), d.revision)), versions: vec![after] })
+        let deed = Deed::Merge { id: Some(after.id.clone()), draft: id.into(), choices: super::shared::to_list(choices), reviewed };
+        let done = self.replace(m.model, set, "merge", &format!("Merge {}", d.name), "", Aside { merged: Some((id.into(), d.revision)), versions: vec![after] })?;
+        self.sent_as(deed);
+        Ok(done)
     }
 
     /// All there is to it, to bring it back if it can't be saved.
@@ -692,7 +844,7 @@ fn with_decisions(old: &Model, now: &Model) -> Model {
 
 /// What a draft makes of a transaction: whatever it adds is there in the future, and what's there already stays what and
 /// where it is, as others go by that.
-fn proposed(d: &Draft, t: &Transaction) -> Result<Transaction, Error> {
+pub(super) fn proposed(d: &Draft, t: &Transaction) -> Result<Transaction, Error> {
     let mut t = t.clone();
     for c in &mut t.commands {
         match c {

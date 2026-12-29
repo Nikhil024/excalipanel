@@ -30,7 +30,8 @@ impl App {
             _ if self.find.open => Some(Side::Find),
             _ => (self.architecture.navigator.open && self.arch.is_some()).then_some(Side::Model),
         };
-        open.filter(|_| !self.prefs.zen && !self.view)
+        // whoever may only look has nothing else to find their way with
+        open.filter(|s| !self.prefs.zen && (!self.view || *s == Side::Model && !self.may("change")))
     }
 
     /// Whether it's there until there's a click somewhere else.

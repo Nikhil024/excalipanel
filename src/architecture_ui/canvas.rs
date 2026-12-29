@@ -110,6 +110,7 @@ impl App {
             area("objects to add", Align2::CENTER_BOTTOM, (left - right) / 2.0, up).show(ctx, |ui| island(ui).show(ui, |ui| self.palette(ui)));
         }
         self.carry(ctx);
+        self.show_comments(ctx);
         self.show_chooser(ctx);
     }
 
@@ -223,6 +224,7 @@ impl App {
             self.connections_button(ui);
             self.flows_button(ui);
             self.filters_button(ui);
+            self.comment_button(ui);
             if let Some(id) = go {
                 self.go_up_to(&id);
             }
@@ -282,6 +284,7 @@ impl App {
     pub(crate) fn show_marks(&mut self, ui: &mut Ui) {
         self.architecture.marks.clear();
         self.show_differences(ui);
+        self.show_cursors(ui);
         if self.show_flow_marks(ui) {
             return;
         }

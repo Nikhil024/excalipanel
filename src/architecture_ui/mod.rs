@@ -35,6 +35,9 @@ mod relations;
 mod review;
 mod search;
 mod shapes;
+pub mod share_links;
+pub mod sharing;
+pub mod comments;
 mod table;
 mod tags;
 mod teams;
@@ -89,6 +92,8 @@ pub struct Open {
     kept: Option<u64>,
     /// What was in the file when it was last read or written here.
     in_file: Option<u64>,
+    /// If it's one that a server has.
+    pub shared: Option<Box<sharing::Shared>>,
 }
 
 /// A number that's another one for another text.
@@ -144,6 +149,11 @@ pub struct Panels {
     pub chooser: Option<Chooser>,
     pub filters: filters::Filters,
     pub assist: Assist,
+    pub sharing: sharing::Sharing,
+    pub comments: comments::Comments,
+    pub links: share_links::Links,
+    /// A place that's to be seen, once the diagram it's on is there.
+    comments_to: Option<[f64; 2]>,
     pub flows: Flows,
     pub flow_index: FlowIndex,
     pub history: HistoryPage,
@@ -271,7 +281,7 @@ impl App {
         if let Some(r) = &mut recovery {
             r.file.set_extension(ENDING);
         }
-        self.projects.push(Open { key, session, recovery, kept: None, in_file: None });
+        self.projects.push(Open { key, session, recovery, kept: None, in_file: None, shared: None });
         self.make_room();
         // the panel takes its room before the diagram is fitted in
         if self.shown_side().is_none() && !self.view && !self.prefs.zen {
@@ -331,6 +341,7 @@ impl App {
         let (keep, gone) = std::mem::take(&mut self.projects).into_iter().partition(|p| shown.contains(&p.key));
         self.projects = keep;
         let gone: Vec<Open> = gone;
+        gone.iter().for_each(|p| self.close_shared(p));
         for r in gone.into_iter().filter_map(|p| p.recovery) {
             r.end();
         }
@@ -400,6 +411,9 @@ impl App {
 
     /// Writes the project to a file.
     pub(crate) fn write_project(&mut self, path: &Path) -> std::io::Result<()> {
+        if self.shared().is_some() {
+            return Err(std::io::Error::other(t("arch.shared_no_file", "a shared landscape is on its server. Make a copy of it instead")));
+        }
         self.keep_camera();
         let i = self.arch.as_ref().and_then(|v| self.open_index(v.project)).expect("only for projects");
         let p = &mut self.projects[i];
@@ -445,7 +459,8 @@ impl App {
     pub(crate) fn write_project_recovery(&mut self, now: f64) {
         for p in &mut self.projects {
             let Some(r) = &mut p.recovery else { continue };
-            if now - r.at < 3.0 || !p.session.is_dirty() || p.kept == Some(p.session.state()) {
+            // a shared one is kept in its own way
+            if p.shared.is_some() || now - r.at < 3.0 || !p.session.is_dirty() || p.kept == Some(p.session.state()) {
                 continue;
             }
             r.at = if now.is_finite() { now } else { r.at };
@@ -722,6 +737,10 @@ impl App {
         let Some(s) = self.session_mut() else { return };
         let label = if back { s.can_undo() } else { s.can_redo() }.map(String::from);
         let on = if back { s.undo() } else { s.redo() };
+        if let Some(why) = s.last_problem.take() {
+            self.refresh_view();
+            return self.tell(visual(&why));
+        }
         let (Some(label), Some(on)) = (label, on) else { return };
         let name = on.as_ref().and_then(|d| Some(s.model().diagrams.get(d)?.name.clone()));
         let here = self.arch.as_ref().and_then(|v| v.diagram.clone());

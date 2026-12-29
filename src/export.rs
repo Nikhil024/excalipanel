@@ -183,6 +183,19 @@ pub fn svg(
     s: &Settings,
     drawing: Option<&str>,
 ) -> Result<String, String> {
+    svg_marked(elements, files, canvas, s, drawing, None)
+}
+
+/// The same with attributes that `mark` gives for each element, to find them again in the picture. They have to be escaped. It then
+/// also has `data-at`, the point of the drawing that's at the top left.
+pub fn svg_marked(
+    elements: &[Arc<Element>],
+    files: &Files,
+    canvas: &str,
+    s: &Settings,
+    drawing: Option<&str>,
+    mark: Option<&dyn Fn(&Element) -> String>,
+) -> Result<String, String> {
     if elements.is_empty() {
         return Err(plain("alerts.cannotExportEmptyCanvas", "There is nothing to export.").into());
     }
@@ -190,8 +203,9 @@ pub fn svg(
     let cx = Context { dark: s.dark, canvas, files, images: &images };
     let b = raster::drawn_bounds(elements, &cx).expand(s.padding);
     let (w, h) = (b.width(), b.height());
+    let at = mark.map_or(String::new(), |_| format!(" data-at=\"{} {}\"", num(b.x1), num(b.y1)));
     let mut out = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {0} {1}\" width=\"{2}\" height=\"{3}\">\n",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {0} {1}\" width=\"{2}\" height=\"{3}\"{at}>\n",
         num(w),
         num(h),
         num(w * s.scale),
@@ -230,6 +244,9 @@ pub fn svg(
             let _ = write!(out, "<a href=\"{}\">", escape(l));
         }
         out.push_str("<g");
+        if let Some(m) = mark.map(|m| m(e)).filter(|m| !m.is_empty()) {
+            let _ = write!(out, " {m}");
+        }
         if clip.contains("<mask") {
             let _ = write!(out, " mask=\"url(#m{i})\"");
         }
@@ -247,6 +264,8 @@ pub fn svg(
         out.push_str("\">\n");
         for (k, item) in shape::draw(e, s.dark, canvas).iter().enumerate() {
             match item {
+                // whoever gets a picture of something shared doesn't get what nobody can see in it
+                Item::Path { paint: Paint::Fill { color, .. } | Paint::Stroke { color, .. }, .. } if mark.is_some() && color.3 == 0 => {}
                 Item::Path { ops, paint } => {
                     let attrs = match paint {
                         Paint::Fill { color, even_odd } => format!(

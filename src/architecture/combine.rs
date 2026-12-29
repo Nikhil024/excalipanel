@@ -143,6 +143,115 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
     (commands, ids)
 }
 
+/// The images that a model shows, whether they're there or not.
+pub fn images_of(m: &Model) -> Vec<Id> {
+    let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());
+    drawn.chain(m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone())).collect()
+}
+
+/// What's left of a project that's to be shown to others, and what was changed for that.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Prepared {
+    /// Texts and links that had something private in them.
+    pub cleaned: usize,
+    /// Teams that are the ones of the same name there.
+    pub teams: usize,
+    /// Locks that nobody there could open.
+    pub unlocked: usize,
+    pub versions: usize,
+    pub drafts: usize,
+}
+
+/// Gets a project ready for a server. Its history stays here, with who did what, and so do paths, mail addresses and keys.
+/// `teams` are those that there are already, which take the place of the ones with the same names. Records keep their ids, so that all in it
+/// still fits together.
+pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Result<(Project, Prepared), super::Error> {
+    let mut told = Prepared::default();
+    let made = |m: &Model, told: &mut Prepared| -> Result<(Model, usize, usize), super::Error> {
+        let mut m = clean(m, &mut told.cleaned)?;
+        // who decided something is history as well
+        for d in m.decisions.values_mut().filter(|d| !d.author.is_empty() || d.transitions.iter().any(|t| !t.author.is_empty())) {
+            let d = Arc::make_mut(d);
+            d.author.clear();
+            d.transitions.iter_mut().for_each(|t| t.author.clear());
+        }
+        let same: std::collections::HashMap<Id, &super::Team> = m.teams.values().filter_map(|t| Some((t.id.clone(), teams.iter().find(|x| plain_name(&x.name) == plain_name(&t.name))?))).collect();
+        for (old, new) in &same {
+            m.teams.remove(old);
+            m.teams.insert(new.id.clone(), Arc::new((*new).clone()));
+        }
+        let known: std::collections::HashSet<&Id> = teams.iter().map(|t| &t.id).collect();
+        let mut unlocked = 0;
+        for o in m.objects.values_mut() {
+            let ours = o.teams.iter().any(|t| same.contains_key(t));
+            let mut all: Vec<Id> = vec![];
+            for t in o.teams.iter().map(|t| same.get(t).map_or(t, |s| &s.id)) {
+                if !all.contains(t) {
+                    all.push(t.clone());
+                }
+            }
+            let shut = o.locked && !all.iter().any(|t| known.contains(t));
+            if ours || shut {
+                let o = Arc::make_mut(o);
+                o.teams = all;
+                o.locked &= !shut;
+                unlocked += usize::from(shut);
+            }
+        }
+        Ok((m, same.len(), unlocked))
+    };
+    fn text(s: &str, told: &mut Prepared) -> String {
+        let c = super::redacted(s);
+        told.cleaned += usize::from(c != s);
+        c
+    }
+    let (model, same, unlocked) = made(&p.model, &mut told)?;
+    let mut versions = vec![];
+    for v in p.versions.iter().filter(|_| with_past) {
+        let model = Arc::new(made(&v.model, &mut told)?.0);
+        versions.push(super::Version { model, author: String::new(), name: text(&v.name, &mut told), notes: text(&v.notes, &mut told), extra: Default::default(), ..v.clone() });
+    }
+    let mut drafts = vec![];
+    for d in p.drafts.iter().filter(|d| with_past && d.status == super::DraftStatus::InProgress) {
+        let (base, model) = (Arc::new(made(&d.base, &mut told)?.0), made(&d.model, &mut told)?.0);
+        let (name, description) = (text(&d.name, &mut told), text(&d.description, &mut told));
+        drafts.push(super::Draft { base, model, author: String::new(), contributors: vec![], name, description, extra: Default::default(), ..d.clone() });
+    }
+    (told.teams, told.unlocked, told.versions, told.drafts) = (same, unlocked, versions.len(), drafts.len());
+    let models = std::iter::once(&model).chain(versions.iter().map(|v| &*v.model)).chain(drafts.iter().flat_map(|d| [&*d.base, &d.model]));
+    let mut files = Files::default();
+    models.for_each(|m| files.extend(files_of(m, &p.files)));
+    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, extra: Default::default() };
+    Ok((out, told))
+}
+
+/// Without paths, addresses and keys in any of its texts.
+fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
+    fn walk(v: &mut serde_json::Value, count: &mut usize) {
+        match v {
+            serde_json::Value::String(s) => {
+                let c = super::redacted(s);
+                if c != *s {
+                    *count += 1;
+                    *s = c;
+                }
+            }
+            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, count)),
+            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, count)),
+            _ => {}
+        }
+    }
+    let before = *count;
+    let mut v = serde_json::to_value(m).expect("a model is plain data");
+    walk(&mut v, count);
+    if *count == before {
+        return Ok(m.clone());
+    }
+    // rather nothing than what's private
+    let e = |_| super::Error { code: super::Code::InvalidField, message: "What's private couldn't be taken out of this project, so it isn't sent.".into(), id: String::new(), field: String::new() };
+    serde_json::from_value(v).map_err(e)
+}
+
 /// The images that a model shows, out of those there are.
 pub fn files_of(m: &Model, files: &Files) -> Files {
     let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());

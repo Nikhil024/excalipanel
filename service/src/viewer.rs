@@ -1,0 +1,294 @@
+//! What a browser without an account is given: the page, what a link shows as JSON and as pictures, and word of changes. Each request
+//! brings the link, and goes through [`links::reach`].
+//!
+//! The page itself is the same for everybody, and says nothing of any landscape.
+
+use crate::api::App;
+use crate::error::Error;
+use crate::hub::Event;
+use crate::links::{self, Gate, Shut};
+use crate::shown::Shown;
+use crate::store::digest;
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Query, State};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::sse::{self, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::HashMap;
+use std::convert::Infallible;
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+use tokio::sync::Semaphore;
+use tokio::sync::broadcast::error::RecvError;
+
+/// The header with what somebody got for the password of a link. No cookie: these aren't sent from inside of a frame, and are sent by
+/// themselves everywhere else.
+pub const SESSION: &str = "x-excalipanel-link";
+
+const PAGE: &str = include_str!("../web/viewer/index.html");
+const FRAME: &str = include_str!("../web/viewer/embed.html");
+/// What the pages load.
+const FILES: [(&str, &str, &str); 7] = [
+    ("viewer.css", "text/css; charset=utf-8", include_str!("../web/viewer/viewer.css")),
+    ("viewer.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/viewer.js")),
+    ("canvas.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/canvas.js")),
+    ("play.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/play.js")),
+    ("filters.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/filters.js")),
+    ("words.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/words.js")),
+    ("embed.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/embed.js")),
+];
+
+/// Changes with the files, so that browsers can keep them for as long as they like.
+fn edition() -> &'static str {
+    static E: OnceLock<String> = OnceLock::new();
+    E.get_or_init(|| digest(FILES.map(|f| f.2).join("\n").as_bytes())[..16].into())
+}
+
+/// Working out a password takes memory, so only so many are at once.
+struct Few(Semaphore);
+
+pub fn routes() -> Router<App> {
+    Router::new()
+        .route("/view/{token}", get(async |State(s): State<App>, Path(t): Path<String>| page(s, t, PAGE).await))
+        .route("/embed/{token}", get(async |State(s): State<App>, Path(t): Path<String>| page(s, t, FRAME).await))
+        .route("/view/{token}/about", get(about))
+        .route("/view/{token}/model", get(model))
+        .route("/view/{token}/diagrams/{d}", get(picture))
+        .route("/view/{token}/events", get(events))
+        .route("/view/{token}/password", post(password).layer(DefaultBodyLimit::max(4096)))
+        .route("/viewer/{edition}/{file}", get(file))
+        .layer(Extension(Arc::new(Gate::default())))
+        .layer(Extension(Arc::new(Few(Semaphore::new(2)))))
+}
+
+type Gated = Extension<Arc<Gate>>;
+
+/// Has an answer never be kept by anybody on the way, nor by the browser.
+fn fresh(mut r: Response) -> Response {
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
+    r
+}
+
+async fn page(s: App, token: String, html: &'static str) -> Response {
+    let found = tokio::task::spawn_blocking(move || links::known(&s, &token)).await;
+    let hosts = match found {
+        Ok(Ok(l)) if !l.hosts.is_empty() => l.hosts.join(" "),
+        _ => "'none'".into(),
+    };
+    // a link that doesn't work has the same page, which finds out by itself
+    let policy = format!("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors {hosts}");
+    let mut r = ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html.replace("{edition}", edition())).into_response();
+    match HeaderValue::from_str(&policy) {
+        Ok(p) => drop(r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, p)),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+    fresh(r)
+}
+
+async fn file(Path((e, name)): Path<(String, String)>) -> Response {
+    let Some(f) = FILES.iter().find(|f| f.0 == name && e == edition()) else { return Error::NotFound.into_response() };
+    ([(header::CONTENT_TYPE, f.1), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], f.2).into_response()
+}
+
+/// Looks at what a link shows, and makes an answer of it.
+async fn with<T: Send + 'static>(s: App, gate: Arc<Gate>, token: String, headers: &HeaderMap, f: impl FnOnce(&App, &links::Link, &Shown) -> Result<T, Error> + Send + 'static) -> Result<T, Shut> {
+    let session = headers.get(SESSION).and_then(|h| h.to_str().ok()).map(str::to_string);
+    // however many ask, they leave room for the people who work here
+    let Ok(_turn) = gate.clone().work.clone().acquire_owned().await else { return Err(Shut::TooMany) };
+    let done = tokio::task::spawn_blocking(move || {
+        let (l, x) = links::reach(&s, &gate, &token, session.as_deref())?;
+        // something that isn't in it isn't there, whatever else it may be
+        f(&s, &l, &x).map_err(|e| if e == Error::NotFound { Shut::Else(e) } else { e.into() })
+    });
+    done.await.unwrap_or_else(|e| Err(Shut::Else(Error::Broken(format!("a task: {e}")))))
+}
+
+fn answer(r: Result<impl IntoResponse, Shut>) -> Response {
+    fresh(match r {
+        Ok(r) => r.into_response(),
+        Err(e) => e.into_response(),
+    })
+}
+
+/// Pictures and models are long and much the same all over, so they're sent packed to those who say that they can read that.
+fn packed(b: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
+    z.write_all(b)?;
+    Ok(z.finish()?)
+}
+
+fn unpacked(headers: &HeaderMap, z: &[u8]) -> Result<Response, Error> {
+    if headers.get(header::ACCEPT_ENCODING).and_then(|h| h.to_str().ok()).is_some_and(|h| h.contains("gzip")) {
+        return Ok(([(header::CONTENT_ENCODING, "gzip")], z.to_vec()).into_response());
+    }
+    let mut out = vec![];
+    flate2::read::GzDecoder::new(z).read_to_end(&mut out)?;
+    Ok(out.into_response())
+}
+
+fn typed(mut r: Response, mime: &'static str) -> Response {
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    r
+}
+
+const JSON: &str = "application/json";
+
+/// What it's called and what comes first, for a page that has only a picture to begin with.
+async fn about(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
+    answer(with(s, g, t, &headers, |_, _, x| Ok(typed(x.about.clone().into_response(), JSON))).await)
+}
+
+async fn model(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
+    let h = headers.clone();
+    answer(with(s, g, t, &headers, move |_, _, x| Ok(typed(unpacked(&h, &packed(x.json.as_bytes())?)?, JSON))).await)
+}
+
+async fn picture(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, d)): Path<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let dark = q.contains_key("dark");
+    let gate = g.clone();
+    // drawing takes a lot of memory, so not many are drawn at once
+    let Ok(_one) = g.drawing.clone().acquire_owned().await else { return answer(Err::<(), _>(Shut::TooMany)) };
+    let made = with(s, g, t, &headers, move |s, l, x| {
+        let of = l.landscape.clone();
+        gate.picture((x.print.clone(), d.clone(), dark), || packed(x.picture(&d, dark, &|i| s.store.image(&of, i))?.as_bytes()))
+    });
+    answer(match made.await {
+        Ok(p) => unpacked(&headers, &p).map(|r| {
+            let mut r = typed(r, "image/svg+xml");
+            // opened by itself it can do nothing either
+            let policy = "default-src 'none'; img-src data:; style-src 'none'; frame-ancestors 'none'; sandbox";
+            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
+            r
+        }).map_err(Shut::Else),
+        Err(e) => Err(e),
+    })
+}
+
+#[derive(Deserialize)]
+struct Password {
+    password: String,
+}
+
+/// Where a request comes from, as the proxy before the server says it. What it adds is at the end, and what's before that can be made up. If it
+/// didn't come from this computer or a network of one's own, there was no proxy, so what it says of itself doesn't count.
+/// Somebody with a line of their own has many addresses that begin alike.
+fn from(e: &Extensions, headers: &HeaderMap) -> String {
+    let near = |a: IpAddr| match a.to_canonical() {
+        IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local(),
+        IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
+    };
+    let far = e.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip()).filter(|a| !near(*a));
+    let all = headers.get_all("x-forwarded-for").iter().filter_map(|h| h.to_str().ok()).flat_map(|h| h.split(','));
+    let said = all.last().map(|a| a.trim().parse::<IpAddr>());
+    match far.map(Ok).or(said) {
+        Some(Ok(IpAddr::V6(a))) if a.to_ipv4_mapped().is_none() => a.segments()[..4].iter().map(|s| format!("{s:x}:")).collect(),
+        Some(Ok(a)) => a.to_canonical().to_string(),
+        // without a proxy all of them count as one
+        _ => "unknown".into(),
+    }
+}
+
+async fn password(State(s): State<App>, e: Extensions, Extension(g): Gated, Extension(few): Extension<Arc<Few>>, headers: HeaderMap, Path(t): Path<String>, b: Bytes) -> Response {
+    let Ok(p) = serde_json::from_slice::<Password>(&b) else { return answer(Err::<(), _>(Shut::Else(Error::Bad("The password is missing.".into())))) };
+    let from = from(&e, &headers);
+    let Ok(_one) = few.0.acquire().await else { return answer(Err::<(), _>(Shut::TooMany)) };
+    let done = tokio::task::spawn_blocking(move || links::enter(&s, &g, &t, &p.password, &from)).await;
+    let done = done.unwrap_or_else(|e| Err(Shut::Else(Error::Broken(format!("a task: {e}")))));
+    answer(done.map(|session| Json(json!({ "session": session }))))
+}
+
+/// Tells when something that this link shows was changed, and when it doesn't show anything any more. It never tells what it was, nor
+/// by whom, nor that something else was changed.
+async fn events(State(s): State<App>, e: Extensions, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
+    let mut rights = s.hub.rights();
+    let (s2, gate) = (s.clone(), g.clone());
+    // listening begins before it's looked at, so nothing falls in between
+    let begun = with(s.clone(), g.clone(), t.clone(), &headers, move |_, l, x| {
+        let (_, news) = s2.hub.listen(&l.landscape)?;
+        Ok((l.id.clone(), l.organization.clone(), x.print.clone(), news))
+    }).await;
+    let (id, organization, _, mut news) = match begun {
+        Ok(b) => b,
+        Err(e) => return answer(Err::<(), _>(e)),
+    };
+    let one = match gate.listens(&id, &from(&e, &headers)) {
+        Ok(o) => o,
+        Err(e) => return answer(Err::<(), _>(e)),
+    };
+    let (send, get) = tokio::sync::mpsc::channel::<Result<sse::Event, Infallible>>(8);
+    tokio::spawn(async move {
+        let _one = one;
+        let word = |w: &str, print: &str| sse::Event::default().event(w).data(json!({ "print": print }).to_string());
+        let now = async || with(s.clone(), g.clone(), t.clone(), &headers, |_, _, x| Ok(x.print.clone())).await;
+        let mut told = String::new();
+        loop {
+            // whatever happened, it's asked again whether anything may be seen, and what
+            match now().await {
+                Ok(p) if told.is_empty() => {
+                    if send.send(Ok(word("ready", &p))).await.is_err() {
+                        return;
+                    }
+                    told = p;
+                }
+                Ok(p) if p != told => {
+                    if send.send(Ok(word("changed", &p))).await.is_err() {
+                        return;
+                    }
+                    told = p;
+                }
+                Ok(_) => {}
+                Err(Shut::Else(e)) => {
+                    eprintln!("a link that somebody listens with: {e}");
+                    return;
+                }
+                Err(_) => {
+                    let _ = send.send(Ok(sse::Event::default().event("closed").data("{}"))).await;
+                    return;
+                }
+            }
+            let later = tokio::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                tokio::select! {
+                    () = send.closed() => return,
+                    e = news.recv() => match e {
+                        // much can happen at once, and it's looked at once
+                        Ok(Event::Change(_)) => {
+                            tokio::time::sleep(Duration::from_millis(60)).await;
+                            break;
+                        }
+                        Ok(Event::Other { name, .. }) if name == links::CHANGED => break,
+                        Ok(Event::Other { .. }) => {}
+                        Err(RecvError::Lagged(_)) => break,
+                        // the landscape was closed, so there's nothing more to come. If it's still there, the browser asks again
+                        Err(RecvError::Closed) => {
+                            if now().await.is_err() {
+                                let _ = send.send(Ok(sse::Event::default().event("closed").data("{}"))).await;
+                            }
+                            return;
+                        }
+                    },
+                    r = rights.recv() => match r {
+                        Ok(r) if r.organization == organization => break,
+                        Ok(_) => {}
+                        Err(RecvError::Lagged(_)) => break,
+                        Err(RecvError::Closed) => return,
+                    },
+                    // a link and a session also end by themselves
+                    () = tokio::time::sleep_until(later) => break,
+                }
+            }
+            while news.try_recv().is_ok() {}
+        }
+    });
+    let keep = sse::KeepAlive::new().interval(Duration::from_secs(20));
+    let mut r = Sse::new(tokio_stream::wrappers::ReceiverStream::new(get)).keep_alive(keep).into_response();
+    r.headers_mut().insert("x-accel-buffering", HeaderValue::from_static("no"));
+    fresh(r)
+}
