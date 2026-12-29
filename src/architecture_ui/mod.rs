@@ -5,11 +5,13 @@
 
 mod canvas;
 mod choose;
+mod diagrams;
 mod dialogs;
 mod inspector;
 mod knowledge;
 mod navigator;
 mod pages;
+mod relations;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
@@ -70,9 +72,12 @@ impl View {
 pub struct Panels {
     pub navigator: Navigator,
     pub inspector: Inspector,
+    pub(crate) diagrams: diagrams::Diagrams,
     pub chooser: Option<Chooser>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
+    /// Whether the copies that turn up on the diagram are to be objects of their own.
+    pub(crate) cloning: bool,
     /// What's dragged onto the canvas from a panel.
     pub(crate) carried: Option<Carried>,
 }
@@ -458,10 +463,13 @@ impl App {
             }
             return;
         }
-        let a = {
+        let mut a = {
             let s = self.session().expect("has a diagram");
             view::absorb(s.model(), &d, &v.shown, &self.ed.scene)
         };
+        if std::mem::take(&mut self.architecture.cloning) && !a.copies.is_empty() {
+            self.make_clones(&d, &mut a);
+        }
         let files = self.ed.scene.files.clone();
         let placed: Vec<Id> = a
             .commands
@@ -544,7 +552,11 @@ impl App {
             return;
         }
         let Some(s) = self.session() else { return };
-        self.ed.scene.elements = view::dress(s.model(), self.ed.elements());
+        let mut all = self.ed.elements().to_vec();
+        if let Some(d) = self.diagram() {
+            view::fit_frames(s.model(), &d, &mut all);
+        }
+        self.ed.scene.elements = view::dress(s.model(), &all);
     }
 
     pub fn can_undo(&self) -> bool {

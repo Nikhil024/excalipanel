@@ -369,6 +369,11 @@ impl Element {
     pub fn part_of(&self) -> Option<&str> {
         self.custom("excalipanel")?.get("of")?.as_str()
     }
+    /// Whether one of these frames goes around it, in an architecture diagram.
+    pub fn is_within(&self, frames: impl Fn(&str) -> bool) -> bool {
+        let list = self.custom("excalipanel").and_then(|m| m.get("within")).and_then(Value::as_array);
+        list.is_some_and(|l| l.iter().filter_map(Value::as_str).any(frames))
+    }
     pub fn set_part_of(&mut self, id: &str) {
         if let Some(mark) = self.extra.get_mut("customData").and_then(|d| d.get_mut("excalipanel")).and_then(Value::as_object_mut) {
             mark.insert("of".into(), id.into());

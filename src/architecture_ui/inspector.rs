@@ -47,7 +47,7 @@ fn head(ui: &mut Ui, s: &str) {
 }
 
 /// A list to choose from. Gives what was chosen if it's something else than now.
-fn pick<T: PartialEq + Clone>(ui: &mut Ui, id: &str, label: &str, now: &T, all: &[(T, String)]) -> Option<T> {
+pub(super) fn pick<T: PartialEq + Clone>(ui: &mut Ui, id: &str, label: &str, now: &T, all: &[(T, String)]) -> Option<T> {
     let mut chosen = now.clone();
     let shown = all.iter().find(|a| a.0 == *now).map_or(String::new(), |a| a.1.clone());
     let b = egui::ComboBox::from_id_salt(id).width(ui.available_width()).truncate().selected_text(shown.clone()).show_ui(ui, |ui| {
@@ -272,6 +272,7 @@ impl App {
             let c = objects.iter().filter(groups).map(|o| patch(Kind::Object, o)).chain(connections.iter().map(|c| patch(Kind::Connection, c)));
             self.carry_out("Change status", c.collect());
         }
+        self.groups_section(ui, &objects);
         if connections.is_empty() {
             self.knowledge(ui, Kind::Object, &objects);
         } else if objects.is_empty() {
@@ -300,16 +301,17 @@ impl App {
             self.text_field(ui, of, "caption", &o.caption, t("arch.caption", "Caption"), 2);
         }
         if o.kind != ObjectKind::Group {
-            let parent = o.parent.as_ref().and_then(|p| m.objects.get(p));
             let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component];
-            let kinds: Vec<_> = kinds.into_iter().filter(|k| parent.is_some_and(|p| k.fits_in(p.kind))).map(|k| (k, kind_word(k).to_string())).collect();
+            let kinds: Vec<_> = kinds.into_iter().map(|k| (k, kind_word(k).to_string())).collect();
             head(ui, t("arch.type", "Type"));
             if let Some(k) = pick(ui, "type", t("arch.type", "Type"), &o.kind, &kinds) {
-                self.patch(&format!("Change type of {}", o.name), Kind::Object, id, json!({ "kind": k }));
+                self.change_kind(id, k);
             }
         }
-        head(ui, t("arch.parent", "Part of"));
-        if let Some(now) = &o.parent {
+        if o.kind == ObjectKind::Group {
+            self.group_section(ui, id);
+        } else if let Some(now) = &o.parent {
+            head(ui, t("arch.parent", "Part of"));
             let mut parents: Vec<(Id, String)> = m
                 .objects
                 .values()
@@ -318,7 +320,7 @@ impl App {
                 .collect();
             parents.sort_by(|a, b| a.1.cmp(&b.1));
             if let Some(p) = pick(ui, "parent", t("arch.parent", "Part of"), now, &parents) {
-                self.carry_out(&format!("Move {}", o.name), vec![Command::Move { object: id.into(), parent: p }]);
+                self.move_object(id, &p);
             }
         }
         if o.kind != ObjectKind::Group {
@@ -332,6 +334,8 @@ impl App {
                 self.patch(&format!("Edit {}", o.name), Kind::Object, id, json!({ "external": external }));
             }
         }
+        self.landing_section(ui, id);
+        self.groups_section(ui, &[id.to_string()]);
         self.knowledge(ui, Kind::Object, &[id.to_string()]);
         let through: Vec<(Id, String)> = {
             let l = self.session().map(|s| s.graph().through(id).to_vec()).unwrap_or_default();
@@ -348,6 +352,12 @@ impl App {
         }
         self.text_field(ui, of, "description", &o.description, t("arch.description", "Description"), 3);
         ui.add_space(4.0);
+        if o.kind != ObjectKind::Group {
+            let c = self.session().map(|s| s.model().counts(s.graph(), id)).unwrap_or_default();
+            let (direct, lower) = (c.direct.to_string(), c.lower.to_string());
+            let counts = crate::lang::fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &direct), ("lower", &lower)]);
+            ui.label(RichText::new(counts).size(12.0).weak());
+        }
         let on = if shown == 1 { t("arch.on_one", "On this diagram only").into() } else { crate::lang::fill("arch.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
         ui.label(RichText::new(on).size(12.0).weak());
     }
@@ -464,6 +474,15 @@ impl App {
                 && item(ui, t("arch.open_inside", "Go into it"), "")
             {
                 return self.go_into(&o.id);
+            }
+            if let Some(open) = self.is_open(part) {
+                let label = if open { t("arch.close_here", "Close it on this diagram") } else { t("arch.open_here", "Show what's inside here") };
+                if item(ui, label, "") {
+                    return self.toggle_open(part);
+                }
+            }
+            if item(ui, t("arch.duplicate", "Duplicate"), "Ctrl+D") {
+                return self.duplicate_selected();
             }
             if item(ui, t("arch.rename", "Rename"), "Enter") {
                 self.settle();

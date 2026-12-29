@@ -431,7 +431,7 @@ impl Check<'_> {
                     self.no(Code::Cycle, &o.id, "parent", format!("“{who}” would be inside itself."));
                 }
                 Some((_, Some(p))) if !o.kind.fits_in(p.kind) => {
-                    let text = format!("{} can't be in {}.", a(o.kind), a(p.kind));
+                    let text = format!("“{who}” is {}, which can't be in {}.", a(o.kind).to_lowercase(), a(p.kind).to_lowercase());
                     self.no(Code::WrongTarget, &o.id, "parent", text);
                 }
                 Some((_, Some(p))) if p.domain != o.domain => {

@@ -2,7 +2,7 @@
 
 use super::{
     Camera, ChangeSet, Command, Domain, Error, Graph, Id, Landscape, Model, Object, ObjectKind, Project, ReadError, Record,
-    Transaction, run, swap,
+    Transaction, refit, run, swap, tried,
 };
 use crate::model::{Files, new_id, now_ms};
 use std::path::{Path, PathBuf};
@@ -163,10 +163,16 @@ impl Session {
 
     /// Does something as one step. What was taken back can't be done again after that.
     pub fn run(&mut self, label: &str, diagram: Option<&str>, commands: Vec<Command>) -> Result<ChangeSet, Error> {
+        let time = now_ms();
+        let mut commands = commands;
+        // frames fit what's in them, as a part of the same step
+        if let Ok(after) = tried(&self.project.model, &commands, time) {
+            commands.extend(refit(&after));
+        }
         let t = Transaction {
             revision: self.project.revision,
             author: String::new(),
-            time: now_ms(),
+            time,
             label: label.into(),
             commands,
         };

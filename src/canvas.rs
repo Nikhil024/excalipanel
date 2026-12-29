@@ -1135,7 +1135,10 @@ impl App {
             let whole = if groups { self.ed.whole_group(&id) } else { Ids::from([id]) };
             out.extend(whole);
         }
-        self.ed.with_dependents(&out)
+        // what's in the frames of an architecture diagram isn't of theirs
+        let mut all = self.ed.with_dependents(&out);
+        all.retain(|id| out.contains(id) || !self.ed.get(id).is_some_and(|e| e.is_within(|f| out.contains(f))));
+        self.ed.with_labels(&all)
     }
 
     /// What a click with the text tool writes in: a loose end of an arrow, an existing
@@ -1409,6 +1412,7 @@ impl App {
                     *copied = true;
                     self.ed.scene.elements = from.clone();
                     self.ed.duplicate([0.0, 0.0]);
+                    self.architecture.cloning = true;
                     *from = self.ed.scene.elements.clone();
                     self.canvas.around = None;
                 }

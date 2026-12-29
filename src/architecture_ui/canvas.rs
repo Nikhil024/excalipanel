@@ -172,6 +172,7 @@ impl App {
                     }
                 }
             });
+            self.connections_button(ui);
             if let Some(id) = go {
                 self.go_up_to(&id);
             }

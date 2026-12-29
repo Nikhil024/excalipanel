@@ -1583,7 +1583,7 @@ impl App {
             out
         });
         match chosen.inner {
-            Some(0) => self.ed.duplicate([10.0, 10.0]),
+            Some(0) => self.duplicate_selected(),
             Some(1) => self.ed.delete_selected(),
             Some(2) => self.ed.group_selected(),
             Some(3) => self.ed.ungroup(),

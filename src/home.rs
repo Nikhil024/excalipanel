@@ -80,7 +80,7 @@ fn look_at(path: &Path, dark: bool, pixels: f32) -> Found {
 }
 
 /// The day a file was changed, as short as it's clear.
-fn day(changed: SystemTime) -> String {
+pub(crate) fn day(changed: SystemTime) -> String {
     let (then, now) = (DateTime::<Local>::from(changed), Local::now());
     match (now.date_naive() - then.date_naive()).num_days() {
         0 => t("app.today", "today").into(),

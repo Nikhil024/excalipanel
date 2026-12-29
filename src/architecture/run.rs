@@ -52,6 +52,15 @@ pub fn would(model: &Model, commands: &[Command], time: i64) -> Result<ChangeSet
     run(&mut model.clone(), &mut 0, &t)
 }
 
+/// The model as commands leave it, without looking at whether it's still whole. To find out all that's wrong.
+pub fn tried(model: &Model, commands: &[Command], time: i64) -> Result<Model, Error> {
+    let mut tx = Tx { model: model.clone(), before: BTreeMap::new(), scarred: HashSet::new(), time };
+    for c in commands {
+        tx.carry_out(c)?;
+    }
+    Ok(tx.model)
+}
+
 /// Brings back what was before a change set, or what was after it.
 pub fn swap(model: &mut Model, set: &ChangeSet, back: bool) {
     for c in &set.changes {

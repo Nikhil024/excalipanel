@@ -1784,7 +1784,7 @@ impl App {
             }
             Action::CopyStyle => self.copy_style(),
             Action::PasteStyle => self.paste_style(),
-            Action::Duplicate => self.ed.duplicate([10.0, 10.0]),
+            Action::Duplicate => self.duplicate_selected(),
             Action::Group => self.ed.group_selected(),
             Action::Ungroup => self.ed.ungroup(),
             Action::Link => self.write_link(),

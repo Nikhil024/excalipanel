@@ -5,7 +5,7 @@
 
 use super::{
     Command, Connection, Diagram, Direction, EdgeView, Id, Kind as Records, Model, Object, ObjectKind, Placement, Route,
-    Status, Style,
+    Status, Style, depth_of_frame, fitted, members,
 };
 use crate::editor::{ArrowType, Editor, arrow_type, global_points, set_arrow_type, set_global_points};
 use crate::geom::*;
@@ -170,8 +170,13 @@ fn node(o: &Object, p: &Placement) -> [Element; 2] {
     let (stroke, background) = colors(o);
     (r.stroke_color, r.background_color) = (stroke.into(), background.into());
     r.roundness = Some(Roundness { kind: 3, value: None });
+    let open = p.inside.as_ref().is_some_and(|i| i.open);
     if o.status == Status::Future || o.kind == ObjectKind::Group {
         r.stroke_style = "dashed".into();
+    }
+    if open {
+        r.background_color = "transparent".into();
+        r.roughness = 0.0;
     }
     if o.status == Status::Removed {
         r.opacity = 45.0;
@@ -184,7 +189,7 @@ fn node(o: &Object, p: &Placement) -> [Element; 2] {
     let mut t = label(name_id(&p.id), &o.name, 20.0, json!({ "role": "name" }));
     t.stroke_color = INK.into();
     t.opacity = r.opacity;
-    if o.kind == ObjectKind::Group {
+    if o.kind == ObjectKind::Group || open {
         (t.text_align, t.vertical_align) = (Some("left".into()), Some("top".into()));
     }
     t.container_id = Some(r.id.clone());
@@ -251,6 +256,10 @@ fn pill(out: &mut Vec<Element>, of: &str, role: &str, s: &str, (ink, fill): (&st
 /// What's shown on a connection besides its name: what it goes through, its technologies and its tags, in rows below.
 fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) -> Vec<Element> {
     let mut rows: Vec<Vec<(String, String, String, String)>> = vec![];
+    if a.custom(KEY).and_then(|k| k.get("lower")).is_some() {
+        let ends = [&c.from, &c.to].map(|o| m.objects.get(o).map(|o| o.name.clone()).unwrap_or_default());
+        rows.push(vec![("ends".into(), format!("{} to {}", ends[0], ends[1]), FAINT.into(), "#ffffff".into())]);
+    }
     if let Some(v) = c.via.as_ref().and_then(|v| m.objects.get(v)) {
         let (ink, fill) = colors(v);
         rows.push(vec![("via".into(), format!("via {}", v.name), ink.into(), fill.into())]);
@@ -312,7 +321,14 @@ fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
     let mid = r.x + r.width / 2.0;
     let inner = (r.width - 24.0).max(20.0);
     let bottom = r.y + r.height;
-    if o.kind != ObjectKind::Group {
+    // a frame has its name in the corner
+    let frame = name.vertical_align.as_deref() == Some("top");
+    if frame && o.kind != ObjectKind::Group {
+        let at = [name.x + name.width + 8.0, name.y + name.height - 21.0];
+        out.push(text_at("type", &format!("[{}]", kind_name(o)), 13.0, FAINT, &|_, _| at));
+        return out.into_iter().map(finish).collect();
+    }
+    if !frame {
         let tech: Vec<&str> = o.technologies.iter().filter_map(|t| Some(m.technologies.get(t)?.name.as_str())).collect();
         let kind = match tech[..] {
             [] => format!("[{}]", kind_name(o)),
@@ -410,8 +426,15 @@ fn heads(d: Direction) -> (Option<String>, Option<String>) {
 
 /// `side` is how many lines come before it between the same two, and how many there are.
 fn edge(c: &Connection, v: &EdgeView, from: &Placement, to: &Placement, side: (usize, usize)) -> (Element, Option<Element>) {
-    let mut a = element(Kind::Arrow, v.id.clone(), json!({ "edge": v.id, "connection": c.id }));
+    let mut mark = json!({ "edge": v.id, "connection": c.id });
+    if v.lower {
+        mark["lower"] = json!(true);
+    }
+    let mut a = element(Kind::Arrow, v.id.clone(), mark);
     a.stroke_color = FAINT.into();
+    if v.lower {
+        a.stroke_style = "dotted".into();
+    }
     match c.status {
         Status::Future => a.stroke_style = "dashed".into(),
         Status::Removed => a.opacity = 45.0,
@@ -464,12 +487,28 @@ pub fn in_order(d: &Diagram) -> Vec<&Placement> {
     l
 }
 
+/// The same with frames behind all else, the outer ones first.
+fn from_the_back<'a>(m: &Model, d: &'a Diagram) -> Vec<&'a Placement> {
+    let frames = depth_of_frame(m, d);
+    let mut l = in_order(d);
+    l.sort_by_key(|p| frames.get(&p.id).copied().unwrap_or(usize::MAX));
+    l
+}
+
 /// The elements that show a diagram. The same diagram always gives the same ones.
 pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
     let mut all: Vec<Element> = d.under.clone();
-    for p in in_order(d) {
+    let members = members(m, d);
+    for p in from_the_back(m, d) {
         if let Some(o) = m.objects.get(&p.object) {
-            all.extend(node(o, p));
+            let mut n = node(o, p);
+            let within: Vec<&Id> = members.iter().filter(|(_, i)| i.contains(&p.id)).map(|(b, _)| b).collect();
+            if !within.is_empty() {
+                let mut mark = n[0].custom(KEY).cloned().unwrap_or_default();
+                mark["within"] = json!(within);
+                n[0].set_custom(KEY, mark);
+            }
+            all.extend(n);
         }
     }
     let ends = |v: &EdgeView| if v.from < v.to { (v.from.clone(), v.to.clone()) } else { (v.to.clone(), v.from.clone()) };
@@ -524,7 +563,14 @@ pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
     let mut ed = Editor::new(scene.clone());
     let changed = ed.elements().iter().filter(|e| matches!(part(e), Some(Part::Node { .. } | Part::Edge { .. })));
     ed.refresh(&changed.map(|e| e.id.clone()).collect());
-    scene.elements = dress(m, ed.elements());
+    // the names of frames aren't in the way of round corners
+    let frames: HashSet<Id> = members.into_keys().collect();
+    let mut laid_out = ed.elements().to_vec();
+    for t in laid_out.iter_mut().filter(|t| t.container_id.as_ref().is_some_and(|c| frames.contains(c))) {
+        let t = Arc::make_mut(t);
+        [t.x, t.y] = add([t.x, t.y], [11.0, 5.0]);
+    }
+    scene.elements = dress(m, &laid_out);
     for e in &mut scene.elements {
         if part(e).is_some() {
             let e = Arc::make_mut(e);
@@ -565,6 +611,32 @@ pub fn dress(m: &Model, all: &[Arc<Element>]) -> Vec<Arc<Element>> {
     out
 }
 
+/// Has the frames go around what's in them while that's moved or sized.
+pub fn fit_frames(m: &Model, d: &Diagram, all: &mut [Arc<Element>]) {
+    let mut now = d.clone();
+    now.placements.retain(|_, p| p.id.is_empty() || all.iter().any(|e| e.id == p.id));
+    for e in all.iter() {
+        if let Some(p) = now.placements.get_mut(&e.id) {
+            (p.x, p.y, p.width, p.height) = (e.x, e.y, e.width, e.height);
+        }
+    }
+    for (id, [x1, y1, x2, y2]) in fitted(m, &now) {
+        let Some(i) = all.iter().position(|e| e.id == id) else { continue };
+        let e = &all[i];
+        if !far(e.x, x1) && !far(e.y, y1) && !far(e.width, x2 - x1) && !far(e.height, y2 - y1) {
+            continue;
+        }
+        let by = [x1 - e.x, y1 - e.y];
+        let e = Arc::make_mut(&mut all[i]);
+        (e.x, e.y, e.width, e.height) = (x1, y1, x2 - x1, y2 - y1);
+        // the name stays in its corner
+        if let Some(t) = all.iter_mut().find(|t| t.container_id.as_ref() == Some(&id)) {
+            let t = Arc::make_mut(t);
+            [t.x, t.y] = add([t.x, t.y], by);
+        }
+    }
+}
+
 /// Something that takes a choice before it can be done.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Wish {
@@ -579,6 +651,9 @@ pub enum Wish {
 pub struct Absorbed {
     pub commands: Vec<Command>,
     pub wishes: Vec<Wish>,
+    /// Copies of objects that are there already, by the ids of their elements, and of lines between them.
+    pub copies: Vec<(Id, Id, Placement)>,
+    pub copied_lines: Vec<(Id, EdgeView)>,
     /// What it's called in the history.
     pub label: String,
     /// Why some of it can't be kept.
@@ -746,6 +821,10 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
         }
         let ends = (node_at(&n.start_binding), node_at(&n.end_binding));
         if ends != (Some(v.from.clone()), Some(v.to.clone())) {
+            if v.lower {
+                out.refused = Some("This connection is between things inside of these. Change it where they are.".into());
+                continue;
+            }
             if let (Some(from), Some(to)) = ends {
                 out.wishes.push(Wish::Connect { from, to, instead_of: Some(edge) });
             } else {
@@ -853,26 +932,30 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
                     let id = now.elements[i].id.as_str();
                     dropped.insert(id);
                     let object = &m.objects[&object];
+                    let z = d.placements.values().fold(0.0, |z: f64, p| z.max(p.z + 1.0));
+                    let p = Placement {
+                        id: new_id(),
+                        object: object.id.clone(),
+                        x: e.x,
+                        y: e.y,
+                        width: e.width.max(1.0),
+                        height: e.height.max(1.0),
+                        z,
+                        ..Default::default()
+                    };
                     if placed.insert(&object.id) {
-                        let z = d.placements.values().fold(0.0, |z: f64, p| z.max(p.z + 1.0));
-                        let p = Placement {
-                            id: new_id(),
-                            object: object.id.clone(),
-                            x: e.x,
-                            y: e.y,
-                            width: e.width.max(1.0),
-                            height: e.height.max(1.0),
-                            z,
-                            ..Default::default()
-                        };
                         out.commands.push(Command::Place { diagram: d.id.clone(), placement: p });
                         say("Add to diagram", &mut label);
                     } else {
                         out.refused = Some(format!("“{}” is already on this diagram.", object.name));
+                        out.copies.push((object.id.clone(), id.into(), p));
                     }
                     continue;
                 }
                 Some(Part::Edge { connection, .. }) if m.connections.contains_key(&connection) => {
+                    let end = |b: &Option<Binding>| b.as_ref().map(|b| b.element_id.clone()).unwrap_or_default();
+                    let v = EdgeView { from: end(&e.start_binding), to: end(&e.end_binding), route: route(arrow_type(&e)), ..Default::default() };
+                    out.copied_lines.push((connection, v));
                     dropped.insert(now.elements[i].id.as_str());
                     continue;
                 }

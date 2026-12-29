@@ -466,7 +466,7 @@ impl Editor {
     pub fn with_dependents(&self, ids: &Ids) -> Ids {
         let mut out = ids.clone();
         for e in &self.scene.elements {
-            if e.frame_id.as_ref().is_some_and(|f| ids.contains(f)) {
+            if e.frame_id.as_ref().is_some_and(|f| ids.contains(f)) || e.is_within(|f| ids.contains(f)) {
                 out.insert(e.id.clone());
             }
         }

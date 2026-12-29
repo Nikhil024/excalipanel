@@ -12,6 +12,7 @@ pub enum Page {
     #[default]
     Diagram,
     Overview,
+    Diagrams,
     Objects,
     Connections,
     Dependencies,
@@ -23,12 +24,13 @@ pub enum Page {
 
 impl Page {
     /// Those there are, in the order they're listed at the side.
-    pub const ALL: &[Page] = &[];
+    pub const ALL: &[Page] = &[Page::Diagrams];
 
     pub fn name(self) -> &'static str {
         match self {
             Page::Diagram => t("arch.diagram", "Diagram"),
             Page::Overview => t("arch.overview", "Overview"),
+            Page::Diagrams => t("arch.diagrams", "Diagrams"),
             Page::Objects => t("arch.objects", "Objects"),
             Page::Connections => t("arch.connections", "Connections"),
             Page::Dependencies => t("arch.dependencies", "Dependencies"),
@@ -43,6 +45,7 @@ impl Page {
         match self {
             Page::Diagram => icons::DIAGRAM,
             Page::Overview => icons::STAR,
+            Page::Diagrams => icons::MAP,
             Page::Objects => "M3 4 L7 4 L7 8 L3 8 Z M10 6 L17 6 M3 12 L7 12 L7 16 L3 16 Z M10 14 L17 14",
             Page::Connections => "M3 6 L17 6 M13.5 2.5 L17 6 L13.5 9.5 M17 14 L3 14 M6.5 10.5 L3 14 L6.5 17.5",
             Page::Dependencies => "O10 10 2.5 2.5 O3.5 4 1.5 1.5 O16.5 4 1.5 1.5 O10 17.5 1.5 1.5 M4.7 5 L8 8.2 M15.3 5 L12 8.2 M10 12.5 L10 16",
@@ -98,10 +101,11 @@ impl App {
         });
     }
 
-    fn page_body(&mut self, _ui: &mut Ui, page: Page) {
+    fn page_body(&mut self, ui: &mut Ui, page: Page) {
         // one line for each
         match page {
             Page::Diagram => {}
+            Page::Diagrams => self.diagrams_page(ui),
             _ => {}
         }
     }

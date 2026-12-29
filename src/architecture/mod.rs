@@ -2,18 +2,24 @@
 //!
 //! What's here is plain data and has no interface. `docs/architecture/contract.md` tells the rules.
 
+mod boundary;
+mod change;
 mod command;
 mod data;
 mod file;
 mod graph;
+mod lower;
 mod run;
 mod scene;
 mod session;
 
+pub use boundary::*;
+pub use change::*;
 pub use command::*;
 pub use data::*;
 pub use file::*;
 pub use graph::*;
+pub use lower::*;
 pub use run::*;
 pub use session::*;
 pub mod view {
