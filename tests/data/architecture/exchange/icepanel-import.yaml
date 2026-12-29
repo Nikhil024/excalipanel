@@ -1,0 +1,15 @@
+# As for IcePanel's own import, made up for the tests
+namespace: shop
+domains:
+  - id: commerce
+    name: Commerce
+tagGroups:
+  - { id: env, name: Environment, icon: star }
+tags:
+  - { id: prod, name: Production, color: green, groupId: env, index: 1 }
+modelObjects:
+  - { id: shop, name: Shop, type: system, domainId: commerce, tagIds: [prod] }
+  - { id: web, name: Web, type: app, parentId: shop }
+  - { id: db, name: DB, type: store, parentId: shop }
+modelConnections:
+  - { id: reads, name: Reads, originId: web, targetId: db, direction: outgoing }

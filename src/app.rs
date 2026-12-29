@@ -166,28 +166,40 @@ pub enum Ask {
     /// The same for an architecture project.
     SaveProjectAs,
     Image,
+    /// For the icon of a technology.
+    Picture,
     ExportPng,
     ExportSvg,
     ExportPdf,
     ExportPptx,
     OpenLibrary,
+    /// A model for the architecture project.
+    ImportModel,
+    /// A drawing for the diagram in front.
+    BringIn,
+    /// What the window for exports has.
+    Give,
     SaveLibrary,
 }
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::BringIn)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
     pub fn kind(self) -> (&'static str, &'static [&'static str]) {
         match self {
-            Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "excalipanel", "json", "excalidrawlib", "png", "svg"]),
+            Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "excalipanel", "json", "yaml", "yml", "excalidrawlib", "png", "svg"]),
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
+            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json"]),
+            Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
+            // the ending goes by the format
+            Ask::Give => (plain("arch.export", "Export"), &["json", "csv", "excalidraw", "md", "html", "txt", "pdf", "svg", "png"]),
             Ask::SaveLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib"]),
-            Ask::Image => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
+            Ask::Image | Ask::Picture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
             Ask::ExportPng => ("PNG", &["png"]),
             Ask::ExportSvg => ("SVG", &["svg"]),
             Ask::ExportPdf => ("PDF", &["pdf"]),
@@ -212,6 +224,10 @@ const PATIENCE: Duration = Duration::from_secs(5);
 #[serde(default)]
 pub struct Preferences {
     pub dark: bool,
+    /// Leave out what there is to try in an architecture project.
+    pub skip_first_steps: bool,
+    /// Have `dark` be what the computer has.
+    pub system_theme: bool,
     pub grid: bool,
     /// Line up what's moved, sized and drawn with what's around it.
     pub snap: bool,
@@ -552,6 +568,7 @@ impl App {
             arch: None,
             architecture: Panels::default(),
         };
+        app.architecture.local = architecture_ui::Local::read(app.data_dir.as_deref());
         app.allow_agents(ctx, !app.prefs.refuse_agents);
         if let Some(d) = &app.data_dir {
             let usual = crate::link::is_usual(d);
@@ -620,12 +637,17 @@ impl App {
         self.front
     }
 
-    pub(crate) fn tabs_len(&self) -> usize {
+    /// Where preferences and the like are kept, if they are.
+    pub(crate) fn data_folder(&self) -> Option<PathBuf> {
+        self.data_dir.clone()
+    }
+
+    pub fn tabs_len(&self) -> usize {
         self.tabs.len()
     }
 
     /// Which architecture project a tab shows.
-    pub(crate) fn tab_project(&self, i: usize) -> Option<u64> {
+    pub fn tab_project(&self, i: usize) -> Option<u64> {
         let v = if i == self.front { &self.arch } else { &self.tabs[i].arch };
         v.as_ref().map(|v| v.project)
     }
@@ -693,6 +715,7 @@ impl App {
         self.keep_changes();
         self.finish_typing();
         self.finish_naming();
+        self.finish_writing();
     }
 
     /// Whatever changed since the last quiet moment is one step to undo.
@@ -718,6 +741,7 @@ impl App {
             return;
         }
         self.stop_presenting();
+        self.stop_flow(true);
         self.settle();
         self.write_recovery(f64::INFINITY);
         let before = self.front;
@@ -782,7 +806,7 @@ impl App {
         }
     }
 
-    fn drop_tab(&mut self, i: usize) {
+    pub(crate) fn drop_tab(&mut self, i: usize) {
         if self.tabs.len() == 1 {
             // there's always one, though the page for starting is there instead
             let tool = self.tool;
@@ -847,6 +871,9 @@ impl App {
         } else {
             std::fs::read_to_string(path).map_err(|e| e.to_string())
         };
+        if read.as_ref().is_ok_and(|t| architecture_ui::is_model(path, t)) {
+            return self.import_file(ctx, path);
+        }
         if let Some(text) = read.as_ref().ok().filter(|t| architecture_ui::is_project(t)).cloned() {
             return self.open_project(ctx, path, &text);
         }
@@ -1073,6 +1100,10 @@ impl App {
     /// What a file that's saved is called at first.
     fn name_for(&self, ask: Ask) -> String {
         let name = if ask == Ask::SaveLibrary { "library".into() } else if ask == Ask::SaveProjectAs { self.file_title() } else { self.document_name() };
+        if ask == Ask::Give {
+            let (name, ending) = self.given_name();
+            return format!("{name}.{ending}");
+        }
         format!("{name}.{}", ask.kind().1[0])
     }
 
@@ -1124,6 +1155,12 @@ impl App {
         }
     }
 
+    /// As if this file had been chosen.
+    #[doc(hidden)]
+    pub fn answered_for_tests(&mut self, ctx: &Context, ask: Ask, path: PathBuf) {
+        self.answered(ctx, ask, vec![path]);
+    }
+
     pub(crate) fn answered(&mut self, ctx: &Context, ask: Ask, paths: Vec<PathBuf>) {
         if paths.is_empty() && matches!(ask, Ask::SaveAs | Ask::SaveProjectAs) {
             self.after_save = None;
@@ -1132,12 +1169,16 @@ impl App {
             match ask {
                 Ask::Open => self.open_path(ctx, &p),
                 Ask::OpenLibrary => self.open_library(ctx, &p),
+                Ask::ImportModel => self.import_file(ctx, &p),
+                Ask::BringIn => self.bring_in(ctx, &p),
+                Ask::Give => self.give_to(ctx, &p),
                 Ask::SaveLibrary => self.save_library(ctx, &p),
                 Ask::SaveAs | Ask::SaveProjectAs => self.save_to(ctx, &p),
                 Ask::Image => {
                     let at = self.canvas.view_center();
                     self.insert_image_file(ctx, &p, at);
                 }
+                Ask::Picture => self.take_picture(&p),
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);
@@ -1164,13 +1205,18 @@ impl App {
     pub fn export_scope(&self) -> (Scene, ExportSettings) {
         match &self.dialog {
             Some(Dialog::Export { settings, selection, .. }) => (self.scope_of(*selection), *settings),
-            _ => (self.ed.scene.clone(), ExportSettings::default()),
+            _ => (self.scope_of(false), ExportSettings::default()),
         }
     }
 
     /// Only what's selected, or everything.
     pub fn scope_of(&self, selection: bool) -> Scene {
-        if selection && !self.ed.selected.is_empty() { self.ed.selection_scene() } else { self.ed.scene.clone() }
+        let mut s = if selection && !self.ed.selected.is_empty() { self.ed.selection_scene() } else { self.ed.scene.clone() };
+        // what a filter hides isn't given to others unnoticed
+        if self.ed.veil.values().any(|v| *v == 0.0) {
+            crate::architecture::picture::take_out(&mut s, &|id| self.ed.veil.get(id) == Some(&0.0));
+        }
+        s
     }
 
     pub fn export_png(&self) -> Result<Vec<u8>, String> {
@@ -1332,7 +1378,7 @@ impl App {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == architecture_ui::ENDING || ext == "json" || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml") || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }
@@ -1416,6 +1462,9 @@ impl App {
 
     pub fn set_tool(&mut self, tool: Tool) {
         self.canvas.finish(&mut self.ed);
+        if self.page().is_some() {
+            self.turn_to(architecture_ui::Page::Diagram);
+        }
         if !matches!(tool, Tool::Select | Tool::Hand) && self.has_nowhere_to_draw() {
             return self.tell_nowhere();
         }
@@ -1521,6 +1570,7 @@ impl App {
 
     pub fn toggle_dark(&mut self) {
         self.prefs.dark = !self.prefs.dark;
+        self.prefs.system_theme = false;
         self.save_preferences();
     }
 
@@ -1736,7 +1786,21 @@ impl App {
                 self.open_side((!open).then_some(Side::Model));
             }
             Action::AddObject if self.arch.is_some() => self.ask_object(None, None),
-            Action::Model | Action::AddObject => {}
+            a if a.is_for_projects() && self.arch.is_none() => {}
+            Action::AddObject | Action::Model => {}
+            Action::AddKind(k) => self.ask_kind(k),
+            Action::SearchModel => self.ask_search(),
+            Action::Diagrams => self.turn_to(architecture_ui::Page::Diagrams),
+            Action::Flows => self.open_flows(!self.shows_flows()),
+            Action::Filters => self.architecture.filters.open ^= true,
+            Action::WriteDocs => self.write_about_selected(),
+            Action::Connect => self.ask_other_end(),
+            Action::GoBack => self.go_back(),
+            Action::GoInto => {
+                if let Some(o) = self.selected_object() {
+                    self.go_into(&o.id);
+                }
+            }
             Action::Open => self.ask = Some(Ask::Open),
             Action::Save => self.save(ctx),
             Action::SaveAs => self.ask_save_as(),
@@ -1781,7 +1845,7 @@ impl App {
             }
             Action::CopyStyle => self.copy_style(),
             Action::PasteStyle => self.paste_style(),
-            Action::Duplicate => self.ed.duplicate([10.0, 10.0]),
+            Action::Duplicate => self.duplicate_selected(),
             Action::Group => self.ed.group_selected(),
             Action::Ungroup => self.ed.ungroup(),
             Action::Link => self.write_link(),
@@ -1839,8 +1903,8 @@ impl App {
 
     fn keyboard(&mut self, ctx: &Context) {
         let events = ctx.input(|i| i.events.clone());
-        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some() || self.slides.busy() || self.library.busy() || self.writes_link();
-        if typing && self.recording.action.is_none() {
+        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some() || self.slides.busy() || self.library.busy() || self.writes_link() || self.architecture.writing.is_some();
+        if typing && self.recording.action.is_none() && self.architecture.writing.is_none() {
             // it's for links, and in a text it'd delete the rest of the line
             let k = |e: &egui::Event| matches!(e, egui::Event::Key { key: Key::K, modifiers: m, .. } if m.command);
             ctx.input_mut(|i| i.events.retain(|e| !k(e)));
@@ -1873,6 +1937,20 @@ impl App {
                 {
                     self.act(ctx, a);
                 }
+                continue;
+            }
+            // the diagram behind a page stays as it is
+            if self.page().is_some() {
+                if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = e {
+                    match self.prefs.keys.find(key, physical_key, m).filter(|a| a.works_on_a_page()) {
+                        Some(a) => self.act(ctx, a),
+                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) && !self.architecture.typed => self.turn_to(architecture_ui::Page::Diagram),
+                        None => {}
+                    }
+                }
+                continue;
+            }
+            if self.flow_key(ctx, &e) {
                 continue;
             }
             match e {
@@ -1999,6 +2077,10 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // not every desktop tells
+        if let Some(t) = ctx.system_theme().filter(|_| self.prefs.system_theme) {
+            self.prefs.dark = t == egui::Theme::Dark;
+        }
         crate::ui::apply_theme(&ctx, self.prefs.dark);
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {

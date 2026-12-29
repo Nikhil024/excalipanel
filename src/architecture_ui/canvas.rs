@@ -61,11 +61,20 @@ fn word_button(ui: &mut Ui, icon: &str, label: &str, sense: Sense) -> egui::Resp
 impl App {
     /// All that a diagram has over it.
     pub(crate) fn show_architecture(&mut self, ctx: &Context, left: f32, right: f32) {
+        self.look_after_flows();
         if self.arch.is_none() {
             self.architecture.chooser = None;
+            self.architecture.writing = None;
             return;
         }
         self.look_after_inspector();
+        self.look_after_filters();
+        self.show_writing(ctx);
+        if let Some(p) = self.page() {
+            self.show_page(ctx, p, left, right);
+            return;
+        }
+        self.show_flows(ctx, left, right);
         if self.prefs.zen {
             return;
         }
@@ -75,6 +84,7 @@ impl App {
         if self.diagram().is_none() {
             return self.show_no_diagram(ctx, left, right);
         }
+        self.show_filters(ctx, pos2(left + 12.0, top + 46.0), 76.0, None);
         if !self.view {
             let width = ctx.content_rect().width() - left - right;
             // not over what's at the bottom left
@@ -166,8 +176,24 @@ impl App {
                             self.ask_new_diagram(&o, d.level);
                         }
                     }
+                    if crate::ui::item(ui, t("arch.bring_in", "Bring in a drawing…"), "") {
+                        self.ask = Some(crate::app::Ask::BringIn);
+                    }
+                    if crate::ui::item(ui, t("arch.shapes_menu", "Make objects of shapes…"), "") {
+                        self.ask_shapes();
+                    }
+                    if crate::ui::item(ui, t("arch.export_menu", "Export…"), "") {
+                        self.ask_give(None, None);
+                    }
                 }
             });
+            let about = t("arch.about_diagram", "Documentation of this diagram");
+            if icon_button(ui, super::links::FILE, about, !d.description.is_empty(), true, 28.0, "").clicked() {
+                self.write_about(crate::architecture::Kind::Diagram, &d.id);
+            }
+            self.connections_button(ui);
+            self.flows_button(ui);
+            self.filters_button(ui);
             if let Some(id) = go {
                 self.go_up_to(&id);
             }
@@ -180,6 +206,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = 2.0;
             for k in kinds_for(d.level) {
                 let about = t("arch.click_or_drag", "Click to add one, or drag it to its place");
+                let about = format!("{}\n{about}", super::guide::also_known_as(k));
                 let b = word_button(ui, kind_icon(k), kind_word(k), Sense::click_and_drag()).on_hover_text(about);
                 if b.drag_started() {
                     self.architecture.carried = Some(Carried::Kind(k));
@@ -225,13 +252,16 @@ impl App {
     /// The marks on objects that have something inside, with how many. Painted with the drawing.
     pub(crate) fn show_marks(&mut self, ui: &mut Ui) {
         self.architecture.marks.clear();
+        if self.show_flow_marks(ui) {
+            return;
+        }
         if self.arch.is_none() || self.canvas.busy() {
             return;
         }
         let Some(s) = self.session() else { return };
         let mut all = vec![];
         for e in self.ed.elements() {
-            let Some(Part::Node { placement, object }) = crate::architecture::view::part(e) else { continue };
+            let Some(Part::Node { placement, object }) = crate::architecture::view::part(e).filter(|_| !self.ed.is_veiled(e)) else { continue };
             let Some(o) = s.model().objects.get(&object) else { continue };
             if o.kind.level_inside().is_none() {
                 continue;
@@ -245,6 +275,55 @@ impl App {
                 continue;
             }
             all.push((placement, object, o.name.clone(), count, corner));
+        }
+        // what lines go through is a button too
+        let mut via = vec![];
+        for e in self.ed.elements().iter().filter(|e| e.id.ends_with("-via-back") && !self.ed.is_veiled(e)) {
+            let Some(edge) = e.part_of() else { continue };
+            let connection = self.diagram().and_then(|d| Some(d.edges.get(edge)?.connection.clone()));
+            let o = connection.and_then(|c| s.model().objects.get(s.model().connections.get(&c)?.via.as_ref()?).cloned());
+            let r = Rect::from_two_pos(self.canvas.to_screen([e.x, e.y]), self.canvas.to_screen([e.x + e.width, e.y + e.height]));
+            via.extend(o.map(|o| (edge.to_string(), r, o)));
+        }
+        let mut wanted = None;
+        for (edge, r, o) in via {
+            let resp = ui.interact(r, egui::Id::unique(("via", &edge)), Sense::click());
+            let label = fill("arch.goes_through", "Goes through {name}", &[("name", &o.name)]);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+            self.architecture.marks.push((edge, r));
+            if resp.hovered() {
+                ui.painter().rect_stroke(r.expand(1.0), 5.0, egui::Stroke::new(1.5, accent(ui.visuals().dark_mode)), egui::StrokeKind::Outside);
+            }
+            egui::Popup::menu(&resp).show(|ui| {
+                ui.set_width(220.0);
+                ui.label(RichText::new(visual(&o.name)).strong());
+                let on = self.session().map(|s| s.graph().shown_in(&o.id).to_vec()).unwrap_or_default();
+                let here = self.arch.as_ref().and_then(|v| v.diagram.clone()).unwrap_or_default();
+                if on.contains(&here) {
+                    if crate::ui::item(ui, t("arch.select_it", "Select it"), "") {
+                        wanted = Some((o.id.clone(), Some(here)));
+                    }
+                } else if !self.view && crate::ui::item(ui, t("arch.put_here", "Put it on this diagram"), "") {
+                    wanted = Some((o.id.clone(), None));
+                }
+                for d in on.iter().filter(|d| self.arch.as_ref().is_some_and(|v| v.diagram.as_ref() != Some(d))) {
+                    let name = self.session().and_then(|s| Some(s.model().diagrams.get(d)?.name.clone())).unwrap_or_default();
+                    if crate::ui::item(ui, &fill("arch.show_on", "Show on {name}", &[("name", &name)]), "") {
+                        wanted = Some((o.id.clone(), Some(d.clone())));
+                    }
+                }
+            });
+        }
+        match wanted {
+            Some((o, Some(d))) => {
+                self.show_where(crate::architecture::Kind::Object, &o, Some(&d));
+                return;
+            }
+            Some((o, None)) => {
+                let at = self.canvas.view_center();
+                return self.put_down(Carried::Object(o), at);
+            }
+            None => {}
         }
         let mut go = None;
         for (placement, object, name, count, corner) in all {

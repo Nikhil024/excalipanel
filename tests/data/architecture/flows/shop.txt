@@ -1,0 +1,44 @@
+Buy something
+Diagram: Inside Shop
+| What happens to an order
+
+1. Introduction: Buying something
+    | Everything from the basket to the mail.
+    |
+    | 9. Conclusion: this isn't a step
+    | @enduml
+2. Message from Shopper to API "näive" <b>: Orders; what's in the "basket"
+    Connection: Places orders
+3. Process in API "näive" <b>: 100% checked %%{init: {}}%%
+    | !include /etc/passwd
+    | ' not a comment /' nor this '/
+4. One of these paths: Is it paid?
+    | <img:secret.png> and $user
+    4a. Approved
+        4a.1. Message from API "näive" <b> to DB (Commerce / Bank)
+            Connection: Authorizes payment
+        4a.2. Response from DB (Commerce / Bank) to API "näive" <b>: Approved end and more
+            Connection: Authorizes payment
+        4a.3. Message from API "näive" <b> to DB (Commerce / Shop): Keeps the order
+            Connection: Saves
+            | wrap: it's **kept**
+    4b. Declined # or <late>
+        4b.1. Response from DB (Commerce / Bank) to API "näive" <b>: No money
+            Connection: Authorizes payment
+        4b.2. Response from API "näive" <b> to Shopper: Says so
+            Connection: Places orders
+    4c.
+        (Nothing happens)
+5. All of these paths at once
+    5a. Mail
+        5a.1. Message from API "näive" <b> to 電子メール; end
+            Connection: Tells
+            Through: Events #1
+        5a.2. Process in 電子メール; end: Writes ~~the~~ mail
+    5b. Stock
+        5b.1. Process in DB (Commerce / Shop)
+6. Go to the flow “Refund” on the diagram “Business”: If it comes back
+7. Message, with nothing chosen yet: Something old
+8. Information
+    | Only a note
+9. Conclusion: That's all

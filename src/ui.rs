@@ -419,16 +419,23 @@ impl App {
         }
         let drawing = (self.tool.kind().is_some() && self.tool != Tool::Frame) || matches!(self.tool, Tool::Sketch | Tool::Fill);
         let wanted = drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some();
-        let properties = wanted && self.dialog.is_none() && !zen && !self.view && !loose;
+        let properties = wanted && self.dialog.is_none() && !zen && !self.view && !loose && self.page().is_none() && !self.shows_flows();
         self.properties_shown = properties;
         self.show_numbers(ctx);
-        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && !self.prefs.hide_hints && !self.view) {
+        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && self.page().is_none() && !self.shows_flows() && self.architecture.filters.overlay.is_empty() && !self.prefs.hide_hints && !self.view) {
             // between the toolbar and the properties, in the middle of what a panel leaves
             let panel = if at_left { left } else { 0.0 };
             let width = screen.width() - right - panel - 2.0 * (left - panel + 8.0).max(if properties || self.numbers.open { 232.0 } else { 8.0 });
             if width > 150.0 {
                 area("hint", Align2::CENTER_TOP, (panel - right) / 2.0, TOP + self.canvas.bar + if self.arch.is_some() { 58.0 } else { 12.0 }).interactable(false).show(ctx, |ui| hint.show(ui, width));
             }
+        }
+        if self.page().is_some() {
+            self.show_architecture(ctx, left, right);
+            self.show_switcher(ctx);
+            self.show_toast(ctx);
+            self.show_dialog(ctx);
+            return;
         }
         // these are at the toolbar's side
         let (corner, x) = if at_left { (Align2::RIGHT_BOTTOM, -12.0 - right) } else { (Align2::LEFT_BOTTOM, left + 12.0) };
@@ -466,7 +473,7 @@ impl App {
                 height -= 46.0;
             }
             let height = height.max(120.0);
-            let part = self.selected_part().is_some() && self.canvas.editing.is_none();
+            let part = self.inspects() && self.canvas.editing.is_none();
             let width = if part { 236.0 } else { 188.0 };
             area("properties", align, x, y).show(ctx, |ui| {
                 island(ui).inner_margin(12).show(ui, |ui| {
@@ -1576,7 +1583,7 @@ impl App {
             out
         });
         match chosen.inner {
-            Some(0) => self.ed.duplicate([10.0, 10.0]),
+            Some(0) => self.duplicate_selected(),
             Some(1) => self.ed.delete_selected(),
             Some(2) => self.ed.group_selected(),
             Some(3) => self.ed.ungroup(),

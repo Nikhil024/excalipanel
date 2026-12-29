@@ -4,7 +4,7 @@
 use super::{fields, kind_icon, kind_word};
 use crate::app::App;
 use crate::architecture::view::{Part, name_id};
-use crate::architecture::{Command, Direction, Id, Kind, Object, ObjectKind, Route, Status, would};
+use crate::architecture::{Command, Direction, EdgeView, Id, Kind, Object, ObjectKind, Route, Status, would};
 use crate::icons;
 use crate::lang::{t, visual};
 use crate::model::now_ms;
@@ -39,15 +39,15 @@ pub fn status_word(s: Status) -> &'static str {
     }
 }
 
-const STATUSES: [Status; 4] = [Status::Live, Status::Future, Status::Deprecated, Status::Removed];
+pub(super) const STATUSES: [Status; 4] = [Status::Live, Status::Future, Status::Deprecated, Status::Removed];
 
-fn head(ui: &mut Ui, s: &str) {
+pub(super) fn head(ui: &mut Ui, s: &str) {
     ui.add_space(3.0);
     ui.label(RichText::new(s).size(12.0));
 }
 
 /// A list to choose from. Gives what was chosen if it's something else than now.
-fn pick<T: PartialEq + Clone>(ui: &mut Ui, id: &str, label: &str, now: &T, all: &[(T, String)]) -> Option<T> {
+pub(super) fn pick<T: PartialEq + Clone>(ui: &mut Ui, id: &str, label: &str, now: &T, all: &[(T, String)]) -> Option<T> {
     let mut chosen = now.clone();
     let shown = all.iter().find(|a| a.0 == *now).map_or(String::new(), |a| a.1.clone());
     let b = egui::ComboBox::from_id_salt(id).width(ui.available_width()).truncate().selected_text(shown.clone()).show_ui(ui, |ui| {
@@ -63,14 +63,107 @@ fn pick<T: PartialEq + Clone>(ui: &mut Ui, id: &str, label: &str, now: &T, all: 
     (chosen != *now).then_some(chosen)
 }
 
+/// What was chosen in [`search_pick`].
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Picked {
+    One(Id),
+    Nothing,
+    /// Something with this name, which isn't there yet.
+    New(String),
+}
+
+/// A button with what's chosen now, that opens a list with a search. `nothing` is what's there without a choice, and
+/// `new` whether something that isn't in the list can be made.
+pub(super) fn search_pick(
+    ui: &mut Ui,
+    salt: &str,
+    label: &str,
+    now: Option<&Id>,
+    nothing: &str,
+    all: Vec<(Id, String)>,
+    new: bool,
+) -> Option<Picked> {
+    pick_from(ui, salt, label, now, nothing, all, (new, true))
+}
+
+/// The same, where `clears` is whether nothing can be chosen as well. If not, it's only what the button says.
+pub(super) fn pick_from(
+    ui: &mut Ui,
+    salt: &str,
+    label: &str,
+    now: Option<&Id>,
+    nothing: &str,
+    mut all: Vec<(Id, String)>,
+    (new, clears): (bool, bool),
+) -> Option<Picked> {
+    all.sort_by_cached_key(|a| crate::architecture::plain_name(&a.1));
+    let shown = now.and_then(|n| all.iter().find(|a| a.0 == *n)).map_or(nothing.to_string(), |a| a.1.clone());
+    let b = egui::Button::new(RichText::new(visual(&shown)).size(13.0)).truncate().right_text(RichText::new("+").weak());
+    let b = ui.add_sized(vec2(ui.available_width(), 24.0), b);
+    b.widget_info(|| {
+        let mut w = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+        w.current_text_value = Some(shown.clone());
+        w
+    });
+    let key = egui::Id::unique(("search pick", salt));
+    if b.clicked() {
+        ui.data_mut(|d| d.insert_temp(key, String::new()));
+    }
+    let mut out = None;
+    egui::Popup::menu(&b).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_width(230.0);
+        let mut text: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+        let edit = crate::ui::search_box(ui, &mut text, t("arch.find", "Find..."), 230.0);
+        if !edit.has_focus() {
+            edit.request_focus();
+        }
+        let wanted = crate::architecture::plain_name(&text);
+        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let mut fits: Vec<_> = all.iter().filter(|a| crate::architecture::plain_name(&a.1).contains(&wanted)).collect();
+        // those that start with it come first, and the one that's just it before them
+        fits.sort_by_cached_key(|a| {
+            let name = crate::architecture::plain_name(&a.1);
+            if name == wanted { 0 } else { 1 + usize::from(!name.starts_with(&wanted)) }
+        });
+        let exact = all.iter().any(|a| crate::architecture::plain_name(&a.1) == wanted);
+        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+            if wanted.is_empty() && clears && !nothing.is_empty() && ui.selectable_label(now.is_none(), nothing).clicked() {
+                out = Some(Picked::Nothing);
+            }
+            for a in &fits {
+                if ui.selectable_label(now == Some(&a.0), visual(&a.1)).clicked() {
+                    out = Some(Picked::One(a.0.clone()));
+                }
+            }
+            let name = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if new && !name.is_empty() && !exact {
+                let make = crate::lang::fill("arch.create_this", "Create “{name}”", &[("name", &name)]);
+                if ui.selectable_label(fits.is_empty(), make).clicked() || enter && fits.is_empty() {
+                    out = Some(Picked::New(name));
+                }
+            } else if fits.is_empty() {
+                ui.label(RichText::new(t("search.noMatch", "No matches found...")).weak());
+            }
+        });
+        if enter && out.is_none() && !wanted.is_empty() {
+            out = fits.first().map(|a| Picked::One(a.0.clone()));
+        }
+        ui.data_mut(|d| d.insert_temp(key, text));
+        if out.is_some() {
+            ui.close();
+        }
+    });
+    out
+}
+
 impl App {
     /// Text that's being typed is kept even if what it's about isn't shown any more.
     pub(crate) fn look_after_inspector(&mut self) {
-        let about = self.selected_part().map(|p| match p {
+        let about = if self.page().is_some() { self.chosen_row() } else { self.selected_part().map(|p| match p {
             Part::Node { object, .. } => object,
             Part::Edge { connection, .. } => connection,
             Part::Other => Id::new(),
-        });
+        }) };
         if self.architecture.inspector.typing.as_ref().is_some_and(|t| Some(&t.id) != about.as_ref()) {
             self.finish_typing();
         }
@@ -78,15 +171,16 @@ impl App {
 
     /// Keeps what's typed in a field, unless it can't be. Then what was there stays.
     pub(crate) fn finish_typing(&mut self) {
+        self.finish_flow_typing();
         let Some(t) = self.architecture.inspector.typing.take() else { return };
         self.keep_typed(t);
     }
 
     fn keep_typed(&mut self, t: Typing) {
         let Some(s) = self.session() else { return };
-        let text = if t.field == "description" { t.text.trim_end().to_string() } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
+        let text = if t.field == "description" { if t.text.trim().is_empty() { String::new() } else { t.text } } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
         let Some(r) = s.model().get(t.kind, &t.id) else { return };
-        let now = serde_json::to_value(&r).ok().and_then(|v| v.get(t.field).or_else(|| v.pointer(&format!("/value/{}", t.field))).cloned());
+        let now = serde_json::to_value(&r).ok().and_then(|v| v.as_object()?.values().next()?.get(t.field).cloned());
         if now.as_ref().and_then(Value::as_str).unwrap_or_default() == text {
             return;
         }
@@ -107,7 +201,7 @@ impl App {
     }
 
     /// A field for a text. It's kept once the field is left, or with Enter where there's only one line.
-    fn text_field(&mut self, ui: &mut Ui, (kind, id): (Kind, &str), field: &'static str, now: &str, label: &str, lines: usize) {
+    pub(super) fn text_field(&mut self, ui: &mut Ui, (kind, id): (Kind, &str), field: &'static str, now: &str, label: &str, lines: usize) {
         head(ui, label);
         let i = &mut self.architecture.inspector;
         let mine = i.typing.as_ref().is_some_and(|t| t.id == id && t.field == field);
@@ -146,7 +240,7 @@ impl App {
         match self.selected_part() {
             Some(Part::Node { object, placement }) => self.inspect_object(ui, &object, &placement),
             Some(Part::Edge { connection, edge }) => self.inspect_connection(ui, &connection, &edge),
-            _ => {}
+            _ => self.inspect_many(ui),
         }
         ui.add_space(4.0);
         ui.separator();
@@ -160,49 +254,107 @@ impl App {
 
     /// Whether the colours and lines are to be shown below.
     pub(crate) fn shows_look(&self) -> bool {
-        self.architecture.inspector.look || self.selected_part().is_none()
+        self.architecture.inspector.look || !self.inspects()
     }
 
-    fn patch(&mut self, label: &str, kind: Kind, id: &str, f: Value) {
+    /// Whether the side is about something of the model.
+    pub(crate) fn inspects(&self) -> bool {
+        let (o, c) = self.selected_parts();
+        !o.is_empty() || !c.is_empty()
+    }
+
+    /// What several of them have in common.
+    fn inspect_many(&mut self, ui: &mut Ui) {
+        let (objects, connections) = self.selected_parts();
+        self.many_fields(ui, &objects, &connections);
+    }
+
+    pub(super) fn many_fields(&mut self, ui: &mut Ui, objects: &[Id], connections: &[Id]) {
+        let Some(m) = self.session().map(|s| s.model().clone()) else { return };
+        let count = |n: usize, one: &'static str, many: &'static str| match n {
+            0 => None,
+            1 => Some(format!("1 {one}")),
+            n => Some(format!("{n} {many}")),
+        };
+        let parts = [
+            count(objects.len(), t("arch.one_object", "object"), t("arch.many_objects", "objects")),
+            count(connections.len(), t("arch.one_connection", "connection"), t("arch.many_connections", "connections")),
+        ];
+        ui.label(RichText::new(parts.into_iter().flatten().collect::<Vec<_>>().join(", ")).strong());
+        let mut now: Vec<Status> = objects.iter().filter_map(|o| Some(m.objects.get(o)?.status)).collect();
+        now.extend(connections.iter().filter_map(|c| Some(m.connections.get(c)?.status)));
+        let same = now.first().copied().filter(|s| now.iter().all(|n| n == s));
+        let mut all: Vec<(Option<Status>, String)> = STATUSES.iter().map(|s| (Some(*s), status_word(*s).to_string())).collect();
+        if same.is_none() {
+            all.insert(0, (None, t("arch.mixed", "Mixed").into()));
+        }
+        head(ui, t("arch.status", "Status"));
+        if let Some(Some(s)) = pick(ui, "status", t("arch.status", "Status"), &same, &all) {
+            let patch = |kind: Kind, id: &Id| Command::Patch { kind, id: id.clone(), fields: fields(json!({ "status": s })) };
+            let groups = |o: &&Id| m.objects.get(*o).is_some_and(|o| o.kind != ObjectKind::Group);
+            let c = objects.iter().filter(groups).map(|o| patch(Kind::Object, o)).chain(connections.iter().map(|c| patch(Kind::Connection, c)));
+            self.carry_out("Change status", c.collect());
+        }
+        self.groups_section(ui, objects);
+        if connections.is_empty() {
+            self.knowledge(ui, Kind::Object, objects);
+        } else if objects.is_empty() {
+            self.knowledge(ui, Kind::Connection, connections);
+        }
+    }
+
+    pub(super) fn patch(&mut self, label: &str, kind: Kind, id: &str, f: Value) {
         self.carry_out(label, vec![Command::Patch { kind, id: id.into(), fields: fields(f) }]);
     }
 
     fn inspect_object(&mut self, ui: &mut Ui, id: &str, placement: &str) {
         let Some(s) = self.session() else { return };
         let Some(o) = s.model().objects.get(id).cloned() else { return };
-        let m = s.model().clone();
-        let shown = s.graph().shown_in(id).len();
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
             icons::paint(ui.painter(), r, kind_icon(o.kind), ui.visuals().text_color(), 1.3);
             ui.label(RichText::new(crate::architecture::view::kind_name(&o)).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Object, id, placement));
         });
+        self.object_fields(ui, id);
+        self.references(ui, Kind::Object, id);
+    }
+
+    /// What can be changed of an object, wherever it's shown.
+    pub(super) fn object_fields(&mut self, ui: &mut Ui, id: &str) {
+        let Some(s) = self.session() else { return };
+        let Some(o) = s.model().objects.get(id).cloned() else { return };
+        let m = s.model().clone();
+        // long lists are only made when they're looked at
+        let listed = egui::Popup::is_any_open(ui.ctx());
         let of = (Kind::Object, id);
         self.text_field(ui, of, "name", &o.name, t("arch.name", "Name"), 1);
         if o.kind != ObjectKind::Group {
             self.text_field(ui, of, "caption", &o.caption, t("arch.caption", "Caption"), 2);
         }
+        self.text_field(ui, of, "description", &o.description, t("arch.description", "Description"), 3);
+        self.write_button(ui, Kind::Object, id);
         if o.kind != ObjectKind::Group {
-            let parent = o.parent.as_ref().and_then(|p| m.objects.get(p));
             let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component];
-            let kinds: Vec<_> = kinds.into_iter().filter(|k| parent.is_some_and(|p| k.fits_in(p.kind))).map(|k| (k, kind_word(k).to_string())).collect();
+            let kinds: Vec<_> = kinds.into_iter().map(|k| (k, kind_word(k).to_string())).collect();
             head(ui, t("arch.type", "Type"));
             if let Some(k) = pick(ui, "type", t("arch.type", "Type"), &o.kind, &kinds) {
-                self.patch(&format!("Change type of {}", o.name), Kind::Object, id, json!({ "kind": k }));
+                self.change_kind(id, k);
             }
         }
-        head(ui, t("arch.parent", "Part of"));
-        if let Some(now) = &o.parent {
+        if o.kind == ObjectKind::Group {
+            self.group_section(ui, id);
+        } else if let Some(now) = &o.parent {
+            head(ui, t("arch.parent", "Part of"));
             let mut parents: Vec<(Id, String)> = m
                 .objects
                 .values()
-                .filter(|p| o.kind.fits_in(p.kind) && !m.is_within(&p.id, id))
-                .map(|p| (p.id.clone(), parent_name(&m, p)))
+                .filter(|p| (listed || p.id == *now) && o.kind.fits_in(p.kind) && !m.is_within(&p.id, id))
+                .map(|p| (p.id.clone(), visual(&parent_name(&m, p))))
                 .collect();
             parents.sort_by(|a, b| a.1.cmp(&b.1));
             if let Some(p) = pick(ui, "parent", t("arch.parent", "Part of"), now, &parents) {
-                self.carry_out(&format!("Move {}", o.name), vec![Command::Move { object: id.into(), parent: p }]);
+                self.move_object(id, &p);
             }
         }
         if o.kind != ObjectKind::Group {
@@ -216,10 +368,28 @@ impl App {
                 self.patch(&format!("Edit {}", o.name), Kind::Object, id, json!({ "external": external }));
             }
         }
-        self.text_field(ui, of, "description", &o.description, t("arch.description", "Description"), 3);
-        ui.add_space(4.0);
-        let on = if shown == 1 { t("arch.on_one", "On this diagram only").into() } else { crate::lang::fill("arch.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
-        ui.label(RichText::new(on).size(12.0).weak());
+        self.landing_section(ui, id);
+        self.groups_section(ui, &[id.to_string()]);
+        self.knowledge(ui, Kind::Object, &[id.to_string()]);
+        let through: Vec<(Id, String)> = {
+            let l = self.session().map(|s| s.graph().through(id).to_vec()).unwrap_or_default();
+            l.into_iter().map(|c| (c.clone(), connection_name(&m, &c))).collect()
+        };
+        if !through.is_empty() {
+            head(ui, t("arch.through", "Connections through it"));
+            for (c, name) in through {
+                let b = egui::Button::new(RichText::new(visual(&name)).size(13.0)).truncate().frame(false);
+                if ui.add(b).clicked() && !self.show_where(Kind::Connection, &c, None) {
+                    self.tell(t("arch.on_none", "That isn't on any diagram"));
+                }
+            }
+        }
+        if o.kind != ObjectKind::Group {
+            let c = self.session().map(|s| s.model().counts(s.graph(), id)).unwrap_or_default();
+            let (direct, lower) = (c.direct.to_string(), c.lower.to_string());
+            let counts = crate::lang::fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &direct), ("lower", &lower)]);
+            ui.label(RichText::new(counts).size(12.0).weak());
+        }
     }
 
     fn inspect_connection(&mut self, ui: &mut Ui, id: &str, edge: &str) {
@@ -227,14 +397,26 @@ impl App {
         let Some(c) = s.model().connections.get(id).cloned() else { return };
         let Some(d) = self.diagram() else { return };
         let Some(v) = d.edges.get(edge).cloned() else { return };
-        let ends = [&c.from, &c.to].map(|o| s.model().objects.get(o).map(|o| o.name.clone()).unwrap_or_default());
-        let shown = s.graph().drawn_in(id).len();
         ui.horizontal(|ui| {
             ui.label(RichText::new(t("arch.connection", "Connection")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Connection, id, edge));
         });
+        self.connection_fields(ui, id);
+        ui.add_space(4.0);
+        ui.separator();
+        self.edge_fields(ui, &c.name, &d.id, &v);
+        self.references(ui, Kind::Connection, id);
+    }
+
+    /// What can be changed of a connection, wherever it's shown.
+    pub(super) fn connection_fields(&mut self, ui: &mut Ui, id: &str) {
+        let Some(s) = self.session() else { return };
+        let Some(c) = s.model().connections.get(id).cloned() else { return };
+        let ends = [&c.from, &c.to].map(|o| s.model().objects.get(o).map(|o| o.name.clone()).unwrap_or_default());
         ui.add(egui::Label::new(RichText::new(super::from_to(&ends[0], &ends[1])).size(12.0).weak()).truncate());
         self.text_field(ui, (Kind::Connection, id), "name", &c.name, t("arch.name", "Name"), 1);
+        self.text_field(ui, (Kind::Connection, id), "description", &c.description, t("arch.description", "Description"), 3);
+        self.write_button(ui, Kind::Connection, id);
         head(ui, t("arch.direction", "Direction"));
         ui.horizontal(|ui| {
             let all = [
@@ -256,9 +438,24 @@ impl App {
         if let Some(v) = pick(ui, "status", t("arch.status", "Status"), &c.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
             self.patch("Change status of a connection", Kind::Connection, id, json!({ "status": v }));
         }
-        self.text_field(ui, (Kind::Connection, id), "description", &c.description, t("arch.description", "Description"), 3);
-        ui.add_space(4.0);
-        ui.separator();
+        head(ui, t("arch.via", "Goes through"));
+        let m = self.session().map(|s| s.model().clone()).unwrap_or_default();
+        let listed = egui::Popup::is_any_open(ui.ctx());
+        let fits = |o: &&Arc<Object>| {
+            (listed || c.via.as_ref() == Some(&o.id)) && !matches!(o.kind, ObjectKind::Root | ObjectKind::Group | ObjectKind::Actor) && o.id != c.from && o.id != c.to
+        };
+        let all: Vec<(Id, String)> = m.objects.values().filter(fits).map(|o| (o.id.clone(), parent_name(&m, o))).collect();
+        match search_pick(ui, "via", t("arch.via", "Goes through"), c.via.as_ref(), t("arch.nothing", "Nothing"), all, false) {
+            Some(Picked::One(o)) => self.patch("Change what a connection goes through", Kind::Connection, id, json!({ "via": o })),
+            Some(Picked::Nothing) => self.patch("Change what a connection goes through", Kind::Connection, id, json!({ "via": null })),
+            _ => {}
+        }
+        self.knowledge(ui, Kind::Connection, &[id.to_string()]);
+    }
+
+    /// What's only so on one diagram.
+    fn edge_fields(&mut self, ui: &mut Ui, name: &str, diagram: &str, v: &EdgeView) {
+        let edge = v.id.as_str();
         ui.label(RichText::new(t("arch.only_here", "Only on this diagram")).size(12.0).weak());
         head(ui, t("arch.route", "Route"));
         let change = |label: &str, f: Value| (label.to_string(), json!({ "edges": { edge: f } }));
@@ -280,7 +477,7 @@ impl App {
                 wanted = Some(change("Reset line", json!({ "points": null, "x": null, "y": null, "start": null, "end": null })));
             }
         });
-        if !c.name.is_empty() {
+        if !name.is_empty() {
             head(ui, t("arch.label_position", "Place of the name"));
             let key = egui::Id::unique(("label at", edge));
             let mut at = ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(v.label_at);
@@ -298,10 +495,8 @@ impl App {
             }
         }
         if let Some((label, f)) = wanted {
-            self.patch(&label, Kind::Diagram, &d.id, f);
+            self.patch(&label, Kind::Diagram, diagram, f);
         }
-        let on = if shown == 1 { t("arch.on_one", "On this diagram only").into() } else { crate::lang::fill("arch.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
-        ui.label(RichText::new(on).size(12.0).weak());
     }
 
     fn part_menu(&mut self, ui: &mut Ui, kind: Kind, id: &str, part: &str) {
@@ -322,6 +517,18 @@ impl App {
                 && item(ui, t("arch.open_inside", "Go into it"), "")
             {
                 return self.go_into(&o.id);
+            }
+            if let Some(open) = self.is_open(part) {
+                let label = if open { t("arch.close_here", "Close it on this diagram") } else { t("arch.open_here", "Show what's inside here") };
+                if item(ui, label, "") {
+                    return self.toggle_open(part);
+                }
+            }
+            if item(ui, t("arch.dependencies", "Dependencies"), "") {
+                return self.show_dependencies(id);
+            }
+            if item(ui, t("arch.duplicate", "Duplicate"), "Ctrl+D") {
+                return self.duplicate_selected();
             }
             if item(ui, t("arch.rename", "Rename"), "Enter") {
                 self.settle();
@@ -354,10 +561,17 @@ impl App {
     }
 }
 
-fn parent_name(m: &crate::architecture::Model, p: &Arc<Object>) -> String {
+/// A connection by its name and what it's between.
+pub(super) fn connection_name(m: &crate::architecture::Model, id: &str) -> String {
+    let Some(c) = m.connections.get(id) else { return String::new() };
+    let ends = super::from_to(&m.name_of(Kind::Object, &c.from), &m.name_of(Kind::Object, &c.to));
+    if c.name.is_empty() { ends } else { format!("{} ({ends})", c.name) }
+}
+
+pub(super) fn parent_name(m: &crate::architecture::Model, p: &Arc<Object>) -> String {
     let domain = m.domains.get(&p.domain).map(|d| d.name.clone()).unwrap_or_default();
     match p.kind {
-        ObjectKind::Root => visual(&domain),
-        _ => visual(&format!("{domain} / {}", m.path_of(&p.id))),
+        ObjectKind::Root => domain,
+        _ => format!("{domain} / {}", m.path_of(&p.id)),
     }
 }

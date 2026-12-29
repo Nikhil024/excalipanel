@@ -5,15 +5,53 @@
 
 mod canvas;
 mod choose;
+mod connections;
+mod dependencies;
+mod diagrams;
 mod dialogs;
+mod docs;
+mod filters;
+mod flow_index;
+mod flows;
+mod give;
+mod guide;
+mod import;
 mod inspector;
+mod knowledge;
+mod landscapes;
+mod links;
+mod mend;
 mod navigator;
+mod objects;
+mod overview;
+mod pages;
+mod playback;
+mod relations;
+mod search;
+mod shapes;
+mod table;
+mod tags;
+mod teams;
+mod technologies;
+mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
+pub use give::{Format, Giving};
+pub use guide::example;
+pub use import::{Importing, SAMPLE, SCHEMA};
+pub use flows::{Chosen, Flows};
 pub use inspector::Inspector;
+use inspector::connection_name;
+pub use knowledge::KnowledgeDialog;
+pub use landscapes::Other;
 pub use navigator::Navigator;
+pub use overview::{Local, today};
+pub use search::Search;
+pub use flow_index::{FlowIndex, Used};
+pub use pages::Page;
+pub use viewer::{Layout, layout, lines};
 
 use crate::app::{App, Recovery};
 use crate::architecture::view::{self, Part, Wish};
@@ -41,6 +79,8 @@ pub struct View {
     pub project: u64,
     /// Nothing if the one it showed was deleted.
     pub diagram: Option<Id>,
+    /// What's shown in place of it, if anything.
+    pub page: Page,
     /// The elements as they were made from the model.
     shown: Scene,
     /// The state of the project they're from.
@@ -65,12 +105,43 @@ impl View {
 pub struct Panels {
     pub navigator: Navigator,
     pub inspector: Inspector,
+    pub(crate) diagrams: diagrams::Diagrams,
+    pub(crate) dependencies: dependencies::Dependencies,
+    pub(crate) viewer: viewer::Viewer,
+    pub local: overview::Local,
+    pub importing: Importing,
+    /// The domain that lists are about. All of them if there's none.
+    pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
+    pub filters: filters::Filters,
+    pub flows: Flows,
+    pub flow_index: FlowIndex,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
+    /// Whether the copies that turn up on the diagram are to be objects of their own.
+    pub(crate) cloning: bool,
+    pub objects: objects::Objects,
+    pub connections: connections::Connections,
+    pub tags: tags::Tags,
+    pub technologies: technologies::Technologies,
+    pub teams: teams::Teams,
+    /// The documentation that's being written.
+    pub writing: Option<docs::Writing>,
+    /// Whether the row that's chosen is to be in view next.
+    pub(crate) jump_to_chosen: bool,
+    /// Whether something was typed in on a page in the last frame. Escape only leaves that field then.
+    pub(crate) typed: bool,
+    /// The project that the pages were last shown for.
+    pub(crate) paged: Option<u64>,
+    /// The pictures of technologies, by their files.
+    pub(crate) pictures: std::cell::RefCell<HashMap<Id, egui::TextureHandle>>,
+    /// How much tags and the like are used, for which model and which domain.
+    pub(crate) uses: std::cell::RefCell<Option<Counted>>,
     /// What's dragged onto the canvas from a panel.
     pub(crate) carried: Option<Carried>,
 }
+
+type Counted = (Arc<crate::architecture::Graph>, Option<Id>, Arc<HashMap<Id, crate::architecture::inventory::Uses>>);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Carried {
@@ -157,6 +228,11 @@ impl App {
         }
         self.projects.push(Open { key, session, recovery, kept: None });
         self.make_room();
+        // the panel takes its room before the diagram is fitted in
+        if self.shown_side().is_none() && !self.view && !self.prefs.zen {
+            let side = if self.side_at_left() { &mut self.canvas.left } else { &mut self.canvas.right };
+            *side += crate::side::PANEL;
+        }
         self.become_view(key, first);
         self.open_side(Some(crate::side::Side::Model));
     }
@@ -181,6 +257,7 @@ impl App {
         self.arch = Some(View {
             project,
             diagram: None,
+            page: Page::Diagram,
             shown: Scene::default(),
             state: None,
             trail: vec![],
@@ -326,6 +403,7 @@ impl App {
     pub fn show_diagram(&mut self, id: &str) {
         self.settle();
         let Some(v) = &mut self.arch else { return };
+        v.page = Page::Diagram;
         if v.diagram.as_deref() == Some(id) {
             return;
         }
@@ -342,6 +420,7 @@ impl App {
         v.diagram = Some(id.into());
         v.state = None;
         let left = v.left.get(id).cloned();
+        self.note_opened(id);
         self.ed.selected.clear();
         self.canvas.reset();
         self.sync();
@@ -422,8 +501,14 @@ impl App {
         let diagram = self.arch.as_ref().and_then(|v| v.diagram.clone());
         let Some(s) = self.session_mut() else { return false };
         let done = s.run(label, diagram.as_deref(), commands);
-        if let Err(e) = &done {
-            self.tell(visual(&e.message));
+        match &done {
+            Ok(set) => {
+                let shown = |k| matches!(k, crate::architecture::Kind::Diagram | crate::architecture::Kind::Flow);
+                let diagrams = set.changes.iter().filter(|c| shown(c.kind) && c.after.is_some());
+                let ids: Vec<Id> = diagrams.map(|c| c.id.clone()).collect();
+                self.note_changed(&ids);
+            }
+            Err(e) => self.tell(visual(&e.message)),
         }
         self.refresh_view();
         done.is_ok()
@@ -446,15 +531,23 @@ impl App {
         let touched = v.state.is_some()
             && (!same_elements(self.ed.elements(), &v.shown.elements) || background(&self.ed.scene) != background(&v.shown));
         if !touched {
-            if v.state != self.session().map(Session::state) {
+            // once nothing is held any more, nothing is to be copied either
+            let state = v.state;
+            if !self.canvas.busy() {
+                self.architecture.cloning = false;
+            }
+            if state != self.session().map(Session::state) {
                 self.refresh_view();
             }
             return;
         }
-        let a = {
+        let mut a = {
             let s = self.session().expect("has a diagram");
             view::absorb(s.model(), &d, &v.shown, &self.ed.scene)
         };
+        if std::mem::take(&mut self.architecture.cloning) && !a.copies.is_empty() {
+            self.make_clones(&d, &mut a);
+        }
         let files = self.ed.scene.files.clone();
         let placed: Vec<Id> = a
             .commands
@@ -466,7 +559,7 @@ impl App {
         }
         if a.commands.is_empty() {
             self.refresh_view();
-        } else if self.carry_out_now(&a.label, a.commands) && !placed.is_empty() {
+        } else if self.carry_out_now_asking(&a.label, a.commands) && !placed.is_empty() {
             self.ed.selected = placed.into_iter().collect();
         }
         if let Some(r) = a.refused {
@@ -510,7 +603,8 @@ impl App {
             return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
         }
         let wrong = || crate::architecture::would(s.model(), &a.commands, crate::model::now_ms()).err().map(|e| e.message);
-        a.refused.or_else(wrong).map(|e| e.trim_end_matches('.').into())
+        let harm = || (!self.harm_of(&a.commands).is_empty()).then(|| "Steps of flows are about this, so only the user can change it".to_string());
+        a.refused.or_else(wrong).or_else(harm).map(|e| e.trim_end_matches('.').into())
     }
 
     /// Has what isn't of the project in front be only drawn.
@@ -537,7 +631,11 @@ impl App {
             return;
         }
         let Some(s) = self.session() else { return };
-        self.ed.scene.elements = view::dress(s.model(), self.ed.elements());
+        let mut all = self.ed.elements().to_vec();
+        if let Some(d) = self.diagram() {
+            view::fit_frames(s.model(), &d, &mut all);
+        }
+        self.ed.scene.elements = view::dress(s.model(), &self.ed.scene.files, &all);
     }
 
     pub fn can_undo(&self) -> bool {
@@ -580,6 +678,21 @@ impl App {
         }
     }
 
+    /// All objects and connections that are selected.
+    pub fn selected_parts(&self) -> (Vec<Id>, Vec<Id>) {
+        let (mut objects, mut connections) = (vec![], vec![]);
+        if self.arch.is_some() {
+            for e in self.ed.elements().iter().filter(|e| self.ed.selected.contains(&e.id)) {
+                match view::part(e) {
+                    Some(Part::Node { object, .. }) => objects.push(object),
+                    Some(Part::Edge { connection, .. }) => connections.push(connection),
+                    _ => {}
+                }
+            }
+        }
+        (objects, connections)
+    }
+
     pub(crate) fn part_of_element(&self, id: &str) -> Option<Part> {
         self.arch.as_ref()?;
         view::part(self.ed.get(id)?)
@@ -620,9 +733,34 @@ impl App {
         }
     }
 
+    /// Shows an object or a connection where it's drawn: on this diagram if it's there, or on one that's asked for, or
+    /// else on the first that has it. Tells whether there is one.
+    pub fn show_where(&mut self, kind: crate::architecture::Kind, id: &str, on: Option<&str>) -> bool {
+        use crate::architecture::Kind;
+        self.settle();
+        let Some(s) = self.session() else { return false };
+        let all = if kind == Kind::Object { s.graph().shown_in(id) } else { s.graph().drawn_in(id) };
+        let here = self.arch.as_ref().and_then(|v| v.diagram.as_ref()).filter(|d| all.contains(d)).cloned();
+        let Some(to) = on.map(Id::from).or(here).or_else(|| all.first().cloned()) else { return false };
+        self.show_diagram(&to);
+        let Some(d) = self.diagram() else { return false };
+        let found = match kind {
+            Kind::Object => d.placements.values().find(|p| p.object == id).map(|p| p.id.clone()),
+            _ => d.edges.values().find(|e| e.connection == id).map(|e| e.id.clone()),
+        };
+        if let Some(e) = &found {
+            self.point_out(e);
+        }
+        found.is_some()
+    }
+
     /// Selects something on the diagram and has it be in view.
     pub fn point_out(&mut self, element: &str) {
         self.tool = crate::app::Tool::Select;
+        self.look_after_filters();
+        if self.is_veiled(element) {
+            return self.tell(t("arch.filters_hide_it", "It's here, but the filters hide it"));
+        }
         self.ed.selected = [element.to_string()].into();
         if let Some(b) = self.ed.bounds_of(&self.ed.selected).filter(|b| !self.canvas.shows(b)) {
             self.canvas.reveal(b);
@@ -649,6 +787,21 @@ pub fn is_project(text: &str) -> bool {
         kind: serde_json::Value,
     }
     serde_json::from_str::<Head>(text).is_ok_and(|h| h.kind == crate::architecture::TYPE)
+}
+
+/// Whether a text is a model to import, in the format for other programs.
+pub fn is_model(path: &Path, text: &str) -> bool {
+    let yaml = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("yaml") || e.eq_ignore_ascii_case("yml"));
+    #[derive(serde::Deserialize)]
+    struct Head {
+        #[serde(default)]
+        format: serde_json::Value,
+        /// IcePanel's have this.
+        #[serde(default, rename = "modelObjects")]
+        model_objects: serde_json::Value,
+    }
+    let ours = |h: Head| h.format == crate::architecture::FORMAT || !h.model_objects.is_null();
+    yaml || serde_json::from_str::<Head>(text).is_ok_and(ours)
 }
 
 /// What's copied from a diagram is only drawn elsewhere: its objects can be changed like any shapes, and stay together.

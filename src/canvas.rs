@@ -1135,7 +1135,10 @@ impl App {
             let whole = if groups { self.ed.whole_group(&id) } else { Ids::from([id]) };
             out.extend(whole);
         }
-        self.ed.with_dependents(&out)
+        // what's in the frames of an architecture diagram isn't of theirs
+        let mut all = self.ed.with_dependents(&out);
+        all.retain(|id| out.contains(id) || !self.ed.get(id).is_some_and(|e| e.is_within(|f| out.contains(f))));
+        self.ed.with_labels(&all)
     }
 
     /// What a click with the text tool writes in: a loose end of an arrow, an existing
@@ -1409,6 +1412,7 @@ impl App {
                     *copied = true;
                     self.ed.scene.elements = from.clone();
                     self.ed.duplicate([0.0, 0.0]);
+                    self.architecture.cloning = true;
                     *from = self.ed.scene.elements.clone();
                     self.canvas.around = None;
                 }
@@ -1743,7 +1747,9 @@ impl App {
         self.canvas.rect = rect;
         self.canvas.frame += 1;
         self.canvas.time = ctx.input(|i| i.time);
-        if std::mem::take(&mut self.canvas.pending_fit) {
+        if self.canvas.pending_fit {
+            // how wide the sides are is only known after the first frame of the app, and with the model there's always one
+            self.canvas.pending_fit = self.arch.is_some() && self.canvas.left == 0.0;
             self.fit(false);
         }
         let response = ui.interact(rect, ui.scope_id().with("canvas"), Sense::click_and_drag());
@@ -2037,6 +2043,10 @@ impl App {
             _ => self.canvas.flow.iter().flat_map(|f| f.new.iter().cloned()).collect(),
         };
         for e in &elements {
+            let seen_as = self.ed.veil.get(&e.id).copied().unwrap_or(1.0);
+            if seen_as == 0.0 {
+                continue;
+            }
             if e.kind == Kind::Frame {
                 self.paint_frame(painter, e, if erasing.contains(&e.id) { 0.2 } else { 1.0 });
                 continue;
@@ -2156,7 +2166,7 @@ impl App {
                 (snap(origin.y) + (r.y as f64 * k) as f32) / ppp,
             );
             let size = vec2((r.w as f64 * k) as f32, (r.h as f64 * k) as f32) / ppp;
-            let mut alpha = (e.opacity / 100.0).clamp(0.0, 1.0);
+            let mut alpha = (e.opacity / 100.0).clamp(0.0, 1.0) * seen_as;
             if erasing.contains(&e.id) {
                 alpha *= 0.2;
             }

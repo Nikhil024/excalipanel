@@ -5,7 +5,7 @@ use super::{Carried, fields, kinds_for, parent_for};
 use crate::app::App;
 use crate::architecture::view::{self, Wish};
 use crate::architecture::{
-    Command, Connection, Diagram, EdgeView, Id, Kind, Model, Object, ObjectKind, Placement, Record, plain_name,
+    Command, Connection, Diagram, EdgeView, Id, Kind, Model, Object, ObjectKind, Placement, Record, known_word, plain_name,
 };
 use crate::geom::*;
 use crate::icons;
@@ -51,7 +51,7 @@ impl Chooser {
 }
 
 /// How well a name fits what's looked for. Lower is better.
-fn rank(name: &str, wanted: &str) -> Option<usize> {
+pub(super) fn rank(name: &str, wanted: &str) -> Option<usize> {
     let at = name.find(wanted)?;
     Some(if name == wanted { 0 } else if at == 0 { 1 } else { 2 })
 }
@@ -111,6 +111,8 @@ enum Row {
     /// Whether it goes the other way, and the line that shows it here already.
     Connection(Arc<Connection>, bool, Option<Id>),
     NewConnection,
+    /// Has the connection whose line was moved go there, on all diagrams.
+    Retarget(Id, crate::architecture::Plan),
 }
 
 impl App {
@@ -144,6 +146,27 @@ impl App {
         self.architecture.chooser = Some(Chooser::new(Goal::Object { at }, kind));
     }
 
+    /// The same for a kind, unless it belongs on another diagram.
+    pub fn ask_kind(&mut self, kind: ObjectKind) {
+        match self.diagram() {
+            Some(d) if kinds_for(d.level).contains(&kind) => self.ask_object(Some(kind), None),
+            Some(_) => self.tell(t("arch.wrong_level", "That belongs on a diagram further down")),
+            None => self.tell_nowhere(),
+        }
+    }
+
+    /// Asks what the selected object is to be connected to.
+    pub fn ask_other_end(&mut self) {
+        self.settle();
+        let (Some(d), Some(crate::architecture::view::Part::Node { placement, object })) = (self.diagram(), self.selected_part()) else {
+            return self.tell(t("arch.select_first", "Select an object first"));
+        };
+        if !self.view {
+            let at = free_place(&d, self.canvas.view_center());
+            self.architecture.chooser = Some(Chooser::new(Goal::Other { from: End { placement, object }, at, to_it: false }, None));
+        }
+    }
+
     /// Puts what was dragged onto the canvas there.
     pub(super) fn put_down(&mut self, what: Carried, at: Pt) {
         match what {
@@ -173,14 +196,19 @@ impl App {
                 .map(|(o, there)| Row::Object(o, there))
                 .collect();
             if !c.text.trim().is_empty() {
-                let kind = c.kind.unwrap_or(kinds_for(d.level)[0]);
-                let kind = if c.kind.is_none() && d.level == crate::architecture::Level::Context { ObjectKind::System } else { kind };
-                l.push(Row::NewObject(kind));
+                // a word people use for one of the kinds tells which is meant
+                let said = known_word(&c.text).filter(|k| kinds_for(d.level).contains(k));
+                let usual = if d.level == crate::architecture::Level::Context { ObjectKind::System } else { kinds_for(d.level)[0] };
+                l.push(Row::NewObject(c.kind.or(said).unwrap_or(usual)));
             }
             return l;
         };
         let wanted = plain_name(&c.text);
         let mut l: Vec<Row> = vec![];
+        let moved = instead_of.as_ref().and_then(|e| m.connections.get(&d.edges.get(e)?.connection));
+        if let Some(k) = moved.filter(|k| plain_name(&k.name) == wanted) {
+            l.push(Row::Retarget(k.id.clone(), crate::architecture::retarget(m, &k.id, &from.object, &to.object, now_ms())));
+        }
         for id in s.graph().outgoing(&from.object).iter().chain(s.graph().incoming(&from.object)) {
             let k = &m.connections[id];
             let (straight, back) = (k.from == from.object && k.to == to.object, k.from == to.object && k.to == from.object);
@@ -284,7 +312,8 @@ impl App {
                         continue;
                     }
                     let on = c.kind == Some(k);
-                    if ui.selectable_label(on, RichText::new(super::kind_word(k)).size(12.0)).clicked() {
+                    let b = ui.selectable_label(on, RichText::new(super::kind_word(k)).size(12.0));
+                    if b.on_hover_text(super::guide::also_known_as(k)).clicked() {
                         c.kind = (!on).then_some(k);
                         c.at = 0;
                     }
@@ -316,8 +345,13 @@ impl App {
             ui.label(RichText::new(none).size(12.0).weak());
         }
         if matches!(&c.goal, Goal::Connection { instead_of: Some(_), .. }) {
-            let about = t("arch.moved_line", "Other diagrams keep the connection as it was.");
-            ui.label(RichText::new(about).size(12.0).weak());
+            let effects = match rows.get(c.at) {
+                Some(Row::Retarget(_, p)) => super::relations::effect_lines(&p.effects),
+                _ => vec![t("arch.moved_line", "Other diagrams keep the connection as it was.").to_string()],
+            };
+            for e in effects {
+                ui.label(RichText::new(e).size(12.0).weak());
+            }
         }
         if let Some(p) = &c.problem {
             ui.colored_label(BAD, RichText::new(p).size(12.0));
@@ -379,6 +413,18 @@ impl App {
                 *c = Chooser::new(next, None);
                 false
             }
+            (Row::Retarget(id, plan), _) => {
+                if let Some(e) = plan.blocked.first() {
+                    c.problem = Some(e.message.clone());
+                    return false;
+                }
+                let label = format!("Move {}", self.session().map(|s| s.model().name_of(Kind::Connection, &id)).unwrap_or_default());
+                if !self.attempt(c, &label, plan.commands) {
+                    return false;
+                }
+                self.show_where(Kind::Connection, &id, None);
+                true
+            }
             (Row::Connection(_, _, Some(line)), Goal::Connection { first, .. }) if first.is_empty() => {
                 self.point_out(&line);
                 true
@@ -398,7 +444,11 @@ impl App {
                         (e, format!("Show {}", if k.name.is_empty() { "a connection" } else { &k.name }))
                     }
                     _ => {
-                        let k = Connection { id: new_id(), name: name.clone(), from: from.object.clone(), to: to.object.clone(), created: time, ..Default::default() };
+                        // what's known of the one that was moved is the start for this one
+                        let old = instead_of.as_ref().and_then(|e| self.session()?.model().connections.get(&d.edges.get(e)?.connection).cloned());
+                        let base = old.map(|k| Connection { external_id: None, updated: 0, ..(*k).clone() }).unwrap_or_default();
+                        let via = base.via.clone().filter(|v| *v != from.object && *v != to.object);
+                        let k = Connection { id: new_id(), name: name.clone(), from: from.object.clone(), to: to.object.clone(), via, created: time, ..base };
                         let e = edge(&k.id, &from, &to);
                         commands.push(Command::Put { record: Record::Connection(Arc::new(k)) });
                         (e, "Connect".to_string())
@@ -427,7 +477,11 @@ impl App {
                 c.problem = Some(e.message);
                 false
             }
-            None => self.carry_out(label, commands),
+            // it's asked about flows after this window is gone
+            None => {
+                self.carry_out_asking(label, commands);
+                true
+            }
         }
     }
 
@@ -457,7 +511,7 @@ impl App {
                 commands.push(Command::Patch { kind: Kind::Diagram, id: d.id.clone(), fields: fields(f) });
             }
         }
-        self.carry_out("Turn connection around", commands);
+        self.carry_out_asking("Turn connection around", commands);
     }
 }
 
@@ -481,6 +535,15 @@ fn row_in(ui: &mut Ui, m: &Model, row: &Row, c: &Chooser, lit: bool) -> egui::Re
             let title = if k.name.is_empty() { t("arch.unnamed", "Without a name").into() } else { k.name.clone() };
             let way = if *back { t("arch.other_way", "Goes the other way") } else { t("arch.in_the_model", "In the model already") };
             (if *back { icons::ARROW_BACK } else { icons::ARROW }, title, if there.is_some() { here.into() } else { way.into() })
+        }
+        Row::Retarget(id, p) => {
+            let name = m.name_of(Kind::Connection, id);
+            let count = p.commands.iter().filter(|c| matches!(c, Command::Patch { kind: Kind::Diagram, .. })).count();
+            let about = match count {
+                0 | 1 => t("arch.on_all", "Changes the connection itself").to_string(),
+                n => fill("arch.on_so_many", "Changes the connection itself, on {count} diagrams", &[("count", &n.to_string())]),
+            };
+            (icons::ARROW, fill("arch.move_it", "Have “{name}” go there", &[("name", &name)]), about)
         }
         Row::NewConnection => {
             let title = match name.is_empty() {

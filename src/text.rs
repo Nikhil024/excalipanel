@@ -210,6 +210,33 @@ struct Glyph {
     x: f64,
     y: f64,
     scale: f64,
+    advance: f64,
+    /// What it stands for, in the text of the line. Only the first of several glyphs for the same letters has these.
+    letters: std::ops::Range<usize>,
+}
+
+/// A glyph of a line, in ems. The same `key` always looks the same.
+pub struct Sign {
+    pub key: (usize, u16),
+    pub at: crate::geom::Pt,
+    pub advance: f64,
+    pub letters: String,
+    pub outline: Vec<PathOp>,
+}
+
+/// The glyphs of a line from left to right, and how wide it is. The outlines are for a size of 1, going down from the line
+/// that letters stand on.
+pub fn signs(font: i64, text: &str) -> (Vec<Sign>, f64) {
+    STATE.with_borrow_mut(|f| {
+        let line = f.line(font, text, None);
+        let text = text.replace('\t', TAB);
+        let sign = |g: &Glyph| {
+            let mut outline = vec![];
+            g.face.outline_glyph(ttf_parser::GlyphId(g.id), &mut Pen { out: &mut outline, x: 0.0, y: 0.0, k: g.scale });
+            Sign { key: (Rc::as_ptr(&g.face) as usize, g.id), at: [g.x, g.y], advance: g.advance, letters: text[g.letters.clone()].into(), outline }
+        };
+        (line.glyphs.iter().map(sign).collect(), line.width)
+    })
 }
 
 /// A shaped line, in ems.
@@ -332,6 +359,8 @@ impl Fonts {
                     let at = if rtl { end - s.len() } else { start };
                     (start, end) = (start + s.len(), at);
                     let mut clusters: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+                    let first = out.glyphs.len();
+                    let mut of: Vec<usize> = vec![];
                     let mut buf = UnicodeBuffer::new();
                     buf.push_str(&s);
                     buf.guess_segment_properties();
@@ -345,12 +374,19 @@ impl Fonts {
                             x: out.width + p.x_offset as f64 * scale,
                             y: -p.y_offset as f64 * scale,
                             scale,
+                            advance: p.x_advance as f64 * scale,
+                            letters: 0..0,
                         });
+                        of.push(g.cluster as usize);
                         let left = out.width;
                         out.width += p.x_advance as f64 * scale;
                         clusters.entry(g.cluster as usize).or_insert((left, 0.0)).1 = out.width;
                     }
                     let ends: Vec<usize> = clusters.keys().skip(1).copied().chain([s.len()]).collect();
+                    for (i, c) in of.iter().enumerate().filter(|(i, c)| *i == 0 || of[i - 1] != **c) {
+                        let to = clusters.keys().position(|k| k == c).map_or(s.len(), |k| ends[k]);
+                        out.glyphs[first + i].letters = at + c..at + to;
+                    }
                     for ((from, (left, right)), to) in clusters.into_iter().zip(ends) {
                         // several letters can be one glyph
                         let letters = s[from..to].graphemes(true).count().max(1) as f64;

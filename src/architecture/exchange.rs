@@ -1,0 +1,680 @@
+//! The model as other programs read and write it, which has nothing to do with the format of the project's own file.
+//!
+//! What goes out is only what's listed here. All else is left out, and the file says so.
+
+use super::{
+    Connection, Diagram, Direction, Flow, Id, Kind, Link, Model, Object, ObjectKind, Path, Route, Status, Step, StepKind,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const FORMAT: &str = "excalipanel-model";
+pub const FORMAT_VERSION: u32 = 1;
+
+fn unset<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+/// What an export is about. It never has more than that, apart from [`Exchange::references`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", tag = "kind", content = "id")]
+pub enum Scope {
+    Landscape,
+    Domain(Id),
+    /// An object with all that's in it.
+    Object(Id),
+    Diagram(Id),
+    Flow(Id),
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Exchange {
+    pub format: String,
+    pub version: u32,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub domains: Vec<XDomain>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub tag_groups: Vec<XTagGroup>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub technologies: Vec<XTechnology>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub teams: Vec<XTeam>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub objects: Vec<XObject>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub connections: Vec<XConnection>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub diagrams: Vec<XDiagram>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub flows: Vec<XFlow>,
+    /// What isn't in the scope but is referred to, with nothing but its name.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub references: Vec<Reference>,
+    /// What was left out, and how much of it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub omitted: Vec<Omission>,
+}
+
+/// Where a file comes from.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Source {
+    pub app: String,
+    pub project: Id,
+    pub revision: u64,
+    /// In milliseconds since 1970.
+    pub exported: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XDomain {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XTagGroup {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub icon: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub tags: Vec<XTag>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XTag {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub color: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XTechnology {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub url: String,
+    /// The name of an icon of the app. Pictures of one's own aren't exported.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub icon: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XTeam {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub color: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XLink {
+    #[serde(default, skip_serializing_if = "unset")]
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XObject {
+    pub id: Id,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: ObjectKind,
+    /// The domain it's in. It can be left out if there's a parent, or only one domain.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub domain: Option<Id>,
+    /// The object it's in, unless it's right in the domain.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub parent: Option<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub external: bool,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub status: Status,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub caption: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub links: Vec<XLink>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub tags: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub technologies: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub teams: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub groups: Vec<Id>,
+    /// For a group, the one it's in.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub group_parent: Option<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub external_id: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XConnection {
+    pub id: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub name: String,
+    pub from: Id,
+    pub to: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub via: Option<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub direction: Direction,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub status: Status,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub links: Vec<XLink>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub tags: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub technologies: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub external_id: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XDiagram {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    pub level: super::Level,
+    /// The domain or the object it looks into.
+    pub scope: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub objects: Vec<XPlace>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub connections: Vec<XLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XPlace {
+    pub object: Id,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XLine {
+    pub connection: Id,
+    /// The objects it's drawn between, which its ends can be inside of.
+    pub from: Id,
+    pub to: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub route: Route,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XFlow {
+    pub id: Id,
+    pub name: String,
+    pub diagram: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub steps: Vec<Step>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Reference {
+    pub id: Id,
+    pub kind: Kind,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Omission {
+    pub what: String,
+    pub count: usize,
+}
+
+/// Counts what's left out.
+#[derive(Default)]
+struct Left(BTreeMap<&'static str, usize>);
+
+impl Left {
+    fn out(&mut self, what: &'static str, n: usize) {
+        if n > 0 {
+            *self.0.entry(what).or_default() += n;
+        }
+    }
+}
+
+/// Whether an address only means something on this computer.
+pub fn is_local(url: &str) -> bool {
+    let u = url.trim();
+    let drive = u.len() > 2 && u.as_bytes()[0].is_ascii_alphabetic() && u.as_bytes()[1] == b':' && matches!(u.as_bytes()[2], b'\\' | b'/');
+    super::links::is_local(u) || drive || u.starts_with(['/', '\\', '~', '.']) || u.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:"))
+}
+
+/// Whether something in an address is meant to be secret.
+fn has_secret(url: &str) -> bool {
+    let after = url.split_once("://").map(|u| u.1);
+    let host = after.map_or("", |a| a.split(['/', '?', '#']).next().unwrap_or_default());
+    let words = ["token", "key", "secret", "password", "passwd", "pwd", "signature", "auth", "code", "session", "credential"];
+    // these are too short to go by the end of a word
+    let whole = ["sig", "pw"];
+    host.contains('@')
+        || url.split(['?', '#', '&', ';']).skip(1).any(|p| {
+            let name = p.split('=').next().unwrap_or_default().to_lowercase();
+            let last = name.rsplit(['_', '-', '.']).next().unwrap_or_default();
+            whole.contains(&last) || words.iter().any(|w| name.ends_with(w))
+        })
+}
+
+/// What stands around a word without being of it.
+fn is_around(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '`' | ',')
+}
+
+/// How long the address is that a text begins with. Brackets are of it if they're closed in it.
+fn address_len(s: &str) -> usize {
+    let mut open = vec![];
+    for (i, c) in s.char_indices() {
+        match c {
+            '(' | '[' => open.push(c),
+            ')' if open.pop() != Some('(') => return i,
+            ']' if open.pop() != Some('[') => return i,
+            c if c.is_whitespace() || matches!(c, '<' | '>' | '"' | '`') => return i,
+            _ => {}
+        }
+    }
+    s.len()
+}
+
+/// A text without addresses of people, addresses that hold secrets, and places on this computer.
+pub fn redacted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    // whole addresses first, as they can have anything in them
+    while let Some(at) = rest.find("://") {
+        let scheme = rest[..at].char_indices().rev().take_while(|(_, c)| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')).last().map_or(at, |c| c.0);
+        let (before, url) = rest.split_at(scheme);
+        let len = 3 + at - scheme + address_len(&url[3 + at - scheme..]);
+        let (url, after) = url.split_at(len);
+        out += &redacted_words(before);
+        let bare = url.trim_end_matches(['.', ',', ':', ';', '!', '?']);
+        if bare.to_lowercase().starts_with("file:") {
+            out += "(path left out)";
+        } else if has_secret(bare) {
+            out += "(link left out)";
+        } else {
+            out += bare;
+        }
+        out += &url[bare.len()..];
+        rest = after;
+    }
+    out + &redacted_words(rest)
+}
+
+fn redacted_words(s: &str) -> String {
+    let is_mail = |s: &str| s.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.'));
+    let mut out = String::with_capacity(s.len());
+    let mut put = |word: &str| {
+        let bare = word.trim_end_matches(['.', ':', ';', '!', '?']);
+        let ways = bare.matches(['/', '\\']).count();
+        let b = bare.as_bytes();
+        let drive = b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
+        let path = bare.len() > 3 && !bare.starts_with("//") && (drive || bare.starts_with("~/") || bare.starts_with("\\\\") || is_local(bare) && ways > 1);
+        if bare.split('/').any(is_mail) {
+            out.push_str("(address left out)");
+        } else if path || bare.to_lowercase().starts_with("file:") {
+            out.push_str("(path left out)");
+        } else if bare.contains(['?', '#']) && bare.contains('=') && has_secret(bare) {
+            out.push_str("(link left out)");
+        } else {
+            return out.push_str(word);
+        }
+        out.push_str(&word[bare.len()..]);
+    };
+    let mut from = 0;
+    for (i, c) in s.char_indices().filter(|c| is_around(c.1)) {
+        put(&s[from..i]);
+        put(&s[i..i + c.len_utf8()]);
+        from = i + c.len_utf8();
+    }
+    put(&s[from..]);
+    out
+}
+
+/// What a scope has in it: the objects, the connections, the diagrams and the flows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Selection {
+    pub objects: BTreeSet<Id>,
+    pub connections: BTreeSet<Id>,
+    pub diagrams: BTreeSet<Id>,
+    pub flows: BTreeSet<Id>,
+}
+
+/// What's in the paths of a flow too.
+pub fn all_steps(steps: &[Step]) -> Vec<&Step> {
+    let mut out = vec![];
+    for s in steps {
+        out.push(s);
+        if let StepKind::Alternate { paths } | StepKind::Parallel { paths } = &s.kind {
+            paths.iter().for_each(|p: &Path| out.extend(all_steps(&p.steps)));
+        }
+    }
+    out
+}
+
+/// What's in a scope. Nothing if there's no such thing.
+///
+/// A connection is in a domain or an object if one of its ends is. A diagram has what's shown on it, and a flow what its
+/// steps are about.
+pub fn select(m: &Model, scope: &Scope) -> Option<Selection> {
+    let shown = |o: &Object| o.kind != ObjectKind::Root;
+    let mut s = Selection::default();
+    let within = |fits: &dyn Fn(&Object) -> bool| {
+        let objects: BTreeSet<Id> = m.objects.values().filter(|o| shown(o) && fits(o)).map(|o| o.id.clone()).collect();
+        let connections = m.connections.values().filter(|c| objects.contains(&c.from) || objects.contains(&c.to)).map(|c| c.id.clone()).collect();
+        let diagrams: BTreeSet<Id> = m.diagrams.values().filter(|d| m.objects.get(&d.scope).is_some_and(|o| fits(o))).map(|d| d.id.clone()).collect();
+        let flows = m.flows.values().filter(|f| diagrams.contains(&f.diagram)).map(|f| f.id.clone()).collect();
+        Selection { objects, connections, diagrams, flows }
+    };
+    match scope {
+        Scope::Landscape => s = within(&|_| true),
+        Scope::Domain(d) => {
+            m.domains.get(d)?;
+            s = within(&|o| o.domain == *d);
+        }
+        Scope::Object(id) => {
+            m.objects.get(id).filter(|o| shown(o))?;
+            s = within(&|o| m.is_within(&o.id, id));
+        }
+        Scope::Diagram(id) => {
+            let d = m.diagrams.get(id)?;
+            s.objects = d.placements.values().map(|p| p.object.clone()).collect();
+            s.connections = d.edges.values().map(|e| e.connection.clone()).collect();
+            s.diagrams = [id.clone()].into();
+            s.flows = m.flows.values().filter(|f| f.diagram == *id).map(|f| f.id.clone()).collect();
+        }
+        Scope::Flow(id) => {
+            let f = m.flows.get(id)?;
+            for step in all_steps(&f.steps) {
+                match &step.kind {
+                    StepKind::Process { object } => s.objects.extend(object.iter().filter(|o| m.objects.contains_key(*o)).cloned()),
+                    StepKind::Message { connection, from, to, .. } => {
+                        s.objects.extend(from.iter().chain(to).filter(|o| m.objects.contains_key(*o)).cloned());
+                        s.connections.extend(connection.iter().filter(|c| m.connections.contains_key(*c)).cloned());
+                    }
+                    _ => {}
+                }
+            }
+            s.diagrams = [f.diagram.clone()].into();
+            s.flows = [id.clone()].into();
+        }
+    }
+    Some(s)
+}
+
+/// What goes into a file for other programs.
+pub struct Export<'a> {
+    pub model: &'a Model,
+    pub project: &'a str,
+    pub revision: u64,
+    pub scope: Scope,
+    /// Leaves out what could be private: places on this computer, addresses of people, and addresses with secrets.
+    pub redact: bool,
+    pub time: i64,
+}
+
+impl Export<'_> {
+    fn text(&self, s: &str) -> String {
+        if self.redact { redacted(s) } else { s.into() }
+    }
+
+    fn links(&self, l: &[Link], left: &mut Left) -> Vec<XLink> {
+        let private = |l: &&Link| self.redact && (is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:"));
+        left.out("private links", l.iter().filter(private).count());
+        l.iter().filter(|l| !private(l)).map(|l| XLink { name: self.text(&l.name), url: l.url.clone() }).collect()
+    }
+
+    fn object(&self, o: &Object, left: &mut Left) -> XObject {
+        let parent = o.parent.as_ref().and_then(|p| self.model.objects.get(p)).filter(|p| p.kind != ObjectKind::Root);
+        left.out("unknown fields", o.extra.len());
+        XObject {
+            id: o.id.clone(),
+            name: self.text(&o.name),
+            kind: o.kind,
+            domain: Some(o.domain.clone()),
+            parent: parent.map(|p| p.id.clone()),
+            external: o.external,
+            status: o.status,
+            caption: self.text(&o.caption),
+            description: self.text(&o.description),
+            links: self.links(&o.links, left),
+            tags: o.tags.clone(),
+            technologies: o.technologies.clone(),
+            teams: o.teams.clone(),
+            groups: o.groups.clone(),
+            group_parent: o.group_parent.clone(),
+            external_id: o.external_id.as_deref().map(|e| self.text(e)),
+            created: o.created,
+            updated: o.updated,
+        }
+    }
+
+    fn connection(&self, c: &Connection, left: &mut Left) -> XConnection {
+        left.out("unknown fields", c.extra.len());
+        XConnection {
+            id: c.id.clone(),
+            name: self.text(&c.name),
+            from: c.from.clone(),
+            to: c.to.clone(),
+            via: c.via.clone(),
+            direction: c.direction,
+            status: c.status,
+            description: self.text(&c.description),
+            links: self.links(&c.links, left),
+            tags: c.tags.clone(),
+            technologies: c.technologies.clone(),
+            external_id: c.external_id.as_deref().map(|e| self.text(e)),
+            created: c.created,
+            updated: c.updated,
+        }
+    }
+
+    fn diagram(&self, d: &Diagram, left: &mut Left) -> XDiagram {
+        let object = |p: &Id| d.placements.get(p).map(|p| p.object.clone()).unwrap_or_default();
+        left.out("drawn elements", d.drawing.len() + d.under.len());
+        let scope = self.model.objects.get(&d.scope).filter(|o| o.kind == ObjectKind::Root).map_or(&d.scope, |o| &o.domain);
+        XDiagram {
+            id: d.id.clone(),
+            name: self.text(&d.name),
+            description: self.text(&d.description),
+            level: d.level,
+            scope: scope.clone(),
+            objects: d.placements.values().map(|p| XPlace { object: p.object.clone(), x: p.x, y: p.y, width: p.width, height: p.height }).collect(),
+            connections: d.edges.values().map(|e| XLine { connection: e.connection.clone(), from: object(&e.from), to: object(&e.to), route: e.route }).collect(),
+        }
+    }
+
+    fn steps(&self, l: &[Step], left: &mut Left) -> Vec<Step> {
+        let one = |s: &Step, left: &mut Left| {
+            left.out("unknown fields", s.extra.len());
+            let paths = |l: &[Path], left: &mut Left| {
+                l.iter().map(|p| Path { id: p.id.clone(), name: self.text(&p.name), steps: self.steps(&p.steps, left), extra: Default::default() }).collect()
+            };
+            let kind = match &s.kind {
+                StepKind::Alternate { paths: p } => StepKind::Alternate { paths: paths(p, left) },
+                StepKind::Parallel { paths: p } => StepKind::Parallel { paths: paths(p, left) },
+                k => k.clone(),
+            };
+            Step { id: s.id.clone(), title: self.text(&s.title), detail: self.text(&s.detail), kind, extra: Default::default() }
+        };
+        l.iter().map(|s| one(s, left)).collect()
+    }
+
+    fn flow(&self, f: &Flow, left: &mut Left) -> XFlow {
+        XFlow {
+            id: f.id.clone(),
+            name: self.text(&f.name),
+            diagram: f.diagram.clone(),
+            description: self.text(&f.description),
+            steps: self.steps(&f.steps, left),
+        }
+    }
+
+    /// Nothing if there's no such thing as the scope.
+    pub fn run(&self) -> Option<Exchange> {
+        let m = self.model;
+        let s = select(m, &self.scope)?;
+        let mut left = Left::default();
+        let objects: Vec<XObject> = m.objects.values().filter(|o| s.objects.contains(&o.id)).map(|o| self.object(o, &mut left)).collect();
+        let connections: Vec<XConnection> =
+            m.connections.values().filter(|c| s.connections.contains(&c.id)).map(|c| self.connection(c, &mut left)).collect();
+        let diagrams: Vec<XDiagram> = m.diagrams.values().filter(|d| s.diagrams.contains(&d.id)).map(|d| self.diagram(d, &mut left)).collect();
+        let flows: Vec<XFlow> = m.flows.values().filter(|f| s.flows.contains(&f.id)).map(|f| self.flow(f, &mut left)).collect();
+        // the lists that these use, and no more
+        let all = self.scope == Scope::Landscape;
+        let used = |f: &dyn Fn(&XObject) -> Vec<Id>, g: &dyn Fn(&XConnection) -> Vec<Id>| -> BTreeSet<Id> {
+            objects.iter().flat_map(f).chain(connections.iter().flat_map(g)).collect()
+        };
+        let tags = used(&|o| o.tags.clone(), &|c| c.tags.clone());
+        let technologies = used(&|o| o.technologies.clone(), &|c| c.technologies.clone());
+        let teams = used(&|o| o.teams.clone(), &|_| vec![]);
+        let of_domains: BTreeSet<Id> = objects.iter().filter_map(|o| o.domain.clone()).chain(diagrams.iter().map(|d| d.scope.clone())).collect();
+        let mut tag_groups: Vec<_> = m.tag_groups.values().collect();
+        tag_groups.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
+        let tag_groups = tag_groups.into_iter().map(|g| {
+            let mut own: Vec<_> = m.tags.values().filter(|t| t.group == g.id && (all || tags.contains(&t.id))).collect();
+            own.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
+            let tags = own.into_iter().map(|t| XTag { id: t.id.clone(), name: self.text(&t.name), color: t.color.clone() }).collect();
+            XTagGroup { id: g.id.clone(), name: self.text(&g.name), icon: g.icon.clone(), tags }
+        });
+        let tag_groups: Vec<XTagGroup> = tag_groups.filter(|g| all || !g.tags.is_empty()).collect();
+        let tech: Vec<XTechnology> = m
+            .technologies
+            .values()
+            .filter(|t| all || technologies.contains(&t.id))
+            .map(|t| {
+                left.out("pictures of technologies", usize::from(t.custom));
+                XTechnology {
+                    id: t.id.clone(),
+                    name: self.text(&t.name),
+                    description: self.text(&t.description),
+                    url: if self.redact && (is_local(&t.url) || has_secret(&t.url)) { String::new() } else { t.url.clone() },
+                    icon: if t.custom { String::new() } else { t.icon.clone() },
+                }
+            })
+            .collect();
+        let domains: Vec<XDomain> = m
+            .domains
+            .values()
+            .filter(|d| all || of_domains.contains(&d.id))
+            .map(|d| XDomain { id: d.id.clone(), name: self.text(&d.name), description: if all || self.scope == Scope::Domain(d.id.clone()) { self.text(&d.description) } else { String::new() } })
+            .collect();
+        let teams: Vec<XTeam> = m
+            .teams
+            .values()
+            .filter(|t| all || teams.contains(&t.id))
+            .map(|t| XTeam { id: t.id.clone(), name: self.text(&t.name), color: t.color.clone(), description: self.text(&t.description) })
+            .collect();
+        // who's referred to from in here, but isn't in here
+        let mut wanted: BTreeSet<(Kind, Id)> = BTreeSet::new();
+        for o in &objects {
+            wanted.extend(o.parent.iter().chain(&o.groups).chain(&o.group_parent).map(|i| (Kind::Object, i.clone())));
+        }
+        for c in &connections {
+            wanted.extend([&c.from, &c.to].into_iter().chain(&c.via).map(|i| (Kind::Object, i.clone())));
+        }
+        for d in &diagrams {
+            let places = d.objects.iter().map(|p| &p.object).chain(d.connections.iter().flat_map(|l| [&l.from, &l.to]));
+            wanted.extend(places.map(|i| (Kind::Object, i.clone())));
+            wanted.extend(d.connections.iter().map(|l| (Kind::Connection, l.connection.clone())));
+            if m.objects.contains_key(&d.scope) {
+                wanted.insert((Kind::Object, d.scope.clone()));
+            }
+        }
+        for f in &flows {
+            wanted.insert((Kind::Diagram, f.diagram.clone()));
+            for step in all_steps(&f.steps) {
+                match &step.kind {
+                    StepKind::Process { object } => wanted.extend(object.iter().map(|i| (Kind::Object, i.clone()))),
+                    StepKind::Message { connection, from, to, .. } => {
+                        wanted.extend(connection.iter().map(|i| (Kind::Connection, i.clone())));
+                        wanted.extend(from.iter().chain(to).map(|i| (Kind::Object, i.clone())));
+                    }
+                    StepKind::Subflow { flow } => wanted.extend(flow.iter().map(|i| (Kind::Flow, i.clone()))),
+                    _ => {}
+                }
+            }
+        }
+        let here = |k: &Kind, i: &Id| match k {
+            Kind::Object => s.objects.contains(i),
+            Kind::Connection => s.connections.contains(i),
+            Kind::Diagram => s.diagrams.contains(i),
+            Kind::Flow => s.flows.contains(i),
+            _ => false,
+        };
+        let references = wanted.into_iter().filter(|(k, i)| !here(k, i) && m.get(*k, i).is_some());
+        let mut references: Vec<Reference> = references.map(|(kind, id)| Reference { name: self.text(&m.name_of(kind, &id)), id, kind }).collect();
+        references.sort_by(|a, b| (a.kind, &a.name, &a.id).cmp(&(b.kind, &b.name, &b.id)));
+        left.out("decisions", m.decisions.len());
+        left.out("unknown fields", if all { m.extra.len() + m.landscape.extra.len() } else { 0 });
+        Some(Exchange {
+            format: FORMAT.into(),
+            version: FORMAT_VERSION,
+            name: self.text(&m.landscape.name),
+            description: if all { self.text(&m.landscape.description) } else { String::new() },
+            scope: Some(self.scope.clone()),
+            source: Some(Source { app: "excalidraw-rs".into(), project: self.project.into(), revision: self.revision, exported: self.time }),
+            domains,
+            tag_groups,
+            technologies: tech,
+            teams,
+            objects,
+            connections,
+            diagrams,
+            flows,
+            references,
+            omitted: left.0.into_iter().map(|(what, count)| Omission { what: what.into(), count }).collect(),
+        })
+    }
+}

@@ -15,6 +15,8 @@ enum Does {
     Choose(Do),
     Page(Page),
     Toolbar(Toolbar),
+    /// A page of an architecture project.
+    Look(crate::architecture_ui::Page),
     Run(fn(&mut App, &egui::Context)),
     /// Something of the library.
     Item(String),
@@ -29,6 +31,8 @@ struct Command {
     does: Does,
     /// What can be on or off, and is on.
     on: bool,
+    /// Other words for it.
+    also: &'static str,
 }
 
 pub struct Commands {
@@ -74,6 +78,12 @@ fn fit(name: &str, wanted: &str) -> Option<usize> {
     (gaps <= 1 + wanted.len() / 2).then_some(3 + gaps)
 }
 
+/// The same for a command, which may be known by other words. These have to be there as they are.
+fn how_well(c: &Command, wanted: &str) -> Option<usize> {
+    let other = fit(c.also, wanted).filter(|f| *f < 2 && !wanted.trim().is_empty() && !c.also.is_empty()).map(|f| f + 1);
+    fit(&c.name, wanted).into_iter().chain(other).min()
+}
+
 fn needs_selection(a: Action) -> bool {
     use Action::*;
     matches!(
@@ -87,7 +97,12 @@ fn makes_sense(a: Action, app: &App) -> bool {
     let ed = &app.ed;
     match a {
         Action::Palette => false,
-        Action::Model | Action::AddObject => app.arch.is_some(),
+        Action::GoBack => app.can_go_back(),
+        Action::GoInto => app.goes_somewhere(),
+        Action::Connect => app.selected_object().is_some(),
+        Action::AddKind(k) => app.diagram().is_some_and(|d| k.depth() <= d.level.depth()),
+        Action::Flows | Action::Filters | Action::WriteDocs => app.diagram().is_some() && app.page().is_none(),
+        a if a.is_for_projects() => app.arch.is_some(),
         Action::Undo => app.can_undo(),
         Action::Redo => app.can_redo(),
         Action::Align(_) => ed.can_align(),
@@ -120,10 +135,10 @@ impl App {
                 Section::View => t("helpDialog.view", "View"),
                 Section::Editor => t("helpDialog.editor", "Editor"),
             };
-            out.push(Command { name: a.name().into(), keys: self.keys(a), group, does: Does::Act(a), on: self.is_on(a) });
+            out.push(Command { name: a.name().into(), keys: self.keys(a), group, does: Does::Act(a), on: self.is_on(a), also: a.also_called() });
         }
         let preferences = t("labels.preferences", "Preferences");
-        let mut add = |name: &str, group, does, on| out.push(Command { name: name.into(), keys: String::new(), group, does, on });
+        let mut add = |name: &str, group, does, on| out.push(Command { name: name.into(), keys: String::new(), group, does, on, also: "" });
         if !home {
             let entries = if self.ed.selected.is_empty() { vec![] } else { self.selection_entries() };
             let arrange = if self.ed.selected.is_empty() || self.view { vec![] } else { self.arrange_entries() };
@@ -131,6 +146,14 @@ impl App {
                 if !matches!(e.what, Do::Act(_) | Do::Arrange) {
                     add(&e.label, t("element.selection", "Selection"), Does::Choose(e.what), false);
                 }
+            }
+            if self.arch.is_some() {
+                let group = t("arch.project", "Architecture project");
+                for p in crate::architecture_ui::Page::ALL {
+                    add(p.name(), group, Does::Look(*p), self.page() == Some(*p));
+                }
+                add(t("arch.export_menu", "Export…"), group, Does::Run(|a, _| a.ask_give(None, None)), false);
+                add(t("arch.import", "Import"), group, Does::Look(crate::architecture_ui::Page::Import), false);
             }
             let bar = t("app.toolbar", "Toolbar");
             for (side, name) in [
@@ -171,6 +194,7 @@ impl App {
                 group,
                 does: Does::Item(id),
                 on: false,
+                also: "",
             }));
         }
         ui.set_width(WIDTH);
@@ -199,7 +223,7 @@ impl App {
             c.all.iter().for_each(|a| if !groups.contains(&a.group) { groups.push(a.group) });
             shown.extend(groups.into_iter().flat_map(|g| c.all.iter().filter(move |a| a.group == g).map(move |a| (g, a))));
         } else {
-            let mut found: Vec<(usize, &Command)> = c.all.iter().filter_map(|a| Some((fit(&a.name, &c.text)?, a))).collect();
+            let mut found: Vec<(usize, &Command)> = c.all.iter().filter_map(|a| Some((how_well(a, &c.text)?, a))).collect();
             found.sort_by_key(|f| f.0);
             shown.extend(found.into_iter().map(|(_, a)| ("", a)));
         }
@@ -255,6 +279,7 @@ impl App {
             Does::Act(a) => self.act(ctx, a),
             Does::Choose(d) => self.choose(ctx, d),
             Does::Page(p) => self.open_preferences(ctx, p),
+            Does::Look(p) => self.turn_to(p),
             Does::Toolbar(side) => {
                 self.prefs.toolbar = side;
                 self.save_preferences();

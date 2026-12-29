@@ -1,0 +1,64 @@
+# What a shop could look like
+format: excalipanel-model
+version: 1
+name: Shop
+domains:
+  - id: commerce
+    name: Commerce
+    description: Selling things
+  - id: money
+    name: Money
+tagGroups:
+  - id: risk
+    name: Risk
+    tags:
+      - id: high
+        name: High
+        color: "#ffc9c9"
+technologies:
+  - { id: rust, name: Rust, url: "https://www.rust-lang.org" }
+teams:
+  - id: payments
+    name: Payments
+objects:
+  # in any order
+  - id: api
+    name: API
+    type: container
+    parent: shop
+    technologies: [rust]
+    tags: [high]
+    groups: [eu]
+  - id: shop
+    name: Shop
+    type: system
+    domain: commerce
+    caption: Sells things
+    teams: [payments]
+    links:
+      - { name: Code, url: "https://example.com/shop" }
+  - id: eu
+    name: EU
+    type: group
+    domain: commerce
+  - id: bank
+    name: Bank
+    type: system
+    domain: money
+    external: true
+    status: future
+  - id: topic
+    name: "No"
+    type: queue
+    parent: shop
+connections:
+  - id: pays
+    name: Pays
+    from: api
+    to: bank
+    via: topic
+    direction: both
+    tags: [high]
+    description: |
+      Every order,
+      one by one

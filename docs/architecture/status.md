@@ -3,7 +3,7 @@
 Each ticket with what shows that it does what was asked. The tests with a name in `architecture_ui` work the real app
 with mouse and keyboard; the pictures are from the same runs. To make them again:
 
-    EXCALIPANEL_SHOTS=docs/architecture/screenshots cargo test --test architecture_ui
+    EXCALIPANEL_SHOTS=$PWD/docs/architecture/screenshots cargo test --test architecture_ui
 
 ## Phase 0
 
@@ -49,6 +49,73 @@ The ids are other ones each time.
 - The installers don't tie `.excalipanel` files to the app yet. Open them from the app, or drop them on it
 - The texts of architecture projects are in English only
 
+## Phase 1
+
+The tests with a name in `architecture_*` other than `_model`, `_logic`, `_exchange` and `_flow_model` work the real app. For
+all pictures again:
+
+    EXCALIPANEL_SHOTS=$PWD/docs/architecture/screenshots cargo test
+
+Flows (W01 to W08, W12 to W14) are in [their own table](status-flows.md), and so are
+[tables and knowledge](status-knowledge.md) (L04 to L06, T01 to T07, T10).
+
+| Ticket | Shown by |
+|---|---|
+| D01 Diagram inventory | `diagrams_are_managed_on_a_page`. [53](screenshots/53-diagrams.png), [54](screenshots/54-delete-group.png) |
+| D02 Copy and move diagrams | `diagrams_are_copied_and_moved`, `flows_are_copied_with_their_diagram`. [55](screenshots/55-cant-move.png) |
+| D03 Landing view of a scope | `going_into_something_leads_where_its_wanted`. [56](screenshots/56-landing.png) |
+| D04 Clone objects | `duplicates_are_objects_of_their_own`. [43](screenshots/43-duplicated.png) |
+| D05 Convert and reparent | `kinds_and_parents_change_safely`. [44](screenshots/44-cant-convert.png), [45](screenshots/45-convert.png) |
+| D06 Retarget and fork connections | `ends_of_lines_are_moved`. [46](screenshots/46-move-end.png) |
+| D07 Connections through something | `connections_go_through_something`. [41](screenshots/41-via.png), [42](screenshots/42-via-deleted.png) |
+| D08 Lower connections | `lower_connections_are_shown_on_demand`. [47](screenshots/47-lower-connections.png), [48](screenshots/48-lower-shown.png) |
+| D09 Objects opened in place | `objects_are_opened_on_a_diagram`. [49](screenshots/49-opened.png), [50](screenshots/50-closed-again.png) |
+| D10, D11 Groups and their frames | `groups_go_around_their_members`. [51](screenshots/51-groups.png), [52](screenshots/52-nested-groups.png) |
+| D12 Keyboard and looks | `diagrams_are_made_with_the_keyboard`, `diagrams_are_readable_in_the_dark`. [57](screenshots/57-kind-by-name.png), [58](screenshots/58-dark.png) |
+| L01 Landscapes and domains | `domains_are_managed`, `landscapes_are_switched_and_deleted`. [111](screenshots/111-one-domain.png) to [114](screenshots/114-delete-landscape.png) |
+| L02 Between domains | `objects_move_between_domains`. [115](screenshots/115-move-domain.png) |
+| L03 Copy landscapes | `landscapes_are_copied`. [116](screenshots/116-copied-into.png) |
+| L07 Search | `everything_is_found_with_where_it_is`, `what_is_found_is_opened`, `drafts_are_searched_too`. [138](screenshots/138-two-stores.png), [139](screenshots/139-a-step-is-found.png) |
+| L08 Dependencies | `dependencies_are_explored`. [117](screenshots/117-dependencies.png), [118](screenshots/118-dependency.png) |
+| L09 Model viewer | `the_model_shows_itself`. [119](screenshots/119-viewer.png), [120](screenshots/120-viewer-lower.png) |
+| L10 Overview | `the_overview_knows_what_was_used`. [121](screenshots/121-overview.png) |
+| L11 First steps | `the_first_time_is_easy`. [122](screenshots/122-start.png) to [124](screenshots/124-example-inside.png) |
+| T08 Filters | `categories_are_combined`, `counts_agree_with_the_tables`, `a_diagram_is_filtered`. [131](screenshots/131-filters.png) to [133](screenshots/133-legend.png) |
+| T09 Filters in the viewer | `pinned_filters_stay`, `whatever_is_inside_is_hidden_too`. [134](screenshots/134-filtered-viewer.png) |
+| W09 Flows with filters | `filters_and_flows_go_together`, `a_flow_is_shown_on_its_diagram`. [135](screenshots/135-a-step-is-hidden.png), [136](screenshots/136-shown-for-now.png), [144](screenshots/144-exported-path.png) |
+| W10 List of flows | `flows_are_listed`, `objects_lead_to_their_flows`. [140](screenshots/140-flow-index.png), [141](screenshots/141-flows-in-the-overview.png) |
+| W11 What flows need | `steps_go_along_with_their_connection`, `what_flows_need_isnt_taken_away_unasked`, `flows_are_copied_with_their_diagram`. [137](screenshots/137-flows-need-this.png) |
+| X01 Exchange format | `what_is_given_away_has_nothing_private`, `mistakes_are_told_with_their_place`, [schema](exchange-1.json) |
+| X02 Import JSON and YAML | `yaml_and_json_are_read_alike`, `the_same_file_is_read_again`, `mistakes_are_told_with_their_place` |
+| X03 Import page | `models_are_imported`. [125](screenshots/125-import.png) to [127](screenshots/127-imported.png) |
+| X04 Drawings in and out | `drawings_are_mapped_by_hand`, `diagrams_go_out_as_drawings_and_come_back`. [128](screenshots/128-shapes.png), [129](screenshots/129-mapped.png) |
+| X05 Model as JSON | `scopes_have_what_is_in_them`, `exports_are_read_again` |
+| X06 Tables as CSV | `tables_are_safe_to_open` |
+| X07 Dependencies as JSON | `dependencies_are_given_as_data` |
+| X08 SVG and PNG | `pictures_look_as_they_should` with [these](../../tests/data/architecture/export), `whatever_is_hidden_doesnt_leak`, `sizes_have_an_end`. [142](screenshots/142-export-a-picture.png), [143](screenshots/143-exported-as-filtered.png) |
+| X09 Documents | `reports_say_the_same_in_every_format`. [146](screenshots/146-web-page.png) |
+| X10 Printed reports | `reports_are_printed_whole`, `printed_reports_can_be_gone_through`, which read the files with `pdftotext`. [145](screenshots/145-export-a-report.png), [147](screenshots/147-printed.png), [148](screenshots/148-printed-languages.png) |
+| X11 IcePanel's files | `icepanel_files_are_read_as_far_as_known`. **Only with files made for the test**, see below |
+| X12 Older exports | `exports_of_drawings_still_work`, `plain_drawings`, `render`, `ui` |
+| X13 Parts and formats | `parts_and_formats_go_together`, `exports_say_what_they_cant`. [130](screenshots/130-export.png), [table](exchange.md#what-goes-into-what) |
+
+### After a review
+
+Somebody who hadn't written it looked for mistakes in what imports, exports, copies and saves, and found twelve. All of them
+are mended, each with a test in `architecture_reviewed`. The review didn't get to playing flows in several tabs, or to AI apps
+that change a project while a window waits for an answer.
+
+### Not shown, or not as asked
+
+- **Windows**, as in phase 0: nothing of this was tried there
+- **X11:** no real export of IcePanel was at hand. The app says so when it reads one. What it doesn't know is counted and told
+- **W13, W14:** the texts were never read by the real Mermaid and PlantUML
+- **T05:** clouds have letters on a colour, not the logos of the vendors
+- **T10:** "no authored diagram" is taken as "on no diagram"
+- **L07:** diagrams that are only in drafts are found, but there's no way to open drafts before phase 4
+- **X10:** the tests that read the PDFs again pass over that if `pdftotext` isn't installed
+- The texts of architecture projects are in English only, and the reports are too
+
 ## Later phases
 
-Nothing of phases 1 to 5 is done. Phases 3 to 5 need a service and an identity provider, which have to be chosen first.
+Nothing of phases 2 to 5 is done. Phases 3 to 5 need a service and an identity provider, which have to be chosen first.

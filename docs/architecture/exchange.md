@@ -1,0 +1,94 @@
+# Import and export
+
+**Export…** is in the menu of a diagram's name, in the menu of the landscape and among the commands. You choose what, and as
+what. The window only offers what goes together, and never gives more than you asked for.
+
+![Exporting a picture](screenshots/142-export-a-picture.png)
+
+## What goes into what
+
+| | Landscape | Domain | Object | Diagram | Flow |
+|---|---|---|---|---|---|
+| PDF, web page, Markdown, llms.txt | Yes | Yes | Yes | Yes | Yes |
+| PNG, SVG | | | | Yes | On its diagram |
+| Drawing (Excalidraw) | | | | Yes | |
+| Model (JSON) | Yes | Yes | Yes | Yes | Yes |
+| Tables (CSV), dependencies (JSON) | Yes | Yes | Yes | Yes | Yes |
+
+- A domain or an object has all that's inside it, the diagrams of these, and each connection with an end in it
+- A diagram has what's shown on it. A flow has what its steps are about
+- What's outside is only named, and only where something inside leads to it: `references` in the JSON, **Not in here** in a
+  document. Everything else is left out
+
+## Documents
+
+![A report on paper](screenshots/147-printed.png)
+
+All of them are made from the same report, so they have the same in them: diagrams, objects below what they're in, flows with
+their steps, and connections. Each names what it's connected with and leads there.
+
+| | Pictures | Links within | Other |
+|---|---|---|---|
+| PDF | Yes, with a legend | Yes, with chapters at the side | The text can be searched and copied. Upright or on its side, A3 to Tabloid |
+| Web page | Yes | Yes | One file. No scripts, and it fetches nothing |
+| Markdown | No | Yes | |
+| llms.txt | No | No | Short: only the first paragraph of each description |
+
+What you wrote is Markdown, and nothing else: HTML in it stays text. Links only lead to web pages, and to mail addresses if
+private things aren't left out.
+
+## Pictures
+
+- **As it's filtered now** leaves out what's hidden, and dims the rest as on the screen. What's hidden is in no part of the
+  file
+- For a flow, the diagram is shown with the numbers of the steps. **Way through it** only shows one of its paths
+- **Put the drawing in it** is off at first. With it, whoever gets the picture can open it in Excalidraw and read all names
+- Pictures can be up to 16,000 pixels wide, and have 120 million in all
+
+The exports in the File menu work on diagrams too, for PowerPoint for example. They also leave out what's hidden.
+
+## Leaving out what's private
+
+That's on at first. It takes out paths on your computer, mail addresses, and links with a key or a password. It looks at how
+things are written, so **read what you give away**. It can't know that a name is a secret. Decisions and what's unknown to
+this version never go along, and names in pictures stay as they are.
+
+## What gets lost
+
+| Format | Is lost |
+|---|---|
+| Model (JSON) | What's only drawn, routes that were bent by hand, colours, pictures, decisions, versions. `omitted` in the file counts these |
+| CSV | Diagrams, flows and links of technologies. A table is flat, with several values in a cell apart by `;` |
+| Drawing | What it means: elsewhere there are only shapes, arrows and texts. With **Have this project know its objects again**, this project still does |
+| PNG, SVG, PDF, PowerPoint | The same, and texts are shapes in SVG and PowerPoint shapes in PowerPoint |
+| Documents | Where things are on a diagram, other than in its picture |
+| Mermaid, PlantUML | See [flows](flows.md#copying-as-text) |
+
+**None of these is a backup.** Only the `.excalipanel` file has everything.
+
+## Import
+
+![What an import would do](screenshots/125-import.png)
+
+**Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. First you see what would be added and
+changed, and what's wrong, each with its line. If anything is wrong, nothing is done. An import is one step to undo.
+
+- `exchange-1.json` is the [schema](exchange-1.json), and **Show an example** shows what it looks like
+- What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
+- If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first
+- An object isn't put on any diagram by it, and diagrams and flows in the file are passed over. The page counts them
+- YAML has anchors, tags and several documents. None of these are read, and what's too deep or too large is refused
+
+### Drawings
+
+**Bring in a drawing…** adds an Excalidraw drawing to a diagram. For each shape and arrow you say which object or connection
+it is, a new one, or only a drawing. The app only guesses if the shape says that it came from this project.
+
+### IcePanel
+
+A file with `modelObjects` and `modelConnections` is read as one of IcePanel's, by what's public about its API and import
+format.
+
+**That was only tried with files made up for the tests, never with a real one.** So compare the outcome. Domains, objects,
+groups, connections, tags, technologies and teams are taken over. Diagrams and flows aren't, as there's no layout to go by:
+the page counts them, and all fields that it doesn't know.

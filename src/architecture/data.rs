@@ -314,6 +314,29 @@ pub struct Placement {
     pub z: f64,
     #[serde(default, skip_serializing_if = "unset")]
     pub style: Option<Style>,
+    /// Set once the object was opened on the diagram, to show what's in it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub inside: Option<Inside>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// An object that's a frame around what's in it, or was one.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inside {
+    /// Whether it's a frame now.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub open: bool,
+    /// The size it has when it isn't one.
+    pub width: f64,
+    pub height: f64,
+    /// While it's closed, what was in it, to have it in the same places again. Nothing goes by these before that.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    pub placements: BTreeMap<Id, Placement>,
+    /// The same for connections with an end in there.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    pub edges: BTreeMap<Id, EdgeView>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

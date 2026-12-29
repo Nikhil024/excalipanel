@@ -13,6 +13,8 @@ use std::collections::HashSet;
 pub struct Navigator {
     pub open: bool,
     search: String,
+    /// Whether the search gets the keyboard next.
+    focus: bool,
     /// What's folded. The others show what's in them.
     folded: HashSet<Id>,
     naming: Option<(Kind, Naming)>,
@@ -40,13 +42,22 @@ enum Wanted {
 }
 
 impl App {
+    /// Opens the panel with the keyboard in its search.
+    pub fn search_model(&mut self) {
+        self.open_side(Some(crate::side::Side::Model));
+        let n = &mut self.architecture.navigator;
+        n.search.clear();
+        n.focus = true;
+    }
+
     fn tree(&self) -> Vec<Line> {
         let Some(s) = self.session() else { return vec![] };
         let (m, g) = (s.model(), s.graph());
         let n = &self.architecture.navigator;
         let wanted = plain_name(&n.search);
         let mut out = vec![];
-        let mut domains: Vec<_> = m.domains.values().collect();
+        let only = self.chosen_domain();
+        let mut domains: Vec<_> = m.domains.values().filter(|d| only.as_ref().is_none_or(|o| *o == d.id)).collect();
         domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
         for d in domains {
             let some = !g.children(&d.root).is_empty() || !g.diagrams(&d.root).is_empty();
@@ -103,7 +114,7 @@ impl App {
         let renaming = |n: &Navigator, id: &str| n.naming.as_ref().is_some_and(|n| n.1.id == id);
         let mut named = None;
         ui.horizontal(|ui| {
-            let (r, resp) = ui.allocate_exact_size(vec2(width - 66.0, 28.0), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(width - 98.0, 28.0), Sense::click());
             if renaming(&self.architecture.navigator, &landscape.id) {
                 named = self.architecture.navigator.naming.as_mut().and_then(|n| n.1.show(ui, r, 15.0));
             } else {
@@ -124,16 +135,40 @@ impl App {
                     self.ask_new_domain();
                 }
             }
+            self.landscape_menu(ui);
         });
-        search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
+        self.page_list(ui);
+        let search = search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
+        if std::mem::take(&mut self.architecture.navigator.focus) {
+            search.request_focus();
+        }
+        self.domain_pick(ui, "domain of the tree");
         let lines = self.tree();
+        // the first that fits is shown with Enter
+        if search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            let wanted = plain_name(&self.architecture.navigator.search);
+            let fits = lines.iter().filter(|l| l.kind != Kind::Domain && !wanted.is_empty());
+            let hit = fits.filter_map(|l| Some((super::choose::rank(&plain_name(&l.name), &wanted)?, l))).min_by_key(|l| l.0).map(|l| l.1);
+            match hit.map(|l| (l.kind, l.id.clone())) {
+                Some((Kind::Object, id)) => {
+                    if !self.show_where(Kind::Object, &id, None) {
+                        self.tell(t("arch.on_none", "That isn't on any diagram"));
+                    }
+                }
+                Some((_, id)) => self.show_diagram(&id),
+                None => {}
+            }
+        }
         let here = self.arch.as_ref().and_then(|v| v.diagram.clone());
         let on: HashSet<Id> = self.diagram().map(|d| d.placements.values().map(|p| p.object.clone()).collect()).unwrap_or_default();
         let chosen = self.selected_object().map(|o| o.id.clone());
         let mut wanted = None;
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            for l in &lines {
+        // the first steps are below it
+        let below = if self.prefs.skip_first_steps { 0.0 } else { 152.0 };
+        let height = (ui.available_height() - below).max(120.0);
+        ui.spacing_mut().item_spacing.y = 1.0;
+        egui::ScrollArea::vertical().auto_shrink(false).max_height(height).show_rows(ui, 26.0, lines.len(), |ui, seen| {
+            for l in &lines[seen] {
                 let width = ui.available_width();
                 let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click_and_drag());
                 let x = r.left() + l.depth as f32 * 14.0;
@@ -196,6 +231,8 @@ impl App {
                 ui.label(RichText::new(t("search.noMatch", "No matches found...")).weak());
             }
         });
+        ui.spacing_mut().item_spacing.y = 6.0;
+        self.first_steps(ui);
         if let Some(name) = named {
             let n = self.architecture.navigator.naming.take();
             if let (Some((kind, n)), Some(name)) = (n, name) {
@@ -219,6 +256,38 @@ impl App {
         }
     }
 
+    /// What there is to see of the whole model, two in a row.
+    fn page_list(&mut self, ui: &mut Ui) {
+        if super::Page::ALL.is_empty() {
+            return;
+        }
+        let now = self.page();
+        let width = (ui.available_width() - 4.0) / 2.0;
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for pair in super::Page::ALL.chunks(2) {
+            ui.horizontal(|ui| {
+                for p in pair {
+                    let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
+                    let on = now == Some(*p);
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, p.name()));
+                    let v = ui.visuals();
+                    if on || resp.hovered() {
+                        ui.painter().rect_filled(r, 6.0, if on { v.widgets.active.bg_fill } else { v.widgets.inactive.bg_fill });
+                    }
+                    let at = Rect::from_center_size(pos2(r.left() + 13.0, r.center().y), vec2(15.0, 15.0));
+                    icons::paint(ui.painter(), at, p.icon(), v.text_color(), 1.2);
+                    let font = FontId::proportional(13.0);
+                    ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, visual(p.name()), font, v.text_color());
+                    if resp.clicked() {
+                        self.turn_to(if on { super::Page::Diagram } else { *p });
+                    }
+                }
+            });
+        }
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
+    }
+
     fn line_menu(&mut self, ui: &mut Ui, l: &Line) -> Option<Wanted> {
         let mut out = None;
         let edit = !self.view;
@@ -229,6 +298,9 @@ impl App {
             if item(ui, t("arch.open_in_tab", "Open in a new tab"), "") {
                 out = Some(Wanted::OpenInTab(l.id.clone()));
             }
+        }
+        if matches!(l.kind, Kind::Diagram | Kind::Object) && item(ui, t("arch.documentation", "Documentation…"), "") {
+            self.write_about(l.kind, &l.id);
         }
         let scope = match l.kind {
             Kind::Domain => self.session().and_then(|s| Some(s.model().domains.get(&l.id)?.root.clone())),
@@ -242,6 +314,18 @@ impl App {
         }
         if edit && l.kind == Kind::Object && item(ui, t("arch.add_to_diagram", "Add to this diagram"), "") {
             self.put_down(Carried::Object(l.id.clone()), self.canvas.view_center());
+        }
+        if l.kind == Kind::Domain {
+            if item(ui, t("arch.its_diagrams", "Its diagrams"), "") {
+                self.diagrams_of_domain(&l.id);
+            }
+            let first = self.session().is_some_and(|s| s.model().landscape.default_domain.as_ref() == Some(&l.id));
+            if edit && !first && item(ui, t("arch.make_first", "Show this one first"), "") {
+                self.make_default_domain(&l.id);
+            }
+        }
+        if edit && matches!(l.kind, Kind::Domain | Kind::Diagram) && item(ui, t("arch.name_and_description", "Name and description…"), "") {
+            self.ask_details(l.kind, &l.id);
         }
         if edit && item(ui, t("arch.rename", "Rename"), "") {
             out = Some(Wanted::Rename(l.kind, l.id.clone(), l.name.clone()));

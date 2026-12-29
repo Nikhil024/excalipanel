@@ -165,7 +165,19 @@
         "width": { "type": "number" },
         "height": { "type": "number" },
         "z": { "type": "number" },
-        "style": { "$ref": "#/$defs/style" }
+        "style": { "$ref": "#/$defs/style" },
+        "inside": { "$ref": "#/$defs/inside" }
+      }
+    },
+    "inside": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "open": { "type": "boolean" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "placements": { "type": "object", "additionalProperties": { "$ref": "#/$defs/placement" } },
+        "edges": { "type": "object", "additionalProperties": { "$ref": "#/$defs/edge" } }
       }
     },
     "edge": {

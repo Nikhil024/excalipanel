@@ -77,6 +77,11 @@ domain, and its name isn't shown.
   status, and not the same as deleting.
 - A connection goes between two different objects, neither inside the other, that aren't a root or a group. `via` can
   be a system, app, store or component. Two objects can have any number of connections.
+- A frame goes around what's in it: a group around its members on that diagram, and an object whose placement has
+  `inside.open` around what it has inside there. The stored size of a frame always fits, with nested ones included, so
+  whoever changes a model has `refit` add what's needed to the same transaction. `Session::run` does. An empty one has
+  the size it was given. While an object is closed, `inside` remembers what was shown in it. Nothing goes by that until
+  it's opened again, so ids in there may lead nowhere.
 - An edge joins the placements of the connection's own ends. If `lower` is set, one or both show something that the end
   is inside of.
 

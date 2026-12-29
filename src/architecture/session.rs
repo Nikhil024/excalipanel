@@ -1,8 +1,9 @@
 //! A project while it's open: one model for all tabs that show it, with its history and its file.
 
+use super::files_of;
 use super::{
     Camera, ChangeSet, Command, Domain, Error, Graph, Id, Landscape, Model, Object, ObjectKind, Project, ReadError, Record,
-    Transaction, run, swap,
+    Transaction, refit, run, swap, tried,
 };
 use crate::model::{Files, new_id, now_ms};
 use std::path::{Path, PathBuf};
@@ -113,9 +114,19 @@ impl Session {
         self.saved = Some(self.state);
     }
 
-    /// What goes into the file.
+    /// What goes into the file. Images that nothing shows any more are left out, but are still here to be brought back.
     pub fn text(&self) -> String {
-        self.project.to_file()
+        let p = &self.project;
+        let models = [&p.model].into_iter().chain(p.versions.iter().map(|v| &*v.model)).chain(p.drafts.iter().flat_map(|d| [&*d.base, &d.model]));
+        let mut used = Files::default();
+        models.for_each(|m| used.extend(files_of(m, &p.files)));
+        if used.len() == p.files.len() {
+            return p.to_file();
+        }
+        // a newer version may have use for one that this one knows nothing of
+        let rest = Project { files: Files::default(), ..p.clone() }.to_file();
+        used.extend(p.files.iter().filter(|(id, _)| rest.contains(&format!("\"{id}\""))).map(|(id, f)| (id.clone(), f.clone())));
+        Project { files: used, ..p.clone() }.to_file()
     }
 
     pub fn project(&self) -> &Project {
@@ -163,10 +174,16 @@ impl Session {
 
     /// Does something as one step. What was taken back can't be done again after that.
     pub fn run(&mut self, label: &str, diagram: Option<&str>, commands: Vec<Command>) -> Result<ChangeSet, Error> {
+        let time = now_ms();
+        let mut commands = commands;
+        // frames fit what's in them, as a part of the same step
+        if let Ok(after) = tried(&self.project.model, &commands, time) {
+            commands.extend(refit(&after));
+        }
         let t = Transaction {
             revision: self.project.revision,
             author: String::new(),
-            time: now_ms(),
+            time,
             label: label.into(),
             commands,
         };

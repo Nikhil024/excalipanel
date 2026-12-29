@@ -74,8 +74,76 @@ project from a newer version of the app isn't opened, and isn't changed. What th
 
 What you copy from a diagram to a drawing is only shapes there.
 
+## Finding things
+
+`Ctrl+Shift+F` searches objects, connections, diagrams, flows and their steps, all over the landscape or only on the diagram
+in front. Words of what something is in help as well: `db billing` finds the DB in Billing. `Enter` shows it on a diagram, and
+`Shift+Enter` in its table.
+
+![Two stores by the same name](screenshots/138-two-stores.png)
+
+The pages at the side show the whole model in several ways:
+
+| Page | Has |
+|---|---|
+| Overview | What you pinned, opened and changed last, and use most. That's kept on this computer, and isn't in the file |
+| Diagrams | All diagrams with a picture, in groups and in the order you want. The first one is where going into something leads |
+| Objects, Connections | [Tables](inventory.md) |
+| Flows | All flows, what leads to them, and which have to be mended |
+| Dependencies | What an object is connected with, also through what's inside it |
+| Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside |
+| Tags, Technologies, Teams | [What's known of things](knowledge.md) |
+
+## Focusing and hiding
+
+**Filters**, next to the way at the top, or `Alt+Shift+F`, lists the tags, technologies, status and teams on the diagram.
+
+![Future objects of Payments, without a risk](screenshots/132-focused-and-hidden.png)
+
+- Point at one to look, and click to keep it in focus. The rest is dimmed
+- The eye hides what has it, with its lines and with all that's inside
+- With several in focus, one of each category is enough, and all categories have to fit: Payments **or** Orders, **and** future
+- The pin keeps one when you go to another diagram or to the model viewer. Others are only for this diagram
+
+That's only a way to look at it. Nothing in the project changes, and it isn't saved.
+
+## More on diagrams
+
+- **Lower connections:** the button with two arrows shows connections between things that are inside. The line is dashed, and
+  says which of them it's for
+- **Opening an object:** right-click one and choose **Show what's inside here** to have that on this diagram, in a frame
+- **Groups:** a frame goes around all of its members on each diagram. An object can be in several, and groups in groups
+- **Going through something:** a queue or a broker that a connection goes through is named on its line
+- **Copies:** `Ctrl+D` makes another object. Copying and pasting shows the same one again
+- **Changing the type** or what something is part of tells what comes with it, and stops if something is in the way
+- **Moving the end of a line** asks whether the connection goes elsewhere, or whether that's another one
+
+| Key | Does |
+|---|---|
+| `Shift+A` | Finds or adds an object |
+| `Alt+1` to `Alt+6` | Adds an actor, system, app, store, component or group |
+| `C` | Connects the selected object |
+| `Alt+D`, `Alt+F`, `Alt+Shift+F` | All diagrams, the flows, the filters |
+| `Ctrl+Alt+Down`, `Ctrl+Alt+Up` | Goes into the selected object, and back |
+| `Ctrl+Alt+D` | Documentation of what's selected, or of the diagram |
+
+They can be changed in the preferences, and are only for architecture projects.
+
+## Several landscapes
+
+The menu next to the name of the landscape switches to another one, copies it, or copies all of it into another. Domains can be
+added, described and deleted there and in the tree. An object can move to another domain with all that's in it. It stays the
+same one, and is still where it was on diagrams.
+
+## More
+
+- [Flows](flows.md): what happens on a diagram, step by step
+- [Import and export](exchange.md)
+- [Tables of all objects and connections](inventory.md), to find, change and tidy up many at once
+- [Documentation, links, tags, technologies and teams](knowledge.md)
+
 ## Not there yet
 
 - These texts are only in English. The rest of the app still is in 30 languages
 - AI apps see a diagram as shapes, not as a model. They can draw on it and change names, but not connect objects
-- Links, fonts and rotation of objects and connections
+- Fonts and rotation of objects and connections

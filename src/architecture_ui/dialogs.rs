@@ -2,7 +2,7 @@
 
 use super::kind_word;
 use crate::app::{App, Dialog};
-use crate::architecture::{Command, Diagram, Id, Kind, Level, Object, Record, domain_records, would};
+use crate::architecture::{ChangeSet, Command, Diagram, DiagramGroup, Id, Kind, Level, Model, Object, Record, domain_records, would};
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
 use crate::ui::{BAD, first_button, wrapped};
@@ -13,8 +13,25 @@ pub enum ArchitectureDialog {
     NewProject { landscape: String, domain: String, diagram: String, fresh: bool },
     NewDiagram { scope: Id, inside: String, level: Level, name: String, fresh: bool, problem: Option<String> },
     NewDomain { name: String, fresh: bool, problem: Option<String> },
+    /// A group of diagrams, with one to put in it.
+    NewGroup { scope: Id, with: Option<Id>, name: String, fresh: bool, problem: Option<String> },
+    /// The name of something, and its description if it has one.
+    Details { kind: Kind, id: Id, name: String, description: Option<String>, fresh: bool, problem: Option<String> },
+    /// What's looked for all over the project.
+    Search(super::Search),
+    /// What becomes of the steps that a change harms.
+    Mend(super::mend::Mending),
+    /// What to export, and how.
+    Give(super::Giving),
+    /// What shapes that are only drawn stand for.
+    Shapes(super::shapes::Shapes),
+    /// Asks before the file of a landscape is deleted.
+    DeleteLandscape { problem: Option<String> },
+    /// Asks before a change that comes with others, or tells why it can't be made.
+    Plan(super::relations::Asked),
     /// Asks before something is gone from the model, and tells what goes with it.
     Delete { kind: Kind, id: Id, name: String, gone: Vec<(String, Vec<String>)>, problem: Option<String> },
+    Knowledge(super::KnowledgeDialog),
 }
 
 pub fn level_word(l: Level) -> &'static str {
@@ -26,7 +43,7 @@ pub fn level_word(l: Level) -> &'static str {
 }
 
 /// A field with its name above. The first one gets the keyboard.
-fn field(ui: &mut Ui, label: &str, text: &mut String, fresh: Option<&mut bool>) -> egui::Response {
+pub(super) fn field(ui: &mut Ui, label: &str, text: &mut String, fresh: Option<&mut bool>) -> egui::Response {
     ui.label(RichText::new(label).size(12.0));
     let edit = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 5)));
     edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
@@ -34,6 +51,51 @@ fn field(ui: &mut Ui, label: &str, text: &mut String, fresh: Option<&mut bool>) 
         edit.request_focus();
     }
     edit
+}
+
+/// What a change does besides what it's for, in groups with a title. `asked` are those that it's for, and `changed` is
+/// the title for others that only lose something.
+pub(super) fn consequences(m: &Model, set: &ChangeSet, asked: &[Id], changed: &str) -> Vec<(String, Vec<String>)> {
+    let mut gone: Vec<(String, Vec<String>)> = vec![];
+    let mut note = |what: &str, name: String| match gone.iter_mut().find(|g| g.0 == what) {
+        Some(g) => g.1.push(name),
+        None => gone.push((what.into(), vec![name])),
+    };
+    for c in set.changes.iter().filter(|c| !asked.contains(&c.id)) {
+        match (&c.before, &c.after) {
+            (Some(Record::Object(o)), None) if o.kind != crate::architecture::ObjectKind::Root => {
+                note(t("arch.goes_objects", "Objects inside it"), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
+            }
+            (Some(Record::Connection(k)), None) => note(t("arch.goes_connections", "Connections"), super::connection_name(m, &k.id)),
+            (Some(Record::Diagram(d)), None) => note(t("arch.goes_diagrams", "Diagrams inside it"), d.name.clone()),
+            (Some(Record::Diagram(d)), Some(_)) => note(t("arch.goes_from", "It disappears from"), d.name.clone()),
+            (Some(r), None) if c.kind != Kind::Object => note(t("arch.goes_rest", "Also deleted"), m.title(r)),
+            (Some(r @ Record::Connection(k)), Some(_)) if k.via.as_ref().is_some_and(|v| asked.contains(v)) => {
+                note(t("arch.goes_via", "No longer goes through it"), m.title(r))
+            }
+            (Some(Record::Connection(k)), Some(_)) => note(changed, super::connection_name(m, &k.id)),
+            (Some(r), Some(_)) => note(changed, m.title(r)),
+            _ => {}
+        }
+    }
+    gone
+}
+
+pub(super) fn consequence_list(ui: &mut Ui, gone: &[(String, Vec<String>)]) {
+    /// More than this nobody reads.
+    const MOST: usize = 100;
+    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+        for (what, names) in gone {
+            ui.add_space(2.0);
+            ui.label(RichText::new(format!("{what} ({})", names.len())).strong().size(13.0));
+            for n in names.iter().take(MOST) {
+                ui.label(RichText::new(format!("·  {}", visual(n))).size(13.0));
+            }
+            if names.len() > MOST {
+                ui.label(RichText::new(fill("arch.and_more", ", and {count} more", &[("count", &(names.len() - MOST).to_string())]).trim_start_matches(", ")).size(13.0));
+            }
+        }
+    });
 }
 
 fn entered(ui: &Ui, e: &egui::Response) -> bool {
@@ -68,36 +130,9 @@ impl App {
         let Some(s) = self.session() else { return };
         let m = s.model();
         let name = m.name_of(kind, id);
-        let mut gone: Vec<(String, Vec<String>)> = vec![];
-        let mut note = |what: String, name: String| match gone.iter_mut().find(|g| g.0 == what) {
-            Some(g) => g.1.push(name),
-            None => gone.push((what, vec![name])),
-        };
-        let problem = match would(m, &[Command::Delete { kind, id: id.into() }], now_ms()) {
-            Err(e) => Some(e.message),
-            Ok(set) => {
-                for c in &set.changes {
-                    if c.id == id && c.kind == kind {
-                        continue;
-                    }
-                    match (&c.before, &c.after) {
-                        (Some(Record::Object(o)), None) if o.kind != crate::architecture::ObjectKind::Root => {
-                            note(t("arch.goes_objects", "Objects inside it").into(), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
-                        }
-                        (Some(Record::Connection(k)), None) => {
-                            let ends = super::from_to(&m.name_of(Kind::Object, &k.from), &m.name_of(Kind::Object, &k.to));
-                            let name = if k.name.is_empty() { ends } else { format!("{} ({ends})", k.name) };
-                            note(t("arch.goes_connections", "Connections").into(), name);
-                        }
-                        (Some(Record::Diagram(d)), None) => note(t("arch.goes_diagrams", "Diagrams inside it").into(), d.name.clone()),
-                        (Some(Record::Diagram(d)), Some(_)) => note(t("arch.goes_from", "It disappears from").into(), d.name.clone()),
-                        (Some(r), None) if c.kind != Kind::Object => note(t("arch.goes_rest", "Also deleted").into(), m.title(r)),
-                        (Some(r), Some(_)) => note(t("arch.goes_changed", "Also changed").into(), m.title(r)),
-                        _ => {}
-                    }
-                }
-                None
-            }
+        let (gone, problem) = match would(m, &[Command::Delete { kind, id: id.into() }], now_ms()) {
+            Err(e) => (vec![], Some(e.message)),
+            Ok(set) => (consequences(m, &set, &[id.into()], t("arch.goes_changed", "Also changed")), None),
         };
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Delete { kind, id: id.into(), name, gone, problem }));
     }
@@ -106,6 +141,82 @@ impl App {
     pub(crate) fn architecture_dialog(&mut self, ui: &mut Ui, d: &mut ArchitectureDialog) -> bool {
         let cancel = |ui: &mut Ui| ui.button(t("buttons.cancel", "Cancel")).clicked();
         match d {
+            ArchitectureDialog::Plan(a) => self.plan_dialog(ui, a),
+            ArchitectureDialog::Give(g) => self.give_dialog(ui, g),
+            ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
+            ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
+            ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),
+            ArchitectureDialog::DeleteLandscape { problem } => self.delete_landscape_dialog(ui, problem),
+            ArchitectureDialog::NewGroup { scope, with, name, fresh, problem } => {
+                ui.set_width(340.0);
+                ui.heading(t("arch.new_group", "New group"));
+                let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
+                let enter = entered(ui, &edit);
+                if let Some(p) = problem {
+                    ui.colored_label(BAD, visual(p));
+                }
+                ui.add_space(6.0);
+                let mut keep = true;
+                ui.horizontal(|ui| {
+                    if first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
+                        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                        let order = self.session().map_or(0, |s| s.model().diagram_groups.len()) as f64;
+                        let g = DiagramGroup { id: new_id(), name: name.clone(), scope: scope.clone(), order, ..Default::default() };
+                        let mut commands = vec![];
+                        if let Some(d) = with {
+                            let f = super::fields(serde_json::json!({ "group": g.id }));
+                            commands.push(Command::Patch { kind: Kind::Diagram, id: d.clone(), fields: f });
+                        }
+                        commands.insert(0, Command::Put { record: Record::DiagramGroup(Arc::new(g)) });
+                        match self.session().and_then(|s| would(s.model(), &commands, now_ms()).err()) {
+                            Some(e) => (*problem, *fresh) = (Some(e.message), true),
+                            None => {
+                                keep = false;
+                                self.carry_out(&format!("Add group {name}"), commands);
+                            }
+                        }
+                    }
+                    keep &= !cancel(ui);
+                });
+                keep
+            }
+            ArchitectureDialog::Details { kind, id, name, description, fresh, problem } => {
+                ui.set_width(400.0);
+                ui.heading(t("arch.details", "Name and description"));
+                let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
+                let enter = entered(ui, &edit);
+                if let Some(d) = description {
+                    ui.label(RichText::new(t("arch.description", "Description")).size(12.0));
+                    let e = egui::TextEdit::multiline(d).desired_rows(4).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 5));
+                    let e = ui.add(e);
+                    e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, t("arch.description", "Description")));
+                }
+                if let Some(p) = problem {
+                    ui.colored_label(BAD, visual(p));
+                }
+                ui.add_space(6.0);
+                let mut keep = true;
+                ui.horizontal(|ui| {
+                    if first_button(ui, t("buttons.save", "Save"), vec2(90.0, 28.0)).clicked() || enter {
+                        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                        let mut f = serde_json::json!({ "name": name });
+                        if let Some(d) = description {
+                            f["description"] = if d.trim().is_empty() { serde_json::Value::Null } else { d.trim().into() };
+                        }
+                        let commands = vec![Command::Patch { kind: *kind, id: id.clone(), fields: super::fields(f) }];
+                        match self.session().and_then(|s| would(s.model(), &commands, now_ms()).err()) {
+                            Some(e) => (*problem, *fresh) = (Some(e.message), true),
+                            None => {
+                                keep = false;
+                                self.carry_out(&format!("Edit {name}"), commands);
+                            }
+                        }
+                    }
+                    keep &= !cancel(ui);
+                });
+                keep
+            }
+            ArchitectureDialog::Knowledge(d) => self.knowledge_dialog(ui, d),
             ArchitectureDialog::NewProject { landscape, domain, diagram, fresh } => {
                 ui.set_width(360.0);
                 ui.heading(t("arch.new_project", "New architecture project"));
@@ -119,6 +230,23 @@ impl App {
                 let enter = [a, b, c].iter().any(|e| entered(ui, e));
                 ui.add_space(6.0);
                 let mut keep = true;
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(t("arch.or_else", "Or")).weak());
+                    if ui.button(t("arch.see_example", "Start with an example")).clicked() {
+                        self.open_example();
+                        keep = false;
+                    }
+                    if ui.button(t("arch.import_model", "Import a model…")).clicked() && ready {
+                        self.new_project(landscape.trim(), domain.trim(), diagram.trim());
+                        self.ask_import();
+                        keep = false;
+                    }
+                    if ui.button(t("arch.open_existing", "Open a file…")).clicked() {
+                        self.ask = Some(crate::app::Ask::Open);
+                        keep = false;
+                    }
+                });
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let ok = ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked()).inner;
                     if (ok || enter) && ready {
@@ -200,18 +328,18 @@ impl App {
                         wrapped(ui, &fill_plain("arch.cant_delete", "“{name}” can't be deleted.", &[("name", name)]), |t| t);
                         ui.colored_label(BAD, visual(p));
                     }
+                    None if *kind == Kind::Domain => {
+                        wrapped(ui, &fill_plain("arch.delete_domain", "The domain “{name}” is deleted with all that's in it.", &[("name", name)]), |t| t);
+                        consequence_list(ui, gone);
+                    }
+                    None if *kind == Kind::DiagramGroup || *kind == Kind::Diagram => {
+                        wrapped(ui, &fill_plain("arch.delete_this", "“{name}” is deleted. The objects on it stay in the model.", &[("name", name)]), |t| t);
+                        consequence_list(ui, gone);
+                    }
                     None => {
                         let en = "“{name}” is deleted from every diagram. To only take it off this one, use Remove from diagram.";
                         wrapped(ui, &fill_plain("arch.delete_about", en, &[("name", name)]), |t| t);
-                        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                            for (what, names) in gone.iter() {
-                                ui.add_space(2.0);
-                                ui.label(RichText::new(format!("{what} ({})", names.len())).strong().size(13.0));
-                                for n in names {
-                                    ui.label(RichText::new(format!("·  {}", visual(n))).size(13.0));
-                                }
-                            }
-                        });
+                        consequence_list(ui, gone);
                     }
                 }
                 ui.add_space(6.0);
@@ -221,7 +349,7 @@ impl App {
                         let b = egui::Button::new(RichText::new(t("arch.delete_everywhere", "Delete everywhere")).color(egui::Color32::WHITE)).fill(BAD);
                         if ui.add(b).clicked() {
                             keep = false;
-                            self.carry_out(&format!("Delete {name}"), vec![Command::Delete { kind: *kind, id: id.clone() }]);
+                            self.carry_out_asking(&format!("Delete {name}"), vec![Command::Delete { kind: *kind, id: id.clone() }]);
                         }
                     }
                     keep &= !cancel(ui);
