@@ -3,7 +3,8 @@
 use super::{Diagram, Graph, Id, Kind, Model, ObjectKind, Project, flows, plain_name};
 
 /// Where something that was found is.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Target {
     Domain(Id),
     Object(Id),

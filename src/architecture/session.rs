@@ -339,6 +339,41 @@ impl Session {
         Ok(set)
     }
 
+    /// Has what's shown be another model, as one step. It has to be whole, and is one that was made from this one.
+    pub fn become_model(&mut self, new: Model, label: &str, author: &str, time: i64) -> Result<ChangeSet, Error> {
+        if self.is_read_only() {
+            return Err(read_only("This can't be changed."));
+        }
+        if let Some(e) = new.problems().into_iter().next() {
+            return Err(e);
+        }
+        let before = self.model().clone();
+        let mut set = history::diff(&before, &new);
+        if set.changes.is_empty() {
+            return Ok(set);
+        }
+        match self.showing.clone() {
+            Showing::Draft(id) => {
+                let d = self.draft_mut(&id).expect("it's shown");
+                (d.model, d.updated) = (new, time);
+                d.revision += 1;
+                if !author.is_empty() && !d.contributors.iter().any(|c| c == author) {
+                    d.contributors.push(author.into());
+                }
+            }
+            _ => {
+                self.project.model = new;
+                self.project.revision += 1;
+            }
+        }
+        set.revision = self.revision();
+        if self.showing == Showing::Current {
+            self.note(&before, &set, "", author, time, label);
+        }
+        self.stepped_to(set.clone(), label, None, Aside::default());
+        Ok(set)
+    }
+
     /// Does something to the current model, whatever is shown. For those who can't see what is.
     pub fn carry_out_on_current(&mut self, t: &Transaction, diagram: Option<&str>) -> Result<ChangeSet, Error> {
         let shown = std::mem::take(&mut self.showing);
@@ -692,7 +727,7 @@ fn with_decisions(old: &Model, now: &Model) -> Model {
 
 /// What a draft makes of a transaction: whatever it adds is there in the future, and what's there already stays what and
 /// where it is, as others go by that.
-fn proposed(d: &Draft, t: &Transaction) -> Result<Transaction, Error> {
+pub(super) fn proposed(d: &Draft, t: &Transaction) -> Result<Transaction, Error> {
     let mut t = t.clone();
     for c in &mut t.commands {
         match c {

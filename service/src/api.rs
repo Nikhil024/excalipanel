@@ -1,0 +1,532 @@
+//! What can be asked over HTTP. Nothing is decided here: each answer is one question to `Service` or `Hub`.
+
+use crate::error::{Error, Result, checked};
+use crate::hub::{Event, MOST_MISSED, with_images};
+use crate::identity::{COOKIE, Me, STATE, Signed, Waiting, cookie};
+use crate::orgs::{Caller, caller};
+use crate::policy::{Access, Right, Role};
+use crate::{Service, store};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, Query, Request as Asked, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{self, Sse};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use excalidraw_rs::architecture::shared::Request;
+use excalidraw_rs::architecture::{Id, Project, Scope};
+use excalidraw_rs::model::FileData;
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::broadcast::error::RecvError;
+
+pub type App = Arc<Service>;
+type Asking = HashMap<String, String>;
+
+const MB: usize = 1 << 20;
+
+/// Does something with the database away from what waits for others.
+pub async fn apart<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+    tokio::task::spawn_blocking(f).await.map_err(|e| Error::Broken(format!("a task: {e}")))?
+}
+
+/// Who asks. What changes something can't be asked for by a page of somebody else, for which the browser would send the cookie.
+pub async fn me(s: &App, headers: &HeaderMap, method: &Method) -> Result<Me> {
+    let (s, headers, changes) = (s.clone(), headers.clone(), !matches!(*method, Method::GET | Method::HEAD));
+    apart(move || {
+        let me = s.whose(&headers)?;
+        if changes && me.by_cookie && headers.get("x-excalipanel").is_none() {
+            return Err(Error::NotAllowed("The header X-Excalipanel is missing.".into()));
+        }
+        Ok(me)
+    }).await
+}
+
+/// Who asks, and what they may do with the landscape in the address.
+pub async fn on_landscape(s: &App, headers: &HeaderMap, method: &Method, id: &str, right: Right) -> Result<(Me, Caller)> {
+    let me = me(s, headers, method).await?;
+    let (s, id, user) = (s.clone(), checked(id)?, me.user.clone());
+    let c = apart(move || {
+        let c = caller(&s.store.db(), &id, &user)?;
+        c.check(right)?;
+        Ok(c)
+    }).await?;
+    Ok((me, c))
+}
+
+pub fn router(s: App) -> Router {
+    let api = Router::new()
+        .route("/me", get(who_am_i).patch(change_me))
+        .route("/sessions", get(sessions).delete(end_others))
+        .route("/sessions/{id}", delete(end_session))
+        .route("/sessions/app", post(hand_off))
+        .route("/sign-out", post(sign_out))
+        .route("/organizations", get(organizations).post(add_organization))
+        .route("/organizations/{o}", get(organization).patch(change_organization).delete(delete_organization))
+        .route("/organizations/{o}/members", get(members))
+        .route("/organizations/{o}/members/{u}", get(grants).patch(change_member).delete(remove_member))
+        .route("/organizations/{o}/landscapes", get(landscapes).post(add_landscape))
+        .route("/organizations/{o}/search", get(search))
+        .route("/landscapes/{l}", get(landscape).delete(delete_landscape))
+        .route("/landscapes/{l}/project", get(project))
+        .route("/landscapes/{l}/events", get(events))
+        .route("/landscapes/{l}/requests", post(ask))
+        .route("/landscapes/{l}/images/{i}", get(image).put(put_image))
+        .route("/landscapes/{l}/export", get(export))
+        .fallback(async || Error::NotFound)
+        .layer(DefaultBodyLimit::max(64 * MB));
+    Router::new()
+        .route("/health", get(health))
+        .route("/sign-in", get(sign_in))
+        .route("/sign-in/back", get(signed_in))
+        .nest("/api", api)
+        .layer(middleware::from_fn(careful))
+        .with_state(s)
+}
+
+/// What every answer has, whatever it is.
+async fn careful(r: Asked, next: Next) -> Response {
+    let private = r.uri().path().starts_with("/api") || r.uri().path().starts_with("/sign-in");
+    let mut a = next.run(r).await;
+    let h = a.headers_mut();
+    let mut put = |k: header::HeaderName, v: &'static str| {
+        h.entry(k).or_insert(HeaderValue::from_static(v));
+    };
+    put(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    put(header::REFERRER_POLICY, "no-referrer");
+    put(header::CONTENT_SECURITY_POLICY, "default-src 'none'; frame-ancestors 'none'");
+    if private {
+        put(header::CACHE_CONTROL, "no-store");
+    }
+    a
+}
+
+async fn health(State(s): State<App>) -> Result<Json<Value>> {
+    apart(move || {
+        s.store.db().query_row("SELECT 1", [], |_| Ok(()))?;
+        Ok(Json(json!({ "fine": true, "version": env!("CARGO_PKG_VERSION") })))
+    }).await
+}
+
+// ----------------------------------------------------------------------- signing in
+
+fn device_of(h: &HeaderMap) -> String {
+    let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let find = |l: &[&'static str]| l.iter().find(|w| agent.contains(**w)).copied();
+    let browser = find(&["Firefox", "Edg", "Chrome", "Safari"]).map_or("A browser", |b| if b == "Edg" { "Edge" } else { b });
+    match find(&["Windows", "Android", "iPhone", "iPad", "Mac OS", "Linux"]) {
+        Some(on) => format!("{browser} on {}", on.replace("Mac OS", "a Mac")),
+        None => browser.into(),
+    }
+}
+
+fn set_cookie(s: &App, name: &str, value: &str, seconds: i64) -> HeaderValue {
+    let secure = if s.config.is_secure() { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}{secure}")).expect("nothing odd is in it")
+}
+
+async fn sign_in(State(s): State<App>, Query(q): Query<Asking>) -> Result<Response> {
+    let app = match q.get("app") {
+        None => None,
+        Some(p) => {
+            let port = p.parse::<u16>().ok().filter(|p| *p >= 1024).ok_or_else(|| Error::Bad("The app can't be reached there.".into()))?;
+            let word = |k: &str| q.get(k).filter(|v| (20..=128).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).cloned();
+            let (Some(state), Some(challenge)) = (word("state"), word("challenge")) else { return Err(Error::Bad("The app didn't say all that's needed.".into())) };
+            Some(Waiting { port, state, challenge, device: q.get("device").cloned().unwrap_or("Excalipanel".into()) })
+        }
+    };
+    let next = q.get("next").map_or("/", |n| n.as_str());
+    let (to, state) = s.identity.begin(s.now(), next, app, q.contains_key("other")).await?;
+    let mut r = Redirect::to(&to).into_response();
+    r.headers_mut().append(header::SET_COOKIE, set_cookie(&s, STATE, &state, 600));
+    Ok(r)
+}
+
+async fn signed_in(State(s): State<App>, headers: HeaderMap, Query(q): Query<Asking>) -> Result<Response> {
+    let get = |k: &str| q.get(k).cloned().unwrap_or_default();
+    if let Some(e) = q.get("error") {
+        eprintln!("signing in: the provider says {e:?}");
+        return Err(Error::Conflict("The identity provider didn't sign you in.".into()));
+    }
+    let done = s.signed_in(&get("state"), &get("code"), cookie(&headers, STATE).as_deref(), &device_of(&headers)).await?;
+    let mut r = match done {
+        Signed::Browser { token, next } => {
+            let mut r = Redirect::to(&next).into_response();
+            r.headers_mut().append(header::SET_COOKIE, set_cookie(&s, COOKIE, &token, 30 * 24 * 60 * 60));
+            r
+        }
+        Signed::App(to) => Redirect::to(&to).into_response(),
+    };
+    r.headers_mut().append(header::SET_COOKIE, set_cookie(&s, STATE, "", 0));
+    Ok(r)
+}
+
+#[derive(Deserialize)]
+struct HandOff {
+    code: String,
+    verifier: String,
+}
+
+async fn hand_off(State(s): State<App>, Json(h): Json<HandOff>) -> Result<Json<Value>> {
+    apart(move || Ok(Json(json!({ "token": s.hand_off(&h.code, &h.verifier)? })))).await
+}
+
+async fn sign_out(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Response> {
+    let me = me(&s, &headers, &method).await?;
+    let t = s.clone();
+    apart(move || t.end_session(&me, Some(&me.session))).await?;
+    let mut r = StatusCode::NO_CONTENT.into_response();
+    r.headers_mut().append(header::SET_COOKIE, set_cookie(&s, COOKIE, "", 0));
+    Ok(r)
+}
+
+async fn who_am_i(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
+    let me = me(&s, &headers, &method).await?;
+    apart(move || {
+        let founder = s.config.founders.is_empty() || s.config.founders.contains(&me.email.to_lowercase());
+        Ok(Json(json!({
+            "user": me.user, "name": me.name, "email": me.email, "session": me.session, "preferences": s.preferences(&me)?,
+            "organizations": s.organizations(&me.user)?, "canAddOrganizations": founder,
+        })))
+    }).await
+}
+
+#[derive(Deserialize)]
+struct NewMe {
+    name: Option<String>,
+    preferences: Option<Value>,
+}
+
+async fn change_me(State(s): State<App>, method: Method, headers: HeaderMap, Json(n): Json<NewMe>) -> Result<StatusCode> {
+    let me = me(&s, &headers, &method).await?;
+    apart(move || s.change_me(&me, n.name.as_deref(), n.preferences.as_ref())).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn sessions(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
+    let me = me(&s, &headers, &method).await?;
+    apart(move || Ok(Json(json!(s.sessions(&me)?)))).await
+}
+
+async fn end_session(State(s): State<App>, method: Method, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode> {
+    let (me, id) = (me(&s, &headers, &method).await?, checked(&id)?);
+    apart(move || s.end_session(&me, Some(&id))).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn end_others(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<StatusCode> {
+    let me = me(&s, &headers, &method).await?;
+    apart(move || s.end_session(&me, None)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// -------------------------------------------------------------------- organizations
+
+async fn organizations(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
+    let me = me(&s, &headers, &method).await?;
+    apart(move || Ok(Json(json!(s.organizations(&me.user)?)))).await
+}
+
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+async fn add_organization(State(s): State<App>, method: Method, headers: HeaderMap, Json(n): Json<Named>) -> Result<(StatusCode, Json<Value>)> {
+    let me = me(&s, &headers, &method).await?;
+    apart(move || Ok((StatusCode::CREATED, Json(json!(s.add_organization(&me.user, &n.name)?))))).await
+}
+
+async fn organization(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>) -> Result<Json<Value>> {
+    let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
+    apart(move || Ok(Json(json!(s.organization(&o, &me.user)?)))).await
+}
+
+#[derive(Deserialize)]
+struct NewOrganization {
+    name: Option<String>,
+    #[serde(default)]
+    settings: Map<String, Value>,
+}
+
+async fn change_organization(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>, Json(n): Json<NewOrganization>) -> Result<Json<Value>> {
+    let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
+    apart(move || Ok(Json(json!(s.change_organization(&o, &me.user, n.name.as_deref(), &n.settings)?)))).await
+}
+
+async fn delete_organization(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>) -> Result<StatusCode> {
+    let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
+    apart(move || s.delete_organization(&o, &me.user)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn members(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>) -> Result<Json<Value>> {
+    let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
+    apart(move || Ok(Json(json!(s.members(&o, &me.user)?)))).await
+}
+
+async fn grants(State(s): State<App>, method: Method, headers: HeaderMap, Path((o, u)): Path<(String, String)>) -> Result<Json<Value>> {
+    let (me, o, u) = (me(&s, &headers, &method).await?, checked(&o)?, checked(&u)?);
+    apart(move || Ok(Json(json!({ "grants": s.grants(&o, &me.user, &u)?.into_iter().collect::<HashMap<_, _>>() })))).await
+}
+
+#[derive(Deserialize)]
+struct NewMember {
+    role: Option<Role>,
+    everywhere: Option<Access>,
+    /// By landscape. Nothing takes the grant away, so `everywhere` counts again.
+    #[serde(default)]
+    grants: HashMap<Id, Option<Access>>,
+}
+
+async fn change_member(State(s): State<App>, method: Method, headers: HeaderMap, Path((o, u)): Path<(String, String)>, Json(n): Json<NewMember>) -> Result<StatusCode> {
+    let (me, o, u) = (me(&s, &headers, &method).await?, checked(&o)?, checked(&u)?);
+    apart(move || s.change_member(&o, &me.user, &u, n.role, n.everywhere, &n.grants.into_iter().collect::<Vec<_>>())).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_member(State(s): State<App>, method: Method, headers: HeaderMap, Path((o, u)): Path<(String, String)>) -> Result<StatusCode> {
+    let (me, o, u) = (me(&s, &headers, &method).await?, checked(&o)?, checked(&u)?);
+    apart(move || s.remove_member(&o, &me.user, &u)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ----------------------------------------------------------------------- landscapes
+
+async fn landscapes(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>) -> Result<Json<Value>> {
+    let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
+    apart(move || Ok(Json(json!(s.landscapes(&o, &me.user)?)))).await
+}
+
+#[derive(Deserialize)]
+struct NewLandscape {
+    /// The same one again gives the landscape that's there already.
+    request: Id,
+    /// For an empty one.
+    name: Option<String>,
+    /// As in a file, with its images.
+    project: Option<Value>,
+}
+
+async fn add_landscape(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>, Json(n): Json<NewLandscape>) -> Result<(StatusCode, Json<Value>)> {
+    let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
+    apart(move || {
+        let request = checked(&n.request).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
+        crate::orgs::admin(&s.store.db(), &o, &me.user)?;
+        let p = match n.project {
+            Some(v) => Project::parse(&v.to_string()).map_err(|e| Error::Bad(format!("The project can't be read: {e}")))?,
+            None => Project::empty(&crate::orgs::named(n.name.as_deref().unwrap_or_default())?, "Main"),
+        };
+        if let Some(e) = p.model.problems().into_iter().next() {
+            return Err(e.into());
+        }
+        let id = s.store.add_landscape(&o, &me.user, Some(&request), &p, s.now())?;
+        Ok((StatusCode::CREATED, Json(json!(s.landscape_info(&id, &me.user)?))))
+    }).await
+}
+
+async fn landscape(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Json<Value>> {
+    let (me, c) = on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    apart(move || {
+        let mut v = json!(s.landscape_info(&l, &me.user)?);
+        (v["teams"], v["settings"]) = (json!(c.teams), json!(c.settings));
+        let rights = [("change", Right::Change), ("comment", Right::Comment), ("export", Right::Export), ("share", Right::Share), ("replace", Right::Replace), ("manage", Right::Manage)];
+        v["may"] = rights.into_iter().filter(|r| c.may(r.1)).map(|r| r.0).collect();
+        Ok(Json(v))
+    }).await
+}
+
+async fn delete_landscape(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<StatusCode> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Manage).await?;
+    apart(move || s.delete_landscape(&l, &me.user)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// All of a landscape but for its images, and the number of its last change.
+async fn project(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Response> {
+    on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    apart(move || {
+        let (p, seq) = s.hub.look(&l, |x| (x.project().clone(), x.seq))?;
+        let project = String::from_utf8(store::to_json(&p)?).expect("JSON is text");
+        let images = serde_json::to_string(&s.store.image_prints(&l)?.into_iter().map(|i| i.0).collect::<Vec<_>>())?;
+        Ok(([(header::CONTENT_TYPE, "application/json")], format!("{{\"seq\":{seq},\"images\":{images},\"project\":{project}}}")).into_response())
+    }).await
+}
+
+async fn ask(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Json(r): Json<Request>) -> Result<Response> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    let d = apart(move || s.hub.ask(&l, &me.user, &r)).await?;
+    Ok(Json(&*d).into_response())
+}
+
+async fn image(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, i)): Path<(String, String)>) -> Result<Response> {
+    on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    apart(move || {
+        let f = s.store.image(&l, &i)?.ok_or(Error::NotFound)?;
+        let bytes = f.bytes().ok_or(Error::NotFound)?;
+        // whatever it says it is, it's never run
+        let mime = if f.mime_type.starts_with("image/") { f.mime_type } else { "application/octet-stream".into() };
+        let mime = HeaderValue::from_str(&mime).map_err(|_| Error::NotFound)?;
+        Ok(([(header::CONTENT_TYPE, mime), (header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"))], bytes).into_response())
+    }).await
+}
+
+async fn put_image(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, i)): Path<(String, String)>, body: Bytes) -> Result<StatusCode> {
+    on_landscape(&s, &headers, &method, &l, Right::Change).await?;
+    let i = checked(&i).map_err(|_| Error::Bad("The image has an id that can't be.".into()))?;
+    let mime = headers.get(header::CONTENT_TYPE).and_then(|h| h.to_str().ok()).unwrap_or_default().to_string();
+    if !mime.starts_with("image/") || body.is_empty() || body.len() > 20 * MB {
+        return Err(Error::Bad("This isn't an image, or it's too large.".into()));
+    }
+    apart(move || {
+        let mut f = FileData::from_bytes(&mime, &body);
+        f.id = i;
+        s.store.put_image(&l, &f)
+    }).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The names of what somebody may look at, in all landscapes of an organization.
+async fn search(State(s): State<App>, method: Method, headers: HeaderMap, Path(o): Path<String>, Query(q): Query<Asking>) -> Result<Json<Value>> {
+    let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
+    apart(move || {
+        let text = q.get("q").map(|t| t.trim().chars().take(200).collect::<String>()).unwrap_or_default();
+        let mut out = vec![];
+        for l in s.landscapes(&o, &me.user)?.into_iter().filter(|_| !text.is_empty()) {
+            let hits = s.hub.look(&l.id, |x| {
+                let (p, m) = (x.project(), &x.project().model);
+                excalidraw_rs::architecture::search::search(p, m, &excalidraw_rs::architecture::Graph::new(m), &text, None)
+            })?;
+            out.extend(hits.into_iter().take(20).map(|h| {
+                json!({ "landscape": l.id, "in": l.name, "target": h.target, "name": h.name, "place": h.place })
+            }));
+        }
+        out.truncate(100);
+        Ok(Json(json!(out)))
+    }).await
+}
+
+/// The model as JSON, for other programs. Which version or proposal it's of is said by its id.
+async fn export(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<Asking>) -> Result<Json<Value>> {
+    let (_, c) = on_landscape(&s, &headers, &method, &l, Right::Export).await?;
+    debug_assert!(c.may(Right::Export));
+    apart(move || {
+        let of = |k: &str| q.get(k).map(|v| checked(v)).transpose();
+        let scope = match (of("object")?, of("diagram")?, of("domain")?, of("flow")?) {
+            (Some(i), ..) => Scope::Object(i),
+            (_, Some(i), ..) => Scope::Diagram(i),
+            (_, _, Some(i), _) => Scope::Domain(i),
+            (.., Some(i)) => Scope::Flow(i),
+            _ => Scope::Landscape,
+        };
+        let (version, draft) = (of("version")?, of("draft")?);
+        let made = s.hub.look(&l, |x| {
+            let p = x.project();
+            let (m, revision, label) = match (&version, &draft) {
+                // one that isn't there is never replaced by how things are now
+                (Some(v), _) => p.versions.iter().find(|x| x.id == *v).map(|v| (&*v.model, v.revision, format!("Version “{}”, revision {}", v.name, v.revision)))?,
+                (_, Some(d)) => p.drafts.iter().find(|x| x.id == *d).map(|d| (&d.model, d.revision, format!("Proposal “{}”, revision {}", d.name, d.revision)))?,
+                _ => (&p.model, p.revision, String::new()),
+            };
+            excalidraw_rs::architecture::Export { model: m, project: &p.id, revision, label, scope, redact: true, time: s.now() }.run()
+        })?;
+        Ok(Json(json!(made.ok_or(Error::NotFound)?)))
+    }).await
+}
+
+// --------------------------------------------------------------------------- events
+
+/// Tells of each change after a number, in order, and of what else happens, for as long as whoever listens may.
+async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<Asking>) -> Result<Response> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    let last = headers.get("last-event-id").and_then(|h| h.to_str().ok()).or(q.get("after").map(|a| a.as_str()));
+    let after: u64 = last.and_then(|a| a.parse().ok()).ok_or_else(|| Error::Bad("It has to say after which change.".into()))?;
+    let (send, get) = tokio::sync::mpsc::channel::<std::result::Result<sse::Event, std::convert::Infallible>>(64);
+    let mut rights = s.hub.rights();
+    let (t, id) = (s.clone(), l.clone());
+    // listening begins before what was missed is looked up, so nothing falls in between
+    let (missed, mut news) = apart(move || {
+        let (_, news) = t.hub.listen(&id)?;
+        Ok((t.store.changes_after(&id, after, MOST_MISSED)?, news))
+    }).await?;
+    tokio::spawn(async move {
+        let change = |d: &excalidraw_rs::architecture::shared::Delta| sse::Event::default().event("change").id(d.seq.to_string()).data(serde_json::to_string(d).unwrap_or_default());
+        let word = |w: &str| sse::Event::default().event(w).data("{}");
+        let Some(missed) = missed else {
+            let _ = send.send(Ok(word("behind"))).await;
+            return;
+        };
+        let mut at = after;
+        for d in &missed {
+            at = d.seq;
+            if send.send(Ok(change(d))).await.is_err() {
+                return;
+            }
+        }
+        // from here on whoever listens has everything
+        if send.send(Ok(word("ready"))).await.is_err() {
+            return;
+        }
+        let still = async |s: &App| -> bool {
+            let (s, l, user, session) = (s.clone(), l.clone(), me.user.clone(), me.session.clone());
+            apart(move || Ok(s.is_session(&session)? && caller(&s.store.db(), &l, &user).is_ok())).await.unwrap_or(false)
+        };
+        loop {
+            tokio::select! {
+                () = send.closed() => return,
+                e = news.recv() => match e {
+                    Ok(Event::Change(d)) if d.seq <= at => {}
+                    Ok(Event::Change(d)) if d.seq == at + 1 => {
+                        at = d.seq;
+                        if send.send(Ok(change(&d))).await.is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Event::Other { name, data, only }) => {
+                        if only.is_none_or(|o| o == me.user) && send.send(Ok(sse::Event::default().event(name).data(data.to_string()))).await.is_err() {
+                            return;
+                        }
+                    }
+                    // one was missed as it was too slow, or the landscape was closed. It asks again from where it was
+                    Ok(Event::Change(_)) | Err(RecvError::Lagged(_)) | Err(RecvError::Closed) => return,
+                },
+                r = rights.recv() => {
+                    let mine = match &r {
+                        Ok(r) => r.user.as_ref().is_none_or(|u| *u == me.user),
+                        Err(_) => true,
+                    };
+                    if mine {
+                        if !still(&s).await {
+                            let _ = send.send(Ok(word("no-access"))).await;
+                            return;
+                        }
+                        if send.send(Ok(word("access"))).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+                () = tokio::time::sleep(std::time::Duration::from_secs(60)) => {
+                    // a session also ends by itself
+                    if !still(&s).await {
+                        let _ = send.send(Ok(word("no-access"))).await;
+                        return;
+                    }
+                }
+            }
+        }
+    });
+    let keep = sse::KeepAlive::new().interval(std::time::Duration::from_secs(20));
+    let mut r = Sse::new(tokio_stream::wrappers::ReceiverStream::new(get)).keep_alive(keep).into_response();
+    // so that a proxy passes it on at once
+    r.headers_mut().insert("x-accel-buffering", HeaderValue::from_static("no"));
+    Ok(r)
+}
+
+/// A landscape as a file of one's own, with its images.
+pub fn as_file(s: &Service, landscape: &str) -> Result<Project> {
+    let p = s.hub.look(landscape, |x| x.project().clone())?;
+    with_images(&s.store, landscape, p)
+}

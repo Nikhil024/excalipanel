@@ -1,0 +1,77 @@
+//! What's set before it starts, by variables of the environment. `service/README.md` has a list.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    /// Where the database is.
+    pub data: PathBuf,
+    pub listen: SocketAddr,
+    /// How browsers and the app reach it, without a `/` at the end.
+    pub address: String,
+    /// Who people sign in with. Without one nobody can.
+    pub provider: Option<Provider>,
+    /// Addresses of those who may make organizations. Empty for anybody who can sign in.
+    pub founders: Vec<String>,
+    pub backups: Option<PathBuf>,
+}
+
+#[derive(Clone)]
+pub struct Provider {
+    pub issuer: String,
+    pub client: String,
+    pub secret: String,
+    /// What's on the button.
+    pub name: String,
+}
+
+impl std::fmt::Debug for Provider {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        // it ends up in logs
+        write!(f, "{} at {} as {}", self.name, self.issuer, self.client)
+    }
+}
+
+impl Config {
+    /// For tests, and to begin with.
+    pub fn at(data: PathBuf, address: &str) -> Config {
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None }
+    }
+
+    pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
+        let get = |n: &str| get(&format!("EXCALIPANEL_{n}")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let address = get("ADDRESS").ok_or("EXCALIPANEL_ADDRESS is missing: how people reach the server, such as https://diagrams.example.com")?;
+        let web = address.starts_with("https://") || address.starts_with("http://");
+        if !web || address.contains(['?', '#']) {
+            return Err(format!("EXCALIPANEL_ADDRESS has to begin with https://, and {address} doesn't"));
+        }
+        let here = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|h| address.strip_prefix(h).is_some_and(|r| r.is_empty() || r.starts_with([':', '/'])));
+        if address.starts_with("http://") && !here && get("INSECURE").as_deref() != Some("yes") {
+            return Err("Without https anybody on the way can read along. Put a proxy with a certificate before it, or set EXCALIPANEL_INSECURE=yes if you're sure".into());
+        }
+        let listen = get("LISTEN").unwrap_or("127.0.0.1:8080".into());
+        let provider = match (get("ISSUER"), get("CLIENT")) {
+            (Some(issuer), Some(client)) => Some(Provider {
+                name: get("PROVIDER").unwrap_or_else(|| issuer.split("://").last().unwrap_or(&issuer).split('/').next().unwrap_or_default().into()),
+                secret: get("CLIENT_SECRET").unwrap_or_default(),
+                issuer,
+                client,
+            }),
+            (None, None) => None,
+            _ => return Err("EXCALIPANEL_ISSUER and EXCALIPANEL_CLIENT are only of use together".into()),
+        };
+        Ok(Config {
+            data: get("DATA").unwrap_or("data".into()).into(),
+            listen: listen.parse().map_err(|_| format!("EXCALIPANEL_LISTEN has to be like 127.0.0.1:8080, and {listen} isn't"))?,
+            address: address.trim_end_matches('/').into(),
+            provider,
+            founders: get("FOUNDERS").map(|l| l.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
+            backups: get("BACKUPS").map(Into::into),
+        })
+    }
+
+    pub fn is_secure(&self) -> bool {
+        self.address.starts_with("https://")
+    }
+}

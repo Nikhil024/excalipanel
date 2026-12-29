@@ -96,6 +96,7 @@
         "technologies": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Technologies." },
         "icon": { "$ref": "#/$defs/id", "description": "One of the technologies." },
         "teams": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Teams." },
+        "locked": { "type": "boolean", "description": "Whether only its teams change it, on a server." },
         "groups": {
           "type": "array",
           "items": { "$ref": "#/$defs/id" },

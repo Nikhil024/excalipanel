@@ -1,0 +1,31 @@
+[package]
+name = "excalipanel-service"
+version = "1.7.0"
+edition = "2024"
+description = "Shared landscapes for Excalipanel: a server to run yourself"
+license = "MIT"
+repository = "https://github.com/Nikhil024/excalipanel"
+publish = false
+
+[[bin]]
+name = "excalipanel-server"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+base64 = "0.23.1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+excalidraw-rs = { path = ".." }
+flate2 = "1.1.11"
+openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
+rand = "0.10.5"
+rusqlite = { version = "0.44", features = ["backup", "bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = "0.1"
+
+[dev-dependencies]
+rsa = { version = "0.10", features = ["encoding"] }
+ureq = { version = "3.6", default-features = false, features = ["json"] }

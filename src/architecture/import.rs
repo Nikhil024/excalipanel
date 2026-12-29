@@ -640,6 +640,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                     technologies,
                     icon: None,
                     teams,
+                    locked: false,
                     groups,
                     group_parent,
                     external_id: external,

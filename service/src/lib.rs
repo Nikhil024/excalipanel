@@ -1,0 +1,67 @@
+//! A server for landscapes that several people work on. `docs/architecture/sharing.md` tells what it promises.
+
+pub mod api;
+pub mod backups;
+pub mod config;
+pub mod error;
+pub mod hub;
+pub mod identity;
+pub mod jobs;
+pub mod orgs;
+pub mod policy;
+pub mod store;
+
+pub use error::{Error, Result};
+
+use excalidraw_rs::architecture::Id;
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
+
+/// Everything that runs, for whoever answers a request.
+pub struct Service {
+    pub config: config::Config,
+    pub store: Arc<store::Store>,
+    pub hub: hub::Hub,
+    pub identity: identity::Identity,
+    /// In milliseconds since 1970. Another one in tests.
+    pub clock: Clock,
+}
+
+pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+pub fn real_clock() -> Clock {
+    Arc::new(excalidraw_rs::model::now_ms)
+}
+
+impl Service {
+    pub fn open(config: config::Config, clock: Clock) -> Result<Arc<Service>> {
+        let store = Arc::new(store::Store::open(&config.data.join("server.db"))?);
+        let hub = hub::Hub::new(store.clone(), clock.clone());
+        let identity = identity::Identity::new(&config);
+        Ok(Arc::new(Service { hub, store, identity, clock, config }))
+    }
+
+    pub fn now(&self) -> i64 {
+        (self.clock)()
+    }
+}
+
+/// Something nobody can guess, to be put into an address or a header.
+pub fn secret() -> String {
+    use base64::Engine;
+    let bytes: [u8; 32] = rand::random();
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// What's kept of a secret. From this nobody gets back to it.
+pub fn print_of(secret: &str) -> String {
+    hex(&Sha256::digest(secret.as_bytes()))
+}
+
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn new_id() -> Id {
+    excalidraw_rs::model::new_id()
+}

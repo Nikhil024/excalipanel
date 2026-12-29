@@ -1,0 +1,282 @@
+//! The database: one file, by SQLite. What a landscape is now is its last checkpoint and each change since, so nothing that was
+//! acknowledged is ever half there, and any moment in the past can be made again.
+
+use crate::error::{Error, Result};
+use crate::hex;
+use excalidraw_rs::architecture::shared::Delta;
+use excalidraw_rs::architecture::{Id, Project};
+use excalidraw_rs::model::FileData;
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+/// Each brings the database one step further. They're never changed once somebody has them, only added to.
+const STEPS: &[&str] = &["
+CREATE TABLE users (
+  id TEXT PRIMARY KEY, issuer TEXT NOT NULL, subject TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL,
+  preferences TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL, UNIQUE (issuer, subject)
+) STRICT;
+CREATE INDEX users_by_email ON users (email);
+CREATE TABLE sessions (
+  print TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE, device TEXT NOT NULL,
+  created INTEGER NOT NULL, seen INTEGER NOT NULL, ends INTEGER NOT NULL
+) STRICT;
+CREATE TABLE organizations (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, settings TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL
+) STRICT;
+CREATE TABLE members (
+  organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  role TEXT NOT NULL, everywhere TEXT NOT NULL, joined INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (organization, user)
+) STRICT;
+CREATE TABLE landscapes (
+  id TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations, name TEXT NOT NULL, made_by TEXT NOT NULL,
+  request TEXT, created INTEGER NOT NULL, deleted INTEGER, seq INTEGER NOT NULL, changed INTEGER NOT NULL, UNIQUE (organization, request)
+) STRICT;
+CREATE TABLE grants (
+  landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  access TEXT NOT NULL, PRIMARY KEY (landscape, user)
+) STRICT;
+CREATE TABLE teams (
+  id TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT ''
+) STRICT;
+CREATE TABLE team_members (
+  team TEXT NOT NULL REFERENCES teams ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE, PRIMARY KEY (team, user)
+) STRICT;
+CREATE TABLE checkpoints (
+  landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, seq INTEGER NOT NULL, time INTEGER NOT NULL, print TEXT NOT NULL,
+  project BLOB NOT NULL, PRIMARY KEY (landscape, seq)
+) STRICT;
+CREATE TABLE changes (
+  landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, seq INTEGER NOT NULL, request TEXT, user TEXT, time INTEGER NOT NULL,
+  delta TEXT NOT NULL, PRIMARY KEY (landscape, seq), UNIQUE (landscape, request)
+) STRICT;
+CREATE TABLE images (
+  landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, id TEXT NOT NULL, mime TEXT NOT NULL, print TEXT NOT NULL,
+  bytes BLOB NOT NULL, PRIMARY KEY (landscape, id)
+) STRICT;
+CREATE TABLE due (
+  landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, day TEXT NOT NULL, done INTEGER NOT NULL, PRIMARY KEY (landscape, day)
+) STRICT;
+"];
+
+/// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
+pub const BETWEEN: u64 = 200;
+
+pub struct Store {
+    db: Mutex<Connection>,
+    pub path: PathBuf,
+}
+
+fn packed(b: &[u8]) -> Result<Vec<u8>> {
+    let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
+    z.write_all(b)?;
+    Ok(z.finish()?)
+}
+
+fn unpacked(b: &[u8]) -> Result<Vec<u8>> {
+    let mut out = vec![];
+    flate2::read::GzDecoder::new(b).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+/// What a project is without its images, as it's kept and sent.
+pub fn to_json(p: &Project) -> Result<Vec<u8>> {
+    Ok(serde_json::to_vec(&Project { files: Default::default(), ..p.clone() })?)
+}
+
+pub fn digest(b: &[u8]) -> String {
+    hex(&Sha256::digest(b))
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Store> {
+        if let Some(dir) = path.parent() {
+            excalidraw_rs::app::private_dir(dir)?;
+        }
+        let mut db = Connection::open(path)?;
+        db.busy_timeout(std::time::Duration::from_secs(10))?;
+        // what's committed is on the disk, also if the power goes
+        db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")?;
+        let at = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
+        if at > STEPS.len() {
+            return Err(Error::Broken(format!("{} is from a newer version of the server", path.display())));
+        }
+        for (i, step) in STEPS.iter().enumerate().skip(at) {
+            let t = db.transaction()?;
+            t.execute_batch(step)?;
+            t.pragma_update(None, "user_version", i as i64 + 1)?;
+            t.commit()?;
+        }
+        Ok(Store { db: Mutex::new(db), path: path.into() })
+    }
+
+    pub fn db(&self) -> MutexGuard<'_, Connection> {
+        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Does several things together or not at all.
+    pub fn all<T>(&self, f: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
+        let mut db = self.db();
+        let t = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let out = f(&t)?;
+        t.commit()?;
+        Ok(out)
+    }
+
+    /// Adds a landscape with what's in a project. Its images have to be whole.
+    pub fn add_landscape(&self, organization: &str, user: &str, request: Option<&str>, p: &Project, now: i64) -> Result<Id> {
+        self.all(|t| {
+            if let Some(r) = request
+                && let Some(id) = t.query_row("SELECT id FROM landscapes WHERE organization = ? AND request = ?", params![organization, r], |r| r.get(0)).optional()?
+            {
+                // it was asked for before, and only the answer got lost
+                return Ok(id);
+            }
+            let id = crate::new_id();
+            let name = &p.model.landscape.name;
+            t.execute(
+                "INSERT INTO landscapes (id, organization, name, made_by, request, created, seq, changed) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+                params![id, organization, name, user, request, now, now],
+            )?;
+            checkpoint(t, &id, 0, p, now)?;
+            for f in p.files.values() {
+                put_image(t, &id, f)?;
+            }
+            Ok(id)
+        })
+    }
+
+    /// The project as it is now, with the number of its last change.
+    pub fn landscape(&self, id: &str) -> Result<(Project, u64)> {
+        project_at(&self.db(), id, None)
+    }
+
+    /// As it was after a change.
+    pub fn landscape_at(&self, id: &str, seq: u64) -> Result<(Project, u64)> {
+        project_at(&self.db(), id, Some(seq))
+    }
+
+    /// Keeps a change. It counts once this is back.
+    pub fn add_change(&self, landscape: &str, user: Option<&str>, d: &Delta, p: &Project) -> Result<()> {
+        self.all(|t| {
+            let request = Some(&d.request).filter(|r| !r.is_empty());
+            t.execute(
+                "INSERT INTO changes (landscape, seq, request, user, time, delta) VALUES (?, ?, ?, ?, ?, ?)",
+                params![landscape, d.seq as i64, request, user, d.time, serde_json::to_string(d)?],
+            )?;
+            // somebody else would have the same number, if there were two servers
+            let n = t.execute(
+                "UPDATE landscapes SET seq = ?1, changed = ?2, name = ?3 WHERE id = ?4 AND seq = ?1 - 1 AND deleted IS NULL",
+                params![d.seq as i64, d.time, p.model.landscape.name, landscape],
+            )?;
+            if n != 1 {
+                return Err(Error::Conflict("The landscape isn't there any more, or something else changed it.".into()));
+            }
+            if d.seq.is_multiple_of(BETWEEN) {
+                checkpoint(t, landscape, d.seq, p, d.time)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The changes after a number, in order. Nothing if one of them isn't there any more.
+    pub fn changes_after(&self, landscape: &str, seq: u64, most: usize) -> Result<Option<Vec<Delta>>> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT delta FROM changes WHERE landscape = ? AND seq > ? ORDER BY seq LIMIT ?")?;
+        let rows = q.query_map(params![landscape, seq as i64, most as i64 + 1], |r| r.get::<_, String>(0))?;
+        let mut out: Vec<Delta> = vec![];
+        for r in rows {
+            out.push(serde_json::from_str(&r?)?);
+        }
+        let whole = out.iter().enumerate().all(|(i, d)| d.seq == seq + 1 + i as u64);
+        Ok((whole && out.len() <= most).then_some(out))
+    }
+
+    /// What came of a request, if it was done already.
+    pub fn done(&self, landscape: &str, request: &str) -> Result<Option<Delta>> {
+        let db = self.db();
+        let found: Option<String> = db.query_row("SELECT delta FROM changes WHERE landscape = ? AND request = ?", params![landscape, request], |r| r.get(0)).optional()?;
+        found.map(|d| serde_json::from_str(&d).map_err(Into::into)).transpose()
+    }
+
+    pub fn image(&self, landscape: &str, id: &str) -> Result<Option<FileData>> {
+        let db = self.db();
+        let found = db.query_row("SELECT mime, bytes FROM images WHERE landscape = ? AND id = ?", params![landscape, id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)));
+        Ok(found.optional()?.map(|(mime, bytes)| {
+            let mut f = FileData::from_bytes(&mime, &bytes);
+            f.id = id.into();
+            f
+        }))
+    }
+
+    pub fn has_image(&self, landscape: &str, id: &str) -> Result<bool> {
+        Ok(self.db().query_row("SELECT 1 FROM images WHERE landscape = ? AND id = ?", params![landscape, id], |_| Ok(())).optional()?.is_some())
+    }
+
+    pub fn put_image(&self, landscape: &str, f: &FileData) -> Result<()> {
+        self.all(|t| put_image(t, landscape, f))
+    }
+
+    /// Every image with what tells whether it's still the same, to compare a copy with.
+    pub fn image_prints(&self, landscape: &str) -> Result<Vec<(Id, String)>> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT id, print FROM images WHERE landscape = ? ORDER BY id")?;
+        let rows = q.query_map([landscape], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+fn put_image(t: &Connection, landscape: &str, f: &FileData) -> Result<()> {
+    let bytes = f.bytes().ok_or_else(|| Error::Bad("An image can't be read.".into()))?;
+    let print = digest(&bytes);
+    let known: Option<String> = t.query_row("SELECT print FROM images WHERE landscape = ? AND id = ?", params![landscape, f.id], |r| r.get(0)).optional()?;
+    match known {
+        // an image never becomes another one, as versions show it too
+        Some(k) if k != print => Err(Error::Conflict("There's another image with the same id.".into())),
+        Some(_) => Ok(()),
+        None => {
+            t.execute("INSERT INTO images (landscape, id, mime, print, bytes) VALUES (?, ?, ?, ?, ?)", params![landscape, f.id, f.mime_type, print, bytes])?;
+            Ok(())
+        }
+    }
+}
+
+fn checkpoint(t: &Connection, landscape: &str, seq: u64, p: &Project, now: i64) -> Result<()> {
+    let json = to_json(p)?;
+    t.execute(
+        "INSERT INTO checkpoints (landscape, seq, time, print, project) VALUES (?, ?, ?, ?, ?)",
+        params![landscape, seq as i64, now, digest(&json), packed(&json)?],
+    )?;
+    Ok(())
+}
+
+/// Puts a project together again: from a checkpoint, and each change after it.
+pub fn project_at(db: &Connection, landscape: &str, seq: Option<u64>) -> Result<(Project, u64)> {
+    let most = seq.map_or(i64::MAX, |s| s as i64);
+    let q = "SELECT c.seq, c.print, c.project FROM checkpoints c JOIN landscapes l ON l.id = c.landscape WHERE c.landscape = ? AND l.deleted IS NULL AND c.seq <= ? ORDER BY c.seq DESC LIMIT 1";
+    let found = db.query_row(q, params![landscape, most], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?))).optional()?;
+    let (at, print, blob) = found.ok_or(Error::NotFound)?;
+    let json = unpacked(&blob)?;
+    if digest(&json) != print {
+        return Err(Error::Broken(format!("the checkpoint {at} of {landscape} is damaged")));
+    }
+    let mut p: Project = serde_json::from_slice(&json)?;
+    let mut now = at as u64;
+    let mut q = db.prepare_cached("SELECT delta FROM changes WHERE landscape = ? AND seq > ? AND seq <= ? ORDER BY seq")?;
+    let rows = q.query_map(params![landscape, at, most], |r| r.get::<_, String>(0))?;
+    for r in rows {
+        let d: Delta = serde_json::from_str(&r?)?;
+        if d.seq != now + 1 {
+            return Err(Error::Broken(format!("the change {} of {landscape} is missing", now + 1)));
+        }
+        d.apply(&mut p).map_err(|e| Error::Broken(format!("the change {} of {landscape} doesn't fit: {e}", d.seq)))?;
+        now = d.seq;
+    }
+    if seq.is_some_and(|s| s != now) {
+        return Err(Error::NotFound);
+    }
+    Ok((p, now))
+}

@@ -1,3 +1,8 @@
+[workspace]
+members = ["service"]
+# the server is only built when it's asked for
+default-members = ["."]
+
 [package]
 name = "excalidraw-rs"
 version = "1.7.0"
