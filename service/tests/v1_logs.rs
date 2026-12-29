@@ -290,7 +290,7 @@ fn answers_are_as_described() {
     k.send("POST", &c.at("/invitations"), Some(json!({ "emails": ["eve@example.com"], "role": "viewer", "everywhere": "view" }))).ok();
     let d = openapi();
     let mut n = 0;
-    for o in ALL.iter().filter(|o| o.method == "GET" && ["organizations.", "landscapes.", "members.", "invitations.", "comments.", "replies.", "links.", "history.", "statistics.", "organization-", "search."].iter().any(|p| o.id.starts_with(p))) {
+    for o in ALL.iter().filter(|o| o.method == "GET" && ["organizations.", "landscapes.", "members.", "invitations.", "comments.", "replies.", "links.", "history.", "statistics.", "organizationHistory.", "organizationStatistics.", "search."].iter().any(|p| o.id.starts_with(p))) {
         let mut path = o.path.to_string();
         for (what, id) in [("landscape", &c.l), ("organization", &c.o), ("member", &c.ben.id), ("comment", &comment), ("reply", &reply), ("link", &link), ("event", &format!("{}-1", c.l))] {
             path = path.replace(&format!("{{{what}}}"), id);

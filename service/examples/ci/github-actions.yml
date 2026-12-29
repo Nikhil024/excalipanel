@@ -1,0 +1,59 @@
+# Goes to .github/workflows/architecture.yml. The model is in architecture/landscape.yaml.
+#
+# To set up, under Settings of the repository:
+#   Variables   EXCALIPANEL_IMAGE, EXCALIPANEL_ADDRESS, EXCALIPANEL_LANDSCAPE
+#   Secret      EXCALIPANEL_READ_KEY, a key that only reads, and only this landscape
+#   Environment "architecture", only for the branch main, with the secret EXCALIPANEL_KEY: a key for admins, and only for this landscape
+name: Architecture
+on:
+  pull_request:
+    paths: ["architecture/**"]
+  push:
+    branches: [main]
+    paths: ["architecture/**"]
+permissions:
+  contents: read
+concurrency: architecture-${{ github.ref }}
+env:
+  IMAGE: ${{ vars.EXCALIPANEL_IMAGE }}
+  EXCALIPANEL_ADDRESS: ${{ vars.EXCALIPANEL_ADDRESS }}
+  EXCALIPANEL_LANDSCAPE: ${{ vars.EXCALIPANEL_LANDSCAPE }}
+defaults:
+  run:
+    # so that a step fails if anything in it does
+    shell: bash
+jobs:
+  look:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # needs no secret, so it's also for pull requests from forks
+      - name: Is the file right?
+        run: |
+          docker run --rm -v "$PWD:/work:ro" -w /work "$IMAGE" excalipanel-sync check architecture/landscape.yaml
+      - name: What would change?
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          EXCALIPANEL_KEY: ${{ secrets.EXCALIPANEL_READ_KEY }}
+        # it's also on the page of the run, to be looked at by whoever reviews
+        run: |
+          docker run --rm -e EXCALIPANEL_ADDRESS -e EXCALIPANEL_LANDSCAPE -e EXCALIPANEL_KEY -v "$PWD:/work:ro" -w /work "$IMAGE" excalipanel-sync diff architecture/landscape.yaml | tee changes.txt
+          sed 's/^/    /' changes.txt >> "$GITHUB_STEP_SUMMARY"
+  import:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: architecture
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Import
+        env:
+          EXCALIPANEL_KEY: ${{ secrets.EXCALIPANEL_KEY }}
+        run: |
+          docker run --rm -e EXCALIPANEL_ADDRESS -e EXCALIPANEL_LANDSCAPE -e EXCALIPANEL_KEY -v "$PWD:/work:ro" -w /work "$IMAGE" excalipanel-sync import architecture/landscape.yaml

@@ -166,11 +166,13 @@ pub struct Allowance {
 }
 
 type Counted = HashMap<(Id, Id, i64, Meter), (u32, u32)>;
+/// Which minute it is, and what each organization asked for in it.
+type Minute = (i64, HashMap<(Id, Meter), u32>);
 
 /// What's counted since it was last kept. Restarting the server gives everybody a new minute.
 #[derive(Default)]
 pub struct Meters {
-    minute: Mutex<(i64, HashMap<(Id, Meter), u32>)>,
+    minute: Mutex<Minute>,
     counted: Mutex<Counted>,
 }
 

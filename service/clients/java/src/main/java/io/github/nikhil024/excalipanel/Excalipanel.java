@@ -213,7 +213,9 @@ public final class Excalipanel extends Api {
                 if (next != null) {
                     q.put("cursor", next);
                 }
-                JsonNode p = one(o, places, Thing.of(q, Asks.class), null, options, JsonNode.class).value();
+                Asks asks = new Asks();
+                asks.json().setAll(q);
+                JsonNode p = one(o, places, asks, null, options, JsonNode.class).value();
                 page = p.path("items").iterator();
                 next = p.path("next").asText(null);
             }

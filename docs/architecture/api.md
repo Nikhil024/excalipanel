@@ -7,6 +7,9 @@ A [server](sharing.md) has an API at `/api/v1`. Programs read and change shared 
   comparable: addresses and contents are other ones, so a program for that API doesn't work with this one
 - **[The model](api-model.md)** has examples for objects, connections, tags, technologies, teams, decisions, proposals and versions
 - **[People, comments, links and history](api-people.md)**: what a key can do about these, and what's left to people
+- **[Diagrams and flows](api-diagrams.md)**: what's on them, pictures, and flows as text or code
+- **[Imports and exports](api-jobs.md)**, and how to keep a landscape in step with files from a pipeline
+- **[Clients](../../service/clients/README.md)** for TypeScript and Java. **[Assistants](assistants.md)** come in over MCP
 - **[Webhooks](api-events.md)** tell other programs of changes, and **[this](api-assessment.md)** is what a security assessment is given
 
 ## Begin
@@ -31,7 +34,8 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Idempotency-Key: ad
 | Change what isn't locked, comment, work on proposals | No | Yes | Yes |
 | Change what teams have locked | No | No | Yes |
 | Share by link | No | If editors can | If there can be links |
-| Go back to a version, delete one, import, members, invitations, new and deleted landscapes | No | No | Yes, if it's for all landscapes |
+| Import into a landscape | No | No | Yes |
+| Go back to a version, delete one, members, invitations, new and deleted landscapes | No | No | Yes, if it's for all landscapes |
 | Make keys, or delete the organization | No | No | No, only people do |
 
 - A key is for all landscapes of its organization, or for some. Any other is as if it weren't there

@@ -195,8 +195,8 @@ function javaClass(name, s) {
   if (w) {
     const rows = w.map(x => `    ${x.replace(/\W/g, '_').toUpperCase()}("${x}")`).join(',\n');
     return `${ABOVE}\nimport com.fasterxml.jackson.annotation.JsonEnumDefaultValue;\nimport com.fasterxml.jackson.annotation.JsonValue;\n\n${doc}public enum ${cls(name)} {\n${rows},\n` +
-      `    /** Something that this version of the client doesn't know yet. It can't be sent. */\n    @JsonEnumDefaultValue\n    UNKNOWN_TO_CLIENT(null);\n\n    private final String word;\n\n    ${cls(name)}(String word) {\n        this.word = word;\n    }\n\n` +
-      `    /** As it's written in JSON. */\n    @JsonValue\n    public String word() {\n        if (word == null) {\n            throw new IllegalStateException("There's no word for this");\n        }\n        return word;\n    }\n}\n`;
+      `    /** Something that this version of the client doesn't know yet. It can't be sent. */\n    @JsonEnumDefaultValue\n    UNKNOWN_TO_CLIENT("unknown-to-client");\n\n    private final String word;\n\n    ${cls(name)}(String word) {\n        this.word = word;\n    }\n\n` +
+      `    /** As it's written in JSON. */\n    @JsonValue\n    public String word() {\n        return word;\n    }\n}\n`;
   }
   const c = cls(name);
   const rows = Object.entries(shape(s)).map(([k, v]) => {

@@ -414,6 +414,8 @@ pub fn look(m: &Model, project: &str, text: &str, keep: bool, time: i64) -> (Fou
                 (out.fine, out.nothing, out.changes) = (true, set.changes.is_empty(), history::told(m, &after, &set));
                 // nobody sees the root of a domain, and it has the same name
                 out.changes.retain(|c| !after.objects.get(&c.subject.id).is_some_and(|o| o.kind == ObjectKind::Root));
+                // the same each time, whatever ids something new gets
+                out.changes.sort_by_cached_key(|c| (history::kind_from(&c.subject.kind), c.subject.name.to_lowercase(), c.subject.id.clone(), c.field.clone()));
             }
             Err(e) => out.issues.push(Said { path: String::new(), line: None, message: e.message }),
         }
@@ -837,7 +839,7 @@ impl Service {
             return Ok(Outcome { made: file(&made.unwrap_or_else(|| b"{}".into())), revision: d.seq, counts: counts.and_then(|c| serde_json::from_str(&c).ok()) });
         }
         let text = String::from_utf8_lossy(j.input.as_deref().unwrap_or_default());
-        // others can change the same meanwhile. Then it's looked at again what's to be done
+        // others can change something meanwhile. Then it's looked at again what's to be done
         let mut tries = 0;
         loop {
             let of = source(self, &j.landscape, draft, None)?;
@@ -858,9 +860,12 @@ impl Service {
             // the right was looked at before the file was read, which can take a while
             caller(&self.store.db(), &j.landscape, &j.user)?.check(j.asked.right())?;
             let deed = Deed::Change { draft: draft.cloned(), label: "Import a model".into(), commands };
-            match self.hub.ask(&j.landscape, &j.user, &Request { id: j.id.clone(), base: of.seq, deed }) {
+            let request = Request { id: j.id.clone(), base: of.seq, deed };
+            // where somebody works all the time there may be no moment without a change, so in the end it's put together with these
+            let done = if tries < 5 || since.is_some() { self.hub.ask_as_it_is(&j.landscape, &j.user, &request) } else { self.hub.ask(&j.landscape, &j.user, &request) };
+            match done {
                 Ok(d) => return Ok(Outcome { made: file(&made), revision: d.seq, counts: Some(found.counts) }),
-                Err(Error::Both(_) | Error::Behind) if tries < 5 => tries += 1,
+                Err(Error::Both(_) | Error::Behind) if tries < 10 => tries += 1,
                 Err(e) => return Err(e.into()),
             }
         }

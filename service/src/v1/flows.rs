@@ -210,12 +210,11 @@ fn filled(m: &Model, flow: &str, mut v: Value, at: &str, depth: usize, new_id: &
     let o = v.as_object_mut().ok_or_else(|| no(flow, at, "This isn't a step."))?;
     an_id(o, new_id)?;
     let unset = |o: &Map<String, Value>, k: &str| o.get(k).is_none_or(Value::is_null);
-    if o.get("kind") == Some(&json!("message")) && unset(o, "from") && unset(o, "to") {
-        if let Some(c) = o.get("connection").and_then(Value::as_str).and_then(|c| m.connections.get(c)) {
-            let (a, b) = if o.get("response") == Some(&json!(true)) { (&c.to, &c.from) } else { (&c.from, &c.to) };
-            o.insert("from".into(), json!(a));
-            o.insert("to".into(), json!(b));
-        }
+    let along = o.get("connection").and_then(Value::as_str).and_then(|c| m.connections.get(c));
+    if let Some(c) = along.filter(|_| o.get("kind") == Some(&json!("message")) && unset(o, "from") && unset(o, "to")) {
+        let (a, b) = if o.get("response") == Some(&json!(true)) { (&c.to, &c.from) } else { (&c.from, &c.to) };
+        o.insert("from".into(), json!(a));
+        o.insert("to".into(), json!(b));
     }
     for (i, p) in o.get_mut("paths").and_then(Value::as_array_mut).into_iter().flatten().enumerate() {
         let at = format!("{at}.paths[{i}]");

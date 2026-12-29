@@ -1,0 +1,48 @@
+# Goes to .gitlab-ci.yml, or is included there. The model is in architecture/landscape.yaml.
+#
+# To set up, under Settings > CI/CD > Variables:
+#   EXCALIPANEL_IMAGE, EXCALIPANEL_ADDRESS, EXCALIPANEL_LANDSCAPE
+#   EXCALIPANEL_READ_KEY   masked: a key that only reads, and only this landscape
+#   EXCALIPANEL_IMPORT_KEY masked and protected, for the environment "architecture": a key for admins, and only for this landscape
+stages: [look, import]
+
+.sync:
+  image:
+    name: $EXCALIPANEL_IMAGE
+    entrypoint: [""]
+
+# needs no secret
+is-the-file-right:
+  extends: .sync
+  stage: look
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: ["architecture/**/*"]
+  script:
+    - excalipanel-sync check architecture/landscape.yaml
+
+what-would-change:
+  extends: .sync
+  stage: look
+  rules:
+    # one from a fork has no secrets
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+      changes: ["architecture/**/*"]
+  variables:
+    EXCALIPANEL_KEY: $EXCALIPANEL_READ_KEY
+  script:
+    - excalipanel-sync diff architecture/landscape.yaml
+
+import:
+  extends: .sync
+  stage: import
+  environment: architecture
+  # one after the other
+  resource_group: architecture
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      changes: ["architecture/**/*"]
+  variables:
+    EXCALIPANEL_KEY: $EXCALIPANEL_IMPORT_KEY
+  script:
+    - excalipanel-sync import architecture/landscape.yaml

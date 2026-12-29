@@ -49,6 +49,9 @@ public abstract class Thing {
     }
 
     protected final void put(String field, Object value) {
+        if (value instanceof Enum<?> e && e.name().equals("UNKNOWN_TO_CLIENT")) {
+            throw new IllegalArgumentException("This client doesn't know what " + field + " is, so it can't send it");
+        }
         json.set(field, JSON.valueToTree(value));
     }
 

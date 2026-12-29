@@ -9,7 +9,7 @@ public enum Orientation {
     LANDSCAPE("landscape"),
     /** Something that this version of the client doesn't know yet. It can't be sent. */
     @JsonEnumDefaultValue
-    UNKNOWN_TO_CLIENT(null);
+    UNKNOWN_TO_CLIENT("unknown-to-client");
 
     private final String word;
 
@@ -20,9 +20,6 @@ public enum Orientation {
     /** As it's written in JSON. */
     @JsonValue
     public String word() {
-        if (word == null) {
-            throw new IllegalStateException("There's no word for this");
-        }
         return word;
     }
 }

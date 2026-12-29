@@ -72,6 +72,16 @@ class Tour {
             same(plain.direction() == null || plain.direction() == Direction.OUTGOING, true);
             same(plain.status() == null || plain.status() == Status.LIVE, true);
 
+            // a word that's newer than this client can be read, but not sent
+            books.json().put("status", "retired");
+            same(books.status(), Status.UNKNOWN_TO_CLIENT);
+            try {
+                new ConnectionFields().status(books.status());
+                throw new AssertionError("It could be sent");
+            } catch (IllegalArgumentException e) {
+                same(e.getMessage().contains("status"), true);
+            }
+
             // asking twice does it once
             Options once = Options.once(UUID.randomUUID().toString());
             NewObject mail = new NewObject().name("Mail").kind(ObjectKind.SYSTEM);
