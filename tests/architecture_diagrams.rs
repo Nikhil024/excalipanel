@@ -384,7 +384,6 @@ fn groups_go_around_their_members() {
     // one that's also in another, which has a line of its own
     press(&mut h, Key::Escape);
     select(&mut h, "Bank");
-    shot(&mut h, "x1");
     choose(&mut h, "Add to a group", "Region");
     let (a, b) = (placed(&h, "Business", "Payments").unwrap(), placed(&h, "Business", "Region").unwrap());
     assert!((a.x + a.width - b.x - b.width).abs() > 10.0 && (a.y - b.y).abs() > 10.0, "{a:?} {b:?}");

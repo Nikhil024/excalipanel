@@ -70,11 +70,12 @@ this version never go along, and names in pictures stay as they are.
 
 ![What an import would do](screenshots/125-import.png)
 
-**Import** in the menu of the landscape takes YAML or JSON, as a file or as text. First you see what would be added and
+**Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. First you see what would be added and
 changed, and what's wrong, each with its line. If anything is wrong, nothing is done. An import is one step to undo.
 
-- `exchange-1.json` is the [schema](exchange-1.json), and **Start with a sample** shows what it looks like
+- `exchange-1.json` is the [schema](exchange-1.json), and **Show an example** shows what it looks like
 - What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
+- If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first
 - An object isn't put on any diagram by it, and diagrams and flows in the file are passed over. The page counts them
 - YAML has anchors, tags and several documents. None of these are read, and what's too deep or too large is refused
 

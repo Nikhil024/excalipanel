@@ -99,6 +99,12 @@ Flows (W01 to W08, W12 to W14) are in [their own table](status-flows.md), and so
 | X12 Older exports | `exports_of_drawings_still_work`, `plain_drawings`, `render`, `ui` |
 | X13 Parts and formats | `parts_and_formats_go_together`, `exports_say_what_they_cant`. [130](screenshots/130-export.png), [table](exchange.md#what-goes-into-what) |
 
+### After a review
+
+Somebody who hadn't written it looked for mistakes in what imports, exports, copies and saves, and found twelve. All of them
+are mended, each with a test in `architecture_reviewed`. The review didn't get to playing flows in several tabs, or to AI apps
+that change a project while a window waits for an answer.
+
 ### Not shown, or not as asked
 
 - **Windows**, as in phase 0: nothing of this was tried there
