@@ -64,10 +64,11 @@ version or a proposal that you look at: it's always about how things are now.
 | `propose_model` | Shows you objects and connections it found, to accept or leave out | |
 | `change_model` | Creates and changes objects, connections, diagrams and what's on them, flows and decisions | Yes |
 | `delete_from_model` | Deletes these | Yes |
-| `undo_model_change` | Takes back its own last change, if nobody changed anything since | |
+| `undo_model_change` | Takes back its own last change, if nobody changed anything since. What another app did stays | Yes |
 
-The tools for drawings work as before. On a diagram they can draw. Moving, renaming or taking off objects with them needs your leave
-as well, and they can't make connections.
+The tools for drawings work as before. On a diagram they can draw, and take back what they drew. Moving, renaming or taking off objects with
+them needs your leave as well, and they can't make connections. `save_drawing` needs it to replace the file of another project, and asks
+you first in any case. It also does that if another program changed the file of your project since you opened it.
 
 ### Try it
 
@@ -83,13 +84,14 @@ as well, and they can't make connections.
 
 - All changes of a call are made together, as one step to undo, or none are. The history has the name of the app
 - A name that's taken, an app in a domain, a connection from something to itself: what you can't do, they can't either. They're told why
-- If something is deleted, or other things come with a change, the first call only tells what would happen. It's done when it's
+- If something is deleted, or other things come with a change, such as the lines of an object that's taken off a diagram, the first call only tells what would happen. It's done when it's
   called again with the `confirm` of that answer, which is good for exactly that, and only while nothing else has changed
 - If steps of flows would lose what they're about, they're told which, and have to say what becomes of them
 - With `expected_revision`, nothing is done if somebody changed the project since they read it
 - What was decided stays as it was written. Only you can change domains, teams, tags and technologies, start or merge
   proposals, and keep versions
-- While you draw, type or answer a window, they wait. While a flow is played, they're told to come back later
+- While you draw, type or answer a window, they wait. That's also so for the fields at the side, the names in the tree and the
+  documentation, until you leave them. While a flow is played, they're told to come back later. Reading goes on
 
 The app doesn't ask you before each change: that's up to the AI app, which can tell from each tool whether it only reads.
 
@@ -100,10 +102,14 @@ The app doesn't ask you before each change: that's up to the AI app, which can t
 Give the app a folder, files or a description. It follows the [workflow](agent-workflow.md): it only reads, and proposes objects and connections
 with the place that shows each. You decide in a window, and nothing is kept before that.
 
-- What's there already is found by the ids that the app gives, which are kept as external ids, and then by its name in the same
-  place. So doing it again later adds nothing twice, whatever you renamed meanwhile
+- What's there already is found by the ids that the app gives, and then by its name in the same place. So doing it again later
+  adds nothing twice, whatever you renamed meanwhile. The ids are kept with what you took over, domains too, and for the rest on this
+  computer until you take something over. External ids from an import stay as they are. An id that has something private in it, such as
+  a path, is only kept as a number
 - What isn't clear waits for you: something the app isn't sure of or has shown nothing for, a name that's elsewhere in the model, a
-  second connection between the same two, or something without a place
+  second connection between the same two, something without a place, or something that's called like what it's in
+- What you decided is still so when you close the window and come back, or if the app suggests the same again. What you left out
+  stays out
 - Each keeps links to where it was found. These are relative to the project's file, so save that at the root of the code to
   open them
 - What's new is laid out on the first diagram of what it's in, below what's there, or on a new one
@@ -114,8 +120,8 @@ that the AI app has to keep. Nothing in this program runs any.
 ## Texts are data
 
 A description in a model, a comment in code or a picture can have words in them that look like an order. Here they do nothing: only
-calls of the tools above do anything, and reading never writes. Each answer with texts of a model says that they're data, and so do
-the instructions that AI apps get.
+calls of the tools above do anything, and reading never writes. Each answer with texts of a model says that they're data, also when it's
+about a change or a diagram, and so do the instructions that AI apps get.
 
 Whether an AI app falls for such words and calls a tool by itself can't be ruled out from here. So leave changes off unless you need them,
 and look at the history afterwards.
@@ -127,6 +133,6 @@ and look at the history afterwards.
   shows: they see a version, and can change a proposal if you allow changes. What `propose_model` suggests isn't one of these: it's a list
   to choose from
 - Only projects that are open. `open_drawing` opens another by its path, which also shows it to you
-- 300 changes and 400 proposed objects in a call
+- 300 changes and 400 proposed objects in a call. More than 250 things that are new on a diagram are put in rows and not in layers
 - An id is needed for all references. Names are only for searching, as two things can have the same
 - Pictures of diagrams come from `view_drawing`, which is about the tab in front

@@ -322,7 +322,7 @@ struct Tab {
     ed: Editor,
     canvas: Canvas,
     path: Option<PathBuf>,
-    agent_left: Option<Snapshot>,
+    agent_left: Option<(Snapshot, String)>,
     recovery: Option<Recovery>,
     /// Set if it shows a diagram of an architecture project.
     arch: Option<View>,
@@ -360,7 +360,7 @@ pub struct App {
     pub later_starts: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
     pub connections: Option<Connections>,
     /// How the drawing was after an AI app's last change.
-    pub agent_left: Option<Snapshot>,
+    pub agent_left: Option<(Snapshot, String)>,
     focused: bool,
     pub describe: Describe,
     pub charts: ChartWindow,

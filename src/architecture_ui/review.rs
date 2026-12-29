@@ -7,7 +7,7 @@ use super::{App, ArchitectureDialog, kind_icon, kind_word};
 use crate::ai;
 use crate::app::Dialog;
 use crate::architecture::proposal::{By, Choice, Item, Proposal, Seen, What, Why};
-use crate::architecture::{Id, Kind, Model, ObjectKind, Showing, would};
+use crate::architecture::{Id, Kind, Model, ObjectKind, Session, Showing, would};
 use crate::icons;
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
@@ -84,12 +84,32 @@ pub struct Review {
     draw: bool,
     picture: Option<Taken>,
     problem: Option<String>,
+    /// What each of them is to the model, for this session and state of the project. It takes a while for large ones.
+    seen: Option<((u64, u64), Vec<Seen>)>,
+    looks: usize,
 }
 
+/// How many names of others are kept on this computer for one project.
+const MOST_FOUND: usize = 10_000;
+
 impl Review {
+    /// How often it was worked out what's new, for tests.
+    pub fn looks(&self) -> usize {
+        self.looks
+    }
+
+    fn seen(&mut self, s: &Session) -> Vec<Seen> {
+        let of = (s.number(), s.state());
+        if self.seen.as_ref().is_none_or(|x| x.0 != of) {
+            self.looks += 1;
+            self.seen = Some((of, self.proposal.looked(s.model(), &self.choices)));
+        }
+        self.seen.as_ref().map(|x| x.1.clone()).unwrap_or_default()
+    }
+
     pub fn of_picture(project: u64, proposal: Proposal, picture: Option<Taken>) -> Review {
         let choices = vec![Choice::Usual; proposal.items.len()];
-        Review { project, from: None, who: String::new(), proposal, choices, draw: true, picture, problem: None }
+        Review { project, from: None, who: String::new(), proposal, choices, draw: true, picture, problem: None, seen: None, looks: 0 }
     }
 
     /// The numbers of what isn't clear, for the picture and the list.
@@ -125,14 +145,17 @@ fn why_text(w: &Why) -> String {
         Why::NoPlace => t("arch.why_no_place", "It isn't clear what it belongs to").into(),
         Why::Waits => t("arch.why_waits", "It needs something above that isn't decided").into(),
         Why::Twice => t("arch.why_twice", "It's in here twice").into(),
+        Why::Around => t("arch.why_around", "It has the name of what it's in. Give it another one, or leave it out.").into(),
     }
 }
 
 impl App {
     /// Keeps what an AI app proposes for the user to look at. Answers with what became of each.
-    pub(crate) fn take_proposal(&mut self, project: u64, who: &str, proposal: Proposal) -> Value {
-        let Some(m) = self.projects.iter().find(|p| p.key == project).map(|p| p.session.current().clone()) else { return Value::Null };
+    pub(crate) fn take_proposal(&mut self, project: u64, who: &str, mut proposal: Proposal) -> Value {
+        let Some((m, id)) = self.projects.iter().find(|p| p.key == project).map(|p| (p.session.current().clone(), p.session.project().id.clone())) else { return Value::Null };
+        proposal.remembered = self.architecture.local.of(&id).found;
         let seen = proposal.looked(&m, &[]);
+        self.remember_found(&id, &m, &proposal, &seen);
         let one = |(i, s): (&Item, &Seen)| {
             let mut v = json!({ "id": i.handle });
             match s {
@@ -154,6 +177,7 @@ impl App {
                         Why::NoPlace => "its parent or an end is missing, or doesn't fit".into(),
                         Why::Waits => "it needs another one that's waiting".into(),
                         Why::Twice => "it's in here twice".to_string(),
+                        Why::Around => "it has the name of something it's in, which the model can't have".into(),
                     });
                     let kind = if matches!(i.what, What::Connection { .. }) { Kind::Connection } else { Kind::Object };
                     if let Why::Alike(l) | Why::Parallel(l) = w {
@@ -165,20 +189,47 @@ impl App {
         };
         let answer: Value = proposal.items.iter().zip(&seen).map(one).collect();
         let all = &mut self.architecture.assist.proposals;
-        // a later one from the same source takes the place of what wasn't looked at
+        // a later one from the same source takes the place of the one before, with what was decided about that already
+        let before = all.iter().find(|w| w.project == project && w.who == who && w.proposal.source == proposal.source);
+        let decided = |i: &Item| {
+            let at = before.and_then(|w| w.proposal.items.iter().position(|x| x.handle == i.handle).and_then(|n| w.choices.get(n)));
+            at.filter(|c| **c != Choice::Take).cloned().unwrap_or_default()
+        };
+        let choices: Vec<Choice> = proposal.items.iter().map(decided).collect();
         all.retain(|w| !(w.project == project && w.who == who && w.proposal.source == proposal.source));
         if seen.iter().any(|s| matches!(s, Seen::New | Seen::Waits(_))) {
             let id = all.iter().map(|w| w.id + 1).max().unwrap_or(1);
-            all.push(Waiting { id, project, who: who.into(), proposal });
+            all.push(Waiting { id, project, who: who.into(), proposal, choices });
             if all.len() > MOST {
                 all.remove(0);
             }
             let now = self.arch.as_ref().is_some_and(|v| v.project == project) && self.session().is_some_and(|s| *s.showing() == Showing::Current);
-            if self.dialog.is_none() && now {
+            // a flow that's being told isn't interrupted for it
+            if self.dialog.is_none() && now && !self.is_playing() {
                 self.open_proposal(project);
             }
         }
         answer
+    }
+
+    /// Keeps on this computer what was found by its name, so that it's found again when it has another one. The project gets it
+    /// once something is taken over, as looking at something doesn't change that.
+    fn remember_found(&mut self, project: &str, m: &Model, p: &Proposal, seen: &[Seen]) {
+        let known = self.architecture.local.of(project).found;
+        let mut found = known.clone();
+        found.extend(p.to_remember(seen));
+        found.retain(|_, id| m.objects.contains_key(id) || m.connections.contains_key(id) || m.domains.contains_key(id));
+        // an app can call things whatever it likes, as often as it likes
+        if found != known && found.len() <= MOST_FOUND {
+            self.with_usage_of(project.into(), |u| u.found = found);
+        }
+    }
+
+    /// Keeps what was decided so far, however the window is closed.
+    fn note_review(&mut self, r: &Review) {
+        if let Some(w) = self.architecture.assist.proposals.iter_mut().find(|w| Some(w.id) == r.from) {
+            (w.proposal, w.choices) = (r.proposal.clone(), r.choices.clone());
+        }
     }
 
     /// Shows the last one that waits for a project.
@@ -189,8 +240,8 @@ impl App {
             return;
         }
         let Some(w) = self.architecture.assist.proposals.iter().rev().find(|w| w.project == project) else { return };
-        let choices = vec![Choice::Usual; w.proposal.items.len()];
-        let r = Review { project, from: Some(w.id), who: w.who.clone(), proposal: w.proposal.clone(), choices, draw: true, picture: None, problem: None };
+        let (proposal, choices) = (w.proposal.clone(), w.choices.clone());
+        let r = Review { project, from: Some(w.id), who: w.who.clone(), proposal, choices, draw: true, picture: None, problem: None, seen: None, looks: 0 };
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Review(Box::new(r))));
     }
 
@@ -200,7 +251,7 @@ impl App {
             return false;
         }
         let Some(m) = self.session().map(|s| s.model().clone()) else { return false };
-        let seen = r.proposal.looked(&m, &r.choices);
+        let seen = self.session().map(|s| r.seen(s)).unwrap_or_default();
         let numbers = r.numbers(&seen);
         let room = ui.ctx().content_rect().size();
         let list = LIST.min(room.x - 80.0 - if r.picture.is_some() { PICTURE + 14.0 } else { 0.0 });
@@ -217,7 +268,7 @@ impl App {
         let counts = [("new", &*new.to_string()), ("waits", &*waits.to_string()), ("known", &*count(|s| matches!(s, Seen::Known(..))).to_string())];
         wrapped(ui, &fill_plain("arch.review_counts", "New: {new}   Not clear: {waits}   Here already: {known}. Nothing is kept until you say so, and what isn't clear stays out unless you decide.", &counts), |t| t.size(12.0).weak());
         ui.add_space(4.0);
-        let mut act = None;
+        let (mut act, mut typed) = (None, false);
         ui.horizontal_top(|ui| {
             if let Some(p) = &mut r.picture {
                 ui.vertical(|ui| {
@@ -251,15 +302,16 @@ impl App {
                         for i in all {
                             ui.push_id(i, |ui| {
                                 let what = &mut r.proposal;
-                                if let Some(a) = self.proposed_row(ui, &m, what, i, &seen[i], numbers[i]) {
-                                    act = Some((i, a));
-                                }
+                                let (a, t) = self.proposed_row(ui, &m, what, i, &seen[i], numbers[i]);
+                                act = a.map(|a| (i, a)).or(act.take());
+                                typed |= t;
                             });
                         }
                     }
                 });
             });
         });
+        let changed = act.is_some() || typed;
         match act {
             Some((i, Act::Choose(c))) => (r.choices[i], r.problem) = (c, None),
             Some((i, Act::PutIn(p))) => {
@@ -270,6 +322,10 @@ impl App {
             }
             None => {}
         }
+        if changed {
+            r.seen = None;
+            self.note_review(r);
+        }
         if let Some(p) = &r.problem {
             ui.colored_label(BAD, visual(p));
         }
@@ -278,9 +334,11 @@ impl App {
         ui.add_space(4.0);
         let mut keep = true;
         ui.horizontal(|ui| {
-            let label = fill("arch.take_over_count", "Take over {count}", &[("count", &new.to_string())]);
-            let some = new > 0 || r.choices.iter().any(|c| matches!(c, Choice::Is(_)));
-            if ui.add_enabled_ui(some, |ui| first_button(ui, &label, vec2(130.0, 28.0)).clicked()).inner {
+            // only what somebody said is noted then
+            let named = r.choices.iter().any(|c| matches!(c, Choice::Is(_)));
+            let label = if new == 0 && named { t("arch.remember_these", "Remember which these are").into() } else { fill("arch.take_over_count", "Take over {count}", &[("count", &new.to_string())]) };
+            let some = new > 0 || named;
+            if ui.add_enabled_ui(some, |ui| first_button(ui, &label, vec2(if new == 0 && named { 220.0 } else { 130.0 }, 28.0)).clicked()).inner {
                 keep = !self.take_over(&m, r);
             }
             match r.from {
@@ -309,16 +367,20 @@ impl App {
             return false;
         }
         if let Some(id) = r.from {
-            // the rest waits on, with what's there now being known
-            let rest = self.session().is_some_and(|s| r.proposal.looked(s.model(), &r.choices).iter().any(|s| matches!(s, Seen::Waits(_))));
-            let all = &mut self.architecture.assist.proposals;
-            match all.iter_mut().find(|w| w.id == id).filter(|_| rest) {
-                Some(w) => w.proposal = r.proposal.clone(),
-                None => all.retain(|w| w.id != id),
+            // the rest waits on, with what's there now being known, and what was left out staying that
+            r.seen = None;
+            let rest = self.session().map(|s| r.seen(s)).unwrap_or_default().iter().any(|s| matches!(s, Seen::Waits(_)));
+            if rest {
+                self.note_review(r);
+            } else {
+                self.architecture.assist.proposals.retain(|w| w.id != id);
             }
         }
-        // a diagram with the first of them, if there's one
-        let on = self.session().and_then(|s| created.iter().find_map(|o| s.graph().shown_in(o).first().cloned()));
+        // a diagram with the first of them, if there's one. Of several it's the one that looks into what it's in
+        let on = self.session().and_then(|s| {
+            let away = |o: &Id, d: &Id| s.model().objects.get(o).and_then(|o| o.parent.as_ref()) != s.model().diagrams.get(d).map(|d| &d.scope);
+            created.iter().find_map(|o| s.graph().shown_in(o).iter().min_by_key(|d| away(o, d)).cloned())
+        });
         if let Some(d) = on {
             self.show_diagram(&d);
         }
@@ -326,9 +388,9 @@ impl App {
         true
     }
 
-    /// One thing that's proposed, with what there is to decide about it.
-    fn proposed_row(&mut self, ui: &mut Ui, m: &Model, p: &mut Proposal, i: usize, seen: &Seen, number: Option<usize>) -> Option<Act> {
-        let mut act = None;
+    /// One thing that's proposed, with what there is to decide about it. Also tells whether its name was changed.
+    fn proposed_row(&mut self, ui: &mut Ui, m: &Model, p: &mut Proposal, i: usize, seen: &Seen, number: Option<usize>) -> (Option<Act>, bool) {
+        let (mut act, mut typed) = (None, false);
         let about = place_text(m, p, i);
         let item = &mut p.items[i];
         let open = matches!(seen, Seen::New | Seen::Waits(_));
@@ -352,6 +414,7 @@ impl App {
                 let hint = t("arch.no_name_read", "Without a name");
                 let e = ui.add(egui::TextEdit::singleline(&mut item.name).desired_width(190.0).hint_text(hint));
                 e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &label));
+                typed = e.changed();
                 // whoever types a name has read it
                 if e.changed() && item.at.is_some() && !item.name.trim().is_empty() {
                     item.unsure.clear();
@@ -425,7 +488,7 @@ impl App {
                 });
             }
         });
-        act
+        (act, typed)
     }
 }
 

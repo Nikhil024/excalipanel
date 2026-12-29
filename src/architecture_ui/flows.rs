@@ -58,6 +58,12 @@ pub struct Flows {
     below: f32,
 }
 
+impl Flows {
+    pub(super) fn is_typing(&self) -> bool {
+        self.typing.is_some()
+    }
+}
+
 /// The kinds of steps there are, in the order they're offered.
 fn kinds() -> [StepKind; 8] {
     [

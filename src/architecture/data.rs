@@ -104,6 +104,9 @@ pub struct Domain {
     pub root: Id,
     #[serde(default, skip_serializing_if = "unset")]
     pub description: String,
+    /// What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub handles: Vec<String>,
     #[serde(default, skip_serializing_if = "unset")]
     pub order: f64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -182,6 +185,9 @@ pub struct Object {
     /// What it's called where it was imported from.
     #[serde(default, skip_serializing_if = "unset")]
     pub external_id: Option<String>,
+    /// What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub handles: Vec<String>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -240,6 +246,9 @@ pub struct Connection {
     /// What it's called where it was imported from.
     #[serde(default, skip_serializing_if = "unset")]
     pub external_id: Option<String>,
+    /// What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub handles: Vec<String>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]

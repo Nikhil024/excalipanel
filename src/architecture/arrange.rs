@@ -5,7 +5,7 @@ use crate::geom::{Bounds, Pt, add, mul, sub};
 use crate::layout::{Direction, Plan, layered};
 use crate::text;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The room for the frame of a group around what's in it, with its name at the top.
 const FRAME: f64 = 40.0;
@@ -29,8 +29,31 @@ fn outer_group(m: &Model, id: &str) -> Option<Id> {
 
 type Line<'a> = (&'a Connection, (usize, usize));
 
+/// More than this isn't put in layers, as nobody could follow the lines and it'd take too long.
+const MOST_BOXES: usize = 250;
+const MOST_LINES: usize = 600;
+
+/// The same in rows, in the order they come.
+fn rows(sizes: &[Pt]) -> (Vec<Pt>, Pt) {
+    let columns = (sizes.len() as f64).sqrt().ceil().max(1.0) as usize;
+    let (mut out, mut whole, mut y) = (vec![], [0.0f64; 2], 0.0);
+    for row in sizes.chunks(columns) {
+        let mut x = 0.0;
+        for s in row {
+            out.push([x + s[0] / 2.0, y + s[1] / 2.0]);
+            whole = [whole[0].max(x + s[0]), whole[1].max(y + s[1])];
+            x += s[0] + 90.0;
+        }
+        y = whole[1] + 90.0;
+    }
+    (out, whole)
+}
+
 /// The middles of boxes in layers, starting from the top left corner, and the size of it all.
 fn layers(sizes: &[Pt], lines: &[Line]) -> (Vec<Pt>, Pt) {
+    if sizes.len() > MOST_BOXES || lines.len() > MOST_LINES {
+        return rows(sizes);
+    }
     let edges: Vec<(usize, usize)> = lines.iter().map(|l| l.1).collect();
     let labels: Vec<Pt> = lines.iter().map(|l| room_for(&l.0.name)).collect();
     let l = layered(&Plan { sizes, edges: &edges, labels: &labels, direction: Direction::Down, gap: 90.0, pins: &[] });
@@ -47,7 +70,7 @@ fn places(m: &Model, ids: &[Id], size: &dyn Fn(&Id) -> Pt, used: &dyn Fn(&Connec
     let mut parts: Vec<(Option<Id>, Vec<Id>)> = vec![];
     for id in ids {
         let group = outer_group(m, id);
-        match parts.iter_mut().find(|p| p.0.is_some() && p.0 == group) {
+        match parts.iter_mut().find(|p| group.is_some() && p.0 == group) {
             Some(p) => p.1.push(id.clone()),
             None => parts.push((group, vec![id.clone()])),
         }
@@ -58,7 +81,8 @@ fn places(m: &Model, ids: &[Id], size: &dyn Fn(&Id) -> Pt, used: &dyn Fn(&Connec
     lines.sort_by_cached_key(|c| (m.path_of(&c.from), m.path_of(&c.to), c.name.clone()));
     let mut inner: Vec<(Vec<Pt>, Pt)> = vec![];
     for (group, all) in &parts {
-        let at = |id: &Id| all.iter().position(|a| a == id);
+        let index: HashMap<&Id, usize> = all.iter().enumerate().map(|(i, a)| (a, i)).collect();
+        let at = |id: &Id| index.get(id).copied();
         let mine: Vec<Line> = lines.iter().filter_map(|c| Some((*c, (at(&c.from)?, at(&c.to)?)))).collect();
         let sizes: Vec<Pt> = all.iter().map(size).collect();
         let (mut centers, mut whole) = layers(&sizes, &mine);
@@ -87,13 +111,8 @@ fn is_frame(m: &Model, id: &str) -> bool {
 /// Puts objects on a diagram, below what's there already, and draws those connections between what's on it then that are
 /// `used`. What's on it stays where it is.
 pub fn lay_out(m: &Model, d: &Diagram, objects: &[Id], used: &dyn Fn(&Connection) -> bool, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
-    let there = |id: &Id| d.placements.values().any(|p| p.object == *id);
-    let mut new: Vec<Id> = vec![];
-    for id in objects.iter().filter(|id| m.objects.contains_key(*id) && !there(id)) {
-        if !new.contains(id) {
-            new.push(id.clone());
-        }
-    }
+    let mut there: HashSet<&Id> = d.placements.values().map(|p| &p.object).collect();
+    let mut new: Vec<Id> = objects.iter().filter(|id| m.objects.contains_key(*id) && there.insert(id)).cloned().collect();
     new.sort_by_cached_key(|id| (m.objects[id].kind, m.path_of(id).to_lowercase(), id.clone()));
     let (frames, boxes): (Vec<Id>, Vec<Id>) = new.into_iter().partition(|id| is_frame(m, id));
     let size = |id: &Id| view::first_size(m.objects[id].kind);
@@ -119,9 +138,12 @@ pub fn lay_out(m: &Model, d: &Diagram, objects: &[Id], used: &dyn Fn(&Connection
 
 /// Draws the connections that are `used` and between what's on a diagram, as far as they aren't on it.
 pub fn draw_lines(m: &Model, d: &Diagram, used: &dyn Fn(&Connection) -> bool, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
-    let ways = m.routes_on(d).into_iter().filter(|w| !w.lower && w.shown.is_none() && m.connections.get(&w.connection).is_some_and(|c| used(c)));
-    let edge = |w: super::Way, id: Id| EdgeView { id, connection: w.connection, from: w.from, to: w.to, ..Default::default() };
-    ways.map(|w| Command::Show { diagram: d.id.clone(), edge: edge(w, new_id()) }).collect()
+    let at: HashMap<&Id, &Id> = d.placements.values().map(|p| (&p.object, &p.id)).collect();
+    let drawn: HashSet<&Id> = d.edges.values().map(|e| &e.connection).collect();
+    let mut all: Vec<&Connection> = m.connections.values().map(|c| &**c).filter(|c| used(c) && !drawn.contains(&c.id) && at.contains_key(&c.from) && at.contains_key(&c.to)).collect();
+    all.sort_by_cached_key(|c| (c.name.to_lowercase(), c.id.clone()));
+    let edge = |c: &Connection, id: Id| EdgeView { id, connection: c.id.clone(), from: at[&c.from].clone(), to: at[&c.to].clone(), ..Default::default() };
+    all.into_iter().map(|c| Command::Show { diagram: d.id.clone(), edge: edge(c, new_id()) }).collect()
 }
 
 /// Arranges all of a diagram anew. Lines that were bent by hand are straight again.

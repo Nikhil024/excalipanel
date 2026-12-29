@@ -3,13 +3,13 @@
 
 use super::review::{Review, Taken};
 use super::{App, ArchitectureDialog};
-use crate::ai::{self, Access, Question, Said};
+use crate::ai::{self, Access, Question, Said, Service};
 use crate::app::{Ask, Dialog, Page as Preferences};
 use crate::architecture::context::{
     About, Context, Doubt, Explanation, MOST_ABOUT, Missing, Suggestion, context, explain_system, explain_text, field_of, missing, read_explanation,
     read_suggestions, suggest_system, suggest_text, taken_over,
 };
-use crate::architecture::proposal::{PICTURE_SYSTEM, PICTURE_TEXT, Proposal, read_picture};
+use crate::architecture::proposal::{Choice, PICTURE_SYSTEM, PICTURE_TEXT, Proposal, read_picture};
 use crate::architecture::{Id, Kind, Model, Showing, search::Target};
 use crate::icons;
 use crate::lang::{fill, fill_plain, plain, t, visual};
@@ -30,8 +30,8 @@ pub enum Purpose {
 /// What's kept of AI for all projects, as long as the app is open.
 #[derive(Default)]
 pub struct Assist {
-    /// The revision each project had after what an AI app did last, by its key.
-    pub(crate) agents: HashMap<u64, u64>,
+    /// What an AI app did last to each project, by its key: the number of the session, the revision after that, and who it was.
+    pub(crate) agents: HashMap<u64, (u64, u64, String)>,
     /// What AI apps proposed and nobody has decided on.
     pub(super) proposals: Vec<Waiting>,
     /// The last explanation, to come back to after following it to something.
@@ -44,6 +44,8 @@ pub(super) struct Waiting {
     pub project: u64,
     pub who: String,
     pub proposal: Proposal,
+    /// What the user decided so far.
+    pub choices: Vec<Choice>,
 }
 
 /// One text that's suggested.
@@ -60,14 +62,19 @@ pub enum Outcome {
     Suggested(Vec<Row>, usize),
 }
 
+/// The service, the address and the model that something is made for.
+type To = (Service, String, String);
+
 /// A question to a service, from its preview to what came of it.
 pub struct Asking {
     pub purpose: Purpose,
     project: u64,
     about: About,
     picture: Option<Taken>,
-    /// What's sent, for this state of the project and these domains left out.
-    made: Option<(u64, BTreeSet<Id>, Context)>,
+    /// What's sent, for this session and state of the project and these domains left out.
+    made: Option<((u64, u64), BTreeSet<Id>, Context)>,
+    /// What the preview has of it, and for whom that was made. A picture is too large to do that for every frame.
+    shown: Option<(Option<To>, Vec<String>)>,
     waiting: Option<Receiver<Result<String, String>>>,
     pub outcome: Option<Outcome>,
     pub problem: Option<String>,
@@ -155,7 +162,7 @@ impl App {
         if self.session().is_none_or(|s| about.records(s.model()).is_empty()) {
             return self.tell(t("arch.assist_nothing", "Select objects or connections first, or open a diagram"));
         }
-        self.open_asking(Asking { purpose, project, about, picture: None, made: None, waiting: None, outcome: None, problem: None });
+        self.open_asking(Asking { purpose, project, about, picture: None, made: None, shown: None, waiting: None, outcome: None, problem: None });
     }
 
     /// Whether nothing could be changed with an answer, as a version is shown. That's said before anything is sent.
@@ -182,7 +189,7 @@ impl App {
             self.ask = Some(Ask::ReadPicture);
         } else {
             let project = self.arch.as_ref().map_or(0, |v| v.project);
-            self.open_asking(Asking { purpose: Purpose::Picture, project, about: About::default(), picture: None, made: None, waiting: None, outcome: None, problem: None });
+            self.open_asking(Asking { purpose: Purpose::Picture, project, about: About::default(), picture: None, made: None, shown: None, waiting: None, outcome: None, problem: None });
         }
     }
 
@@ -190,7 +197,7 @@ impl App {
     pub fn read_picture_file(&mut self, path: &std::path::Path) {
         let Some(project) = self.arch.as_ref().map(|v| v.project) else { return };
         match Taken::read(path) {
-            Ok(p) => self.open_asking(Asking { purpose: Purpose::Picture, project, about: About::default(), picture: Some(p), made: None, waiting: None, outcome: None, problem: None }),
+            Ok(p) => self.open_asking(Asking { purpose: Purpose::Picture, project, about: About::default(), picture: Some(p), made: None, shown: None, waiting: None, outcome: None, problem: None }),
             Err(e) => self.tell(e),
         }
     }
@@ -302,7 +309,7 @@ impl App {
         };
         if !go_on {
             // kept to come back to
-            let empty = Asking { purpose: a.purpose, project: a.project, about: About::default(), picture: None, made: None, waiting: None, outcome: None, problem: None };
+            let empty = Asking { purpose: a.purpose, project: a.project, about: About::default(), picture: None, made: None, shown: None, waiting: None, outcome: None, problem: None };
             self.architecture.assist.last = Some(std::mem::replace(a, empty));
         }
         keep
@@ -339,9 +346,9 @@ impl App {
         }
         let Some(s) = self.session() else { return };
         let withheld = self.prefs.architecture_ai.withheld(&s.project().id);
-        if a.made.as_ref().is_none_or(|m| m.0 != s.state() || m.1 != withheld) {
+        if a.made.as_ref().is_none_or(|m| m.0 != (s.number(), s.state()) || m.1 != withheld) {
             let c = context(s.model(), s.graph(), &a.about, &withheld);
-            a.made = Some((s.state(), withheld, c));
+            (a.made, a.shown) = (Some(((s.number(), s.state()), withheld, c)), None);
         }
     }
 
@@ -356,13 +363,17 @@ impl App {
             wrapped(ui, &s, |t| t);
         }
         self.domains_to_send(ui, a, waiting);
-        let q = a.question();
-        // made of what's sent, so that it can't be something else
-        let texts = match (&access, &q) {
-            (Ok(to), Some(q)) => ai::texts_of(&ai::request(to, q)),
-            (Err(_), Some(q)) => std::iter::once(q.system.clone()).chain(q.said.iter().map(|s| s.text.clone())).collect(),
-            _ => vec![],
-        };
+        let to = access.as_ref().ok().map(|a| (a.service, a.address.clone(), a.model.clone()));
+        if a.shown.as_ref().is_none_or(|s| s.0 != to) {
+            // made of what's sent, so that it can't be something else
+            let texts = match (&access, a.question()) {
+                (Ok(to), Some(q)) => ai::texts_of(&ai::request(to, &q)),
+                (Err(_), Some(q)) => std::iter::once(q.system).chain(q.said.into_iter().map(|s| s.text)).collect(),
+                _ => vec![],
+            };
+            a.shown = Some((to, texts));
+        }
+        let texts = a.shown.as_ref().map(|s| s.1.clone()).unwrap_or_default();
         self.what_goes_out(ui, a, &texts);
         let total = a.about.objects.len() + a.about.connections.len();
         if total > MOST_ABOUT {
@@ -385,9 +396,9 @@ impl App {
             } else {
                 let again = a.problem.is_some();
                 let label = if again { t("chat.retry", "Retry") } else { t("arch.send", "Send") };
-                let ready = access.is_ok() && !nothing && q.is_some();
+                let ready = access.is_ok() && !nothing;
                 if ui.add_enabled_ui(ready, |ui| first_button(ui, label, vec2(100.0, 28.0)).clicked()).inner
-                    && let (Ok(to), Some(q)) = (access.clone(), q.clone())
+                    && let (Ok(to), Some(q)) = (access.clone(), a.question())
                 {
                     self.send(ui.ctx(), a, to, q);
                 }
@@ -638,6 +649,12 @@ impl App {
         }
         ui.add_space(6.0);
         !first_button(ui, t("buttons.close", "Close"), vec2(90.0, 28.0)).clicked()
+    }
+
+    /// Whether the user is typing at the side, in the tree or in the documentation, and hasn't left the field yet.
+    pub(crate) fn is_typing_about_model(&self) -> bool {
+        let a = &self.architecture;
+        self.arch.is_some() && (a.inspector.is_typing() || a.flows.is_typing() || a.navigator.is_typing() || a.writing.is_some() && !self.view)
     }
 
     pub(crate) fn tells_flow_of(&self, project: u64) -> bool {

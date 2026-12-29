@@ -343,7 +343,122 @@ pub fn without_secrets(s: &str) -> String {
 /// How the keys of some services begin.
 const KEYS: [&str; 12] = ["sk-", "sk_", "pk_live_", "rk_", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza", "eyJ"];
 
+/// How an address of somebody looks within a link, such as in `?who=ann@example.com`.
+fn names_somebody(url: &str) -> bool {
+    let url = url.replace("%40", "@");
+    let own = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '%' | '+' | '-');
+    url.match_indices('@').any(|(i, _)| {
+        let host: String = url[i + 1..].chars().take_while(|c| own(*c)).collect();
+        // not the version of a package, as in `react@19.0.0`
+        let end = host.trim_end_matches('.').rsplit_once('.').is_some_and(|(a, z)| !a.is_empty() && z.chars().count() > 1 && z.chars().all(char::is_alphabetic));
+        end && url[..i].ends_with(own)
+    })
+}
+
+/// How far a place on this computer goes that a text begins with, or nothing if it doesn't. Names in it can have spaces, so
+/// it goes on as long as what comes next looks like more of it. That's sometimes too much, which is better than too little.
+/// `close` is the sign that ends it, if it's in quotes or brackets.
+fn path_len(s: &str, close: Option<char>) -> Option<usize> {
+    /// How many words are looked at for more of it, and how many bytes in all, as a long text can have many of them.
+    const AHEAD: usize = 6;
+    const FAR: usize = 1000;
+    let whole = s;
+    let s = &whole[..(FAR.min(whole.len())..=whole.len()).find(|i| whole.is_char_boundary(*i)).unwrap_or(whole.len())];
+    let b = s.as_bytes();
+    let file = s.get(..5).is_some_and(|f| f.eq_ignore_ascii_case("file:"));
+    let drive = |s: &str| { let b = s.as_bytes(); b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/') };
+    let shared = s.starts_with("\\\\") && s[2..].starts_with(|c: char| c.is_alphanumeric());
+    let home = ["~/", "~\\", "$HOME/", "%USERPROFILE%\\", "%APPDATA%\\"].iter().any(|h| s.starts_with(h));
+    let root = b.first() == Some(&b'/') && b.len() > 3 && s[1..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '.' | '_'));
+    if !(file || drive(s) || shared || home || root) {
+        return None;
+    }
+    let is_way = |c: char| c == '/' || c == '\\' && !root;
+    let enough = |s: &str| !root || s.matches(is_way).count() > 1;
+    if let Some(z) = close {
+        let mut open = 0;
+        for (i, c) in s.char_indices().take_while(|(_, c)| *c != '\n') {
+            if c == '(' && z == ')' || c == '[' && z == ']' {
+                open += 1;
+            } else if c == z && open > 0 {
+                open -= 1;
+            } else if c == z {
+                return enough(&s[..i]).then_some(i);
+            }
+        }
+    }
+    let line = &s[..s.find(['\n', '<', '>', '"', '`', '|', '\t']).unwrap_or(s.len())];
+    let word = |from: usize| line[from..].find(' ').map_or(line.len(), |i| from + i);
+    let bare = |w: &str| w.trim_end_matches(['.', ',', ':', ';', '!', '?', ')', ']', '\'']).len();
+    let ends = |w: &str| bare(w) < w.len();
+    let has_ending = |w: &str| w[..bare(w)].rsplit_once('.').is_some_and(|(a, z)| !a.is_empty() && (2..=5).contains(&z.len()) && z.chars().all(|c| c.is_ascii_alphanumeric()) && z.contains(|c: char| c.is_ascii_alphabetic()));
+    let other = |w: &str| w.contains("://") || w.contains('@') || w.starts_with(is_way) || w.starts_with('~') || drive(w);
+    let mut end = word(0);
+    loop {
+        let last = line[..end].rsplit(is_way).next().unwrap_or_default();
+        if has_ending(last) || ends(&line[..end]) {
+            break;
+        }
+        // the words after it, up to the end of a sentence or to another address
+        let (mut next, mut from) = (vec![], end);
+        while next.len() < AHEAD && from < line.len() {
+            let to = word(from + 1);
+            let w = &line[from + 1..to];
+            if other(w) {
+                break;
+            }
+            next.push((w, to));
+            if ends(w) {
+                break;
+            }
+            from = to;
+        }
+        let more = next.iter().find(|(w, _)| w.contains(is_way)).or_else(|| next.iter().find(|(w, _)| has_ending(w)));
+        match more {
+            Some((_, to)) => end = *to,
+            None => {
+                // such as the name of somebody
+                let named = next.iter().take(3).take_while(|(w, _)| w.starts_with(char::is_uppercase)).last();
+                end = named.map_or(end, |n| n.1);
+                break;
+            }
+        }
+    }
+    if end == s.len() && s.len() < whole.len() {
+        // it goes on where nobody looked, up to the end of the word at least
+        return Some(end + whole[end..].find(char::is_whitespace).unwrap_or(whole.len() - end));
+    }
+    let end = bare(&line[..end]);
+    enough(&line[..end]).then_some(end)
+}
+
+/// A text without places on this computer, as far as they can be told from others.
+fn without_paths(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let (mut done, mut before) = (0, None);
+    for (i, c) in s.char_indices() {
+        let starts = before.is_none_or(|b: char| is_around(b) || matches!(b, '=' | ':' | '\'' | '|' | ';'));
+        if i >= done && starts && (matches!(c, '/' | '\\' | '~' | '$' | '%') || c.is_ascii_alphabetic()) {
+            let close = before.and_then(|b| Some(match b { '<' => '>', '(' => ')', '[' => ']', b @ ('"' | '`' | '\'') => b, _ => return None }));
+            if let Some(n) = path_len(&s[i..], close) {
+                out += &s[done..i];
+                out += "(path left out)";
+                done = i + n;
+            }
+        }
+        before = Some(c);
+    }
+    out + &s[done..]
+}
+
 fn without(s: &str, all: bool) -> String {
+    if !all {
+        return without_words(s, false);
+    }
+    without_words(&without_paths(s), true)
+}
+
+fn without_words(s: &str, all: bool) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     // whole addresses first, as they can have anything in them
@@ -356,7 +471,7 @@ fn without(s: &str, all: bool) -> String {
         let bare = url.trim_end_matches(['.', ',', ':', ';', '!', '?']);
         if all && bare.to_lowercase().starts_with("file:") {
             out += "(path left out)";
-        } else if has_secret(bare) {
+        } else if has_secret(bare) || all && names_somebody(bare) {
             out += "(link left out)";
         } else {
             out += bare;
@@ -499,7 +614,7 @@ impl Export<'_> {
     }
 
     fn links(&self, l: &[Link], left: &mut Left) -> Vec<XLink> {
-        let private = |l: &&Link| self.redact && (is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:"));
+        let private = |l: &&Link| self.redact && (is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:") || redacted(&l.url) != l.url);
         left.out("private links", l.iter().filter(private).count());
         l.iter().filter(|l| !private(l)).map(|l| XLink { name: self.text(&l.name), url: l.url.clone() }).collect()
     }

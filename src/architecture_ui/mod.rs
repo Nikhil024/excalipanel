@@ -114,8 +114,8 @@ pub struct View {
     shown_in: crate::architecture::Showing,
     /// The diagrams before this one, to go back to.
     trail: Vec<Id>,
-    /// The state after what an AI app did last, to take it back.
-    pub(crate) agent: Option<u64>,
+    /// What an AI app did last, to take it back: the number of the session, its state after that, and who it was.
+    pub(crate) agent: Option<(u64, u64, String)>,
     /// What was in view and selected on those that were left.
     left: HashMap<Id, ((Pt, f64), Ids)>,
 }

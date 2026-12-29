@@ -236,9 +236,7 @@ fn send(a: &Access, path: &str, body: Option<&Value>) -> Result<Value, Failure> 
     }
     // Google puts it in a list
     let said = [&v["error"]["message"], &v[0]["error"]["message"], &v["error"]].into_iter().find_map(Value::as_str);
-    // some repeat the key that was wrong
-    let hidden = |s: &str| if a.key.is_empty() { s.to_string() } else { s.replace(&a.key, "(key)") };
-    let said = said.map(|s| format!(": {}", hidden(s).chars().take(300).collect::<String>())).unwrap_or_default();
+    let said = said.map(|s| format!(": {}", told(a, s))).unwrap_or_default();
     let what = match status {
         401 | 403 => plain("app.bad_key", "The service didn't accept the key").into(),
         404 => plain("app.unknown_model", "The service doesn't know this model or address").into(),
@@ -246,6 +244,13 @@ fn send(a: &Access, path: &str, body: Option<&Value>) -> Result<Value, Failure> 
         _ => fill_plain("app.error", "The service answered with error {number}", &[("number", &status.to_string())]),
     };
     Err(Failure { status: Some(status), text: what + &said })
+}
+
+/// What a service says, short enough to be shown. Some repeat the key that was wrong.
+fn told(a: &Access, s: &str) -> String {
+    let s = if a.key.is_empty() { s.to_string() } else { s.replace(&a.key, "(key)") };
+    let short: String = s.chars().filter(|c| !c.is_control() || *c == '\n').take(300).collect();
+    if short.len() < s.len() { short + "…" } else { short }
 }
 
 /// The models to choose from.
@@ -455,7 +460,7 @@ pub fn answer(a: &Access, q: &Question) -> Result<Option<String>, String> {
         return Ok(None);
     }
     if let Some(r) = choice["message"]["refusal"].as_str() {
-        return Err(format!("{}: {r}", declined()));
+        return Err(format!("{}: {}", declined(), told(a, r)));
     }
     Ok(Some(choice["message"]["content"].as_str().unwrap_or_default().to_string()))
 }

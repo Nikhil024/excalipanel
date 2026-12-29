@@ -89,12 +89,13 @@ changed, and what's wrong, each with its line. If anything is wrong, nothing is 
 - `exchange-1.json` is the [schema](exchange-1.json), and **Show an example** shows what it looks like
 - What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
 - If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first
+- If something with the same `id` is in another place here, it's listed that it moves, as it may be something else
 - An object isn't put on any diagram by it, and diagrams and flows in the file are passed over. The page counts them
 - YAML has anchors, tags and several documents. None of these are read, and what's too deep or too large is refused
 
 ### C4 diagrams of Mermaid
 
-The same page reads `C4Context`, `C4Container` and `C4Component`, also several in one document. They become objects, connections and a diagram each. All other
+The same page reads `C4Context`, `C4Container` and `C4Component`, also several in one document and next to other Mermaid. They become objects, connections and a diagram each. All other
 Mermaid is only drawn as shapes, by **Mermaid to Excalidraw** as before.
 
 ![A C4 diagram that's imported](screenshots/204-import-c4.png)
@@ -110,9 +111,11 @@ Mermaid is only drawn as shapes, by **Mermaid to Excalidraw** as before.
 
 - The names in the code are kept as external ids. So a container diagram that uses the names of an earlier context diagram is about the same
   things, and adds what's inside them. Names such as `db` are easily used for something else in another file: you're told if something
-  would get another name by it
+  would get another name, another type or another place by it. In one document, a name for things in two places stops the import
+- Where two diagrams describe the same thing in other words, the first one counts, and you're told
 - A container has to be in a `System_Boundary`, and a component in a `Container_Boundary`, unless the model knows it already. If not,
   nothing is imported
+- Large diagrams, with more than 250 things or 600 lines, are put in rows and not in layers
 - `Update…` lines and the like are passed over, and listed with their line. Anything else that isn't known stops the import
 - Importing the same again adds nothing. A diagram with the same title in the same place gets what it doesn't have yet
 

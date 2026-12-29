@@ -643,14 +643,14 @@ pub fn duplicate(m: &Model, g: &Graph, ids: &[Id], new_id: &mut dyn FnMut() -> I
                 } else {
                     c.parent = c.parent.map(|p| new.get(&p).cloned().unwrap_or(p));
                 }
-                (c.created, c.updated, c.external_id) = (0, 0, None);
+                (c.created, c.updated, c.external_id, c.handles) = (0, 0, None, vec![]);
                 more.push(Command::Put { record: Record::Object(Arc::new(c)) });
             }
             for c in m.connections.values().filter(|c| new.contains_key(&c.from) && new.contains_key(&c.to)) {
                 let mut k = Connection::clone(c);
                 (k.id, k.from, k.to) = (new_id(), new[&c.from].clone(), new[&c.to].clone());
                 k.via = k.via.map(|v| new.get(&v).cloned().unwrap_or(v));
-                (k.created, k.updated, k.external_id) = (0, 0, None);
+                (k.created, k.updated, k.external_id, k.handles) = (0, 0, None, vec![]);
                 more.push(Command::Put { record: Record::Connection(Arc::new(k)) });
             }
             let all: Vec<Command> = commands.iter().cloned().chain(more).collect();

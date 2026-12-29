@@ -38,23 +38,41 @@ pub struct View {
     pub connections: Vec<String>,
 }
 
-/// The lines of the code with their numbers, which may be in blocks of a document.
-fn code_lines(text: &str) -> Vec<(usize, &str)> {
-    let all: Vec<(usize, &str)> = text.lines().enumerate().map(|(i, l)| (i + 1, l)).collect();
-    if !text.contains("```mermaid") {
-        return all.into_iter().filter(|(_, l)| !l.trim_start().starts_with("```")).collect();
+/// The diagrams in a text with the numbers of their lines. If it has blocks of Mermaid these are it, and else all of it.
+fn blocks(text: &str) -> Vec<Vec<(usize, &str)>> {
+    let fence = |l: &str| {
+        let l = l.trim_start();
+        let rest = l.trim_start_matches(['`', '~']);
+        (l.len() - rest.len() >= 3).then(|| rest.trim().to_lowercase())
+    };
+    let all = || text.lines().enumerate().map(|(i, l)| (i + 1, l));
+    if !all().any(|(_, l)| fence(l).as_deref() == Some("mermaid")) {
+        return vec![all().filter(|(_, l)| fence(l).is_none()).collect()];
     }
-    let mut inside = false;
-    let mut out = vec![];
-    for (n, l) in all {
-        let s = l.trim_start();
-        if s.starts_with("```") {
-            inside = !inside && s.starts_with("```mermaid");
-        } else if inside {
-            out.push((n, l));
+    let (mut out, mut inside, mut mine) = (vec![], false, false);
+    for (n, l) in all() {
+        match fence(l) {
+            Some(what) => {
+                mine = !inside && what == "mermaid";
+                inside = !inside;
+                if mine {
+                    out.push(vec![]);
+                }
+            }
+            None if mine => out.last_mut().expect("just added").push((n, l)),
+            None => {}
         }
     }
     out
+}
+
+/// The first line of a diagram that says something, after what's in front of it.
+fn first_line<'a>(block: &[(usize, &'a str)]) -> Option<(usize, &'a str)> {
+    let mut in_front = false;
+    block.iter().map(|(n, l)| (*n, l.trim())).find(|(_, l)| {
+        in_front ^= *l == "---";
+        !in_front && !l.is_empty() && *l != "---" && !l.starts_with("%%")
+    })
 }
 
 fn starts(l: &str) -> Option<&str> {
@@ -62,18 +80,13 @@ fn starts(l: &str) -> Option<&str> {
     (word.starts_with("C4") && word[2..].chars().all(char::is_alphanumeric) && l.trim() == word).then_some(word)
 }
 
+fn is_c4_block(block: &[(usize, &str)]) -> bool {
+    first_line(block).and_then(|(_, l)| starts(l)).is_some_and(|w| w.len() > 2)
+}
+
 /// Whether a text is a C4 diagram of Mermaid, or a document with one.
 pub fn is_c4(text: &str) -> bool {
-    let mut in_front = false;
-    for (_, l) in code_lines(text) {
-        let l = l.trim();
-        if l == "---" {
-            in_front = !in_front;
-        } else if !in_front && !l.is_empty() && !l.starts_with("%%") {
-            return starts(l).is_some_and(|w| w.len() > 2);
-        }
-    }
-    false
+    text.contains("C4") && blocks(text).iter().any(|b| is_c4_block(b))
 }
 
 /// What's between the brackets of a line, with what follows them. Texts can be in quotes, and some have a name.
@@ -200,7 +213,18 @@ struct Rel {
 /// Reads all diagrams in a text. `known` tells what the model has under a name already.
 pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
     let mut out = C4::default();
-    let lines = code_lines(text);
+    let mut lines: Vec<(usize, &str)> = vec![];
+    // where each diagram of a document begins
+    let mut begins: HashSet<usize> = HashSet::new();
+    for b in blocks(text) {
+        if is_c4_block(&b) {
+            begins.extend(b.first().map(|l| l.0));
+            lines.extend(b);
+        } else if let Some((n, l)) = first_line(&b) {
+            let word = l.split_whitespace().next().unwrap_or_default().to_string();
+            out.notes.push(Issue { message: format!("This is a `{word}` and not C4, so it's passed over. It can be drawn as shapes."), path: word, line: Some(n) });
+        }
+    }
     let bad = |out: &mut C4, line: usize, what: &str, message: String| out.issues.push(Issue { path: what.into(), line: Some(line), message });
     if lines.len() > MOST_LINES {
         bad(&mut out, MOST_LINES, "", format!("It has more than {MOST_LINES} lines."));
@@ -258,6 +282,9 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
     for (n, l) in &lines {
         let n = *n;
         let l = l.trim();
+        if begins.contains(&n) {
+            in_front = false;
+        }
         if l == "---" {
             in_front = !in_front;
             continue;
@@ -405,7 +432,21 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
             Some(was) if plain_name(&was.name) != plain_name(&t.name) && !was.slight && !t.slight => {
                 bad(&mut out, n, &id, format!("“{id}” is called “{}” in line {}, and “{}” here.", was.name, was.line, t.name));
             }
+            Some(was) if t.parent.is_some() && was.parent.is_some() && t.parent != was.parent => {
+                let place = |p: &Option<String>| p.clone().unwrap_or_default();
+                bad(&mut out, n, &id, format!("“{id}” is in “{}” in line {}, and in “{}” here. If these are two things, give one of them another name.", place(&was.parent), was.line, place(&t.parent)));
+            }
             Some(was) => {
+                // the first one counts where both say something
+                let mut note = |what: &str| out.notes.push(Issue { path: id.clone(), line: Some(n), message: format!("“{id}” has another {what} in line {}, so this one isn't read.", was.line) });
+                for (a, b, what) in [(&was.text, &t.text, "description"), (&was.technology, &t.technology, "technology"), (&was.link, &t.link, "link")] {
+                    if !a.is_empty() && !b.is_empty() && a != b {
+                        note(what);
+                    }
+                }
+                if was.group_parent.is_some() && t.group_parent.is_some() && was.group_parent != t.group_parent {
+                    note("group around it");
+                }
                 // each of them can say something that the other doesn't
                 if was.slight && !t.slight {
                     (was.name, was.external) = (t.name, t.external);
@@ -500,40 +541,92 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
     out.file = json!({ "format": FORMAT, "version": FORMAT_VERSION, "technologies": technologies, "objects": objects, "connections": connections });
 }
 
-/// Puts what was read on diagrams, once it's in the model. One that has the same name and looks into the same gets what
-/// it doesn't have yet. Gives what to do, and for each diagram its name and whether it's new or gets something.
-pub fn views(m: &Model, views: &[View], new_id: &mut dyn FnMut() -> Id) -> (Vec<Command>, Vec<(String, Option<bool>)>) {
-    let mut now = m.clone();
-    let (mut out, mut told) = (vec![], vec![]);
-    let object = |s: &str| m.objects.values().find(|o| o.external_id.as_deref() == Some(s) && o.kind != ObjectKind::Root);
-    let connection = |s: &String| m.connections.values().find(|c| c.external_id.as_ref() == Some(s)).map(|c| c.id.clone());
+/// A diagram that's there or is to be made, with what goes on it.
+struct Shown {
+    diagram: Arc<Diagram>,
+    is_new: bool,
+    objects: Vec<Id>,
+    connections: HashSet<Id>,
+}
+
+/// Which diagram each of them is, once all of it is in the model. One that has the same name and looks into the same is
+/// taken for the same.
+fn shown(m: &Model, views: &[View], new_id: &mut dyn FnMut() -> Id) -> Vec<Shown> {
+    let objects: HashMap<&str, &Arc<super::Object>> =
+        m.objects.values().filter(|o| o.kind != ObjectKind::Root).filter_map(|o| Some((o.external_id.as_deref()?, o))).collect();
+    let connections: HashMap<&str, &Id> = m.connections.values().filter_map(|c| Some((c.external_id.as_deref()?, &c.id))).collect();
+    let mut out: Vec<Shown> = vec![];
     for v in views {
-        let ids: Vec<Id> = v.objects.iter().filter_map(|o| object(o)).map(|o| o.id.clone()).collect();
+        let ids: Vec<Id> = v.objects.iter().filter_map(|o| objects.get(o.as_str())).map(|o| o.id.clone()).collect();
         // without a boundary it's what most of its parts are in
         let parents = ids.iter().filter_map(|i| m.objects.get(i)?.parent.clone()).find(|p| m.objects.get(p).and_then(|p| p.kind.level_inside()) == Some(v.level));
-        let scope = v.scope.as_deref().and_then(object).map(|o| o.id.clone()).or(parents);
+        let scope = v.scope.as_deref().and_then(|s| objects.get(s)).map(|o| o.id.clone()).or(parents);
         let Some(scope) = scope.or_else(|| Some(m.domains.get(m.landscape.default_domain.as_ref()?)?.root.clone())) else { continue };
         let Some(level) = m.objects.get(&scope).and_then(|o| o.kind.level_inside()) else { continue };
         let of = m.objects.get(&scope).map(|o| if o.kind == ObjectKind::Root { m.name_of(Kind::Domain, &o.domain) } else { o.name.clone() }).unwrap_or_default();
         let name = if v.title.trim().is_empty() { of } else { v.title.split_whitespace().collect::<Vec<_>>().join(" ") };
-        let there = now.diagrams.values().find(|d| d.scope == scope && plain_name(&d.name) == plain_name(&name)).cloned();
-        let is_new = there.is_none();
-        let d = there.unwrap_or_else(|| {
-            let order = now.diagrams.values().filter(|d| d.scope == scope).map(|d| d.order + 1.0).fold(0.0, f64::max);
-            let d = Arc::new(Diagram { id: new_id(), name: name.clone(), level, scope: scope.clone(), order, ..Default::default() });
-            out.push(Command::Put { record: Record::Diagram(d.clone()) });
-            now.diagrams.insert(d.id.clone(), d.clone());
-            d
-        });
         let above: HashSet<Id> = m.above(&scope).iter().map(|o| o.id.clone()).chain([scope.clone()]).collect();
         let fits = |id: &Id| m.objects.get(id).is_some_and(|o| o.kind.depth() <= level.depth()) && !above.contains(id);
-        let ids: Vec<Id> = ids.into_iter().filter(fits).collect();
-        let lines: HashSet<Id> = v.connections.iter().filter_map(connection).collect();
-        let commands = lay_out(m, &d, &ids, &|c| lines.contains(&c.id), new_id);
+        let ids = ids.into_iter().filter(fits);
+        let lines = v.connections.iter().filter_map(|c| connections.get(c.as_str())).map(|c| (*c).clone());
+        let same = |d: &Diagram| d.scope == scope && plain_name(&d.name) == plain_name(&name);
         // the next one in the code can be the same diagram
-        now = super::tried(&now, &commands, 0).unwrap_or(now);
-        told.push((name, if is_new { Some(true) } else { (!commands.is_empty()).then_some(false) }));
-        out.extend(commands);
+        if let Some(s) = out.iter_mut().find(|s| same(&s.diagram)) {
+            s.objects.extend(ids);
+            s.connections.extend(lines);
+            continue;
+        }
+        let there = m.diagrams.values().find(|d| same(d)).cloned();
+        let is_new = there.is_none();
+        let diagram = there.unwrap_or_else(|| {
+            let orders = m.diagrams.values().chain(out.iter().map(|s| &s.diagram)).filter(|d| d.scope == scope).map(|d| d.order + 1.0);
+            let order = orders.fold(0.0, f64::max);
+            Arc::new(Diagram { id: new_id(), name: name.clone(), level, scope: scope.clone(), order, ..Default::default() })
+        });
+        let (objects, connections) = (ids.collect(), lines.collect());
+        out.push(Shown { diagram, is_new, objects, connections });
     }
-    (out, told)
+    out
+}
+
+/// The name of each diagram, and whether it's new or gets something. Nothing is laid out for that.
+pub fn views_told(m: &Model, views: &[View]) -> Vec<(String, Option<bool>)> {
+    let one = |s: Shown| {
+        let on: HashSet<&Id> = s.diagram.placements.values().map(|p| &p.object).collect();
+        let gets = || {
+            let drawn: HashSet<&Id> = s.diagram.edges.values().map(|e| &e.connection).collect();
+            let all: HashSet<&Id> = on.iter().copied().chain(&s.objects).collect();
+            // a line to what's inside of something isn't drawn by itself
+            let line = |c: &Id| !drawn.contains(c) && m.connections.get(c).is_some_and(|c| all.contains(&c.from) && all.contains(&c.to));
+            s.objects.iter().any(|o| !on.contains(o)) || s.connections.iter().any(line)
+        };
+        let what = if s.is_new { Some(true) } else { gets().then_some(false) };
+        (s.diagram.name.clone(), what)
+    };
+    shown(m, views, &mut Id::new).into_iter().map(one).collect()
+}
+
+/// Puts what was read on diagrams, once it's in the model.
+pub fn views_drawn(m: &Model, views: &[View], new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
+    let mut out = vec![];
+    for s in shown(m, views, new_id) {
+        let more = lay_out(m, &s.diagram, &s.objects, &|c| s.connections.contains(&c.id), new_id);
+        if !s.is_new {
+            out.extend(more);
+            continue;
+        }
+        // all at once, as each command on its own takes a copy of the diagram
+        let mut d = Diagram::clone(&s.diagram);
+        let mut rest = vec![];
+        for c in more {
+            match c {
+                Command::Place { placement, .. } => drop(d.placements.insert(placement.id.clone(), placement)),
+                Command::Show { edge, .. } => drop(d.edges.insert(edge.id.clone(), edge)),
+                c => rest.push(c),
+            }
+        }
+        out.push(Command::Put { record: Record::Diagram(Arc::new(d)) });
+        out.extend(rest);
+    }
+    out
 }

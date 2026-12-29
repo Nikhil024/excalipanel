@@ -86,6 +86,8 @@ impl Tally {
 #[serde(default)]
 pub struct Usage {
     pub pins: Vec<Id>,
+    /// What AI apps call things, for those that the project doesn't have yet. See `proposal::kept_name`.
+    pub found: BTreeMap<String, Id>,
     pub opened: Tally,
     pub changed: Tally,
 }

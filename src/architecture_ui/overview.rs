@@ -50,6 +50,11 @@ impl App {
 
     fn with_usage(&mut self, f: impl FnOnce(&mut Usage)) {
         let Some(id) = self.session().map(|s| s.project().id.clone()) else { return };
+        self.with_usage_of(id, f);
+    }
+
+    /// The same for a project that needn't be in front.
+    pub(super) fn with_usage_of(&mut self, id: Id, f: impl FnOnce(&mut Usage)) {
         f(self.architecture.local.projects.entry(id).or_default());
         if let Some(d) = self.data_folder()
             && let Ok(text) = serde_json::to_vec(&self.architecture.local.projects)

@@ -30,6 +30,12 @@ pub struct Inspector {
     look: bool,
 }
 
+impl Inspector {
+    pub(super) fn is_typing(&self) -> bool {
+        self.typing.is_some()
+    }
+}
+
 pub fn status_word(s: Status) -> &'static str {
     match s {
         Status::Live => t("arch.live", "Live"),

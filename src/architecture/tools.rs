@@ -232,7 +232,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             "counts": { "objects": m.objects.len() - m.domains.len(), "connections": m.connections.len(), "diagrams": m.diagrams.len(), "flows": m.flows.len(), "decisions": m.decisions.len() },
         }),
         Record::Domain(d) => json!({
-            "id": d.id, "name": d.name, "description": d.description,
+            "id": d.id, "name": d.name, "description": d.description, "known_as": d.handles,
             "objects": g.children(&d.root).iter().map(|o| object_row(m, &m.objects[o])).collect::<Vec<_>>(),
             "diagrams": all_named(m, Kind::Diagram, g.diagrams(&d.root)),
         }),
@@ -248,7 +248,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             let more = json!({
                 "parent": parent.map(|p| named(m, Kind::Object, p)), "description": o.description, "links": links_of(&o.links),
                 "technologies": all_named(m, Kind::Technology, &o.technologies), "tags": all_named(m, Kind::Tag, &o.tags),
-                "groups": all_named(m, Kind::Object, &o.groups), "group_parent": o.group_parent.as_ref().map(|p| named(m, Kind::Object, p)), "external_id": o.external_id,
+                "groups": all_named(m, Kind::Object, &o.groups), "group_parent": o.group_parent.as_ref().map(|p| named(m, Kind::Object, p)), "external_id": o.external_id, "known_as": o.handles,
                 "inside": g.children(id).iter().map(|c| object_row(m, &m.objects[c])).collect::<Vec<_>>(),
                 "outgoing": lines(true), "incoming": lines(false),
                 "shown_on": all_named(m, Kind::Diagram, g.shown_in(id)), "diagrams_inside": all_named(m, Kind::Diagram, g.diagrams(id)),
@@ -261,7 +261,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             let mut v = connection_row(m, c);
             let more = json!({
                 "description": c.description, "links": links_of(&c.links), "technologies": all_named(m, Kind::Technology, &c.technologies),
-                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
+                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "known_as": c.handles, "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
                 "flows": super::inventory::told_in(m, id).iter().map(|f| named(m, Kind::Flow, f)).collect::<Vec<_>>(),
             });
             v.as_object_mut().zip(more.as_object()).into_iter().for_each(|(v, more)| v.extend(more.clone()));
@@ -339,6 +339,8 @@ pub fn dependency_list(m: &Model, g: &Graph, object: &str, reaching: bool) -> Va
 pub struct Asked {
     pub commands: Vec<Command>,
     pub ids: BTreeMap<String, Id>,
+    /// The new ones that got no name to refer to them by.
+    unnamed: Vec<Id>,
     /// The records that it's about, and not only touches.
     pub about: HashSet<Id>,
     /// What some of them come with.
@@ -459,9 +461,10 @@ impl Asking<'_> {
 
     fn done_new(&mut self, handle: Option<String>, id: &str) {
         self.out.about.insert(id.into());
-        // what has no name of its own is told by the order it came in
-        let n = self.out.ids.len() + 1;
-        self.out.ids.insert(handle.unwrap_or_else(|| format!("new {n}")), id.into());
+        match handle {
+            Some(h) => drop(self.out.ids.insert(h, id.into())),
+            None => self.out.unnamed.push(id.into()),
+        }
     }
 
     fn change(&mut self, v: &Value) -> Result<(), String> {
@@ -751,6 +754,9 @@ impl Asking<'_> {
                         c.push(Command::Hide { diagram: id.clone(), edge: e.id.clone() });
                     }
                 }
+                // those that nobody asked to take off, but that can't stay without what they're at
+                let along = d.edges.values().filter(|e| (gone.contains(&e.from) || gone.contains(&e.to)) && !connections.contains(&e.connection));
+                self.out.effects.extend(along.map(|e| Effect::LineGone(self.now.name_of(Kind::Connection, &e.connection), d.name.clone())));
                 self.put(c)
             }
             "show" => {
@@ -824,6 +830,18 @@ pub fn translated(m: &Model, changes: &[Value], new_id: &mut dyn FnMut() -> Id, 
     let mut a = Asking { now: m.clone(), out: Asked::default(), time, new_id };
     for (i, v) in changes.iter().enumerate() {
         a.change(v).map_err(|e| format!("changes[{i}]: {}", e.trim_end_matches('.')))?;
+    }
+    // what has no name is told by the order it came in, once all names that were given are known
+    let mut n = 0;
+    for id in std::mem::take(&mut a.out.unnamed) {
+        let free = loop {
+            n += 1;
+            let h = format!("new {n}");
+            if !a.out.ids.contains_key(&h) {
+                break h;
+            }
+        };
+        a.out.ids.insert(free, id);
     }
     Ok(a.out)
 }
@@ -919,6 +937,12 @@ pub fn to_mend(m: &Model, asked: &Asked) -> Vec<Value> {
 pub fn only_draws(c: &[Command]) -> bool {
     let free = |c: &Command| matches!(c, Command::Patch { kind: Kind::Diagram, fields, .. } if fields.keys().all(|k| matches!(k.as_str(), "drawing" | "under" | "background")));
     c.iter().all(free)
+}
+
+/// The same for something that was done.
+pub fn only_drew(set: &ChangeSet) -> bool {
+    let rest = |d: &Diagram| Diagram { drawing: vec![], under: vec![], background: None, camera: None, updated: 0, ..d.clone() };
+    set.changes.iter().all(|c| matches!((&c.before, &c.after), (Some(Record::Diagram(a)), Some(Record::Diagram(b))) if rest(a) == rest(b)))
 }
 
 /// Has a step's kind be told by its word, for the description of the tool.

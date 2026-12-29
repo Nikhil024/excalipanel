@@ -329,7 +329,7 @@ pub fn clones(m: &Model, objects: &[Id], connections: &[Id], new_id: &mut dyn Fn
         // in the copy of a group rather than in the group, if that's copied as well
         let other = |g: &Id| ids.get(g).unwrap_or(g).clone();
         let (groups, group_parent) = (o.groups.iter().map(other).collect(), o.group_parent.as_ref().map(other));
-        let n = Object { id: other(&o.id), name, groups, group_parent, external_id: None, created: 0, updated: 0, ..Object::clone(o) };
+        let n = Object { id: other(&o.id), name, groups, group_parent, external_id: None, handles: vec![], created: 0, updated: 0, ..Object::clone(o) };
         let n = Object { icon: n.icon.clone().filter(|i| m.technologies.contains_key(i)), ..n };
         out.push(Command::Put { record: Record::Object(Arc::new(n)) });
     }
@@ -337,7 +337,7 @@ pub fn clones(m: &Model, objects: &[Id], connections: &[Id], new_id: &mut dyn Fn
         let (Some(from), Some(to)) = (ids.get(&c.from), ids.get(&c.to)) else { continue };
         let id = new_id();
         let via = c.via.as_ref().map(|v| ids.get(v).unwrap_or(v).clone());
-        let n = Connection { id: id.clone(), from: from.clone(), to: to.clone(), via, external_id: None, created: 0, updated: 0, ..Connection::clone(c) };
+        let n = Connection { id: id.clone(), from: from.clone(), to: to.clone(), via, external_id: None, handles: vec![], created: 0, updated: 0, ..Connection::clone(c) };
         ids.insert(c.id.clone(), id);
         out.push(Command::Put { record: Record::Connection(Arc::new(n)) });
     }

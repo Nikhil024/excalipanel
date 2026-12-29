@@ -53,6 +53,10 @@ the file is in [`schema-1.json`](schema-1.json), and an example is
 - Versions and drafts have the same ids as the model they were made from. That's how they're compared.
 - Copying to another project gives new ids to all of it, and to the project itself.
 - `externalId` is what something is called where it was imported from. Nothing refers to it.
+- `handles` of a domain, an object or a connection is what AI apps call it that looked at code: a list, as several can have
+  another name for it. It's only there to find the record again (`proposal::kept_name`). A name that isn't in it is as before, so
+  it's an optional field and `schema` stays 1. What `exchange::redacted` would change is in there as `#` with 16 digits, the FNV-1a
+  hash of it. Copies of an object have none
 
 ## What's in what
 

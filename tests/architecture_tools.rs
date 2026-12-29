@@ -447,7 +447,7 @@ fn how_things_are_now_is_what_counts() {
     h.run_steps(3);
     assert_eq!(*h.state().session().unwrap().showing(), Showing::Current);
     push(&mut h, "Take over 1");
-    assert!(object(&h, "New one").external_id.as_deref() == Some("x:new"));
+    assert_eq!(object(&h, "New one").handles, ["x:new"]);
     assert_eq!(h.state().session().unwrap().project().journal.last().unwrap().author, "Ann", "it's the user who took it over");
 
     // what was decided is refused in the model's own words
@@ -521,7 +521,7 @@ fn code_becomes_a_proposal() {
     assert_eq!(m.objects.len() - was.objects.len(), 5);
     assert_eq!(m.connections.len(), 4);
     let orders = object(&h, "Orders");
-    assert_eq!((orders.kind, orders.external_id.as_deref()), (ObjectKind::App, Some("shop:services/orders")));
+    assert_eq!((orders.kind, &orders.handles[..], &orders.external_id), (ObjectKind::App, &["shop:services/orders".to_string()][..], &None));
     assert_eq!((orders.links[0].name.as_str(), orders.links[0].url.as_str()), ("services/orders/src/main.rs:2", "./services/orders/src/main.rs"));
     assert_eq!(m.technologies.values().find(|t| t.name == "Rust").unwrap().icon, "rust", "it's the one the app knows");
     // laid out on the diagrams they belong to, without lying over each other
@@ -729,7 +729,7 @@ fn c4_diagrams_become_a_model() {
 
     // again it's all here, and undo takes back one import at a time
     let again = read_import(&m, "", &c4("container"), Known::Update, &mut new_id, 1);
-    assert!(again.commands.is_empty() && again.rows.iter().all(|r| r.action == Action::Keep), "{:?}", again.rows);
+    assert!(again.is_empty() && again.commands.is_empty() && again.rows.iter().all(|r| r.action == Action::Keep), "{:?}", again.rows);
     // a component diagram fits now that its container is known
     let more = read_import(&m, "", &c4("component"), Known::Update, &mut new_id, 1);
     assert!(more.issues.is_empty(), "{:?}", more.issues);
@@ -775,12 +775,11 @@ fn c4_mistakes_are_told() {
     one("C4Container\nSystem_Boundary(s, \"S\") {\nContainer(a, \"A\")\nSystem(b, \"B\")\n}", 4, "can't be in a system");
     // several in one document, with blocks around them
     let doc = format!("# Library\n\n```mermaid\n{}```\nSome words\n```mermaid\n{}```\n```mermaid\nflowchart TD\n```\n", c4("container"), c4("component"));
-    let l = issues(&doc);
-    assert!(l.iter().all(|i| i.1.contains("flowchart")), "{l:?}");
-    let doc = doc.replace("```mermaid\nflowchart TD\n```\n", "");
     let i = read_import(&m, "", &doc, Known::Update, &mut new_id, 1);
     assert!(i.issues.is_empty(), "{:?}", i.issues);
-    let after = tried(&m, &i.commands, 1).unwrap();
+    // what's drawn as shapes elsewhere is passed over, and told
+    assert_eq!(i.notes.iter().map(|n| (n.path.as_str(), n.line)).collect::<Vec<_>>(), [("flowchart", Some(36))]);
+    let after = tried(&m, &i.finished(&m, &mut new_id, 1), 1).unwrap();
     assert!(after.problems().is_empty() && after.diagrams.len() == 2);
     // no text ends the app
     for bad in ["C4Context", "C4Context\n(", "C4Context\nRel(", "C4Context\nSystem()", "C4Context\nSystem(\"\")", "C4Context\nBiRel(a)", "C4", "C4Context\n}\n}", "C4Context\nSystem(é, \"é\", $x=\"=\")", "---\ntitle: x"] {

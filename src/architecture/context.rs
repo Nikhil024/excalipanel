@@ -5,7 +5,7 @@
 //! answer can only refer to those. What comes back is only data: it's read strictly, and changes nothing by itself.
 
 use super::exchange::redacted;
-use super::{Command, Connection, Diagram, Direction, Graph, Id, Kind, Model, Object, ObjectKind, Status, dependencies, report::status_name, view};
+use super::{Command, Connection, DecisionStatus, Diagram, Direction, Flow, Graph, Id, Kind, Model, Object, ObjectKind, Status, StepKind, dependencies, report::status_name, view};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -20,6 +20,8 @@ const MOST_AROUND: usize = 80;
 const MOST_ANSWER: usize = 200_000;
 const MOST_STATEMENTS: usize = 40;
 const LONGEST_STATEMENT: usize = 1200;
+/// More than this nobody follows.
+const MOST_CITES: usize = 12;
 pub const LONGEST_CAPTION: usize = 160;
 const LONGEST_DESCRIPTION: usize = 6000;
 
@@ -61,7 +63,8 @@ impl Context {
 
 /// A text of the user's in quotes, without what's private.
 fn quoted(s: &str) -> String {
-    let s = redacted(s.trim());
+    // in the preview nobody could look through what isn't seen
+    let s: String = redacted(&cleaned(s)).chars().filter(|c| !matches!(c, '\u{200c}' | '\u{200d}')).collect();
     let short: String = s.chars().take(LONGEST).collect();
     let more = if short.len() < s.len() { "…" } else { "" };
     Value::String(short + more).to_string()
@@ -232,7 +235,13 @@ pub fn context(m: &Model, g: &Graph, about: &About, withheld: &BTreeSet<Id>) -> 
                 w.list("Shows", list);
                 let lines: Vec<Id> = d.edges.values().map(|e| e.connection.clone()).collect();
                 connections.extend(lines.into_iter().filter(|c| m.connections.get(c).cloned().is_some_and(|c| w.may_connection(&c))));
-                let mut flows: Vec<Id> = m.flows.values().filter(|f| f.diagram == *id).map(|f| f.id.clone()).collect();
+                // one that tells of something that's left out says so with its name
+                let told = |f: &Flow| super::all_steps(&f.steps).iter().flat_map(|s| match &s.kind {
+                    StepKind::Process { object } => vec![object.clone()],
+                    StepKind::Message { from, to, .. } => vec![from.clone(), to.clone()],
+                    _ => vec![],
+                }).flatten().filter(|o| m.objects.contains_key(o)).collect::<Vec<Id>>();
+                let mut flows: Vec<Id> = m.flows.values().filter(|f| f.diagram == *id && told(f).iter().all(|o| w.may_object(o))).map(|f| f.id.clone()).collect();
                 flows.sort();
                 let flows = flows.iter().take(20).map(|f| w.name(Kind::Flow, f)).collect();
                 w.list("Flows told on it", flows);
@@ -291,6 +300,15 @@ pub fn context(m: &Model, g: &Graph, about: &About, withheld: &BTreeSet<Id>) -> 
     }
     let of: HashSet<&Id> = mine.iter().map(|r| &r.1).collect();
     let mut decisions: Vec<_> = m.decisions.values().filter(|d| d.objects.iter().chain(&d.diagrams).any(|i| of.contains(i))).cloned().collect();
+    // what isn't decided is nobody else's business, as in exports, and neither is what's about something that's left out
+    decisions.retain(|d| {
+        let decided = matches!(d.status, DecisionStatus::Accepted | DecisionStatus::Superseded | DecisionStatus::Deprecated);
+        let domains = d.objects.iter().chain(d.diagrams.iter().filter_map(|i| m.diagrams.get(i)).map(|d| &d.scope)).filter_map(|o| m.objects.get(o)).map(|o| &o.domain);
+        let mut fine = true;
+        // all of them are asked, to know all domains
+        domains.for_each(|d| fine &= w.may(d));
+        decided && fine
+    });
     decisions.sort_by_key(|d| d.number);
     if !decisions.is_empty() {
         w.line("");
@@ -373,10 +391,28 @@ pub fn json_in(answer: &str) -> Option<Value> {
     serde_json::from_str(text.get(a..=b)?).ok()
 }
 
-/// A text of an answer without what isn't seen or changes how the rest is read.
+/// Signs that nobody sees, or that change how others are read.
+fn is_unseen(c: char) -> bool {
+    c.is_control() && c != '\n'
+        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{200b}' | '\u{200e}' | '\u{200f}')
+        || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// A text without what isn't seen or changes how the rest is read.
 pub fn cleaned(s: &str) -> String {
-    let bad = |c: char| c.is_control() && c != '\n' || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}');
-    s.replace("\r\n", "\n").replace('\t', " ").chars().filter(|c| !bad(*c)).collect::<String>().trim().to_string()
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.trim().chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' if chars.peek() == Some(&'\n') => {}
+            '\t' => out.push(' '),
+            // Persian and others have these between letters, and pictures of several people too
+            '\u{200c}' | '\u{200d}' if !(out.ends_with(|b: char| !b.is_ascii()) && chars.peek().is_some_and(|n| !n.is_ascii() && !is_unseen(*n))) => {}
+            c if is_unseen(c) => {}
+            c => out.push(c),
+        }
+    }
+    out.trim().to_string()
 }
 
 /// The same on one line.
@@ -410,12 +446,18 @@ pub struct Explanation {
 
 /// Takes the names in brackets out of a text, and gives them.
 fn without_names(s: &str) -> (String, Vec<String>) {
+    /// How far the end of a name in brackets can be.
+    const NEAR: usize = 60;
+    // more than any text can be here
+    let s = &s[..s.char_indices().nth(4 * LONGEST_DESCRIPTION).map_or(s.len(), |c| c.0)];
     let (mut out, mut names) = (String::new(), vec![]);
     let mut rest = s;
     while let Some(i) = rest.find('[') {
         let (before, from) = rest.split_at(i);
         out += before;
-        let name = from[1..].split(']').next().unwrap_or_default();
+        // names are short, so there's no use in looking far
+        let near = from.char_indices().nth(NEAR).map_or(from.len(), |c| c.0);
+        let name = from[1..near].split(']').next().unwrap_or_default();
         let is_name = |n: &str| n.len() > 1 && n.starts_with(|c: char| c.is_ascii_uppercase()) && n[1..].chars().all(|c| c.is_ascii_digit());
         let all: Vec<&str> = name.split([',', ' ']).filter(|n| !n.is_empty()).collect();
         if !all.is_empty() && all.iter().all(|n| is_name(n)) && from.len() > name.len() + 1 {
@@ -433,9 +475,22 @@ fn without_names(s: &str) -> (String, Vec<String>) {
     (out + rest, names)
 }
 
-fn related(m: &Model, a: &str, b: &str) -> bool {
-    let near = |x: &str, y: &str| m.is_within(x, y);
-    near(a, b) || near(b, a) || m.connections.values().any(|c| near(&c.from, a) && near(&c.to, b) || near(&c.from, b) && near(&c.to, a))
+/// Which of these are connected, also through what's inside, or are in one another. Each pair is there in both orders.
+fn related(m: &Model, all: &BTreeSet<Id>) -> HashSet<(Id, Id)> {
+    let around = |id: &str| -> Vec<Id> { std::iter::once(id.to_string()).chain(m.above(id).iter().map(|o| o.id.clone())).filter(|i| all.contains(i)).collect() };
+    let mut out = HashSet::new();
+    let mut put = |a: &Id, b: &Id| {
+        out.insert((a.clone(), b.clone()));
+        out.insert((b.clone(), a.clone()));
+    };
+    for id in all {
+        around(id).iter().for_each(|o| put(id, o));
+    }
+    for c in m.connections.values() {
+        let (from, to) = (around(&c.from), around(&c.to));
+        from.iter().for_each(|a| to.iter().for_each(|b| put(a, b)));
+    }
+    out
 }
 
 /// Reads an explanation. Only what was in the text can be cited, so nothing leads to a record that somebody made up.
@@ -461,18 +516,24 @@ pub fn read_explanation(m: &Model, c: &Context, answer: &str) -> Option<Explanat
             continue;
         }
         let (mut cites, mut wrong) = (vec![], 0);
-        for n in s.cites.iter().chain(&inner).take(40) {
+        for n in s.cites.iter().chain(&inner).take(MOST_CITES) {
             match c.refs.get(n.trim().trim_matches(['[', ']'])).filter(|r| m.get(r.0, &r.1).is_some()) {
                 Some(r) if !cites.contains(r) => cites.push(r.clone()),
                 Some(_) => {}
                 None => wrong += 1,
             }
         }
-        let objects: Vec<&Id> = cites.iter().filter(|r| r.0 == Kind::Object).map(|r| &r.1).collect();
-        let joined = cites.iter().any(|r| r.0 != Kind::Object);
-        let apart = objects.len() > 1 && !joined && !objects.iter().enumerate().any(|(i, a)| objects[i + 1..].iter().any(|b| related(m, a, b)));
-        let doubt = if cites.is_empty() { Some(Doubt::NoSource) } else { apart.then_some(Doubt::NotConnected) };
+        let doubt = cites.is_empty().then_some(Doubt::NoSource);
         out.statements.push(Statement { text, cites, wrong, doubt });
+    }
+    // worked out once for all of them, as a model can be large
+    let objects = |s: &Statement| -> Vec<Id> { if s.cites.iter().any(|r| r.0 != Kind::Object) { vec![] } else { s.cites.iter().map(|r| r.1.clone()).collect() } };
+    let near = related(m, &out.statements.iter().flat_map(objects).collect());
+    for s in &mut out.statements {
+        let all = objects(s);
+        if all.len() > 1 && !all.iter().enumerate().any(|(i, a)| all[i + 1..].iter().any(|b| near.contains(&(a.clone(), b.clone())))) {
+            s.doubt = Some(Doubt::NotConnected);
+        }
     }
     let unknown = raw.unknown.iter().map(|u| cleaned_line(&without_names(u).0).chars().take(300).collect::<String>());
     out.unknown = unknown.filter(|u| !u.is_empty()).take(12).collect();

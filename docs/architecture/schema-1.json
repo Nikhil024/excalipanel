@@ -72,6 +72,7 @@
         "name": { "type": "string" },
         "root": { "$ref": "#/$defs/id", "description": "An object of the kind root." },
         "description": { "$ref": "#/$defs/markdown" },
+        "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
         "order": { "type": "number" },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
@@ -102,6 +103,7 @@
         },
         "groupParent": { "$ref": "#/$defs/id", "description": "The group that a group is in." },
         "externalId": { "type": "string" },
+        "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }
@@ -122,6 +124,7 @@
         "tags": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Tags." },
         "technologies": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Technologies." },
         "externalId": { "type": "string" },
+        "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }

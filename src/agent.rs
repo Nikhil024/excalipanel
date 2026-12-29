@@ -847,6 +847,7 @@ impl App {
                 || self.is_asking()
                 || matches!(self.dialog, Some(Dialog::Unsaved(_) | Dialog::Address { .. } | Dialog::Architecture(_)))
                 || self.architecture.chooser.is_some()
+                || self.is_typing_about_model()
                 || ctx.input(|i| i.pointer.any_down());
             if self.presented().is_some() && !reads {
                 let _ = r.reply.send(Err("The user is giving a presentation. Try again when it's over.".into()));
@@ -880,11 +881,17 @@ impl App {
         if model_tools::knows(tool).is_some() {
             return self.do_with_model(ctx, tool, args, &who);
         }
+        // what these do would end the flow, or change what it's told on
+        if self.is_playing() && !matches!(tool, "get_drawing" | "view_drawing" | "export_drawing" | "save_drawing") {
+            return Err(model_tools::PLAYING.into());
+        }
         match tool {
             "get_drawing" => self.describe_drawing(args),
             "view_drawing" => self.picture(args),
             "create_diagram" | "add_elements" | "update_elements" | "delete_elements" => {
                 self.keep_changes();
+                let state = |a: &App| a.session().map(|s| (s.number(), s.state()));
+                let was = state(self);
                 let before = (self.ed.scene.elements.clone(), self.ed.selected.clone(), self.ed.scene.files.clone());
                 // not in whatever colours the user has at the moment
                 let style = std::mem::take(&mut self.ed.style);
@@ -912,6 +919,13 @@ impl App {
                         return Err(format!("{e}. Nothing was changed."));
                     }
                 };
+                // the numbers that count changes also go up if nothing is different
+                let plain_of = |e: &Element| Element { version: 0, version_nonce: 0, updated: 0, ..e.clone() };
+                let now = self.ed.elements();
+                let changed = now.len() != before.0.len() || now.iter().zip(&before.0).any(|(a, b)| !Arc::ptr_eq(a, b) && plain_of(a) != plain_of(b));
+                if !changed {
+                    self.ed.scene.elements = before.0.clone();
+                }
                 self.ed.selected = before.1.into_iter().filter(|i| self.ed.get(i).is_some()).collect();
                 // the history of a project has who did it
                 let own = self.session_mut().map(|s| std::mem::replace(&mut s.author, who.clone()));
@@ -919,15 +933,20 @@ impl App {
                 if let (Some(own), Some(s)) = (own, self.session_mut()) {
                     s.author = own;
                 }
-                let state = self.session().map(|s| s.state());
-                if let Some(v) = &mut self.arch {
-                    v.agent = state;
-                }
                 self.home.open &= self.ed.elements().is_empty();
-                self.agent_left = Some(self.ed.scene.elements.clone());
+                // if nothing came of it, the last step is still whose it was
+                let now = state(self);
+                if now != was && let (Some((number, state)), Some(v)) = (now, &mut self.arch) {
+                    v.agent = Some((number, state, who.clone()));
+                } else if now.is_none() && changed {
+                    self.agent_left = Some((self.ed.scene.elements.clone(), who.clone()));
+                }
                 let ids: Ids = ids.into_iter().collect();
                 if let Some(b) = self.ed.bounds_of(&ids).filter(|b| !self.canvas.shows(b)) {
                     self.canvas.fit(b);
+                }
+                if !changed {
+                    return Ok(answer);
                 }
                 let undo = match self.keys(Action::Undo) {
                     k if k.is_empty() => plain("buttons.undo", "Undo").to_string(),
@@ -939,19 +958,27 @@ impl App {
             }
             "undo" => {
                 self.keep_changes();
-                let left = self.agent_left.take();
-                let same = match &mut self.arch {
+                let same = match &self.arch {
                     // someone may have changed another part of the project
-                    Some(v) => {
-                        let left = v.agent.take();
-                        left.is_some() && left == self.session().map(|s| s.state())
-                    }
-                    None => left.is_some_and(|l| same_elements(&l, &self.ed.scene.elements)),
+                    Some(v) => v.agent.is_some() && v.agent == self.session().map(|s| (s.number(), s.state(), who.clone())),
+                    None => self.agent_left.as_ref().is_some_and(|l| l.1 == who && same_elements(&l.0, &self.ed.scene.elements)),
                 };
                 if !same {
-                    return Err("There's nothing of yours to take back, or the user changed the drawing since".into());
+                    return Err("There's nothing of yours to take back, or somebody changed the drawing since".into());
                 }
+                let drew = self.session().and_then(|s| s.last_step()).is_none_or(crate::architecture::tools::only_drew);
+                if self.arch.is_some() && !self.prefs.architecture_ai.changes && !drew {
+                    return Err(format!("{}. Nothing was changed", model_tools::NOT_ALLOWED));
+                }
+                self.agent_left = None;
+                if let Some(v) = &mut self.arch {
+                    v.agent = None;
+                }
+                let own = self.session_mut().map(|s| std::mem::replace(&mut s.author, who.clone()));
                 self.undo();
+                if let (Some(own), Some(s)) = (own, self.session_mut()) {
+                    s.author = own;
+                }
                 self.say(ctx, fill("app.ai_undid", "{who} took back its last change", &[("who", &who)]));
                 Ok(json!({ "undone": true }))
             }
@@ -976,8 +1003,19 @@ impl App {
                 let ending = if self.arch.is_some() { architecture_ui::ENDING } else { "excalidraw" };
                 let given = drawing_path(args, &[ending])?;
                 let path = given.or(self.file()).ok_or("The drawing has no file yet, so path is needed")?;
-                if self.file().as_ref() != Some(&path) && path.exists() && args["overwrite"] != true {
-                    return Err(format!("{} exists already. Ask the user before replacing it", path.display()));
+                let own = self.file().is_some_and(|f| f == path || crate::app::same_file(&f, &path));
+                if !own && path.exists() {
+                    // that's a way to change a model too
+                    let project = std::fs::read_to_string(&path).is_ok_and(|t| architecture_ui::is_project(&t));
+                    if project && !self.prefs.architecture_ai.changes {
+                        return Err(format!("{} is another architecture project. {}. Nothing was saved", path.display(), model_tools::NOT_ALLOWED));
+                    }
+                    if args["overwrite"] != true {
+                        return Err(format!("{} exists already. Ask the user before replacing it", path.display()));
+                    }
+                }
+                if own && self.arch.is_some() && path.exists() && !self.file_is_as_known() && args["overwrite"] != true {
+                    return Err(format!("{} was changed by another program since it was opened. Ask the user before replacing it", path.display()));
                 }
                 self.ed.commit();
                 if !self.save_path(ctx, &path) {
@@ -1006,6 +1044,9 @@ impl App {
             "selected": self.ed.selected,
             "elements": all.iter().take(MANY).map(|e| describe(&self.ed, e)).collect::<Vec<_>>(),
         });
+        if self.arch.is_some() {
+            v["note"] = json!(model_tools::DATA);
+        }
         if self.at_home() {
             v["note"] = json!("No drawing is open yet. Whatever you add starts a new one");
         }

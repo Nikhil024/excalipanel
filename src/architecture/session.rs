@@ -379,6 +379,10 @@ impl Session {
     pub fn can_undo(&self) -> Option<&str> {
         self.steps.get(&self.showing)?.undo.last().filter(|_| !self.is_read_only()).map(|d| d.label.as_str())
     }
+    /// What the step did that would be taken back next.
+    pub fn last_step(&self) -> Option<&ChangeSet> {
+        self.steps.get(&self.showing)?.undo.last().map(|d| &d.set)
+    }
     pub fn can_redo(&self) -> Option<&str> {
         let d = self.steps.get(&self.showing)?.redo.last().filter(|_| !self.is_read_only())?;
         // a draft that was gone on with has more in it than was merged then

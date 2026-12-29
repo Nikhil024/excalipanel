@@ -24,9 +24,13 @@ Keys stay where they were: encrypted, with your other settings. They're never in
 Each time, you see what's sent before it goes, word for word. The window is made of the very request.
 
 - It has what you selected, what that's connected with, and decisions about it. Not the whole model
-- Mail addresses, paths on this computer and links with a key are taken out. That goes by how things are written, so look through it
-- Leave out whole domains with the boxes at the top. Then nothing of them is in it, and only that something was left out is said. It's
-  remembered for the project on this computer
+- Only decisions that were accepted go along, or once were. Drafts and rejected ones stay here, as in [exports](exchange.md#leaving-out-whats-private)
+- Mail addresses, also those in links, paths on this computer and links with a key are taken out. That goes by how things are written, so
+  look through it. Names in paths can have spaces, so sometimes a few words after a path go too
+- Signs that nobody can see are taken out, so nothing is sent that the window doesn't show
+- Leave out whole domains with the boxes at the top. Then nothing of them is in it, neither decisions and flows that have to do with them as
+  well, and only that something was left out is said. It's remembered for the project on this computer. A text about something else can
+  still name them: look for that
 - Cancelling changes nothing, and an answer that comes later is thrown away
 
 ## Explain
@@ -37,6 +41,7 @@ Select one or more things, or nothing for the diagram, and choose **Explain…**
 leads there.
 
 - A statement can only lead to what was sent. If it refers to anything else, it says so in red instead of leading somewhere
+- Each has 12 sources at most
 - If it's about things that the model doesn't connect, that's said too. **Not known** has what the model itself lacks, such as an owner
 - The app can't tell whether a statement is true, only what it leads to. Read it with that in mind
 

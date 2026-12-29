@@ -20,6 +20,12 @@ pub struct Navigator {
     naming: Option<(Kind, Naming)>,
 }
 
+impl Navigator {
+    pub(super) fn is_typing(&self) -> bool {
+        self.naming.is_some()
+    }
+}
+
 /// A line of the tree.
 struct Line {
     kind: Kind,

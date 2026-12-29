@@ -3,7 +3,7 @@
 
 use super::context::{cleaned, cleaned_line, json_in};
 use super::{
-    Command, Connection, Diagram, Direction, Id, Kind, Level, Link, Model, Object, ObjectKind, Record, Technology, domain_records, lay_out, links, plain_name,
+    Command, Connection, Diagram, Direction, exchange, Id, Kind, Level, Link, Model, Object, ObjectKind, Record, Technology, domain_records, lay_out, links, plain_name,
     technologies, tried,
 };
 use serde::Deserialize;
@@ -15,6 +15,8 @@ pub const MOST: usize = 400;
 const LONGEST_NAME: usize = 200;
 const LONGEST_TEXT: usize = 6000;
 const MOST_EVIDENCE: usize = 8;
+/// How many names of others one record keeps.
+const MOST_HANDLES: usize = 20;
 
 /// Where something was seen.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -56,7 +58,7 @@ pub enum What {
 /// One thing that's proposed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
-    /// What the others call it. It's kept as `externalId` if it means the same the next time.
+    /// What the others call it. It's kept in `handles` if it means the same the next time.
     pub handle: String,
     pub what: What,
     pub name: String,
@@ -78,6 +80,73 @@ pub struct Proposal {
     /// Whether handles mean the same the next time.
     pub lasting: bool,
     pub items: Vec<Item>,
+    /// What was found by its name before, by its kept handle. The model doesn't have these yet, as nobody took anything over.
+    pub remembered: BTreeMap<String, Id>,
+}
+
+/// A handle as it's kept in the model. One that says something private, such as a path on somebody's computer, is only kept
+/// as a number that's always the same for it.
+pub fn kept_name(handle: &str) -> String {
+    if exchange::redacted(handle) == handle {
+        return handle.into();
+    }
+    // FNV-1a, as this has to come out the same in every version of the app
+    let n = handle.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    format!("#{n:016x}")
+}
+
+/// What's looked up in a model for all items, so that it's only gone through once.
+struct Index<'a> {
+    m: &'a Model,
+    /// Objects, connections and domains by what others call them.
+    called: HashMap<&'a str, (Kind, &'a Id)>,
+    /// Objects by what they're in and their name.
+    inside: HashMap<(&'a str, String), Vec<&'a Arc<Object>>>,
+    named: HashMap<String, Vec<&'a Arc<Object>>>,
+    between: HashMap<(&'a str, &'a str), Vec<&'a Arc<Connection>>>,
+}
+
+impl<'a> Index<'a> {
+    fn new(m: &'a Model) -> Index<'a> {
+        let mut x = Index { m, called: HashMap::new(), inside: HashMap::new(), named: HashMap::new(), between: HashMap::new() };
+        for d in m.domains.values() {
+            for h in d.handles.iter() {
+                x.called.entry(h).or_insert((Kind::Domain, &d.id));
+            }
+        }
+        for o in m.objects.values().filter(|o| o.kind != ObjectKind::Root) {
+            let name = plain_name(&o.name);
+            for h in o.handles.iter().chain(&o.external_id) {
+                x.called.entry(h).or_insert((Kind::Object, &o.id));
+            }
+            x.inside.entry((o.parent.as_deref().unwrap_or_default(), name.clone())).or_default().push(o);
+            x.named.entry(name).or_default().push(o);
+        }
+        for c in m.connections.values() {
+            for h in c.handles.iter().chain(&c.external_id) {
+                x.called.entry(h).or_insert((Kind::Connection, &c.id));
+            }
+            x.between.entry((&c.from, &c.to)).or_default().push(c);
+        }
+        x
+    }
+
+    /// The record of a kind that a handle is for.
+    fn find(&self, p: &Proposal, kind: Kind, handle: &str) -> Option<Id> {
+        let there = |id: &str| match kind {
+            Kind::Object => self.m.objects.get(id).is_some_and(|o| o.kind != ObjectKind::Root),
+            k => self.m.get(k, id).is_some(),
+        };
+        if there(handle) {
+            return Some(handle.into());
+        }
+        if !p.lasting {
+            return None;
+        }
+        let kept = kept_name(handle);
+        let called = [handle, &kept].into_iter().find_map(|h| self.called.get(h).filter(|c| c.0 == kind));
+        called.map(|c| c.1.clone()).or_else(|| p.remembered.get(&kept).filter(|id| there(id)).cloned())
+    }
 }
 
 /// What the user says about one.
@@ -119,6 +188,8 @@ pub enum Why {
     Waits,
     /// It's there twice.
     Twice,
+    /// It has the name of something it's in.
+    Around,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -158,7 +229,8 @@ impl Proposal {
     }
 
     /// What a name refers to.
-    fn spot(&self, m: &Model, seen: &[Seen], handle: &str) -> Spot {
+    fn spot(&self, x: &Index, seen: &[Seen], handle: &str) -> Spot {
+        let m = x.m;
         if let Some(i) = self.find(handle) {
             return match &seen[i] {
                 Seen::New => Spot::Coming(i),
@@ -172,36 +244,61 @@ impl Proposal {
         if let Some(d) = m.domains.get(handle) {
             return Spot::There(d.root.clone());
         }
-        let known = m.objects.get(handle).or_else(|| m.objects.values().find(|o| o.external_id.as_deref() == Some(handle)));
-        known.filter(|o| o.kind != ObjectKind::Root).map_or(Spot::Nowhere, |o| Spot::There(o.id.clone()))
+        if let Some(id) = x.find(self, Kind::Object, handle) {
+            return Spot::There(id);
+        }
+        x.find(self, Kind::Domain, handle).map_or(Spot::Nowhere, |d| Spot::There(m.domains[&d].root.clone()))
+    }
+
+    /// Whether something in this place would have the name of what it's in, however far out that is.
+    fn is_around(&self, x: &Index, seen: &[Seen], spot: &Spot, name: &str) -> bool {
+        let mut now = spot.clone();
+        for _ in 0..8 {
+            now = match &now {
+                Spot::There(id) => {
+                    let own = x.m.objects.get(id).cloned();
+                    return own.into_iter().chain(x.m.above(id)).any(|o| o.kind != ObjectKind::Root && plain_name(&o.name) == name);
+                }
+                Spot::Coming(i) => match &self.items[*i].what {
+                    What::Object { .. } if plain_name(&self.items[*i].name) == name => return true,
+                    What::Object { parent, .. } if !parent.is_empty() => self.spot(x, seen, parent),
+                    _ => return false,
+                },
+                Spot::Nowhere => return false,
+            };
+        }
+        false
     }
 
     /// What each of them is to the model, given what the user said so far.
     pub fn looked(&self, m: &Model, choices: &[Choice]) -> Vec<Seen> {
+        let x = Index::new(m);
         let mut seen = vec![Seen::Left; self.items.len()];
-        let mut names: HashSet<(Spot, String)> = HashSet::new();
+        let mut names: HashSet<(Spot, bool, String)> = HashSet::new();
         let mut lines: HashSet<(Spot, Spot, String)> = HashSet::new();
         for i in self.order() {
-            let s = self.look(m, i, choices.get(i).unwrap_or(&Choice::Usual), &seen, &mut names, &mut lines);
+            let s = self.look(&x, i, choices.get(i).unwrap_or(&Choice::Usual), &seen, &mut names, &mut lines);
             seen[i] = s;
         }
         seen
     }
 
-    fn look(&self, m: &Model, i: usize, choice: &Choice, seen: &[Seen], names: &mut HashSet<(Spot, String)>, lines: &mut HashSet<(Spot, Spot, String)>) -> Seen {
+    fn look(&self, x: &Index, i: usize, choice: &Choice, seen: &[Seen], names: &mut HashSet<(Spot, bool, String)>, lines: &mut HashSet<(Spot, Spot, String)>) -> Seen {
+        let m = x.m;
         let item = &self.items[i];
         let name = plain_name(&item.name);
         let taken = *choice == Choice::Take;
         let unsure = || Seen::Waits(Why::Unsure(item.unsure.clone()));
         match choice {
             Choice::Leave => return Seen::Left,
-            Choice::Is(id) => return Seen::Known(id.clone(), By::User),
+            // it can be gone since it was chosen
+            Choice::Is(id) if m.objects.contains_key(id) || m.connections.contains_key(id) || m.domains.contains_key(id) => return Seen::Known(id.clone(), By::User),
             _ => {}
         }
         match &item.what {
             What::Domain => {
-                if let Some(d) = m.domains.get(&item.handle) {
-                    return Seen::Known(d.id.clone(), By::ExternalId);
+                if let Some(id) = x.find(self, Kind::Domain, &item.handle) {
+                    return Seen::Known(id, By::ExternalId);
                 }
                 if name.is_empty() {
                     return Seen::Waits(Why::Unreadable);
@@ -212,22 +309,20 @@ impl Proposal {
                 if !item.unsure.is_empty() && !taken {
                     return unsure();
                 }
-                if names.insert((Spot::Nowhere, name)) { Seen::New } else { Seen::Waits(Why::Twice) }
+                if names.insert((Spot::Nowhere, false, name)) { Seen::New } else { Seen::Waits(Why::Twice) }
             }
             What::Object { kind, parent } => {
-                let outer = |o: &&Arc<Object>| o.kind != ObjectKind::Root;
-                let known = m.objects.get(&item.handle).or_else(|| m.objects.values().find(|o| self.lasting && o.external_id.as_ref() == Some(&item.handle)));
-                if let Some(o) = known.filter(outer) {
-                    return Seen::Known(o.id.clone(), By::ExternalId);
+                if let Some(id) = x.find(self, Kind::Object, &item.handle) {
+                    return Seen::Known(id, By::ExternalId);
                 }
                 if name.is_empty() {
                     return Seen::Waits(Why::Unreadable);
                 }
                 let said = !parent.is_empty();
                 let spot = match parent.as_str() {
-                    "" if kind.depth() == 0 => self.usual_domain(m, seen),
+                    "" if kind.depth() == 0 => self.usual_domain(x, seen),
                     "" => Spot::Nowhere,
-                    p => self.spot(m, seen, p),
+                    p => self.spot(x, seen, p),
                 };
                 let holds = match &spot {
                     Spot::Nowhere => {
@@ -245,13 +340,18 @@ impl Proposal {
                 if !holds.is_some_and(|h| kind.fits_in(h)) {
                     return Seen::Waits(Why::NoPlace);
                 }
+                let is_group = *kind == ObjectKind::Group;
+                // the model can't have that, so there's no taking it either
+                if self.is_around(x, seen, &spot, &name) {
+                    return Seen::Waits(Why::Around);
+                }
                 if let Spot::There(p) = &spot
-                    && let Some(o) = m.objects.values().filter(outer).find(|o| o.parent.as_ref() == Some(p) && plain_name(&o.name) == name && (o.kind == ObjectKind::Group) == (*kind == ObjectKind::Group))
+                    && let Some(o) = x.inside.get(&(p.as_str(), name.clone())).and_then(|l| l.iter().find(|o| (o.kind == ObjectKind::Group) == is_group))
                 {
                     return if o.kind == *kind { Seen::Known(o.id.clone(), By::Name) } else { Seen::Waits(Why::Taken(o.id.clone())) };
                 }
                 if !taken {
-                    let alike: Vec<Id> = m.objects.values().filter(outer).filter(|o| o.kind == *kind && plain_name(&o.name) == name).map(|o| o.id.clone()).collect();
+                    let alike: Vec<Id> = x.named.get(&name).into_iter().flatten().filter(|o| o.kind == *kind).map(|o| o.id.clone()).collect();
                     if !alike.is_empty() {
                         return Seen::Waits(Why::Alike(alike));
                     }
@@ -259,24 +359,24 @@ impl Proposal {
                         return unsure();
                     }
                 }
-                if names.insert((spot, name)) { Seen::New } else { Seen::Waits(Why::Twice) }
+                if names.insert((spot, is_group, name)) { Seen::New } else { Seen::Waits(Why::Twice) }
             }
             What::Connection { from, to, direction } => {
-                let known = m.connections.get(&item.handle).or_else(|| m.connections.values().find(|c| self.lasting && c.external_id.as_ref() == Some(&item.handle)));
-                if let Some(c) = known {
-                    return Seen::Known(c.id.clone(), By::ExternalId);
+                if let Some(id) = x.find(self, Kind::Connection, &item.handle) {
+                    return Seen::Known(id, By::ExternalId);
                 }
-                let (a, b) = (self.spot(m, seen, from), self.spot(m, seen, to));
+                let (a, b) = (self.spot(x, seen, from), self.spot(x, seen, to));
                 if a == Spot::Nowhere || b == Spot::Nowhere {
                     let waits = [(from, &a), (to, &b)].iter().all(|(h, s)| **s != Spot::Nowhere || self.find(h).is_some());
                     return Seen::Waits(if waits { Why::Waits } else { Why::NoPlace });
                 }
-                if a == b || self.nested(m, seen, &a, &b) || self.nested(m, seen, &b, &a) || [&a, &b].iter().any(|s| !self.can_connect(m, s)) {
+                if a == b || self.nested(x, seen, &a, &b) || self.nested(x, seen, &b, &a) || [&a, &b].iter().any(|s| !self.can_connect(m, s)) {
                     return Seen::Waits(Why::NoPlace);
                 }
-                if let (Spot::There(x), Spot::There(y)) = (&a, &b) {
-                    let same = |c: &&Arc<Connection>| c.from == *x && c.to == *y || c.from == *y && c.to == *x && (c.direction != Direction::Outgoing || *direction != Direction::Outgoing);
-                    let there: Vec<&Arc<Connection>> = m.connections.values().filter(same).collect();
+                if let (Spot::There(p), Spot::There(q)) = (&a, &b) {
+                    let on = |p: &'_ str, q: &'_ str| x.between.get(&(p, q)).into_iter().flatten().copied().collect::<Vec<_>>();
+                    let mut there: Vec<&Arc<Connection>> = on(p, q);
+                    there.extend(on(q, p).into_iter().filter(|c| c.direction != Direction::Outgoing || *direction != Direction::Outgoing));
                     if let Some(c) = there.iter().find(|c| plain_name(&c.name) == name) {
                         return Seen::Known(c.id.clone(), By::Name);
                     }
@@ -293,10 +393,11 @@ impl Proposal {
     }
 
     /// Where something goes that's right in a domain, if there's only one it could be.
-    fn usual_domain(&self, m: &Model, seen: &[Seen]) -> Spot {
+    fn usual_domain(&self, x: &Index, seen: &[Seen]) -> Spot {
+        let m = x.m;
         let here: Vec<usize> = (0..self.items.len()).filter(|i| self.items[*i].what == What::Domain && !matches!(seen[*i], Seen::Left)).collect();
         match (&here[..], m.domains.len()) {
-            ([i], _) => self.spot(m, seen, &self.items[*i].handle),
+            ([i], _) => self.spot(x, seen, &self.items[*i].handle),
             ([], 1) => m.domains.values().next().map_or(Spot::Nowhere, |d| Spot::There(d.root.clone())),
             _ => Spot::Nowhere,
         }
@@ -312,13 +413,14 @@ impl Proposal {
     }
 
     /// Whether `a` is somewhere inside of `b`.
-    fn nested(&self, m: &Model, seen: &[Seen], a: &Spot, b: &Spot) -> bool {
+    fn nested(&self, x: &Index, seen: &[Seen], a: &Spot, b: &Spot) -> bool {
+        let m = x.m;
         let mut now = a.clone();
         for _ in 0..8 {
             now = match &now {
                 Spot::There(id) => return matches!(b, Spot::There(b) if m.is_within(id, b)),
                 Spot::Coming(i) => match &self.items[*i].what {
-                    What::Object { parent, .. } => self.spot(m, seen, parent),
+                    What::Object { parent, .. } => self.spot(x, seen, parent),
                     _ => Spot::Nowhere,
                 },
                 Spot::Nowhere => return false,
@@ -330,11 +432,44 @@ impl Proposal {
         false
     }
 
+    /// What has to be noted at what's in the model already, for it to be found again whatever it's called then.
+    fn names_to_keep(&self, m: &Model, seen: &[Seen]) -> Vec<Command> {
+        if !self.lasting {
+            return vec![];
+        }
+        let mut all: BTreeMap<(Kind, Id), Vec<String>> = BTreeMap::new();
+        for (item, s) in self.items.iter().zip(seen) {
+            let Seen::Known(id, _) = s else { continue };
+            let (kind, now, external) = match item.what {
+                What::Domain => (Kind::Domain, m.domains.get(id).map(|d| &d.handles), None),
+                What::Object { .. } => (Kind::Object, m.objects.get(id).map(|o| &o.handles), m.objects.get(id).and_then(|o| o.external_id.as_ref())),
+                What::Connection { .. } => (Kind::Connection, m.connections.get(id).map(|c| &c.handles), m.connections.get(id).and_then(|c| c.external_id.as_ref())),
+            };
+            let Some(now) = now else { continue };
+            let kept = kept_name(&item.handle);
+            if item.handle == *id || external == Some(&item.handle) || now.contains(&kept) {
+                continue;
+            }
+            let l = all.entry((kind, id.clone())).or_insert_with(|| now.clone());
+            if !l.contains(&kept) && l.len() < MOST_HANDLES {
+                l.push(kept);
+            }
+        }
+        all.into_iter().map(|((kind, id), l)| Command::Patch { kind, id, fields: Map::from_iter([("handles".into(), json!(l))]) }).collect()
+    }
+
+    /// What was found by its name or by the user, for the next time.
+    pub fn to_remember(&self, seen: &[Seen]) -> BTreeMap<String, Id> {
+        let known = self.items.iter().zip(seen).filter_map(|(i, s)| if let Seen::Known(id, _) = s { Some((kept_name(&i.handle), id.clone())) } else { None });
+        if self.lasting { known.collect() } else { BTreeMap::new() }
+    }
+
     /// What taking over does: all that's new and clear, or was said to be taken. With `draw`, it's put on diagrams too.
     /// Also gives the objects that are new.
     pub fn commands(&self, m: &Model, choices: &[Choice], draw: bool, new_id: &mut dyn FnMut() -> Id, time: i64) -> (Vec<Command>, Vec<Id>) {
         let seen = self.looked(m, choices);
-        let mut out: Vec<Command> = vec![];
+        let x = Index::new(m);
+        let mut out: Vec<Command> = self.names_to_keep(m, &seen);
         let mut created = vec![];
         // the ids of what's new, and for a domain that of its root
         let mut ids: HashMap<usize, Id> = HashMap::new();
@@ -343,23 +478,10 @@ impl Proposal {
         let mut order = m.domains.values().map(|d| d.order + 1.0).fold(0.0, f64::max);
         for i in self.order() {
             let item = &self.items[i];
-            if let Seen::Known(id, by) = &seen[i] {
-                // so that it's found again when it has another name
-                let kind = match item.what {
-                    What::Domain => continue,
-                    What::Object { .. } => Kind::Object,
-                    What::Connection { .. } => Kind::Connection,
-                };
-                let has = m.objects.get(id).map(|o| &o.external_id).or(m.connections.get(id).map(|c| &c.external_id));
-                let used = m.objects.contains_key(&item.handle) || m.connections.contains_key(&item.handle);
-                if self.lasting && *by != By::ExternalId && has.is_some_and(Option::is_none) && !used {
-                    out.push(Command::Patch { kind, id: id.clone(), fields: Map::from_iter([("externalId".into(), json!(item.handle))]) });
-                }
-            }
             if seen[i] != Seen::New {
                 continue;
             }
-            let external_id = self.lasting.then(|| item.handle.clone());
+            let handles: Vec<String> = self.lasting.then(|| kept_name(&item.handle)).into_iter().collect();
             let mut technologies = vec![];
             for t in &item.technologies {
                 let there = m.technologies.values().find(|x| plain_name(&x.name) == plain_name(t)).map(|x| x.id.clone());
@@ -388,21 +510,22 @@ impl Proposal {
                     let [mut d, r] = domain_records(&id, &root, &item.name, order);
                     order += 1.0;
                     if let Record::Domain(d) = &mut d {
-                        Arc::make_mut(d).description = item.description.clone();
+                        let d = Arc::make_mut(d);
+                        (d.description, d.handles) = (item.description.clone(), handles);
                     }
                     out.extend([Command::Put { record: d }, Command::Put { record: r }]);
                     ids.insert(i, root);
                     domains.insert(i, id);
                 }
                 What::Object { kind, parent } => {
-                    let spot = if parent.is_empty() { self.usual_domain(m, &seen) } else { self.spot(m, &seen, parent) };
+                    let spot = if parent.is_empty() { self.usual_domain(&x, &seen) } else { self.spot(&x, &seen, parent) };
                     let mut top = spot.clone();
                     let domain = loop {
                         match &top {
                             Spot::There(id) => break m.objects.get(id).map(|o| o.domain.clone()),
                             Spot::Coming(p) => match (&self.items[*p].what, domains.get(p)) {
                                 (_, Some(d)) => break Some(d.clone()),
-                                (What::Object { parent, .. }, _) => top = if parent.is_empty() { self.usual_domain(m, &seen) } else { self.spot(m, &seen, parent) },
+                                (What::Object { parent, .. }, _) => top = if parent.is_empty() { self.usual_domain(&x, &seen) } else { self.spot(&x, &seen, parent) },
                                 _ => break None,
                             },
                             Spot::Nowhere => break None,
@@ -421,7 +544,7 @@ impl Proposal {
                         description: item.description.clone(),
                         links,
                         technologies,
-                        external_id,
+                        handles,
                         ..Default::default()
                     };
                     out.push(Command::Put { record: Record::Object(Arc::new(o)) });
@@ -429,7 +552,7 @@ impl Proposal {
                     ids.insert(i, id);
                 }
                 What::Connection { from, to, direction } => {
-                    let (Some(from), Some(to)) = (at(self.spot(m, &seen, from), &ids), at(self.spot(m, &seen, to), &ids)) else { continue };
+                    let (Some(from), Some(to)) = (at(self.spot(&x, &seen, from), &ids), at(self.spot(&x, &seen, to), &ids)) else { continue };
                     let c = Connection {
                         id: new_id(),
                         name: item.name.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -439,7 +562,7 @@ impl Proposal {
                         description: item.description.clone(),
                         links,
                         technologies,
-                        external_id,
+                        handles,
                         ..Default::default()
                     };
                     out.push(Command::Put { record: Record::Connection(Arc::new(c)) });
@@ -609,7 +732,7 @@ pub fn read_proposal(v: &Value) -> Result<Proposal, String> {
     if items.is_empty() {
         return Err("There's nothing in it: domains, objects and connections are all empty".into());
     }
-    Ok(Proposal { source, lasting: true, items })
+    Ok(Proposal { source, lasting: true, items, ..Default::default() })
 }
 
 /// What a service is told to do with a picture.
@@ -694,5 +817,5 @@ pub fn read_picture(source: &str, answer: &str) -> Option<Proposal> {
             at: at.map(|b| [b[0], b[1], b[2].min(1.0 - b[0]), b[3].min(1.0 - b[1])]),
         });
     }
-    (!items.is_empty()).then(|| Proposal { source: source.into(), lasting: false, items })
+    (!items.is_empty()).then(|| Proposal { source: source.into(), lasting: false, items, ..Default::default() })
 }

@@ -72,6 +72,24 @@ pub struct Import {
     pub created: Vec<Id>,
     /// What was passed over without harm, or should be looked at. The import can be done all the same.
     pub notes: Vec<Issue>,
+    /// Diagrams that go with it. They're only laid out by [`Import::finished`], as that takes long.
+    views: Vec<super::View>,
+}
+
+impl Import {
+    /// Whether there's anything to do.
+    pub fn is_empty(&self) -> bool {
+        self.rows.iter().all(|r| r.action == Action::Keep) && self.commands.is_empty()
+    }
+
+    /// All there's to do, with the diagrams.
+    pub fn finished(&self, m: &Model, new_id: &mut dyn FnMut() -> Id, time: i64) -> Vec<Command> {
+        let mut out = self.commands.clone();
+        if !self.views.is_empty() && let Ok(after) = super::tried(m, &out, time) {
+            out.extend(super::views_drawn(&after, &self.views, new_id));
+        }
+        out
+    }
 }
 
 type Lines = HashMap<String, usize>;
@@ -585,9 +603,18 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                 keys.retain(|k| f.get(k).is_some());
                 let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
                 let changes = with_links(changes, &keys_said, &o.links, &x.links, new_id);
+                let mut note = |message: String| out.notes.push(Issue { path: path.clone(), line: lines.get(path).copied(), message });
                 if c4.is_some() && known == Known::Update && changes.contains_key("name") {
-                    let message = format!("“{}” is {} here already, which gets this name. If it's something else, give it another name to refer to it by.", o.id, x.name);
-                    out.notes.push(Issue { path: path.clone(), line: lines.get(path).copied(), message });
+                    note(format!("“{}” is {} here already, which gets this name. If it's something else, give it another name to refer to it by.", o.id, x.name));
+                }
+                if known == Known::Update && changes.contains_key("kind") {
+                    note(format!("“{}” is {} here already, and becomes {}.", x.name, super::a(x.kind).to_lowercase(), super::a(o.kind).to_lowercase()));
+                }
+                if known == Known::Update && o.parent.is_some() && x.parent != parent {
+                    // it can be another thing that only has the same id
+                    let now = x.parent.as_ref().map(|p| m.path_of(p)).filter(|p| !p.is_empty()).unwrap_or_else(|| m.name_of(Kind::Domain, &x.domain));
+                    let to = o.parent.as_deref().and_then(|p| by_handle.get(p)).map(|p| p.name.clone()).or_else(|| parent.as_ref().map(|p| m.path_of(p))).unwrap_or_default();
+                    note(format!("“{}” ({}) is in {now} here, and moves to {to} with all that's in it. If it's something else, give it another id.", x.name, o.id));
                 }
                 let mut act = act_on(&mut commands, Kind::Object, &id, changes, known);
                 if known == Known::Update && o.parent.is_some() && x.parent != parent {
@@ -616,6 +643,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                     groups,
                     group_parent,
                     external_id: external,
+                    handles: vec![],
                     created: 0,
                     updated: 0,
                     extra: Map::new(),
@@ -713,8 +741,8 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         }
         (commands, out.effects) = (p.commands, p.effects);
         if let (Some(views), true, Ok(after)) = (c4, l.issues.is_empty(), super::tried(m, &commands, time)) {
-            let (more, told) = super::views(&after, &views, new_id);
-            commands.extend(more);
+            let told = super::views_told(&after, &views);
+            out.views = views;
             for (i, (name, new)) in told.into_iter().enumerate() {
                 let action = new.map_or(Action::Keep, |n| if n { Action::New } else { Action::Update });
                 out.rows.push(Row { path: format!("diagrams[{i}]"), kind: Kind::Diagram, name, action });

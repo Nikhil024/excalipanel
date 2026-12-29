@@ -143,12 +143,12 @@ impl App {
         let count = |a: Action| found.rows.iter().filter(|r| r.action == a).count().to_string();
         let mut go = false;
         ui.horizontal(|ui| {
-            let ready = found.issues.is_empty() && !found.commands.is_empty();
+            let ready = found.issues.is_empty() && !found.is_empty();
             go = ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.import_now", "Import"), vec2(90.0, 28.0)).clicked()).inner;
             let values = [("new", &*count(Action::New)), ("changed", &*count(Action::Update)), ("same", &*count(Action::Keep))];
             ui.label(fill("arch.import_counts", "New: {new}   Changed: {changed}   As it was: {same}", &values));
         });
-        if found.issues.is_empty() && found.commands.is_empty() {
+        if found.issues.is_empty() && found.is_empty() {
             ui.label(RichText::new(t("arch.nothing_new", "All of it is here already.")).weak());
         }
         if found.from_icepanel {
@@ -229,7 +229,8 @@ impl App {
     /// Does all of it as one step, and shows what's new.
     pub fn import_now(&mut self, found: Import) {
         let n = found.rows.iter().filter(|r| r.action != Action::Keep).count();
-        if !self.carry_out_asking("Import", found.commands) {
+        let Some(commands) = self.session().map(|s| found.finished(s.model(), &mut new_id, now_ms())) else { return };
+        if !self.carry_out_asking("Import", commands) {
             return;
         }
         self.tell(fill("arch.imported", "Imported: {count}", &[("count", &n.to_string())]));

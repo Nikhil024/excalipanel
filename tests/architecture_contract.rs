@@ -219,6 +219,7 @@ fn full_model() -> Model {
         groups: vec![s("g")],
         group_parent: id("g"),
         external_id: Some(s("erp-1")),
+        handles: vec![s("repo:shop")],
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -236,6 +237,7 @@ fn full_model() -> Model {
         tags: vec![s("t")],
         technologies: vec![s("rust")],
         external_id: Some(s("erp-2")),
+        handles: vec![s("repo:a -> b")],
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -347,6 +349,7 @@ fn full_model() -> Model {
         extra: extra.clone(),
     };
     let domain = Domain {
+        handles: vec![s("repo:")],
         id: s("d"),
         name: s("Domain"),
         root: s("root"),
