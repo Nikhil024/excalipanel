@@ -328,6 +328,16 @@ fn messages_and_responses() {
     assert!(h.state().toast.as_ref().is_some_and(|t| t.0.contains("no connection between")));
     choose(&mut h, "Goes along", "orders");
     assert_eq!(flows::trouble(&model(&h), &flow(&h, "Pay"), &chosen(&h)), None);
+    // its line is taken off the diagram, and put back
+    let id = model(&h).connections.values().find(|c| c.name == "Places orders").unwrap().id.clone();
+    let d = diagram(&h, "Business");
+    let edge = d.edges.values().find(|e| e.connection == id).unwrap().id.clone();
+    assert!(h.state_mut().carry_out("Hide", vec![Command::Hide { diagram: d.id.clone(), edge }]));
+    h.run_steps(3);
+    assert!(h.query_by_label("Its connection isn't on this diagram any more").is_some());
+    push(&mut h, "Put it back on the diagram");
+    assert!(diagram(&h, "Business").edges.values().any(|e| e.connection == id));
+    assert_eq!(flows::trouble(&model(&h), &flow(&h, "Pay"), &chosen(&h)), None);
 }
 
 /// W04: steps are added with the keyboard, dragged to another place, copied and deleted. What's chosen and the numbers go by
@@ -652,6 +662,10 @@ fn a_flow_is_told() {
     push_start(&mut h, "Next step");
     assert_eq!(now(&h), "Orders");
     shot(&mut h, "73-a-message");
+    // a menu closes first
+    push(&mut h, "More for this flow");
+    press(&mut h, Key::Escape);
+    assert!(h.state().is_playing() && h.query_by_label("Copy as text").is_none());
     // numbers on the diagram, the list, and back
     push(&mut h, "Show step 4a.1");
     assert_eq!(now(&h), "Sends the bill");
@@ -753,11 +767,31 @@ fn flows_are_copied_as_text() {
     assert_eq!(s.people.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), ["Shopper", "Shop", "Bank", "Mail"]);
 }
 
-/// A plain drawing has none of this, and in a small window everything is still in it.
+/// Where a project can only be looked at, flows are read and told, but not changed. A plain drawing has none of this, and
+/// in a small window everything is still in it.
 #[test]
 fn flows_keep_out_of_the_way() {
     let mut h = shop();
     story(&mut h);
+    h.state_mut().toggle_view();
+    h.run_steps(3);
+    assert!(h.query_by_label("Title").is_none() && h.query_by_label("Add a step").is_none());
+    choose_step(&mut h, "2");
+    assert!(h.state().is_playing() && now(&h) == "Orders", "a step tells the flow from there");
+    press(&mut h, Key::Escape);
+    assert!(h.state().view && !h.state().is_playing(), "and it can still only be looked at");
+    push(&mut h, "All flows");
+    assert!(h.query_by_label("New flow").is_none() && h.query_by_label("Play Buy").is_some());
+    h.state_mut().toggle_view();
+    h.run_steps(3);
+    // the panel can be closed while it's told
+    push(&mut h, "Play Buy");
+    push(&mut h, "Close flows");
+    press(&mut h, Key::ArrowRight);
+    assert_eq!(now(&h), "Orders");
+    push(&mut h, "Flows");
+    press(&mut h, Key::Escape);
+    push(&mut h, "Buy");
     h.set_size(vec2(1000.0, 640.0));
     h.run_steps(5);
     choose_step(&mut h, "1");

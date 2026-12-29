@@ -189,9 +189,9 @@ impl App {
         self.architecture.flows.open && self.page().is_none() && self.diagram().is_some()
     }
 
+    /// Shows or hides the panel. A flow that's being told goes on without it.
     pub fn open_flows(&mut self, open: bool) {
         self.settle();
-        self.stop_flow(true);
         self.architecture.flows.open = open;
     }
 
@@ -462,11 +462,14 @@ impl App {
         if key == Key::Escape && self.architecture.flows.typing.take().is_some() {
             return true;
         }
+        if self.canvas.busy() {
+            return false;
+        }
         if key == Key::Enter && m.shift && !m.command && !m.alt {
             self.add_suggested();
             return true;
         }
-        if !self.ed.selected.is_empty() || self.canvas.busy() {
+        if !self.ed.selected.is_empty() {
             return false;
         }
         let Some(chosen) = self.architecture.flows.chosen.clone() else { return false };
@@ -502,12 +505,13 @@ impl App {
     }
 
     /// Whether a key was for the flows.
-    pub(crate) fn flow_key(&mut self, e: &egui::Event) -> bool {
+    pub(crate) fn flow_key(&mut self, ctx: &Context, e: &egui::Event) -> bool {
         let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = e else {
             // nothing is pasted or cut while a flow is told
             return self.architecture.flows.playing.is_some();
         };
-        if self.arch.is_none() {
+        // an open menu is what Escape closes first
+        if self.arch.is_none() || (*key == Key::Escape && egui::Popup::is_any_open(ctx)) {
             return false;
         }
         if self.architecture.flows.playing.is_some() {
@@ -600,7 +604,7 @@ impl App {
             }
             return;
         }
-        egui::ScrollArea::vertical().max_height(height - 40.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(height - 40.0).min_scrolled_height(height - 40.0).show(ui, |ui| {
             for (i, f) in all.iter().enumerate() {
                 self.flow_row(ui, f, (i, all.len()));
             }
@@ -739,7 +743,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn paint_step(&self, ui: &Ui, m: &Model, f: &Flow, s: &Step, number: &str, r: Rect, on: bool, resp: &egui::Response) {
         let name = step_name(m, s);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("Step {number}: {name}")));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, fill("arch.step_n", "Step {n}: {name}", &[("n", number), ("name", &name)])));
         let v = ui.visuals();
         if on {
             ui.painter().rect_filled(r, 6.0, v.widgets.active.bg_fill);
@@ -798,6 +802,8 @@ impl App {
             if f.steps.is_empty() {
                 ui.label(RichText::new(t("arch.no_steps", "Select something on the diagram and add what happens there, or start with an introduction.")).weak());
             }
+            // next to the bar for scrolling
+            ui.set_max_width(ui.available_width() - 6.0);
             self.step_rows(ui, m, f, &f.steps, None, &numbers, 0.0, &mut slots);
         });
         self.drop_step(ui, f, slots, out.inner_rect);
@@ -870,7 +876,7 @@ impl App {
         let resp = ui.interact(hot, id, Sense::click_and_drag());
         self.paint_step(ui, m, f, s, number, r, on, &resp);
         let hold = ui.interact(grip, id.with("grip"), Sense::drag());
-        hold.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Move step {number}")));
+        hold.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.move_step_n", "Move step {n}", &[("n", number)])));
         let ink = ui.visuals().weak_text_color();
         icons::paint(ui.painter(), Rect::from_center_size(grip.center(), vec2(13.0, 13.0)), GRIP, ink, 1.0);
         if hold.hovered() {
@@ -916,7 +922,7 @@ impl App {
         self.pick_target(ui, m, f, s);
         let hint = t("arch.details", "Details");
         // a long one scrolls by itself, so that the other steps stay near
-        egui::ScrollArea::vertical().id_salt(("detail", &s.id)).max_height(150.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt(("detail", &s.id)).max_height(150.0).min_scrolled_height(120.0).show(ui, |ui| {
             self.flow_field(ui, Field::Detail(f.id.clone(), s.id.clone()), &s.detail, hint, hint, 2);
         });
         ui.horizontal(|ui| {
@@ -1017,6 +1023,14 @@ impl App {
                 {
                     self.change_kind("Choose connection of step", &f.id, &s.id, k);
                 }
+                let gone = connection.as_ref().filter(|_| flows::trouble(m, f, s) == Some(Trouble::NotHere)).and_then(|c| m.connections.get(c));
+                let place = |o: &Id| d.placements.values().find(|p| p.object == *o).map(|p| p.id.clone());
+                if let Some((c, (from, to))) = gone.and_then(|c| Some((c, place(&c.from).zip(place(&c.to))?)))
+                    && ui.button(t("arch.put_back", "Put it back on the diagram")).clicked()
+                {
+                    let edge = crate::architecture::EdgeView { id: new_id(), connection: c.id.clone(), from, to, ..Default::default() };
+                    self.carry_out(&format!("Show {}", c.name), vec![Command::Show { diagram: d.id.clone(), edge }]);
+                }
                 let who = about(m, &s.kind);
                 if !who.is_empty() {
                     ui.add(egui::Label::new(RichText::new(who).size(12.0).weak()).truncate());
@@ -1059,7 +1073,7 @@ impl App {
             self.flow_field(&mut inside, Field::Path(f.id.clone(), p.id.clone()), &p.name, t("arch.path_name", "Name of the path"), hint, 1);
         } else {
             let resp = ui.interact(r.with_max_x(inner.right()), egui::Id::unique(("path", &p.id)), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Path {number}: {}", p.name)));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.path_n", "Path {n}: {name}", &[("n", number), ("name", &p.name)])));
             if resp.hovered() || resp.has_focus() {
                 ui.painter().rect_filled(inner, 6.0, ui.visuals().widgets.inactive.bg_fill);
             }
@@ -1077,7 +1091,7 @@ impl App {
             }
         }
         let mut last = ui.new_child(UiBuilder::new().max_rect(Rect::from_center_size(pos2(r.right() - 13.0, r.center().y), vec2(24.0, 24.0))));
-        let b = icon_button(&mut last, icons::MORE, &format!("More for path {number}"), false, true, 24.0, "");
+        let b = icon_button(&mut last, icons::MORE, &fill("arch.more_of_path", "More for path {n}", &[("n", number)]), false, true, 24.0, "");
         egui::Popup::menu(&b).show(|ui| {
             ui.set_width(180.0);
             if i > 0 && item(ui, t("arch.move_up", "Move up"), "") {

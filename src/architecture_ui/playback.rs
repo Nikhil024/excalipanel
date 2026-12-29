@@ -31,12 +31,19 @@ pub(crate) struct Playing {
     project: u64,
     /// Whether what the step shows is still to be brought in view.
     pub(super) look: bool,
+    /// How large the diagram was before it was made smaller to have all in view, and how large it is since.
+    smaller: Option<(f64, f64)>,
+    /// How high the bar was the last time.
+    height: f32,
     details: bool,
     names: bool,
     /// Nothing is dimmed, and all numbers are the same.
     all: bool,
     before: Before,
 }
+
+/// A way on that was clicked.
+type Move = Box<dyn FnOnce(&mut Player, &Model) -> bool>;
 
 impl App {
     /// Tells a flow of the diagram in front, from its start or from a step.
@@ -58,7 +65,7 @@ impl App {
         };
         let project = v.project;
         self.architecture.chooser = None;
-        self.architecture.flows.playing = Some(Playing { player, project, look: true, details: true, names: true, all: false, before });
+        self.architecture.flows.playing = Some(Playing { player, project, look: true, smaller: None, height: 140.0, details: true, names: true, all: false, before });
         self.ed.selected.clear();
         self.tool = Tool::Select;
         self.view = true;
@@ -109,7 +116,7 @@ impl App {
         let here = valid && v.and_then(|v| v.diagram.clone()) == on;
         if !here {
             self.stop_flow(false);
-        } else if self.page().is_some() {
+        } else if self.page().is_some() || !self.view {
             self.stop_flow(true);
         }
     }
@@ -173,13 +180,16 @@ impl App {
         // what's at the bottom there is in the way of a wide one
         let low = if room < 1000.0 { -60.0 } else { -12.0 };
         let area = egui::Area::new(egui::Id::unique("playback")).anchor(Align2::CENTER_BOTTOM, vec2((left - right - panel) / 2.0, low));
-        area.constrain(true).show(ctx, |ui| {
+        let shown = area.constrain(true).show(ctx, |ui| {
             island(ui).inner_margin(10).show(ui, |ui| {
                 ui.set_width((room - 48.0).clamp(300.0, 560.0));
                 ui.spacing_mut().item_spacing = vec2(4.0, 5.0);
                 self.playback_bar(ui, &m, &f, &s);
             });
         });
+        if let Some(p) = &mut self.architecture.flows.playing {
+            p.height = shown.response.rect.height() - low;
+        }
     }
 
     fn playback_bar(&mut self, ui: &mut Ui, m: &Model, f: &Arc<Flow>, s: &Step) {
@@ -201,7 +211,7 @@ impl App {
                 }
                 let toggles = [
                     (icons::EYE, t("arch.show_all_steps", "Show everything"), all),
-                    (icons::ARROW, t("arch.connection_names", "Names of connections"), names),
+                    (icons::TEXT, t("arch.connection_names", "Names of connections"), names),
                     (icons::LEFT, t("arch.show_details", "Details"), details),
                 ];
                 for (i, (icon, label, on)) in toggles.into_iter().enumerate() {
@@ -217,9 +227,10 @@ impl App {
                     let number = &numbers[&s.id];
                     let (r, _) = ui.allocate_exact_size(vec2(badge_width(ui, number), 19.0), Sense::hover());
                     paint_badge(ui.painter(), r, number, true, ui.visuals());
+                    ui.add_space(5.0);
                     let title = visual(&step_name(m, s));
                     let label = ui.add(egui::Label::new(RichText::new(&title).size(15.0).strong()).truncate());
-                    label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("Now at {number}: {title}")));
+                    label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill("arch.now_at", "Now at {n}: {name}", &[("n", number), ("name", &title)])));
                 });
             });
         });
@@ -259,7 +270,7 @@ impl App {
     fn ways_on(&mut self, ui: &mut Ui, m: &Model, f: &Arc<Flow>, s: &Step, numbers: &BTreeMap<Id, String>) {
         let Some(p) = &self.architecture.flows.playing else { return };
         let player = p.player.clone();
-        let mut wanted: Option<Box<dyn FnOnce(&mut Player, &Model) -> bool>> = None;
+        let mut wanted: Option<Move> = None;
         let height = 28.0;
         if s.has_paths() {
             let parallel = matches!(s.kind, StepKind::Parallel { .. });
@@ -275,7 +286,7 @@ impl App {
                     let seen = if parallel { player.has_seen(&x.id) } else { player.chosen(&s.id) == Some(&x.id) };
                     let text = RichText::new(format!("{number}  {}", visual(&name))).size(13.0);
                     let b = ui.add(egui::Button::new(text).selected(seen).min_size(vec2(0.0, height)));
-                    b.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, seen, format!("Take {number}: {name}")));
+                    b.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, seen, fill("arch.take_path", "Take {n}: {name}", &[("n", number), ("name", &name)])));
                     if b.clicked() {
                         let id = x.id.clone();
                         wanted = Some(Box::new(move |p, m| p.take(m, &id)));
@@ -372,8 +383,9 @@ impl App {
         }
         let (dims, names) = self.architecture.flows.playing.as_ref().map_or((false, true), |p| (!p.all, p.names));
         if !lit.is_empty() {
-            // the whole journey is told at its start and end, where only what has no part in it is dimmed
-            self.paint_lit(ui, &lit, dims, names);
+            // at the start and end that's the whole journey, where frames around all would be too much
+            let frames = !step.is_some_and(|s| matches!(s.kind, StepKind::Introduction | StepKind::Conclusion));
+            self.paint_lit(ui, &lit, frames, dims, names);
         }
         // those of the starting steps count as well, where several start at once
         let mut on: Vec<Id> = now.into_iter().collect();
@@ -402,26 +414,39 @@ impl App {
     fn bring_in_view(&mut self, ui: &Ui, lit: &Lit) {
         let panel = if self.shows_flows() && !self.prefs.zen { super::flows::WIDTH + 12.0 } else { 0.0 };
         let all = lit.placements.iter().chain(lit.edges.keys()).filter_map(|i| self.bounds_of_part(i)).reduce(Bounds::union);
-        if let Some(p) = &mut self.architecture.flows.playing {
-            p.look = false;
-        }
-        let Some(b) = all.map(|b| b.expand(16.0)) else { return };
+        let Some(p) = &mut self.architecture.flows.playing else { return };
+        p.look = false;
+        let (smaller, low) = (p.smaller.take(), p.height);
+        let Some(b) = all.map(|b| b.expand(10.0)) else { return };
         let free = self.canvas.free_rect();
-        let free = Rect::from_min_max(free.min + vec2(16.0, 60.0), pos2(free.right() - panel - 16.0, free.bottom() - 210.0));
-        let inside = [[b.x1, b.y1], [b.x2, b.y2]].iter().all(|p| free.contains(self.canvas.to_screen(*p)));
-        if inside || !free.is_positive() {
+        let free = Rect::from_min_max(free.min + vec2(16.0, 60.0), pos2(free.right() - panel - 16.0, free.bottom() - low - 12.0));
+        if !free.is_positive() {
             return;
         }
-        let (_, now) = self.canvas.view();
+        let (mut scroll, now) = self.canvas.view();
+        // as large as it was, unless the user has changed that since
+        let wanted = smaller.filter(|s| s.1 == now).map_or(now, |s| s.0);
         let fits = (free.width() as f64 / b.width().max(1.0)).min(free.height() as f64 / b.height().max(1.0));
-        let zoom = now.min(fits).max(0.1);
-        let c = free.center() - self.canvas.rect.min;
-        self.canvas.set_view(([b.center()[0] - c.x as f64 / zoom, b.center()[1] - c.y as f64 / zoom], zoom));
+        let zoom = wanted.min(fits).max(0.1);
+        let middle = free.center() - self.canvas.rect.min;
+        for (i, m) in [middle.x as f64, middle.y as f64].into_iter().enumerate() {
+            scroll[i] += m / now - m / zoom;
+        }
+        // no further than it has to go
+        let at = free.translate(-self.canvas.rect.min.to_vec2());
+        for (i, (from, to, a, z)) in [(b.x1, b.x2, at.left(), at.right()), (b.y1, b.y2, at.top(), at.bottom())].into_iter().enumerate() {
+            let (first, last) = (from - a as f64 / zoom, to - z as f64 / zoom);
+            scroll[i] = scroll[i].min(first).max(last);
+        }
+        self.canvas.set_view((scroll, zoom));
+        if let Some(p) = self.architecture.flows.playing.as_mut().filter(|_| zoom < wanted) {
+            p.smaller = Some((wanted, zoom));
+        }
         ui.ctx().request_repaint();
     }
 
     /// Dims all but these, and paints them with an accent.
-    fn paint_lit(&self, ui: &Ui, lit: &Lit, dims: bool, names: bool) {
+    fn paint_lit(&self, ui: &Ui, lit: &Lit, frames: bool, dims: bool, names: bool) {
         let color = accent(ui.visuals().dark_mode);
         let on_screen = |b: Bounds| Rect::from_two_pos(self.canvas.to_screen([b.x1, b.y1]), self.canvas.to_screen([b.x2, b.y2]));
         let boxes: Vec<Rect> = lit.placements.iter().filter_map(|p| self.ed.get(p)).map(|e| on_screen(shape::scene_bounds(e))).collect();
@@ -435,7 +460,7 @@ impl App {
             veil(ui.painter(), self.canvas.rect.intersect(ui.clip_rect()), &holes, paper.gamma_multiply(0.72));
         }
         let zoom = self.canvas.zoom as f32;
-        for r in boxes {
+        for r in boxes.into_iter().filter(|_| frames) {
             ui.painter().rect_stroke(r.expand(3.0), 8.0 * zoom.min(1.5), Stroke::new(2.5, color), egui::StrokeKind::Outside);
         }
         for (id, along) in &lit.edges {
@@ -492,7 +517,7 @@ impl App {
                     x += widths[i] + 3.0;
                     let number = &numbers[&steps[i]];
                     let resp = ui.interact(r, egui::Id::unique(("step badge", &steps[i])), Sense::click());
-                    let label = format!("Show step {number}");
+                    let label = fill("arch.show_step", "Show step {n}", &[("n", number)]);
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                     let is_on = on.contains(&steps[i]);
                     paint_badge(ui.painter(), r, number, is_on, ui.visuals());

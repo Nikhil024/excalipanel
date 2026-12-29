@@ -1890,7 +1890,7 @@ impl App {
                 }
                 continue;
             }
-            if self.flow_key(&e) {
+            if self.flow_key(ctx, &e) {
                 continue;
             }
             match e {

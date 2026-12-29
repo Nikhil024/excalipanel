@@ -123,7 +123,8 @@ fn steps_are_added_copied_and_removed() {
     let (a, b) = (step(&s, "pay").unwrap().clone(), step(&s, &copied).unwrap().clone());
     assert_eq!((a.title.clone(), a.paths().len()), (b.title.clone(), b.paths().len()));
     assert_eq!(all(&a.paths()[0].steps)[0].kind, all(&b.paths()[0].steps)[0].kind, "it's about the same");
-    assert!(ids(&[a]).iter().all(|i| !ids(&[b.clone()]).contains(i)));
+    let copies = ids(std::slice::from_ref(&b));
+    assert!(ids(&[a]).iter().all(|i| !copies.contains(i)));
     let m2 = with_steps(&m, &s).expect("no id is there twice");
     assert_eq!(remove(&mut s, "pay").unwrap().id, "pay");
     assert!(step(&s, "auth").is_none() && step(&s, &copied).is_some());
