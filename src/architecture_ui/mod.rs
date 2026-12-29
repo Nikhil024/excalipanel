@@ -47,6 +47,8 @@ pub struct View {
     state: Option<u64>,
     /// The diagrams before this one, to go back to.
     trail: Vec<Id>,
+    /// The state after what an AI app did last, to take it back.
+    pub(crate) agent: Option<u64>,
     /// What was in view and selected on those that were left.
     left: HashMap<Id, ((Pt, f64), Ids)>,
 }
@@ -182,6 +184,7 @@ impl App {
             shown: Scene::default(),
             state: None,
             trail: vec![],
+            agent: None,
             left: HashMap::new(),
         });
         if let Some(d) = diagram {
@@ -394,7 +397,7 @@ impl App {
         let Some(s) = self.session() else { return };
         let Some(o) = s.model().objects.get(object).cloned() else { return };
         let Some(level) = o.kind.level_inside() else { return };
-        let chosen = self.diagram().and_then(|d| d.landings.get(object).cloned());
+        let chosen = self.diagram().and_then(|d| d.landings.get(object).cloned()).filter(|d| s.model().diagrams.contains_key(d));
         let first = chosen.or_else(|| s.graph().diagrams(object).first().cloned());
         match first {
             Some(d) => self.show_diagram(&d),
@@ -431,9 +434,11 @@ impl App {
         let Some(v) = &self.arch else { return };
         let Some(d) = self.diagram() else {
             if v.diagram.is_some() || !self.ed.elements().is_empty() {
-                self.ed.replace(Scene::default());
-                let v = self.arch.as_mut().expect("seen above");
-                (v.diagram, v.shown, v.state) = (None, Scene::default(), None);
+                // the diagram is gone, or this was meant for one
+                if v.diagram.is_none() {
+                    self.tell_nowhere();
+                }
+                self.sync_nothing();
             }
             return;
         };
@@ -483,6 +488,39 @@ impl App {
         // it's what the editor has now, which it may have completed
         v.shown = Scene { elements: self.ed.elements().to_vec(), ..scene };
         v.state = Some(state);
+    }
+
+    /// Whether a project is in front, but none of its diagrams.
+    pub(crate) fn has_nowhere_to_draw(&self) -> bool {
+        self.arch.is_some() && self.diagram().is_none()
+    }
+
+    pub(crate) fn tell_nowhere(&mut self) {
+        self.tell(t("arch.nowhere", "Open a diagram first, or make one"));
+    }
+
+    /// What's wrong with what an AI app did to the elements, if the project can't keep all of it.
+    pub(crate) fn cant_keep(&self) -> Option<String> {
+        let v = self.arch.as_ref()?;
+        let (Some(s), Some(d)) = (self.session(), self.diagram()) else {
+            return Some("No diagram of the architecture project is open".into());
+        };
+        let a = view::absorb(s.model(), &d, &v.shown, &self.ed.scene);
+        if !a.wishes.is_empty() {
+            return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
+        }
+        let wrong = || crate::architecture::would(s.model(), &a.commands, crate::model::now_ms()).err().map(|e| e.message);
+        a.refused.or_else(wrong).map(|e| e.trim_end_matches('.').into())
+    }
+
+    /// Has what isn't of the project in front be only drawn.
+    pub(crate) fn loosen(&self, scene: &mut Scene) {
+        let m = self.session().map(Session::model);
+        loosen(scene, |p| match (p, m) {
+            (Part::Node { object, .. }, Some(m)) => m.objects.contains_key(object),
+            (Part::Edge { connection, .. }, Some(m)) => m.connections.contains_key(connection),
+            _ => false,
+        });
     }
 
     fn sync_nothing(&mut self) {
@@ -614,7 +652,9 @@ pub fn is_project(text: &str) -> bool {
 }
 
 /// What's copied from a diagram is only drawn elsewhere: its objects can be changed like any shapes, and stay together.
-pub(crate) fn loosen(scene: &mut Scene) {
+/// Those to `keep` stay what they are.
+pub(crate) fn loosen(scene: &mut Scene, keep: impl Fn(&Part) -> bool) {
+    let kept: Ids = scene.elements.iter().filter(|e| view::part(e).is_some_and(|p| keep(&p))).map(|e| e.id.clone()).collect();
     let group: HashMap<String, String> = scene
         .elements
         .iter()
@@ -626,6 +666,9 @@ pub(crate) fn loosen(scene: &mut Scene) {
             continue;
         }
         let of = e.part_of().map(String::from).or_else(|| e.container_id.clone()).unwrap_or_else(|| e.id.clone());
+        if kept.contains(&of) {
+            continue;
+        }
         let detail = e.part_of().is_some();
         let e: &mut Element = Arc::make_mut(e);
         if let Some(g) = group.get(&of) {

@@ -494,7 +494,7 @@ pub fn dress(m: &Model, all: &[Arc<Element>]) -> Vec<Arc<Element>> {
         all.iter().filter_map(|e| Some((e.container_id.as_deref()?, e))).collect();
     let mut out = Vec::with_capacity(all.len() + 16);
     let mut waiting: Vec<Arc<Element>> = vec![];
-    for e in all.iter().filter(|e| e.part_of().is_none()) {
+    for e in all.iter().filter(|e| e.part_of().is_none() || part(e).is_none()) {
         let own = matches!(part(e), Some(Part::Other));
         if !own {
             out.append(&mut waiting);
@@ -551,6 +551,14 @@ fn style_changes(was: &Element, now: &Element) -> Map<String, Value> {
     m
 }
 
+/// Whether something was changed that a diagram has no place for.
+fn is_lost(was: &Element, now: &Element) -> bool {
+    let of = |e: &Element| (e.link.clone(), e.font_family.clone(), e.font_size, e.text_align.clone(), e.vertical_align.clone());
+    was.angle != now.angle || of(was) != of(now) || (!was.is_linear() && was.roundness != now.roundness)
+}
+
+const NO_PLACE: &str = "That can't be changed on what's from the model.";
+
 fn far(a: f64, b: f64) -> bool {
     (a - b).abs() > 1e-3
 }
@@ -576,6 +584,11 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
         let t = all.get(e.bound_text_id()?)?;
         Some(t.source_text().split_whitespace().collect::<Vec<_>>().join(" "))
     };
+    // whether the name has something that can't be kept
+    let name_is_lost = |a: &Element, b: &Element| {
+        let texts = a.bound_text_id().and_then(|t| old.get(t)).zip(b.bound_text_id().and_then(|t| new.get(t)));
+        texts.is_some_and(|(a, b)| is_lost(a, b))
+    };
     let mut label = "";
     let say = |s: &'static str, l: &mut &'static str| *l = if l.is_empty() || *l == s { s } else { "Edit diagram" };
     let mut fields = Map::new();
@@ -591,6 +604,9 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
             say("Remove from diagram", &mut label);
             continue;
         };
+        if is_lost(e, n) || name_is_lost(e, n) {
+            out.refused = Some(NO_PLACE.into());
+        }
         if Arc::ptr_eq(e, n) && text_of(&old, e) == text_of(&new, n) {
             continue;
         }
@@ -653,6 +669,7 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
     }
 
     // connections
+    let mut only_line = false;
     let node_at = |b: &Option<Binding>| b.as_ref().filter(|b| d.placements.contains_key(&b.element_id)).map(|b| b.element_id.clone());
     for e in &was.elements {
         let Some(Part::Edge { edge, connection }) = part(e) else { continue };
@@ -666,6 +683,13 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
             continue;
         };
         let (a, b) = (text_of(&old, e).unwrap_or_default(), text_of(&new, n).unwrap_or_default());
+        let heads = |e: &Element| [e.start_arrowhead.clone(), e.end_arrowhead.clone()];
+        let other_head = heads(e).into_iter().zip(heads(n)).any(|(a, b)| a.is_some() && b.is_some() && a != b);
+        if is_lost(e, n) || name_is_lost(e, n) || other_head {
+            out.refused = Some(NO_PLACE.into());
+        }
+        // a line goes where its objects go, so this only matters by itself
+        only_line |= e.locked != n.locked || e.group_ids != n.group_ids || e.frame_id != n.frame_id;
         if Arc::ptr_eq(e, n) && a == b {
             continue;
         }
@@ -802,7 +826,7 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
                     continue;
                 }
                 // details of what's known go with it, and those from another project are only drawn
-                Some(Part::Other) if e.part_of().is_some_and(|o| old.contains_key(o)) => continue,
+                Some(Part::Other) if e.part_of().is_some_and(|o| old.contains_key(o) || dropped.contains(o)) => continue,
                 Some(_) => {
                     if let Some(c) = e.extra.get_mut("customData").and_then(Value::as_object_mut) {
                         c.remove(KEY);
@@ -858,6 +882,9 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
     if !fields.is_empty() {
         // before anything is taken off, as it may be about that
         out.commands.insert(0, Command::Patch { kind: Records::Diagram, id: d.id.clone(), fields });
+    }
+    if only_line && out.commands.is_empty() {
+        out.refused.get_or_insert(NO_PLACE.into());
     }
     out.label = label.into();
     out

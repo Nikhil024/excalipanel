@@ -257,6 +257,16 @@ impl App {
         self.architecture.navigator.naming = Some((kind, Naming::new(id.into(), name.into())));
     }
 
+    /// Keeps the name that's being typed in the tree.
+    pub(crate) fn finish_naming(&mut self) {
+        if let Some((kind, n)) = self.architecture.navigator.naming.take() {
+            let name = n.typed();
+            if !name.is_empty() {
+                self.rename_record(kind, &n.id, name);
+            }
+        }
+    }
+
     /// Gives something another name, everywhere.
     pub fn rename_record(&mut self, kind: Kind, id: &str, name: &str) {
         let Some(s) = self.session() else { return };

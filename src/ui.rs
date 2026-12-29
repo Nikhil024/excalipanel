@@ -2285,6 +2285,10 @@ impl Naming {
         Naming { id, text, fresh: true }
     }
 
+    pub fn typed(&self) -> &str {
+        self.text.trim()
+    }
+
     /// Shows the field. Once that's over, gives the new name, or nothing if it was given up.
     pub fn show(&mut self, ui: &mut Ui, r: Rect, size: f32) -> Option<Option<String>> {
         let font = egui::FontId::proportional(size);

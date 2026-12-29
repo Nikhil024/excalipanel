@@ -21,7 +21,8 @@ So every gesture of a drawing also works on a diagram, and the model stays the o
 | Changed arrowheads | `patch` of the connection's `direction` |
 | Drew a line between two boxes, or moved an end to another box | A `Wish`: the user says which connection it is. Nothing is left if that's cancelled |
 | Drew a line from a box to nowhere | A `Wish` to connect it to something new |
-| Pasted boxes from another diagram | `place`, unless the object is there already. Objects of another project become plain shapes |
+| Pasted boxes from another diagram | `place`, unless the object is there already. Objects of another project become plain shapes that stay together |
+| Rotated a box, gave it a link, another font, sharp corners or another kind of arrowhead | Nothing: it's refused, with a message |
 | Everything else | `patch` of `drawing` and `under`, with the elements as they are |
 
 Elements with a malformed `customData.excalipanel` count as drawn. They aren't changed, and `view::strangers` lists them.
@@ -39,5 +40,9 @@ has another `Session::state`. Ordinary drawings don't come through any of this.
 - Saving writes to a temporary file, syncs it, and puts it in the place of the old one. It's for all tabs of the project
 - The recovery file is written like that of a drawing, at most every 3 seconds and only for unsaved changes
 - Closing a tab asks only if it's the last one of a project with unsaved changes. Quitting asks once for each project
+- Without a diagram in front there's nothing to draw on: tools and pasting say so, and AI apps get an error
+- AI apps change a diagram as the user does. Lines between objects are refused, as only the user can say what they stand for.
+  Their `undo` only works while theirs is the last step of the project
+- Marks never get into drawings: `loosen` takes them off what's pasted, opened or taken from the library
 - Undo takes back the last step of the project, whichever diagram it was on. The history of `Editor` isn't used on a diagram
 - What's in view on a diagram is noted when the project is saved. Looking around isn't a change

@@ -369,6 +369,11 @@ impl Element {
     pub fn part_of(&self) -> Option<&str> {
         self.custom("excalipanel")?.get("of")?.as_str()
     }
+    pub fn set_part_of(&mut self, id: &str) {
+        if let Some(mark) = self.extra.get_mut("customData").and_then(|d| d.get_mut("excalipanel")).and_then(Value::as_object_mut) {
+            mark.insert("of".into(), id.into());
+        }
+    }
     /// Whether a text is to be read from right to left, or from left to right, if that was chosen.
     pub fn direction(&self) -> Option<bool> {
         match self.custom("textDirection")?.as_str()? {

@@ -692,10 +692,11 @@ impl App {
         self.canvas.finish(&mut self.ed);
         self.keep_changes();
         self.finish_typing();
+        self.finish_naming();
     }
 
     /// Whatever changed since the last quiet moment is one step to undo.
-    fn keep_changes(&mut self) {
+    pub(crate) fn keep_changes(&mut self) {
         self.ed.commit();
         self.sync();
     }
@@ -859,7 +860,9 @@ impl App {
             }
         }
         match read.and_then(|t| Scene::parse(&t)) {
-            Ok(scene) => {
+            Ok(mut scene) => {
+                // it may be a picture of a diagram, which is only drawn here
+                architecture_ui::loosen(&mut scene, |_| false);
                 if open.is_none() {
                     self.make_room();
                 }
@@ -1250,9 +1253,7 @@ impl App {
     pub fn paste_text(&mut self, s: &str) {
         let at = self.canvas.paste_position();
         if let Ok(mut scene) = Scene::parse(s) {
-            if self.arch.is_none() {
-                architecture_ui::loosen(&mut scene);
-            }
+            self.loosen(&mut scene);
             self.ed.paste(&scene, at);
         } else if !self.offer_chart(s) {
             self.paste_plain(s, at);
@@ -1415,6 +1416,9 @@ impl App {
 
     pub fn set_tool(&mut self, tool: Tool) {
         self.canvas.finish(&mut self.ed);
+        if !matches!(tool, Tool::Select | Tool::Hand) && self.has_nowhere_to_draw() {
+            return self.tell_nowhere();
+        }
         if tool == Tool::Image {
             self.ask = Some(Ask::Image);
             self.tool = Tool::Select;

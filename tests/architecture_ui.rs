@@ -4,7 +4,7 @@
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
-use excalidraw_rs::app::{App, Dialog, Next};
+use excalidraw_rs::app::{App, Dialog, Next, Tool};
 use excalidraw_rs::architecture::*;
 use excalidraw_rs::architecture_ui::ArchitectureDialog;
 use excalidraw_rs::side::Side;
@@ -963,4 +963,186 @@ fn drawing_tools_leave_the_model_whole() {
     assert!(!h.state().ed.elements().is_empty());
     assert!(h.state().ed.elements().iter().all(|e| e.custom("excalipanel").is_none() && !e.locked));
     shot(&mut h, "38-pasted-in-a-drawing");
+}
+
+/// Elements that aren't from the model.
+fn drawn(h: &H, on: &str) -> usize {
+    let d = diagram(h, on);
+    d.under.len() + d.drawing.len()
+}
+
+fn paste(h: &mut H, text: String) {
+    h.event(Event::Paste(text));
+    h.run_steps(3);
+}
+
+/// An object that's pasted on another diagram is placed there whole, and nothing of it is left loose.
+#[test]
+fn objects_are_pasted_whole() {
+    let mut h = two_views(None);
+    double_click(&mut h, (400.0, 620.0).into());
+    write(&mut h, "Warehouse");
+    press(&mut h, Key::Enter);
+    select(&mut h, "Warehouse");
+    let text = h.state().ed.selection_scene().to_clipboard();
+    show(&mut h, "Support");
+    paste(&mut h, text.clone());
+    assert!(placed(&h, "Support", "Warehouse").is_some());
+    assert_eq!(drawn(&h, "Support"), 0);
+    // it's there already
+    paste(&mut h, text.clone());
+    assert_eq!(diagram(&h, "Support").placements.values().filter(|p| p.object == object(&h, "Warehouse").id).count(), 1);
+    assert_eq!(drawn(&h, "Support"), 0);
+    key(&mut h, Key::D, CTRL);
+    assert_eq!(drawn(&h, "Support"), 0);
+    // in another project it's only drawn, and stays together
+    h.state_mut().new_project("Other", "Main", "Context");
+    h.run_steps(3);
+    paste(&mut h, text);
+    assert_eq!(model(&h).objects.len(), 1, "only the domain");
+    let d = diagram(&h, "Context");
+    assert!(d.drawing.len() > 3);
+    let group = d.drawing[0].group_ids.clone();
+    assert!(!group.is_empty() && d.drawing.iter().all(|e| e.group_ids == group && !e.locked));
+}
+
+/// Pictures and library items of a diagram are only drawings in a drawing.
+#[test]
+fn marks_of_a_diagram_stay_out_of_drawings() {
+    let dir = folder("marks");
+    let mut h = two_views(Some(dir.join("settings")));
+    let scene = h.state().ed.scene.clone();
+    let file = dir.join("copy.excalidraw");
+    std::fs::write(&file, scene.to_file()).unwrap();
+    let ctx = h.ctx.clone();
+    select(&mut h, "Shop");
+    h.state_mut().add_to_library(&ctx);
+    h.run_steps(10);
+    let item = h.state_mut().library.items()[0].id.clone();
+    let loose = |h: &H| h.state().ed.elements().iter().all(|e| e.custom("excalipanel").is_none() && !e.locked);
+    h.state_mut().open_path(&ctx, &file);
+    h.run_steps(3);
+    assert!(h.state().arch.is_none() && loose(&h) && !h.state().tab_is_dirty(1));
+    h.state_mut().new_tab();
+    h.state_mut().insert_items(&[item], [0.0, 0.0]);
+    h.run_steps(3);
+    assert!(h.state().ed.elements().len() > 3 && loose(&h));
+}
+
+/// Where no diagram is open there's nothing to draw on, and that's said.
+#[test]
+fn nothing_is_drawn_without_a_diagram() {
+    let mut h = two_views(None);
+    let support = diagram(&h, "Support").id.clone();
+    let business = diagram(&h, "Business").id.clone();
+    for id in [business, support] {
+        assert!(h.state_mut().carry_out("Delete", vec![Command::Delete { kind: Kind::Diagram, id }]));
+        h.run_steps(3);
+    }
+    shot(&mut h, "40-no-diagram");
+    h.state_mut().toast = None;
+    press(&mut h, Key::R);
+    assert!(h.state().tool == Tool::Select && h.state().toast.is_some());
+    h.state_mut().toast = None;
+    paste(&mut h, "Some text".into());
+    assert!(h.state().ed.elements().is_empty() && h.state().toast.is_some());
+    let ctx = h.ctx.clone();
+    let e = h.state_mut().do_for(&ctx, "add_elements", &serde_json::json!({ "elements": [{ "type": "rectangle", "x": 0, "y": 0 }] }), "Claude");
+    assert!(e.unwrap_err().contains("No diagram"));
+    undo(&mut h);
+    undo(&mut h);
+    assert_eq!(model(&h).diagrams.len(), 2);
+}
+
+/// What a diagram can't keep is said, not just undone.
+#[test]
+fn what_cant_be_kept_is_said() {
+    let mut h = two_views(None);
+    let was = model(&h);
+    let shop = placed(&h, "Business", "Shop").unwrap().id;
+    let line = diagram(&h, "Business").edges.values().next().unwrap().id.clone();
+    let mut try_it = |id: &str, f: &dyn Fn(&mut excalidraw_rs::model::Element)| {
+        h.state_mut().toast = None;
+        h.state_mut().ed.edit(id, f);
+        h.run_steps(3);
+        assert!(h.state().toast.is_some(), "it says so");
+        assert_eq!(model(&h), was);
+    };
+    try_it(&shop, &|e| e.link = Some("https://example.com".into()));
+    try_it(&shop, &|e| e.angle = 1.0);
+    try_it(&line, &|e| e.end_arrowhead = Some("triangle".into()));
+    try_it(&line, &|e| e.locked = true);
+    // but grouping all of it keeps what matters
+    h.state_mut().toast = None;
+    key(&mut h, Key::A, CTRL);
+    key(&mut h, Key::G, CTRL);
+    assert!(h.state().toast.is_none());
+}
+
+/// A name that's being typed in the tree is there when it's saved or closed.
+#[test]
+fn names_in_the_tree_arent_lost() {
+    let dir = folder("naming");
+    let mut h = two_views(None);
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().save_path(&ctx, &dir.join("acme.excalipanel")));
+    push(&mut h, "Rename landscape");
+    key(&mut h, Key::A, CTRL);
+    write(&mut h, "Acme Inc");
+    h.state_mut().close_tab(&ctx, 0);
+    h.run_steps(2);
+    assert_eq!(model(&h).landscape.name, "Acme Inc");
+    assert!(matches!(h.state().dialog, Some(Dialog::Unsaved(Next::Close))));
+}
+
+/// One step back is behind the object below, not only behind a part of it.
+#[test]
+fn objects_go_back_one_at_a_time() {
+    let mut h = two_views(None);
+    let from = spot(&h, "Bank", 0.8, 0.9);
+    drag(&mut h, from, from - vec2(330.0, -40.0));
+    let z = |h: &H| (placed(h, "Business", "Shop").unwrap().z, placed(h, "Business", "Bank").unwrap().z);
+    assert!(z(&h).0 < z(&h).1);
+    h.state_mut().ed.reorder(excalidraw_rs::editor::Order::Backward);
+    h.run_steps(3);
+    if z(&h).0 < z(&h).1 {
+        // the line may be between them
+        h.state_mut().ed.reorder(excalidraw_rs::editor::Order::Backward);
+        h.run_steps(3);
+    }
+    assert!(z(&h).0 > z(&h).1, "{:?}", z(&h));
+}
+
+/// AI apps can draw on a diagram and change names, but not make up connections, nor write a project as a drawing.
+#[test]
+fn ai_apps_leave_the_project_whole() {
+    let dir = folder("ai");
+    let mut h = two_views(None);
+    let ctx = h.ctx.clone();
+    let ask = |h: &mut H, tool: &str, v: serde_json::Value| h.state_mut().do_for(&ctx, tool, &v, "Claude");
+    let file = dir.join("a.excalidraw");
+    std::fs::write(&file, "{}").unwrap();
+    assert!(ask(&mut h, "save_drawing", serde_json::json!({ "path": file, "overwrite": true })).is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}");
+    assert!(h.state().file().is_none());
+    let file = dir.join("a.excalipanel");
+    ask(&mut h, "save_drawing", serde_json::json!({ "path": file })).unwrap();
+    assert!(excalidraw_rs::architecture_ui::is_project(&std::fs::read_to_string(&file).unwrap()));
+
+    let was = model(&h);
+    let (shop, bank) = (placed(&h, "Business", "Shop").unwrap().id, placed(&h, "Business", "Bank").unwrap().id);
+    let arrow = serde_json::json!({ "elements": [{ "type": "arrow", "from": shop, "to": bank }] });
+    assert!(ask(&mut h, "add_elements", arrow).unwrap_err().contains("connections"));
+    assert_eq!(model(&h), was);
+    let note = serde_json::json!({ "elements": [{ "type": "rectangle", "x": 100, "y": 500, "width": 100, "height": 60 }] });
+    ask(&mut h, "add_elements", note.clone()).unwrap();
+    assert_eq!(drawn(&h, "Business"), 1);
+    ask(&mut h, "undo", serde_json::json!({})).unwrap();
+    assert_eq!(drawn(&h, "Business"), 0);
+    // it doesn't take back what the user did since, even if that's not on this diagram
+    ask(&mut h, "add_elements", note).unwrap();
+    let domain = model(&h).domains.values().next().unwrap().id.clone();
+    h.state_mut().rename_record(Kind::Domain, &domain, "Trade");
+    assert!(ask(&mut h, "undo", serde_json::json!({})).is_err());
+    assert_eq!(model(&h).domains[&domain].name, "Trade");
 }

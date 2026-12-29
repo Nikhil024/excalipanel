@@ -77,4 +77,5 @@ What you copy from a diagram to a drawing is only shapes there.
 ## Not there yet
 
 - These texts are only in English. The rest of the app still is in 30 languages
-- AI apps see a diagram as shapes, not as a model
+- AI apps see a diagram as shapes, not as a model. They can draw on it and change names, but not connect objects
+- Links, fonts and rotation of objects and connections

@@ -1624,6 +1624,9 @@ impl Editor {
                 map(&f).or_else(|| self.scene.elements[..old].iter().any(|e| e.id == f).then_some(f))
             });
             n.container_id = n.container_id.as_ref().and_then(map);
+            if let Some(of) = n.part_of().and_then(|o| ids.get(o)).cloned() {
+                n.set_part_of(&of);
+            }
             for b in [&mut n.start_binding, &mut n.end_binding] {
                 *b = b.take().and_then(|b| Some(Binding { element_id: map(&b.element_id)?, ..b }));
             }
@@ -1702,6 +1705,10 @@ impl Editor {
         let ids = self.with_dependents(&self.selected);
         let els = &mut self.scene.elements;
         let is = |e: &Arc<Element>| ids.contains(&e.id);
+        // what goes with another element is no step on the way
+        let owner = |e: &Element| e.container_id.clone().or_else(|| e.part_of().map(String::from));
+        let (with_others, free): (Vec<_>, Vec<_>) = els.drain(..).partition(|e| owner(e).is_some());
+        *els = free;
         match order {
             Order::Front | Order::Back => {
                 let (sel, rest): (Vec<_>, Vec<_>) = els.drain(..).partition(is);
@@ -1725,10 +1732,9 @@ impl Editor {
             }
         }
         // labels go right above their containers
-        let labels: Vec<_> = els.iter().filter(|e| e.container_id.is_some()).cloned().collect();
-        els.retain(|e| e.container_id.is_none());
-        for l in labels {
-            let at = els.iter().position(|e| Some(&e.id) == l.container_id.as_ref());
+        for l in with_others.into_iter().rev() {
+            let of = owner(&l);
+            let at = els.iter().position(|e| Some(&e.id) == of.as_ref());
             els.insert(at.map_or(els.len(), |i| i + 1), l);
         }
     }
