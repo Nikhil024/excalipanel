@@ -67,7 +67,7 @@ struct Bringing {
     kind: Kind,
     ids: Vec<Id>,
     project: u64,
-    answer: Option<Receiver<Result<Vec<u8>, Trouble>>>,
+    answer: Option<Coming<Vec<u8>>>,
 }
 
 /// What an open landscape has besides its project if it's on a server.
@@ -102,17 +102,23 @@ impl Shared {
     }
 }
 
+/// An answer of a server that's waited for.
+type Coming<T> = Receiver<Result<T, Trouble>>;
+
+/// Somebody signs in with their browser: what comes of it, how to give up, and where the browser goes.
+type Signing = (Receiver<Result<Account, String>>, Arc<std::sync::atomic::AtomicBool>, String);
+
 /// What goes on that has to do with servers, whatever landscape is in front.
 #[derive(Default)]
 pub struct Sharing {
     shelf: Option<Shelf>,
-    signing: Option<(Receiver<Result<Account, String>>, Arc<std::sync::atomic::AtomicBool>, String)>,
-    organizations: Option<Receiver<Result<Vec<Organization>, Trouble>>>,
+    signing: Option<Signing>,
+    organizations: Option<Coming<Vec<Organization>>>,
     known: Vec<Organization>,
-    listing: Option<Receiver<Result<Vec<Listed>, Trouble>>>,
+    listing: Option<Coming<Vec<Listed>>>,
     list: Vec<Listed>,
-    opening: Option<(Receiver<Result<Opened, Trouble>>, Account, Id)>,
-    sending: Option<Receiver<Result<Listed, Trouble>>>,
+    opening: Option<(Coming<Opened>, Account, Id)>,
+    sending: Option<Coming<Listed>>,
     copying: Option<Receiver<Result<Project, String>>>,
     /// What a link led to, before anybody was signed in there.
     after_sign_in: Option<(String, Id)>,

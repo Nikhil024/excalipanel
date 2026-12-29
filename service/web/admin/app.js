@@ -334,7 +334,7 @@ function landscapeList(landscapes, o, short) {
   }
   const isAdmin = o.role === 'admin' && !short;
   return h('ul', { class: 'list' }, landscapes.map(l => h('li', {},
-    h('div', { class: 'what' }, h('a', { href: '/landscapes/' + l.id }, l.name), h('p', { class: 'weak' }, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${when(l.changed).toLowerCase()}`)),
+    h('div', { class: 'what' }, h('a', { href: '/landscapes/' + l.id }, l.name), h('p', { class: 'weak' }, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${within(when(l.changed))}`)),
     isAdmin && act('Copy…', { 'aria-label': `Copy ${l.name} to another organization` }, () => copyTo(l, o)),
     isAdmin && act('Delete…', { class: 'danger', 'aria-label': `Delete ${l.name}` }, () => ask(`Delete ${l.name}?`,
       h('p', {}, 'Nobody can open it any more. For 30 days whoever runs the server can still get it back.'), 'Delete', async () => { await api('DELETE', '/landscapes/' + l.id); await render(); }, true)),
@@ -486,7 +486,7 @@ async function invitationsPage({ o, to, isAdmin }) {
   const row = i => {
     const open = i.state === 'pending' || i.state === 'expired';
     const mail = { waiting: 'The mail is on its way.', failed: 'The mail couldn’t be sent.', sent: '' }[i.mail] || '';
-    return h('li', {}, h('div', { class: 'what' }, h('span', {}, i.email), h('p', { class: 'weak' }, `${roleName(i.role)}, invited by ${i.by} ${when(i.told).toLowerCase()}. ${i.state === 'pending' ? 'Good until ' + day(i.ends) + '. ' : ''}${mail}`)),
+    return h('li', {}, h('div', { class: 'what' }, h('span', {}, i.email), h('p', { class: 'weak' }, `${roleName(i.role)}, invited by ${i.by} ${within(when(i.told))}. ${i.state === 'pending' ? 'Good until ' + day(i.ends) + '. ' : ''}${mail}`)),
       i.state !== 'pending' && mark(...state[i.state]),
       open && about.mail && act('Send again', { 'aria-label': `Send the invitation of ${i.email} again` }, async () => { await api('POST', `${to}/invitations/${i.id}/again`, {}); await render(); say('It’s on its way again'); }),
       open && act('Get its address', { 'aria-label': `Get the address of the invitation of ${i.email}` }, async () => {
@@ -518,7 +518,7 @@ async function invitation(token) {
 async function requestsPage({ to }) {
   const [all, landscapes] = await Promise.all([get(to + '/requests'), get(to + '/landscapes')]);
   const settle = (r, what) => api('POST', `${to}/requests/${r.id}`, what);
-  const row = r => h('li', {}, h('div', { class: 'what' }, h('span', {}, r.name), h('p', { class: 'weak' }, `${r.email}, asked ${when(r.created).toLowerCase()}`), r.words && h('p', {}, r.words), r.reason && h('p', { class: 'weak' }, 'Reason: ' + r.reason)),
+  const row = r => h('li', {}, h('div', { class: 'what' }, h('span', {}, r.name), h('p', { class: 'weak' }, `${r.email}, asked ${within(when(r.created))}`), r.words && h('p', {}, r.words), r.reason && h('p', { class: 'weak' }, 'Reason: ' + r.reason)),
     r.settled ? mark(r.outcome === 'accepted' ? 'Let in' : 'Turned down', r.outcome === 'accepted' ? 'good' : '') : [
       act('Let in…', { class: 'main', 'aria-label': `Let ${r.name} in` }, () => {
         const role = pick(ROLES.slice(0, 2), 'viewer'), g = given(landscapes, 'view', {});
@@ -632,7 +632,7 @@ async function proposals() {
   const all = await get('/proposals');
   const settle = (p, v) => api('POST', '/proposals/' + p.id, v);
   show('Proposed technologies', h('h1', {}, 'Proposed technologies'), h('p', {}, 'Organizations propose these for everybody on this server. Look whether the picture may be used, and whether it fits its name. What you take is offered to all of them.'),
-    all.length === 0 ? nothing('Nothing is proposed.') : h('ul', { class: 'list' }, all.map(p => h('li', {}, picture(p, '/proposals/' + p.id), h('div', { class: 'what' }, h('span', {}, p.name), h('p', { class: 'weak' }, `From ${p.organization}, ${when(p.created).toLowerCase()}`), p.description && h('p', {}, p.description), p.url && h('p', { class: 'weak' }, p.url)),
+    all.length === 0 ? nothing('Nothing is proposed.') : h('ul', { class: 'list' }, all.map(p => h('li', {}, picture(p, '/proposals/' + p.id), h('div', { class: 'what' }, h('span', {}, p.name), h('p', { class: 'weak' }, `From ${p.organization}, ${within(when(p.created))}`), p.description && h('p', {}, p.description), p.url && h('p', { class: 'weak' }, p.url)),
       act('Take it', { class: 'main', 'aria-label': `Take ${p.name}` }, async () => { await settle(p, { accept: true }); await render(); say(`All have ${p.name} now`); }),
       act('Reject…', { 'aria-label': `Reject ${p.name}` }, () => {
         const reason = h('textarea', { required: true, maxLength: 500 });
@@ -676,7 +676,7 @@ async function domainsPart(to) {
     return h('div', { class: 'card' }, h('div', { class: 'head' }, h('h3', {}, d.domain), h('div', { class: 'row' }, d.missing ? mark('Its record is missing', 'bad') : d.proven ? mark('Yours', 'good') : mark('Not proven yet'),
       act('Remove…', { class: 'danger', 'aria-label': `Remove ${d.domain}` }, () => ask(`Remove ${d.domain}?`, h('p', {}, 'Nobody joins by it any more. Those who did stay.'), 'Remove', async () => { await api('DELETE', at); await render(); }, true)))),
     (!d.proven || d.missing) && [h('p', {}, d.missing ? 'Put this TXT record back, or nobody can join by this domain soon:' : 'Have whoever runs your DNS add this TXT record. It shows that the domain is yours:'), toCopy('Name', d.record), toCopy('Content', d.value),
-      h('div', { class: 'row' }, act('Look for it', { class: 'main' }, async () => { const n = await api('POST', at + '/check', {}); await render(); say(n.proven && !n.missing ? `${d.domain} is yours` : 'The record isn’t there yet. It can take some hours until a new one is seen.', !n.proven); }), d.checked && h('span', { class: 'weak' }, `Looked for it ${when(d.checked).toLowerCase()}`))],
+      h('div', { class: 'row' }, act('Look for it', { class: 'main' }, async () => { const n = await api('POST', at + '/check', {}); await render(); say(n.proven && !n.missing ? `${d.domain} is yours` : 'The record isn’t there yet. It can take some hours until a new one is seen.', !n.proven); }), d.checked && h('span', { class: 'weak' }, `Looked for it ${within(when(d.checked))}`))],
     h('div', { class: 'row' }, change('mode', [['ask', 'Can ask to join'], ['join', 'Join by themselves']], 'People with such an address'), change('role', ROLES.slice(0, 2), 'As'), change('everywhere', [['none', 'Nothing'], ['view', 'View'], ['edit', 'Edit']], 'In all landscapes')));
   };
   const name = h('input', { required: true, placeholder: 'example.com' });
@@ -689,19 +689,30 @@ async function domainsPart(to) {
 async function landscapePage(id) {
   const l = await get('/landscapes/' + id);
   const o = me.organizations.find(x => x.id === l.organization);
-  show(l.name, h('div', {}, o && h('p', {}, h('a', { href: '/o/' + o.id }, o.name)), h('h1', {}, l.name)), h('p', {}, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${when(l.changed).toLowerCase()}.`),
+  show(l.name, h('div', {}, o && h('p', {}, h('a', { href: '/o/' + o.id }, o.name)), h('h1', {}, l.name)), h('p', {}, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${within(when(l.changed))}.`),
     h('section', { 'aria-label': 'Open it' }, h('div', {}, openButton(l.id, l.name, true)),
       h('p', { class: 'weak' }, 'Landscapes open in the desktop app. If it isn’t on this computer yet, ', h('a', { href: HOME, rel: 'noreferrer' }, 'get it for Windows or Linux'), ', and come back to this page.')),
     toCopy('To go on at another computer, or for others who may see it', location.origin + '/landscapes/' + l.id));
 }
+
+// a name of a month stays as it is
+const within = t => /^[A-Z][a-z]+ \d/.test(t) ? t : t.toLowerCase();
 
 async function account() {
   const all = await get('/sessions');
   const name = h('input', { value: me.name, required: true, maxLength: 80 });
   show('You', h('h1', {}, me.name), h('p', { class: 'weak' }, me.email + ', as your identity provider told. To change it, change it there and sign in again.'),
     section('Name', form(async () => { await api('PATCH', '/me', { name: name.value }); await start(); say('Saved'); }, h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field('How others see you', name)), h('button', {}, 'Save')))),
+    about.mail && section('Mail', check('Write to me about comments', me.preferences.mail !== false,
+      'When somebody mentions you, answers you or resolves what you said, and you haven’t seen it in the app within a minute.', async on => {
+        try {
+          await api('PATCH', '/me', { preferences: { ...me.preferences, mail: on } });
+          me = await get('/me');
+          say('Saved');
+        } catch (e) { await render(); say(e.message); }
+      })),
     h('section', { 'aria-label': 'Where you’re signed in' }, h('div', { class: 'head' }, h('h2', {}, 'Where you’re signed in'), all.length > 1 && act('Sign out everywhere else', {}, async () => { await api('DELETE', '/sessions'); await render(); say('Signed out everywhere else'); })),
-      h('ul', { class: 'list' }, all.map(s => h('li', {}, h('div', { class: 'what' }, h('span', {}, s.device), h('p', { class: 'weak' }, `Since ${day(s.created)}, used ${when(s.seen).toLowerCase()}`)),
+      h('ul', { class: 'list' }, all.map(s => h('li', {}, h('div', { class: 'what' }, h('span', {}, s.device), h('p', { class: 'weak' }, `Since ${day(s.created)}, used ${within(when(s.seen))}`)),
         s.thisOne ? mark('This one', 'good') : act('Sign out', { 'aria-label': `Sign out ${s.device}` }, async () => { await api('DELETE', '/sessions/' + s.id); await render(); })))),
       h('p', { class: 'weak' }, 'A session ends after 30 days, or after 14 without use. If there’s one that you don’t know, end it and tell whoever looks after your accounts.')));
 }

@@ -62,13 +62,16 @@ impl Live {
     }
 }
 
+/// What it was like then, and what was found.
+type Found = (u64, Value);
+
 pub struct Hub {
     store: Arc<Store>,
     clock: Clock,
     open: Mutex<HashMap<Id, Arc<Mutex<Live>>>>,
     rights: broadcast::Sender<Rights>,
     /// What the server found when it last looked by itself, so that it needn't open each landscape every minute.
-    found: Mutex<HashMap<(Id, &'static str), (u64, Value)>>,
+    found: Mutex<HashMap<(Id, &'static str), Found>>,
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

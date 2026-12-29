@@ -171,7 +171,7 @@ impl Caller {
 }
 
 /// Has the others hear of it, each of them once for each message.
-fn notify(t: &Connection, thread: &Thread, landscape: &str, by: &str, message: &str, mentions: &[Id], kind: &str, now: i64) -> Result<Vec<Id>> {
+fn notify(t: &Connection, thread: &Thread, landscape: &str, (by, now): (&str, i64), message: &str, mentions: &[Id], kind: &str) -> Result<Vec<Id>> {
     let known = |u: &Id| caller(t, landscape, u).is_ok();
     let mut all: Vec<(Id, &str)> = mentions.iter().map(|u| (u.clone(), "mention")).collect();
     if kind != "mention" {
@@ -278,7 +278,7 @@ impl Service {
             )?;
             t.execute("INSERT INTO messages (id, thread, user, text, time) VALUES (?, ?, ?, ?, ?)", params![id, id, user, text, now])?;
             let thread = one(t, landscape, &id)?;
-            notify(t, &thread, landscape, user, &id, &mentioned(&text), "mention", now)
+            notify(t, &thread, landscape, (user, now), &id, &mentioned(&text), "mention")
         })?;
         made.ok_or(Error::NotFound)
     }
@@ -304,7 +304,7 @@ impl Service {
                 Some(true) if was.resolved.is_none() => {
                     t.execute("UPDATE threads SET resolved = ?, resolved_by = ? WHERE id = ?", params![now, user, id])?;
                     // once for each time that it's settled
-                    told = notify(t, &was, landscape, user, &format!("{id} {now}"), &[], "resolved", now)?;
+                    told = notify(t, &was, landscape, (user, now), &format!("{id} {now}"), &[], "resolved")?;
                 }
                 Some(false) if was.resolved.is_some() => {
                     t.execute("UPDATE threads SET resolved = NULL, resolved_by = NULL WHERE id = ?", [id])?;
@@ -345,7 +345,7 @@ impl Service {
             let text = only_who_may(t, landscape, &text)?;
             t.execute("INSERT INTO messages (id, thread, user, text, time) VALUES (?, ?, ?, ?, ?)", params![id, thread, user, text, now])?;
             touch(t, thread)?;
-            notify(t, &was, landscape, user, &id, &mentioned(&text), "reply", now)
+            notify(t, &was, landscape, (user, now), &id, &mentioned(&text), "reply")
         })?;
         made.ok_or(Error::NotFound)
     }
@@ -370,7 +370,7 @@ impl Service {
                 t.execute("DELETE FROM notices WHERE user = ? AND message = ? AND kind = 'mention' AND mailed IS NULL", params![u, id])?;
             }
             let new: Vec<Id> = after.into_iter().filter(|u| !before.contains(u)).collect();
-            notify(t, &was, landscape, user, id, &new, "mention", now)
+            notify(t, &was, landscape, (user, now), id, &new, "mention")
         })?;
         made.ok_or(Error::NotFound)
     }

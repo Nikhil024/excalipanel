@@ -150,6 +150,8 @@ same one, and is still where it was on diagrams.
 - [Flows](flows.md): what happens on a diagram, step by step
 - [History, versions, proposals and decisions](history.md)
 - [Import and export](exchange.md)
+- [Shared landscapes](working-together.md), [comments and the health check](comments.md), [links for others](links.md), and [organizations](organizations.md): with a server of
+  your own
 - [AI in the app](ai.md): explanations, suggested texts and pictures of domain maps, once you turn it on
 - [AI apps](agents.md) that read your models, propose parts, or change them if you allow it
 - [Tables of all objects and connections](inventory.md), to find, change and tidy up many at once

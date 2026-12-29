@@ -364,7 +364,7 @@ impl Session {
         }
         if self.mirror.is_some() {
             let draft = if let Showing::Draft(d) = &self.showing { Some(d.clone()) } else { None };
-            self.to_be_sent(new_id(), Deed::Change { draft, label: t.label.clone(), commands: t.commands.clone() }, before);
+            self.queue_up(new_id(), Deed::Change { draft, label: t.label.clone(), commands: t.commands.clone() }, before);
         }
         self.stepped_to(set.clone(), &t.label, diagram, Aside::default());
         Ok(set)
@@ -589,7 +589,7 @@ impl Session {
         if matches!(deed, Deed::Revert { .. } | Deed::Merge { .. }) {
             self.steps.remove(&Showing::Current);
         }
-        self.to_be_sent(new_id(), deed, before);
+        self.queue_up(new_id(), deed, before);
     }
 
     // ---------------------------------------------------------------- versions

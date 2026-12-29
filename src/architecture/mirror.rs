@@ -150,7 +150,7 @@ impl Session {
     }
 
     /// Notes something that was done here, to be sent.
-    pub(super) fn to_be_sent(&mut self, id: Id, deed: Deed, before: Model) {
+    pub(super) fn queue_up(&mut self, id: Id, deed: Deed, before: Model) {
         if let Some(m) = &mut self.mirror {
             m.queue.push(Waiting { id, deed, before });
         }

@@ -124,6 +124,20 @@ that change a project while a window waits for an answer.
 | Q01 to Q03: an identity of its own, examples, measurements | [Table](status-quality.md), [names](../identity.md), [measurements](measurements.md) |
 | Q04: whether it's ready | [Release check](release.md), with what was tried and what wasn't |
 
+## Phase 3
+
+It needs a server, and somebody who confirms who people are. Neither was chosen when this was made, so both stay open: the server is one program that
+runs anywhere, and signing in goes by OpenID Connect, which nearly all providers speak. Nothing was put online.
+
+| Tickets | Where |
+|---|---|
+| C01 to C05, C09, C10, C12 to C16, C19 to C21: the server, and working together in the app | [Table](status-sharing.md), [how it's built](sharing.md), [in the app](working-together.md) |
+| N01 to N05: comments, and the health check | [Table](status-sharing.md), [what they do](comments.md) |
+| C06 to C08, C11, C17, C18: organizations, people, teams, what's used | [Table](status-organizations.md), [what it does](organizations.md) |
+| S01 to S08: links, and the viewer in the browser | [Table](status-web.md), [what a link shows](links.md) |
+
+C22, editing in a browser, is left out: the backlog has it as something to decide on.
+
 ## Later phases
 
-Nothing of phases 3 to 5 is done. They need a service and an identity provider, which have to be chosen first.
+Nothing of phases 4 and 5 is done.

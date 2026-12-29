@@ -45,7 +45,7 @@ If what a comment was on is gone, it's still in the list and says what that was.
 - When somebody answers or resolves: who began it, and those who were mentioned before
 
 Each hears of something once, and nobody of what they did themselves. If the server can send mail, it does so after a minute, unless you saw it by then or don't want mail
-(`"mail": false` in your preferences). Just before that it looks once more whether you may still look at the landscape. The mail says who it was and what it's about, but not what was said.
+(turn that off on your account page at the server). Just before that it looks once more whether you may still look at the landscape. The mail says who it was and what it's about, but not what was said.
 
 ## Health check
 

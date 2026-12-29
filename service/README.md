@@ -50,7 +50,7 @@ nginx has to pass on what the server sends at once: `proxy_buffering off;` and `
 What's sent is encrypted: from the beginning at port 465, and with STARTTLS at any other. A mail server that can't do that is only used on
 `localhost`. The certificate has to be one that this computer trusts. If the mail server is away, it's tried again for about a day. A mail is
 sent once; only if the server is stopped while it's sending one, the same can go out twice. It's plain text, with nothing in it that tells
-whether it was read, and nothing of a landscape. What was in it is deleted here once it's sent. Names of people and organizations are in it,
+whether it was read, and nothing of a landscape but its name and what a comment is on. What was in it is deleted here once it's sent. Names of people and organizations are in it,
 so if anybody can make organizations on your server, anybody can have it send an invitation: say who may with `EXCALIPANEL_FOUNDERS`.
 
 ### DNS
