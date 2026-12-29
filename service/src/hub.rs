@@ -6,7 +6,7 @@ use crate::policy::{self, Right, Role};
 use crate::store::Store;
 use crate::{Clock, new_id};
 use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, Request, joined};
-use excalidraw_rs::architecture::{ChangeSet, Id, Model, Project, Session, Showing, files_of};
+use excalidraw_rs::architecture::{ChangeSet, Id, Kind, Model, Project, Session, Showing, files_of};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -154,6 +154,9 @@ impl Hub {
                 return Ok((d, false));
             }
             if let Some(c) = by.filter(|c| c.role != Role::Admin) {
+                if d.changes.iter().any(|x| x.kind == Kind::Team) {
+                    policy::teams(&d.changes, &crate::teams::records(&self.store.db(), &c.organization)?)?;
+                }
                 let set = ChangeSet { revision: d.revision, changes: d.changes.clone() };
                 policy::locks(&before.model, &after.model, &set, &c.teams)?;
             }

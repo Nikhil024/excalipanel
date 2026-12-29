@@ -76,6 +76,7 @@ pub fn router(s: App) -> Router {
         .route("/landscapes/{l}/requests", post(ask))
         .route("/landscapes/{l}/images/{i}", get(image).put(put_image))
         .route("/landscapes/{l}/export", get(export))
+        .merge(crate::pages::api_routes())
         .fallback(async || Error::NotFound)
         .layer(DefaultBodyLimit::max(64 * MB));
     Router::new()
@@ -83,6 +84,8 @@ pub fn router(s: App) -> Router {
         .route("/sign-in", get(sign_in))
         .route("/sign-in/back", get(signed_in))
         .nest("/api", api)
+        .merge(crate::pages::routes())
+        .layer(middleware::from_fn(crate::pages::told))
         .layer(middleware::from_fn(careful))
         .with_state(s)
 }

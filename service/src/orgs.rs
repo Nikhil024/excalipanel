@@ -109,11 +109,11 @@ impl Caller {
 }
 
 /// Words are kept as they're in JSON.
-fn word<T: Serialize>(v: T) -> String {
+pub(crate) fn word<T: Serialize>(v: T) -> String {
     serde_json::to_value(v).ok().and_then(|v| v.as_str().map(Into::into)).unwrap_or_default()
 }
 
-fn read<T: DeserializeOwned>(s: String) -> rusqlite::Result<T> {
+pub(crate) fn read<T: DeserializeOwned>(s: String) -> rusqlite::Result<T> {
     serde_json::from_value(serde_json::Value::String(s)).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e)))
 }
 
@@ -194,7 +194,7 @@ impl Service {
             }
             let id = new_id();
             t.execute("INSERT INTO organizations (id, name, created) VALUES (?, ?, ?)", params![id, name, now])?;
-            t.execute("INSERT INTO members (organization, user, role, everywhere, joined) VALUES (?, ?, 'admin', 'edit', ?)", params![id, user, now])?;
+            t.execute("INSERT INTO members (organization, user, role, everywhere, joined, seen) VALUES (?, ?, 'admin', 'edit', ?, ?)", params![id, user, now, now])?;
             Ok(id)
         })?;
         self.organization(&id, user)
@@ -266,6 +266,9 @@ impl Service {
                 if was == Role::Admin && r != Role::Admin {
                     another_admin(t, organization, user)?;
                 }
+                if r < was {
+                    crate::invites::withdraw_all(t, organization, user, self.now())?;
+                }
                 t.execute("UPDATE members SET role = ? WHERE organization = ? AND user = ?", params![word(r), organization, user])?;
             }
             if let Some(a) = everywhere {
@@ -298,6 +301,7 @@ impl Service {
 
     /// Takes somebody out, or oneself. What they did stays under their name.
     pub fn remove_member(&self, organization: &str, by: &str, user: &str) -> Result<()> {
+        let now = self.now();
         self.store.all(|t| {
             if by != user {
                 admin(t, organization, by)?;
@@ -308,6 +312,7 @@ impl Service {
             t.execute("DELETE FROM grants WHERE user = ? AND landscape IN (SELECT id FROM landscapes WHERE organization = ?)", params![user, organization])?;
             t.execute("DELETE FROM team_members WHERE user = ? AND team IN (SELECT id FROM teams WHERE organization = ?)", params![user, organization])?;
             t.execute("DELETE FROM members WHERE organization = ? AND user = ?", params![organization, user])?;
+            crate::invites::left(t, organization, user, by != user, now)?;
             Ok(())
         })?;
         self.hub.rights_changed(organization, Some(user));
@@ -356,7 +361,7 @@ impl Service {
     }
 }
 
-fn another_admin(db: &Connection, organization: &str, but: &str) -> Result<()> {
+pub(crate) fn another_admin(db: &Connection, organization: &str, but: &str) -> Result<()> {
     let n: i64 = db.query_row("SELECT count(*) FROM members WHERE organization = ? AND role = 'admin' AND user <> ?", params![organization, but], |r| r.get(0))?;
     if n > 0 { Ok(()) } else { Err(Error::Conflict("An organization needs an admin. Make somebody else one first.".into())) }
 }

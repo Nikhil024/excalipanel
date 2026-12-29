@@ -60,6 +60,63 @@ CREATE TABLE images (
 CREATE TABLE due (
   landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, day TEXT NOT NULL, done INTEGER NOT NULL, PRIMARY KEY (landscape, day)
 ) STRICT;
+", "
+CREATE TABLE mail (
+  id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, receiver TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL,
+  due INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, taken INTEGER, sent INTEGER, failed INTEGER
+) STRICT;
+CREATE INDEX mail_due ON mail (due) WHERE sent IS NULL AND failed IS NULL;
+CREATE TABLE invitations (
+  id TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, email TEXT NOT NULL, role TEXT NOT NULL,
+  everywhere TEXT NOT NULL, grants TEXT NOT NULL, made_by TEXT NOT NULL REFERENCES users, created INTEGER NOT NULL, ends INTEGER NOT NULL,
+  told INTEGER NOT NULL, times INTEGER NOT NULL DEFAULT 1, used INTEGER, used_by TEXT, revoked INTEGER
+) STRICT;
+CREATE UNIQUE INDEX invitations_open ON invitations (organization, email) WHERE used IS NULL AND revoked IS NULL;
+CREATE INDEX invitations_by_email ON invitations (email);
+CREATE TABLE invitation_links (
+  print TEXT PRIMARY KEY, invitation TEXT NOT NULL REFERENCES invitations ON DELETE CASCADE
+) STRICT;
+CREATE TABLE removed (
+  organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  email TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (organization, user)
+) STRICT;
+CREATE TABLE domains (
+  id TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, domain TEXT NOT NULL, word TEXT NOT NULL,
+  mode TEXT NOT NULL, role TEXT NOT NULL, everywhere TEXT NOT NULL, created INTEGER NOT NULL, proven INTEGER, checked INTEGER,
+  missing INTEGER, UNIQUE (organization, domain)
+) STRICT;
+CREATE INDEX domains_by_name ON domains (domain);
+CREATE TABLE join_requests (
+  id TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  words TEXT NOT NULL, created INTEGER NOT NULL, told INTEGER, times INTEGER NOT NULL DEFAULT 0, settled INTEGER, settled_by TEXT,
+  outcome TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT ''
+) STRICT;
+CREATE UNIQUE INDEX join_requests_open ON join_requests (organization, user) WHERE settled IS NULL;
+ALTER TABLE members ADD COLUMN steps_hidden INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE gone_teams (
+  team TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, name TEXT NOT NULL, heir TEXT
+) STRICT;
+CREATE TABLE activity (
+  landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, item TEXT NOT NULL, what TEXT NOT NULL, day INTEGER NOT NULL,
+  user TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (landscape, item, what, day, user)
+) STRICT;
+CREATE INDEX activity_by_user ON activity (user, last);
+CREATE TABLE counted (
+  landscape TEXT PRIMARY KEY REFERENCES landscapes ON DELETE CASCADE, seq INTEGER NOT NULL
+) STRICT;
+CREATE TABLE technologies (
+  id TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, name TEXT NOT NULL, description TEXT NOT NULL,
+  url TEXT NOT NULL, picture BLOB, made_by TEXT NOT NULL, created INTEGER NOT NULL, changed INTEGER NOT NULL
+) STRICT;
+CREATE TABLE common_technologies (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, url TEXT NOT NULL, picture BLOB, created INTEGER NOT NULL, retired INTEGER
+) STRICT;
+CREATE TABLE proposed_technologies (
+  id TEXT PRIMARY KEY, technology TEXT NOT NULL, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, name TEXT NOT NULL,
+  description TEXT NOT NULL, url TEXT NOT NULL, picture BLOB, made_by TEXT NOT NULL, created INTEGER NOT NULL, settled INTEGER,
+  settled_by TEXT, outcome TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT ''
+) STRICT;
+CREATE UNIQUE INDEX proposed_open ON proposed_technologies (technology) WHERE settled IS NULL;
 "];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
@@ -128,25 +185,7 @@ impl Store {
 
     /// Adds a landscape with what's in a project. Its images have to be whole.
     pub fn add_landscape(&self, organization: &str, user: &str, request: Option<&str>, p: &Project, now: i64) -> Result<Id> {
-        self.all(|t| {
-            if let Some(r) = request
-                && let Some(id) = t.query_row("SELECT id FROM landscapes WHERE organization = ? AND request = ?", params![organization, r], |r| r.get(0)).optional()?
-            {
-                // it was asked for before, and only the answer got lost
-                return Ok(id);
-            }
-            let id = crate::new_id();
-            let name = &p.model.landscape.name;
-            t.execute(
-                "INSERT INTO landscapes (id, organization, name, made_by, request, created, seq, changed) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
-                params![id, organization, name, user, request, now, now],
-            )?;
-            checkpoint(t, &id, 0, p, now)?;
-            for f in p.files.values() {
-                put_image(t, &id, f)?;
-            }
-            Ok(id)
-        })
+        self.all(|t| add_landscape(t, organization, user, request, p, now))
     }
 
     /// The project as it is now, with the number of its last change.
@@ -227,6 +266,27 @@ impl Store {
         let rows = q.query_map([landscape], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+}
+
+/// The same as a part of something larger, such as looking at who may.
+pub fn add_landscape(t: &Connection, organization: &str, user: &str, request: Option<&str>, p: &Project, now: i64) -> Result<Id> {
+    if let Some(r) = request
+        && let Some(id) = t.query_row("SELECT id FROM landscapes WHERE organization = ? AND request = ?", params![organization, r], |r| r.get(0)).optional()?
+    {
+        // it was asked for before, and only the answer got lost
+        return Ok(id);
+    }
+    let id = crate::new_id();
+    let name = &p.model.landscape.name;
+    t.execute(
+        "INSERT INTO landscapes (id, organization, name, made_by, request, created, seq, changed) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+        params![id, organization, name, user, request, now, now],
+    )?;
+    checkpoint(t, &id, 0, p, now)?;
+    for f in p.files.values() {
+        put_image(t, &id, f)?;
+    }
+    Ok(id)
 }
 
 fn put_image(t: &Connection, landscape: &str, f: &FileData) -> Result<()> {

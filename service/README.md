@@ -30,6 +30,10 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_DATA` | The folder with the data. `data` where it's started, if nothing is said |
 | `EXCALIPANEL_LISTEN` | Where it listens, `127.0.0.1:8080` if nothing is said |
 | `EXCALIPANEL_FOUNDERS` | Mail addresses of those who may make organizations, with commas. Anybody who can sign in, if it's empty |
+| `EXCALIPANEL_OPERATORS` | Mail addresses of those who run it, with commas. They decide which technologies all organizations get. Without any, nothing can be proposed for all |
+| `EXCALIPANEL_SMTP` | A mail server for invitations and the like, such as `mail.example.com:587`. Without one, whoever invites somebody gets an address to pass on |
+| `EXCALIPANEL_SMTP_USER`, `_SMTP_PASSWORD` | If it wants to know who sends |
+| `EXCALIPANEL_MAIL_FROM` | Who mail is from, such as `Excalipanel <diagrams@example.com>`. Needed along with `_SMTP` |
 | `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept |
 | `EXCALIPANEL_INSECURE` | `yes` to start without `https`, which only makes sense where nobody else can listen in |
 
@@ -40,6 +44,19 @@ For Caddy, this is all:
     }
 
 nginx has to pass on what the server sends at once: `proxy_buffering off;` and `proxy_read_timeout 1h;`.
+
+### Mail
+
+What's sent is encrypted: from the beginning at port 465, and with STARTTLS at any other. A mail server that can't do that is only used on
+`localhost`. The certificate has to be one that this computer trusts. If the mail server is away, it's tried again for about a day. A mail is
+sent once; only if the server is stopped while it's sending one, the same can go out twice. It's plain text, with nothing in it that tells
+whether it was read, and nothing of a landscape. What was in it is deleted here once it's sent. Names of people and organizations are in it,
+so if anybody can make organizations on your server, anybody can have it send an invitation: say who may with `EXCALIPANEL_FOUNDERS`.
+
+### DNS
+
+To find out whether a domain is an organization's, the server looks up a TXT record as this computer looks up everything else. Nothing has to
+be set for that.
 
 **One at a time:** two servers mustn't use the same folder. Nothing breaks, but each would tell only its own people of a change.
 

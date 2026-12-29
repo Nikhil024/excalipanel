@@ -57,12 +57,24 @@ impl Service {
 
 /// Does all of it now and then, for as long as the server runs.
 pub async fn run(s: Arc<Service>) {
+    tokio::spawn(crate::mail::run(s.clone()));
     let mut last_backup = 0;
     loop {
         let t = s.clone();
         let done = tokio::task::spawn_blocking(move || -> Result<i64> {
             t.keep_due()?;
             t.forget()?;
+            // each by itself, so that one that goes wrong doesn't keep the others from being done
+            type Job = (&'static str, fn(&Service) -> Result<usize>);
+            let others: [Job; 5] = [
+                ("teams", Service::mend_teams), ("requests to join", Service::remind), ("domains", Service::look_at_domains),
+                ("activity", Service::fold_activity), ("what's settled", Service::forget_settled),
+            ];
+            for (what, f) in others {
+                if let Err(e) = f(&t) {
+                    eprintln!("{what}: {e}");
+                }
+            }
             t.hub.tidy();
             if let Some(dir) = t.config.backups.clone().filter(|_| t.now() - last_backup >= DAY) {
                 backups::keep(&t.store, &dir, t.now(), backups::KEPT)?;

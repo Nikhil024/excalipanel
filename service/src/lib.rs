@@ -1,15 +1,24 @@
 //! A server for landscapes that several people work on. `docs/architecture/sharing.md` tells what it promises.
 
+pub mod activity;
 pub mod api;
+pub mod asked;
 pub mod backups;
 pub mod config;
+pub mod copies;
 pub mod error;
 pub mod hub;
 pub mod identity;
+pub mod invites;
 pub mod jobs;
+pub mod joining;
+pub mod library;
+pub mod mail;
 pub mod orgs;
+pub mod pages;
 pub mod policy;
 pub mod store;
+pub mod teams;
 
 pub use error::{Error, Result};
 

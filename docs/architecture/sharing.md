@@ -44,6 +44,8 @@ flowchart LR
 
 ## Who may do what
 
+How organizations are looked after is in [a page of its own](organizations.md).
+
 Somebody has a role in an organization, and for each landscape none, view or edit. Without a grant there's no access.
 
 | | Admin | Editor with edit | Editor or viewer with view | Whoever has a link |
@@ -57,6 +59,8 @@ Somebody has a role in an organization, and for each landscape none, view or edi
 | Make and revoke links | Yes | If the organization lets them | No | No |
 | Go back with a whole landscape, import into one | Yes | No | No | No |
 | Members, teams, settings, landscapes | Yes | No | No | No |
+| Invite people | Yes | If the organization lets them, with no more than they have | No | No |
+| Copy it to another organization | If they're an admin there too | No | No | No |
 
 It's checked with each request, for each change that comes of it, and again for whoever is listening when anybody's rights change.
 
@@ -70,6 +74,9 @@ An object that's **locked** and has teams can only be changed by these teams and
 
 It isn't about what's inside of it: that has owners of its own. Anybody who can edit may also take it off a diagram that isn't its
 own, connect something to it, and change it in a proposal. Merging that is a change like any other.
+
+Teams are those of the organization, with the same ids in all of its landscapes. What one is called is changed on its page, and the server brings that to
+each landscape. An editor can have a landscape know a team that it didn't know yet, exactly as it is, and change nothing else about it.
 
 IcePanel's guides say two things about what's nested, so this takes the stricter one for diagrams and flows (C10).
 
@@ -103,6 +110,9 @@ IcePanel's guides say two things about what's nested, so this takes the stricter
 | Images | `server.db`, once for each landscape | The same |
 | Versions, proposals, decisions | In the landscape | Somebody deletes them |
 | Comments | By themselves, not in the landscape or its versions | They're deleted, or the landscape is |
+| Invitations and requests to join, with the addresses in them | `server.db` | 90 days after they're settled or ran out |
+| Who opened and changed which diagram or flow, by day | `server.db` | 90 days, and after that only how often |
+| Mail | `server.db` | It's sent. That it was is known for 90 days |
 | Sessions | `server.db`, only as a hash | Signed out, 30 days, or 14 without use |
 | Backups | The folder you say | As many as you say |
 
@@ -113,4 +123,6 @@ Passwords of people are never here: the identity provider has them, and also con
 - **Several servers for the same data.** One process holds what's open. For what a team does that's plenty, and it can be moved
 - **Hide a part of a landscape** from somebody who may look at it. Links can be for a part, members see all of it. To keep something
   from members, put it into a landscape of its own
+- **Keep AI away for sure.** The app asks whether the organization allows it, and does as it's told. Whoever may read a landscape can still copy it into
+  something else
 - **Encrypt from whoever runs it.** Somebody with `server.db` can read it

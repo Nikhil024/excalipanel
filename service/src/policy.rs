@@ -1,9 +1,9 @@
 //! Who may do what. All of it is decided here, and nowhere else: `docs/architecture/sharing.md` has it as a table.
 
 use excalidraw_rs::architecture::shared::Deed;
-use excalidraw_rs::architecture::{ChangeSet, Code, Error, Id, Model, Object, Record};
+use excalidraw_rs::architecture::{Change, ChangeSet, Code, Error, Id, Kind, Model, Object, Record, Team};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -100,6 +100,19 @@ fn differs(a: &Record, b: &Record) -> bool {
         r => r,
     };
     bare(a) != bare(b)
+}
+
+/// A team of the organization is changed on its page and nowhere else, and only by admins. Others can have a landscape know one
+/// that it didn't know yet, exactly as it is. `teams` are those of the organization. Admins don't have to be asked about.
+pub fn teams(changes: &[Change], teams: &BTreeMap<Id, Team>) -> Result<(), Error> {
+    for c in changes.iter().filter(|c| c.kind == Kind::Team) {
+        let Some(known) = teams.get(&c.id) else { continue };
+        if c.before.is_some() || !matches!(&c.after, Some(Record::Team(t)) if **t == *known) {
+            let message = format!("“{}” is a team of the organization, so only an admin can change it.", known.name);
+            return Err(Error { code: Code::ReadOnly, message, id: c.id.clone(), field: "name".into() });
+        }
+    }
+    Ok(())
 }
 
 /// Says no if a change of how things are now touches something that's locked for others. It looks at what came of a request
