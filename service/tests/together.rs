@@ -5,7 +5,7 @@ mod app;
 mod desk;
 mod support;
 use app::{H, start_in, vec2};
-use desk::*;
+use desk::{all, at_a_computer, is_quiet, model, name_of, open, sign_in, step, team, until};
 use excalidraw_rs::app::Dialog;
 use excalidraw_rs::architecture::*;
 use excalidraw_rs::architecture_ui::sharing::Link;
@@ -379,17 +379,16 @@ fn what_an_organization_has_is_offered() {
     let mut ben = at_a_computer(&t.s, "Ben", None);
     open(&mut ben, &t.s, &t.l);
     app::show(&mut ben, "Business");
+    ben.set_size(vec2(1500.0, 1250.0));
     until(&mut ben, "what the organization has", |h| h.state().shared().unwrap().technologies.len() == 1);
     app::select(&mut ben, "Shop");
-    app::push(&mut ben, "Add a team");
     ben.run_steps(3);
-    app::push(&mut ben, "Billing crew");
-    ben.run_steps(3);
-    app::push(&mut ben, "Add a technology");
-    ben.run_steps(3);
-    app::write(&mut ben, "Acme");
-    ben.run_steps(3);
-    app::push(&mut ben, "Acme Bus");
+    for (add, what) in [("Add a team", "Billing"), ("Add a technology", "Acme")] {
+        app::push(&mut ben, add);
+        app::write(&mut ben, what);
+        app::press(&mut ben, egui::Key::Enter);
+        ben.run_steps(3);
+    }
     until(&mut ben, "all of it being sent", |h| is_quiet(h) && model(h).technologies.values().any(|x| x.name == "Acme Bus"));
     app::shot(&mut ben, "387-from-the-organization");
     let p = t.ann.open(&t.l).p;

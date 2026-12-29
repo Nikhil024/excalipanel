@@ -2,7 +2,9 @@
 
 use excalidraw_rs::architecture::shared::Deed;
 pub use excalidraw_rs::architecture::locks::{is_locked, locks};
+use excalidraw_rs::architecture::{Change, Code, Error, Id, Kind, Record, Team};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -68,4 +70,17 @@ pub fn needed(d: &Deed) -> Right {
         Deed::Plan { .. } => Right::Manage,
         _ => Right::Change,
     }
+}
+
+/// A team of the organization is changed on its page and nowhere else, and only by admins. Others can have a landscape know one
+/// that it didn't know yet, exactly as it is. `teams` are those of the organization. Admins don't have to be asked about.
+pub fn teams(changes: &[Change], teams: &BTreeMap<Id, Team>) -> Result<(), Error> {
+    for c in changes.iter().filter(|c| c.kind == Kind::Team) {
+        let Some(known) = teams.get(&c.id) else { continue };
+        if c.before.is_some() || !matches!(&c.after, Some(Record::Team(t)) if **t == *known) {
+            let message = format!("“{}” is a team of the organization, so only an admin can change it.", known.name);
+            return Err(Error { code: Code::ReadOnly, message, id: c.id.clone(), field: "name".into() });
+        }
+    }
+    Ok(())
 }

@@ -1,6 +1,8 @@
 //! A server with everything it needs, an identity provider that says whatever a test wants, and people who use both over HTTP.
 #![allow(dead_code)]
 
+pub mod company;
+
 use excalidraw_rs::architecture::shared::{Deed, Delta, Request};
 use excalidraw_rs::architecture::{Command, Id, Kind, Model, Project};
 use excalidraw_rs::architecture_ui::example;

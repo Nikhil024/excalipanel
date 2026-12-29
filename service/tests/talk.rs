@@ -5,7 +5,7 @@ mod app;
 mod desk;
 mod support;
 use app::{Queryable, vec2};
-use desk::*;
+use desk::{at_a_computer, is_quiet, model, open, step, team, until};
 use excalidraw_rs::architecture::talk::Category;
 use excalidraw_rs::architecture::*;
 use excalidraw_rs::architecture_ui::Page;
@@ -49,7 +49,8 @@ fn a_question_is_asked_and_settled() {
     app::push(&mut vic, "Comment on something");
     vic.run_steps(2);
     app::shot(&mut vic, "380-where-a-comment-goes");
-    app::click(&mut vic, app::spot(&vic, "Bank", 0.3, 0.4));
+    let at = app::spot(&vic, "Bank", 0.3, 0.4);
+    app::click(&mut vic, at);
     vic.run_steps(3);
     type_in(&mut vic, WRITE, "Which bank is this, @be");
     assert!(vic.query_by_label("Mention Ben").is_some(), "names are offered");
@@ -130,7 +131,8 @@ fn an_answer_waits_in_its_box() {
     until(&mut ann, "what people say", |h| h.state().shared().unwrap().talk.known);
     app::push(&mut ann, "Comment on something");
     ann.run_steps(2);
-    app::click(&mut ann, app::spot(&ann, "Shop", 0.3, 0.4));
+    let at = app::spot(&ann, "Shop", 0.3, 0.4);
+    app::click(&mut ann, at);
     ann.run_steps(2);
     type_in(&mut ann, WRITE, "Hello");
     t.s.wire.cut();
@@ -169,9 +171,10 @@ fn a_landscape_gets_better() {
         assert!(ben.query_by_label(l).is_some(), "{l}");
     }
     // the way to those without a description
-    app::push(&mut ben, &format!("No description: {n}"));
+    let at = ben.get_all_by_label(&format!("No description: {n}")).next().unwrap().rect().center();
+    app::click(&mut ben, at);
     ben.run_steps(3);
-    assert!(ben.state().page() == Some(Page::Objects) && ben.state().architecture.objects.rows().iter().filter(|r| r.fits).count() == n);
+    assert!(ben.state().page() == Some(Page::Objects) && ben.state().architecture.objects.filter.description == Some(false));
     assert!(step(&mut ben, "Describe Shop", vec![patch(Kind::Object, &shop, json!({ "description": "Sells things" }))]));
     // and the way to the question
     app::push(&mut ben, "Health check");
@@ -205,7 +208,8 @@ fn proposals_are_talked_about_by_themselves() {
     app::show(&mut ann, "Business");
     app::push(&mut ann, "Comment on something");
     ann.run_steps(2);
-    app::click(&mut ann, app::spot(&ann, "Bank", 0.3, 0.4));
+    let at = app::spot(&ann, "Bank", 0.3, 0.4);
+    app::click(&mut ann, at);
     ann.run_steps(2);
     type_in(&mut ann, WRITE, "Do we want this?");
     app::push(&mut ann, "Send");

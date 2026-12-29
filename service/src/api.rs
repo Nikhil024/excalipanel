@@ -78,6 +78,8 @@ pub fn router(s: App) -> Router {
         .route("/landscapes/{l}/export", get(export))
         .route("/landscapes/{l}/file", get(file))
         .route("/landscapes/{l}/presence", post(presence))
+        .merge(crate::pages::api_routes())
+        .merge(crate::comments::routes())
         .fallback(async || Error::NotFound)
         .layer(DefaultBodyLimit::max(64 * MB));
     Router::new()
@@ -85,6 +87,8 @@ pub fn router(s: App) -> Router {
         .route("/sign-in", get(sign_in))
         .route("/sign-in/back", get(signed_in))
         .nest("/api", api)
+        .merge(crate::pages::routes())
+        .layer(middleware::from_fn(crate::pages::told))
         .layer(middleware::from_fn(careful))
         .with_state(s)
 }
@@ -317,6 +321,7 @@ async fn add_landscape(State(s): State<App>, method: Method, headers: HeaderMap,
     let (me, o) = (me(&s, &headers, &method).await?, checked(&o)?);
     apart(move || {
         let request = checked(&n.request).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
+        // before all of it is read, and again when it's kept
         crate::orgs::admin(&s.store.db(), &o, &me.user)?;
         let p = match n.project {
             Some(v) => Project::parse(&v.to_string()).map_err(|e| Error::Bad(format!("The project can't be read: {e}")))?,
@@ -325,7 +330,10 @@ async fn add_landscape(State(s): State<App>, method: Method, headers: HeaderMap,
         if let Some(e) = p.model.problems().into_iter().next() {
             return Err(e.into());
         }
-        let id = s.store.add_landscape(&o, &me.user, Some(&request), &p, s.now())?;
+        let id = s.store.all(|t| {
+            crate::orgs::admin(t, &o, &me.user)?;
+            store::add_landscape(t, &o, &me.user, Some(&request), &p, s.now())
+        })?;
         Ok((StatusCode::CREATED, Json(json!(s.landscape_info(&id, &me.user)?))))
     }).await
 }

@@ -130,7 +130,7 @@ pub fn mentioned(text: &str) -> Vec<Id> {
 }
 
 /// A text as people read it.
-pub fn with_names(text: &str, name: impl Fn(&str) -> Option<String>) -> String {
+pub fn with_names(text: &str, mut name: impl FnMut(&str) -> Option<String>) -> String {
     let mut out = text.to_string();
     for id in mentioned(text) {
         let n = name(&id).unwrap_or_else(|| "somebody".into());

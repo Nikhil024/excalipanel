@@ -35,6 +35,7 @@ mod relations;
 mod review;
 mod search;
 mod shapes;
+pub mod share_links;
 pub mod sharing;
 pub mod comments;
 mod table;
@@ -150,6 +151,7 @@ pub struct Panels {
     pub assist: Assist,
     pub sharing: sharing::Sharing,
     pub comments: comments::Comments,
+    pub links: share_links::Links,
     /// A place that's to be seen, once the diagram it's on is there.
     comments_to: Option<[f64; 2]>,
     pub flows: Flows,

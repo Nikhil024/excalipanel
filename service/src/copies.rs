@@ -1,0 +1,264 @@
+//! Copying a landscape to another organization (C11). Admins of both can. The copy has ids of its own, and nothing in it leads back:
+//! no people, no teams, no locks, no comments or links that let somebody in, and none of what was kept of the past.
+
+use crate::api::{App, apart};
+use crate::asked::Who;
+use crate::error::{Error, Result, checked};
+use crate::hub::with_images;
+use crate::orgs::{admin, caller, named};
+use crate::policy::Right;
+use crate::store::add_landscape;
+use crate::Service;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::post;
+use axum::{Json, Router};
+use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// So many ids are shown before copying. All of them are new, however many there are.
+const MOST_SHOWN: usize = 1000;
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Copying {
+    /// The organization that it's copied to.
+    pub to: Id,
+    /// Made by whoever asks. The same one makes the same ids, and one copy.
+    pub request: Id,
+    /// What the copy is called. As the landscape, if nothing is said.
+    pub name: Option<String>,
+    /// The number of the last change that was looked at. The copy is only made if nothing has changed since.
+    pub seq: Option<u64>,
+}
+
+/// What a copy will be, before there is one.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub name: String,
+    pub seq: u64,
+    pub organization: String,
+    /// How many of each kind there are in it.
+    pub has: BTreeMap<&'static str, usize>,
+    pub left_out: LeftOut,
+    /// How many people of the other organization will see it at once.
+    pub seen_by: usize,
+    pub ids: Vec<Mapped>,
+    /// How many more ids there are.
+    pub more: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Mapped {
+    pub kind: Kind,
+    pub name: String,
+    pub from: Id,
+    pub to: Id,
+}
+
+/// What stays behind, and how much of it.
+type LeftOut = BTreeMap<&'static str, usize>;
+
+/// Ids that look like any other, and are the same each time for the same request.
+fn ids_for(request: &str) -> impl FnMut() -> Id {
+    use base64::Engine;
+    let mut n = 0u64;
+    let request = request.to_string();
+    move || {
+        n += 1;
+        let d = Sha256::digest(format!("copy/{request}/{n}"));
+        let mut s = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(d);
+        s.truncate(21);
+        s
+    }
+}
+
+/// Takes out whatever is about people or lets somebody in.
+struct Cleaner {
+    /// Where this server is. Addresses at it only mean something to those who may.
+    here: String,
+    left: LeftOut,
+    unnamed: usize,
+}
+
+impl Cleaner {
+    fn out(&mut self, what: &'static str, n: usize) {
+        if n > 0 {
+            *self.left.entry(what).or_default() += n;
+        }
+    }
+
+    fn text(&self, s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some(at) = rest.to_ascii_lowercase().find(&self.here) {
+            let (before, url) = rest.split_at(at);
+            let len = url.find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '<' | '`')).unwrap_or(url.len());
+            out += before;
+            out += "(link left out)";
+            rest = &url[len..];
+        }
+        redacted(&(out + rest))
+    }
+
+    /// Goes through all of a model as JSON, so that nothing that comes to it later is forgotten.
+    fn clean(&mut self, v: &mut Value) {
+        match v {
+            Value::Array(l) => l.iter_mut().for_each(|v| self.clean(v)),
+            Value::Object(m) => {
+                self.fields(m);
+                m.values_mut().for_each(|v| self.clean(v));
+            }
+            _ => {}
+        }
+    }
+
+    fn fields(&mut self, m: &mut Map<String, Value>) {
+        for (key, what) in [("author", "people"), ("handles", "handles"), ("externalId", "handles")] {
+            if m.get(key).is_some_and(|v| v.is_string() || v.is_array()) {
+                m.remove(key);
+                self.out(what, 1);
+            }
+        }
+        // of an object, and not the teams themselves
+        if m.get("teams").is_some_and(Value::is_array) {
+            m.remove("teams");
+            self.out("owners", 1);
+        }
+        // elements can be locked too, which only keeps them from being moved
+        if m.contains_key("domain") && m.contains_key("kind") && m.remove("locked").is_some() {
+            self.out("locks", 1);
+        }
+        if let Some(Value::Array(l)) = m.get_mut("links") {
+            let all = l.len();
+            l.retain(|l| l["url"].as_str().is_some_and(|u| self.text(u) == u));
+            let gone = all - l.len();
+            self.out("links", gone);
+        }
+        for key in ["url", "link"] {
+            if m.get(key).and_then(Value::as_str).is_some_and(|u| self.text(u) != u) {
+                m.remove(key);
+                self.out("links", 1);
+            }
+        }
+        for (key, v) in m.iter_mut() {
+            let Value::String(s) = v else { continue };
+            let is_name = matches!(key.as_str(), "name" | "title");
+            if is_name || matches!(key.as_str(), "caption" | "description" | "summary" | "context" | "decision" | "notes" | "detail" | "text" | "originalText") {
+                let new = self.text(s);
+                if new != *s {
+                    self.out("texts", 1);
+                    // two things next to each other mustn't have the same name
+                    self.unnamed += usize::from(is_name);
+                    *v = Value::String(if is_name { format!("{new} {}", self.unnamed) } else { new });
+                }
+            }
+        }
+    }
+}
+
+/// The copy itself, the ids of its records by those they had, and what was left out.
+fn copy_of(p: &Project, name: &str, request: &str, here: &str, time: i64) -> Result<(Project, Vec<Mapped>, LeftOut)> {
+    let mut c = Cleaner { here: here.to_ascii_lowercase(), left: BTreeMap::new(), unnamed: 0 };
+    let people: BTreeSet<&str> = p.journal.iter().map(|e| e.author.as_str()).chain(p.versions.iter().map(|v| v.author.as_str())).filter(|a| !a.is_empty()).collect();
+    let past = [("people", people.len()), ("history", p.journal.len()), ("versions", p.versions.len()), ("proposals", p.drafts.len()), ("teams", p.model.teams.len())];
+    past.into_iter().for_each(|(what, n)| c.out(what, n));
+    let mut v = serde_json::to_value(&p.model)?;
+    if let Some(m) = v.as_object_mut() {
+        m.remove("teams");
+    }
+    c.clean(&mut v);
+    let model: Model = serde_json::from_value(v)?;
+    // the same ids as `duplicate` makes, as it begins with this
+    let (_, ids) = copied_into(&Model::default(), &model, &mut ids_for(request));
+    let copy = Project { model, versions: vec![], drafts: vec![], journal: vec![], schedule: None, ..p.clone() }.duplicate(name, &mut ids_for(request), time);
+    if let Some(e) = copy.model.problems().into_iter().next() {
+        return Err(e.into());
+    }
+    let mut all = vec![];
+    for kind in Kind::ALL {
+        for (from, to) in &ids {
+            if let Some(r) = copy.model.get(*kind, to) {
+                all.push(Mapped { kind: *kind, name: copy.model.title(&r), from: from.clone(), to: to.clone() });
+            }
+        }
+    }
+    all.sort_by(|a, b| (a.kind, &a.name, &a.from).cmp(&(b.kind, &b.name, &b.from)));
+    Ok((copy, all, c.left))
+}
+
+fn admins_of_both(t: &rusqlite::Connection, landscape: &str, to: &str, user: &str) -> Result<()> {
+    let c = caller(t, landscape, user)?;
+    c.check(Right::Manage)?;
+    admin(t, to, user)?;
+    if c.organization == to {
+        return Err(Error::Bad("It's in this organization already. Choose another one.".into()));
+    }
+    Ok(())
+}
+
+impl Service {
+    fn prepared(&self, landscape: &str, user: &str, c: &Copying) -> Result<(Project, u64, Vec<Mapped>, LeftOut)> {
+        checked(&c.request).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
+        admins_of_both(&self.store.db(), landscape, &c.to, user)?;
+        let (p, seq) = self.hub.look(landscape, |x| (x.project().clone(), x.seq))?;
+        if c.seq.is_some_and(|s| s != seq) {
+            return Err(Error::Conflict("The landscape was changed since you looked. Look at it again before you copy it.".into()));
+        }
+        let name = named(c.name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&p.model.landscape.name))?;
+        let (copy, ids, left) = copy_of(&with_images(&self.store, landscape, p)?, &name, &c.request, &self.config.address, self.now())?;
+        Ok((copy, seq, ids, left))
+    }
+
+    /// What would come of it. Nothing is made.
+    pub fn preview_copy(&self, landscape: &str, user: &str, c: &Copying) -> Result<Preview> {
+        let (p, seq, mut ids, left_out) = self.prepared(landscape, user, c)?;
+        let db = self.store.db();
+        let organization = db.query_row("SELECT name FROM organizations WHERE id = ?", [&c.to], |r| r.get(0))?;
+        let q = "SELECT count(*) FROM members WHERE organization = ? AND (role = 'admin' OR everywhere <> 'none')";
+        let seen_by: i64 = db.query_row(q, [&c.to], |r| r.get(0))?;
+        let m = &p.model;
+        let objects = m.objects.values().filter(|o| o.parent.is_some()).count();
+        let has = [
+            ("objects", objects), ("connections", m.connections.len()), ("diagrams", m.diagrams.len()), ("flows", m.flows.len()),
+            ("technologies", m.technologies.len()), ("tags", m.tags.len()), ("decisions", m.decisions.len()), ("images", p.files.len()),
+        ].into_iter().collect();
+        let more = ids.len().saturating_sub(MOST_SHOWN);
+        ids.truncate(MOST_SHOWN);
+        Ok(Preview { name: p.model.landscape.name.clone(), seq, organization, has, left_out, seen_by: seen_by as usize, ids, more })
+    }
+
+    pub fn copy_landscape(&self, landscape: &str, user: &str, c: &Copying) -> Result<Id> {
+        let (p, seq, ..) = self.prepared(landscape, user, c)?;
+        self.store.all(|t| {
+            // rights can be taken away while it was worked out, and the landscape can be changed
+            admins_of_both(t, landscape, &c.to, user)?;
+            let now: i64 = t.query_row("SELECT seq FROM landscapes WHERE id = ?", params![landscape], |r| r.get(0))?;
+            if now as u64 != seq {
+                return Err(Error::Conflict("The landscape was changed just now. Look at it again before you copy it.".into()));
+            }
+            add_landscape(t, &c.to, user, Some(&format!("copy-{}", c.request)), &p, self.now())
+        })
+    }
+}
+
+pub fn routes() -> Router<App> {
+    Router::new().route("/landscapes/{l}/copy/preview", post(preview)).route("/landscapes/{l}/copy", post(copy))
+}
+
+async fn preview(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(c): Json<Copying>) -> Result<Json<Value>> {
+    let l = checked(&l)?;
+    apart(move || Ok(Json(json!(s.preview_copy(&l, &me.user, &c)?)))).await
+}
+
+async fn copy(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(c): Json<Copying>) -> Result<(StatusCode, Json<Value>)> {
+    let l = checked(&l)?;
+    apart(move || {
+        let id = s.copy_landscape(&l, &me.user, &c)?;
+        Ok((StatusCode::CREATED, Json(json!(s.landscape_info(&id, &me.user)?))))
+    }).await
+}

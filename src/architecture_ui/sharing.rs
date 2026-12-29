@@ -137,7 +137,7 @@ pub struct SharingDialog {
     pub search: String,
     pub problem: Option<String>,
     pub what: What,
-    fresh: bool,
+    pub(super) fresh: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -150,6 +150,8 @@ pub enum What {
     Publish { name: String, with_past: bool, request: Id },
     /// What couldn't be joined.
     Aside,
+    /// Links to the landscape in front.
+    Links,
 }
 
 /// A color that's somebody's own, the same on every computer.
@@ -747,7 +749,7 @@ impl App {
     }
 
     /// Opens what a link leads to. If nobody is signed in at that server, it asks first, with the server's address to look at.
-    pub fn open_link(&mut self, ctx: &Context, link: &str) {
+    pub fn open_shared_link(&mut self, ctx: &Context, link: &str) {
         let Some(l) = crate::shared::link::read(link) else {
             return self.tell(t("arch.odd_link", "This link doesn't lead to a landscape"));
         };
@@ -928,6 +930,9 @@ impl App {
         ui.set_width(560.0);
         if d.what == What::Aside {
             return self.aside_window(ui);
+        }
+        if d.what == What::Links {
+            return self.links_window(ui);
         }
         let publish = matches!(d.what, What::Publish { .. });
         ui.heading(if publish { t("arch.publish_title", "Publish to a server") } else { t("arch.shared_landscapes", "Shared landscapes") });
@@ -1355,6 +1360,9 @@ impl App {
     pub(super) fn sharing_entries(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         if self.shared().is_some() {
+            if self.may("share") && item(ui, t("arch.links_more", "Links for others…"), "") {
+                self.ask_links(&ctx);
+            }
             let may = self.shared().is_some_and(|x| x.info.may("export"));
             if may && item(ui, t("arch.copy_as_file", "Make a copy as a file…"), "") {
                 self.copy_shared(&ctx);

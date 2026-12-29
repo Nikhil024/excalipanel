@@ -233,6 +233,19 @@ fn waiting_mail_is_taken_back() {
     c.mail();
     c.s.pass(comments::WAIT + 1);
     assert_eq!(c.s.s.mail_notices().unwrap(), 1);
+    // only this landscape is taken from her, and what's said about another one still comes
+    let other = ann.landscape(&o);
+    let v = json!({ "id": new_id(), "anchor": { "diagram": ann.open(&other).id("Business"), "x": 1.0, "y": 1.0 }, "text": format!("<@{}>", eve.id) });
+    ann.send("POST", &format!("/landscapes/{other}/threads"), Some(v)).ok();
+    c.s.pass(comments::WAIT + 1);
+    assert_eq!(c.s.s.mail_notices().unwrap(), 1);
+    assert_eq!(ann.send("PATCH", &format!("/organizations/{o}/members/{}", eve.id), Some(json!({ "grants": { &l: "none" } }))).status, 204);
+    assert_eq!(c.mail().iter().filter(|m| m.subject.contains("mentioned")).count(), 1);
+    // and now all of it
+    let v = json!({ "id": new_id(), "anchor": { "diagram": ann.open(&other).id("Business"), "x": 1.0, "y": 1.0 }, "text": format!("<@{}>", eve.id) });
+    ann.send("POST", &format!("/landscapes/{other}/threads"), Some(v)).ok();
+    c.s.pass(comments::WAIT + 1);
+    assert_eq!(c.s.s.mail_notices().unwrap(), 1);
     assert_eq!(ann.send("DELETE", &format!("/organizations/{o}/members/{}", eve.id), None).status, 204);
     assert!(c.mail().iter().all(|m| !m.subject.contains("mentioned")));
 }
@@ -266,7 +279,8 @@ fn talk_is_apart_from_the_landscape() {
     for p in paths {
         assert!(!x.ann.get(&format!("/landscapes/{}/{p}", x.l)).text.contains("Zebra"), "{p}");
     }
-    assert!(!comments::is_in_projects(&x.s.s.store, "Zebra").unwrap());
+    let kept = serde_json::to_string(&(x.s.s.store.landscape(&x.l).unwrap().0, x.s.s.store.changes_after(&x.l, 0, 100).unwrap())).unwrap();
+    assert!(!kept.contains("Zebra") && kept.contains("Late"));
     let copy = x.ann.publish(&x.o, &serde_json::from_value(x.ann.get(&format!("/landscapes/{}/file", x.l)).ok()).unwrap());
     assert_eq!(x.ann.get(&format!("/landscapes/{copy}/threads")).ok(), json!([]));
     assert!(!x.ann.get(&format!("/organizations/{}/search?q=zebra", x.o)).text.contains("Zebra"));

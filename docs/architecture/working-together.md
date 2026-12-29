@@ -47,8 +47,15 @@ and admins turn that on and off below what's known about an object, with **Only 
 ![Only to look at](screenshots/375-only-to-look.png)
 ![Locked by its owners](screenshots/378-locked.png)
 
-AI is only used on a shared landscape if its organization lets it be, and only the models it names, if it does. That goes for AI apps that work
+AI is only used on a shared landscape if its organization lets it be, and only the models it names, if it does. Without a connection it isn't. That goes for AI apps that work
 in Excalipanel as well. What they do there has the same rights as you, and is sent under your name.
+
+Teams and technologies of [your organization](organizations.md) are offered along with those that the landscape has already.
+
+![From the organization](screenshots/387-from-the-organization.png)
+
+**Open in the app** on the pages of the server is a link that begins with `excalipanel://`. If you aren't signed in at that server, the app shows you its address and
+asks first. Any page can have such a link, so look at the address.
 
 ## Getting a file there, and back
 

@@ -420,9 +420,7 @@ impl App {
             marker(ctx, &new, at, true);
             self.beside(ctx, at, |app, ui| app.new_comment(ui));
         } else if let (Some(id), Some(at)) = (open, beside) {
-            self.beside(ctx, at, |app, ui| {
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| app.thread_view(ui, &id, true));
-            });
+            self.beside(ctx, at, |app, ui| app.thread_view(ui, &id, true));
         }
     }
 
@@ -547,8 +545,16 @@ impl App {
             let who = t0.resolved_by.clone().unwrap_or_default();
             ui.label(RichText::new(visual(&fill("arch.resolved_by", "Resolved {when} by {who}", &[("when", &super::history::when(at)), ("who", &who)]))).size(12.0).weak());
         }
-        for m in &t0.messages {
-            ui.push_id(&m.id, |ui| self.message_view(ui, &t0, m, &me, admin, &people));
+        // what's written stays in sight, however much was said. On the page all of it scrolls
+        let said = |a: &mut App, ui: &mut Ui| {
+            for m in &t0.messages {
+                ui.push_id(&m.id, |ui| a.message_view(ui, &t0, m, &me, admin, &people));
+            }
+        };
+        if on_diagram {
+            egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(300.0).stick_to_bottom(true).show(ui, |ui| said(self, ui));
+        } else {
+            said(self, ui);
         }
         if !comment {
             return;

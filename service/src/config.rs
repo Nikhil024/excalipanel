@@ -2,6 +2,7 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -15,6 +16,12 @@ pub struct Config {
     /// Addresses of those who may make organizations. Empty for anybody who can sign in.
     pub founders: Vec<String>,
     pub backups: Option<PathBuf>,
+    /// Addresses of those who run it. They look at what's proposed for all organizations. Without any, nothing can be.
+    pub operators: Vec<String>,
+    /// What sends mail. Without it invitations are passed on by hand.
+    pub mail: Option<Arc<dyn crate::mail::Post>>,
+    /// Where it's looked up whether a domain is somebody's.
+    pub dns: Arc<dyn crate::joining::Dns>,
 }
 
 #[derive(Clone)]
@@ -36,7 +43,7 @@ impl std::fmt::Debug for Provider {
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, dns: Arc::new(crate::joining::System) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -61,12 +68,24 @@ impl Config {
             (None, None) => None,
             _ => return Err("EXCALIPANEL_ISSUER and EXCALIPANEL_CLIENT are only of use together".into()),
         };
+        let people = |n: &str| -> Vec<String> { get(n).map(|l| l.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect()).unwrap_or_default() };
+        let mail = match (get("SMTP"), get("MAIL_FROM")) {
+            (Some(at), Some(from)) => {
+                let signs_in = get("SMTP_USER").map(|u| (u, get("SMTP_PASSWORD").unwrap_or_default()));
+                Some(Arc::new(crate::mail::Smtp::new(&at, signs_in, &from)?) as Arc<dyn crate::mail::Post>)
+            }
+            (None, None) => None,
+            _ => return Err("EXCALIPANEL_SMTP and EXCALIPANEL_MAIL_FROM are only of use together".into()),
+        };
         Ok(Config {
             data: get("DATA").unwrap_or("data".into()).into(),
             listen: listen.parse().map_err(|_| format!("EXCALIPANEL_LISTEN has to be like 127.0.0.1:8080, and {listen} isn't"))?,
             address: address.trim_end_matches('/').into(),
             provider,
-            founders: get("FOUNDERS").map(|l| l.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
+            founders: people("FOUNDERS"),
+            operators: people("OPERATORS"),
+            mail,
+            dns: Arc::new(crate::joining::System),
             backups: get("BACKUPS").map(Into::into),
         })
     }

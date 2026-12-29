@@ -212,6 +212,7 @@ impl Service {
         let db = self.store.db();
         db.execute("DELETE FROM sessions WHERE ends < ?1 OR seen < ?1 - ?2", params![now, UNUSED])?;
         db.execute("INSERT INTO sessions (print, id, user, device, created, seen, ends) VALUES (?, ?, ?, ?, ?, ?, ?)", params![print_of(&token), new_id(), user, device, now, now, now + LONGEST])?;
+        db.execute("UPDATE members SET seen = ? WHERE user = ?", params![now, user])?;
         Ok(token)
     }
 

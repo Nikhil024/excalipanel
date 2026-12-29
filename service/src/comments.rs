@@ -5,7 +5,6 @@ use crate::api::{App, apart, on_landscape};
 use crate::error::{Error, Result, checked};
 use crate::orgs::{Caller, caller};
 use crate::policy::Right;
-use crate::store::Store;
 use crate::{Service, new_id};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -190,6 +189,20 @@ fn notify(t: &Connection, thread: &Thread, landscape: &str, by: &str, message: &
         }
     }
     Ok(told)
+}
+
+/// Takes back what waits to be sent to somebody about landscapes that they may not look at any more.
+pub(crate) fn take_back_mail(t: &Connection, organization: &str, user: &str) -> Result<()> {
+    let keys = format!("comment/{organization}/{user}/");
+    let mut q = t.prepare_cached("SELECT key FROM mail WHERE sent IS NULL AND substr(key, 1, length(?1)) = ?1")?;
+    let all: Vec<String> = q.query_map([&keys], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let landscapes: BTreeSet<&str> = all.iter().filter_map(|k| k[keys.len()..].split('/').next()).collect();
+    for l in landscapes {
+        if caller(t, l, user).is_err() {
+            crate::mail::take_back(t, &format!("{keys}{l}/"))?;
+        }
+    }
+    Ok(())
 }
 
 fn touch(t: &Connection, id: &str) -> Result<()> {
@@ -437,7 +450,7 @@ impl Service {
                     };
                     let text = format!("{what}\n\nLook at it in Excalipanel, or here:\n{}/landscapes/{landscape}\n\nYou can turn off these mails in your account.\n", self.config.address);
                     let m = crate::mail::Mail { to: email, subject: what.trim_end_matches('.').into(), text };
-                    crate::mail::put(t, &format!("comment/{organization}/{user}/{id}"), &m, now)?;
+                    crate::mail::put(t, &format!("comment/{organization}/{user}/{landscape}/{id}"), &m, now)?;
                     sent += 1;
                 }
                 t.execute("UPDATE notices SET mailed = ? WHERE id = ?", params![now, id])?;
@@ -446,20 +459,6 @@ impl Service {
         })?;
         Ok(sent)
     }
-}
-
-/// For a test: whether anything somewhere in what the server keeps of a landscape itself has a text in it.
-pub fn is_in_projects(s: &Store, text: &str) -> Result<bool> {
-    let db = s.db();
-    let mut q = db.prepare("SELECT data FROM checkpoints UNION ALL SELECT data FROM changes")?;
-    let mut rows = q.query([])?;
-    while let Some(r) = rows.next()? {
-        let b: Vec<u8> = r.get(0)?;
-        if String::from_utf8_lossy(&b).contains(text) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 // ------------------------------------------------------------------------- over HTTP

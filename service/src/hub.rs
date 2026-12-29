@@ -6,7 +6,7 @@ use crate::policy::{self, Right, Role};
 use crate::store::Store;
 use crate::{Clock, new_id};
 use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, Request, joined};
-use excalidraw_rs::architecture::{ChangeSet, Id, Model, Project, Session, Showing, files_of};
+use excalidraw_rs::architecture::{ChangeSet, Id, Kind, Model, Project, Session, Showing, files_of};
 pub use excalidraw_rs::architecture::images_of;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -67,6 +67,8 @@ pub struct Hub {
     clock: Clock,
     open: Mutex<HashMap<Id, Arc<Mutex<Live>>>>,
     rights: broadcast::Sender<Rights>,
+    /// What the server found when it last looked by itself, so that it needn't open each landscape every minute.
+    found: Mutex<HashMap<(Id, &'static str), (u64, Value)>>,
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -76,20 +78,48 @@ fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Hub {
     pub fn new(store: Arc<Store>, clock: Clock) -> Hub {
-        Hub { store, clock, open: Mutex::default(), rights: broadcast::channel(256).0 }
+        Hub { store, clock, open: Mutex::default(), rights: broadcast::channel(256).0, found: Mutex::default() }
     }
 
     fn live(&self, landscape: &str) -> Result<Arc<Mutex<Live>>> {
-        let mut open = held(&self.open);
-        if let Some(l) = open.get(landscape) {
-            return Ok(l.clone());
+        loop {
+            if let Some(l) = held(&self.open).get(landscape) {
+                return Ok(l.clone());
+            }
+            // a large one takes a moment, which nobody else should wait for
+            let (p, seq) = self.store.landscape(landscape)?;
+            let mut l = Live { session: Session::new(p), seq, past: VecDeque::new(), tell: broadcast::channel(512).0, used: (self.clock)() };
+            l.remember();
+            let mut open = held(&self.open);
+            if let Some(l) = open.get(landscape) {
+                return Ok(l.clone());
+            }
+            // somebody else may have opened, changed and closed it since
+            if self.store.seq(landscape)? == seq {
+                let l = Arc::new(Mutex::new(l));
+                open.insert(landscape.into(), l.clone());
+                return Ok(l);
+            }
         }
-        let (p, seq) = self.store.landscape(landscape)?;
-        let mut l = Live { session: Session::new(p), seq, past: VecDeque::new(), tell: broadcast::channel(512).0, used: (self.clock)() };
-        l.remember();
-        let l = Arc::new(Mutex::new(l));
-        open.insert(landscape.into(), l.clone());
-        Ok(l)
+    }
+
+    /// Finds something out about a landscape for the server itself. It's looked at again only if it, or what `key` stands for, changed. A
+    /// landscape that nobody has open is closed again.
+    pub fn find(&self, landscape: &str, what: &'static str, key: u64, f: impl FnOnce(&Project) -> Value) -> Result<Value> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        (self.store.seq(landscape)?, key).hash(&mut h);
+        let (now, at) = (h.finish(), (Id::from(landscape), what));
+        if let Some((_, v)) = held(&self.found).get(&at).filter(|x| x.0 == now) {
+            return Ok(v.clone());
+        }
+        let open = held(&self.open).get(landscape).cloned();
+        let v = match open {
+            Some(l) => f(held(&l).project()),
+            None => f(&self.store.landscape(landscape)?.0),
+        };
+        held(&self.found).insert(at, (now, v.clone()));
+        Ok(v)
     }
 
     /// Lets something look at a landscape as it is now. It doesn't ask who for.
@@ -155,6 +185,9 @@ impl Hub {
                 return Ok((d, false));
             }
             if let Some(c) = by.filter(|c| c.role != Role::Admin) {
+                if d.changes.iter().any(|x| x.kind == Kind::Team) {
+                    policy::teams(&d.changes, &crate::teams::records(&self.store.db(), &c.organization)?)?;
+                }
                 let set = ChangeSet { revision: d.revision, changes: d.changes.clone() };
                 policy::locks(&before.model, &after.model, &set, &c.teams)?;
             }
@@ -233,6 +266,7 @@ impl Hub {
 
     pub fn close(&self, landscape: &str) {
         held(&self.open).remove(landscape);
+        held(&self.found).retain(|k, _| k.0 != landscape);
     }
 
     /// Lets go of those that nobody has open.

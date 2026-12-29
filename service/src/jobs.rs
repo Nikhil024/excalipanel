@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Result};
 use crate::{Service, backups, store};
-use excalidraw_rs::architecture::Id;
+use excalidraw_rs::architecture::{Id, Schedule};
 use rusqlite::params;
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,7 +20,8 @@ impl Service {
         };
         let mut made = 0;
         for l in all {
-            let due = self.hub.look(&l, |x| x.project().schedule.as_ref().and_then(|s| s.due(&time)))?;
+            let plan = self.hub.find(&l, "schedule", 0, |p| serde_json::to_value(&p.schedule).unwrap_or_default())?;
+            let due = serde_json::from_value::<Option<Schedule>>(plan)?.and_then(|s| s.due(&time));
             let Some(day) = due else { continue };
             if !self.claim(&l, &day)? {
                 continue;
@@ -57,12 +58,25 @@ impl Service {
 
 /// Does all of it now and then, for as long as the server runs.
 pub async fn run(s: Arc<Service>) {
+    tokio::spawn(crate::mail::run(s.clone()));
     let mut last_backup = 0;
     loop {
         let t = s.clone();
         let done = tokio::task::spawn_blocking(move || -> Result<i64> {
             t.keep_due()?;
             t.forget()?;
+            // each by itself, so that one that goes wrong doesn't keep the others from being done
+            type Job = (&'static str, fn(&Service) -> Result<usize>);
+            let others: [Job; 6] = [
+                ("comments", Service::mail_notices),
+                ("teams", Service::mend_teams), ("requests to join", Service::remind), ("domains", Service::look_at_domains),
+                ("activity", Service::fold_activity), ("what's settled", Service::forget_settled),
+            ];
+            for (what, f) in others {
+                if let Err(e) = f(&t) {
+                    eprintln!("{what}: {e}");
+                }
+            }
             t.hub.tidy();
             if let Some(dir) = t.config.backups.clone().filter(|_| t.now() - last_backup >= DAY) {
                 backups::keep(&t.store, &dir, t.now(), backups::KEPT)?;
