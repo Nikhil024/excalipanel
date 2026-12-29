@@ -503,6 +503,7 @@ fn measured(n: usize) -> BTreeMap<String, Value> {
         }),
     );
     note("undo", Times::of(some, |_| timed(|| drop(s.undo().unwrap()))));
+    note("write a report of it all", Times::of(3, |_| timed(|| assert!(!report::report(s.model(), s.graph(), &Scope::Landscape, true).unwrap().markdown().is_empty()))));
     drop(s);
     // the same after people have worked on it for some years
     let old = scale::with_history(scale::project(n), ENTRIES).to_file();
@@ -548,7 +549,7 @@ fn measured(n: usize) -> BTreeMap<String, Value> {
         let at = Event::PointerMoved(Pos2::new(600.0, 450.0));
         b.step(vec![at]);
         let pan = |b: &mut Bare, i: usize| {
-            let far = if i / 30 % 2 == 0 { -24.0 } else { 24.0 };
+            let far = if (i / 30).is_multiple_of(2) { -24.0 } else { 24.0 };
             b.step(vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(far, far / 2.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Unknown, modifiers: NONE }])
         };
         note(&format!("pan, {name}"), Times::of(some * 4, |i| pan(&mut b, i)));
@@ -581,6 +582,14 @@ fn measured(n: usize) -> BTreeMap<String, Value> {
         note(&format!("a step of a flow, {name}"), t);
         b.app.stop_flow(true);
         b.settle();
+        // two tags in focus and a status hidden, which is worked out again for each frame
+        let facet = |a, v: &str| overlay::Facet::new(a, v);
+        b.app.architecture.filters.overlay.focus = [facet(overlay::About::Tag, "tag1"), facet(overlay::About::Tag, "tag2")].into();
+        b.app.architecture.filters.overlay.hide = [overlay::Facet::status(Status::Deprecated)].into();
+        b.settle();
+        note(&format!("still with filters, {name}"), Times::of(some * 2, |_| b.step(vec![])));
+        b.app.architecture.filters.overlay.clear();
+        b.settle();
     }
     let all: Vec<Id> = b.model().diagrams.keys().cloned().collect();
     note(
@@ -598,6 +607,11 @@ fn measured(n: usize) -> BTreeMap<String, Value> {
         b.steps(4);
         note(&format!("page {}", page.name()), Times::of(some, |_| b.step(vec![])));
     }
+    drop(b);
+    let mut b = Bare::open(scale::with_history(scale::project(n), ENTRIES));
+    b.app.turn_to(Page::History);
+    b.steps(4);
+    note("page History, with a history", Times::of(some, |_| b.step(vec![])));
     if let Some((now, most)) = memory() {
         println!("{n:>6} {:<32} {now:>9.0} {most:>9.0} MB", "memory");
         out.insert("memory, MB".into(), json!({ "now": now.round(), "most": most.round() }));
