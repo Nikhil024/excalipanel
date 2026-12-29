@@ -7,6 +7,16 @@ import java.util.Map;
 
 /** What objects.update can be asked with. */
 public final class ObjectsUpdateQuery extends Thing {
+    /** Whether diagrams change to fit another kind or parent: what can't be on one any more is taken off, and a diagram that can't be there goes. */
+    public Boolean adapt() {
+        return read("adapt", Boolean.class);
+    }
+
+    public ObjectsUpdateQuery adapt(Boolean value) {
+        put("adapt", value);
+        return this;
+    }
+
     /** A proposal. */
     public String draft() {
         return read("draft", String.class);

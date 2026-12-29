@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
 
-/** Lists replace the ones before. Another parent moves it, with all that's in it. */
+/** Lists replace the ones before, and labels are changed one by one. Another parent moves it, with all that's in it. */
 public final class ObjectFields extends Thing {
     public String caption() {
         return read("caption", String.class);
@@ -76,6 +76,15 @@ public final class ObjectFields extends Thing {
 
     public ObjectFields icon(String value) {
         put("icon", value);
+        return this;
+    }
+
+    public ObjectKind kind() {
+        return read("kind", ObjectKind.class);
+    }
+
+    public ObjectFields kind(ObjectKind value) {
+        put("kind", value);
         return this;
     }
 

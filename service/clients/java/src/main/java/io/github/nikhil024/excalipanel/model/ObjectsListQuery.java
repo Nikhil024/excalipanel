@@ -101,7 +101,7 @@ public final class ObjectsListQuery extends Thing {
         return this;
     }
 
-    /** Words in its name, caption or description. */
+    /** Words in its name or caption. */
     public String text() {
         return read("text", String.class);
     }
