@@ -10,7 +10,7 @@ use crate::icons;
 use crate::keys::Action;
 use crate::lang::{fill, t, visual};
 use crate::model::new_id;
-use crate::ui::{BAD, TOP, accent, danger_item, first_button, icon_button, island, item};
+use crate::ui::{BAD, bad, TOP, accent, danger_item, first_button, icon_button, island, item};
 use egui::{Align2, Color32, Context, FontId, Key, Pos2, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -56,6 +56,12 @@ pub struct Flows {
     dragged: Option<Id>,
     /// How high what's below the steps was, to leave room for it.
     below: f32,
+}
+
+impl Flows {
+    pub(super) fn is_typing(&self) -> bool {
+        self.typing.is_some()
+    }
 }
 
 /// The kinds of steps there are, in the order they're offered.
@@ -826,7 +832,7 @@ impl App {
             let (r, _) = ui.allocate_exact_size(vec2(18.0, 20.0), Sense::hover());
             paint_warning(ui.painter(), r.center());
             let n = all.len().to_string();
-            let text = if all.len() == 1 { t("arch.one_to_mend", "A step has to be mended").into() } else { fill("arch.to_mend", "{n} steps have to be mended", &[("n", &n)]) };
+            let text = if all.len() == 1 { t("arch.one_to_mend", "A step has to be mended").into() } else { fill("arch.n_to_mend", "{n} steps have to be mended", &[("n", &n)]) };
             ui.label(RichText::new(text).size(12.5));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.small_button(t("arch.show_it", "Show")).clicked() {
@@ -921,7 +927,7 @@ impl App {
             if x == Trouble::Unset {
                 ui.label(RichText::new(trouble_text(&s.kind, x)).size(12.0).weak());
             } else {
-                ui.colored_label(BAD, RichText::new(trouble_text(&s.kind, x)).size(12.0));
+                ui.colored_label(bad(ui), RichText::new(trouble_text(&s.kind, x)).size(12.0));
             }
         }
         self.pick_target(ui, m, f, s);
@@ -1051,7 +1057,7 @@ impl App {
             StepKind::Subflow { flow } => {
                 let name = |f: &Arc<Flow>| format!("{} ({})", f.name, m.name_of(Kind::Diagram, &f.diagram));
                 let all = m.flows.values().filter(|o| o.id != f.id).map(|f| (f.id.clone(), name(f))).collect();
-                let label = t("arch.leads_to", "Leads to");
+                let label = t("arch.leads_where", "Leads to");
                 if let Some(Picked::One(to)) = search_pick(ui, &salt, label, flow.as_ref(), t("arch.choose", "Choose…"), all, false) {
                     self.change_step_kind("Choose flow of step", &f.id, &s.id, StepKind::Subflow { flow: Some(to) });
                 }

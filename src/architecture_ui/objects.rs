@@ -137,6 +137,7 @@ impl App {
             let a = &mut self.architecture;
             (a.objects, a.connections, a.tags) = Default::default();
             (a.technologies, a.teams, a.flow_index, a.paged) = (Default::default(), Default::default(), Default::default(), front);
+            (a.history, a.drafts, a.decisions) = Default::default();
             a.pictures.borrow_mut().clear();
         }
     }
@@ -527,6 +528,16 @@ impl App {
 
     pub(super) fn open_index_of_front(&self) -> Option<usize> {
         self.open_index(self.arch.as_ref()?.project)
+    }
+}
+
+/// Puts something at the right end of a row, or into the next row if there's no room.
+pub(super) fn at_right(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    if ui.available_size_before_wrap().x >= width + 6.0 {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    } else {
+        ui.end_row();
+        add(ui);
     }
 }
 

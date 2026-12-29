@@ -45,7 +45,12 @@ impl App {
             Target::Domain(id) => self.diagrams_of_domain(id),
             Target::Flow(id) => self.show_flow(id, None),
             Target::Step { flow, step } => self.show_flow(flow, Some(step)),
-            Target::Draft { .. } => self.tell(t("arch.drafts_later", "Drafts can't be opened yet")),
+            Target::Decision(id) => self.show_decision(id),
+            Target::Draft { draft, diagram } => {
+                if self.show_state(crate::architecture::Showing::Draft(draft.clone())) {
+                    self.show_diagram(diagram);
+                }
+            }
         }
     }
 
@@ -78,7 +83,7 @@ impl App {
         let d = self.diagram();
         q.here &= d.is_some();
         if q.of.as_ref() != Some(&(q.text.clone(), q.here, state)) {
-            q.found = search(s.project(), s.graph(), &q.text, d.as_deref().filter(|_| q.here));
+            q.found = search(s.project(), s.model(), s.graph(), &q.text, d.as_deref().filter(|_| q.here));
             q.of = Some((q.text.clone(), q.here, state));
             q.at = 0;
         }
@@ -148,7 +153,8 @@ impl App {
             }
             Target::Connection(id) => (Page::Connections.icon(), nowhere(s.map_or(0, |s| s.graph().drawn_in(id).len()), t("arch.connection", "Connection").into())),
             Target::Diagram(_) => (icons::DIAGRAM, t("arch.diagram", "Diagram").into()),
-            Target::Draft { .. } => (icons::DIAGRAM, t("arch.draft_diagram", "Diagram of a draft").into()),
+            Target::Draft { .. } => (super::history::PROPOSAL, t("arch.draft_diagram", "Diagram of a proposal").into()),
+            Target::Decision(_) => (super::decisions::DECISION, t("arch.decision", "Decision").into()),
             Target::Flow(_) => (FLOWS, t("arch.flow", "Flow").into()),
             Target::Step { .. } => (FLOWS, t("arch.step", "Step").into()),
             Target::Domain(_) => (icons::FOLDER, t("arch.domain", "Domain").into()),

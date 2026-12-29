@@ -3,18 +3,23 @@
 //! A project has one [`Session`], whatever number of tabs show it. A tab only has the elements that its diagram was
 //! last shown with. At each quiet moment [`App::sync`] makes commands of what was changed in them.
 
+mod ai_settings;
+mod assist;
 mod canvas;
 mod choose;
 mod connections;
+mod decisions;
 mod dependencies;
 mod diagrams;
 mod dialogs;
 mod docs;
+mod drafts;
 mod filters;
 mod flow_index;
 mod flows;
 mod give;
 mod guide;
+mod history;
 mod import;
 mod inspector;
 mod knowledge;
@@ -27,17 +32,25 @@ mod overview;
 mod pages;
 mod playback;
 mod relations;
+mod review;
 mod search;
 mod shapes;
 mod table;
 mod tags;
 mod teams;
 mod technologies;
+mod templates;
 mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
+pub use ai_settings::AiSettings;
+pub(crate) use assist::ASSISTS;
+pub use assist::{Asking, Assist, Purpose};
 pub use choose::{Chooser, Goal};
+pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;
+pub use drafts::{DraftDialog, DraftsPage, Merging};
+pub use history::{HistoryDialog, HistoryPage, Which};
 pub use give::{Format, Giving};
 pub use guide::example;
 pub use import::{Importing, SAMPLE, SCHEMA};
@@ -51,6 +64,8 @@ pub use overview::{Local, today};
 pub use search::Search;
 pub use flow_index::{FlowIndex, Used};
 pub use pages::Page;
+pub use review::Review;
+pub use templates::{TEMPLATES, Template, Templates};
 pub use viewer::{Layout, layout, lines};
 
 use crate::app::{App, Recovery};
@@ -72,6 +87,16 @@ pub struct Open {
     pub(crate) recovery: Option<Recovery>,
     /// The state that's in the recovery file.
     kept: Option<u64>,
+    /// What was in the file when it was last read or written here.
+    in_file: Option<u64>,
+}
+
+/// A number that's another one for another text.
+fn print_of(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
 }
 
 /// What a tab shows of a project.
@@ -85,10 +110,14 @@ pub struct View {
     shown: Scene,
     /// The state of the project they're from.
     state: Option<u64>,
+    /// The one that was in front, if it isn't in the version or proposal that's shown now.
+    missed: Option<Id>,
+    /// What of the project `diagram` was last looked for in.
+    shown_in: crate::architecture::Showing,
     /// The diagrams before this one, to go back to.
     trail: Vec<Id>,
-    /// The state after what an AI app did last, to take it back.
-    pub(crate) agent: Option<u64>,
+    /// What an AI app did last, to take it back: the number of the session, its state after that, and who it was.
+    pub(crate) agent: Option<(u64, u64, String)>,
     /// What was in view and selected on those that were left.
     left: HashMap<Id, ((Pt, f64), Ids)>,
 }
@@ -114,8 +143,24 @@ pub struct Panels {
     pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
     pub filters: filters::Filters,
+    pub assist: Assist,
     pub flows: Flows,
     pub flow_index: FlowIndex,
+    pub history: HistoryPage,
+    pub drafts: DraftsPage,
+    pub decisions: DecisionsPage,
+    /// Whether what differs in a version or proposal is marked on its diagrams.
+    pub marks_changes: bool,
+    /// When it's looked again whether a version is due.
+    pub(crate) next_look: f64,
+    /// Whether it was only looked at before something was shown that can't be changed.
+    pub(crate) looked: Option<bool>,
+    /// The rows of the history page, and what they were made for.
+    pub(crate) history_rows: std::cell::RefCell<(String, Arc<Vec<history::Row>>)>,
+    /// How many entries are about something.
+    pub(crate) history_count: std::cell::RefCell<(String, usize)>,
+    /// Differences that were worked out, by what they're of.
+    pub(crate) differed: std::cell::RefCell<HashMap<String, Arc<Vec<crate::architecture::history::Difference>>>>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
     /// Whether the copies that turn up on the diagram are to be objects of their own.
@@ -226,7 +271,7 @@ impl App {
         if let Some(r) = &mut recovery {
             r.file.set_extension(ENDING);
         }
-        self.projects.push(Open { key, session, recovery, kept: None });
+        self.projects.push(Open { key, session, recovery, kept: None, in_file: None });
         self.make_room();
         // the panel takes its room before the diagram is fitted in
         if self.shown_side().is_none() && !self.view && !self.prefs.zen {
@@ -260,6 +305,8 @@ impl App {
             page: Page::Diagram,
             shown: Scene::default(),
             state: None,
+            missed: None,
+            shown_in: Default::default(),
             trail: vec![],
             agent: None,
             left: HashMap::new(),
@@ -335,6 +382,10 @@ impl App {
                     }
                     None => self.show_project(s),
                 }
+                let i = known.unwrap_or(self.projects.len().saturating_sub(1));
+                if let Some(p) = self.projects.get_mut(i) {
+                    p.in_file = Some(print_of(text));
+                }
                 self.remember(path);
             }
             Err(e) => {
@@ -359,11 +410,19 @@ impl App {
             f.sync_all()
         })?;
         p.session.saved_to(path);
+        p.in_file = Some(print_of(&text));
         p.kept = None;
         if let Some(r) = &p.recovery {
             let _ = std::fs::remove_file(&r.file);
         }
         Ok(())
+    }
+
+    /// Whether the file of the project in front is still as it was read or written here. If not, somebody else has it too.
+    pub(crate) fn file_is_as_known(&self) -> bool {
+        let Some(p) = self.arch.as_ref().and_then(|v| self.open_index(v.project)).map(|i| &self.projects[i]) else { return false };
+        let now = p.session.path.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
+        now.is_some_and(|t| p.in_file == Some(print_of(&t)))
     }
 
     /// Notes what's in view in the project, for the next time it's opened.
@@ -410,6 +469,10 @@ impl App {
         if let Some(before) = v.diagram.take() {
             v.left.insert(before.clone(), (self.canvas.view(), self.ed.selected.clone()));
             v.trail.push(before);
+            // nobody goes back further
+            if v.trail.len() > 200 {
+                v.trail.remove(0);
+            }
         }
         self.enter(id);
     }
@@ -516,6 +579,7 @@ impl App {
 
     /// Has the model keep what was changed on the diagram, and the diagram show what was changed in the model.
     pub fn sync(&mut self) {
+        self.sync_showing();
         let Some(v) = &self.arch else { return };
         let Some(d) = self.diagram() else {
             if v.diagram.is_some() || !self.ed.elements().is_empty() {
@@ -601,6 +665,12 @@ impl App {
         let a = view::absorb(s.model(), &d, &v.shown, &self.ed.scene);
         if !a.wishes.is_empty() {
             return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
+        }
+        if s.is_read_only() {
+            return Some("A version is shown, which can only be looked at (read-only)".into());
+        }
+        if !self.prefs.architecture_ai.changes && !crate::architecture::tools::only_draws(&a.commands) {
+            return Some(crate::model_tools::NOT_ALLOWED.into());
         }
         let wrong = || crate::architecture::would(s.model(), &a.commands, crate::model::now_ms()).err().map(|e| e.message);
         let harm = || (!self.harm_of(&a.commands).is_empty()).then(|| "Steps of flows are about this, so only the user can change it".to_string());
@@ -801,7 +871,7 @@ pub fn is_model(path: &Path, text: &str) -> bool {
         model_objects: serde_json::Value,
     }
     let ours = |h: Head| h.format == crate::architecture::FORMAT || !h.model_objects.is_null();
-    yaml || serde_json::from_str::<Head>(text).is_ok_and(ours)
+    yaml || crate::architecture::is_c4(text) || serde_json::from_str::<Head>(text).is_ok_and(ours)
 }
 
 /// What's copied from a diagram is only drawn elsewhere: its objects can be changed like any shapes, and stay together.

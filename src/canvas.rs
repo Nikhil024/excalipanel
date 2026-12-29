@@ -605,6 +605,9 @@ impl App {
 
     /// Lets the drawing only be looked at, or be changed again.
     pub fn toggle_view(&mut self) {
+        if self.is_locked() {
+            return self.tell(crate::lang::t("arch.only_looking", "This can only be looked at. Go back to now to change something."));
+        }
         if !self.view {
             self.canvas.finish(&mut self.ed);
             self.canvas.cancel(&mut self.ed);
@@ -2073,6 +2076,15 @@ impl App {
                     && (Arc::ptr_eq(&c.element, e) || looks_same(&c.element, e))
                     && (e.kind != Kind::Arrow || c.canvas == canvas_color)
             });
+            // working out the strokes takes long, and would be for nothing with what's far out of sight. They go a little
+            // beyond the bounds, and curves some more
+            if !fresh {
+                let b = shape::scene_bounds(e);
+                let beyond = 60.0 + 4.0 * e.stroke_width + 0.25 * b.width().max(b.height());
+                if !b.expand(beyond).intersects(&view) {
+                    continue;
+                }
+            }
             let (drawing, ink) = match &old {
                 Some(c) if fresh => (c.drawing.clone(), c.ink),
                 _ => {

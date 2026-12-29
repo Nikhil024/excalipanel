@@ -242,7 +242,7 @@ impl App {
             area.min.y += 44.0;
         }
         if m.objects.values().all(|o| matches!(o.kind, ObjectKind::Root | ObjectKind::Group)) {
-            ui.label(RichText::new(t("arch.no_objects", "There's nothing in the model yet.")).weak());
+            ui.label(RichText::new(t("arch.nothing_in_model", "There's nothing in the model yet.")).weak());
         }
         self.viewer_canvas(ui, (&m, &g), &l, &look, area, fit);
         let here = |id: &Id| domain.as_ref().is_none_or(|d| m.objects.get(id).is_some_and(|o| o.domain == *d));

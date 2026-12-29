@@ -481,7 +481,7 @@ impl Doc<'_> {
         let resources = format!("<< /XObject << {used}>> /ExtGState << {}/R << /LC 1 /LJ 1 >> >>{fonts} >>", alphas.collect::<String>());
         d.objects[RESOURCES - 1] = resources.into();
         let title: String = title.encode_utf16().map(|c| format!("{c:04X}")).collect();
-        d.objects[INFO - 1] = format!("<< /Title <FEFF{title}> /Producer (Excalidraw RS) >>").into();
+        d.objects[INFO - 1] = format!("<< /Title <FEFF{title}> /Producer ({}) >>", crate::identity::NAME).into();
 
         let mut out = b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n".to_vec();
         let mut places = vec![];

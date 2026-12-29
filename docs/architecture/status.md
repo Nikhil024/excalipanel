@@ -46,7 +46,7 @@ The ids are other ones each time.
   project was also opened in a real one, under X11 ([39](screenshots/39-real-window.png)). Nothing was
   tried on Windows, neither the installer nor a double click on an `.excalipanel` file
 - **A power cut** while saving. The file is synced and then put in place at once; only killing the app was tried
-- The installers don't tie `.excalipanel` files to the app yet. Open them from the app, or drop them on it
+- The installers tie `.excalipanel` files to the app [since phase 2](status-quality.md), but the one for Windows was never run
 - The texts of architecture projects are in English only
 
 ## Phase 1
@@ -109,13 +109,21 @@ that change a project while a window waits for an answer.
 
 - **Windows**, as in phase 0: nothing of this was tried there
 - **X11:** no real export of IcePanel was at hand. The app says so when it reads one. What it doesn't know is counted and told
-- **W13, W14:** the texts were never read by the real Mermaid and PlantUML
+- **W13, W14:** the real Mermaid and PlantUML were only tried in phase 2, by hand: [what was checked](flows.md#what-was-checked)
 - **T05:** clouds have letters on a colour, not the logos of the vendors
 - **T10:** "no authored diagram" is taken as "on no diagram"
-- **L07:** diagrams that are only in drafts are found, but there's no way to open drafts before phase 4
 - **X10:** the tests that read the PDFs again pass over that if `pdftotext` isn't installed
 - The texts of architecture projects are in English only, and the reports are too
 
+## Phase 2
+
+| Tickets | Where |
+|---|---|
+| V01 to V11, R01 to R03: history, versions, proposals, decisions | [Table](status-history.md), [what it does](history.md) |
+| A01 to A09: AI, tools for AI apps, C4 of Mermaid | [Table](status-ai.md), [AI in the app](ai.md), [AI apps](agents.md) |
+| Q01 to Q03: an identity of its own, examples, measurements | [Table](status-quality.md), [names](../identity.md), [measurements](measurements.md) |
+| Q04: whether it's ready | [Release check](release.md), with what was tried and what wasn't |
+
 ## Later phases
 
-Nothing of phases 2 to 5 is done. Phases 3 to 5 need a service and an identity provider, which have to be chosen first.
+Nothing of phases 3 to 5 is done. They need a service and an identity provider, which have to be chosen first.

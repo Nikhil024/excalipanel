@@ -6,7 +6,8 @@ use crate::color;
 use crate::connect::{Client, Connections, Status};
 use crate::keys::{Action, Combo, SHORTCUTS, Section};
 use crate::lang::{self, LANGUAGES, fill, fill_plain, plain, t};
-use crate::update::{PAGE, Release, State, VERSION};
+use crate::identity::{NAME, UPSTREAM};
+use crate::update::{IS_ON, PAGE, Release, State, VERSION};
 use crate::ui::{BAD, accent, color_row, palette, paragraph, picture_choice, search_box, wrapped};
 use egui::{Color32, Event, Frame, Key, Modifiers, Painter, Rect, RichText, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use std::sync::atomic::Ordering;
@@ -195,7 +196,8 @@ impl App {
     }
 
     fn updates_page(&mut self, ui: &mut Ui) {
-        ui.strong(format!("Excalidraw RS {VERSION}"));
+        ui.strong(format!("{NAME} {VERSION}"));
+        about_the_fork(ui);
         let ctx = ui.ctx().clone();
         let mut page = None;
         let mut restart = false;
@@ -258,8 +260,12 @@ impl App {
                 u.download(&ctx, r);
             }
         }
-        if self.updates.is_none() && !cfg!(windows) {
-            // only the AppImage can update itself there
+        if self.updates.is_none() && (!cfg!(windows) || !IS_ON) {
+            if !IS_ON {
+                let en = "This version doesn't look for newer ones by itself.";
+                wrapped(ui, plain("arch.no_updates", en), |t| t.size(12.0).weak());
+            }
+            // only the AppImage can update itself on Linux
             if ui.button(t("app.update_page", "Download page")).on_hover_text(PAGE).clicked() {
                 self.open_page(PAGE);
             }
@@ -291,7 +297,15 @@ impl App {
             self.allow_agents(&ui.ctx().clone(), allow);
             self.save_preferences();
         }
+        self.architecture_ai_page(ui);
     }
+}
+
+/// What this app was made from, as its name no longer says so.
+fn about_the_fork(ui: &mut Ui) {
+    let en = "Made from {app} by Venom-a, which is a native version of Excalidraw. Neither of them has made or endorsed this one.";
+    wrapped(ui, &fill_plain("arch.about_fork", en, &[("app", UPSTREAM)]), |t| t.size(12.0).weak());
+    ui.add_space(6.0);
 }
 
 impl App {

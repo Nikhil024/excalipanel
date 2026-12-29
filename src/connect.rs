@@ -1,5 +1,6 @@
 //! Tells AI apps about this program, so that they start it with `--mcp`.
 
+use crate::identity;
 use crate::lang::{self, fill, fill_plain, plain};
 use base64::Engine;
 use egui::Context;
@@ -177,7 +178,7 @@ fn same(a: &str, b: &Path) -> bool {
 }
 
 /// Whether an app's settings have this program, and under which name. Other servers can
-/// be called "excalidraw" too, and are none of our business.
+/// be called the same, and are none of our business. Neither is that of Excalidraw RS, which this app was made from.
 fn entry(settings: &str, list: &str, program: &Path) -> (Status, Option<String>) {
     let Ok(v) = serde_json::from_str::<Value>(settings) else {
         // these may have comments; a path in it is enough to go by
@@ -192,7 +193,7 @@ fn entry(settings: &str, list: &str, program: &Path) -> (Status, Option<String>)
             return (Status::Connected, Some(name.clone()));
         }
         let file = Path::new(command).file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-        if file.starts_with("excalidraw-rs") {
+        if file.starts_with(identity::ID) {
             found = (Status::Moved, Some(name.clone()));
         }
     }
@@ -201,7 +202,7 @@ fn entry(settings: &str, list: &str, program: &Path) -> (Status, Option<String>)
 
 fn free_name(settings: &str, list: &str) -> &'static str {
     let v: Value = serde_json::from_str(settings).unwrap_or_default();
-    if v[list]["excalidraw"].is_null() { "excalidraw" } else { "excalidraw-rs" }
+    if v[list][identity::ID].is_null() { identity::ID } else { "excalipanel-app" }
 }
 
 // --------------------------------------------------------------- Claude Code
@@ -286,6 +287,8 @@ pub fn link(c: Client, places: &Places, program: &Path) -> Option<String> {
 
 // ------------------------------------------------------------- the extension
 
+/// What the extension's file is called.
+const EXTENSION: &str = "Excalipanel for Claude";
 const START: &str = if cfg!(windows) { "server/start.cmd" } else { "server/start.sh" };
 
 /// An extension for the Claude desktop app, which starts this program.
@@ -296,11 +299,11 @@ pub fn extension(program: &Path) -> Vec<u8> {
     let tools: Vec<Value> = tools.map(|t| json!({ "name": t["name"], "description": t["description"] })).collect();
     let manifest = json!({
         "manifest_version": "0.3",
-        "name": "excalidraw-rs",
-        "display_name": "Excalidraw RS",
+        "name": identity::ID,
+        "display_name": identity::NAME,
         "version": env!("CARGO_PKG_VERSION"),
-        "description": "Draws diagrams in the Excalidraw RS window on your screen, and reads and changes what's there.",
-        "author": { "name": "Excalidraw RS" },
+        "description": "Draws diagrams in the Excalipanel window on your screen, and reads and changes what's there.",
+        "author": { "name": identity::NAME },
         "icon": "icon.png",
         "server": {
             "type": "binary",
@@ -483,7 +486,7 @@ impl Connections {
     }
 
     pub fn extension_path(&self) -> PathBuf {
-        self.folder.join("Excalidraw for Claude.mcpb")
+        self.folder.join(format!("{EXTENSION}.mcpb"))
     }
 
     fn give_extension(&self) -> Result<String, String> {
@@ -491,7 +494,7 @@ impl Connections {
         std::fs::create_dir_all(&self.folder)
             .and_then(|_| crate::app::write_file(&path, &extension(&self.program)))
             .map_err(|e| {
-                let values = [("name", "Excalidraw for Claude"), ("reason", &e.to_string())];
+                let values = [("name", EXTENSION), ("reason", &e.to_string())];
                 fill_plain("app.cant_save", "Couldn't save {name}: {reason}", &values)
             })?;
         if self.outside {
@@ -501,7 +504,7 @@ impl Connections {
             })?;
         }
         let en = "A folder opened with the file “{file}”. Drag it into the Claude window, and choose Install there.";
-        Ok(fill_plain("app.extension_done", en, &[("file", "Excalidraw for Claude")]))
+        Ok(fill_plain("app.extension_done", en, &[("file", EXTENSION)]))
     }
 }
 
@@ -511,23 +514,27 @@ mod tests {
 
     #[test]
     fn settings_are_understood() {
-        let me = Path::new(r"C:\Apps\excalidraw-rs.exe");
+        let me = Path::new(r"C:\Apps\excalipanel.exe");
         let with = |command: &str, args: Value| json!({ "mcpServers": { "x": { "command": command, "args": args } } }).to_string();
         let of = |s: &str| entry(s, "mcpServers", me).0;
         // only Windows takes these for the same
-        let other = if cfg!(windows) { r"c:\apps\Excalidraw-rs.exe" } else { r"C:\Apps\excalidraw-rs.exe" };
+        let other = if cfg!(windows) { r"c:\apps\Excalipanel.exe" } else { r"C:\Apps\excalipanel.exe" };
         assert_eq!(of(&with(other, json!(["--mcp"]))), Status::Connected);
-        assert_eq!(of(&with(if cfg!(windows) { r"D:\old\excalidraw-rs.exe" } else { "/old/excalidraw-rs" }, json!(["--mcp"]))), Status::Moved);
+        assert_eq!(of(&with(if cfg!(windows) { r"D:\old\excalipanel.exe" } else { "/old/excalipanel" }, json!(["--mcp"]))), Status::Moved);
         // someone else's
         assert_eq!(of(&with("npx", json!(["-y", "mcp-excalidraw"]))), Status::Ready);
         assert_eq!(of(""), Status::Ready);
-        assert_eq!(of("// a comment\n{ \"mcpServers\": { \"e\": { \"command\": \"C:\\\\Apps\\\\excalidraw-rs.exe\" } } }"), Status::Connected);
-        assert_eq!(free_name(r#"{"mcpServers":{"excalidraw":{"command":"npx"}}}"#, "mcpServers"), "excalidraw-rs");
+        assert_eq!(of("// a comment\n{ \"mcpServers\": { \"e\": { \"command\": \"C:\\\\Apps\\\\excalipanel.exe\" } } }"), Status::Connected);
+        let other = json!({ "mcpServers": { "excalidraw": { "command": "/apps/excalidraw-rs", "args": ["--mcp"] } } }).to_string();
+        // the app this one was made from keeps its own
+        assert_eq!(entry(&other, "mcpServers", me), (Status::Ready, None));
+        assert_eq!(free_name(&other, "mcpServers"), "excalipanel");
+        assert_eq!(free_name(r#"{"mcpServers":{"excalipanel":{"command":"npx"}}}"#, "mcpServers"), "excalipanel-app");
     }
 
     #[test]
     fn the_newest_claude_is_found() {
-        let dir = std::env::temp_dir().join(format!("excalidraw-rs-find-{}", crate::model::new_id()));
+        let dir = std::env::temp_dir().join(format!("excalipanel-find-{}", crate::model::new_id()));
         let places = Places::within(&dir);
         assert_eq!(places.claude_code(), None);
         let put = |p: PathBuf| {
@@ -547,7 +554,7 @@ mod tests {
     #[test]
     fn links_hold_the_whole_command() {
         let places = Places::within(Path::new("nowhere"));
-        let me = Path::new(r"C:\Users\Zoë & co\100%\excalidraw-rs.exe");
+        let me = Path::new(r"C:\Users\Zoë & co\100%\excalipanel.exe");
         let l = link(Client::VsCode, &places, me).unwrap();
         assert!(l.starts_with("vscode:mcp/install?%7B") && l.is_ascii());
         assert!(l.contains("Zo%C3%AB%20%26%20co%5C%5C100%25%5C%5C"), "{l}");
@@ -565,12 +572,12 @@ mod tests {
         let places = Places::usual().unwrap();
         assert!(!places.claude.starts_with(places.home.join(".claude.json")), "not with the user's own settings");
         assert!(places.claude_code().is_some());
-        let me = Path::new(r"C:\Program Files\a & b\excalidraw-rs.exe");
+        let me = Path::new(r"C:\Program Files\a & b\excalipanel.exe");
         let status = |p: &Path| places.status(Client::Code, p);
         assert_eq!(status(me), Status::Ready);
         set_code(&places, me, true).unwrap();
         assert_eq!(status(me), Status::Connected);
-        let moved = Path::new(r"D:\excalidraw-rs.exe");
+        let moved = Path::new(r"D:\excalipanel.exe");
         assert_eq!(status(moved), Status::Moved);
         set_code(&places, moved, true).unwrap();
         assert_eq!(status(moved), Status::Connected);
@@ -582,7 +589,7 @@ mod tests {
     /// Leaves the extension for other programs to check.
     #[test]
     fn the_extension_is_written() {
-        let b = extension(Path::new(r"C:\Apps\excalidraw-rs.exe"));
+        let b = extension(Path::new(r"C:\Apps\excalipanel.exe"));
         assert!(b.starts_with(b"PK\x03\x04") && b.len() > 1000);
         if let Ok(p) = std::env::var("EXTENSION") {
             std::fs::write(p, b).unwrap();

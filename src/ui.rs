@@ -91,6 +91,8 @@ pub fn apply_theme(ctx: &Context, dark: bool) {
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(8);
     v.override_text_color = Some(rgb(text));
+    // enough to be read, also on a line that's chosen
+    v.weak_text_alpha = 0.72;
     v.selection.bg_fill = accent(dark).gamma_multiply(0.35);
     v.selection.stroke = Stroke::new(1.0, accent(dark));
     v.text_edit_bg_color = Some(rgb(if dark { 0x1b1b20 } else { 0xf3f3f7 }));
@@ -203,8 +205,14 @@ pub const BAD: Color32 = Color32::from_rgb(0xe0, 0x31, 0x31);
 /// The same on something dark.
 pub const BAD_IN_DARK: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa5);
 
+/// Red for texts, which can be read in the light and in the dark.
+pub fn bad(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode { BAD_IN_DARK } else { BAD }
+}
+
+/// That of the author of Excalidraw RS, which most of this app is.
 const DONATE: &str = "https://ko-fi.com/venom21";
-pub const ISSUES: &str = "https://github.com/Venom-a/excalidraw-rs/issues";
+pub const ISSUES: &str = "https://github.com/Nikhil024/excalipanel/issues";
 
 /// A name with its shortcut behind it.
 pub fn with_keys(name: &str, keys: &str) -> String {
@@ -1010,7 +1018,7 @@ impl App {
         let newer = self.updates.as_ref().and_then(|u| u.newer()).map(str::to_string);
         let update = match &newer {
             Some(version) => crate::lang::fill("app.update_to", "Update to {version}", &[("version", version)]),
-            None => t("app.update_look", "Check for updates").into(),
+            None => self.updates_name().into(),
         };
         if top_item(ui, &update, "") {
             self.look_for_updates(&ctx);
@@ -1022,6 +1030,12 @@ impl App {
         if top_item(ui, t("app.donate", "Donate"), "") {
             self.donate();
         }
+    }
+
+    /// What leads to their page. It doesn't promise to look where there's nothing to look at.
+    pub fn updates_name(&self) -> &'static str {
+        let on = self.updates.is_some() || crate::update::IS_ON;
+        if on { t("app.update_look", "Check for updates") } else { t("app.updates", "Updates") }
     }
 
     pub fn look_for_updates(&mut self, ctx: &Context) {
@@ -2198,7 +2212,7 @@ pub fn item(ui: &mut Ui, label: &str, keys: &str) -> bool {
 /// One that takes something away.
 pub fn danger_item(ui: &mut Ui, label: &str) -> bool {
     ui.scope(|ui| {
-        ui.visuals_mut().override_text_color = Some(BAD);
+        ui.visuals_mut().override_text_color = Some(bad(ui));
         item(ui, label, "")
     })
     .inner

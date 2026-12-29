@@ -682,7 +682,9 @@ impl Library {
             return Err(not_a_library());
         }
         name_all(&mut items, &[]);
-        origin.added = now_ms();
+        // two within the same moment still have an order
+        let last = self.store().shelves.iter().filter_map(|s| s.origin.as_ref()).map(|o| o.added).max().unwrap_or(0);
+        origin.added = now_ms().max(last + 1);
         let store = self.store();
         let known: HashSet<String> = store.items().map(|i| i.id.clone()).collect();
         let before = names_of(store.items());
@@ -915,7 +917,7 @@ impl App {
                 if e.images {
                     // the web app has no images in libraries
                     text += "\n";
-                    text += t("app.library_images", "The images in this library only show in Excalidraw RS");
+                    text += t("app.library_images", "The images in this library only show in Excalipanel");
                 }
                 if e.missing {
                     text += "\n";

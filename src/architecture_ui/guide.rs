@@ -7,7 +7,7 @@ use crate::lang::t;
 use crate::model::{new_id, now_ms};
 use crate::ui::{accent, icon_button};
 use egui::{Rect, RichText, Sense, Ui, vec2};
-use std::collections::BTreeMap;
+use std::collections::HashSet;
 
 /// A small shop, on four diagrams.
 const EXAMPLE: &str = include_str!("../../assets/architecture/checkout.excalipanel");
@@ -35,14 +35,13 @@ pub(super) fn also_known_as(k: ObjectKind) -> &'static str {
 /// The things to try, and which were done.
 pub(super) fn steps(s: &Session) -> [(&'static str, bool); 5] {
     let m = s.model();
-    let mut on: BTreeMap<&str, usize> = BTreeMap::new();
-    for p in m.diagrams.values().flat_map(|d: &std::sync::Arc<Diagram>| d.placements.values()) {
-        *on.entry(&p.object).or_default() += 1;
-    }
+    // this is for each frame, so it ends at the first one that's on two
+    let mut on: HashSet<&str> = HashSet::new();
+    let twice = m.diagrams.values().flat_map(|d: &std::sync::Arc<Diagram>| d.placements.values()).any(|p| !on.insert(&p.object));
     [
         (t("arch.try_object", "Add an object"), m.objects.values().any(|o| o.kind != ObjectKind::Root)),
         (t("arch.try_connection", "Connect two of them"), !m.connections.is_empty()),
-        (t("arch.try_reuse", "Show one on a second diagram"), on.values().any(|n| *n > 1)),
+        (t("arch.try_reuse", "Show one on a second diagram"), twice),
         (t("arch.try_inside", "Go into a system"), m.diagrams.values().any(|d| d.level.depth() > 0)),
         (t("arch.try_save", "Save it"), s.path.is_some()),
     ]

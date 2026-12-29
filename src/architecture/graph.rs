@@ -90,7 +90,7 @@ pub fn known_word(name: &str) -> Option<ObjectKind> {
 }
 
 /// Lookups that would be slow without an index. Made anew for each revision.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 pub struct Graph {
     children: HashMap<Id, Vec<Id>>,
     outgoing: HashMap<Id, Vec<Id>>,
@@ -196,6 +196,20 @@ impl Graph {
     }
 }
 
+/// The same by any way to look up objects. Nothing whole is in more than three others, so it only goes on to end at a cycle.
+fn within<'a>(id: &str, outer: &str, get: impl Fn(&str) -> Option<&'a Arc<Object>>) -> bool {
+    let mut next = get(id).and_then(|o| o.parent.as_deref());
+    for _ in 0..1000 {
+        match next {
+            Some(p) if p == id => return false,
+            Some(p) if p == outer => return get(p).is_some(),
+            Some(p) => next = get(p).and_then(|o| o.parent.as_deref()),
+            None => return false,
+        }
+    }
+    false
+}
+
 impl Model {
     /// What an object is in, the nearest first. Ends at a cycle, should there be one.
     pub fn above(&self, id: &str) -> Vec<Arc<Object>> {
@@ -213,7 +227,7 @@ impl Model {
 
     /// Whether an object is the other one, or somewhere in it.
     pub fn is_within(&self, id: &str, outer: &str) -> bool {
-        id == outer || self.above(id).iter().any(|o| o.id == outer)
+        id == outer || within(id, outer, |i| self.objects.get(i))
     }
 
     /// An object's name with those it's in, such as "Shop / API". Without the domain.
@@ -241,7 +255,7 @@ impl Model {
             }
             Record::Object(r) => r.name.clone(),
             Record::Connection(r) if r.name.is_empty() => {
-                format!("{} → {}", self.name_of(Kind::Object, &r.from), self.name_of(Kind::Object, &r.to))
+                format!("{} to {}", self.name_of(Kind::Object, &r.from), self.name_of(Kind::Object, &r.to))
             }
             Record::Connection(r) => r.name.clone(),
             Record::Diagram(r) => r.name.clone(),
@@ -255,9 +269,13 @@ impl Model {
         }
     }
 
+    fn by_id(&self) -> HashMap<&str, &Arc<Object>> {
+        self.objects.iter().map(|(id, o)| (id.as_str(), o)).collect()
+    }
+
     /// Everything that's wrong with it, the most basic first. A model that's in use has nothing.
     pub fn problems(&self) -> Vec<Error> {
-        let mut c = Check { m: self, found: vec![], about: About::Ids };
+        let mut c = Check { m: self, at: self.by_id(), found: vec![], about: About::Ids };
         c.ids();
         c.about = About::Domains;
         c.domains();
@@ -287,7 +305,7 @@ impl Model {
 
     /// References that lead nowhere, though what they're in is still of use. They're only warned about.
     pub fn dangling(&self) -> Vec<Error> {
-        let mut c = Check { m: self, found: vec![], about: About::Rest };
+        let mut c = Check { m: self, at: self.by_id(), found: vec![], about: About::Rest };
         for o in self.objects.values() {
             if let Some(t) = &o.icon {
                 c.there(&o.id, &o.name, "icon", Kind::Technology, t);
@@ -352,11 +370,17 @@ enum About {
 
 struct Check<'a> {
     m: &'a Model,
+    /// The objects again, as each is looked for many times in a large model.
+    at: HashMap<&'a str, &'a Arc<Object>>,
     found: Vec<(About, Error)>,
     about: About,
 }
 
 impl Check<'_> {
+    fn is_within(&self, id: &str, outer: &str) -> bool {
+        id == outer || within(id, outer, |i| self.at.get(i).copied())
+    }
+
     fn no(&mut self, code: Code, id: &str, field: &str, message: String) {
         self.found.push((self.about, Error { code, id: id.into(), field: field.into(), message }));
     }
@@ -368,7 +392,7 @@ impl Check<'_> {
     }
 
     fn there(&mut self, id: &str, who: &str, field: &str, kind: Kind, wanted: &str) -> bool {
-        let is = self.m.get(kind, wanted).is_some();
+        let is = if kind == Kind::Object { self.at.contains_key(wanted) } else { self.m.get(kind, wanted).is_some() };
         if !is {
             let kind = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
             self.no(Code::MissingReference, id, field, format!("“{who}” refers to a {kind} that isn't there ({wanted})."));
@@ -435,7 +459,7 @@ impl Check<'_> {
                 self.name(&o.id, &o.name, o.kind.word());
             }
             self.there(&o.id, who, "domain", Kind::Domain, &o.domain);
-            match o.parent.as_ref().map(|p| (p, m.objects.get(p))) {
+            match o.parent.as_ref().map(|p| (p, self.at.get(p.as_str()).copied())) {
                 None if o.kind == ObjectKind::Root => {}
                 None => self.no(Code::MissingReference, &o.id, "parent", format!("“{who}” isn't in anything.")),
                 Some(_) if o.kind == ObjectKind::Root => {
@@ -478,7 +502,7 @@ impl Check<'_> {
     fn goes_round<'a>(&'a self, o: &'a Object, up: impl Fn(&'a Object) -> Option<&'a Id>) -> bool {
         let mut seen = HashSet::from([o.id.as_str()]);
         let mut now = o;
-        while let Some(p) = up(now).and_then(|p| self.m.objects.get(p)) {
+        while let Some(p) = up(now).and_then(|p| self.at.get(p.as_str())) {
             if !seen.insert(&p.id) {
                 return true;
             }
@@ -505,7 +529,15 @@ impl Check<'_> {
                 let text = format!("“{place}” already has {} called “{}”.", a(other.kind).to_lowercase(), o.name);
                 self.no(Code::DuplicateName, &o.id, "name", text);
             }
-            if let Some(up) = m.above(&o.id).iter().find(|up| up.kind != ObjectKind::Root && names[up.id.as_str()] == name) {
+            let mut up = self.at.get(parent.as_str());
+            // it ends at a cycle, should there be one
+            for _ in 0..1000 {
+                match up.filter(|u| u.id != o.id) {
+                    Some(u) if u.kind == ObjectKind::Root || names[u.id.as_str()] != name => up = u.parent.as_ref().and_then(|p| self.at.get(p.as_str())),
+                    _ => break,
+                }
+            }
+            if let Some(up) = up.filter(|u| u.id != o.id && names[u.id.as_str()] == name) {
                 let text = format!("“{}” is in {} with the same name.", o.name, a(up.kind).to_lowercase());
                 self.no(Code::EnclosingName, &o.id, "name", text);
             }
@@ -524,7 +556,7 @@ impl Check<'_> {
             let who = m.title(&Record::Connection(c.clone()));
             for (field, end) in [("from", Some(&c.from)), ("to", Some(&c.to)), ("via", c.via.as_ref())] {
                 let Some(end) = end else { continue };
-                match m.objects.get(end) {
+                match self.at.get(end.as_str()) {
                     None => {
                         self.there(&c.id, &who, field, Kind::Object, end);
                     }
@@ -537,7 +569,7 @@ impl Check<'_> {
                     _ => {}
                 }
             }
-            if m.is_within(&c.from, &c.to) || m.is_within(&c.to, &c.from) {
+            if self.is_within(&c.from, &c.to) || self.is_within(&c.to, &c.from) {
                 let text = if c.from == c.to {
                     "Something can't be connected to itself.".into()
                 } else {
@@ -578,7 +610,7 @@ impl Check<'_> {
             if ![p.x, p.y, p.width, p.height, p.z].iter().all(|v| v.is_finite()) || p.width <= 0.0 || p.height <= 0.0 {
                 self.no(Code::InvalidField, &d.id, &format!("placements.{}", p.id), "An object needs a size and a place.".into());
             }
-            let Some(o) = m.objects.get(&p.object) else {
+            let Some(&o) = self.at.get(p.object.as_str()) else {
                 self.there(&d.id, &d.name, &field, Kind::Object, &p.object);
                 continue;
             };
@@ -604,7 +636,7 @@ impl Check<'_> {
                     let text = format!("“{name}” has an end that isn't on “{}”.", d.name);
                     self.no(Code::MissingReference, &d.id, &field(f), text);
                 }
-                p.map(|p| (p.object == *object, m.is_within(object, &p.object)))
+                p.map(|p| (p.object == *object, self.is_within(object, &p.object)))
             });
             let [Some(from), Some(to)] = ends else { continue };
             let wrong = match e.lower {

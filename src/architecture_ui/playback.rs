@@ -11,7 +11,7 @@ use crate::icons;
 use crate::keys::Action;
 use crate::lang::{fill, t, visual};
 use crate::shape;
-use crate::ui::{BAD, accent, first_button, icon_button, island, with_keys, wrapped};
+use crate::ui::{bad, accent, first_button, icon_button, island, with_keys, wrapped};
 use egui::{Align2, Color32, Context, Key, Pos2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -242,7 +242,7 @@ impl App {
         });
         self.what_it_shows(ui, m, s, names);
         if let Some(x) = flows::trouble(m, f, s) {
-            ui.colored_label(BAD, RichText::new(trouble_text(&s.kind, x)).size(12.5));
+            ui.colored_label(bad(ui), RichText::new(trouble_text(&s.kind, x)).size(12.5));
         }
         self.warn_of_filters(ui, m);
         if details && !s.detail.is_empty() {
@@ -277,7 +277,7 @@ impl App {
                 self.architecture.filters.reveal = on;
             }
             let text = fill("arch.step_hidden", "Filters hide {names}", &[("names", &names.join(", "))]);
-            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(BAD)).truncate());
+            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(bad(ui))).truncate());
         });
     }
 
@@ -359,7 +359,7 @@ impl App {
                 if player.leads_to(m).is_ok() && first_button(ui, t("arch.follow", "Follow it"), vec2(96.0, height)).clicked() {
                     wanted = Some(Box::new(|p, m| p.follow(m)));
                 }
-                let skip = egui::Button::new(t("arch.skip", "Skip it")).min_size(vec2(80.0, height));
+                let skip = egui::Button::new(t("arch.skip_it", "Skip it")).min_size(vec2(80.0, height));
                 if ui.add_enabled(player.has_next(m), skip).clicked() {
                     wanted = Some(Box::new(|p, m| p.next(m)));
                 }

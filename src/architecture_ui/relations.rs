@@ -11,7 +11,7 @@ use crate::architecture::{
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, first_button, icon_button, wrapped};
+use crate::ui::{bad, first_button, icon_button, wrapped};
 use egui::{RichText, Ui, vec2};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -107,7 +107,7 @@ impl App {
                 }
             }
             for e in &a.plan.blocked {
-                ui.colored_label(BAD, visual(&e.message));
+                ui.colored_label(bad(ui), visual(&e.message));
             }
         });
         let chosen = !matches!(a.choice, Some(Choice::Parent(_, _, None) | Choice::Diagram(_, None)));

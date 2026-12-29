@@ -111,8 +111,9 @@ hostile names again.
 
 - Mermaid is read with the app's own reader in `src/mermaid.rs`, and each line is checked for signs without a code
 - PlantUML is read with a small strict reader in `tests/architecture_flow_model.rs`, which only takes what's written here
-- **Neither was tried with the real Mermaid or PlantUML**, as there's none without a network. What's written, and how it's
-  escaped, goes by their documentation
+- The real Mermaid 13.0.0 and PlantUML 1.2025.4 were tried by hand: with that flow, and with the 35 hostile names in each place
+  where there's a text. Both draw all of them, and all of it stays text, with no links and no images. The tests don't run
+  them, as they're not needed to build the app. To get the files: `EXCALIPANEL_CODE=<folder> cargo test hostile_texts`
 
 ## For developers
 

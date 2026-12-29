@@ -1,0 +1,1333 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-bank",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Bank transfers",
+      "description": "How a bank carries out transfers, and stops those that look wrong. Two domains with teams of their own.",
+      "defaultDomain": "daily"
+    },
+    "domains": {
+      "daily": {
+        "id": "daily",
+        "name": "Everyday banking",
+        "root": "r-daily",
+        "description": "Accounts, cards and transfers"
+      },
+      "risk": {
+        "id": "risk",
+        "name": "Risk",
+        "root": "r-risk",
+        "description": "Watches over what happens",
+        "order": 1.0
+      }
+    },
+    "objects": {
+      "accounts": {
+        "id": "accounts",
+        "name": "Account service",
+        "kind": "app",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "Balances and bookings",
+        "tags": [
+          "t-heart"
+        ],
+        "technologies": [
+          "tech-java",
+          "tech-spring"
+        ],
+        "teams": [
+          "team-money"
+        ]
+      },
+      "analyst": {
+        "id": "analyst",
+        "name": "Risk analyst",
+        "kind": "actor",
+        "parent": "r-risk",
+        "domain": "risk",
+        "caption": "Decides in doubtful cases"
+      },
+      "case-db": {
+        "id": "case-db",
+        "name": "Case files",
+        "kind": "store",
+        "parent": "watch",
+        "domain": "risk",
+        "caption": "Decisions and their reasons",
+        "tags": [
+          "t-audit"
+        ],
+        "technologies": [
+          "tech-postgresql"
+        ]
+      },
+      "cases": {
+        "id": "cases",
+        "name": "Case desk",
+        "kind": "app",
+        "parent": "watch",
+        "domain": "risk",
+        "caption": "Doubtful transfers to look at",
+        "technologies": [
+          "tech-angular"
+        ],
+        "teams": [
+          "team-risk"
+        ]
+      },
+      "clearing": {
+        "id": "clearing",
+        "name": "Clearing network",
+        "kind": "system",
+        "parent": "r-daily",
+        "domain": "daily",
+        "external": true,
+        "caption": "Connects the banks"
+      },
+      "edge": {
+        "id": "edge",
+        "name": "App gateway",
+        "kind": "app",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "Signs in and lets through",
+        "technologies": [
+          "tech-java"
+        ],
+        "teams": [
+          "team-app"
+        ]
+      },
+      "entry": {
+        "id": "entry",
+        "name": "Order entry",
+        "kind": "component",
+        "parent": "transfers",
+        "domain": "daily",
+        "caption": "Checks names and numbers"
+      },
+      "holder": {
+        "id": "holder",
+        "name": "Account holder",
+        "kind": "actor",
+        "parent": "r-daily",
+        "domain": "daily",
+        "caption": "Pays rent, friends and bills"
+      },
+      "ledger": {
+        "id": "ledger",
+        "name": "Ledger",
+        "kind": "store",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "All bookings since the first",
+        "tags": [
+          "t-ten",
+          "t-heart"
+        ],
+        "technologies": [
+          "tech-oracle"
+        ]
+      },
+      "limits": {
+        "id": "limits",
+        "name": "Limit check",
+        "kind": "component",
+        "parent": "transfers",
+        "domain": "daily",
+        "caption": "Not more than allowed in a day"
+      },
+      "network": {
+        "id": "network",
+        "name": "Network adapter",
+        "kind": "app",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "Speaks to other banks",
+        "technologies": [
+          "tech-java"
+        ],
+        "teams": [
+          "team-money"
+        ]
+      },
+      "notices": {
+        "id": "notices",
+        "name": "Notice service",
+        "kind": "app",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "Tells holders what happened",
+        "technologies": [
+          "tech-nodejs"
+        ],
+        "teams": [
+          "team-app"
+        ]
+      },
+      "patterns": {
+        "id": "patterns",
+        "name": "Pattern store",
+        "kind": "store",
+        "parent": "watch",
+        "domain": "risk",
+        "caption": "What fraud looked like before",
+        "technologies": [
+          "tech-redis"
+        ]
+      },
+      "payments": {
+        "id": "payments",
+        "name": "Transfer platform",
+        "kind": "system",
+        "parent": "r-daily",
+        "domain": "daily",
+        "caption": "Takes and carries out transfers",
+        "description": "Every transfer is booked before it leaves. If it can't be carried out, it's booked back, never deleted.",
+        "tags": [
+          "t-heart"
+        ],
+        "teams": [
+          "team-money"
+        ]
+      },
+      "phone": {
+        "id": "phone",
+        "name": "Banking app",
+        "kind": "app",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "Balance, transfers and limits",
+        "technologies": [
+          "tech-kotlin",
+          "tech-swift"
+        ],
+        "teams": [
+          "team-app"
+        ]
+      },
+      "queue": {
+        "id": "queue",
+        "name": "Transfer events",
+        "kind": "store",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "Each step of each transfer",
+        "technologies": [
+          "tech-kafka"
+        ]
+      },
+      "r-daily": {
+        "id": "r-daily",
+        "name": "",
+        "kind": "root",
+        "domain": "daily"
+      },
+      "r-risk": {
+        "id": "r-risk",
+        "name": "",
+        "kind": "root",
+        "domain": "risk"
+      },
+      "return": {
+        "id": "return",
+        "name": "Return booking",
+        "kind": "component",
+        "parent": "transfers",
+        "domain": "daily",
+        "caption": "Books back what did not work"
+      },
+      "scoring": {
+        "id": "scoring",
+        "name": "Scoring service",
+        "kind": "app",
+        "parent": "watch",
+        "domain": "risk",
+        "caption": "A number from 0 to 100",
+        "technologies": [
+          "tech-python"
+        ],
+        "teams": [
+          "team-risk"
+        ]
+      },
+      "steps": {
+        "id": "steps",
+        "name": "Step keeper",
+        "kind": "component",
+        "parent": "transfers",
+        "domain": "daily",
+        "caption": "Knows how far each one is",
+        "description": "Goes on where it was after a restart, so that nothing is sent twice.",
+        "tags": [
+          "t-audit"
+        ]
+      },
+      "transfers": {
+        "id": "transfers",
+        "name": "Transfer service",
+        "kind": "app",
+        "parent": "payments",
+        "domain": "daily",
+        "caption": "Takes a transfer to its end",
+        "tags": [
+          "t-audit"
+        ],
+        "technologies": [
+          "tech-java",
+          "tech-spring"
+        ],
+        "teams": [
+          "team-money"
+        ]
+      },
+      "watch": {
+        "id": "watch",
+        "name": "Fraud watch",
+        "kind": "system",
+        "parent": "r-risk",
+        "domain": "risk",
+        "caption": "Rates each transfer",
+        "tags": [
+          "t-audit"
+        ],
+        "teams": [
+          "team-risk"
+        ]
+      }
+    },
+    "connections": {
+      "asks-score": {
+        "id": "asks-score",
+        "name": "Has it rated",
+        "from": "transfers",
+        "to": "scoring",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "begins": {
+        "id": "begins",
+        "name": "Starts it",
+        "from": "entry",
+        "to": "steps"
+      },
+      "book-back": {
+        "id": "book-back",
+        "name": "Books it back",
+        "from": "return",
+        "to": "accounts",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "book-step": {
+        "id": "book-step",
+        "name": "Books it",
+        "from": "steps",
+        "to": "accounts",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "books": {
+        "id": "books",
+        "name": "Books it",
+        "from": "transfers",
+        "to": "accounts",
+        "tags": [
+          "t-ten"
+        ],
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "calls": {
+        "id": "calls",
+        "name": "Signed requests",
+        "from": "phone",
+        "to": "edge",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "clears": {
+        "id": "clears",
+        "name": "Sends and receives",
+        "from": "payments",
+        "to": "clearing",
+        "technologies": [
+          "tech-sftp"
+        ]
+      },
+      "compares": {
+        "id": "compares",
+        "name": "Compares",
+        "from": "scoring",
+        "to": "patterns"
+      },
+      "decides": {
+        "id": "decides",
+        "name": "Looks into cases",
+        "from": "analyst",
+        "to": "watch"
+      },
+      "exchanges": {
+        "id": "exchanges",
+        "name": "Sends files",
+        "from": "network",
+        "to": "clearing",
+        "technologies": [
+          "tech-sftp"
+        ]
+      },
+      "files": {
+        "id": "files",
+        "name": "Files decisions",
+        "from": "cases",
+        "to": "case-db"
+      },
+      "informs": {
+        "id": "informs",
+        "name": "Steps to tell of",
+        "from": "queue",
+        "to": "notices"
+      },
+      "limit": {
+        "id": "limit",
+        "name": "Is it too much?",
+        "from": "entry",
+        "to": "limits"
+      },
+      "opens-case": {
+        "id": "opens-case",
+        "name": "Opens a case",
+        "from": "scoring",
+        "to": "cases"
+      },
+      "orders": {
+        "id": "orders",
+        "name": "Orders a transfer",
+        "from": "edge",
+        "to": "transfers",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "passes": {
+        "id": "passes",
+        "name": "Transfers to send",
+        "from": "queue",
+        "to": "network"
+      },
+      "pays": {
+        "id": "pays",
+        "name": "Sends money",
+        "from": "holder",
+        "to": "payments"
+      },
+      "pushes": {
+        "id": "pushes",
+        "name": "Sends a message",
+        "from": "notices",
+        "to": "phone"
+      },
+      "rate-step": {
+        "id": "rate-step",
+        "name": "Has it rated",
+        "from": "steps",
+        "to": "watch",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "rates": {
+        "id": "rates",
+        "name": "Has it rated",
+        "from": "transfers",
+        "to": "watch",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "receives": {
+        "id": "receives",
+        "name": "Orders a transfer",
+        "from": "edge",
+        "to": "entry",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "screens": {
+        "id": "screens",
+        "name": "Has it rated",
+        "from": "payments",
+        "to": "watch",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "taps": {
+        "id": "taps",
+        "name": "Types amount and name",
+        "from": "holder",
+        "to": "phone"
+      },
+      "tells": {
+        "id": "tells",
+        "name": "Tells each step",
+        "from": "transfers",
+        "to": "queue"
+      },
+      "undo": {
+        "id": "undo",
+        "name": "Goes back",
+        "from": "steps",
+        "to": "return"
+      },
+      "works-on": {
+        "id": "works-on",
+        "name": "Decides",
+        "from": "analyst",
+        "to": "cases"
+      },
+      "writes": {
+        "id": "writes",
+        "name": "Adds bookings",
+        "from": "accounts",
+        "to": "ledger"
+      }
+    },
+    "diagrams": {
+      "d-context": {
+        "id": "d-context",
+        "name": "Money on its way",
+        "description": "The platform, and what it relies on",
+        "level": "context",
+        "scope": "r-daily",
+        "placements": {
+          "d-context-analyst": {
+            "id": "d-context-analyst",
+            "object": "analyst",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-clearing": {
+            "id": "d-context-clearing",
+            "object": "clearing",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-context-holder": {
+            "id": "d-context-holder",
+            "object": "holder",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-payments": {
+            "id": "d-context-payments",
+            "object": "payments",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-watch": {
+            "id": "d-context-watch",
+            "object": "watch",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          }
+        },
+        "edges": {
+          "d-context-clears": {
+            "id": "d-context-clears",
+            "connection": "clears",
+            "from": "d-context-payments",
+            "to": "d-context-clearing"
+          },
+          "d-context-decides": {
+            "id": "d-context-decides",
+            "connection": "decides",
+            "from": "d-context-analyst",
+            "to": "d-context-watch"
+          },
+          "d-context-pays": {
+            "id": "d-context-pays",
+            "connection": "pays",
+            "from": "d-context-holder",
+            "to": "d-context-payments"
+          },
+          "d-context-screens": {
+            "id": "d-context-screens",
+            "connection": "screens",
+            "from": "d-context-payments",
+            "to": "d-context-watch"
+          }
+        }
+      },
+      "d-inside": {
+        "id": "d-inside",
+        "name": "Inside the transfer platform",
+        "description": "Everything a transfer comes by",
+        "level": "app",
+        "scope": "payments",
+        "placements": {
+          "d-inside-accounts": {
+            "id": "d-inside-accounts",
+            "object": "accounts",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-inside-clearing": {
+            "id": "d-inside-clearing",
+            "object": "clearing",
+            "x": 1500.0,
+            "y": 1050.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 10.0
+          },
+          "d-inside-edge": {
+            "id": "d-inside-edge",
+            "object": "edge",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-inside-holder": {
+            "id": "d-inside-holder",
+            "object": "holder",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-inside-ledger": {
+            "id": "d-inside-ledger",
+            "object": "ledger",
+            "x": 1500.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-inside-network": {
+            "id": "d-inside-network",
+            "object": "network",
+            "x": 1020.0,
+            "y": 1050.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-inside-notices": {
+            "id": "d-inside-notices",
+            "object": "notices",
+            "x": 540.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-inside-phone": {
+            "id": "d-inside-phone",
+            "object": "phone",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-inside-queue": {
+            "id": "d-inside-queue",
+            "object": "queue",
+            "x": 1020.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-inside-transfers": {
+            "id": "d-inside-transfers",
+            "object": "transfers",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-inside-watch": {
+            "id": "d-inside-watch",
+            "object": "watch",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          }
+        },
+        "edges": {
+          "d-inside-books": {
+            "id": "d-inside-books",
+            "connection": "books",
+            "from": "d-inside-transfers",
+            "to": "d-inside-accounts"
+          },
+          "d-inside-calls": {
+            "id": "d-inside-calls",
+            "connection": "calls",
+            "from": "d-inside-phone",
+            "to": "d-inside-edge"
+          },
+          "d-inside-exchanges": {
+            "id": "d-inside-exchanges",
+            "connection": "exchanges",
+            "from": "d-inside-network",
+            "to": "d-inside-clearing"
+          },
+          "d-inside-informs": {
+            "id": "d-inside-informs",
+            "connection": "informs",
+            "from": "d-inside-queue",
+            "to": "d-inside-notices"
+          },
+          "d-inside-orders": {
+            "id": "d-inside-orders",
+            "connection": "orders",
+            "from": "d-inside-edge",
+            "to": "d-inside-transfers"
+          },
+          "d-inside-passes": {
+            "id": "d-inside-passes",
+            "connection": "passes",
+            "from": "d-inside-queue",
+            "to": "d-inside-network"
+          },
+          "d-inside-pushes": {
+            "id": "d-inside-pushes",
+            "connection": "pushes",
+            "from": "d-inside-notices",
+            "to": "d-inside-phone"
+          },
+          "d-inside-rates": {
+            "id": "d-inside-rates",
+            "connection": "rates",
+            "from": "d-inside-transfers",
+            "to": "d-inside-watch"
+          },
+          "d-inside-taps": {
+            "id": "d-inside-taps",
+            "connection": "taps",
+            "from": "d-inside-holder",
+            "to": "d-inside-phone"
+          },
+          "d-inside-tells": {
+            "id": "d-inside-tells",
+            "connection": "tells",
+            "from": "d-inside-transfers",
+            "to": "d-inside-queue"
+          },
+          "d-inside-writes": {
+            "id": "d-inside-writes",
+            "connection": "writes",
+            "from": "d-inside-accounts",
+            "to": "d-inside-ledger"
+          }
+        }
+      },
+      "d-transfer": {
+        "id": "d-transfer",
+        "name": "Inside the transfer service",
+        "description": "Each step can be repeated, and none is done twice",
+        "level": "component",
+        "scope": "transfers",
+        "placements": {
+          "d-transfer-accounts": {
+            "id": "d-transfer-accounts",
+            "object": "accounts",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-transfer-edge": {
+            "id": "d-transfer-edge",
+            "object": "edge",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-transfer-entry": {
+            "id": "d-transfer-entry",
+            "object": "entry",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-transfer-limits": {
+            "id": "d-transfer-limits",
+            "object": "limits",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-transfer-return": {
+            "id": "d-transfer-return",
+            "object": "return",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-transfer-steps": {
+            "id": "d-transfer-steps",
+            "object": "steps",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-transfer-watch": {
+            "id": "d-transfer-watch",
+            "object": "watch",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          }
+        },
+        "edges": {
+          "d-transfer-begins": {
+            "id": "d-transfer-begins",
+            "connection": "begins",
+            "from": "d-transfer-entry",
+            "to": "d-transfer-steps"
+          },
+          "d-transfer-book-back": {
+            "id": "d-transfer-book-back",
+            "connection": "book-back",
+            "from": "d-transfer-return",
+            "to": "d-transfer-accounts"
+          },
+          "d-transfer-book-step": {
+            "id": "d-transfer-book-step",
+            "connection": "book-step",
+            "from": "d-transfer-steps",
+            "to": "d-transfer-accounts"
+          },
+          "d-transfer-limit": {
+            "id": "d-transfer-limit",
+            "connection": "limit",
+            "from": "d-transfer-entry",
+            "to": "d-transfer-limits"
+          },
+          "d-transfer-rate-step": {
+            "id": "d-transfer-rate-step",
+            "connection": "rate-step",
+            "from": "d-transfer-steps",
+            "to": "d-transfer-watch"
+          },
+          "d-transfer-receives": {
+            "id": "d-transfer-receives",
+            "connection": "receives",
+            "from": "d-transfer-edge",
+            "to": "d-transfer-entry"
+          },
+          "d-transfer-undo": {
+            "id": "d-transfer-undo",
+            "connection": "undo",
+            "from": "d-transfer-steps",
+            "to": "d-transfer-return"
+          }
+        }
+      },
+      "d-watch": {
+        "id": "d-watch",
+        "name": "Inside the fraud watch",
+        "description": "How a doubtful transfer gets to a person",
+        "level": "app",
+        "scope": "watch",
+        "placements": {
+          "d-watch-analyst": {
+            "id": "d-watch-analyst",
+            "object": "analyst",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-watch-case-db": {
+            "id": "d-watch-case-db",
+            "object": "case-db",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-watch-cases": {
+            "id": "d-watch-cases",
+            "object": "cases",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-watch-patterns": {
+            "id": "d-watch-patterns",
+            "object": "patterns",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-watch-scoring": {
+            "id": "d-watch-scoring",
+            "object": "scoring",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-watch-transfers": {
+            "id": "d-watch-transfers",
+            "object": "transfers",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          }
+        },
+        "edges": {
+          "d-watch-asks-score": {
+            "id": "d-watch-asks-score",
+            "connection": "asks-score",
+            "from": "d-watch-transfers",
+            "to": "d-watch-scoring"
+          },
+          "d-watch-compares": {
+            "id": "d-watch-compares",
+            "connection": "compares",
+            "from": "d-watch-scoring",
+            "to": "d-watch-patterns"
+          },
+          "d-watch-files": {
+            "id": "d-watch-files",
+            "connection": "files",
+            "from": "d-watch-cases",
+            "to": "d-watch-case-db"
+          },
+          "d-watch-opens-case": {
+            "id": "d-watch-opens-case",
+            "connection": "opens-case",
+            "from": "d-watch-scoring",
+            "to": "d-watch-cases"
+          },
+          "d-watch-works-on": {
+            "id": "d-watch-works-on",
+            "connection": "works-on",
+            "from": "d-watch-analyst",
+            "to": "d-watch-cases"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-transfer": {
+        "id": "f-transfer",
+        "name": "Send money",
+        "diagram": "d-inside",
+        "description": "From the phone to the other bank",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "The rent is due",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Types who gets how much",
+            "kind": "message",
+            "connection": "taps",
+            "from": "holder",
+            "to": "phone"
+          },
+          {
+            "id": "s3",
+            "title": "Signs it with the phone",
+            "kind": "message",
+            "connection": "calls",
+            "from": "phone",
+            "to": "edge"
+          },
+          {
+            "id": "s4",
+            "title": "Passes it on",
+            "kind": "message",
+            "connection": "orders",
+            "from": "edge",
+            "to": "transfers"
+          },
+          {
+            "id": "s5",
+            "title": "Is this like other transfers?",
+            "kind": "message",
+            "connection": "rates",
+            "from": "transfers",
+            "to": "watch"
+          },
+          {
+            "id": "s6",
+            "title": "How does it look?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s7",
+                "name": "Fine",
+                "steps": [
+                  {
+                    "id": "s8",
+                    "title": "Takes it from the account",
+                    "kind": "message",
+                    "connection": "books",
+                    "from": "transfers",
+                    "to": "accounts"
+                  },
+                  {
+                    "id": "s9",
+                    "title": "Adds two bookings",
+                    "kind": "message",
+                    "connection": "writes",
+                    "from": "accounts",
+                    "to": "ledger"
+                  },
+                  {
+                    "id": "s10",
+                    "title": "It is on its way",
+                    "kind": "message",
+                    "connection": "tells",
+                    "from": "transfers",
+                    "to": "queue"
+                  },
+                  {
+                    "id": "s11",
+                    "title": "At the same time",
+                    "kind": "parallel",
+                    "paths": [
+                      {
+                        "id": "s12",
+                        "name": "To the network",
+                        "steps": [
+                          {
+                            "id": "s13",
+                            "title": "Picks it up",
+                            "kind": "message",
+                            "connection": "passes",
+                            "from": "queue",
+                            "to": "network"
+                          },
+                          {
+                            "id": "s14",
+                            "title": "Sends it with the next file",
+                            "kind": "message",
+                            "connection": "exchanges",
+                            "from": "network",
+                            "to": "clearing"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "s15",
+                        "name": "To the holder",
+                        "steps": [
+                          {
+                            "id": "s16",
+                            "title": "Picks it up",
+                            "kind": "message",
+                            "connection": "informs",
+                            "from": "queue",
+                            "to": "notices"
+                          },
+                          {
+                            "id": "s17",
+                            "title": "Tells that it is on its way",
+                            "kind": "message",
+                            "connection": "pushes",
+                            "from": "notices",
+                            "to": "phone"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "s18",
+                "name": "Doubtful",
+                "steps": [
+                  {
+                    "id": "s19",
+                    "title": "Asks a person",
+                    "kind": "message",
+                    "connection": "rates",
+                    "from": "watch",
+                    "to": "transfers",
+                    "response": true
+                  },
+                  {
+                    "id": "s20",
+                    "title": "An analyst looks into it",
+                    "kind": "subflow",
+                    "flow": "f-watch"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s21",
+            "title": "The other bank has it by tomorrow",
+            "kind": "conclusion"
+          }
+        ]
+      },
+      "f-watch": {
+        "id": "f-watch",
+        "name": "A doubtful case",
+        "diagram": "d-watch",
+        "description": "A person decides, not a number",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Sends amount, place and habit",
+            "kind": "message",
+            "connection": "asks-score",
+            "from": "transfers",
+            "to": "scoring"
+          },
+          {
+            "id": "s2",
+            "title": "Looks for known patterns",
+            "kind": "message",
+            "connection": "compares",
+            "from": "scoring",
+            "to": "patterns"
+          },
+          {
+            "id": "s3",
+            "title": "Opens a case",
+            "kind": "message",
+            "connection": "opens-case",
+            "from": "scoring",
+            "to": "cases"
+          },
+          {
+            "id": "s4",
+            "title": "Calls the holder and decides",
+            "kind": "message",
+            "connection": "works-on",
+            "from": "analyst",
+            "to": "cases"
+          },
+          {
+            "id": "s5",
+            "title": "Notes the reasons",
+            "kind": "message",
+            "connection": "files",
+            "from": "cases",
+            "to": "case-db"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-risk": {
+        "id": "g-risk",
+        "name": "Risk",
+        "icon": "flag",
+        "order": 1.0
+      },
+      "g-rules": {
+        "id": "g-rules",
+        "name": "Rules",
+        "icon": "shield"
+      }
+    },
+    "tags": {
+      "t-audit": {
+        "id": "t-audit",
+        "name": "Audited every year",
+        "group": "g-rules",
+        "color": "#ffd8a8"
+      },
+      "t-heart": {
+        "id": "t-heart",
+        "name": "No bank without it",
+        "group": "g-risk",
+        "color": "#ffa8a8"
+      },
+      "t-ten": {
+        "id": "t-ten",
+        "name": "Kept for ten years",
+        "group": "g-rules",
+        "color": "#d0bfff",
+        "order": 1.0
+      }
+    },
+    "technologies": {
+      "tech-angular": {
+        "id": "tech-angular",
+        "name": "Angular",
+        "description": "A complete framework for web clients",
+        "url": "https://angular.dev",
+        "icon": "angular"
+      },
+      "tech-grpc": {
+        "id": "tech-grpc",
+        "name": "gRPC",
+        "description": "Typed calls between services",
+        "url": "https://grpc.io",
+        "icon": "grpc"
+      },
+      "tech-java": {
+        "id": "tech-java",
+        "name": "Java",
+        "description": "A language that runs on the Java virtual machine",
+        "url": "https://dev.java",
+        "icon": "java"
+      },
+      "tech-kafka": {
+        "id": "tech-kafka",
+        "name": "Apache Kafka",
+        "description": "A log of events that many can read",
+        "url": "https://kafka.apache.org",
+        "icon": "kafka"
+      },
+      "tech-kotlin": {
+        "id": "tech-kotlin",
+        "name": "Kotlin",
+        "description": "A concise language for the Java virtual machine and Android",
+        "url": "https://kotlinlang.org",
+        "icon": "kotlin"
+      },
+      "tech-nodejs": {
+        "id": "tech-nodejs",
+        "name": "Node.js",
+        "description": "Runs JavaScript outside of browsers",
+        "url": "https://nodejs.org",
+        "icon": "nodejs"
+      },
+      "tech-oracle": {
+        "id": "tech-oracle",
+        "name": "Oracle Database",
+        "description": "The relational database of Oracle",
+        "url": "https://www.oracle.com/database/",
+        "icon": "oracle"
+      },
+      "tech-postgresql": {
+        "id": "tech-postgresql",
+        "name": "PostgreSQL",
+        "description": "An open relational database",
+        "url": "https://www.postgresql.org",
+        "icon": "postgresql"
+      },
+      "tech-python": {
+        "id": "tech-python",
+        "name": "Python",
+        "description": "A general language, much used for data and scripts",
+        "url": "https://www.python.org",
+        "icon": "python"
+      },
+      "tech-redis": {
+        "id": "tech-redis",
+        "name": "Redis",
+        "description": "Data in memory, for caches and queues",
+        "url": "https://redis.io",
+        "icon": "redis"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      },
+      "tech-sftp": {
+        "id": "tech-sftp",
+        "name": "SFTP",
+        "description": "Files over a secured line",
+        "url": "https://www.openssh.com",
+        "icon": "sftp"
+      },
+      "tech-spring": {
+        "id": "tech-spring",
+        "name": "Spring Boot",
+        "description": "Java services with little setup",
+        "url": "https://spring.io/projects/spring-boot",
+        "icon": "spring"
+      },
+      "tech-swift": {
+        "id": "tech-swift",
+        "name": "Swift",
+        "description": "A compiled language for Apple platforms and servers",
+        "url": "https://www.swift.org",
+        "icon": "swift"
+      }
+    },
+    "teams": {
+      "team-app": {
+        "id": "team-app",
+        "name": "Digital",
+        "color": "#1971c2"
+      },
+      "team-money": {
+        "id": "team-money",
+        "name": "Payments",
+        "color": "#2f9e44"
+      },
+      "team-risk": {
+        "id": "team-risk",
+        "name": "Risk",
+        "color": "#c92a2a"
+      }
+    }
+  }
+}

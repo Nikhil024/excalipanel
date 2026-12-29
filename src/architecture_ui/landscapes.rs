@@ -6,7 +6,7 @@ use crate::architecture::{Command, Id, Kind, Project, Session, amounts, copied_i
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, danger_item, icon_button, item, wrapped};
+use crate::ui::{BAD, bad, danger_item, icon_button, item, wrapped};
 use egui::{Context, RichText, Ui};
 use serde_json::json;
 use std::path::PathBuf;
@@ -82,6 +82,7 @@ impl App {
             if !self.view && item(ui, t("arch.import_model", "Import a model…"), "") {
                 self.ask_import();
             }
+            self.picture_entry(ui);
             if item(ui, t("arch.export_menu", "Export…"), "") {
                 self.ask_give(Some(crate::architecture::Scope::Landscape), None);
             }
@@ -128,15 +129,17 @@ impl App {
     pub fn duplicate_landscape(&mut self) {
         self.settle();
         let Some(s) = self.session() else { return };
-        let name = fill("arch.copy_of", "{name} copy", &[("name", &s.model().landscape.name)]);
-        let copy = s.project().duplicate(&name, &mut new_id, now_ms());
+        let name = fill("arch.name_of_copy", "{name} copy", &[("name", &s.model().landscape.name)]);
+        // what's looked at, which may be a version or a proposal
+        let shown = Project { model: s.model().clone(), ..s.project().clone() };
+        let copy = shown.duplicate(&name, &mut new_id, now_ms());
         self.show_project(Session::new(copy));
     }
 
     /// Puts a copy of all that's here into another landscape, as domains of its own.
     pub fn copy_landscape_into(&mut self, ctx: &Context, to: &Other) {
         self.settle();
-        let Some(from) = self.session().map(|s| s.project().clone()) else { return };
+        let Some(from) = self.session().map(|s| Project { model: s.model().clone(), ..s.project().clone() }) else { return };
         let here = self.arch.as_ref().map(|v| v.project);
         self.switch_landscape(ctx, to);
         if self.arch.as_ref().map(|v| v.project) == here {
@@ -174,7 +177,7 @@ impl App {
         wrapped(ui, &fill("arch.delete_landscape_about", en, &values), |t| t);
         ui.label(RichText::new(path.to_string_lossy()).size(12.0).weak());
         if let Some(p) = problem {
-            ui.colored_label(BAD, visual(p));
+            ui.colored_label(bad(ui), visual(p));
         }
         ui.add_space(6.0);
         let mut keep = true;

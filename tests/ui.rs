@@ -3192,7 +3192,7 @@ fn updates_are_offered() {
     use std::io::{BufRead, BufReader, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let at = format!("http://{}", l.local_addr().unwrap());
-    let release = serde_json::json!({ "tag_name": "v99.1.0", "assets": [{ "name": "a-portable.zip", "size": 10,
+    let release = serde_json::json!({ "tag_name": "v99.1.0", "assets": [{ "name": "excalipanel-99.1.0-portable.zip", "size": 10,
         "digest": format!("sha256:{}", "0".repeat(64)), "browser_download_url": format!("{at}/file") }] });
     std::thread::spawn(move || {
         for s in l.incoming() {
@@ -4073,7 +4073,7 @@ fn large_images_are_beside_the_library() {
     // a file for others has it all, and nothing of where it was
     let out = dir.join("out.excalidrawlib");
     h.state_mut().save_library(&ctx, &out);
-    said(&mut h, "The images in this library only show in Excalidraw RS");
+    said(&mut h, "The images in this library only show in Excalipanel");
     let text = std::fs::read_to_string(&out).unwrap();
     assert!(!text.contains("\"original\"") && !dir.join("out.excalidrawlib.tmp").exists());
     let all = excalidraw_rs::library::parse(&text).unwrap();
@@ -4105,7 +4105,7 @@ fn large_images_are_beside_the_library() {
     assert_eq!(els(&h).len(), before);
     shot(&mut h, "library-image-missing");
     h.state_mut().save_library(&ctx, &dir.join("less.excalidrawlib"));
-    said(&mut h, "Excalidraw RS\nThe full image is missing");
+    said(&mut h, "Excalipanel\nThe full image is missing");
     let less = excalidraw_rs::library::parse(&std::fs::read_to_string(dir.join("less.excalidrawlib")).unwrap()).unwrap();
     assert!(less.iter().all(|i| i.files.values().all(|f| f.bytes().unwrap().len() < 60_000)));
     // opening the file brings it back
@@ -4528,7 +4528,7 @@ fn library_files_are_opened_and_saved() {
     h.state_mut().save_library(&ctx, &out_with_img);
     let saved_with_img = excalidraw_rs::library::parse(&std::fs::read_to_string(&out_with_img).unwrap()).unwrap();
     assert!(saved_with_img.iter().any(|i| !i.files.is_empty()));
-    let note = "The images in this library only show in Excalidraw RS";
+    let note = "The images in this library only show in Excalipanel";
     assert!(h.state().toast.as_ref().unwrap().0.ends_with(note));
     h.run_steps(2);
     shot(&mut h, "library-images-note");

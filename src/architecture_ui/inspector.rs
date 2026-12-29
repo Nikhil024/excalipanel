@@ -8,7 +8,7 @@ use crate::architecture::{Command, Direction, EdgeView, Id, Kind, Object, Object
 use crate::icons;
 use crate::lang::{t, visual};
 use crate::model::now_ms;
-use crate::ui::{BAD, danger_item, icon_button};
+use crate::ui::{bad, danger_item, icon_button};
 use egui::{RichText, Ui, vec2};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -30,12 +30,18 @@ pub struct Inspector {
     look: bool,
 }
 
+impl Inspector {
+    pub(super) fn is_typing(&self) -> bool {
+        self.typing.is_some()
+    }
+}
+
 pub fn status_word(s: Status) -> &'static str {
     match s {
         Status::Live => t("arch.live", "Live"),
         Status::Future => t("arch.future", "Future"),
         Status::Deprecated => t("arch.deprecated", "Deprecated"),
-        Status::Removed => t("arch.removed", "Removed"),
+        Status::Removed => t("arch.status_removed", "Removed"),
     }
 }
 
@@ -178,7 +184,9 @@ impl App {
 
     fn keep_typed(&mut self, t: Typing) {
         let Some(s) = self.session() else { return };
-        let text = if t.field == "description" { if t.text.trim().is_empty() { String::new() } else { t.text } } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
+        // these can have Markdown, where lines mean something
+        let has_lines = matches!(t.field, "description" | "context" | "decision" | "notes");
+        let text = if has_lines { if t.text.trim().is_empty() { String::new() } else { t.text } } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
         let Some(r) = s.model().get(t.kind, &t.id) else { return };
         let now = serde_json::to_value(&r).ok().and_then(|v| v.as_object()?.values().next()?.get(t.field).cloned());
         if now.as_ref().and_then(Value::as_str).unwrap_or_default() == text {
@@ -231,12 +239,13 @@ impl App {
             }
         }
         if let Some(p) = wrong {
-            ui.colored_label(BAD, RichText::new(visual(&p)).size(12.0));
+            ui.colored_label(bad(ui), RichText::new(visual(&p)).size(12.0));
         }
     }
 
     pub(crate) fn inspector(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        self.assist_buttons(ui);
         match self.selected_part() {
             Some(Part::Node { object, placement }) => self.inspect_object(ui, &object, &placement),
             Some(Part::Edge { connection, edge }) => self.inspect_connection(ui, &connection, &edge),

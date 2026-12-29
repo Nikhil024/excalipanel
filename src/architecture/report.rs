@@ -6,11 +6,11 @@
 use super::links::{self, Target};
 use super::markdown::{self, Block, Span};
 use super::picture::{self, Look, Shown};
-use super::{Direction, Graph, Id, Kind, Link, Model, Object, ObjectKind, Scope, Status, Step, StepKind, exchange, flows, plain_name, select, view};
+use super::{Decision, DecisionStatus, Direction, Graph, Id, Kind, Link, Model, Object, ObjectKind, Scope, Status, Step, StepKind, exchange, flows, plain_name, select, view};
 use crate::export::escape;
 use crate::model::Files;
 use base64::Engine;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 /// A piece of a line.
@@ -53,6 +53,8 @@ pub struct Report {
     pub title: String,
     /// What part it is of what.
     pub about: String,
+    /// Which version, proposal or revision it tells of.
+    pub source: String,
     pub sections: Vec<Section>,
     /// Those that are only named, as something in here leads to them.
     pub outside: Vec<(Kind, Id, String)>,
@@ -74,6 +76,22 @@ pub fn status_name(s: Status) -> &'static str {
     }
 }
 
+pub fn decision_status_name(s: DecisionStatus) -> &'static str {
+    match s {
+        DecisionStatus::Draft => "Draft",
+        DecisionStatus::Accepted => "Accepted",
+        DecisionStatus::Rejected => "Rejected",
+        DecisionStatus::Superseded => "Superseded",
+        DecisionStatus::Deprecated => "Deprecated",
+    }
+}
+
+/// Whether a decision is told of a part. What's still thought about, or was turned down, is private.
+fn is_told(d: &Decision, s: &super::Selection, scope: &Scope, redact: bool) -> bool {
+    let about = d.objects.iter().any(|o| s.objects.contains(o)) || d.diagrams.iter().any(|x| s.diagrams.contains(x));
+    (*scope == Scope::Landscape || about) && !(redact && matches!(d.status, DecisionStatus::Draft | DecisionStatus::Rejected))
+}
+
 /// Only letters, digits and lines, so that it's the same in every format.
 fn slug(s: &str) -> String {
     let mut out = String::new();
@@ -93,6 +111,8 @@ struct Maker<'a> {
     redact: bool,
     here: BTreeSet<(Kind, Id)>,
     outside: BTreeMap<(Kind, Id), String>,
+    /// The flows that tell of each.
+    told: HashMap<Id, Vec<Id>>,
 }
 
 impl Maker<'_> {
@@ -195,7 +215,7 @@ impl Maker<'_> {
         if !on.is_empty() {
             facts.push(("Shown on", self.all(Kind::Diagram, &on)));
         }
-        let told: Vec<Id> = super::inventory::told_in(m, &o.id).into_iter().filter(|f| self.here.contains(&(Kind::Flow, f.clone()))).collect();
+        let told: Vec<Id> = self.told.get(&o.id).into_iter().flatten().filter(|f| self.here.contains(&(Kind::Flow, (*f).clone()))).cloned().collect();
         if !told.is_empty() {
             facts.push(("Told in", self.all(Kind::Flow, &told)));
         }
@@ -274,7 +294,10 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     for (k, l) in [(Kind::Object, &s.objects), (Kind::Connection, &s.connections), (Kind::Diagram, &s.diagrams), (Kind::Flow, &s.flows)] {
         here.extend(keys(k, l));
     }
-    let mut x = Maker { m, g, redact, here, outside: BTreeMap::new() };
+    let mut decisions: Vec<_> = m.decisions.values().filter(|d| is_told(d, &s, scope, redact)).collect();
+    decisions.sort_by_key(|d| (d.number, &d.id));
+    here.extend(decisions.iter().map(|d| (Kind::Decision, d.id.clone())));
+    let mut x = Maker { m, g, redact, here, outside: BTreeMap::new(), told: super::inventory::all_told(m) };
     let landscape = x.say(&m.landscape.name);
     let (title, about, words) = match scope {
         Scope::Landscape => (landscape, "The whole landscape".to_string(), m.landscape.description.clone()),
@@ -369,6 +392,44 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
         body.extend(x.written(&c.description));
         sections.push(Section { level: 2, title: x.name(Kind::Connection, &c.id), about: Some((Kind::Connection, c.id.clone())), body });
     }
+    if !decisions.is_empty() {
+        sections.push(chapter("Decisions"));
+    }
+    for d in decisions {
+        let mut facts = vec![("Status", text(decision_status_name(d.status)))];
+        for (name, s) in [("Date", d.date.clone().unwrap_or_default()), ("Author", d.author.clone())] {
+            if !s.trim().is_empty() {
+                facts.push((name, text(x.say(&s))));
+            }
+        }
+        for (name, kind, ids) in [("Objects", Kind::Object, &d.objects), ("Diagrams", Kind::Diagram, &d.diagrams)] {
+            let there: Vec<Id> = ids.iter().filter(|i| m.get(kind, i).is_some()).cloned().collect();
+            if !there.is_empty() {
+                let l = x.all(kind, &there);
+                facts.push((name, l));
+            }
+        }
+        // others are only named if they're in here themselves, and proposals never are
+        let earlier: Vec<Id> = d.decisions.iter().filter(|i| x.here.contains(&(Kind::Decision, i.to_string()))).cloned().collect();
+        if !earlier.is_empty() {
+            let l = x.all(Kind::Decision, &earlier);
+            facts.push(("Earlier decisions", l));
+        }
+        for l in x.links(&d.links) {
+            facts.push(("Link", l));
+        }
+        let title = format!("{}. {}", d.number, x.name(Kind::Decision, &d.id));
+        sections.push(Section { level: 2, title, about: Some((Kind::Decision, d.id.clone())), body: vec![Piece::Facts(facts)] });
+        for (title, s) in [("", &d.summary), ("Context", &d.context), ("Decision", &d.decision), ("Notes", &d.notes)] {
+            if let Some(p) = x.written(s) {
+                if title.is_empty() {
+                    sections.last_mut().expect("just added").body.push(p);
+                } else {
+                    sections.push(Section { level: 3, title: title.into(), about: None, body: vec![p] });
+                }
+            }
+        }
+    }
     let outside: Vec<(Kind, Id, String)> = x.outside.into_iter().map(|((k, i), n)| (k, i, n)).collect();
     if !outside.is_empty() {
         let mut names: Vec<&String> = outside.iter().map(|o| &o.2).collect();
@@ -380,19 +441,28 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     }
     let mut anchors = BTreeMap::new();
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    // where to go on for those with the same title, as there can be hundreds of them
+    let mut last: BTreeMap<String, usize> = BTreeMap::new();
     for s in &sections {
         let Some(key) = &s.about else { continue };
         let word = match key.0 {
             Kind::Object => "object",
             Kind::Connection => "connection",
             Kind::Diagram => "diagram",
+            Kind::Decision => "decision",
             _ => "flow",
         };
         let first = format!("{word}-{}", slug(&s.title)).trim_end_matches('-').to_string();
-        let name = (1..).map(|n| if n == 1 { first.clone() } else { format!("{first}-{n}") }).find(|n| taken.insert(n.clone())).expect("there's always another");
+        let mut n = last.get(&first).map_or(1, |n| n + 1);
+        let mut name = if n == 1 { first.clone() } else { format!("{first}-{n}") };
+        while !taken.insert(name.clone()) {
+            n += 1;
+            name = format!("{first}-{n}");
+        }
+        last.insert(first, n);
         anchors.insert(key.clone(), name);
     }
-    Some(Report { title, about, sections, outside, anchors, redact })
+    Some(Report { title, about, source: String::new(), sections, outside, anchors, redact })
 }
 
 /// A name that Markdown leaves as it is.
@@ -507,6 +577,9 @@ impl Report {
 
     pub fn markdown(&self) -> String {
         let mut out = format!("# {}\n\n{}\n\n", bare(&self.title), bare(&self.about));
+        if !self.source.is_empty() {
+            let _ = write!(out, "{}\n\n", bare(&self.source));
+        }
         for s in &self.sections {
             if let Some(a) = s.about.as_ref().and_then(|(k, i)| self.anchor(*k, i)) {
                 let _ = write!(out, "<a id=\"{a}\"></a>\n\n");
@@ -555,6 +628,9 @@ impl Report {
     /// cut after its first paragraph.
     pub fn llms(&self) -> String {
         let mut out = format!("# {}\n\n> {}. Objects are C4: actors, systems, apps and stores, and components.\n", flat(&self.title), flat(&self.about));
+        if !self.source.is_empty() {
+            let _ = write!(out, "\n{}\n", flat(&self.source));
+        }
         for s in &self.sections {
             let Some((kind, _)) = &s.about else {
                 let _ = write!(out, "\n## {}\n\n", flat(&s.title));
@@ -652,6 +728,9 @@ impl Report {
             escape(&self.title),
             escape(&self.about)
         );
+        if !self.source.is_empty() {
+            let _ = writeln!(out, "<p class=\"about\">{}</p>", escape(&self.source));
+        }
         out += "<nav>\n";
         for s in self.sections.iter().filter(|s| s.about.as_ref().is_none_or(|a| a.0 != Kind::Connection)) {
             match s.about.as_ref().and_then(|(k, i)| self.anchor(*k, i)) {

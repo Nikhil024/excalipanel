@@ -1,0 +1,14 @@
+%% Made for the tests
+C4Context
+  title Library, from outside
+  Person(reader, "Reader", "Borrows books")
+  Person_Ext(donor, "Donor")
+  Enterprise_Boundary(town, "Town") {
+    System(library, "Library", "Lends books, and knows where they are")
+    System_Ext(post, "Post", "Sends letters")
+  }
+  Rel(reader, library, "Borrows books with")
+  Rel_Back(post, library, "Has reminders sent by")
+  BiRel(donor, library, "Talks about gifts", "Mail")
+  UpdateElementStyle(library, $fontColor="red", $bgColor="grey")
+  UpdateRelStyle(reader, library, $offsetY="-40")

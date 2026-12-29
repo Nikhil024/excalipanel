@@ -27,7 +27,7 @@ pub fn begin() {
     {
         let _ = FILE.set(file);
         // or it would be called AppRun in lists of what's running
-        let _ = std::fs::write("/proc/self/comm", "excalidraw-rs");
+        let _ = std::fs::write("/proc/self/comm", crate::identity::ID);
         // the folder goes away when all have closed this, so what's started shouldn't get it
         let open = std::fs::read_dir("/proc/self/fd").into_iter().flatten().flatten();
         for n in open.filter_map(|f| f.file_name().to_str()?.parse().ok()).filter(|n| *n > 2) {

@@ -5,7 +5,7 @@ use crate::app::{App, Dialog};
 use crate::architecture::{ChangeSet, Command, Diagram, DiagramGroup, Id, Kind, Level, Model, Object, Record, domain_records, would};
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, first_button, wrapped};
+use crate::ui::{BAD, bad, first_button, wrapped};
 use egui::{Key, RichText, Ui, vec2};
 use std::sync::Arc;
 
@@ -19,12 +19,16 @@ pub enum ArchitectureDialog {
     Details { kind: Kind, id: Id, name: String, description: Option<String>, fresh: bool, problem: Option<String> },
     /// What's looked for all over the project.
     Search(super::Search),
+    History(super::HistoryDialog),
+    Draft(super::DraftDialog),
     /// What becomes of the steps that a change harms.
     Mend(super::mend::Mending),
     /// What to export, and how.
     Give(super::Giving),
     /// What shapes that are only drawn stand for.
     Shapes(super::shapes::Shapes),
+    /// The examples to start from.
+    Templates(super::Templates),
     /// Asks before the file of a landscape is deleted.
     DeleteLandscape { problem: Option<String> },
     /// Asks before a change that comes with others, or tells why it can't be made.
@@ -32,6 +36,10 @@ pub enum ArchitectureDialog {
     /// Asks before something is gone from the model, and tells what goes with it.
     Delete { kind: Kind, id: Id, name: String, gone: Vec<(String, Vec<String>)>, problem: Option<String> },
     Knowledge(super::KnowledgeDialog),
+    /// Shows what an AI service would get, and then what it says.
+    Assist(Box<super::Asking>),
+    /// What somebody proposes, to be taken over or not.
+    Review(Box<super::Review>),
 }
 
 pub fn level_word(l: Level) -> &'static str {
@@ -78,6 +86,8 @@ pub(super) fn consequences(m: &Model, set: &ChangeSet, asked: &[Id], changed: &s
             _ => {}
         }
     }
+    // as they're looked for, and not by their ids
+    gone.iter_mut().for_each(|g| g.1.sort_by_cached_key(|n| crate::architecture::plain_name(n)));
     gone
 }
 
@@ -143,9 +153,14 @@ impl App {
         match d {
             ArchitectureDialog::Plan(a) => self.plan_dialog(ui, a),
             ArchitectureDialog::Give(g) => self.give_dialog(ui, g),
+            ArchitectureDialog::Assist(a) => self.assist_dialog(ui, a),
+            ArchitectureDialog::Review(r) => self.review_dialog(ui, r),
             ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
+            ArchitectureDialog::History(d) => self.history_dialog(ui, d),
+            ArchitectureDialog::Draft(d) => self.draft_dialog(ui, d),
             ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
             ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),
+            ArchitectureDialog::Templates(t) => self.templates_dialog(ui, t),
             ArchitectureDialog::DeleteLandscape { problem } => self.delete_landscape_dialog(ui, problem),
             ArchitectureDialog::NewGroup { scope, with, name, fresh, problem } => {
                 ui.set_width(340.0);
@@ -153,7 +168,7 @@ impl App {
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 let enter = entered(ui, &edit);
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 ui.add_space(6.0);
                 let mut keep = true;
@@ -182,7 +197,7 @@ impl App {
             }
             ArchitectureDialog::Details { kind, id, name, description, fresh, problem } => {
                 ui.set_width(400.0);
-                ui.heading(t("arch.details", "Name and description"));
+                ui.heading(t("arch.name_and_details", "Name and description"));
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 let enter = entered(ui, &edit);
                 if let Some(d) = description {
@@ -192,7 +207,7 @@ impl App {
                     e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, t("arch.description", "Description")));
                 }
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 ui.add_space(6.0);
                 let mut keep = true;
@@ -233,8 +248,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("arch.or_else", "Or")).weak());
                     if ui.button(t("arch.see_example", "Start with an example")).clicked() {
-                        self.open_example();
-                        keep = false;
+                        self.ask_template();
                     }
                     if ui.button(t("arch.import_model", "Import a model…")).clicked() && ready {
                         self.new_project(landscape.trim(), domain.trim(), diagram.trim());
@@ -263,7 +277,7 @@ impl App {
                 ui.label(RichText::new(level_word(*level)).weak());
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 let enter = entered(ui, &edit);
                 ui.add_space(6.0);
@@ -298,7 +312,7 @@ impl App {
                 ui.heading(t("arch.new_domain", "New domain"));
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 let enter = entered(ui, &edit);
                 ui.add_space(6.0);
@@ -326,7 +340,7 @@ impl App {
                 match problem {
                     Some(p) => {
                         wrapped(ui, &fill_plain("arch.cant_delete", "“{name}” can't be deleted.", &[("name", name)]), |t| t);
-                        ui.colored_label(BAD, visual(p));
+                        ui.colored_label(bad(ui), visual(p));
                     }
                     None if *kind == Kind::Domain => {
                         wrapped(ui, &fill_plain("arch.delete_domain", "The domain “{name}” is deleted with all that's in it.", &[("name", name)]), |t| t);

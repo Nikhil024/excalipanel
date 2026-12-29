@@ -11,7 +11,7 @@ use crate::geom::*;
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, accent, island};
+use crate::ui::{bad, accent, island};
 use egui::{Color32, Context, FontId, Key, Modifiers, Rect, RichText, Sense, Ui, pos2, vec2};
 use serde_json::json;
 use std::sync::Arc;
@@ -354,7 +354,7 @@ impl App {
             }
         }
         if let Some(p) = &c.problem {
-            ui.colored_label(BAD, RichText::new(p).size(12.0));
+            ui.colored_label(bad(ui), RichText::new(p).size(12.0));
         }
         match chosen.and_then(|i| rows.into_iter().nth(i)) {
             Some(row) => self.choose_row(c, d, row),
@@ -446,7 +446,7 @@ impl App {
                     _ => {
                         // what's known of the one that was moved is the start for this one
                         let old = instead_of.as_ref().and_then(|e| self.session()?.model().connections.get(&d.edges.get(e)?.connection).cloned());
-                        let base = old.map(|k| Connection { external_id: None, updated: 0, ..(*k).clone() }).unwrap_or_default();
+                        let base = old.map(|k| Connection { external_id: None, handles: vec![], updated: 0, ..(*k).clone() }).unwrap_or_default();
                         let via = base.via.clone().filter(|v| *v != from.object && *v != to.object);
                         let k = Connection { id: new_id(), name: name.clone(), from: from.object.clone(), to: to.object.clone(), via, created: time, ..base };
                         let e = edge(&k.id, &from, &to);

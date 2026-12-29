@@ -219,6 +219,7 @@ fn full_model() -> Model {
         groups: vec![s("g")],
         group_parent: id("g"),
         external_id: Some(s("erp-1")),
+        handles: vec![s("repo:shop")],
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -236,6 +237,7 @@ fn full_model() -> Model {
         tags: vec![s("t")],
         technologies: vec![s("rust")],
         external_id: Some(s("erp-2")),
+        handles: vec![s("repo:a -> b")],
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -341,11 +343,13 @@ fn full_model() -> Model {
         diagrams: vec![s("dia")],
         drafts: vec![s("draft")],
         decisions: vec![s("adr-0")],
+        transitions: vec![Transition { status: DecisionStatus::Accepted, author: s("Ann"), time: 2, extra: later() }],
         created: 1,
         updated: 2,
         extra: extra.clone(),
     };
     let domain = Domain {
+        handles: vec![s("repo:")],
         id: s("d"),
         name: s("Domain"),
         root: s("root"),
@@ -379,8 +383,8 @@ fn full_model() -> Model {
     };
     let team =
         Team { id: s("team"), name: s("Payments"), color: s("#2f9e44"), description: s("Text"), extra: later() };
-    fn one<T>(id: &str, v: T) -> BTreeMap<Id, Arc<T>> {
-        BTreeMap::from([(id.into(), Arc::new(v))])
+    fn one<T>(id: &str, v: T) -> Shared<T> {
+        BTreeMap::from([(id.into(), Arc::new(v))]).into()
     }
     Model {
         landscape: Arc::new(landscape),
@@ -420,6 +424,7 @@ fn full_project() -> Project {
         description: s("Text"),
         author: s("Ann"),
         status: DraftStatus::Archived,
+        contributors: vec![s("Ann")],
         base_revision: 3,
         base: Arc::new(model.clone()),
         revision: 4,
@@ -455,6 +460,7 @@ fn full_project() -> Project {
         versions: vec![version],
         drafts: vec![draft],
         journal: vec![entry],
+        schedule: Some(Schedule { on: true, last: Some(s("2026-12-25")), extra: later(), ..Default::default() }),
         extra: later(),
     }
 }

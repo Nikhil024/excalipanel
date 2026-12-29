@@ -12,7 +12,7 @@ use crate::architecture::{Id, Kind, Link};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::new_id;
-use crate::ui::{BAD, danger_item, first_button, icon_button, item, wrapped};
+use crate::ui::{bad, danger_item, first_button, icon_button, item, wrapped};
 use egui::{Key, RichText, Sense, Ui, vec2};
 use serde_json::json;
 use std::path::PathBuf;
@@ -58,6 +58,7 @@ impl App {
         let Some(m) = self.session().map(|s| s.model()) else { return vec![] };
         match kind {
             Kind::Object => m.objects.get(of).map(|o| o.links.clone()),
+            Kind::Decision => m.decisions.get(of).map(|d| d.links.clone()),
             _ => m.connections.get(of).map(|c| c.links.clone()),
         }
         .unwrap_or_default()
@@ -86,7 +87,7 @@ impl App {
                 if resp.hovered() || resp.has_focus() {
                     ui.painter().rect_filled(r, 5.0, v.widgets.inactive.bg_fill);
                 }
-                let ink = if to == Target::Refused { BAD } else { v.text_color() };
+                let ink = if to == Target::Refused { bad(ui) } else { v.text_color() };
                 icons::paint(ui.painter(), square(r.left() + 10.0, r, 14.0), icon(&to), ink, 1.2);
                 let mut room = r.with_min_x(r.left() + 23.0).with_max_x(r.right() - 4.0);
                 if matches!(to, Target::File(_)) {
@@ -181,7 +182,7 @@ impl App {
                 });
                 match &problem {
                     Some(p) => {
-                        ui.colored_label(BAD, p);
+                        ui.colored_label(bad(ui), p);
                     }
                     None => wrapped(ui, what(&to), |t| t.weak()),
                 }
@@ -207,7 +208,7 @@ impl App {
                 if url.trim().is_empty() {
                     ui.label(RichText::new(t("arch.address_about", "Such as https://wiki.example.com/shop or docs/runbook.md")).weak());
                 } else if to == Target::Refused {
-                    ui.colored_label(BAD, what(&to));
+                    ui.colored_label(bad(ui), what(&to));
                 } else {
                     wrapped(ui, what(&to), |t| t.weak());
                 }

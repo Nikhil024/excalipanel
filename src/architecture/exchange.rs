@@ -71,6 +71,9 @@ pub struct Source {
     pub app: String,
     pub project: Id,
     pub revision: u64,
+    /// Which version or proposal it was, if it isn't how things were then.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub label: String,
     /// In milliseconds since 1970.
     pub exported: i64,
 }
@@ -329,6 +332,133 @@ fn address_len(s: &str) -> usize {
 
 /// A text without addresses of people, addresses that hold secrets, and places on this computer.
 pub fn redacted(s: &str) -> String {
+    without(s, true)
+}
+
+/// Only without addresses that hold secrets, and words that look like the key of a service.
+pub fn without_secrets(s: &str) -> String {
+    without(s, false)
+}
+
+/// How the keys of some services begin.
+const KEYS: [&str; 12] = ["sk-", "sk_", "pk_live_", "rk_", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza", "eyJ"];
+
+/// How an address of somebody looks within a link, such as in `?who=ann@example.com`.
+fn names_somebody(url: &str) -> bool {
+    let url = url.replace("%40", "@");
+    let own = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '%' | '+' | '-');
+    url.match_indices('@').any(|(i, _)| {
+        let host: String = url[i + 1..].chars().take_while(|c| own(*c)).collect();
+        // not the version of a package, as in `react@19.0.0`
+        let end = host.trim_end_matches('.').rsplit_once('.').is_some_and(|(a, z)| !a.is_empty() && z.chars().count() > 1 && z.chars().all(char::is_alphabetic));
+        end && url[..i].ends_with(own)
+    })
+}
+
+/// How far a place on this computer goes that a text begins with, or nothing if it doesn't. Names in it can have spaces, so
+/// it goes on as long as what comes next looks like more of it. That's sometimes too much, which is better than too little.
+/// `close` is the sign that ends it, if it's in quotes or brackets.
+fn path_len(s: &str, close: Option<char>) -> Option<usize> {
+    /// How many words are looked at for more of it, and how many bytes in all, as a long text can have many of them.
+    const AHEAD: usize = 6;
+    const FAR: usize = 1000;
+    let whole = s;
+    let s = &whole[..(FAR.min(whole.len())..=whole.len()).find(|i| whole.is_char_boundary(*i)).unwrap_or(whole.len())];
+    let b = s.as_bytes();
+    let file = s.get(..5).is_some_and(|f| f.eq_ignore_ascii_case("file:"));
+    let drive = |s: &str| { let b = s.as_bytes(); b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/') };
+    let shared = s.starts_with("\\\\") && s[2..].starts_with(|c: char| c.is_alphanumeric());
+    let home = ["~/", "~\\", "$HOME/", "%USERPROFILE%\\", "%APPDATA%\\"].iter().any(|h| s.starts_with(h));
+    let root = b.first() == Some(&b'/') && b.len() > 3 && s[1..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '.' | '_'));
+    if !(file || drive(s) || shared || home || root) {
+        return None;
+    }
+    let is_way = |c: char| c == '/' || c == '\\' && !root;
+    let enough = |s: &str| !root || s.matches(is_way).count() > 1;
+    if let Some(z) = close {
+        let mut open = 0;
+        for (i, c) in s.char_indices().take_while(|(_, c)| *c != '\n') {
+            if c == '(' && z == ')' || c == '[' && z == ']' {
+                open += 1;
+            } else if c == z && open > 0 {
+                open -= 1;
+            } else if c == z {
+                return enough(&s[..i]).then_some(i);
+            }
+        }
+    }
+    let line = &s[..s.find(['\n', '<', '>', '"', '`', '|', '\t']).unwrap_or(s.len())];
+    let word = |from: usize| line[from..].find(' ').map_or(line.len(), |i| from + i);
+    let bare = |w: &str| w.trim_end_matches(['.', ',', ':', ';', '!', '?', ')', ']', '\'']).len();
+    let ends = |w: &str| bare(w) < w.len();
+    let has_ending = |w: &str| w[..bare(w)].rsplit_once('.').is_some_and(|(a, z)| !a.is_empty() && (2..=5).contains(&z.len()) && z.chars().all(|c| c.is_ascii_alphanumeric()) && z.contains(|c: char| c.is_ascii_alphabetic()));
+    let other = |w: &str| w.contains("://") || w.contains('@') || w.starts_with(is_way) || w.starts_with('~') || drive(w);
+    let mut end = word(0);
+    loop {
+        let last = line[..end].rsplit(is_way).next().unwrap_or_default();
+        if has_ending(last) || ends(&line[..end]) {
+            break;
+        }
+        // the words after it, up to the end of a sentence or to another address
+        let (mut next, mut from) = (vec![], end);
+        while next.len() < AHEAD && from < line.len() {
+            let to = word(from + 1);
+            let w = &line[from + 1..to];
+            if other(w) {
+                break;
+            }
+            next.push((w, to));
+            if ends(w) {
+                break;
+            }
+            from = to;
+        }
+        let more = next.iter().find(|(w, _)| w.contains(is_way)).or_else(|| next.iter().find(|(w, _)| has_ending(w)));
+        match more {
+            Some((_, to)) => end = *to,
+            None => {
+                // such as the name of somebody
+                let named = next.iter().take(3).take_while(|(w, _)| w.starts_with(char::is_uppercase)).last();
+                end = named.map_or(end, |n| n.1);
+                break;
+            }
+        }
+    }
+    if end == s.len() && s.len() < whole.len() {
+        // it goes on where nobody looked, up to the end of the word at least
+        return Some(end + whole[end..].find(char::is_whitespace).unwrap_or(whole.len() - end));
+    }
+    let end = bare(&line[..end]);
+    enough(&line[..end]).then_some(end)
+}
+
+/// A text without places on this computer, as far as they can be told from others.
+fn without_paths(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let (mut done, mut before) = (0, None);
+    for (i, c) in s.char_indices() {
+        let starts = before.is_none_or(|b: char| is_around(b) || matches!(b, '=' | ':' | '\'' | '|' | ';'));
+        if i >= done && starts && (matches!(c, '/' | '\\' | '~' | '$' | '%') || c.is_ascii_alphabetic()) {
+            let close = before.and_then(|b| Some(match b { '<' => '>', '(' => ')', '[' => ']', b @ ('"' | '`' | '\'') => b, _ => return None }));
+            if let Some(n) = path_len(&s[i..], close) {
+                out += &s[done..i];
+                out += "(path left out)";
+                done = i + n;
+            }
+        }
+        before = Some(c);
+    }
+    out + &s[done..]
+}
+
+fn without(s: &str, all: bool) -> String {
+    if !all {
+        return without_words(s, false);
+    }
+    without_words(&without_paths(s), true)
+}
+
+fn without_words(s: &str, all: bool) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     // whole addresses first, as they can have anything in them
@@ -337,11 +467,11 @@ pub fn redacted(s: &str) -> String {
         let (before, url) = rest.split_at(scheme);
         let len = 3 + at - scheme + address_len(&url[3 + at - scheme..]);
         let (url, after) = url.split_at(len);
-        out += &redacted_words(before);
+        out += &redacted_words(before, all);
         let bare = url.trim_end_matches(['.', ',', ':', ';', '!', '?']);
-        if bare.to_lowercase().starts_with("file:") {
+        if all && bare.to_lowercase().starts_with("file:") {
             out += "(path left out)";
-        } else if has_secret(bare) {
+        } else if has_secret(bare) || all && names_somebody(bare) {
             out += "(link left out)";
         } else {
             out += bare;
@@ -349,10 +479,19 @@ pub fn redacted(s: &str) -> String {
         out += &url[bare.len()..];
         rest = after;
     }
-    out + &redacted_words(rest)
+    out + &redacted_words(rest, all)
 }
 
-fn redacted_words(s: &str) -> String {
+/// Where a key is in a word, such as in `TOKEN=ghp_...`.
+fn key_in(word: &str) -> Option<(usize, usize)> {
+    let own = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '+');
+    let starts = |i: &usize| !word[..*i].ends_with(|c: char| c.is_ascii_alphanumeric());
+    let from = KEYS.iter().flat_map(|k| word.match_indices(k).map(|m| m.0).filter(starts)).min()?;
+    let len = word[from..].find(|c| !own(c)).unwrap_or(word.len() - from);
+    (len > 18).then_some((from, from + len))
+}
+
+fn redacted_words(s: &str, all: bool) -> String {
     let is_mail = |s: &str| s.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.'));
     let mut out = String::with_capacity(s.len());
     let mut put = |word: &str| {
@@ -361,9 +500,13 @@ fn redacted_words(s: &str) -> String {
         let b = bare.as_bytes();
         let drive = b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
         let path = bare.len() > 3 && !bare.starts_with("//") && (drive || bare.starts_with("~/") || bare.starts_with("\\\\") || is_local(bare) && ways > 1);
-        if bare.split('/').any(is_mail) {
+        if let Some((from, to)) = key_in(bare) {
+            out.push_str(&bare[..from]);
+            out.push_str("(key left out)");
+            out.push_str(&bare[to..]);
+        } else if all && bare.split('/').any(is_mail) {
             out.push_str("(address left out)");
-        } else if path || bare.to_lowercase().starts_with("file:") {
+        } else if all && (path || bare.to_lowercase().starts_with("file:")) {
             out.push_str("(path left out)");
         } else if bare.contains(['?', '#']) && bare.contains('=') && has_secret(bare) {
             out.push_str("(link left out)");
@@ -458,6 +601,7 @@ pub struct Export<'a> {
     pub model: &'a Model,
     pub project: &'a str,
     pub revision: u64,
+    pub label: String,
     pub scope: Scope,
     /// Leaves out what could be private: places on this computer, addresses of people, and addresses with secrets.
     pub redact: bool,
@@ -470,7 +614,7 @@ impl Export<'_> {
     }
 
     fn links(&self, l: &[Link], left: &mut Left) -> Vec<XLink> {
-        let private = |l: &&Link| self.redact && (is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:"));
+        let private = |l: &&Link| self.redact && (is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:") || redacted(&l.url) != l.url);
         left.out("private links", l.iter().filter(private).count());
         l.iter().filter(|l| !private(l)).map(|l| XLink { name: self.text(&l.name), url: l.url.clone() }).collect()
     }
@@ -664,7 +808,7 @@ impl Export<'_> {
             name: self.text(&m.landscape.name),
             description: if all { self.text(&m.landscape.description) } else { String::new() },
             scope: Some(self.scope.clone()),
-            source: Some(Source { app: "excalidraw-rs".into(), project: self.project.into(), revision: self.revision, exported: self.time }),
+            source: Some(Source { app: crate::identity::ID.into(), project: self.project.into(), revision: self.revision, label: self.label.clone(), exported: self.time }),
             domains,
             tag_groups,
             technologies: tech,

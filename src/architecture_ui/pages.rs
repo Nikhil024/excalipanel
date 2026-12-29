@@ -21,6 +21,9 @@ pub enum Page {
     Tags,
     Technologies,
     Teams,
+    Decisions,
+    Drafts,
+    History,
     /// Not listed, as it's only there once it's asked for.
     Import,
 }
@@ -38,6 +41,9 @@ impl Page {
         Page::Tags,
         Page::Technologies,
         Page::Teams,
+        Page::Decisions,
+        Page::Drafts,
+        Page::History,
     ];
 
     pub fn name(self) -> &'static str {
@@ -53,6 +59,9 @@ impl Page {
             Page::Tags => t("arch.tags", "Tags"),
             Page::Technologies => t("arch.technologies", "Technologies"),
             Page::Teams => t("arch.teams", "Teams"),
+            Page::Decisions => t("arch.decisions", "Decisions"),
+            Page::Drafts => t("arch.proposals", "Proposals"),
+            Page::History => t("arch.history", "History"),
             Page::Import => t("arch.import", "Import"),
         }
     }
@@ -69,6 +78,9 @@ impl Page {
             Page::Flows => super::flows::FLOWS,
             Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
             Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
+            Page::Decisions => super::decisions::DECISION,
+            Page::Drafts => super::history::PROPOSAL,
+            Page::History => super::history::CLOCK,
             Page::Import => "M10 3 L10 13 M6 9 L10 13 L14 9 M4 16.5 L16 16.5",
             Page::Teams => "O7 6.5 3 3 M1.5 16.5 C1.5 10.5 12.5 10.5 12.5 16.5 M12.5 4 C16.5 4 16.5 9.5 12.5 9.5 M14 11.5 C17 12 18.5 13.5 18.5 16.5",
         }
@@ -115,7 +127,9 @@ impl App {
                     }
                 });
             });
-            ui.add_space(8.0);
+            ui.add_space(4.0);
+            ui.push_id("strip", |ui| self.state_strip(ui));
+            ui.add_space(4.0);
             ui.push_id(page, |ui| self.page_body(ui, page));
         });
         self.architecture.typed = ctx.egui_wants_keyboard_input();
@@ -137,6 +151,9 @@ impl App {
             Page::Tags => self.tags_page(ui),
             Page::Technologies => self.technologies_page(ui),
             Page::Teams => self.teams_page(ui),
+            Page::Decisions => self.decisions_page(ui),
+            Page::Drafts => self.drafts_page(ui),
+            Page::History => self.history_page(ui),
         }
     }
 }

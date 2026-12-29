@@ -7,7 +7,7 @@ use crate::architecture::{Action, Import, Kind, Known, read_import};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, first_button};
+use crate::ui::{bad, first_button};
 use egui::{Context, FontId, RichText, Sense, Ui, vec2};
 use std::path::Path;
 
@@ -85,7 +85,7 @@ impl App {
         if choose {
             self.ask = Some(Ask::ImportModel);
         }
-        let about = "YAML or JSON, up to 8 MB. Each object needs an id, a name and a type, and says by id what it's in. The ids are kept, so the same file can be imported again.";
+        let about = "YAML, JSON or C4 diagrams of Mermaid, up to 8 MB. Each object needs an id, a name and a type, and says by id what it's in. The ids are kept, so the same file can be imported again.";
         ui.label(RichText::new(t("arch.import_about", about)).size(12.0).weak());
         ui.add_space(6.0);
         let Some(state) = self.session().map(|s| s.state()) else { return };
@@ -143,18 +143,19 @@ impl App {
         let count = |a: Action| found.rows.iter().filter(|r| r.action == a).count().to_string();
         let mut go = false;
         ui.horizontal(|ui| {
-            let ready = found.issues.is_empty() && !found.commands.is_empty();
+            let ready = found.issues.is_empty() && !found.is_empty();
             go = ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.import_now", "Import"), vec2(90.0, 28.0)).clicked()).inner;
             let values = [("new", &*count(Action::New)), ("changed", &*count(Action::Update)), ("same", &*count(Action::Keep))];
             ui.label(fill("arch.import_counts", "New: {new}   Changed: {changed}   As it was: {same}", &values));
         });
-        if found.issues.is_empty() && found.commands.is_empty() {
+        if found.issues.is_empty() && found.is_empty() {
             ui.label(RichText::new(t("arch.nothing_new", "All of it is here already.")).weak());
         }
         if found.from_icepanel {
             let s = t("arch.from_icepanel", "This looks like a file of IcePanel. It's read as far as its format is known, which was never checked with a real export. Compare what's below with the original.");
             ui.colored_label(crate::ui::accent(ui.visuals().dark_mode), RichText::new(s).size(12.0));
         }
+        import_notes(ui, &found.notes, &mut self.architecture.importing.line);
         for (what, n) in &found.skipped {
             let what = match &**what {
                 "diagrams" => t("arch.diagrams", "Diagrams"),
@@ -175,13 +176,13 @@ impl App {
         ui.add_space(4.0);
         if !found.issues.is_empty() {
             let n = found.issues.len().to_string();
-            ui.colored_label(BAD, fill("arch.issues", "Nothing is imported before these are right: {count}", &[("count", &n)]));
+            ui.colored_label(bad(ui), fill("arch.issues", "Nothing is imported before these are right: {count}", &[("count", &n)]));
             let height = 44.0;
             egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, height, found.issues.len(), |ui, range| {
                 for i in &found.issues[range] {
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, height - 4.0), Sense::click());
                     let place = match i.line {
-                        Some(l) => format!("{} · {}", i.path, fill("arch.line", "line {number}", &[("number", &l.to_string())])),
+                        Some(l) => format!("{} · {}", i.path, fill("arch.line_number", "line {number}", &[("number", &l.to_string())])),
                         None => i.path.clone(),
                     };
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {}", i.path, i.message)));
@@ -228,7 +229,8 @@ impl App {
     /// Does all of it as one step, and shows what's new.
     pub fn import_now(&mut self, found: Import) {
         let n = found.rows.iter().filter(|r| r.action != Action::Keep).count();
-        if !self.carry_out_asking("Import", found.commands) {
+        let Some(commands) = self.session().map(|s| found.finished(s.model(), &mut new_id, now_ms())) else { return };
+        if !self.carry_out_asking("Import", commands) {
             return;
         }
         self.tell(fill("arch.imported", "Imported: {count}", &[("count", &n.to_string())]));
@@ -250,6 +252,25 @@ impl App {
     }
 }
 
+/// What was passed over or should be looked at. Each leads to its line.
+fn import_notes(ui: &mut Ui, notes: &[crate::architecture::Issue], line: &mut Option<usize>) {
+    if notes.is_empty() {
+        return;
+    }
+    let title = fill("arch.import_notes", "Worth a look: {count}", &[("count", &notes.len().to_string())]);
+    egui::CollapsingHeader::new(RichText::new(title).size(12.0)).id_salt("import notes").default_open(true).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("notes").max_height(110.0).show(ui, |ui| {
+            for n in notes {
+                let at = n.line.map(|l| fill("arch.line_number", "line {number}", &[("number", &l.to_string())])).unwrap_or_default();
+                let b = egui::Button::new(RichText::new(format!("{at}  {}", visual(&n.message))).size(12.0).weak()).frame(false).wrap();
+                if ui.add(b).clicked() {
+                    *line = n.line;
+                }
+            }
+        });
+    });
+}
+
 fn kind_of_record(k: Kind) -> &'static str {
     match k {
         Kind::Domain => t("arch.domain", "Domain"),
@@ -259,6 +280,7 @@ fn kind_of_record(k: Kind) -> &'static str {
         Kind::Tag => t("arch.tag", "Tag"),
         Kind::Technology => t("arch.technology", "Technology"),
         Kind::Team => t("arch.team", "Team"),
+        Kind::Diagram => t("arch.diagram", "Diagram"),
         _ => "",
     }
 }

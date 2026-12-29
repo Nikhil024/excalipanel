@@ -1,0 +1,570 @@
+{
+  "hardware": {
+    "loadBefore": 1.55,
+    "memoryGb": 16.0,
+    "processor": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "system": "linux",
+    "threads": 4
+  },
+  "milliseconds": {
+    "100": {
+      "a step of a flow, a small diagram": {
+        "p50": 0.375,
+        "p95": 0.602,
+        "times": 36
+      },
+      "a step of a flow, the wall": {
+        "p50": 0.533,
+        "p95": 0.613,
+        "times": 36
+      },
+      "commit, with a history": {
+        "p50": 0.354,
+        "p95": 0.506,
+        "times": 80
+      },
+      "go to another diagram": {
+        "p50": 8.591,
+        "p95": 15.828,
+        "times": 80
+      },
+      "memory, MB": {
+        "most": 47.0,
+        "now": 47.0
+      },
+      "open in the app, to the picture": {
+        "p50": 7.713,
+        "p95": 8.483,
+        "times": 13
+      },
+      "open, read and check": {
+        "p50": 0.851,
+        "p95": 0.924,
+        "times": 40
+      },
+      "open, with a history": {
+        "p50": 9.897,
+        "p95": 11.577,
+        "times": 10
+      },
+      "page Connections": {
+        "p50": 0.812,
+        "p95": 0.938,
+        "times": 40
+      },
+      "page Decisions": {
+        "p50": 0.527,
+        "p95": 0.581,
+        "times": 40
+      },
+      "page Dependencies": {
+        "p50": 1.488,
+        "p95": 1.56,
+        "times": 40
+      },
+      "page Diagrams": {
+        "p50": 0.833,
+        "p95": 0.93,
+        "times": 40
+      },
+      "page Flows": {
+        "p50": 0.631,
+        "p95": 0.678,
+        "times": 40
+      },
+      "page History": {
+        "p50": 0.761,
+        "p95": 0.804,
+        "times": 40
+      },
+      "page History, with a history": {
+        "p50": 2.648,
+        "p95": 2.738,
+        "times": 40
+      },
+      "page Model viewer": {
+        "p50": 0.712,
+        "p95": 0.76,
+        "times": 40
+      },
+      "page Objects": {
+        "p50": 0.783,
+        "p95": 0.929,
+        "times": 40
+      },
+      "page Overview": {
+        "p50": 0.725,
+        "p95": 0.818,
+        "times": 40
+      },
+      "page Proposals": {
+        "p50": 0.526,
+        "p95": 0.57,
+        "times": 40
+      },
+      "page Tags": {
+        "p50": 0.705,
+        "p95": 0.759,
+        "times": 40
+      },
+      "page Teams": {
+        "p50": 0.622,
+        "p95": 0.665,
+        "times": 40
+      },
+      "page Technologies": {
+        "p50": 0.801,
+        "p95": 0.849,
+        "times": 40
+      },
+      "pan, a small diagram": {
+        "p50": 0.719,
+        "p95": 0.804,
+        "times": 160
+      },
+      "pan, the wall": {
+        "p50": 1.017,
+        "p95": 1.13,
+        "times": 160
+      },
+      "rename in the model": {
+        "p50": 0.347,
+        "p95": 0.379,
+        "times": 80
+      },
+      "rename, a small diagram": {
+        "p50": 2.198,
+        "p95": 2.345,
+        "times": 40
+      },
+      "rename, the wall": {
+        "p50": 3.437,
+        "p95": 3.594,
+        "times": 40
+      },
+      "save to disk": {
+        "p50": 0.382,
+        "p95": 0.563,
+        "times": 40
+      },
+      "save to disk, with a history": {
+        "p50": 5.584,
+        "p95": 6.665,
+        "times": 10
+      },
+      "search the model": {
+        "p50": 0.275,
+        "p95": 0.498,
+        "times": 120
+      },
+      "still with filters, a small diagram": {
+        "p50": 0.706,
+        "p95": 0.76,
+        "times": 80
+      },
+      "still with filters, the wall": {
+        "p50": 1.161,
+        "p95": 1.21,
+        "times": 80
+      },
+      "still, a small diagram": {
+        "p50": 0.71,
+        "p95": 0.76,
+        "times": 80
+      },
+      "still, the wall": {
+        "p50": 1.103,
+        "p95": 1.173,
+        "times": 80
+      },
+      "undo": {
+        "p50": 0.133,
+        "p95": 0.179,
+        "times": 40
+      },
+      "undo, with a history": {
+        "p50": 0.133,
+        "p95": 0.151,
+        "times": 40
+      },
+      "write a report of it all": {
+        "p50": 6.742,
+        "p95": 7.466,
+        "times": 3
+      }
+    },
+    "1000": {
+      "a step of a flow, a small diagram": {
+        "p50": 0.618,
+        "p95": 1.035,
+        "times": 36
+      },
+      "a step of a flow, the wall": {
+        "p50": 4.039,
+        "p95": 4.447,
+        "times": 36
+      },
+      "commit, with a history": {
+        "p50": 3.617,
+        "p95": 3.841,
+        "times": 80
+      },
+      "go to another diagram": {
+        "p50": 11.743,
+        "p95": 19.786,
+        "times": 80
+      },
+      "memory, MB": {
+        "most": 208.0,
+        "now": 208.0
+      },
+      "open in the app, to the picture": {
+        "p50": 35.993,
+        "p95": 37.26,
+        "times": 13
+      },
+      "open, read and check": {
+        "p50": 7.938,
+        "p95": 8.36,
+        "times": 40
+      },
+      "open, with a history": {
+        "p50": 55.842,
+        "p95": 71.083,
+        "times": 10
+      },
+      "page Connections": {
+        "p50": 0.993,
+        "p95": 1.042,
+        "times": 40
+      },
+      "page Decisions": {
+        "p50": 0.669,
+        "p95": 0.713,
+        "times": 40
+      },
+      "page Dependencies": {
+        "p50": 4.435,
+        "p95": 4.633,
+        "times": 40
+      },
+      "page Diagrams": {
+        "p50": 3.456,
+        "p95": 4.495,
+        "times": 40
+      },
+      "page Flows": {
+        "p50": 0.93,
+        "p95": 0.98,
+        "times": 40
+      },
+      "page History": {
+        "p50": 0.968,
+        "p95": 1.006,
+        "times": 40
+      },
+      "page History, with a history": {
+        "p50": 3.443,
+        "p95": 3.628,
+        "times": 40
+      },
+      "page Model viewer": {
+        "p50": 2.939,
+        "p95": 3.075,
+        "times": 40
+      },
+      "page Objects": {
+        "p50": 1.194,
+        "p95": 1.272,
+        "times": 40
+      },
+      "page Overview": {
+        "p50": 1.203,
+        "p95": 1.329,
+        "times": 40
+      },
+      "page Proposals": {
+        "p50": 0.66,
+        "p95": 0.708,
+        "times": 40
+      },
+      "page Tags": {
+        "p50": 0.852,
+        "p95": 0.903,
+        "times": 40
+      },
+      "page Teams": {
+        "p50": 0.77,
+        "p95": 0.818,
+        "times": 40
+      },
+      "page Technologies": {
+        "p50": 0.981,
+        "p95": 1.024,
+        "times": 40
+      },
+      "pan, a small diagram": {
+        "p50": 0.721,
+        "p95": 0.82,
+        "times": 160
+      },
+      "pan, the wall": {
+        "p50": 5.172,
+        "p95": 6.083,
+        "times": 160
+      },
+      "rename in the model": {
+        "p50": 3.54,
+        "p95": 3.857,
+        "times": 80
+      },
+      "rename, a small diagram": {
+        "p50": 6.033,
+        "p95": 6.304,
+        "times": 40
+      },
+      "rename, the wall": {
+        "p50": 47.96,
+        "p95": 50.611,
+        "times": 40
+      },
+      "save to disk": {
+        "p50": 2.248,
+        "p95": 2.407,
+        "times": 40
+      },
+      "save to disk, with a history": {
+        "p50": 25.817,
+        "p95": 35.277,
+        "times": 10
+      },
+      "search the model": {
+        "p50": 2.698,
+        "p95": 4.58,
+        "times": 120
+      },
+      "still with filters, a small diagram": {
+        "p50": 1.723,
+        "p95": 1.792,
+        "times": 80
+      },
+      "still with filters, the wall": {
+        "p50": 7.558,
+        "p95": 7.83,
+        "times": 80
+      },
+      "still, a small diagram": {
+        "p50": 0.729,
+        "p95": 0.822,
+        "times": 80
+      },
+      "still, the wall": {
+        "p50": 5.768,
+        "p95": 5.908,
+        "times": 80
+      },
+      "undo": {
+        "p50": 1.548,
+        "p95": 1.713,
+        "times": 40
+      },
+      "undo, with a history": {
+        "p50": 1.508,
+        "p95": 1.672,
+        "times": 40
+      },
+      "write a report of it all": {
+        "p50": 74.296,
+        "p95": 76.402,
+        "times": 3
+      }
+    },
+    "10000": {
+      "a step of a flow, a small diagram": {
+        "p50": 0.714,
+        "p95": 0.995,
+        "times": 36
+      },
+      "a step of a flow, the wall": {
+        "p50": 13.085,
+        "p95": 16.356,
+        "times": 36
+      },
+      "commit, with a history": {
+        "p50": 59.846,
+        "p95": 63.711,
+        "times": 30
+      },
+      "go to another diagram": {
+        "p50": 5.718,
+        "p95": 21.405,
+        "times": 30
+      },
+      "memory, MB": {
+        "most": 583.0,
+        "now": 440.0
+      },
+      "open in the app, to the picture": {
+        "p50": 166.396,
+        "p95": 179.167,
+        "times": 5
+      },
+      "open, read and check": {
+        "p50": 101.086,
+        "p95": 104.985,
+        "times": 15
+      },
+      "open, with a history": {
+        "p50": 546.785,
+        "p95": 627.043,
+        "times": 10
+      },
+      "page Connections": {
+        "p50": 1.096,
+        "p95": 1.162,
+        "times": 15
+      },
+      "page Decisions": {
+        "p50": 0.669,
+        "p95": 0.746,
+        "times": 15
+      },
+      "page Dependencies": {
+        "p50": 49.944,
+        "p95": 51.574,
+        "times": 15
+      },
+      "page Diagrams": {
+        "p50": 30.91,
+        "p95": 33.256,
+        "times": 15
+      },
+      "page Flows": {
+        "p50": 1.749,
+        "p95": 2.147,
+        "times": 15
+      },
+      "page History": {
+        "p50": 0.906,
+        "p95": 0.989,
+        "times": 15
+      },
+      "page History, with a history": {
+        "p50": 4.206,
+        "p95": 4.447,
+        "times": 15
+      },
+      "page Model viewer": {
+        "p50": 33.623,
+        "p95": 36.085,
+        "times": 15
+      },
+      "page Objects": {
+        "p50": 1.359,
+        "p95": 1.442,
+        "times": 15
+      },
+      "page Overview": {
+        "p50": 5.456,
+        "p95": 6.055,
+        "times": 15
+      },
+      "page Proposals": {
+        "p50": 0.645,
+        "p95": 0.677,
+        "times": 15
+      },
+      "page Tags": {
+        "p50": 0.888,
+        "p95": 0.914,
+        "times": 15
+      },
+      "page Teams": {
+        "p50": 0.829,
+        "p95": 0.951,
+        "times": 15
+      },
+      "page Technologies": {
+        "p50": 1.037,
+        "p95": 1.074,
+        "times": 15
+      },
+      "pan, a small diagram": {
+        "p50": 0.851,
+        "p95": 0.927,
+        "times": 60
+      },
+      "pan, the wall": {
+        "p50": 13.956,
+        "p95": 20.053,
+        "times": 60
+      },
+      "rename in the model": {
+        "p50": 57.811,
+        "p95": 61.681,
+        "times": 30
+      },
+      "rename, a small diagram": {
+        "p50": 75.527,
+        "p95": 94.86,
+        "times": 15
+      },
+      "rename, the wall": {
+        "p50": 199.096,
+        "p95": 291.108,
+        "times": 15
+      },
+      "save to disk": {
+        "p50": 19.715,
+        "p95": 23.492,
+        "times": 15
+      },
+      "save to disk, with a history": {
+        "p50": 228.497,
+        "p95": 240.727,
+        "times": 10
+      },
+      "search the model": {
+        "p50": 35.907,
+        "p95": 61.195,
+        "times": 45
+      },
+      "still with filters, a small diagram": {
+        "p50": 8.334,
+        "p95": 8.787,
+        "times": 30
+      },
+      "still with filters, the wall": {
+        "p50": 33.634,
+        "p95": 41.189,
+        "times": 30
+      },
+      "still, a small diagram": {
+        "p50": 0.879,
+        "p95": 1.168,
+        "times": 30
+      },
+      "still, the wall": {
+        "p50": 21.944,
+        "p95": 24.942,
+        "times": 30
+      },
+      "undo": {
+        "p50": 22.706,
+        "p95": 24.621,
+        "times": 15
+      },
+      "undo, with a history": {
+        "p50": 27.022,
+        "p95": 29.475,
+        "times": 15
+      },
+      "write a report of it all": {
+        "p50": 965.261,
+        "p95": 1002.489,
+        "times": 3
+      }
+    }
+  },
+  "optimised": true
+}

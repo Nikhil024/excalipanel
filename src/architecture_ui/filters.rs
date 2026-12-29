@@ -202,7 +202,7 @@ impl App {
                     self.architecture.filters.open = false;
                     self.architecture.viewer.see_all();
                 }
-                if ui.add_enabled(!now.is_empty(), egui::Button::new(t("arch.clear_filters", "Clear"))).clicked() {
+                if ui.add_enabled(!now.is_empty(), egui::Button::new(t("arch.clear", "Clear"))).clicked() {
                     self.architecture.filters.overlay.clear();
                 }
             });
@@ -346,7 +346,7 @@ impl App {
                     }
                 }
             }
-            if ui.button(RichText::new(t("arch.clear_filters", "Clear")).size(12.5)).clicked() {
+            if ui.button(RichText::new(t("arch.clear", "Clear")).size(12.5)).clicked() {
                 self.architecture.filters.overlay.clear();
             }
         });

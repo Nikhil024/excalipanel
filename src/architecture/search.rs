@@ -11,6 +11,7 @@ pub enum Target {
     Diagram(Id),
     Flow(Id),
     Step { flow: Id, step: Id },
+    Decision(Id),
     /// A diagram of a draft. What's in drafts has the same ids as in the project itself.
     Draft { draft: Id, diagram: Id },
 }
@@ -33,9 +34,8 @@ fn place_of(m: &Model, object: &str) -> String {
 }
 
 /// What fits all the words, wherever in a name and its place they are, the best first. `on` leaves out what isn't on that
-/// diagram.
-pub fn search(p: &Project, g: &Graph, text: &str, on: Option<&Diagram>) -> Vec<Hit> {
-    let m = &p.model;
+/// diagram. `m` is what's shown of the project, which may be a version or a draft.
+pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram>) -> Vec<Hit> {
     let wanted = plain_name(text);
     let words: Vec<&str> = wanted.split_whitespace().collect();
     if words.is_empty() {
@@ -86,7 +86,11 @@ pub fn search(p: &Project, g: &Graph, text: &str, on: Option<&Diagram>) -> Vec<H
         for d in m.diagrams.values() {
             add(1, Target::Diagram(d.id.clone()), d.name.clone(), place_of(m, &d.scope));
         }
-        for x in &p.drafts {
+        for x in m.decisions.values() {
+            add(4, Target::Decision(x.id.clone()), x.title.clone(), format!("{}. {}", x.number, x.summary));
+        }
+        // those that are closed are only found on their page
+        for x in p.drafts.iter().filter(|d| d.status == super::DraftStatus::InProgress) {
             // those that are the same as in the project are found there
             for d in x.model.diagrams.values().filter(|d| m.diagrams.get(&d.id) != Some(d)) {
                 add(6, Target::Draft { draft: x.id.clone(), diagram: d.id.clone() }, d.name.clone(), format!("{} / {}", x.name, place_of(&x.model, &d.scope)));
@@ -108,6 +112,7 @@ impl Hit {
             Target::Object(id) => (Kind::Object, id),
             Target::Connection(id) => (Kind::Connection, id),
             Target::Diagram(id) | Target::Draft { diagram: id, .. } => (Kind::Diagram, id),
+            Target::Decision(id) => (Kind::Decision, id),
             Target::Flow(id) | Target::Step { flow: id, .. } => (Kind::Flow, id),
         }
     }

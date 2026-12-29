@@ -2,15 +2,39 @@
 
 use super::files_of;
 use super::{
-    Camera, ChangeSet, Command, Domain, Error, Graph, Id, Landscape, Model, Object, ObjectKind, Project, ReadError, Record,
-    Transaction, refit, run, swap, tried,
+    Camera, ChangeSet, Code, Command, Domain, Draft, DraftStatus, Error, Graph, Id, JournalEntry, Kind, Landscape, Model, Object, ObjectKind, Project,
+    ReadError, Record, Status, Subject, Transaction, Version, refit, refit_after, run, swap, tried,
 };
+use super::{history, merge, schedule};
 use crate::model::{Files, new_id, now_ms};
+use serde_json::json;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// As in a drawing.
 const STEPS: usize = 500;
+
+/// What's in front of a project: how it is now, how it once was, or a proposal. All of its tabs show the same.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Showing {
+    #[default]
+    Current,
+    /// By the id of the version.
+    Version(Id),
+    Draft(Id),
+    /// What a draft started from, to compare it.
+    Base(Id),
+}
+
+/// What a step did besides changing the model.
+#[derive(Clone, Debug, Default)]
+struct Aside {
+    /// A draft that was merged by it, and its revision then.
+    merged: Option<(Id, u64)>,
+    /// Versions that were kept along with it.
+    versions: Vec<Version>,
+}
 
 /// One thing the user did, whatever tab it was in.
 #[derive(Clone, Debug)]
@@ -22,20 +46,36 @@ struct Done {
     after: u64,
     /// The diagram it was done on, to show it again when it's taken back.
     diagram: Option<Id>,
+    aside: Aside,
+}
+
+#[derive(Debug, Default)]
+struct Steps {
+    undo: Vec<Done>,
+    redo: Vec<Done>,
 }
 
 #[derive(Debug)]
 pub struct Session {
     project: Project,
+    /// That of what's shown.
     graph: Arc<Graph>,
     pub path: Option<PathBuf>,
-    undo: Vec<Done>,
-    redo: Vec<Done>,
-    /// The state it's in now. Taking a step back leads to the one before again.
+    /// What `graph` was when all frames were seen to fit. Else they've to be looked at first.
+    fitted: Option<Arc<Graph>>,
+    /// What was done to the current model, and to each draft.
+    steps: HashMap<Showing, Steps>,
+    showing: Showing,
+    /// Goes up when something else is shown, so that all that was made from the model is made again.
+    look: u64,
+    /// The state all of it is in now. Taking a step back leads to the one before again.
     state: u64,
     last_state: u64,
     /// The state that's in the file.
     saved: Option<u64>,
+    /// Who changes it now, for the history. Empty if that's not known.
+    pub author: String,
+    number: u64,
 }
 
 /// Why a file couldn't be opened as a project.
@@ -79,6 +119,7 @@ impl Project {
             versions: vec![],
             drafts: vec![],
             journal: vec![],
+            schedule: None,
             extra: Default::default(),
         }
     }
@@ -91,11 +132,17 @@ pub fn domain_records(id: &str, root: &str, name: &str, order: f64) -> [Record; 
     [Record::Domain(Arc::new(d)), Record::Object(Arc::new(r))]
 }
 
+/// No two sessions of a run of the app have the same, and none has it again after something was taken out of its past.
+fn next_number() -> u64 {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Session {
     /// A project that isn't in a file yet.
     pub fn new(project: Project) -> Session {
         let graph = Arc::new(Graph::new(&project.model));
-        Session { project, graph, path: None, undo: vec![], redo: vec![], state: 0, last_state: 0, saved: None }
+        Session { project, graph, fitted: None, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new(), number: next_number() }
     }
 
     pub fn read(text: &str) -> Result<Session, OpenError> {
@@ -132,18 +179,52 @@ impl Session {
     pub fn project(&self) -> &Project {
         &self.project
     }
+    /// The model that's shown: usually the current one.
     pub fn model(&self) -> &Model {
+        self.model_of(&self.showing).unwrap_or(&self.project.model)
+    }
+    /// The current one, whatever is shown.
+    pub fn current(&self) -> &Model {
         &self.project.model
+    }
+    /// Nothing if there's no such version or draft. It's never another one instead.
+    pub fn model_of(&self, s: &Showing) -> Option<&Model> {
+        match s {
+            Showing::Current => Some(&self.project.model),
+            Showing::Version(id) => self.version(id).map(|v| &*v.model),
+            Showing::Draft(id) => self.draft(id).map(|d| &d.model),
+            Showing::Base(id) => self.draft(id).map(|d| &*d.base),
+        }
+    }
+    pub fn version(&self, id: &str) -> Option<&Version> {
+        self.project.versions.iter().find(|v| v.id == id)
+    }
+    pub fn draft(&self, id: &str) -> Option<&Draft> {
+        self.project.drafts.iter().find(|d| d.id == id)
+    }
+    fn draft_mut(&mut self, id: &str) -> Option<&mut Draft> {
+        self.project.drafts.iter_mut().find(|d| d.id == id)
     }
     pub fn graph(&self) -> &Arc<Graph> {
         &self.graph
     }
+    /// The revision of what's shown.
     pub fn revision(&self) -> u64 {
-        self.project.revision
+        match &self.showing {
+            Showing::Current => self.project.revision,
+            Showing::Version(id) => self.version(id).map_or(0, |v| v.revision),
+            Showing::Draft(id) => self.draft(id).map_or(0, |d| d.revision),
+            Showing::Base(id) => self.draft(id).map_or(0, |d| d.base_revision),
+        }
     }
     /// Tells whether anything changed since, also after taking steps back.
     pub fn state(&self) -> u64 {
-        self.state
+        // the states of what else was shown are others
+        self.state | self.look << 40
+    }
+    /// Together with a revision or a state, this tells what something was worked out from.
+    pub fn number(&self) -> u64 {
+        self.number
     }
     pub fn is_dirty(&self) -> bool {
         self.saved != Some(self.state)
@@ -162,7 +243,16 @@ impl Session {
 
     /// Notes what's in view on a diagram. That's no change: it's only saved along with one, and isn't undone.
     pub fn set_camera(&mut self, diagram: &str, camera: Camera) {
-        if let Some(d) = self.project.model.diagrams.get_mut(diagram) {
+        let m = match &self.showing {
+            Showing::Current => &mut self.project.model,
+            Showing::Draft(id) => match self.project.drafts.iter_mut().find(|d| d.id == *id && d.status == DraftStatus::InProgress) {
+                Some(d) => &mut d.model,
+                None => return,
+            },
+            // these stay as they are
+            _ => return,
+        };
+        if let Some(d) = m.diagrams.get_mut(diagram) {
             Arc::make_mut(d).camera = Some(camera);
         }
     }
@@ -172,74 +262,454 @@ impl Session {
         self.last_state
     }
 
+    // ------------------------------------------------------------ what's shown
+
+    pub fn showing(&self) -> &Showing {
+        &self.showing
+    }
+
+    /// Shows something else. Says no if it isn't there, or can't be read as a whole.
+    pub fn show(&mut self, s: Showing) -> Result<(), Error> {
+        if s == self.showing {
+            return Ok(());
+        }
+        let m = self.model_of(&s).ok_or_else(|| gone("This isn't there any more."))?;
+        if let Some(e) = m.problems().into_iter().next() {
+            return Err(e);
+        }
+        self.graph = Arc::new(Graph::new(m));
+        self.showing = s;
+        self.look += 1;
+        Ok(())
+    }
+
+    /// Whether what's shown can be changed.
+    pub fn is_read_only(&self) -> bool {
+        match &self.showing {
+            Showing::Current => false,
+            Showing::Draft(id) => self.draft(id).is_none_or(|d| d.status != DraftStatus::InProgress),
+            _ => true,
+        }
+    }
+
+    // ----------------------------------------------------------------- changes
+
     /// Does something as one step. What was taken back can't be done again after that.
     pub fn run(&mut self, label: &str, diagram: Option<&str>, commands: Vec<Command>) -> Result<ChangeSet, Error> {
         let time = now_ms();
         let mut commands = commands;
         // frames fit what's in them, as a part of the same step
-        if let Ok(after) = tried(&self.project.model, &commands, time) {
-            commands.extend(refit(&after));
+        if let Ok(after) = tried(self.model(), &commands, time) {
+            let fits = self.fitted.as_ref().is_some_and(|g| Arc::ptr_eq(g, &self.graph));
+            commands.extend(if fits { refit_after(self.model(), &after) } else { refit(&after) });
         }
-        let t = Transaction {
-            revision: self.project.revision,
-            author: String::new(),
-            time,
-            label: label.into(),
-            commands,
-        };
-        self.carry_out(&t, diagram)
+        let t = Transaction { revision: self.revision(), author: self.author.clone(), time, label: label.into(), commands };
+        let done = self.carry_out(&t, diagram);
+        if done.is_ok() {
+            self.fitted = Some(self.graph.clone());
+        }
+        done
     }
 
-    /// The same for a transaction from elsewhere, which may be stale.
+    /// The same for a transaction from elsewhere, which may be stale. It's for what's shown.
     pub fn carry_out(&mut self, t: &Transaction, diagram: Option<&str>) -> Result<ChangeSet, Error> {
-        let set = run(&mut self.project.model, &mut self.project.revision, t)?;
+        let before = self.model().clone();
+        let set = match self.showing.clone() {
+            Showing::Current => run(&mut self.project.model, &mut self.project.revision, t)?,
+            Showing::Draft(id) if !self.is_read_only() => {
+                let d = self.draft_mut(&id).expect("it's shown");
+                let t = proposed(d, t)?;
+                let set = run(&mut d.model, &mut d.revision, &t)?;
+                d.updated = t.time;
+                if !t.author.is_empty() && !d.contributors.contains(&t.author) {
+                    d.contributors.push(t.author.clone());
+                }
+                set
+            }
+            Showing::Draft(_) => return Err(read_only("This proposal is closed, so it can't be changed.")),
+            _ => return Err(read_only("This is how it once was, so it can't be changed.")),
+        };
         if set.changes.is_empty() {
             return Ok(set);
         }
-        let before = self.state;
-        self.state = self.next_state();
-        self.graph = Arc::new(Graph::new(&self.project.model));
-        self.redo.clear();
-        self.undo.push(Done {
-            label: t.label.clone(),
-            set: set.clone(),
-            before,
-            after: self.state,
-            diagram: diagram.map(Into::into),
-        });
-        if self.undo.len() > STEPS {
-            self.undo.remove(0);
+        if self.showing == Showing::Current {
+            self.note(&before, &set, "", &t.author, t.time, &t.label);
         }
+        self.stepped_to(set.clone(), &t.label, diagram, Aside::default());
         Ok(set)
     }
 
+    /// Does something to the current model, whatever is shown. For those who can't see what is.
+    pub fn carry_out_on_current(&mut self, t: &Transaction, diagram: Option<&str>) -> Result<ChangeSet, Error> {
+        let shown = std::mem::take(&mut self.showing);
+        let done = self.carry_out(t, diagram);
+        self.showing = shown;
+        self.graph = Arc::new(Graph::new(self.model()));
+        done
+    }
+
+    fn note(&mut self, before: &Model, set: &ChangeSet, op: &str, author: &str, time: i64, label: &str) {
+        let d = history::Deed { author, time, revision: self.project.revision, op, label };
+        let e = history::entry(before, &self.project.model, set, d, new_id());
+        self.project.journal.push(e);
+    }
+
+    /// Notes something that isn't a change of the model, about a version or a draft.
+    fn note_about(&mut self, op: &str, kind: &str, id: &str, name: &str) {
+        let clean = super::exchange::without_secrets;
+        let subject = Subject { kind: kind.into(), id: id.into(), name: clean(name), ..Default::default() };
+        self.project.journal.push(JournalEntry {
+            id: new_id(),
+            time: now_ms(),
+            author: self.author.clone(),
+            revision: self.project.revision,
+            op: op.into(),
+            subject: Some(subject),
+            ..Default::default()
+        });
+        self.state = self.next_state();
+    }
+
+    fn stepped_to(&mut self, set: ChangeSet, label: &str, diagram: Option<&str>, aside: Aside) {
+        let before = self.state;
+        self.state = self.next_state();
+        self.graph = Arc::new(Graph::new(self.model()));
+        let after = self.state;
+        let s = self.steps.entry(self.showing.clone()).or_default();
+        s.redo.clear();
+        s.undo.push(Done { label: label.into(), set, before, after, diagram: diagram.map(Into::into), aside });
+        if s.undo.len() > STEPS {
+            s.undo.remove(0);
+        }
+    }
+
     pub fn can_undo(&self) -> Option<&str> {
-        self.undo.last().map(|d| d.label.as_str())
+        self.steps.get(&self.showing)?.undo.last().filter(|_| !self.is_read_only()).map(|d| d.label.as_str())
+    }
+    /// What the step did that would be taken back next.
+    pub fn last_step(&self) -> Option<&ChangeSet> {
+        self.steps.get(&self.showing)?.undo.last().map(|d| &d.set)
     }
     pub fn can_redo(&self) -> Option<&str> {
-        self.redo.last().map(|d| d.label.as_str())
+        let d = self.steps.get(&self.showing)?.redo.last().filter(|_| !self.is_read_only())?;
+        // a draft that was gone on with has more in it than was merged then
+        let same = |(id, revision): (Id, u64)| self.draft(&id).is_some_and(|x| x.revision == revision && x.status == DraftStatus::InProgress);
+        d.aside.merged.clone().is_none_or(same).then_some(d.label.as_str())
     }
 
     /// Takes the last step back, and says what diagram it was done on.
     pub fn undo(&mut self) -> Option<Option<Id>> {
-        let d = self.undo.pop()?;
-        swap(&mut self.project.model, &d.set, true);
-        self.state = d.before;
+        self.can_undo()?;
+        let d = self.steps.get_mut(&self.showing)?.undo.pop()?;
         Some(self.stepped(d, true))
     }
 
     pub fn redo(&mut self) -> Option<Option<Id>> {
-        let d = self.redo.pop()?;
-        swap(&mut self.project.model, &d.set, false);
-        self.state = d.after;
+        self.can_redo()?;
+        let d = self.steps.get_mut(&self.showing)?.redo.pop()?;
         Some(self.stepped(d, false))
     }
 
-    fn stepped(&mut self, d: Done, back: bool) -> Option<Id> {
-        self.project.revision += 1;
-        self.graph = Arc::new(Graph::new(&self.project.model));
-        let diagram = d.diagram.clone().filter(|d| self.project.model.diagrams.contains_key(d));
-        if back { self.redo.push(d) } else { self.undo.push(d) }
+    fn stepped(&mut self, mut d: Done, back: bool) -> Option<Id> {
+        let (from, to) = if back { (d.after, d.before) } else { (d.before, d.after) };
+        // it's only the same as before if nothing else was done to the project meanwhile
+        self.state = if self.state == from { to } else { self.next_state() };
+        match self.showing.clone() {
+            Showing::Draft(id) => {
+                if let Some(x) = self.draft_mut(&id) {
+                    swap(&mut x.model, &d.set, back);
+                    x.revision += 1;
+                    x.updated = now_ms();
+                }
+            }
+            _ => {
+                let merged = d.aside.merged.as_ref().map(|m| m.0.clone());
+                let before = self.project.model.clone();
+                swap(&mut self.project.model, &d.set, back);
+                self.project.revision += 1;
+                if let Some(x) = merged.and_then(|id| self.draft_mut(&id)) {
+                    x.status = if back { DraftStatus::InProgress } else { DraftStatus::Merged };
+                }
+                for v in &mut d.aside.versions {
+                    if let Some(i) = self.project.versions.iter().position(|x| x.id == v.id) {
+                        // with the name it has by now
+                        *v = self.project.versions.remove(i);
+                    }
+                    if !back {
+                        self.project.versions.push(v.clone());
+                    }
+                }
+                let mut set = d.set.clone();
+                if back {
+                    set.changes.iter_mut().for_each(|c| std::mem::swap(&mut c.before, &mut c.after));
+                }
+                let author = self.author.clone();
+                self.note(&before, &set, if back { "undo" } else { "redo" }, &author, now_ms(), &d.label);
+            }
+        }
+        self.graph = Arc::new(Graph::new(self.model()));
+        let diagram = d.diagram.clone().filter(|d| self.model().diagrams.contains_key(d));
+        let s = self.steps.entry(self.showing.clone()).or_default();
+        if back { s.redo.push(d) } else { s.undo.push(d) }
         diagram
     }
+
+    // ---------------------------------------------------------------- versions
+
+    fn version_now(&self, name: &str, notes: &str) -> Version {
+        Version {
+            id: new_id(),
+            name: name.into(),
+            notes: notes.into(),
+            author: self.author.clone(),
+            time: now_ms(),
+            revision: self.project.revision,
+            model: Arc::new(self.project.model.clone()),
+            extra: Default::default(),
+        }
+    }
+
+    /// Keeps the current model as it is now. Gives the id of the version.
+    pub fn keep_version(&mut self, name: &str, notes: &str) -> Id {
+        let v = self.version_now(name, notes);
+        let id = v.id.clone();
+        self.project.versions.push(v);
+        self.note_about("version", "version", &id, name);
+        id
+    }
+
+    /// Only the name and the notes of a version can change.
+    pub fn describe_version(&mut self, id: &str, name: &str, notes: &str) -> Result<(), Error> {
+        let v = self.project.versions.iter_mut().find(|v| v.id == id).ok_or_else(|| gone("This version isn't there any more."))?;
+        if (v.name.as_str(), v.notes.as_str()) != (name, notes) {
+            (v.name, v.notes) = (name.into(), notes.into());
+            self.state = self.next_state();
+        }
+        Ok(())
+    }
+
+    pub fn delete_version(&mut self, id: &str) -> Result<(), Error> {
+        let i = self.project.versions.iter().position(|v| v.id == id).ok_or_else(|| gone("This version isn't there any more."))?;
+        if self.showing == Showing::Version(id.into()) {
+            self.show(Showing::Current)?;
+        }
+        let v = self.project.versions.remove(i);
+        self.note_about("delete", "version", id, &v.name);
+        Ok(())
+    }
+
+    /// Goes back to a version. How it is now is kept as another one, and the version itself stays as it is. Decisions stay
+    /// too, as what was decided since was still decided.
+    pub fn revert(&mut self, id: &str, reason: &str) -> Result<ChangeSet, Error> {
+        if reason.trim().is_empty() {
+            return Err(Error { code: Code::EmptyName, message: "Going back needs a reason.".into(), id: id.into(), field: "reason".into() });
+        }
+        let v = self.version(id).cloned().ok_or_else(|| gone("This version isn't there any more."))?;
+        let new = with_decisions(&v.model, &self.project.model);
+        if let Some(e) = new.problems().into_iter().next() {
+            return Err(e);
+        }
+        let set = history::diff(&self.project.model, &new);
+        if set.changes.is_empty() {
+            return Ok(set);
+        }
+        let head = self.version_now(&format!("Before going back to {}", v.name), reason);
+        self.project.versions.push(head.clone());
+        self.replace(new, set, "revert", &format!("Go back to {}", v.name), reason, Aside { merged: None, versions: vec![head] })
+    }
+
+    /// Has the current model be another one, as one step.
+    fn replace(&mut self, new: Model, mut set: ChangeSet, op: &str, label: &str, detail: &str, aside: Aside) -> Result<ChangeSet, Error> {
+        self.show(Showing::Current)?;
+        let before = std::mem::replace(&mut self.project.model, new);
+        self.project.revision += 1;
+        set.revision = self.project.revision;
+        let author = self.author.clone();
+        self.note(&before, &set, op, &author, now_ms(), label);
+        if let Some(e) = self.project.journal.last_mut().filter(|_| !detail.is_empty()) {
+            e.extra.insert("reason".into(), json!(super::exchange::without_secrets(detail)));
+        }
+        self.stepped_to(set.clone(), label, None, aside);
+        Ok(set)
+    }
+
+    pub fn schedule(&self) -> schedule::Schedule {
+        self.project.schedule.clone().unwrap_or_default()
+    }
+
+    pub fn set_schedule(&mut self, s: schedule::Schedule) {
+        if self.schedule() != s {
+            self.project.schedule = Some(s);
+            self.state = self.next_state();
+        }
+    }
+
+    /// Keeps a version if one is due at this time. Gives its id.
+    pub fn keep_due<Z: chrono::TimeZone>(&mut self, now: &chrono::DateTime<Z>, name: impl Fn(&str) -> String) -> Option<Id> {
+        let mut s = self.schedule();
+        let day = s.due(now)?;
+        s.last = Some(day.clone());
+        self.project.schedule = Some(s);
+        let author = std::mem::take(&mut self.author);
+        let id = self.keep_version(&name(&day), "");
+        self.author = author;
+        let v = self.project.versions.last_mut().expect("just kept");
+        v.extra.insert(schedule::FOR.into(), json!(day));
+        Some(id)
+    }
+
+    // ------------------------------------------------------------------ drafts
+
+    /// Starts a proposal from how it is now. Gives its id.
+    pub fn new_draft(&mut self, name: &str, description: &str) -> Id {
+        let time = now_ms();
+        let d = Draft {
+            id: new_id(),
+            name: name.into(),
+            description: description.into(),
+            author: self.author.clone(),
+            status: DraftStatus::InProgress,
+            base_revision: self.project.revision,
+            base: Arc::new(self.project.model.clone()),
+            revision: self.project.revision,
+            model: self.project.model.clone(),
+            contributors: Some(self.author.clone()).filter(|a| !a.is_empty()).into_iter().collect(),
+            created: time,
+            updated: time,
+            extra: Default::default(),
+        };
+        let id = d.id.clone();
+        self.project.drafts.push(d);
+        self.note_about("draft", "draft", &id, name);
+        id
+    }
+
+    pub fn describe_draft(&mut self, id: &str, name: &str, description: &str) -> Result<(), Error> {
+        let d = self.draft_mut(id).ok_or_else(|| gone("This proposal isn't there any more."))?;
+        if (d.name.as_str(), d.description.as_str()) != (name, description) {
+            (d.name, d.description) = (name.into(), description.into());
+            self.state = self.next_state();
+        }
+        Ok(())
+    }
+
+    /// Closes a draft without merging it, or takes it up again. What was merged stays that.
+    pub fn archive_draft(&mut self, id: &str, archived: bool) -> Result<(), Error> {
+        let d = self.draft_mut(id).ok_or_else(|| gone("This proposal isn't there any more."))?;
+        if d.status == DraftStatus::Merged {
+            return Err(read_only("This proposal was merged already."));
+        }
+        let to = if archived { DraftStatus::Archived } else { DraftStatus::InProgress };
+        if d.status != to {
+            d.status = to;
+            let name = d.name.clone();
+            self.note_about(if archived { "archive" } else { "reopen" }, "draft", id, &name);
+        }
+        Ok(())
+    }
+
+    pub fn delete_draft(&mut self, id: &str) -> Result<(), Error> {
+        let i = self.project.drafts.iter().position(|d| d.id == id).ok_or_else(|| gone("This proposal isn't there any more."))?;
+        if matches!(&self.showing, Showing::Draft(d) | Showing::Base(d) if d == id) {
+            self.show(Showing::Current)?;
+        }
+        let d = self.project.drafts.remove(i);
+        self.steps.remove(&Showing::Draft(id.into()));
+        self.note_about("delete", "draft", id, &d.name);
+        Ok(())
+    }
+
+    /// What merging a draft would make of the current model.
+    pub fn merged(&self, id: &str, choices: &merge::Choices) -> Result<merge::Merged, Error> {
+        let d = self.draft(id).ok_or_else(|| gone("This proposal isn't there any more."))?;
+        Ok(merge::merge(d, &self.project.model, choices))
+    }
+
+    /// Puts a draft into the current model, as one step, and keeps the outcome as a version. `reviewed` are the revisions of
+    /// the model and of the draft that the user looked at. If there are newer ones, it's to be looked at again.
+    pub fn merge_draft(&mut self, id: &str, choices: &merge::Choices, reviewed: (u64, u64)) -> Result<ChangeSet, Error> {
+        let d = self.draft(id).cloned().ok_or_else(|| gone("This proposal isn't there any more."))?;
+        if d.status != DraftStatus::InProgress {
+            return Err(read_only("This proposal is closed, so it can't be merged."));
+        }
+        if reviewed != (self.project.revision, d.revision) {
+            return Err(Error { code: Code::Stale, message: "Something was changed since you looked at it.".into(), id: id.into(), field: String::new() });
+        }
+        let m = self.merged(id, choices)?;
+        if let Some(c) = m.conflicts.iter().find(|c| c.choice.is_none()) {
+            let message = format!("“{}” still has to be decided.", c.name);
+            return Err(Error { code: Code::Stale, message, id: c.at.id.clone(), field: c.at.field.clone() });
+        }
+        if let Some(e) = m.model.problems().into_iter().next() {
+            return Err(e);
+        }
+        let set = history::diff(&self.project.model, &m.model);
+        self.show(Showing::Current)?;
+        self.draft_mut(id).expect("it's there").status = DraftStatus::Merged;
+        let after = Version { revision: self.project.revision + 1, model: Arc::new(m.model.clone()), ..self.version_now(&d.name, &d.description) };
+        let after = Version { extra: [("draft".to_string(), json!(id))].into_iter().collect(), ..after };
+        self.project.versions.push(after.clone());
+        self.replace(m.model, set, "merge", &format!("Merge {}", d.name), "", Aside { merged: Some((id.into(), d.revision)), versions: vec![after] })
+    }
+
+    /// All there is to it, to bring it back if it can't be saved.
+    pub fn kept(&self) -> Kept {
+        Kept { project: self.project.clone(), state: self.state, showing: self.showing.clone(), steps: self.steps.get(&Showing::Current).map(|s| (s.undo.clone(), s.redo.clone())).unwrap_or_default() }
+    }
+
+    pub fn bring_back(&mut self, k: Kept) {
+        self.project = k.project;
+        self.state = k.state;
+        self.showing = k.showing;
+        self.look += 1;
+        self.graph = Arc::new(Graph::new(self.model()));
+        let s = self.steps.entry(Showing::Current).or_default();
+        (s.undo, s.redo) = k.steps;
+        self.number = next_number();
+    }
+}
+
+/// A project as it was at some time.
+pub struct Kept {
+    project: Project,
+    state: u64,
+    showing: Showing,
+    steps: (Vec<Done>, Vec<Done>),
+}
+
+fn gone(message: &str) -> Error {
+    Error { code: Code::NotFound, message: message.into(), id: String::new(), field: String::new() }
+}
+
+fn read_only(message: &str) -> Error {
+    Error { code: Code::ReadOnly, message: message.into(), id: String::new(), field: String::new() }
+}
+
+/// An older model with the decisions of today. What they're about may be gone, which they can stand.
+fn with_decisions(old: &Model, now: &Model) -> Model {
+    Model { decisions: now.decisions.clone(), ..old.clone() }
+}
+
+/// What a draft makes of a transaction: whatever it adds is there in the future, and what's there already stays what and
+/// where it is, as others go by that.
+fn proposed(d: &Draft, t: &Transaction) -> Result<Transaction, Error> {
+    let mut t = t.clone();
+    for c in &mut t.commands {
+        match c {
+            Command::Put { record: Record::Object(o) } if o.status == Status::Live && !matches!(o.kind, ObjectKind::Group | ObjectKind::Root) => {
+                Arc::make_mut(o).status = Status::Future;
+            }
+            Command::Put { record: Record::Connection(c) } if c.status == Status::Live => Arc::make_mut(c).status = Status::Future,
+            Command::Patch { kind: Kind::Object, id, fields } if fields.contains_key("kind") && d.base.objects.contains_key(id) => {
+                let message = "The type of something that's there already can't be changed in a proposal.";
+                return Err(Error { code: Code::ReadOnly, message: message.into(), id: id.clone(), field: "kind".into() });
+            }
+            Command::Move { object, .. } if d.base.objects.contains_key(object) => {
+                let message = "Something that's there already can't go elsewhere in a proposal.";
+                return Err(Error { code: Code::ReadOnly, message: message.into(), id: object.clone(), field: "parent".into() });
+            }
+            _ => {}
+        }
+    }
+    Ok(t)
 }

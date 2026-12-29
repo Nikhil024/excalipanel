@@ -41,7 +41,7 @@ pub struct Link {
 /// Store, and what they start, a copy of their own of what's written there.
 fn folder(data_dir: &Path) -> PathBuf {
     match std::env::home_dir().filter(|_| cfg!(windows) && is_usual(data_dir)) {
-        Some(home) => home.join(".excalidraw-rs"),
+        Some(home) => home.join(format!(".{}", crate::identity::ID)),
         None => data_dir.join("windows"),
     }
 }

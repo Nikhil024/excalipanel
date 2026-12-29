@@ -7,7 +7,7 @@ use crate::architecture::{Candidate, Choice, Id, Line, ObjectKind, candidates, c
 use crate::embed;
 use crate::lang::{fill, t, visual};
 use crate::model::{Element, Scene, new_id, now_ms};
-use crate::ui::{BAD, first_button};
+use crate::ui::{bad, first_button};
 use egui::{Context, RichText, Ui, vec2};
 use std::collections::HashMap;
 use std::path::Path;
@@ -194,7 +194,7 @@ impl App {
             ui.checkbox(&mut s.connect, fill("arch.arrows_connect", "Arrows between objects become connections ({count})", &[("count", &n)]));
         }
         if let Some(p) = &s.problem {
-            ui.colored_label(BAD, visual(p));
+            ui.colored_label(bad(ui), visual(p));
         }
         ui.add_space(6.0);
         let mut keep = true;

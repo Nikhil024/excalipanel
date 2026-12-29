@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tells the desktop what .excalipanel files are, so that excalipanel.desktop can open them. Says nothing of .excalidraw
+     files, as other apps may have done so already. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.excalipanel+json">
+    <comment>Excalipanel architecture project</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.excalipanel"/>
+  </mime-type>
+</mime-info>

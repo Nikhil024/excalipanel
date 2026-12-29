@@ -2,7 +2,9 @@
 //! its input and output, and passes on what's asked to the window, opening one if needed.
 
 use crate::agent;
+use crate::identity;
 use crate::link;
+use crate::model_tools;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -44,13 +46,18 @@ impl<F: FnMut(&str, &Value, &str) -> Result<Value, String>> Server<F> {
                 let version = VERSIONS.iter().find(|v| **v == wanted).unwrap_or(&VERSIONS[0]);
                 json!({
                     "protocolVersion": version,
-                    "capabilities": { "tools": {} },
-                    "serverInfo": { "name": "excalidraw-rs", "title": "Excalidraw RS", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": agent::INSTRUCTIONS,
+                    "capabilities": { "tools": {}, "prompts": {} },
+                    "serverInfo": { "name": identity::ID, "title": identity::NAME, "version": env!("CARGO_PKG_VERSION") },
+                    "instructions": format!("{}{}", agent::INSTRUCTIONS, model_tools::INSTRUCTIONS),
                 })
             }
             "ping" => json!({}),
             "tools/list" => json!({ "tools": agent::tools() }),
+            "prompts/list" => json!({ "prompts": model_tools::prompts() }),
+            "prompts/get" => match model_tools::prompt(m["params"]["name"].as_str().unwrap_or_default(), &m["params"]["arguments"]) {
+                Ok(v) => v,
+                Err(e) => return fail(id, -32602, &e),
+            },
             "tools/call" => {
                 let tool = m["params"]["name"].as_str().unwrap_or_default();
                 if !agent::tools().as_array().is_some_and(|t| t.iter().any(|t| t["name"] == tool)) {

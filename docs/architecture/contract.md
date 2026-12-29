@@ -22,7 +22,7 @@ the file is in [`schema-1.json`](schema-1.json), and an example is
 ## The file
 
 ```text
-{ "type": "excalipanel", "schema": 1, "id", "revision", "model", "files", "versions", "drafts", "journal" }
+{ "type": "excalipanel", "schema": 1, "id", "revision", "model", "files", "versions", "drafts", "journal", "schedule" }
 ```
 
 - `model` is all that a version or a draft has its own copy of. `files` has the images of all of them, so one is only
@@ -53,6 +53,10 @@ the file is in [`schema-1.json`](schema-1.json), and an example is
 - Versions and drafts have the same ids as the model they were made from. That's how they're compared.
 - Copying to another project gives new ids to all of it, and to the project itself.
 - `externalId` is what something is called where it was imported from. Nothing refers to it.
+- `handles` of a domain, an object or a connection is what AI apps call it that looked at code: a list, as several can have
+  another name for it. It's only there to find the record again (`proposal::kept_name`). A name that isn't in it is as before, so
+  it's an optional field and `schema` stays 1. What `exchange::redacted` would change is in there as `#` with 16 digits, the FNV-1a
+  hash of it. Copies of an object have none
 
 ## What's in what
 
@@ -174,6 +178,29 @@ back any record by its `Kind` and id.
 | `empty-name`, `duplicate-name`, `enclosing-name` | See the names above |
 | `in-use` | See deleting above. Also if something depends on it that this version doesn't know |
 | `invalid-field` | A value of the wrong type, one that isn't finite, or paths nested deeper than `MAX_PATH_DEPTH` |
+
+## What's shown
+
+`Session::showing` is `Current`, a `Version`, a `Draft` or the `Base` a draft was started from. `Session::model`, `graph` and
+`revision` are of what's shown, and `Session::current` is always how things are now.
+
+- `run` and `carry_out` change what's shown. In a version, in a base and in a draft that's closed they fail with `read-only`
+- `carry_out_on_current` is for tools that work on the model, such as those of MCP. It never changes a draft because one
+  happens to be shown. Tools that draw are about the tab in front, so they draw on a draft that's shown there
+- Each of these has its own steps to undo. A draft has its own `revision`, which starts at the one it was made from
+- In a draft, new objects and connections are `future`, and `kind` and `parent` of what the base has can't be changed
+
+A change to the current model adds one entry to `journal`: `author`, `time`, the `revision` that it made, the `op`, the `subject`
+and a field change for each field, or for the whole record if it's new or gone. Placements and edges are noted one by one,
+with `of` as the name of what they show. What's drawn and steps are only counted. Nothing that looks like a secret is noted.
+
+`merge::merge(draft, latest, choices)` is a function of these alone. It gives a model that's always whole, whatever was chosen so
+far, and all conflicts, each of which has a choice that settles it. `merge_draft`
+refuses while one isn't decided, and if either revision isn't the one that was looked at. `kept` and `bring_back` are for a
+merge that couldn't be saved.
+
+What a decision says can change while it's a `draft` or `rejected`. Later, only its status can, to `superseded` or
+`deprecated`. `transitions` is written by `run` alone.
 
 ## Invalid references
 

@@ -49,7 +49,7 @@ impl App {
             d.focus = most_connected(&m, &g, domain.as_deref());
         }
         let Some(focus) = d.focus.clone() else {
-            ui.label(RichText::new(t("arch.no_objects", "There's nothing in the model yet.")).weak());
+            ui.label(RichText::new(t("arch.nothing_in_model", "There's nothing in the model yet.")).weak());
             return;
         };
         let all = dependencies(&m, &g, &focus);
@@ -162,8 +162,8 @@ impl App {
         let bg = if on { v.widgets.active.bg_fill } else if resp.hovered() { v.widgets.inactive.bg_fill } else { v.extreme_bg_color };
         ui.painter().rect(r, 6.0, bg, v.window_stroke, egui::StrokeKind::Inside);
         let go = Rect::from_min_size(r.min, vec2(34.0, r.height()));
-        let go = ui.interact(go, resp.id.with("go"), Sense::click()).on_hover_text(fill("arch.focus_on", "Go on with {name}", &[("name", &far.name)]));
-        go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.focus_on", "Go on with {name}", &[("name", &far.name)])));
+        let go = ui.interact(go, resp.id.with("go"), Sense::click()).on_hover_text(fill("arch.go_on_with", "Go on with {name}", &[("name", &far.name)]));
+        go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.go_on_with", "Go on with {name}", &[("name", &far.name)])));
         let ink = if go.hovered() { accent(v.dark_mode) } else { v.text_color() };
         icons::paint(ui.painter(), Rect::from_center_size(pos2(r.left() + 17.0, r.center().y), vec2(17.0, 17.0)), kind_icon(far.kind), ink, 1.2);
         let line = |s: String, size: f32, color: Color32| {

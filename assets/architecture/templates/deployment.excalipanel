@@ -1,0 +1,1313 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-deployment",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Deployment in two regions",
+      "description": "A ticket shop in two regions. Groups are the account, its regions and zones. Also shows how new versions get there.",
+      "defaultDomain": "shop"
+    },
+    "domains": {
+      "operations": {
+        "id": "operations",
+        "name": "Operations",
+        "root": "r-operations",
+        "description": "Where it runs, and how new versions get there",
+        "order": 1.0
+      },
+      "shop": {
+        "id": "shop",
+        "name": "Tickets",
+        "root": "r-shop",
+        "description": "What is sold, and to whom"
+      }
+    },
+    "objects": {
+      "account": {
+        "id": "account",
+        "name": "Production account",
+        "kind": "group",
+        "parent": "r-operations",
+        "domain": "operations",
+        "caption": "Nothing else is in this account"
+      },
+      "balancer": {
+        "id": "balancer",
+        "name": "Load balancer",
+        "kind": "app",
+        "parent": "tickets",
+        "domain": "shop",
+        "caption": "Only to servers that answer",
+        "tags": [
+          "t-two"
+        ],
+        "technologies": [
+          "tech-nginx"
+        ],
+        "teams": [
+          "team-ops"
+        ],
+        "groups": [
+          "north"
+        ]
+      },
+      "builder": {
+        "id": "builder",
+        "name": "Build runner",
+        "kind": "app",
+        "parent": "delivery",
+        "domain": "operations",
+        "caption": "Builds and tests each change",
+        "technologies": [
+          "tech-docker"
+        ],
+        "teams": [
+          "team-ops"
+        ]
+      },
+      "compare": {
+        "id": "compare",
+        "name": "Difference finder",
+        "kind": "component",
+        "parent": "releaser",
+        "domain": "operations",
+        "caption": "What runs, and what should"
+      },
+      "db-a": {
+        "id": "db-a",
+        "name": "Main database",
+        "kind": "store",
+        "parent": "tickets",
+        "domain": "shop",
+        "caption": "Takes all changes",
+        "tags": [
+          "t-one"
+        ],
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "teams": [
+          "team-ops"
+        ],
+        "groups": [
+          "zone-a"
+        ]
+      },
+      "db-b": {
+        "id": "db-b",
+        "name": "Standby database",
+        "kind": "store",
+        "parent": "tickets",
+        "domain": "shop",
+        "caption": "Always a copy, never behind",
+        "tags": [
+          "t-spare"
+        ],
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "teams": [
+          "team-ops"
+        ],
+        "groups": [
+          "zone-b"
+        ]
+      },
+      "db-s": {
+        "id": "db-s",
+        "name": "Distant copy",
+        "kind": "store",
+        "parent": "tickets",
+        "domain": "shop",
+        "caption": "A few seconds behind",
+        "tags": [
+          "t-spare"
+        ],
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "teams": [
+          "team-ops"
+        ],
+        "groups": [
+          "south"
+        ]
+      },
+      "delivery": {
+        "id": "delivery",
+        "name": "Delivery line",
+        "kind": "system",
+        "parent": "r-operations",
+        "domain": "operations",
+        "caption": "Builds, tests and rolls out",
+        "teams": [
+          "team-ops"
+        ]
+      },
+      "developer": {
+        "id": "developer",
+        "name": "Developer",
+        "kind": "actor",
+        "parent": "r-operations",
+        "domain": "operations",
+        "caption": "Writes the next version"
+      },
+      "health": {
+        "id": "health",
+        "name": "Health watch",
+        "kind": "component",
+        "parent": "releaser",
+        "domain": "operations",
+        "caption": "Counts errors after each step"
+      },
+      "images": {
+        "id": "images",
+        "name": "Image store",
+        "kind": "store",
+        "parent": "delivery",
+        "domain": "operations",
+        "caption": "Signed images",
+        "technologies": [
+          "tech-docker"
+        ]
+      },
+      "names": {
+        "id": "names",
+        "name": "Name service",
+        "kind": "system",
+        "parent": "r-operations",
+        "domain": "operations",
+        "external": true,
+        "caption": "Leads to a region that works"
+      },
+      "north": {
+        "id": "north",
+        "name": "Region North",
+        "kind": "group",
+        "parent": "r-operations",
+        "domain": "operations",
+        "caption": "Takes all the traffic",
+        "groupParent": "account"
+      },
+      "r-operations": {
+        "id": "r-operations",
+        "name": "",
+        "kind": "root",
+        "domain": "operations"
+      },
+      "r-shop": {
+        "id": "r-shop",
+        "name": "",
+        "kind": "root",
+        "domain": "shop"
+      },
+      "releaser": {
+        "id": "releaser",
+        "name": "Release controller",
+        "kind": "app",
+        "parent": "delivery",
+        "domain": "operations",
+        "caption": "Runs what the plan says",
+        "technologies": [
+          "tech-argocd"
+        ],
+        "teams": [
+          "team-ops"
+        ]
+      },
+      "rollback": {
+        "id": "rollback",
+        "name": "Way back",
+        "kind": "component",
+        "parent": "releaser",
+        "domain": "operations",
+        "caption": "The version before, in a minute"
+      },
+      "source": {
+        "id": "source",
+        "name": "Source store",
+        "kind": "store",
+        "parent": "delivery",
+        "domain": "operations",
+        "caption": "Every line, and who wrote it",
+        "technologies": [
+          "tech-gitlab"
+        ]
+      },
+      "south": {
+        "id": "south",
+        "name": "Region South",
+        "kind": "group",
+        "parent": "r-operations",
+        "domain": "operations",
+        "caption": "Waits for its turn",
+        "groupParent": "account"
+      },
+      "stages": {
+        "id": "stages",
+        "name": "Stage keeper",
+        "kind": "component",
+        "parent": "releaser",
+        "domain": "operations",
+        "caption": "One zone after the other"
+      },
+      "tickets": {
+        "id": "tickets",
+        "name": "Ticket shop",
+        "kind": "system",
+        "parent": "r-shop",
+        "domain": "shop",
+        "caption": "Sells tickets around the clock",
+        "description": "Must survive the loss of a zone without anybody noticing, and that of a region within ten minutes.",
+        "teams": [
+          "team-shop"
+        ]
+      },
+      "visitor": {
+        "id": "visitor",
+        "name": "Visitor",
+        "kind": "actor",
+        "parent": "r-shop",
+        "domain": "shop",
+        "caption": "Wants to see a concert"
+      },
+      "web-a": {
+        "id": "web-a",
+        "name": "Shop server A",
+        "kind": "app",
+        "parent": "tickets",
+        "domain": "shop",
+        "caption": "Pages and sales",
+        "tags": [
+          "t-two"
+        ],
+        "technologies": [
+          "tech-k8s-pod",
+          "tech-java"
+        ],
+        "teams": [
+          "team-shop"
+        ],
+        "groups": [
+          "zone-a"
+        ]
+      },
+      "web-b": {
+        "id": "web-b",
+        "name": "Shop server B",
+        "kind": "app",
+        "parent": "tickets",
+        "domain": "shop",
+        "caption": "The same, next door",
+        "tags": [
+          "t-two"
+        ],
+        "technologies": [
+          "tech-k8s-pod",
+          "tech-java"
+        ],
+        "teams": [
+          "team-shop"
+        ],
+        "groups": [
+          "zone-b"
+        ]
+      },
+      "web-s": {
+        "id": "web-s",
+        "name": "Spare server",
+        "kind": "app",
+        "parent": "tickets",
+        "domain": "shop",
+        "caption": "Sleeps until it is needed",
+        "tags": [
+          "t-spare"
+        ],
+        "technologies": [
+          "tech-k8s-pod",
+          "tech-java"
+        ],
+        "teams": [
+          "team-ops"
+        ],
+        "groups": [
+          "south"
+        ]
+      },
+      "zone-a": {
+        "id": "zone-a",
+        "name": "Zone A",
+        "kind": "group",
+        "parent": "r-operations",
+        "domain": "operations",
+        "caption": "A building of its own",
+        "groupParent": "north"
+      },
+      "zone-b": {
+        "id": "zone-b",
+        "name": "Zone B",
+        "kind": "group",
+        "parent": "r-operations",
+        "domain": "operations",
+        "caption": "Another building, some way off",
+        "groupParent": "north"
+      }
+    },
+    "connections": {
+      "alarm": {
+        "id": "alarm",
+        "name": "Too many errors",
+        "from": "health",
+        "to": "rollback"
+      },
+      "applies": {
+        "id": "applies",
+        "name": "Replaces it",
+        "from": "stages",
+        "to": "web-b"
+      },
+      "buys": {
+        "id": "buys",
+        "name": "Buys tickets",
+        "from": "visitor",
+        "to": "tickets"
+      },
+      "commits": {
+        "id": "commits",
+        "name": "Pushes a change",
+        "from": "developer",
+        "to": "source"
+      },
+      "differs": {
+        "id": "differs",
+        "name": "What has to change",
+        "from": "compare",
+        "to": "stages"
+      },
+      "fetches": {
+        "id": "fetches",
+        "name": "Checks the signature",
+        "from": "releaser",
+        "to": "images"
+      },
+      "first": {
+        "id": "first",
+        "name": "Zone B first",
+        "from": "releaser",
+        "to": "web-b"
+      },
+      "mirrors": {
+        "id": "mirrors",
+        "name": "Copies at once",
+        "from": "db-a",
+        "to": "db-b"
+      },
+      "plans": {
+        "id": "plans",
+        "name": "What should run",
+        "from": "source",
+        "to": "releaser"
+      },
+      "pushes": {
+        "id": "pushes",
+        "name": "Pushes a change",
+        "from": "developer",
+        "to": "delivery"
+      },
+      "puts": {
+        "id": "puts",
+        "name": "Puts a signed image",
+        "from": "builder",
+        "to": "images"
+      },
+      "reads-plan": {
+        "id": "reads-plan",
+        "name": "What should run",
+        "from": "source",
+        "to": "compare"
+      },
+      "reads-s": {
+        "id": "reads-s",
+        "name": "Takes over",
+        "from": "web-s",
+        "to": "db-s"
+      },
+      "resolves": {
+        "id": "resolves",
+        "name": "Where is the shop?",
+        "from": "visitor",
+        "to": "names"
+      },
+      "restores": {
+        "id": "restores",
+        "name": "Puts back",
+        "from": "rollback",
+        "to": "web-b"
+      },
+      "rolls": {
+        "id": "rolls",
+        "name": "Rolls out",
+        "from": "delivery",
+        "to": "tickets"
+      },
+      "second": {
+        "id": "second",
+        "name": "Then zone A",
+        "from": "releaser",
+        "to": "web-a"
+      },
+      "sells-a": {
+        "id": "sells-a",
+        "name": "Sells",
+        "from": "web-a",
+        "to": "db-a"
+      },
+      "sells-b": {
+        "id": "sells-b",
+        "name": "Sells",
+        "from": "web-b",
+        "to": "db-a"
+      },
+      "ships": {
+        "id": "ships",
+        "name": "Copies later",
+        "from": "db-b",
+        "to": "db-s"
+      },
+      "to-a": {
+        "id": "to-a",
+        "name": "One half",
+        "from": "balancer",
+        "to": "web-a",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "to-b": {
+        "id": "to-b",
+        "name": "The other half",
+        "from": "balancer",
+        "to": "web-b",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "triggers": {
+        "id": "triggers",
+        "name": "There is a change",
+        "from": "source",
+        "to": "builder"
+      },
+      "visits": {
+        "id": "visits",
+        "name": "Opens the shop",
+        "from": "visitor",
+        "to": "balancer",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "waits": {
+        "id": "waits",
+        "name": "Is all well?",
+        "from": "stages",
+        "to": "health"
+      },
+      "watches": {
+        "id": "watches",
+        "name": "Is it still there?",
+        "from": "names",
+        "to": "tickets",
+        "technologies": [
+          "tech-http"
+        ]
+      }
+    },
+    "diagrams": {
+      "d-context": {
+        "id": "d-context",
+        "name": "The shop and its delivery",
+        "description": "Two systems: one sells, the other one changes it",
+        "level": "context",
+        "scope": "r-shop",
+        "placements": {
+          "d-context-delivery": {
+            "id": "d-context-delivery",
+            "object": "delivery",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-context-developer": {
+            "id": "d-context-developer",
+            "object": "developer",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-names": {
+            "id": "d-context-names",
+            "object": "names",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-tickets": {
+            "id": "d-context-tickets",
+            "object": "tickets",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-context-visitor": {
+            "id": "d-context-visitor",
+            "object": "visitor",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          }
+        },
+        "edges": {
+          "d-context-buys": {
+            "id": "d-context-buys",
+            "connection": "buys",
+            "from": "d-context-visitor",
+            "to": "d-context-tickets"
+          },
+          "d-context-pushes": {
+            "id": "d-context-pushes",
+            "connection": "pushes",
+            "from": "d-context-developer",
+            "to": "d-context-delivery"
+          },
+          "d-context-resolves": {
+            "id": "d-context-resolves",
+            "connection": "resolves",
+            "from": "d-context-visitor",
+            "to": "d-context-names"
+          },
+          "d-context-rolls": {
+            "id": "d-context-rolls",
+            "connection": "rolls",
+            "from": "d-context-delivery",
+            "to": "d-context-tickets"
+          },
+          "d-context-watches": {
+            "id": "d-context-watches",
+            "connection": "watches",
+            "from": "d-context-names",
+            "to": "d-context-tickets"
+          }
+        }
+      },
+      "d-delivery": {
+        "id": "d-delivery",
+        "name": "The way to production",
+        "description": "From a change to both zones",
+        "level": "app",
+        "scope": "delivery",
+        "placements": {
+          "d-delivery-account": {
+            "id": "d-delivery-account",
+            "object": "account",
+            "x": -18.0,
+            "y": 846.0,
+            "width": 896.0,
+            "height": 386.0,
+            "z": -1.0
+          },
+          "d-delivery-builder": {
+            "id": "d-delivery-builder",
+            "object": "builder",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-delivery-developer": {
+            "id": "d-delivery-developer",
+            "object": "developer",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-delivery-images": {
+            "id": "d-delivery-images",
+            "object": "images",
+            "x": 1020.0,
+            "y": 440.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-delivery-north": {
+            "id": "d-delivery-north",
+            "object": "north",
+            "x": 8.0,
+            "y": 892.0,
+            "width": 844.0,
+            "height": 314.0,
+            "z": -1.0
+          },
+          "d-delivery-releaser": {
+            "id": "d-delivery-releaser",
+            "object": "releaser",
+            "x": 540.0,
+            "y": 440.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-delivery-source": {
+            "id": "d-delivery-source",
+            "object": "source",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-delivery-web-a": {
+            "id": "d-delivery-web-a",
+            "object": "web-a",
+            "x": 540.0,
+            "y": 984.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-delivery-web-b": {
+            "id": "d-delivery-web-b",
+            "object": "web-b",
+            "x": 60.0,
+            "y": 984.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-delivery-zone-a": {
+            "id": "d-delivery-zone-a",
+            "object": "zone-a",
+            "x": 514.0,
+            "y": 938.0,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-delivery-zone-b": {
+            "id": "d-delivery-zone-b",
+            "object": "zone-b",
+            "x": 34.0,
+            "y": 938.0,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          }
+        },
+        "edges": {
+          "d-delivery-commits": {
+            "id": "d-delivery-commits",
+            "connection": "commits",
+            "from": "d-delivery-developer",
+            "to": "d-delivery-source"
+          },
+          "d-delivery-fetches": {
+            "id": "d-delivery-fetches",
+            "connection": "fetches",
+            "from": "d-delivery-releaser",
+            "to": "d-delivery-images"
+          },
+          "d-delivery-first": {
+            "id": "d-delivery-first",
+            "connection": "first",
+            "from": "d-delivery-releaser",
+            "to": "d-delivery-web-b"
+          },
+          "d-delivery-plans": {
+            "id": "d-delivery-plans",
+            "connection": "plans",
+            "from": "d-delivery-source",
+            "to": "d-delivery-releaser"
+          },
+          "d-delivery-puts": {
+            "id": "d-delivery-puts",
+            "connection": "puts",
+            "from": "d-delivery-builder",
+            "to": "d-delivery-images"
+          },
+          "d-delivery-second": {
+            "id": "d-delivery-second",
+            "connection": "second",
+            "from": "d-delivery-releaser",
+            "to": "d-delivery-web-a"
+          },
+          "d-delivery-triggers": {
+            "id": "d-delivery-triggers",
+            "connection": "triggers",
+            "from": "d-delivery-source",
+            "to": "d-delivery-builder"
+          }
+        }
+      },
+      "d-regions": {
+        "id": "d-regions",
+        "name": "Regions and zones",
+        "description": "What runs in which building",
+        "level": "app",
+        "scope": "tickets",
+        "placements": {
+          "d-regions-account": {
+            "id": "d-regions-account",
+            "object": "account",
+            "x": 629.0,
+            "y": -18.0,
+            "width": 2204.0,
+            "height": 926.0,
+            "z": -1.0
+          },
+          "d-regions-balancer": {
+            "id": "d-regions-balancer",
+            "object": "balancer",
+            "x": 681.0,
+            "y": 457.5,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-regions-db-a": {
+            "id": "d-regions-db-a",
+            "object": "db-a",
+            "x": 1831.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-regions-db-b": {
+            "id": "d-regions-db-b",
+            "object": "db-b",
+            "x": 1831.0,
+            "y": 660.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-regions-db-s": {
+            "id": "d-regions-db-s",
+            "object": "db-s",
+            "x": 2521.0,
+            "y": 660.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-regions-north": {
+            "id": "d-regions-north",
+            "object": "north",
+            "x": 655.0,
+            "y": 28.0,
+            "width": 1488.0,
+            "height": 854.0,
+            "z": -1.0
+          },
+          "d-regions-south": {
+            "id": "d-regions-south",
+            "object": "south",
+            "x": 2495.0,
+            "y": 236.0,
+            "width": 312.0,
+            "height": 620.0,
+            "z": -1.0
+          },
+          "d-regions-visitor": {
+            "id": "d-regions-visitor",
+            "object": "visitor",
+            "x": 60.0,
+            "y": 457.5,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-regions-web-a": {
+            "id": "d-regions-web-a",
+            "object": "web-a",
+            "x": 1279.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-regions-web-b": {
+            "id": "d-regions-web-b",
+            "object": "web-b",
+            "x": 1279.0,
+            "y": 660.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-regions-web-s": {
+            "id": "d-regions-web-s",
+            "object": "web-s",
+            "x": 2521.0,
+            "y": 282.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-regions-zone-a": {
+            "id": "d-regions-zone-a",
+            "object": "zone-a",
+            "x": 1253.0,
+            "y": 74.0,
+            "width": 864.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-regions-zone-b": {
+            "id": "d-regions-zone-b",
+            "object": "zone-b",
+            "x": 1253.0,
+            "y": 614.0,
+            "width": 864.0,
+            "height": 242.0,
+            "z": -1.0
+          }
+        },
+        "edges": {
+          "d-regions-mirrors": {
+            "id": "d-regions-mirrors",
+            "connection": "mirrors",
+            "from": "d-regions-db-a",
+            "to": "d-regions-db-b"
+          },
+          "d-regions-reads-s": {
+            "id": "d-regions-reads-s",
+            "connection": "reads-s",
+            "from": "d-regions-web-s",
+            "to": "d-regions-db-s"
+          },
+          "d-regions-sells-a": {
+            "id": "d-regions-sells-a",
+            "connection": "sells-a",
+            "from": "d-regions-web-a",
+            "to": "d-regions-db-a"
+          },
+          "d-regions-sells-b": {
+            "id": "d-regions-sells-b",
+            "connection": "sells-b",
+            "from": "d-regions-web-b",
+            "to": "d-regions-db-a"
+          },
+          "d-regions-ships": {
+            "id": "d-regions-ships",
+            "connection": "ships",
+            "from": "d-regions-db-b",
+            "to": "d-regions-db-s"
+          },
+          "d-regions-to-a": {
+            "id": "d-regions-to-a",
+            "connection": "to-a",
+            "from": "d-regions-balancer",
+            "to": "d-regions-web-a"
+          },
+          "d-regions-to-b": {
+            "id": "d-regions-to-b",
+            "connection": "to-b",
+            "from": "d-regions-balancer",
+            "to": "d-regions-web-b"
+          },
+          "d-regions-visits": {
+            "id": "d-regions-visits",
+            "connection": "visits",
+            "from": "d-regions-visitor",
+            "to": "d-regions-balancer"
+          }
+        }
+      },
+      "d-releaser": {
+        "id": "d-releaser",
+        "name": "Inside the release controller",
+        "description": "A step forward, a look, and back if need be",
+        "level": "component",
+        "scope": "releaser",
+        "placements": {
+          "d-releaser-account": {
+            "id": "d-releaser-account",
+            "object": "account",
+            "x": 1623.5,
+            "y": -18.0,
+            "width": 416.0,
+            "height": 386.0,
+            "z": -1.0
+          },
+          "d-releaser-compare": {
+            "id": "d-releaser-compare",
+            "object": "compare",
+            "x": 550.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-releaser-health": {
+            "id": "d-releaser-health",
+            "object": "health",
+            "x": 1040.0,
+            "y": 545.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-releaser-north": {
+            "id": "d-releaser-north",
+            "object": "north",
+            "x": 1649.5,
+            "y": 28.0,
+            "width": 364.0,
+            "height": 314.0,
+            "z": -1.0
+          },
+          "d-releaser-rollback": {
+            "id": "d-releaser-rollback",
+            "object": "rollback",
+            "x": 1701.5,
+            "y": 545.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-releaser-source": {
+            "id": "d-releaser-source",
+            "object": "source",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-releaser-stages": {
+            "id": "d-releaser-stages",
+            "object": "stages",
+            "x": 1040.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-releaser-web-b": {
+            "id": "d-releaser-web-b",
+            "object": "web-b",
+            "x": 1701.5,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-releaser-zone-b": {
+            "id": "d-releaser-zone-b",
+            "object": "zone-b",
+            "x": 1675.5,
+            "y": 74.0,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          }
+        },
+        "edges": {
+          "d-releaser-alarm": {
+            "id": "d-releaser-alarm",
+            "connection": "alarm",
+            "from": "d-releaser-health",
+            "to": "d-releaser-rollback"
+          },
+          "d-releaser-applies": {
+            "id": "d-releaser-applies",
+            "connection": "applies",
+            "from": "d-releaser-stages",
+            "to": "d-releaser-web-b"
+          },
+          "d-releaser-differs": {
+            "id": "d-releaser-differs",
+            "connection": "differs",
+            "from": "d-releaser-compare",
+            "to": "d-releaser-stages"
+          },
+          "d-releaser-reads-plan": {
+            "id": "d-releaser-reads-plan",
+            "connection": "reads-plan",
+            "from": "d-releaser-source",
+            "to": "d-releaser-compare"
+          },
+          "d-releaser-restores": {
+            "id": "d-releaser-restores",
+            "connection": "restores",
+            "from": "d-releaser-rollback",
+            "to": "d-releaser-web-b"
+          },
+          "d-releaser-waits": {
+            "id": "d-releaser-waits",
+            "connection": "waits",
+            "from": "d-releaser-stages",
+            "to": "d-releaser-health"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-release": {
+        "id": "f-release",
+        "name": "Release a version",
+        "diagram": "d-delivery",
+        "description": "A change on a Tuesday morning",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Pushes a change",
+            "kind": "message",
+            "connection": "commits",
+            "from": "developer",
+            "to": "source"
+          },
+          {
+            "id": "s2",
+            "title": "Says that there is one",
+            "kind": "message",
+            "connection": "triggers",
+            "from": "source",
+            "to": "builder"
+          },
+          {
+            "id": "s3",
+            "title": "Builds and runs all tests",
+            "kind": "process",
+            "object": "builder"
+          },
+          {
+            "id": "s4",
+            "title": "Puts the image in the store",
+            "kind": "message",
+            "connection": "puts",
+            "from": "builder",
+            "to": "images"
+          },
+          {
+            "id": "s5",
+            "title": "The plan names the new version",
+            "kind": "message",
+            "connection": "plans",
+            "from": "source",
+            "to": "releaser"
+          },
+          {
+            "id": "s6",
+            "title": "Checks who signed it",
+            "kind": "message",
+            "connection": "fetches",
+            "from": "releaser",
+            "to": "images"
+          },
+          {
+            "id": "s7",
+            "title": "Zone B gets it",
+            "kind": "message",
+            "connection": "first",
+            "from": "releaser",
+            "to": "web-b"
+          },
+          {
+            "id": "s8",
+            "title": "Fewer errors than before?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s9",
+                "name": "Yes",
+                "steps": [
+                  {
+                    "id": "s10",
+                    "title": "Zone A gets it as well",
+                    "kind": "message",
+                    "connection": "second",
+                    "from": "releaser",
+                    "to": "web-a"
+                  }
+                ]
+              },
+              {
+                "id": "s11",
+                "name": "No",
+                "steps": [
+                  {
+                    "id": "s12",
+                    "title": "Puts the version before back",
+                    "kind": "process",
+                    "object": "releaser"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "f-zone": {
+        "id": "f-zone",
+        "name": "A zone fails",
+        "diagram": "d-regions",
+        "description": "Nobody should notice",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "The power fails in zone A",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Wants a ticket",
+            "kind": "message",
+            "connection": "visits",
+            "from": "visitor",
+            "to": "balancer"
+          },
+          {
+            "id": "s3",
+            "title": "Shop server A no longer answers",
+            "kind": "process",
+            "object": "balancer"
+          },
+          {
+            "id": "s4",
+            "title": "Sends everybody to zone B",
+            "kind": "message",
+            "connection": "to-b",
+            "from": "balancer",
+            "to": "web-b"
+          },
+          {
+            "id": "s5",
+            "title": "Becomes the main database",
+            "detail": "Takes about half a minute. Sales wait for that long.",
+            "kind": "process",
+            "object": "db-b"
+          },
+          {
+            "id": "s6",
+            "title": "Tickets are sold again. Zone A is filled anew once it is back",
+            "kind": "information"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-copies": {
+        "id": "g-copies",
+        "name": "Copies",
+        "icon": "folder"
+      }
+    },
+    "tags": {
+      "t-one": {
+        "id": "t-one",
+        "name": "Runs once",
+        "group": "g-copies",
+        "color": "#ffec99",
+        "order": 1.0
+      },
+      "t-spare": {
+        "id": "t-spare",
+        "name": "Only takes over",
+        "group": "g-copies",
+        "color": "#a5d8ff",
+        "order": 2.0
+      },
+      "t-two": {
+        "id": "t-two",
+        "name": "Runs twice",
+        "group": "g-copies",
+        "color": "#b2f2bb"
+      }
+    },
+    "technologies": {
+      "tech-argocd": {
+        "id": "tech-argocd",
+        "name": "Argo CD",
+        "description": "Keeps clusters as a repository says",
+        "url": "https://argoproj.github.io/cd/",
+        "icon": "argocd"
+      },
+      "tech-docker": {
+        "id": "tech-docker",
+        "name": "Docker",
+        "description": "Builds and runs containers",
+        "url": "https://www.docker.com",
+        "icon": "docker"
+      },
+      "tech-gitlab": {
+        "id": "tech-gitlab",
+        "name": "GitLab",
+        "description": "Repositories with builds and delivery",
+        "url": "https://about.gitlab.com",
+        "icon": "gitlab"
+      },
+      "tech-http": {
+        "id": "tech-http",
+        "name": "HTTP",
+        "description": "Requests and answers of the web",
+        "url": "https://developer.mozilla.org/docs/Web/HTTP",
+        "icon": "http"
+      },
+      "tech-java": {
+        "id": "tech-java",
+        "name": "Java",
+        "description": "A language that runs on the Java virtual machine",
+        "url": "https://dev.java",
+        "icon": "java"
+      },
+      "tech-k8s-pod": {
+        "id": "tech-k8s-pod",
+        "name": "Kubernetes Pod",
+        "description": "Containers that run together",
+        "url": "https://kubernetes.io/docs/concepts/workloads/pods/",
+        "icon": "k8s-pod"
+      },
+      "tech-nginx": {
+        "id": "tech-nginx",
+        "name": "NGINX",
+        "description": "A web server and proxy",
+        "url": "https://nginx.org",
+        "icon": "nginx"
+      },
+      "tech-postgresql": {
+        "id": "tech-postgresql",
+        "name": "PostgreSQL",
+        "description": "An open relational database",
+        "url": "https://www.postgresql.org",
+        "icon": "postgresql"
+      }
+    },
+    "teams": {
+      "team-ops": {
+        "id": "team-ops",
+        "name": "Operations",
+        "color": "#0b7285"
+      },
+      "team-shop": {
+        "id": "team-shop",
+        "name": "Shop",
+        "color": "#c2255c"
+      }
+    }
+  }
+}

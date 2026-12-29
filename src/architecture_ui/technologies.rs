@@ -133,7 +133,7 @@ impl App {
                 ui.label(RichText::new(visual(&tech.name)).size(16.0));
             });
             if tech.custom && self.session().is_some_and(|s| !s.project().files.contains_key(&tech.icon)) {
-                ui.colored_label(crate::ui::BAD, t("arch.picture_gone", "Its picture isn't in the project any more."));
+                ui.colored_label(crate::ui::bad(ui), t("arch.picture_gone", "Its picture isn't in the project any more."));
             }
             if edit {
                 let of = (Kind::Technology, tech.id.as_str());

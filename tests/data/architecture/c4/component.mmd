@@ -1,0 +1,9 @@
+C4Component
+  title Loans API, inside
+  Container_Boundary(loans, "Loans API") {
+    Component(rules, "Rules", "Rust module", "Who may borrow what")
+    Component(ledger, "Ledger", "Rust module", "Notes each loan")
+  }
+  ContainerDb(books, "Books")
+  Rel(rules, ledger, "Has loans noted by")
+  Rel(ledger, books, "Writes")

@@ -1,0 +1,28 @@
+{
+  "source": "shop",
+  "objects": [
+    { "id": "shop:", "name": "Shop", "type": "system", "caption": "Sells things",
+      "evidence": [{ "path": "docker-compose.yml", "line": 1, "quote": "services:" }] },
+    { "id": "shop:web", "name": "Web", "type": "app", "parent": "shop:", "caption": "What shoppers see", "technologies": ["React"],
+      "evidence": [{ "path": "web/package.json", "line": 3, "quote": "\"react\": \"^19.0.0\"" }, { "path": "docker-compose.yml", "line": 2, "quote": "web:" }] },
+    { "id": "shop:services/orders", "name": "Orders", "type": "app", "parent": "shop:", "caption": "Takes orders and has them paid", "technologies": ["Rust"],
+      "evidence": [{ "path": "services/orders/src/main.rs", "line": 2, "quote": "mod checkout;" }] },
+    { "id": "shop:db", "name": "Orders DB", "type": "store", "parent": "shop:", "technologies": ["PostgreSQL"],
+      "evidence": [{ "path": "docker-compose.yml", "line": 12, "quote": "image: postgres:17" }] },
+    { "id": "shop:services/orders/stock", "name": "Stock", "type": "component", "parent": "shop:services/orders",
+      "evidence": [{ "path": "services/orders/src/main.rs", "line": 3, "quote": "mod stock;" }],
+      "unsure": "It has no code of its own yet, so it could become a service instead" },
+    { "id": "stripe", "name": "Stripe", "type": "system", "external": true, "caption": "Takes payments",
+      "evidence": [{ "path": "services/orders/src/main.rs", "line": 5, "quote": "https://api.stripe.com/v1/charges" }] }
+  ],
+  "connections": [
+    { "id": "shop:web -> shop:services/orders", "from": "shop:web", "to": "shop:services/orders", "name": "Places orders",
+      "evidence": [{ "path": "docker-compose.yml", "line": 5, "quote": "ORDERS_URL: http://orders:8080" }] },
+    { "id": "shop:services/orders -> shop:db", "from": "shop:services/orders", "to": "shop:db", "name": "Reads and writes orders",
+      "evidence": [{ "path": "docker-compose.yml", "line": 9, "quote": "DATABASE_URL: postgres://orders@db/orders" }] },
+    { "id": "shop:services/orders -> stripe", "from": "shop:services/orders", "to": "stripe", "name": "Charges cards",
+      "evidence": [{ "path": "services/orders/src/main.rs", "line": 5, "quote": "const PAYMENTS" }] },
+    { "id": "shop: -> stripe", "from": "shop:", "to": "stripe", "name": "Has orders paid by",
+      "evidence": [{ "path": "docker-compose.yml", "line": 10, "quote": "STRIPE_API: https://api.stripe.com" }] }
+  ]
+}

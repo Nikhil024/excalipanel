@@ -789,7 +789,7 @@ fn hostile_texts_stay_texts() {
         "**b** //i// __u__ --s-- \"\"m\"\" ~~w~~", "= h", "* a\n** b", "| a | b |", "----", "....", "$$x^2$$", "`js`", "\\n \\t \\", "<U+0041> &#65;", "ends with \\", "\u{202e}back", "ż ق 漢 🙂",
     ];
     let m = shop();
-    for s in nasty {
+    for (i, s) in nasty.into_iter().enumerate() {
         let mut m = m.clone();
         for o in ["api", "shopper"] {
             Arc::make_mut(m.objects.get_mut(o).unwrap()).name = format!("{s} {o}");
@@ -812,6 +812,11 @@ fn hostile_texts_stay_texts() {
         let puml = read_plantuml(&flow_text::plantuml(&m, &f)).unwrap_or_else(|e| panic!("{s:?}: {e}"));
         let mmd = flow_text::mermaid(&m, &f);
         mmd.lines().for_each(check_mermaid_line);
+        // to try them with the real programs
+        if let Some(d) = std::env::var_os("EXCALIPANEL_CODE") {
+            std::fs::write(std::path::Path::new(&d).join(format!("nasty-{i:02}.mmd")), &mmd).unwrap();
+            std::fs::write(std::path::Path::new(&d).join(format!("nasty-{i:02}.puml")), flow_text::plantuml(&m, &f)).unwrap();
+        }
         let mmd = read_mermaid(&mmd);
         assert_eq!(puml.steps, mmd.steps, "{s:?}");
         assert_eq!((puml.steps.len(), puml.people.len()), (24, 5), "{s:?}");

@@ -21,7 +21,7 @@ fn socket(data_dir: &Path) -> PathBuf {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_absolute() && d.is_dir());
     match runtime {
         // tests have folders, and so apps, of their own
-        Some(d) => d.join(format!("excalidraw-rs-{:08x}", crc32fast::hash(data_dir.as_os_str().as_bytes()))),
+        Some(d) => d.join(format!("{}-{:08x}", crate::identity::ID, crc32fast::hash(data_dir.as_os_str().as_bytes()))),
         None => data_dir.join("running"),
     }
 }

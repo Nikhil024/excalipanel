@@ -88,7 +88,7 @@ fn private_things_stay_private_everywhere() {
         objects_csv(m, &g, &Scope::Landscape, true).unwrap(),
         excalidraw_rs::architecture::connections_csv(m, &g, &Scope::Landscape, true).unwrap(),
         dependencies_json(m, &g, &Scope::Landscape, true).unwrap().to_string(),
-        serde_json::to_string(&Export { model: m, project: "p", revision: 1, scope: Scope::Landscape, redact: true, time: 0 }.run().unwrap()).unwrap(),
+        serde_json::to_string(&Export { model: m, project: "p", revision: 1, label: String::new(), scope: Scope::Landscape, redact: true, time: 0 }.run().unwrap()).unwrap(),
         report(m, &g, &Scope::Landscape, true).unwrap().markdown(),
     ];
     for (i, t) in all.iter().enumerate() {

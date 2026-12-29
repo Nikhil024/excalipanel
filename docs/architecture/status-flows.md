@@ -21,6 +21,6 @@ What each does is in [flows](flows.md). The tests are in `tests/architecture_flo
 
 ## Not shown
 
-- The real Mermaid and PlantUML weren't at hand, see [what was checked](flows.md#what-was-checked)
+- The real Mermaid and PlantUML were tried by hand and not by the tests, see [what was checked](flows.md#what-was-checked)
 - Details are shown as they're typed, without the looks of Markdown
 - The texts of the interface are in English only, as elsewhere in architecture projects

@@ -16,15 +16,15 @@ try {
     $files = 'target\dist\portable'
     if (Test-Path $files) { Remove-Item $files -Recurse }
     New-Item -ItemType Directory $files | Out-Null
-    Copy-Item target\dist\release\excalidraw-rs.exe $files
+    Copy-Item target\dist\release\excalipanel.exe $files
     Copy-Item LICENSE "$files\LICENSE.txt"
     Copy-Item licenses $files -Recurse
-    Compress-Archive "$files\*" "target\dist\excalidraw-rs-$version-portable.zip" -Force
+    Compress-Archive "$files\*" "target\dist\excalipanel-$version-portable.zip" -Force
 
     $inno = "$env:LOCALAPPDATA\Programs\Inno Setup 6", "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6" |
         Where-Object { Test-Path "$_\ISCC.exe" } | Select-Object -First 1
     if (-not $inno) { throw 'Inno Setup 6 is missing: winget install JRSoftware.InnoSetup' }
     & "$inno\ISCC.exe" /Qp "/DVersion=$version" installer\setup.iss
     if ($LASTEXITCODE) { throw 'The installer failed' }
-    Get-FileHash "target\dist\excalidraw-rs-$version-*" | Format-List Hash, Path
+    Get-FileHash "target\dist\excalipanel-$version-*" | Format-List Hash, Path
 } finally { Pop-Location }

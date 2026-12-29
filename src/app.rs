@@ -19,6 +19,7 @@ use crate::convert::Switcher;
 use crate::flowchart::Way;
 use crate::geom::*;
 use crate::home::Home;
+use crate::identity;
 use crate::keys::{Action, Combo, Keys};
 use crate::lang::{self, fill, fill_plain, plain, t};
 use crate::hyperlink::LinkBox;
@@ -175,6 +176,8 @@ pub enum Ask {
     OpenLibrary,
     /// A model for the architecture project.
     ImportModel,
+    /// A picture for an AI service to read, for the architecture project.
+    ReadPicture,
     /// A drawing for the diagram in front.
     BringIn,
     /// What the window for exports has.
@@ -184,7 +187,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::BringIn)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -194,7 +197,8 @@ impl Ask {
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
-            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json"]),
+            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
+            Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
             Ask::Give => (plain("arch.export", "Export"), &["json", "csv", "excalidraw", "md", "html", "txt", "pdf", "svg", "png"]),
@@ -226,6 +230,8 @@ pub struct Preferences {
     pub dark: bool,
     /// Leave out what there is to try in an architecture project.
     pub skip_first_steps: bool,
+    /// Who changes architecture projects, for their history. It's written into them.
+    pub author: String,
     /// Have `dark` be what the computer has.
     pub system_theme: bool,
     pub grid: bool,
@@ -248,6 +254,7 @@ pub struct Preferences {
     /// The code of the interface's language.
     pub language: String,
     pub ai: ai::Settings,
+    pub architecture_ai: architecture_ui::AiSettings,
     /// Only look for updates when asked to.
     pub no_update_check: bool,
     /// Leave out the instructions above the canvas.
@@ -316,7 +323,7 @@ struct Tab {
     ed: Editor,
     canvas: Canvas,
     path: Option<PathBuf>,
-    agent_left: Option<Snapshot>,
+    agent_left: Option<(Snapshot, String)>,
     recovery: Option<Recovery>,
     /// Set if it shows a diagram of an architecture project.
     arch: Option<View>,
@@ -354,7 +361,7 @@ pub struct App {
     pub later_starts: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
     pub connections: Option<Connections>,
     /// How the drawing was after an AI app's last change.
-    pub agent_left: Option<Snapshot>,
+    pub agent_left: Option<(Snapshot, String)>,
     focused: bool,
     pub describe: Describe,
     pub charts: ChartWindow,
@@ -445,7 +452,7 @@ pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 pub fn default_data_dir() -> Option<PathBuf> {
-    Some(config_dir()?.join("excalidraw-rs"))
+    Some(config_dir()?.join(identity::ID))
 }
 
 /// Where programs keep their settings.
@@ -1170,6 +1177,7 @@ impl App {
                 Ask::Open => self.open_path(ctx, &p),
                 Ask::OpenLibrary => self.open_library(ctx, &p),
                 Ask::ImportModel => self.import_file(ctx, &p),
+                Ask::ReadPicture => self.read_picture_file(&p),
                 Ask::BringIn => self.bring_in(ctx, &p),
                 Ask::Give => self.give_to(ctx, &p),
                 Ask::SaveLibrary => self.save_library(ctx, &p),
@@ -1378,7 +1386,7 @@ impl App {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml") || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid") || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }
@@ -2110,6 +2118,8 @@ impl eframe::App for App {
             self.show_panels(&ctx);
         } else if !presenting {
             self.home = Home::default();
+            // also where there's a drawing, after a tab with something that can't be changed
+            self.look_after_showing();
             self.show_canvas(ui);
             self.show_panels(&ctx);
         }
@@ -2142,8 +2152,8 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_secs(3));
         }
         let title = match self.home.open {
-            true => "Excalidraw RS".into(),
-            false => format!("{}{} - Excalidraw RS", if dirty { "*" } else { "" }, self.document_name()),
+            true => identity::NAME.into(),
+            false => format!("{}{} - {}", if dirty { "*" } else { "" }, self.document_name(), identity::NAME),
         };
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
@@ -2176,7 +2186,7 @@ impl eframe::App for App {
         if let Some(Err(e)) = update.map(|u| u.finish()) {
             let en = "The update couldn't be installed: {reason}";
             let text = fill_plain("app.cant_update", en, &[("reason", &e.to_string())]);
-            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Excalidraw RS").set_description(text).show();
+            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(identity::NAME).set_description(text).show();
         }
     }
 }

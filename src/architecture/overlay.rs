@@ -124,7 +124,18 @@ impl Overlay {
             return HashSet::new();
         }
         let own: HashSet<&Id> = m.objects.values().filter(|o| o.kind != ObjectKind::Group && self.hides_object(o)).map(|o| &o.id).collect();
-        let within = |o: &Object| own.contains(&o.id) || m.above(&o.id).iter().any(|a| own.contains(&a.id));
+        // this is for each frame, so it goes up without making a list of what it passes. Nothing whole is in more than three
+        let within = |o: &Object| {
+            let mut now = Some(o);
+            for _ in 0..100 {
+                match now {
+                    Some(o) if own.contains(&o.id) => return true,
+                    Some(o) => now = o.parent.as_ref().and_then(|p| m.objects.get(p)).map(|p| &**p),
+                    None => return false,
+                }
+            }
+            false
+        };
         m.objects.values().filter(|o| within(o) || o.kind == ObjectKind::Group && self.hides_object(o)).map(|o| o.id.clone()).collect()
     }
 

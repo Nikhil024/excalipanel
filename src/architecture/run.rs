@@ -1,7 +1,7 @@
 //! Carries out transactions. Nothing else changes a model, apart from undo, which takes back what this did.
 
 use super::{
-    Change, ChangeSet, Code, Command, Diagram, Error, Id, Kind, Model, Object, ObjectKind, Record, Transaction,
+    Change, ChangeSet, Code, Command, Decision, DecisionStatus, Diagram, Error, Id, Kind, Model, Object, ObjectKind, Record, Transaction, Transition,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -18,7 +18,7 @@ pub fn run(model: &mut Model, revision: &mut u64, t: &Transaction) -> Result<Cha
         let text = format!("The project was changed since (it's at {}, not {}).", revision, t.revision);
         return Err(no(Code::Stale, "", "", text));
     }
-    let mut tx = Tx { model: model.clone(), before: BTreeMap::new(), scarred: HashSet::new(), time: t.time };
+    let mut tx = Tx { model: model.clone(), before: BTreeMap::new(), scarred: HashSet::new(), time: t.time, author: t.author.clone() };
     for c in &t.commands {
         tx.carry_out(c)?;
     }
@@ -54,7 +54,7 @@ pub fn would(model: &Model, commands: &[Command], time: i64) -> Result<ChangeSet
 
 /// The model as commands leave it, without looking at whether it's still whole. To find out all that's wrong.
 pub fn tried(model: &Model, commands: &[Command], time: i64) -> Result<Model, Error> {
-    let mut tx = Tx { model: model.clone(), before: BTreeMap::new(), scarred: HashSet::new(), time };
+    let mut tx = Tx { model: model.clone(), before: BTreeMap::new(), scarred: HashSet::new(), time, author: String::new() };
     for c in commands {
         tx.carry_out(c)?;
     }
@@ -70,12 +70,40 @@ pub fn swap(model: &mut Model, set: &ChangeSet, back: bool) {
     }
 }
 
+/// Takes a record out with all that goes with it, whether it's still there itself or not.
+pub(super) fn cut(m: &mut Model, r: &Record) {
+    let mut tx = Tx::of(m);
+    let gone = tx.doomed(r);
+    tx.scrub(&gone);
+    for (k, id) in &gone {
+        tx.set(*k, id, None);
+    }
+    *m = tx.model;
+}
+
+/// What would go with a record if that was deleted.
+pub(super) fn goes_with(m: &Model, r: &Record) -> Vec<(Kind, Id)> {
+    let gone = Tx::of(m).doomed(r);
+    // each after what it's in
+    let mut all: Vec<(Kind, Id)> = gone.into_iter().collect();
+    all.sort_by_key(|(k, id)| (*k, m.above(id).len()));
+    all
+}
+
+/// Has nothing refer to something that's gone.
+pub(super) fn let_go(m: &mut Model, kind: Kind, id: &str) {
+    let mut tx = Tx::of(m);
+    tx.scrub(&BTreeSet::from([(kind, id.to_string())]));
+    *m = tx.model;
+}
+
 struct Tx {
     model: Model,
     before: BTreeMap<(Kind, Id), Option<Record>>,
     /// The records that referred to something that was deleted.
     scarred: HashSet<Id>,
     time: i64,
+    author: String,
 }
 
 /// Merges as RFC 7396 says.
@@ -124,7 +152,31 @@ fn mentions(v: &Value, ids: &BTreeSet<&str>) -> bool {
     }
 }
 
+/// Whether what a decision says can still change.
+pub fn is_open(d: &Decision) -> bool {
+    matches!(d.status, DecisionStatus::Draft | DecisionStatus::Rejected)
+}
+
+/// What was decided stays as it was written. All that can still happen to it is that something else takes its place.
+fn decided(old: &Decision, new: &Decision) -> Result<(), Error> {
+    if new.transitions != old.transitions {
+        return Err(no(Code::InvalidField, &old.id, "transitions", "These are kept by the app.".into()));
+    }
+    if is_open(old) || new == old {
+        return Ok(());
+    }
+    let next = matches!(new.status, DecisionStatus::Superseded | DecisionStatus::Deprecated) || new.status == old.status;
+    if next && (Decision { status: old.status, ..new.clone() }) == *old {
+        return Ok(());
+    }
+    Err(no(Code::ReadOnly, &old.id, "", format!("“{}” was decided, so it can't be changed any more.", old.title)))
+}
+
 impl Tx {
+    fn of(m: &Model) -> Tx {
+        Tx { model: m.clone(), before: BTreeMap::new(), scarred: HashSet::new(), time: crate::model::now_ms(), author: String::new() }
+    }
+
     /// Puts a record in place, and keeps what was there first.
     fn set(&mut self, kind: Kind, id: &str, r: Option<Record>) {
         let was = self.model.get(kind, id);
@@ -152,7 +204,14 @@ impl Tx {
             Record::Connection(r) => stamp!(r, Connection),
             Record::Diagram(r) => stamp!(r, Diagram),
             Record::Flow(r) => stamp!(r, Flow),
-            Record::Decision(r) => stamp!(r, Decision),
+            Record::Decision(mut r) => {
+                // every status it gets is kept, with who gave it
+                if r.transitions.last().is_none_or(|t| t.status != r.status) {
+                    let t = Transition { status: r.status, author: self.author.clone(), time: self.time, extra: Map::new() };
+                    Arc::make_mut(&mut r).transitions.push(t);
+                }
+                stamp!(r, Decision)
+            }
             r => r,
         }
     }
@@ -230,6 +289,9 @@ impl Tx {
         if let Some(f) = unknown(&new).keys().find(|k| fields.contains_key(*k) && !unknown(&old).contains_key(*k)) {
             return Err(no(Code::InvalidField, id, f, format!("There's no field `{f}`.")));
         }
+        if let (Record::Decision(a), Record::Decision(b)) = (&old, &new) {
+            decided(a, b)?;
+        }
         if new != old {
             let new = self.stamped(new, false);
             self.set(kind, id, Some(new));
@@ -281,6 +343,9 @@ impl Tx {
             }
             Record::Object(o) if o.kind == ObjectKind::Root => {
                 return Err(no(Code::InUse, id, "", "This goes with its domain.".into()));
+            }
+            Record::Decision(d) if !is_open(d) => {
+                return Err(no(Code::ReadOnly, id, "", format!("“{name}” was decided, so it stays. It can be marked as superseded instead.")));
             }
             _ => {}
         }
