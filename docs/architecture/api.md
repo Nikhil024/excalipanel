@@ -5,6 +5,7 @@ A [server](sharing.md) has an API at `/api/v1`. Programs read and change shared 
 - **[openapi.json](api/openapi.json)** describes every operation. Each server has its own at `/api/v1/openapi.json`
 - **[operations.csv](api/operations.csv)** says what there is for each operation of the API that this was compared with, or why there's none. Only what it does is
   comparable: addresses and contents are other ones, so a program for that API doesn't work with this one
+- **[The model](api-model.md)** has examples for objects, connections, tags, technologies, teams, decisions, proposals and versions
 
 ## Begin
 
@@ -28,7 +29,7 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Idempotency-Key: ad
 | Change what isn't locked, comment, work on proposals | No | Yes | Yes |
 | Change what teams have locked | No | No | Yes |
 | Share by link | No | If editors can | If there can be links |
-| Go back to a version, import, members, invitations, new and deleted landscapes | No | No | Yes, if it's for all landscapes |
+| Go back to a version, delete one, import, members, invitations, new and deleted landscapes | No | No | Yes, if it's for all landscapes |
 | Make keys, or delete the organization | No | No | No, only people do |
 
 - A key is for all landscapes of its organization, or for some. Any other is as if it weren't there

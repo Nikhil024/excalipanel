@@ -301,7 +301,10 @@ fn without_an_ai_it_says_so() {
 
 #[test]
 fn an_ai_is_set_up_with_care() {
+    use excalidraw_rs::ai::Service;
     use excalipanel_service::config::Config;
+    // those that the app knows are asked in their own way
+    assert_eq!(["https://api.openai.com/v1/", "https://ai.example.com/v1", "http://localhost:11434/v1"].map(Service::at), [Service::OpenAi, Service::Compatible, Service::Compatible]);
     let of = |all: &[(&str, &str)]| {
         let all: Vec<(String, String)> = all.iter().map(|(k, v)| (format!("EXCALIPANEL_{k}"), v.to_string())).chain([("EXCALIPANEL_ADDRESS".into(), "https://x.example.com".into())]).collect();
         Config::from_env(|n| all.iter().find(|a| a.0 == n).map(|a| a.1.clone()))

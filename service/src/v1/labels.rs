@@ -437,7 +437,7 @@ fn technology_operations() -> Vec<Operation> {
                 let o = c.id("organization")?;
                 Ok(Answer::file("image/png", "picture.png", c.s.technology_picture(Some((&o, &c.key.id)), &c.id("technology")?)?))
             }),
-        op(Method::PUT, "/organizations/{organization}/technologies/{technology}/picture", "technologies.setPicture", "Gives a technology of the organization a picture. It's sent along with the key, so there's no address that somebody else could use")
+        op(Method::PUT, "/organizations/{organization}/technologies/{technology}/picture", "technologies.setPicture", "Gives a technology of the organization a picture, which is sent as it is")
             .like(&["catalog/technologies/create-signed-icon-url"]).needs(Level::Admin).takes_file::<Picture>("image/*").gives::<Own>().does(|c| {
                 if c.body.is_empty() {
                     return Err(Error::Bad("There's no picture in what was sent.".into()));

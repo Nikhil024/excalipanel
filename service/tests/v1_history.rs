@@ -64,17 +64,17 @@ fn a_proposal_is_merged_once() {
     assert_eq!((v["merged"].as_bool(), p.caption("")), (Some(false), String::new()));
     // merged, and the answer got lost
     let once = [("idempotency-key", "m1")];
-    let body = Some(json!({ "reviewed": d["reviewed"] }));
-    let a = p.k.with("POST", &p.at("drafts/d1/merge"), body.clone(), &once);
+    let body = json!({ "reviewed": d["reviewed"] });
+    let a = p.k.with("POST", &p.at("drafts/d1/merge"), Some(body.clone()), &once);
     assert_eq!((a.status, a.json["merged"].as_bool()), (200, Some(true)), "{}", a.text);
     p.c.s.s.store.db().execute("DELETE FROM answers", []).unwrap();
-    let b = p.k.with("POST", &p.at("drafts/d1/merge"), body.clone(), &once);
+    let b = p.k.with("POST", &p.at("drafts/d1/merge"), Some(body.clone()), &once);
     assert_eq!((b.status, &b.json["version"], b.header("revision")), (200, &a.json["version"], a.header("revision")), "{}", b.text);
     // twice is refused, and does nothing
     let seq = p.c.ann.open(&p.c.l).seq;
     let now = p.get("drafts/d1");
     assert_eq!((now["status"].as_str(), now["reviewed"].is_null()), (Some("merged"), true));
-    for body in [body.unwrap(), json!({ "reviewed": { "model": 999, "draft": 999 } }), json!({ "reviewed": d["reviewed"], "preview": true })] {
+    for body in [body, json!({ "reviewed": { "model": 999, "draft": 999 } }), json!({ "reviewed": d["reviewed"], "preview": true })] {
         assert_eq!(said(&p.send("POST", "drafts/d1/merge", body)), (409, "conflict"));
     }
     assert_eq!(wrong(&p.send("PATCH", "objects/stock?draft=d1", json!({ "caption": "Late" }))), (422, "read-only"));
