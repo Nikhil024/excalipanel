@@ -32,6 +32,18 @@ real server over a connection that they cut. S are the ones in `service/tests/la
 C06, C07, C08, C11, C17 and C18 are in [organizations](status-organizations.md), and S01 to S08 in [the web viewer](status-web.md). C22,
 editing in a browser, is only for if you want that: nothing was made for it. The web viewer shows, and the app edits.
 
+## After a review
+
+Somebody who hadn't written it looked for mistakes in the server and the app, and found 22, most with a test that failed. All are mended. Those tests are in
+`service/tests/reviewed.rs`, and `copies_end_up_the_same` now also has lost answers and reloads in between. The worst were:
+
+- Undoing something that one made also deleted what others had put into it since
+- If an answer got lost and then all of it was loaded again, nothing was sent any more
+- After the server was put back from a backup, copies in the app could go on without what came next, and say that all is well
+- Publishing cleaned the model but not the names and notes of versions and proposals, nor who made decisions
+- An invitation by somebody who lost their own access could still be accepted
+- One damaged landscape kept the server from making backups at all
+
 ## Not shown, or not as asked
 
 - No real identity provider, mail server or proxy was used. The tests have an identity provider of their own that speaks OpenID Connect, and a mailbox

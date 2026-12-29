@@ -20,6 +20,8 @@ pub struct Config {
     pub operators: Vec<String>,
     /// What sends mail. Without it invitations are passed on by hand.
     pub mail: Option<Arc<dyn crate::mail::Post>>,
+    /// How often it's looked at whether somebody who listens still may.
+    pub look: std::time::Duration,
     /// Where it's looked up whether a domain is somebody's.
     pub dns: Arc<dyn crate::joining::Dns>,
 }
@@ -43,7 +45,7 @@ impl std::fmt::Debug for Provider {
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, dns: Arc::new(crate::joining::System) }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), dns: Arc::new(crate::joining::System) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -78,6 +80,7 @@ impl Config {
             _ => return Err("EXCALIPANEL_SMTP and EXCALIPANEL_MAIL_FROM are only of use together".into()),
         };
         Ok(Config {
+            look: std::time::Duration::from_secs(60),
             data: get("DATA").unwrap_or("data".into()).into(),
             listen: listen.parse().map_err(|_| format!("EXCALIPANEL_LISTEN has to be like 127.0.0.1:8080, and {listen} isn't"))?,
             address: address.trim_end_matches('/').into(),

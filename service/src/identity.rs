@@ -125,8 +125,8 @@ impl Identity {
         if begun.len() > 10_000 {
             return Err(Error::TooMany);
         }
-        // only to a page of this server
-        let next = if next.starts_with('/') && !next.starts_with("//") && !next.contains('\\') { next } else { "/" };
+        // only to a page of this server. Browsers leave out some characters, which would make another address of it
+        let next = if next.starts_with('/') && !next.starts_with("//") && next.bytes().all(|b| b.is_ascii_graphic() && b != b'\\') { next } else { "/" };
         begun.insert(state.secret().clone(), Begun { nonce, verifier, next: next.into(), app, time: now });
         Ok((url.to_string(), state.secret().clone()))
     }

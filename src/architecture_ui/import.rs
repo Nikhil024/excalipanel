@@ -37,6 +37,9 @@ impl Importing {
 impl App {
     /// Opens the page to import something into the project in front.
     pub fn ask_import(&mut self) {
+        if !self.may("replace") {
+            return self.tell_no_right();
+        }
         self.turn_to(Page::Import);
     }
 
@@ -229,6 +232,9 @@ impl App {
     /// Does all of it as one step, and shows what's new.
     pub fn import_now(&mut self, found: Import) {
         let n = found.rows.iter().filter(|r| r.action != Action::Keep).count();
+        if !self.may("replace") {
+            return self.tell_no_right();
+        }
         let Some(commands) = self.session().map(|s| found.finished(s.model(), &mut new_id, now_ms())) else { return };
         if !self.carry_out_asking("Import", commands) {
             return;

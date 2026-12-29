@@ -24,8 +24,8 @@ pub enum Said {
     Online,
     Offline(String),
     Change(Box<Delta>),
-    /// All of it, as too much was missed.
-    Whole(Box<Project>, u64),
+    /// All of it, as too much was missed, with its number and what the server's database is called.
+    Whole(Box<Project>, u64, String),
     /// Nothing had to be done for a request.
     Nothing(Id),
     Refused { request: Id, why: String, both: Vec<Overlap> },
@@ -61,6 +61,10 @@ pub struct Line {
     pub at: Id,
 }
 
+fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 struct Shared {
     account: Account,
     landscape: Id,
@@ -71,6 +75,8 @@ struct Shared {
     seq: AtomicU64,
     /// Whether all of it is needed, and not only what's new.
     anew: AtomicBool,
+    /// The database that the copy is of. One that was put back from a backup is another one.
+    of: Mutex<String>,
     organization: Mutex<Id>,
     at: Id,
 }
@@ -113,7 +119,7 @@ impl Shared {
             self.whole()?;
             self.anew.store(false, Ordering::Relaxed);
         }
-        let url = format!("{}/api{}?after={}&as={}", self.account.server, self.path("/events"), self.seq.load(Ordering::Relaxed), self.at);
+        let url = format!("{}/api{}?after={}&as={}&of={}", self.account.server, self.path("/events"), self.seq.load(Ordering::Relaxed), self.at, held(&self.of));
         let agent = agent(None, crate::ai::is_here(&self.account.server));
         let away = |e: String| Trouble::Away(format!("The server can't be reached: {e}"));
         let mut a = agent.get(&url).header("authorization", format!("Bearer {}", self.account.token)).call().map_err(|e| away(e.to_string()))?;
@@ -143,8 +149,9 @@ impl Shared {
         match name {
             "change" => {
                 let d: Delta = serde_json::from_str(data).map_err(|e| Trouble::Away(format!("The server tells of something that can't be read: {e}")))?;
-                self.seq.store(d.seq, Ordering::Relaxed);
+                let seq = d.seq;
                 self.say(Said::Change(Box::new(d)));
+                self.seq.store(seq, Ordering::Relaxed);
             }
             "ready" => {
                 self.say(Said::Online);
@@ -190,9 +197,10 @@ impl Shared {
     }
 
     fn whole(&self) -> Result<(), Trouble> {
-        let (p, seq) = fetch(&self.account, &self.landscape)?;
+        let (p, seq, of) = fetch(&self.account, &self.landscape)?;
+        self.say(Said::Whole(Box::new(p), seq, of.clone()));
         self.seq.store(seq, Ordering::Relaxed);
-        self.say(Said::Whole(Box::new(p), seq));
+        *held(&self.of) = of;
         Ok(())
     }
 
@@ -203,7 +211,8 @@ impl Shared {
                 match done {
                     // what came of it is told with all the others, in order
                     Ok(v) => {
-                        if serde_json::from_value::<Delta>(v).is_ok_and(|d| d.is_empty()) {
+                        // or it was told already, before all of it was loaded again
+                        if serde_json::from_value::<Delta>(v).is_ok_and(|d| d.is_empty() || d.seq <= self.seq.load(Ordering::Relaxed)) {
                             self.say(Said::Nothing(r.id.clone()));
                         }
                         Ok(())
@@ -262,12 +271,14 @@ impl Shared {
             if self.is_over() {
                 return;
             }
-            if let (true, Out::Request(r)) = (std::mem::take(&mut without), &o) {
+            if let Out::Request(r) = &o
+                && std::mem::take(&mut without)
+            {
                 self.say(Said::Unanswered(r.id.clone()));
                 continue;
             }
             let Err(e) = self.send(&o) else { continue };
-            without = matches!(o, Out::PutImage(_));
+            without |= matches!(o, Out::PutImage(_));
             match e {
                 Trouble::SignedOut => self.say(Said::SignedOut),
                 Trouble::NotThere => self.say(Said::NoAccess),
@@ -286,12 +297,12 @@ impl Shared {
     }
 }
 
-/// All of a landscape but for its images, and the number of its last change.
-pub fn fetch(a: &Account, landscape: &str) -> Result<(Project, u64), Trouble> {
+/// All of a landscape but for its images, the number of its last change, and what the server's database is called.
+pub fn fetch(a: &Account, landscape: &str) -> Result<(Project, u64, String), Trouble> {
     let odd = || Trouble::Away("The server gave an answer that makes no sense".into());
     let mut v = a.ask("GET", &format!("/landscapes/{landscape}/project"), None)?;
     let p: Project = serde_json::from_value(v["project"].take()).map_err(|_| odd())?;
-    Ok((p, v["seq"].as_u64().ok_or_else(odd)?))
+    Ok((p, v["seq"].as_u64().ok_or_else(odd)?, v["of"].as_str().unwrap_or_default().into()))
 }
 
 /// Nothing if the server doesn't have it either.
@@ -312,13 +323,13 @@ pub fn image(a: &Account, landscape: &str, id: &str) -> Result<Option<FileData>,
 }
 
 impl Line {
-    /// `seq` is the last change that's known. Without one all of it is sent first.
-    pub fn open(ctx: &Context, account: Account, landscape: &str, seq: Option<u64>) -> Line {
+    /// `seq` is the last change that's known, and `of` the database it's from. Without one all of it is sent first.
+    pub fn open(ctx: &Context, account: Account, landscape: &str, seq: Option<u64>, of: &str) -> Line {
         let (tell, said) = channel();
         let (out, todo) = channel::<Out>();
         let (ended, hurry) = (Arc::<AtomicBool>::default(), Arc::<AtomicBool>::default());
         let at = crate::model::new_id();
-        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), ended: ended.clone(), hurry: hurry.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), organization: Mutex::default(), at: at.clone() });
+        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), ended: ended.clone(), hurry: hurry.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), organization: Mutex::default(), of: Mutex::new(of.into()), at: at.clone() });
         let (listening, telling) = (s.clone(), s.clone());
         let (places, moves) = channel();
         std::thread::spawn(move || keep_listening(&listening));

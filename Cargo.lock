@@ -1716,6 +1716,7 @@ dependencies = [
  "lettre",
  "openidconnect",
  "rand 0.10.5",
+ "roxmltree",
  "rsa",
  "rusqlite",
  "serde",

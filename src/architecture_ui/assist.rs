@@ -415,7 +415,14 @@ impl App {
 
     fn send(&mut self, ctx: &egui::Context, a: &mut Asking, to: Access, q: Question) {
         a.problem = None;
-        a.waiting = Some(ai::aside(ctx, move || ai::whole_answer(&to, &q)));
+        // a server is asked once more, right before anything goes out
+        let there = self.shared().map(|x| (x.account.clone(), x.landscape.clone()));
+        a.waiting = Some(ai::aside(ctx, move || {
+            if let Some((account, landscape)) = there {
+                super::sharing::ask_whether_ai_may(&account, &landscape, &to.model)?;
+            }
+            ai::whole_answer(&to, &q)
+        }));
     }
 
     /// The domains that it touches, each of which can be left out.

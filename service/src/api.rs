@@ -364,7 +364,7 @@ async fn project(State(s): State<App>, method: Method, headers: HeaderMap, Path(
         let (p, seq) = s.hub.look(&l, |x| (x.project().clone(), x.seq))?;
         let project = String::from_utf8(store::to_json(&p)?).expect("JSON is text");
         let images = serde_json::to_string(&s.store.image_prints(&l)?.into_iter().map(|i| i.0).collect::<Vec<_>>())?;
-        Ok(([(header::CONTENT_TYPE, "application/json")], format!("{{\"seq\":{seq},\"images\":{images},\"project\":{project}}}")).into_response())
+        Ok(([(header::CONTENT_TYPE, "application/json")], format!("{{\"seq\":{seq},\"of\":\"{}\",\"images\":{images},\"project\":{project}}}", s.store.name()?)).into_response())
     }).await
 }
 
@@ -519,11 +519,13 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
     let after: u64 = last.and_then(|a| a.parse().ok()).ok_or_else(|| Error::Bad("It has to say after which change.".into()))?;
     let (send, get) = tokio::sync::mpsc::channel::<std::result::Result<sse::Event, std::convert::Infallible>>(64);
     let mut rights = s.hub.rights();
-    let (t, id) = (s.clone(), l.clone());
+    let (t, id, of) = (s.clone(), l.clone(), q.get("of").cloned());
     // listening begins before what was missed is looked up, so nothing falls in between
     let (missed, mut news) = apart(move || {
         let (_, news) = t.hub.listen(&id)?;
-        Ok((t.store.changes_after(&id, after, MOST_MISSED)?, news))
+        // a copy of what came after a backup that the server went back to has nothing in common with it
+        let ours = of.is_none_or(|n| t.store.name().is_ok_and(|x| x == n)) && after <= t.store.seq(&id)?;
+        Ok((if ours { t.store.changes_after(&id, after, MOST_MISSED)? } else { None }, news))
     }).await?;
     let left = Left { s: s.clone(), landscape: l.clone(), at: q.get("as").and_then(|a| checked(a).ok()) };
     tokio::spawn(async move {
@@ -549,9 +551,35 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
             let (s, l, user, session) = (s.clone(), l.clone(), me.user.clone(), me.session.clone());
             apart(move || Ok(s.is_session(&session)? && caller(&s.store.db(), &l, &user).is_ok())).await.unwrap_or(false)
         };
+        // a session also ends by itself, however much happens meanwhile
+        let mut look = tokio::time::interval(s.config.look);
+        look.tick().await;
         loop {
             tokio::select! {
+                // whether they still may comes before what there is to tell
+                biased;
                 () = send.closed() => return,
+                r = rights.recv() => {
+                    let mine = match &r {
+                        Ok(r) => r.user.as_ref().is_none_or(|u| *u == me.user),
+                        Err(_) => true,
+                    };
+                    if mine {
+                        if !still(&s).await {
+                            let _ = send.send(Ok(word("no-access"))).await;
+                            return;
+                        }
+                        if send.send(Ok(word("access"))).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+                _ = look.tick() => {
+                    if !still(&s).await {
+                        let _ = send.send(Ok(word("no-access"))).await;
+                        return;
+                    }
+                }
                 e = news.recv() => match e {
                     Ok(Event::Change(d)) if d.seq <= at => {}
                     Ok(Event::Change(d)) if d.seq == at + 1 => {
@@ -568,28 +596,6 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
                     // one was missed as it was too slow, or the landscape was closed. It asks again from where it was
                     Ok(Event::Change(_)) | Err(RecvError::Lagged(_)) | Err(RecvError::Closed) => return,
                 },
-                r = rights.recv() => {
-                    let mine = match &r {
-                        Ok(r) => r.user.as_ref().is_none_or(|u| *u == me.user),
-                        Err(_) => true,
-                    };
-                    if mine {
-                        if !still(&s).await {
-                            let _ = send.send(Ok(word("no-access"))).await;
-                            return;
-                        }
-                        if send.send(Ok(word("access"))).await.is_err() {
-                            return;
-                        }
-                    }
-                }
-                () = tokio::time::sleep(std::time::Duration::from_secs(60)) => {
-                    // a session also ends by itself
-                    if !still(&s).await {
-                        let _ = send.send(Ok(word("no-access"))).await;
-                        return;
-                    }
-                }
             }
         }
     });

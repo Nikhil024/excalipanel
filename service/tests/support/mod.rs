@@ -243,6 +243,15 @@ impl Server {
         Server { s, idp, address, time, data, wire }
     }
 
+    /// Has another server take its place at the same address, with other data.
+    pub fn go_on_with(&mut self, data: PathBuf) {
+        let c = Config { data: data.clone(), ..self.s.config.clone() };
+        let t = self.time.clone();
+        self.s = Service::open(c, Arc::new(move || t.load(Ordering::SeqCst))).unwrap();
+        self.data = data;
+        *self.wire.to.lock().unwrap() = Some(listen(api::router(self.s.clone())).port());
+    }
+
     pub fn pass(&self, ms: i64) {
         self.time.fetch_add(ms, Ordering::SeqCst);
     }

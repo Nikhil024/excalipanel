@@ -86,8 +86,14 @@ impl Hub {
 
     fn live(&self, landscape: &str) -> Result<Arc<Mutex<Live>>> {
         loop {
-            if let Some(l) = held(&self.open).get(landscape) {
-                return Ok(l.clone());
+            {
+                let mut open = held(&self.open);
+                match open.get(landscape) {
+                    // something went wrong in the middle of a change, so it's what was kept that counts
+                    Some(l) if l.is_poisoned() => drop(open.remove(landscape)),
+                    Some(l) => return Ok(l.clone()),
+                    None => {}
+                }
             }
             // a large one takes a moment, which nobody else should wait for
             let (p, seq) = self.store.landscape(landscape)?;

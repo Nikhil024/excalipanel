@@ -412,7 +412,7 @@ fn back(from: &Map<String, Value>, to: &Map<String, Value>, now: &Map<String, Va
 }
 
 /// The commands that take back a change, or do it again if `again`, on a model that others may have changed since. What they
-/// changed stays, so it can be that nothing is left to do.
+/// changed stays, so it can be that nothing is left to do. If others built on what was made, all of it stays.
 pub fn taking_back(m: &Model, set: &ChangeSet, again: bool) -> Vec<Command> {
     let side = |c: &Change| if again { (c.before.clone(), c.after.clone()) } else { (c.after.clone(), c.before.clone()) };
     let mut out: Vec<Command> = vec![];
@@ -460,6 +460,11 @@ pub fn taking_back(m: &Model, set: &ChangeSet, again: bool) -> Vec<Command> {
         {
             let gone = Command::Delete { kind: c.kind, id: c.id.clone() };
             if let Ok(m) = tried(&left, std::slice::from_ref(&gone), 0) {
+                // whatever goes along has to be one's own too, and nothing of others may lose what it's about
+                let own = |k: Kind, id: &str| set.changes.iter().any(|c| c.kind == k && c.id == id && matches!(side(c), (Some(_), None)));
+                if super::history::diff(&left, &m).changes.iter().any(|c| !own(c.kind, &c.id) && !matches!((&c.before, &c.after), (Some(a), Some(b)) if fields_only_quiet(a, b))) {
+                    return vec![];
+                }
                 left = m;
                 out.push(gone);
             }

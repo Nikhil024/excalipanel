@@ -213,8 +213,7 @@ fn anything_can_be_taken_back() {
         }
         for c in theirs.iter().filter(|c| c.before.is_none() && !set.changes.iter().any(|m| m.id == c.id)) {
             let kept = s.model().get(c.kind, &c.id).is_some();
-            // unless it was within what's one's own, and went with it
-            assert!(kept || now.get(c.kind, &c.id).is_none() || set.changes.iter().any(|m| m.before.is_none()), "{seed}: something of theirs is gone");
+            assert!(kept || now.get(c.kind, &c.id).is_none(), "{seed}: something of theirs is gone");
         }
     }
     println!("{all} changes, {refused} that couldn't be taken back after others");
@@ -307,7 +306,8 @@ fn send(h: &mut Hub, s: &mut Session, who: &str, lost: bool) {
         return;
     }
     match said {
-        // what it did comes with the other changes, in order
+        // what it did comes with the other changes, in order, unless that was before all of it was loaded again
+        Said::Done if h.done[&r.id] < s.mirror().unwrap().seq as usize => s.was_done(&r.id),
         Said::Done => {}
         Said::Nothing => s.was_done(&r.id),
         Said::No(why, both) => s.was_refused(&r.id, &why, both, 1),
@@ -336,7 +336,9 @@ fn copies_end_up_the_same() {
             let who = dice.roll(3);
             let away = dice.roll(4) == 0;
             let (name, s) = &mut all[who];
-            match dice.roll(12) {
+            match dice.roll(13) {
+                // too much was missed, or the server was put back
+                12 if !away => s.take_whole(h.s.project().clone(), h.seq),
                 0..=4 => {
                     let draft = s.project().drafts.iter().find(|d| d.status == DraftStatus::InProgress).map(|d| d.id.clone());
                     if let Some(d) = draft.filter(|_| dice.roll(4) == 0) {

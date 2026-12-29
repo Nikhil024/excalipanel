@@ -63,15 +63,23 @@ pub struct NewTechnology {
     pub picture: Option<String>,
 }
 
+/// Whether an SVG has only what an icon needs, and not too much of it. It goes by what's read of it, as a name can be written in many ways.
+fn is_plain_svg(text: &str) -> bool {
+    // entities can be anything, and an icon has none
+    let Ok(x) = roxmltree::Document::parse_with_options(text, roxmltree::ParsingOptions { allow_dtd: false, nodes_limit: 5000, ..Default::default() }) else { return false };
+    let names: Vec<String> = x.descendants().filter(|n| n.is_element()).map(|n| n.tag_name().name().to_lowercase()).collect();
+    let count = |all: &[&str]| names.iter().filter(|n| all.contains(&n.as_str())).count();
+    let odd = count(&["image", "feimage", "filter", "pattern", "foreignobject", "script", "marker"]);
+    let runs = x.descendants().flat_map(|n| n.attributes()).any(|a| a.value().to_lowercase().contains("javascript:") || a.name().to_lowercase().starts_with("on"));
+    odd == 0 && !runs && count(&["use"]) <= 16 && count(&["mask", "clippath"]) <= 32
+}
+
 /// Any picture as a small PNG. An SVG is drawn here, once and with nothing from elsewhere, so nobody ever gets the SVG itself. What
 /// could take very long to draw is refused before that.
 pub fn safe_picture(bytes: &[u8]) -> Result<Vec<u8>> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(1000)]).to_lowercase();
     if head.contains("<svg") || head.contains("<?xml") || head.contains("<!doctype") {
-        let all = String::from_utf8_lossy(bytes).to_lowercase();
-        let count = |w: &str| all.matches(w).count();
-        let odd = ["<!entity", "<image", "<feimage", "<filter", "<pattern", "<foreignobject", "<script", "javascript:"].iter().any(|w| all.contains(w));
-        if bytes.len() > MOST_SVG || odd || count("<use") > 16 || count("<mask") + count("<clippath") > 32 || count("<") > 5000 {
+        if bytes.len() > MOST_SVG || !is_plain_svg(&String::from_utf8_lossy(bytes)) {
             return Err(Error::Bad("This SVG is too large, or has things in it that an icon doesn't need, such as scripts, filters or other pictures. Try it as PNG.".into()));
         }
     }

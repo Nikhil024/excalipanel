@@ -91,7 +91,9 @@ IcePanel's guides say two things about what's nested, so this takes the stricter
    different things on a diagram go together. If it's the same field, or something that's gone, nothing is done, and the app is told what
    it was about
 5. In the app a change is seen at once. It's sent behind that, and what comes from others goes below what's still to be sent.
-   Undo takes back what's one's own and nothing else
+   Undo takes back what's one's own and nothing else. If others built on something, it can't be undone any more, and it says so
+6. If the server was put back from a backup, whoever has a copy of what came after that loads all of it again. A backup has a name of its own,
+   which tells them apart, also once the numbers are the same again
 
 ## Without a connection
 

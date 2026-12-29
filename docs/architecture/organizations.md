@@ -89,7 +89,8 @@ or all of them. It's the same as the app has for your own projects, but of every
 ## AI
 
 At first AI may not be used on landscapes of an organization. An admin can allow it, for all models or only for those they write down. The app asks
-the server each time before it uses AI on a shared landscape, and no answer is a no. What you've set on your computer can make it stricter, but
+the server each time before it sends something of a shared landscape to an AI, and no answer is a no. For AI apps that work in Excalipanel it goes by what the
+server told last, which is at once when it changes, and by nothing without a connection. What you've set on your computer can make it stricter, but
 never the other way round.
 
 **This is a rule for the app.** Somebody who may read a landscape can also copy what's in it to another program, and no server can keep them

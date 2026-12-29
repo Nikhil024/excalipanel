@@ -26,7 +26,9 @@ pub fn write(store: &Store, to: &Path) -> Result<()> {
         db.backup("main", &half, None::<fn(rusqlite::backup::Progress)>)?;
         drop(db);
         // so that it's one file, whatever is done with it
-        Connection::open(&half)?.pragma_update(None, "journal_mode", "DELETE")?;
+        let copy = Connection::open(&half)?;
+        copy.pragma_update(None, "journal_mode", "DELETE")?;
+        crate::store::renamed(&copy, true)?;
     }
     check(&half)?;
     std::fs::rename(&half, to)?;
@@ -45,16 +47,33 @@ fn open(file: &Path) -> Result<Connection> {
     Ok(Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?)
 }
 
+/// Whether it's time for another one. That goes by those that are there, as the server may have been started again since.
+pub fn is_due(dir: &Path, now: i64) -> bool {
+    let last = made(dir).pop().and_then(|p| Some(p.file_stem()?.to_str()?.strip_prefix("excalipanel-")?.to_string()));
+    let last = last.and_then(|d| chrono::NaiveDateTime::parse_from_str(&d, "%Y-%m-%d-%H%M%S").ok()).map(|d| d.and_utc().timestamp_millis());
+    // one from the future is of a clock that was wrong
+    last.is_none_or(|l| now - l >= DAY || l > now + DAY)
+}
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+/// Those that were made each day, the oldest first.
+fn made(dir: &Path) -> Vec<PathBuf> {
+    let Ok(all) = std::fs::read_dir(dir) else { return vec![] };
+    let mut all: Vec<PathBuf> = all.flatten().map(|f| f.path()).filter(|p| {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        name.starts_with("excalipanel-") && name.ends_with(".db")
+    }).collect();
+    all.sort();
+    all
+}
+
 /// Makes one into a folder, and deletes the oldest of those made like this.
 pub fn keep(store: &Store, dir: &Path, now: i64, most: usize) -> Result<PathBuf> {
     excalidraw_rs::app::private_dir(dir)?;
     let to = dir.join(format!("excalipanel-{}.db", day(now)));
     write(store, &to)?;
-    let mut all: Vec<PathBuf> = std::fs::read_dir(dir)?.flatten().map(|f| f.path()).filter(|p| {
-        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        name.starts_with("excalipanel-") && name.ends_with(".db")
-    }).collect();
-    all.sort();
+    let mut all = made(dir);
     let old = all.len().saturating_sub(most);
     for p in all.drain(..old) {
         std::fs::remove_file(p)?;

@@ -335,6 +335,10 @@ impl Service {
                 "asked" => Err(Error::Conflict("You've asked already. An admin has to look at it.".into())),
                 "declined" => Err(Error::Conflict("An admin turned this down. Talk to them, or ask again in a month.".into())),
                 _ => {
+                    let q = "UPDATE join_requests SET settled = NULL, outcome = '', words = ? WHERE id = (SELECT id FROM join_requests WHERE organization = ? AND user = ? AND outcome = 'withdrawn' ORDER BY settled DESC LIMIT 1)";
+                    if t.execute(q, params![words.trim(), organization, me.user])? > 0 {
+                        return Ok(false);
+                    }
                     t.execute("INSERT INTO join_requests (id, organization, user, words, created) VALUES (?, ?, ?, ?, ?)", params![new_id(), organization, me.user, words.trim(), now])?;
                     Ok(false)
                 }
@@ -346,9 +350,9 @@ impl Service {
         Ok(is_in)
     }
 
-    /// Takes back that one asked.
+    /// Takes back that one asked. It's kept that they did, so that asking again isn't a way to have admins told again.
     pub fn dont_join(&self, me: &Me, organization: &str) -> Result<()> {
-        let n = self.store.db().execute("DELETE FROM join_requests WHERE organization = ? AND user = ? AND settled IS NULL", params![organization, me.user])?;
+        let n = self.store.db().execute("UPDATE join_requests SET settled = ?, outcome = 'withdrawn' WHERE organization = ? AND user = ? AND settled IS NULL", params![self.now(), organization, me.user])?;
         if n > 0 { Ok(()) } else { Err(Error::NotFound) }
     }
 
@@ -358,7 +362,7 @@ impl Service {
         let db = self.store.db();
         admin(&db, organization, user)?;
         let q = "SELECT r.id, u.name, u.email, r.words, r.created, r.settled, r.outcome, r.reason FROM join_requests r JOIN users u ON u.id = r.user
-            WHERE r.organization = ? ORDER BY r.settled IS NOT NULL, r.created DESC, r.id";
+            WHERE r.organization = ? AND r.outcome <> 'withdrawn' ORDER BY r.settled IS NOT NULL, r.created DESC, r.id";
         let mut q = db.prepare_cached(q)?;
         let rows = q.query_map([organization], |r| {
             Ok(JoinRequest { id: r.get(0)?, name: r.get(1)?, email: r.get(2)?, words: r.get(3)?, created: r.get(4)?, settled: r.get(5)?, outcome: r.get(6)?, reason: r.get(7)? })

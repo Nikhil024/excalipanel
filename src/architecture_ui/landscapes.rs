@@ -79,7 +79,7 @@ impl App {
                 self.duplicate_landscape();
             }
             ui.separator();
-            if !self.view && item(ui, t("arch.import_model", "Import a model…"), "") {
+            if !self.view && self.may("replace") && item(ui, t("arch.import_model", "Import a model…"), "") {
                 self.ask_import();
             }
             self.picture_entry(ui);
@@ -153,6 +153,9 @@ impl App {
         if self.arch.as_ref().map(|v| v.project) == here {
             // it couldn't be opened, and that was said
             return;
+        }
+        if !self.may("replace") {
+            return self.tell_no_right();
         }
         let Project { model, files, .. } = from;
         let Some(s) = self.session_mut() else { return };

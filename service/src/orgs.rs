@@ -67,10 +67,12 @@ pub struct Member {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
     pub role: Role,
-    /// For landscapes without a grant of their own, also for those that come later.
-    pub everywhere: Access,
+    /// For landscapes without a grant of their own, also for those that come later. This and the last one are only for admins as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub everywhere: Option<Access>,
     pub joined: i64,
-    pub seen: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<i64>,
 }
 
 /// Somebody, as far as one landscape is concerned.
@@ -251,8 +253,8 @@ impl Service {
         let all = role(&db, organization, user)? == Role::Admin;
         let mut q = db.prepare_cached("SELECT m.user, u.name, u.email, m.role, m.everywhere, m.joined, m.seen FROM members m JOIN users u ON u.id = m.user WHERE m.organization = ? ORDER BY u.name COLLATE NOCASE, u.id")?;
         let rows = q.query_map([organization], |r| {
-            let email: String = r.get(2)?;
-            Ok(Member { user: r.get(0)?, name: r.get(1)?, email: all.then_some(email), role: read(r.get(3)?)?, everywhere: read(r.get(4)?)?, joined: r.get(5)?, seen: r.get(6)? })
+            let (email, everywhere, seen) = (r.get(2)?, read(r.get(4)?)?, r.get(6)?);
+            Ok(Member { user: r.get(0)?, name: r.get(1)?, email: all.then_some(email), role: read(r.get(3)?)?, everywhere: all.then_some(everywhere), joined: r.get(5)?, seen: all.then_some(seen) })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -262,12 +264,10 @@ impl Service {
         self.store.all(|t| {
             admin(t, organization, by)?;
             let was = role(t, organization, user)?;
+            let could = given(t, organization, user)?;
             if let Some(r) = new_role {
                 if was == Role::Admin && r != Role::Admin {
                     another_admin(t, organization, user)?;
-                }
-                if r < was {
-                    crate::invites::withdraw_all(t, organization, user, self.now())?;
                 }
                 t.execute("UPDATE members SET role = ? WHERE organization = ? AND user = ?", params![word(r), organization, user])?;
             }
@@ -283,6 +283,11 @@ impl Service {
                     Some(a) => t.execute("INSERT INTO grants (landscape, user, access) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET access = excluded.access", params![l, user, word(a)])?,
                     None => t.execute("DELETE FROM grants WHERE landscape = ? AND user = ?", params![l, user])?,
                 };
+            }
+            // whoever may do less in any way doesn't let in others with what they had
+            let can = given(t, organization, user)?;
+            if role(t, organization, user)? < was || could.iter().any(|(l, a)| can.get(l).is_none_or(|b| b < a)) {
+                crate::invites::withdraw_all(t, organization, user, self.now())?;
             }
             crate::comments::take_back_mail(t, organization, user)?;
             Ok(())
@@ -360,6 +365,16 @@ impl Service {
         self.hub.close(landscape);
         Ok(())
     }
+}
+
+/// What somebody was given: for each landscape, and with an empty id for those that come later.
+fn given(t: &Connection, organization: &str, user: &str) -> Result<std::collections::BTreeMap<Id, Access>> {
+    let q = "SELECT '', m.everywhere FROM members m WHERE m.organization = ?1 AND m.user = ?2 UNION ALL
+        SELECT l.id, COALESCE(g.access, m.everywhere) FROM landscapes l JOIN members m ON m.organization = l.organization AND m.user = ?2
+        LEFT JOIN grants g ON g.landscape = l.id AND g.user = m.user WHERE l.organization = ?1 AND l.deleted IS NULL";
+    let mut q = t.prepare_cached(q)?;
+    let all = q.query_map(params![organization, user], |r| Ok((r.get(0)?, read(r.get(1)?)?)))?.collect::<rusqlite::Result<_>>()?;
+    Ok(all)
 }
 
 pub(crate) fn another_admin(db: &Connection, organization: &str, but: &str) -> Result<()> {

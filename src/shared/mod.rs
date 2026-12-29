@@ -196,6 +196,9 @@ pub struct Stored {
     pub info: Value,
     pub kept: Kept,
     pub files: Value,
+    /// The database of the server that it's a copy of.
+    #[serde(default)]
+    pub of: String,
 }
 
 impl Shelf {
@@ -267,12 +270,12 @@ impl Shelf {
     }
 
     /// Has a copy be written.
-    pub fn keep(&self, a: &Account, landscape: &str, info: &Info, kept: Kept, files: &Files) {
+    pub fn keep(&self, a: &Account, landscape: &str, info: &Info, kept: Kept, files: &Files, of: &str) {
         let Some(f) = self.file(a, landscape) else { return };
         let info = serde_json::json!({ "name": info.name, "organization": info.organization, "role": info.role, "may": info.may, "teams": info.teams, "settings": info.settings });
-        let (server, user, landscape, files) = (a.server.clone(), a.user.clone(), landscape.into(), files.clone());
+        let (server, user, landscape, files, of) = (a.server.clone(), a.user.clone(), landscape.into(), files.clone(), of.to_string());
         self.later(Box::new(move || {
-            let s = Stored { server, user, landscape, info, kept, files: crate::model::files_to_json(&files) };
+            let s = Stored { server, user, landscape, info, kept, files: crate::model::files_to_json(&files), of };
             let done = private_dir(f.parent().expect("it's in a folder")).and_then(|()| write_file(&f, &serde_json::to_vec(&s)?));
             if let Err(e) = done {
                 eprintln!("the copy of a shared landscape couldn't be written: {e}");

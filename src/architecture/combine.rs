@@ -163,50 +163,70 @@ pub struct Prepared {
 }
 
 /// Gets a project ready for a server. Its history stays here, with who did what, and so do paths, mail addresses and keys.
-/// `teams` are those that there are already, by their names. Records keep their ids, so that all in it still fits together.
-pub fn for_a_server(p: &Project, teams: &[(Id, String)], with_past: bool) -> (Project, Prepared) {
+/// `teams` are those that there are already, which take the place of the ones with the same names. Records keep their ids, so that all in it
+/// still fits together.
+pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Result<(Project, Prepared), super::Error> {
     let mut told = Prepared::default();
-    let mut made = |m: &Model| {
-        let mut m = clean(m, &mut told.cleaned);
-        let same: std::collections::HashMap<Id, Id> = m.teams.values().filter_map(|t| {
-            let other = teams.iter().find(|x| plain_name(&x.1) == plain_name(&t.name))?;
-            (other.0 != t.id).then(|| (t.id.clone(), other.0.clone()))
-        }).collect();
-        for (old, new) in &same {
-            let mut t = (*m.teams[old]).clone();
-            t.id = new.clone();
-            m.teams.remove(old);
-            m.teams.insert(new.clone(), Arc::new(t));
+    let made = |m: &Model, told: &mut Prepared| -> Result<(Model, usize, usize), super::Error> {
+        let mut m = clean(m, &mut told.cleaned)?;
+        // who decided something is history as well
+        for d in m.decisions.values_mut().filter(|d| !d.author.is_empty() || d.transitions.iter().any(|t| !t.author.is_empty())) {
+            let d = Arc::make_mut(d);
+            d.author.clear();
+            d.transitions.iter_mut().for_each(|t| t.author.clear());
         }
-        let known: std::collections::HashSet<&Id> = teams.iter().map(|t| &t.0).collect();
+        let same: std::collections::HashMap<Id, &super::Team> = m.teams.values().filter_map(|t| Some((t.id.clone(), teams.iter().find(|x| plain_name(&x.name) == plain_name(&t.name))?))).collect();
+        for (old, new) in &same {
+            m.teams.remove(old);
+            m.teams.insert(new.id.clone(), Arc::new((*new).clone()));
+        }
+        let known: std::collections::HashSet<&Id> = teams.iter().map(|t| &t.id).collect();
         let mut unlocked = 0;
         for o in m.objects.values_mut() {
             let ours = o.teams.iter().any(|t| same.contains_key(t));
-            let teams: Vec<Id> = o.teams.iter().map(|t| same.get(t).unwrap_or(t).clone()).collect();
-            let shut = o.locked && !teams.iter().any(|t| known.contains(t));
+            let mut all: Vec<Id> = vec![];
+            for t in o.teams.iter().map(|t| same.get(t).map_or(t, |s| &s.id)) {
+                if !all.contains(t) {
+                    all.push(t.clone());
+                }
+            }
+            let shut = o.locked && !all.iter().any(|t| known.contains(t));
             if ours || shut {
                 let o = Arc::make_mut(o);
-                o.teams = teams;
+                o.teams = all;
                 o.locked &= !shut;
                 unlocked += usize::from(shut);
             }
         }
-        (m, same.len(), unlocked)
+        Ok((m, same.len(), unlocked))
     };
-    let (model, same, unlocked) = made(&p.model);
-    let versions: Vec<super::Version> = p.versions.iter().filter(|_| with_past).map(|v| super::Version { model: Arc::new(made(&v.model).0), author: String::new(), ..v.clone() }).collect();
-    let drafts: Vec<super::Draft> = p.drafts.iter().filter(|d| with_past && d.status == super::DraftStatus::InProgress).map(|d| {
-        super::Draft { base: Arc::new(made(&d.base).0), model: made(&d.model).0, author: String::new(), contributors: vec![], ..d.clone() }
-    }).collect();
+    fn text(s: &str, told: &mut Prepared) -> String {
+        let c = super::redacted(s);
+        told.cleaned += usize::from(c != s);
+        c
+    }
+    let (model, same, unlocked) = made(&p.model, &mut told)?;
+    let mut versions = vec![];
+    for v in p.versions.iter().filter(|_| with_past) {
+        let model = Arc::new(made(&v.model, &mut told)?.0);
+        versions.push(super::Version { model, author: String::new(), name: text(&v.name, &mut told), notes: text(&v.notes, &mut told), extra: Default::default(), ..v.clone() });
+    }
+    let mut drafts = vec![];
+    for d in p.drafts.iter().filter(|d| with_past && d.status == super::DraftStatus::InProgress) {
+        let (base, model) = (Arc::new(made(&d.base, &mut told)?.0), made(&d.model, &mut told)?.0);
+        let (name, description) = (text(&d.name, &mut told), text(&d.description, &mut told));
+        drafts.push(super::Draft { base, model, author: String::new(), contributors: vec![], name, description, extra: Default::default(), ..d.clone() });
+    }
     (told.teams, told.unlocked, told.versions, told.drafts) = (same, unlocked, versions.len(), drafts.len());
     let models = std::iter::once(&model).chain(versions.iter().map(|v| &*v.model)).chain(drafts.iter().flat_map(|d| [&*d.base, &d.model]));
     let mut files = Files::default();
     models.for_each(|m| files.extend(files_of(m, &p.files)));
-    (Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, extra: Default::default() }, told)
+    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, extra: Default::default() };
+    Ok((out, told))
 }
 
 /// Without paths, addresses and keys in any of its texts.
-fn clean(m: &Model, count: &mut usize) -> Model {
+fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
     fn walk(v: &mut serde_json::Value, count: &mut usize) {
         match v {
             serde_json::Value::String(s) => {
@@ -224,7 +244,12 @@ fn clean(m: &Model, count: &mut usize) -> Model {
     let before = *count;
     let mut v = serde_json::to_value(m).expect("a model is plain data");
     walk(&mut v, count);
-    if *count == before { m.clone() } else { serde_json::from_value(v).unwrap_or_else(|_| m.clone()) }
+    if *count == before {
+        return Ok(m.clone());
+    }
+    // rather nothing than what's private
+    let e = |_| super::Error { code: super::Code::InvalidField, message: "What's private couldn't be taken out of this project, so it isn't sent.".into(), id: String::new(), field: String::new() };
+    serde_json::from_value(v).map_err(e)
 }
 
 /// The images that a model shows, out of those there are.

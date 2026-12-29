@@ -128,7 +128,9 @@ CREATE TABLE link_sessions (
   print TEXT PRIMARY KEY, link TEXT NOT NULL REFERENCES links ON DELETE CASCADE, ends INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX link_sessions_of ON link_sessions (link);
-", crate::comments::TABLES];
+", crate::comments::TABLES, "
+CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+"];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
 pub const BETWEEN: u64 = 200;
@@ -178,7 +180,13 @@ impl Store {
             t.pragma_update(None, "user_version", i as i64 + 1)?;
             t.commit()?;
         }
+        renamed(&db, false)?;
         Ok(Store { db: Mutex::new(db), path: path.into() })
+    }
+
+    /// What this database is called. A backup of it has another name, so that whoever had a copy of what came after that can tell.
+    pub fn name(&self) -> Result<String> {
+        Ok(self.db().query_row("SELECT value FROM about WHERE key = 'name'", [], |r| r.get(0))?)
     }
 
     pub fn db(&self) -> MutexGuard<'_, Connection> {
@@ -207,11 +215,13 @@ impl Store {
 
     /// The project as it is now, with the number of its last change.
     pub fn landscape(&self, id: &str) -> Result<(Project, u64)> {
+        self.seq(id)?;
         project_at(&self.db(), id, None)
     }
 
     /// As it was after a change.
     pub fn landscape_at(&self, id: &str, seq: u64) -> Result<(Project, u64)> {
+        self.seq(id)?;
         project_at(&self.db(), id, Some(seq))
     }
 
@@ -285,6 +295,13 @@ impl Store {
     }
 }
 
+/// Gives a database a name, or another one if it has one and `anew`.
+pub fn renamed(db: &Connection, anew: bool) -> Result<()> {
+    let q = if anew { "INSERT OR REPLACE INTO about (key, value) VALUES ('name', ?)" } else { "INSERT OR IGNORE INTO about (key, value) VALUES ('name', ?)" };
+    db.execute(q, [crate::new_id()])?;
+    Ok(())
+}
+
 /// The same as a part of something larger, such as looking at who may.
 pub fn add_landscape(t: &Connection, organization: &str, user: &str, request: Option<&str>, p: &Project, now: i64) -> Result<Id> {
     if let Some(r) = request
@@ -330,10 +347,10 @@ fn checkpoint(t: &Connection, landscape: &str, seq: u64, p: &Project, now: i64) 
     Ok(())
 }
 
-/// Puts a project together again: from a checkpoint, and each change after it.
+/// Puts a project together again: from a checkpoint, and each change after it. Also one that was deleted, as long as it's kept.
 pub fn project_at(db: &Connection, landscape: &str, seq: Option<u64>) -> Result<(Project, u64)> {
     let most = seq.map_or(i64::MAX, |s| s as i64);
-    let q = "SELECT c.seq, c.print, c.project FROM checkpoints c JOIN landscapes l ON l.id = c.landscape WHERE c.landscape = ? AND l.deleted IS NULL AND c.seq <= ? ORDER BY c.seq DESC LIMIT 1";
+    let q = "SELECT c.seq, c.print, c.project FROM checkpoints c JOIN landscapes l ON l.id = c.landscape WHERE c.landscape = ? AND c.seq <= ? ORDER BY c.seq DESC LIMIT 1";
     let found = db.query_row(q, params![landscape, most], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?))).optional()?;
     let (at, print, blob) = found.ok_or(Error::NotFound)?;
     let json = unpacked(&blob)?;

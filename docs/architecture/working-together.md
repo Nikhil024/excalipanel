@@ -24,7 +24,7 @@ it says how that goes, and who else is there. A click on somebody goes to where 
 
 ![Somebody else on the same diagram](screenshots/373-somebody-else.png)
 
-- **Undo** takes back your own changes, and leaves what others did. If somebody changed the same since, it says that it can't
+- **Undo** takes back your own changes, and leaves what others did. If somebody changed the same since, or built on it, it says that it can't
 - While you drag or write something, what others do waits until you let go
 - To not be seen, turn off **Others see where I am** in the menu next to the name of the landscape
 - Two people can change different fields of the same thing. If it's the same field, the first one stays, and the other's is
@@ -73,5 +73,6 @@ What you do in the copy goes nowhere else.
 
 ## What stays on this computer
 
-A copy of each shared landscape that you had open, so that it's there at once the next time. Signing out deletes these, and so does somebody
+A copy of each shared landscape that you had open, so that it's there at once the next time. Signing out deletes these, and asks first if something in
+them isn't sent yet. So does somebody
 else signing in at the same server. If you lose access to a landscape, its copy is deleted as soon as the app hears about it.
