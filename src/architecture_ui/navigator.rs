@@ -2,12 +2,14 @@
 
 use super::{Carried, kind_icon};
 use crate::app::App;
-use crate::architecture::{Command, Id, Kind, ObjectKind, plain_name};
+use crate::architecture::{Command, Graph, Id, Kind, ObjectKind, plain_name};
 use crate::icons;
 use crate::lang::{t, visual};
 use crate::ui::{Naming, danger_item, icon_button, item, search_box};
 use egui::{FontId, Rect, RichText, Sense, Ui, pos2, vec2};
 use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct Navigator {
@@ -17,8 +19,15 @@ pub struct Navigator {
     focus: bool,
     /// What's folded. The others show what's in them.
     folded: HashSet<Id>,
+    /// How often something was folded or unfolded, to notice it.
+    folds: u64,
+    lines: Option<(Known, Rc<Vec<Line>>)>,
     naming: Option<(Kind, Naming)>,
 }
+
+/// What the lines were worked out for: the graph, which is another one after each change, what's searched for, the domain that's
+/// chosen, and what's folded.
+struct Known(Arc<Graph>, String, Option<Id>, u64);
 
 /// A line of the tree.
 struct Line {
@@ -50,7 +59,23 @@ impl App {
         n.focus = true;
     }
 
-    fn tree(&self) -> Vec<Line> {
+    /// The lines to show. In a large model it takes too long to work them out for each frame.
+    fn tree(&mut self) -> Rc<Vec<Line>> {
+        let Some(g) = self.session().map(|s| s.graph().clone()) else { return Rc::default() };
+        let (only, n) = (self.chosen_domain(), &self.architecture.navigator);
+        if let Some((k, lines)) = &n.lines
+            && Arc::ptr_eq(&k.0, &g)
+            && (&k.1, &k.2, k.3) == (&n.search, &only, n.folds)
+        {
+            return lines.clone();
+        }
+        let known = Known(g, n.search.clone(), only, n.folds);
+        let lines = Rc::new(self.all_lines());
+        self.architecture.navigator.lines = Some((known, lines.clone()));
+        lines
+    }
+
+    fn all_lines(&self) -> Vec<Line> {
         let Some(s) = self.session() else { return vec![] };
         let (m, g) = (s.model(), s.graph());
         let n = &self.architecture.navigator;
@@ -193,6 +218,7 @@ impl App {
                         if !f.remove(&l.id) {
                             f.insert(l.id.clone());
                         }
+                        self.architecture.navigator.folds += 1;
                     }
                 }
                 let ink = if l.kind == Kind::Diagram { crate::ui::accent(v.dark_mode) } else { v.text_color() };

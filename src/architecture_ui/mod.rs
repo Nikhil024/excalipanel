@@ -435,6 +435,10 @@ impl App {
         if let Some(before) = v.diagram.take() {
             v.left.insert(before.clone(), (self.canvas.view(), self.ed.selected.clone()));
             v.trail.push(before);
+            // nobody goes back further
+            if v.trail.len() > 200 {
+                v.trail.remove(0);
+            }
         }
         self.enter(id);
     }

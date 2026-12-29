@@ -25,6 +25,9 @@ enum Sort {
     Changed,
 }
 
+/// How many small pictures are kept.
+const MOST_PICTURES: usize = 300;
+
 /// What a small picture was made for: the project, its state, and whether it's dark.
 type Look = (u64, u64, bool);
 
@@ -294,6 +297,10 @@ impl App {
     /// A small picture of a diagram. They're made one after the other, as there's time.
     pub(super) fn diagram_picture(&mut self, ui: &Ui, d: &Diagram, r: Rect, started: &Instant) {
         let Some((key, s)) = self.arch.as_ref().map(|v| v.project).zip(self.session()) else { return };
+        // there can be hundreds of others above and below
+        if !ui.is_rect_visible(r) {
+            return;
+        }
         let look = (key, s.state(), self.prefs.dark);
         let old = self.architecture.diagrams.pictures.get(&d.id);
         if old.is_none_or(|o| o.0 != look) {
@@ -310,6 +317,10 @@ impl App {
                     let image = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
                     ui.ctx().load_texture("diagram", image, egui::TextureOptions::LINEAR)
                 });
+                // those that were scrolled past are made again when they're needed
+                if self.architecture.diagrams.pictures.len() >= MOST_PICTURES {
+                    self.architecture.diagrams.pictures.clear();
+                }
                 self.architecture.diagrams.pictures.insert(d.id.clone(), (look, texture));
             }
         }
