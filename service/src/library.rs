@@ -78,10 +78,9 @@ fn is_plain_svg(text: &str) -> bool {
 /// could take very long to draw is refused before that.
 pub fn safe_picture(bytes: &[u8]) -> Result<Vec<u8>> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(1000)]).to_lowercase();
-    if head.contains("<svg") || head.contains("<?xml") || head.contains("<!doctype") {
-        if bytes.len() > MOST_SVG || !is_plain_svg(&String::from_utf8_lossy(bytes)) {
-            return Err(Error::Bad("This SVG is too large, or has things in it that an icon doesn't need, such as scripts, filters or other pictures. Try it as PNG.".into()));
-        }
+    let vector = head.contains("<svg") || head.contains("<?xml") || head.contains("<!doctype");
+    if vector && (bytes.len() > MOST_SVG || !is_plain_svg(&String::from_utf8_lossy(bytes))) {
+        return Err(Error::Bad("This SVG is too large, or has things in it that an icon doesn't need, such as scripts, filters or other pictures. Try it as PNG.".into()));
     }
     // a packed one could be anything
     if bytes.starts_with(&[0x1f, 0x8b]) {
