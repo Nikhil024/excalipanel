@@ -1,7 +1,6 @@
 //! A box to find anything the app does by typing a part of its name.
 
 use crate::app::{App, Dialog, Page, Toolbar, Tool};
-use crate::editor::Editor;
 use crate::keys::{Action, SHORTCUTS, Section};
 use crate::lang::t;
 use crate::ui::{Do, accent, search_box};
@@ -84,11 +83,13 @@ fn needs_selection(a: Action) -> bool {
     )
 }
 
-fn makes_sense(a: Action, ed: &Editor) -> bool {
+fn makes_sense(a: Action, app: &App) -> bool {
+    let ed = &app.ed;
     match a {
         Action::Palette => false,
-        Action::Undo => ed.can_undo(),
-        Action::Redo => ed.can_redo(),
+        Action::Model | Action::AddObject => app.arch.is_some(),
+        Action::Undo => app.can_undo(),
+        Action::Redo => app.can_redo(),
         Action::Align(_) => ed.can_align(),
         Action::Distribute(_) => ed.can_distribute(),
         Action::Group => ed.can_group(),
@@ -111,7 +112,7 @@ impl App {
         for s in &SHORTCUTS {
             let a = s.action;
             let works = (!home || a.works_without_drawing()) && (!self.view || a.works_in_view_mode());
-            if !works || !makes_sense(a, &self.ed) {
+            if !works || !makes_sense(a, self) {
                 continue;
             }
             let group = match s.section {

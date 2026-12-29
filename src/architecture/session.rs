@@ -1,7 +1,7 @@
 //! A project while it's open: one model for all tabs that show it, with its history and its file.
 
 use super::{
-    ChangeSet, Command, Domain, Error, Graph, Id, Landscape, Model, Object, ObjectKind, Project, ReadError, Record,
+    Camera, ChangeSet, Command, Domain, Error, Graph, Id, Landscape, Model, Object, ObjectKind, Project, ReadError, Record,
     Transaction, run, swap,
 };
 use crate::model::{Files, new_id, now_ms};
@@ -143,6 +143,13 @@ impl Session {
     pub fn add_files(&mut self, files: &Files) {
         for (id, f) in files {
             self.project.files.entry(id.clone()).or_insert_with(|| f.clone());
+        }
+    }
+
+    /// Notes what's in view on a diagram. That's no change: it's only saved along with one, and isn't undone.
+    pub fn set_camera(&mut self, diagram: &str, camera: Camera) {
+        if let Some(d) = self.project.model.diagrams.get_mut(diagram) {
+            Arc::make_mut(d).camera = Some(camera);
         }
     }
 

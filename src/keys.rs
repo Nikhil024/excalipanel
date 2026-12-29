@@ -66,6 +66,11 @@ pub enum Action {
     FlipX,
     FlipY,
     Lock,
+    NewProject,
+    /// The panel with the architecture model.
+    Model,
+    /// Finds an object for the diagram, or makes one.
+    AddObject,
     /// Finds texts on the canvas.
     Find,
     /// A colour from the canvas: for the stroke, or else the background.
@@ -110,7 +115,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 90] = {
+pub const SHORTCUTS: [Shortcut; 93] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -178,6 +183,7 @@ pub const SHORTCUTS: [Shortcut; 90] = {
         view(A::Present, "present", "app.present", "Start presentation", "F5"),
         view(A::Slides, "slides", "app.slides", "Slides", "F4"),
         view(A::Library, "library", "toolBar.library", "Library", "F6"),
+        view(A::Model, "model", "app.model", "Architecture model", ""),
         view(A::Page(0, -1), "page_up", "app.page_up", "One screen up", "PageUp"),
         view(A::Page(0, 1), "page_down", "app.page_down", "One screen down", "PageDown"),
         view(A::Page(-1, 0), "page_left", "app.page_left", "One screen to the left", "Shift+PageUp"),
@@ -188,6 +194,8 @@ pub const SHORTCUTS: [Shortcut; 90] = {
         view(A::Preferences, "preferences", "labels.preferences", "Preferences", "Ctrl+,"),
         view(A::Shortcuts, "shortcuts", "helpDialog.shortcuts", "Keyboard shortcuts", "?"),
         edit(A::New, "new", "app.new", "New", "Ctrl+N"),
+        edit(A::NewProject, "new_project", "app.new_project", "New architecture project", ""),
+        edit(A::AddObject, "add_object", "app.add_object", "Add an object", "Ctrl+Shift+Space"),
         edit(A::Open, "open", "buttons.load", "Open", "Ctrl+O"),
         edit(A::Save, "save", "buttons.save", "Save", "Ctrl+S"),
         edit(A::SaveAs, "save_as", "buttons.saveAs", "Save as", "Ctrl+Shift+S"),
@@ -286,14 +294,14 @@ impl Action {
     /// These are of use on the page that's there while no drawing is open.
     pub fn works_without_drawing(self) -> bool {
         use Action::*;
-        matches!(self, New | Open | Preferences | Shortcuts | Dark | Palette)
+        matches!(self, New | NewProject | Open | Preferences | Shortcuts | Dark | Palette)
     }
 
     /// These don't change the drawing.
     pub fn works_in_view_mode(self) -> bool {
         use Action::*;
         let tool = matches!(self, Tool(crate::app::Tool::Hand | crate::app::Tool::Laser));
-        let view = matches!(self, ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
+        let view = matches!(self, Model | ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
         let file = matches!(self, Save | SaveAs | Close | NextTab | PreviousTab | Export | CopyPng | CopySvg);
         tool || view || file || self.works_without_drawing()
     }

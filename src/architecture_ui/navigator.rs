@@ -1,0 +1,270 @@
+//! The panel with the whole model: its domains, what's in them, and the diagrams of each.
+
+use super::{Carried, kind_icon};
+use crate::app::App;
+use crate::architecture::{Command, Id, Kind, ObjectKind, plain_name};
+use crate::icons;
+use crate::lang::{t, visual};
+use crate::ui::{Naming, danger_item, icon_button, item, search_box};
+use egui::{FontId, Rect, RichText, Sense, Ui, pos2, vec2};
+use std::collections::HashSet;
+
+#[derive(Default)]
+pub struct Navigator {
+    pub open: bool,
+    search: String,
+    /// What's folded. The others show what's in them.
+    folded: HashSet<Id>,
+    naming: Option<(Kind, Naming)>,
+}
+
+/// A line of the tree.
+struct Line {
+    kind: Kind,
+    id: Id,
+    name: String,
+    icon: &'static str,
+    depth: usize,
+    /// Whether there's something in it, and whether that's shown.
+    folds: Option<bool>,
+    object: Option<ObjectKind>,
+}
+
+enum Wanted {
+    Open(Id),
+    OpenInTab(Id),
+    Show(Id),
+    Rename(Kind, Id, String),
+    NewDiagram(Id),
+    Delete(Kind, Id),
+}
+
+impl App {
+    fn tree(&self) -> Vec<Line> {
+        let Some(s) = self.session() else { return vec![] };
+        let (m, g) = (s.model(), s.graph());
+        let n = &self.architecture.navigator;
+        let wanted = plain_name(&n.search);
+        let mut out = vec![];
+        let mut domains: Vec<_> = m.domains.values().collect();
+        domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
+        for d in domains {
+            let some = !g.children(&d.root).is_empty() || !g.diagrams(&d.root).is_empty();
+            let open = !n.folded.contains(&d.id) || !wanted.is_empty();
+            out.push(Line { kind: Kind::Domain, id: d.id.clone(), name: d.name.clone(), icon: icons::FOLDER, depth: 0, folds: some.then_some(open), object: None });
+            if open {
+                self.branch(&d.root, 1, &mut out);
+            }
+        }
+        if !wanted.is_empty() {
+            // what fits, with what it's in
+            let mut keep = vec![false; out.len()];
+            for i in 0..out.len() {
+                if plain_name(&out[i].name).contains(&wanted) {
+                    let mut depth = out[i].depth + 1;
+                    for j in (0..=i).rev() {
+                        if out[j].depth < depth {
+                            (keep[j], depth) = (true, out[j].depth);
+                        }
+                    }
+                }
+            }
+            let mut k = keep.into_iter();
+            out.retain(|_| k.next() == Some(true));
+        }
+        out
+    }
+
+    fn branch(&self, scope: &str, depth: usize, out: &mut Vec<Line>) {
+        let Some(s) = self.session() else { return };
+        let (m, g) = (s.model(), s.graph());
+        let n = &self.architecture.navigator;
+        for d in g.diagrams(scope) {
+            let name = m.diagrams[d].name.clone();
+            out.push(Line { kind: Kind::Diagram, id: d.clone(), name, icon: icons::DIAGRAM, depth, folds: None, object: None });
+        }
+        let mut inside: Vec<_> = g.children(scope).iter().map(|c| &m.objects[c]).collect();
+        inside.sort_by_cached_key(|o| (o.kind, plain_name(&o.name), o.id.clone()));
+        for o in inside {
+            let some = !g.children(&o.id).is_empty() || !g.diagrams(&o.id).is_empty();
+            let open = !n.folded.contains(&o.id) || !n.search.trim().is_empty();
+            let line = Line { kind: Kind::Object, id: o.id.clone(), name: o.name.clone(), icon: kind_icon(o.kind), depth, folds: some.then_some(open), object: Some(o.kind) };
+            out.push(line);
+            if some && open {
+                self.branch(&o.id, depth + 1, out);
+            }
+        }
+    }
+
+    pub(crate) fn navigator_panel(&mut self, ui: &mut Ui) {
+        let Some(landscape) = self.session().map(|s| s.model().landscape.clone()) else { return };
+        let width = ui.available_width();
+        ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+        let renaming = |n: &Navigator, id: &str| n.naming.as_ref().is_some_and(|n| n.1.id == id);
+        let mut named = None;
+        ui.horizontal(|ui| {
+            let (r, resp) = ui.allocate_exact_size(vec2(width - 66.0, 28.0), Sense::click());
+            if renaming(&self.architecture.navigator, &landscape.id) {
+                named = self.architecture.navigator.naming.as_mut().and_then(|n| n.1.show(ui, r, 15.0));
+            } else {
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &landscape.name));
+                let mut job = egui::text::LayoutJob::simple_singleline(visual(&landscape.name), FontId::proportional(16.0), ui.visuals().text_color());
+                job.wrap = egui::text::TextWrapping::truncate_at_width(r.width());
+                let text = ui.painter().layout_job(job);
+                ui.painter().galley(pos2(r.left(), r.center().y - text.size().y / 2.0), text, ui.visuals().text_color());
+                if resp.on_hover_text(t("app.double_click_rename", "Double-click to rename")).double_clicked() && !self.view {
+                    self.rename_in_tree(Kind::Landscape, &landscape.id, &landscape.name);
+                }
+            }
+            if !self.view {
+                if icon_button(ui, icons::PENCIL, t("app.rename_landscape", "Rename landscape"), false, true, 28.0, "").clicked() {
+                    self.rename_in_tree(Kind::Landscape, &landscape.id, &landscape.name);
+                }
+                if icon_button(ui, icons::PLUS, t("app.new_domain", "New domain"), false, true, 28.0, "").clicked() {
+                    self.ask_new_domain();
+                }
+            }
+        });
+        search_box(ui, &mut self.architecture.navigator.search, t("app.search_model", "Search the model..."), width);
+        let lines = self.tree();
+        let here = self.arch.as_ref().and_then(|v| v.diagram.clone());
+        let on: HashSet<Id> = self.diagram().map(|d| d.placements.values().map(|p| p.object.clone()).collect()).unwrap_or_default();
+        let chosen = self.selected_object().map(|o| o.id.clone());
+        let mut wanted = None;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            for l in &lines {
+                let width = ui.available_width();
+                let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click_and_drag());
+                let x = r.left() + l.depth as f32 * 14.0;
+                if renaming(&self.architecture.navigator, &l.id) {
+                    let r = r.with_min_x(x + 34.0);
+                    named = self.architecture.navigator.naming.as_mut().and_then(|n| n.1.show(ui, r, 13.0)).or(named.take());
+                    continue;
+                }
+                let lit = here.as_ref() == Some(&l.id) || chosen.as_ref() == Some(&l.id);
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &l.name));
+                let v = ui.visuals().clone();
+                if lit || resp.hovered() {
+                    ui.painter().rect_filled(r, 6.0, if lit { v.widgets.active.bg_fill } else { v.widgets.inactive.bg_fill });
+                }
+                if let Some(open) = l.folds {
+                    let at = Rect::from_center_size(pos2(x + 8.0, r.center().y), vec2(14.0, 14.0));
+                    let fold = ui.interact(at.expand(3.0), resp.id.with("fold"), Sense::click());
+                    icons::paint(ui.painter(), at, if open { icons::DOWN } else { icons::CHEVRON }, v.weak_text_color(), 1.3);
+                    if fold.clicked() {
+                        let f = &mut self.architecture.navigator.folded;
+                        if !f.remove(&l.id) {
+                            f.insert(l.id.clone());
+                        }
+                    }
+                }
+                let ink = if l.kind == Kind::Diagram { crate::ui::accent(v.dark_mode) } else { v.text_color() };
+                icons::paint(ui.painter(), Rect::from_center_size(pos2(x + 24.0, r.center().y), vec2(15.0, 15.0)), l.icon, ink, 1.2);
+                let mut job = egui::text::LayoutJob::simple_singleline(visual(&l.name), FontId::proportional(13.0), v.text_color());
+                job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - x - 52.0);
+                let text = ui.painter().layout_job(job);
+                ui.painter().galley(pos2(x + 36.0, r.center().y - text.size().y / 2.0), text, v.text_color());
+                if on.contains(&l.id) {
+                    ui.painter().circle_filled(pos2(r.right() - 9.0, r.center().y), 3.0, crate::ui::accent(v.dark_mode));
+                }
+                let movable = l.object.is_some() && !self.view && here.is_some();
+                if movable && resp.drag_started() {
+                    self.architecture.carried = Some(Carried::Object(l.id.clone()));
+                }
+                let new_tab = resp.middle_clicked() || resp.clicked() && ui.input(|i| i.modifiers.command);
+                match l.kind {
+                    Kind::Diagram if new_tab => wanted = Some(Wanted::OpenInTab(l.id.clone())),
+                    Kind::Diagram if resp.clicked() => wanted = Some(Wanted::Open(l.id.clone())),
+                    Kind::Object if resp.double_clicked() => wanted = Some(Wanted::Show(l.id.clone())),
+                    Kind::Object if resp.clicked() && on.contains(&l.id) => {
+                        let d = self.diagram();
+                        if let Some(p) = d.and_then(|d| d.placements.values().find(|p| p.object == l.id).map(|p| p.id.clone())) {
+                            self.point_out(&p);
+                        }
+                    }
+                    _ => {}
+                }
+                resp.context_menu(|ui| {
+                    ui.set_width(200.0);
+                    if let Some(w) = self.line_menu(ui, l) {
+                        wanted = Some(w);
+                    }
+                });
+            }
+            if lines.is_empty() {
+                ui.label(RichText::new(t("search.noMatch", "No matches found...")).weak());
+            }
+        });
+        if let Some(name) = named {
+            let n = self.architecture.navigator.naming.take();
+            if let (Some((kind, n)), Some(name)) = (n, name) {
+                self.rename_record(kind, &n.id, &name);
+            }
+        }
+        match wanted {
+            Some(Wanted::Open(id)) => self.show_diagram(&id),
+            Some(Wanted::OpenInTab(id)) => self.show_diagram_in_tab(&id),
+            Some(Wanted::Show(id)) => self.go_into(&id),
+            Some(Wanted::Rename(kind, id, name)) => self.rename_in_tree(kind, &id, &name),
+            Some(Wanted::Delete(kind, id)) => self.ask_delete(kind, &id),
+            Some(Wanted::NewDiagram(object)) => {
+                let o = self.session().and_then(|s| s.model().objects.get(&object).cloned());
+                if let Some((o, level)) = o.and_then(|o| Some((o.clone(), o.kind.level_inside()?))) {
+                    self.settle();
+                    self.ask_new_diagram(&o, level);
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn line_menu(&mut self, ui: &mut Ui, l: &Line) -> Option<Wanted> {
+        let mut out = None;
+        let edit = !self.view;
+        if l.kind == Kind::Diagram {
+            if item(ui, t("app.open", "Open"), "") {
+                out = Some(Wanted::Open(l.id.clone()));
+            }
+            if item(ui, t("app.open_in_tab", "Open in a new tab"), "") {
+                out = Some(Wanted::OpenInTab(l.id.clone()));
+            }
+        }
+        let scope = match l.kind {
+            Kind::Domain => self.session().and_then(|s| Some(s.model().domains.get(&l.id)?.root.clone())),
+            Kind::Object if l.object.is_some_and(|k| k.level_inside().is_some()) => Some(l.id.clone()),
+            _ => None,
+        };
+        if let Some(s) = scope.filter(|_| edit)
+            && item(ui, t("app.new_diagram", "New diagram…"), "")
+        {
+            out = Some(Wanted::NewDiagram(s));
+        }
+        if edit && l.kind == Kind::Object && item(ui, t("app.add_to_diagram", "Add to this diagram"), "") {
+            self.put_down(Carried::Object(l.id.clone()), self.canvas.view_center());
+        }
+        if edit && item(ui, t("app.rename", "Rename"), "") {
+            out = Some(Wanted::Rename(l.kind, l.id.clone(), l.name.clone()));
+        }
+        if edit && danger_item(ui, t("app.delete_from_model", "Delete from the model…")) {
+            out = Some(Wanted::Delete(l.kind, l.id.clone()));
+        }
+        out
+    }
+
+    fn rename_in_tree(&mut self, kind: Kind, id: &str, name: &str) {
+        self.settle();
+        self.architecture.navigator.naming = Some((kind, Naming::new(id.into(), name.into())));
+    }
+
+    /// Gives something another name, everywhere.
+    pub fn rename_record(&mut self, kind: Kind, id: &str, name: &str) {
+        let Some(s) = self.session() else { return };
+        let old = s.model().name_of(kind, id);
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if old != name {
+            let f = super::fields(serde_json::json!({ "name": name }));
+            self.carry_out(&format!("Rename {old}"), vec![Command::Patch { kind, id: id.into(), fields: f }]);
+        }
+    }
+}

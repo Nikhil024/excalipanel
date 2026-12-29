@@ -1,0 +1,363 @@
+//! What's known of the selected object or connection, to be changed. It's the same on every diagram, except for what
+//! says that it's only for this one.
+
+use super::{fields, kind_icon, kind_word};
+use crate::app::App;
+use crate::architecture::view::{Part, name_id};
+use crate::architecture::{Command, Direction, Id, Kind, Object, ObjectKind, Route, Status, would};
+use crate::icons;
+use crate::lang::{t, visual};
+use crate::model::now_ms;
+use crate::ui::{BAD, danger_item, icon_button};
+use egui::{RichText, Ui, vec2};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+/// The field that's being typed in.
+struct Typing {
+    kind: Kind,
+    id: Id,
+    field: &'static str,
+    text: String,
+}
+
+#[derive(Default)]
+pub struct Inspector {
+    typing: Option<Typing>,
+    /// What was wrong with what was typed last, and where.
+    problem: Option<(Id, &'static str, String)>,
+    /// Whether the look on this diagram is shown as well.
+    look: bool,
+}
+
+pub fn status_word(s: Status) -> &'static str {
+    match s {
+        Status::Live => t("app.live", "Live"),
+        Status::Future => t("app.future", "Future"),
+        Status::Deprecated => t("app.deprecated", "Deprecated"),
+        Status::Removed => t("app.removed", "Removed"),
+    }
+}
+
+const STATUSES: [Status; 4] = [Status::Live, Status::Future, Status::Deprecated, Status::Removed];
+
+fn head(ui: &mut Ui, s: &str) {
+    ui.add_space(3.0);
+    ui.label(RichText::new(s).size(12.0));
+}
+
+/// A list to choose from. Gives what was chosen if it's something else than now.
+fn pick<T: PartialEq + Clone>(ui: &mut Ui, id: &str, label: &str, now: &T, all: &[(T, String)]) -> Option<T> {
+    let mut chosen = now.clone();
+    let shown = all.iter().find(|a| a.0 == *now).map_or(String::new(), |a| a.1.clone());
+    let b = egui::ComboBox::from_id_salt(id).width(ui.available_width()).truncate().selected_text(shown.clone()).show_ui(ui, |ui| {
+        for (v, name) in all {
+            ui.selectable_value(&mut chosen, v.clone(), name);
+        }
+    });
+    b.response.widget_info(|| {
+        let mut w = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+        w.current_text_value = Some(shown.clone());
+        w
+    });
+    (chosen != *now).then_some(chosen)
+}
+
+impl App {
+    /// Text that's being typed is kept even if what it's about isn't shown any more.
+    pub(crate) fn look_after_inspector(&mut self) {
+        let about = self.selected_part().map(|p| match p {
+            Part::Node { object, .. } => object,
+            Part::Edge { connection, .. } => connection,
+            Part::Other => Id::new(),
+        });
+        if self.architecture.inspector.typing.as_ref().is_some_and(|t| Some(&t.id) != about.as_ref()) {
+            self.finish_typing();
+        }
+    }
+
+    /// Keeps what's typed in a field, unless it can't be. Then what was there stays.
+    pub(crate) fn finish_typing(&mut self) {
+        let Some(t) = self.architecture.inspector.typing.take() else { return };
+        self.keep_typed(t);
+    }
+
+    fn keep_typed(&mut self, t: Typing) {
+        let Some(s) = self.session() else { return };
+        let text = if t.field == "description" { t.text.trim_end().to_string() } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
+        let Some(r) = s.model().get(t.kind, &t.id) else { return };
+        let now = serde_json::to_value(&r).ok().and_then(|v| v.get(t.field).or_else(|| v.pointer(&format!("/value/{}", t.field))).cloned());
+        if now.as_ref().and_then(Value::as_str).unwrap_or_default() == text {
+            return;
+        }
+        let name = s.model().title(&r);
+        let mut f = serde_json::Map::new();
+        f.insert(t.field.into(), if text.is_empty() && t.field != "name" { Value::Null } else { json!(text) });
+        let c = vec![Command::Patch { kind: t.kind, id: t.id.clone(), fields: f }];
+        match would(s.model(), &c, now_ms()) {
+            Err(e) => {
+                self.tell(visual(&e.message));
+                self.architecture.inspector.problem = Some((t.id, t.field, e.message));
+            }
+            Ok(_) => {
+                let label = if t.field == "name" { format!("Rename {name}") } else { format!("Edit {name}") };
+                self.carry_out(&label, c);
+            }
+        }
+    }
+
+    /// A field for a text. It's kept once the field is left, or with Enter where there's only one line.
+    fn text_field(&mut self, ui: &mut Ui, (kind, id): (Kind, &str), field: &'static str, now: &str, label: &str, lines: usize) {
+        head(ui, label);
+        let i = &mut self.architecture.inspector;
+        let mine = i.typing.as_ref().is_some_and(|t| t.id == id && t.field == field);
+        let mut text = if mine { i.typing.as_ref().expect("checked").text.clone() } else { now.to_string() };
+        let wrong = i.problem.as_ref().filter(|p| p.0 == id && p.1 == field).map(|p| p.2.clone());
+        let width = ui.available_width();
+        let edit = if lines > 1 { egui::TextEdit::multiline(&mut text).desired_rows(lines) } else { egui::TextEdit::singleline(&mut text) };
+        let edit = ui.add(edit.id(egui::Id::unique(("field", id, field))).desired_width(width).margin(egui::Margin::symmetric(6, 4)));
+        edit.widget_info(|| {
+            let mut w = egui::WidgetInfo::text_edit(true, &text, &text, "");
+            w.label = Some(label.into());
+            w
+        });
+        if edit.has_focus() {
+            if edit.changed() {
+                self.architecture.inspector.problem = None;
+            }
+            // whatever was typed elsewhere before is done
+            if !mine {
+                self.finish_typing();
+            }
+            self.architecture.inspector.typing = Some(Typing { kind, id: id.into(), field, text });
+        } else if mine {
+            let t = self.architecture.inspector.typing.take().expect("checked");
+            if !ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.keep_typed(Typing { text, ..t });
+            }
+        }
+        if let Some(p) = wrong {
+            ui.colored_label(BAD, RichText::new(visual(&p)).size(12.0));
+        }
+    }
+
+    pub(crate) fn inspector(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        match self.selected_part() {
+            Some(Part::Node { object, placement }) => self.inspect_object(ui, &object, &placement),
+            Some(Part::Edge { connection, edge }) => self.inspect_connection(ui, &connection, &edge),
+            _ => {}
+        }
+        ui.add_space(4.0);
+        ui.separator();
+        let open = self.architecture.inspector.look;
+        let label = t("app.look_here", "Look on this diagram");
+        let b = egui::Button::new(RichText::new(label).size(13.0)).frame(false).right_text(RichText::new(if open { "–" } else { "+" }).weak());
+        if ui.add_sized(vec2(ui.available_width(), 24.0), b).clicked() {
+            self.architecture.inspector.look = !open;
+        }
+    }
+
+    /// Whether the colours and lines are to be shown below.
+    pub(crate) fn shows_look(&self) -> bool {
+        self.architecture.inspector.look || self.selected_part().is_none()
+    }
+
+    fn patch(&mut self, label: &str, kind: Kind, id: &str, f: Value) {
+        self.carry_out(label, vec![Command::Patch { kind, id: id.into(), fields: fields(f) }]);
+    }
+
+    fn inspect_object(&mut self, ui: &mut Ui, id: &str, placement: &str) {
+        let Some(s) = self.session() else { return };
+        let Some(o) = s.model().objects.get(id).cloned() else { return };
+        let m = s.model().clone();
+        let shown = s.graph().shown_in(id).len();
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+            icons::paint(ui.painter(), r, kind_icon(o.kind), ui.visuals().text_color(), 1.3);
+            ui.label(RichText::new(crate::architecture::view::kind_name(&o)).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Object, id, placement));
+        });
+        let of = (Kind::Object, id);
+        self.text_field(ui, of, "name", &o.name, t("app.name", "Name"), 1);
+        if o.kind != ObjectKind::Group {
+            self.text_field(ui, of, "caption", &o.caption, t("app.caption", "Caption"), 2);
+        }
+        if o.kind != ObjectKind::Group {
+            let parent = o.parent.as_ref().and_then(|p| m.objects.get(p));
+            let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component];
+            let kinds: Vec<_> = kinds.into_iter().filter(|k| parent.is_some_and(|p| k.fits_in(p.kind))).map(|k| (k, kind_word(k).to_string())).collect();
+            head(ui, t("app.type", "Type"));
+            if let Some(k) = pick(ui, "type", t("app.type", "Type"), &o.kind, &kinds) {
+                self.patch(&format!("Change type of {}", o.name), Kind::Object, id, json!({ "kind": k }));
+            }
+        }
+        head(ui, t("app.parent", "Part of"));
+        if let Some(now) = &o.parent {
+            let mut parents: Vec<(Id, String)> = m
+                .objects
+                .values()
+                .filter(|p| o.kind.fits_in(p.kind) && !m.is_within(&p.id, id))
+                .map(|p| (p.id.clone(), parent_name(&m, p)))
+                .collect();
+            parents.sort_by(|a, b| a.1.cmp(&b.1));
+            if let Some(p) = pick(ui, "parent", t("app.parent", "Part of"), now, &parents) {
+                self.carry_out(&format!("Move {}", o.name), vec![Command::Move { object: id.into(), parent: p }]);
+            }
+        }
+        if o.kind != ObjectKind::Group {
+            head(ui, t("app.status", "Status"));
+            if let Some(v) = pick(ui, "status", t("app.status", "Status"), &o.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
+                self.patch(&format!("Change status of {}", o.name), Kind::Object, id, json!({ "status": v }));
+            }
+            let mut external = o.external;
+            ui.add_space(3.0);
+            if ui.checkbox(&mut external, t("app.external", "External")).on_hover_text(t("app.external_about", "It isn't yours: others build or run it")).changed() {
+                self.patch(&format!("Edit {}", o.name), Kind::Object, id, json!({ "external": external }));
+            }
+        }
+        self.text_field(ui, of, "description", &o.description, t("app.description", "Description"), 3);
+        ui.add_space(4.0);
+        let on = if shown == 1 { t("app.on_one", "On this diagram only").into() } else { crate::lang::fill("app.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
+        ui.label(RichText::new(on).size(12.0).weak());
+    }
+
+    fn inspect_connection(&mut self, ui: &mut Ui, id: &str, edge: &str) {
+        let Some(s) = self.session() else { return };
+        let Some(c) = s.model().connections.get(id).cloned() else { return };
+        let Some(d) = self.diagram() else { return };
+        let Some(v) = d.edges.get(edge).cloned() else { return };
+        let ends = [&c.from, &c.to].map(|o| s.model().objects.get(o).map(|o| o.name.clone()).unwrap_or_default());
+        let shown = s.graph().drawn_in(id).len();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t("app.connection", "Connection")).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Connection, id, edge));
+        });
+        ui.add(egui::Label::new(RichText::new(super::from_to(&ends[0], &ends[1])).size(12.0).weak()).truncate());
+        self.text_field(ui, (Kind::Connection, id), "name", &c.name, t("app.name", "Name"), 1);
+        head(ui, t("app.direction", "Direction"));
+        ui.horizontal(|ui| {
+            let all = [
+                (Direction::Outgoing, icons::ARROW, t("app.one_way", "One way")),
+                (Direction::Both, "M3 10 L17 10 M7 5.5 L3 10 L7 14.5 M13 5.5 L17 10 L13 14.5", t("app.both_ways", "Both ways")),
+                (Direction::None, icons::LINE, t("app.no_direction", "No direction")),
+            ];
+            for (v, icon, label) in all {
+                if icon_button(ui, icon, label, c.direction == v, true, 30.0, "").clicked() && c.direction != v {
+                    self.patch("Change direction", Kind::Connection, id, json!({ "direction": v }));
+                }
+            }
+            ui.separator();
+            if icon_button(ui, icons::FLIP_X, t("app.turn_around", "Turn around"), false, true, 30.0, "").clicked() {
+                self.turn_around(id);
+            }
+        });
+        head(ui, t("app.status", "Status"));
+        if let Some(v) = pick(ui, "status", t("app.status", "Status"), &c.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
+            self.patch("Change status of a connection", Kind::Connection, id, json!({ "status": v }));
+        }
+        self.text_field(ui, (Kind::Connection, id), "description", &c.description, t("app.description", "Description"), 3);
+        ui.add_space(4.0);
+        ui.separator();
+        ui.label(RichText::new(t("app.only_here", "Only on this diagram")).size(12.0).weak());
+        head(ui, t("app.route", "Route"));
+        let change = |label: &str, f: Value| (label.to_string(), json!({ "edges": { edge: f } }));
+        let mut wanted = None;
+        ui.horizontal(|ui| {
+            let all = [
+                (Route::Curved, icons::ARROW_ROUND, t("app.curved", "Curved")),
+                (Route::Straight, icons::ARROW_SHARP, t("app.straight", "Straight")),
+                (Route::Orthogonal, icons::ARROW_ELBOW, t("app.orthogonal", "Orthogonal")),
+            ];
+            for (r, icon, label) in all {
+                if icon_button(ui, icon, label, v.route == r, true, 30.0, "").clicked() && v.route != r {
+                    wanted = Some(change("Change route", json!({ "route": r, "points": null })));
+                }
+            }
+            ui.separator();
+            let bent = !v.points.is_empty() || v.start.is_some() || v.end.is_some();
+            if icon_button(ui, icons::UNDO, t("app.reset_route", "Reset the line"), false, bent, 30.0, "").clicked() {
+                wanted = Some(change("Reset line", json!({ "points": null, "x": null, "y": null, "start": null, "end": null })));
+            }
+        });
+        if !c.name.is_empty() {
+            head(ui, t("app.label_position", "Place of the name"));
+            let key = egui::Id::unique(("label at", edge));
+            let mut at = ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(v.label_at);
+            ui.spacing_mut().slider_width = ui.available_width() - 12.0;
+            let slider = ui.add(egui::Slider::new(&mut at, 0.0..=1.0).show_value(false).step_by(0.05));
+            slider.widget_info(|| egui::WidgetInfo::slider(true, at, t("app.label_position", "Place of the name")));
+            // one step for all of it, once it's let go
+            if slider.dragged() {
+                ui.data_mut(|d| d.insert_temp(key, at));
+            } else {
+                ui.data_mut(|d| d.remove::<f64>(key));
+                if (at - v.label_at).abs() > 1e-6 {
+                    wanted = Some(change("Move label", json!({ "labelAt": at })));
+                }
+            }
+        }
+        if let Some((label, f)) = wanted {
+            self.patch(&label, Kind::Diagram, &d.id, f);
+        }
+        let on = if shown == 1 { t("app.on_one", "On this diagram only").into() } else { crate::lang::fill("app.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
+        ui.label(RichText::new(on).size(12.0).weak());
+    }
+
+    fn part_menu(&mut self, ui: &mut Ui, kind: Kind, id: &str, part: &str) {
+        let name = t("app.more", "More");
+        let b = icon_button(ui, icons::MORE, name, false, true, 26.0, "");
+        egui::Popup::menu(&b).show(|ui| {
+            ui.set_width(200.0);
+            self.part_entries(ui, kind, id, part);
+        });
+    }
+
+    /// What can be done with an object or a connection. The menu on the canvas has these too.
+    pub(crate) fn part_entries(&mut self, ui: &mut Ui, kind: Kind, id: &str, part: &str) {
+        use crate::ui::item;
+        if kind == Kind::Object {
+            let o = self.session().and_then(|s| s.model().objects.get(id).cloned());
+            if let Some(o) = o.filter(|o| o.kind.level_inside().is_some())
+                && item(ui, t("app.open_inside", "Go into it"), "")
+            {
+                return self.go_into(&o.id);
+            }
+            if item(ui, t("app.rename", "Rename"), "Enter") {
+                self.settle();
+                return self.canvas.edit_text(&mut self.ed, &name_id(part));
+            }
+            if item(ui, t("app.reset_size", "Reset size"), "") {
+                self.reset_size(part);
+            }
+        } else if item(ui, t("app.turn_around", "Turn around"), "") {
+            self.turn_around(id);
+        }
+        if item(ui, t("app.remove_from_diagram", "Remove from diagram"), "Del") {
+            self.settle();
+            self.ed.delete(&[part.to_string()].into());
+        }
+        if danger_item(ui, t("app.delete_from_model", "Delete from the model…")) {
+            self.ask_delete(kind, id);
+        }
+    }
+
+    /// Back to the size new ones have, around the same middle.
+    pub fn reset_size(&mut self, placement: &str) {
+        self.settle();
+        let (Some(d), Some(s)) = (self.diagram(), self.session()) else { return };
+        let Some(p) = d.placements.get(placement) else { return };
+        let Some(o) = s.model().objects.get(&p.object) else { return };
+        let [w, h] = crate::architecture::view::first_size(o.kind);
+        let f = json!({ "placements": { placement: { "x": p.x + (p.width - w) / 2.0, "y": p.y + (p.height - h) / 2.0, "width": w, "height": h } } });
+        self.patch("Reset size", Kind::Diagram, &d.id.clone(), f);
+    }
+}
+
+fn parent_name(m: &crate::architecture::Model, p: &Arc<Object>) -> String {
+    let domain = m.domains.get(&p.domain).map(|d| d.name.clone()).unwrap_or_default();
+    match p.kind {
+        ObjectKind::Root => visual(&domain),
+        _ => visual(&format!("{domain} / {}", m.path_of(&p.id))),
+    }
+}

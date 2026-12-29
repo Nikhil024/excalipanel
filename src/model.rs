@@ -357,6 +357,14 @@ impl Element {
         }
         data[key] = v;
     }
+    pub fn forget_custom(&mut self, key: &str) {
+        if let Some(data) = self.extra.get_mut("customData").and_then(Value::as_object_mut) {
+            data.remove(key);
+            if data.is_empty() {
+                self.extra.remove("customData");
+            }
+        }
+    }
     /// The element this only decorates, in an architecture diagram.
     pub fn part_of(&self) -> Option<&str> {
         self.custom("excalipanel")?.get("of")?.as_str()

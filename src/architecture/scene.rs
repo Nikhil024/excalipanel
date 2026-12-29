@@ -632,7 +632,8 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
                 out.refused = Some("An object needs a name.".into());
             } else {
                 out.commands.push(Command::Patch { kind: Records::Object, id: object, fields: map(json!({ "name": b })) });
-                say("Rename", &mut label);
+                // the box may have grown for it
+                label = "Rename";
             }
         }
     }
@@ -759,7 +760,8 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
     let mut dropped: HashSet<&str> = HashSet::new();
     for (i, e) in now.elements.iter().enumerate() {
         let known = old.contains_key(e.id.as_str());
-        if known && part(e).is_some() {
+        // even if its form was changed, which a diagram has no say in
+        if known && (part(e).is_some() || part(old[e.id.as_str()]).is_some()) {
             continue;
         }
         if e.container_id.as_ref().is_some_and(|c| {

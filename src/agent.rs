@@ -925,7 +925,7 @@ impl App {
                 if !same {
                     return Err("There's nothing of yours to take back, or the user changed the drawing since".into());
                 }
-                self.ed.undo();
+                self.undo();
                 self.say(ctx, fill("app.ai_undid", "{who} took back its last change", &[("who", &who)]));
                 Ok(json!({ "undone": true }))
             }
@@ -940,15 +940,15 @@ impl App {
                 }
                 self.toast = None;
                 self.open_path(ctx, &path);
-                if self.path.is_none() || self.toast.is_some() {
+                if self.file().is_none() || self.toast.is_some() {
                     return Err(self.toast.as_ref().map_or("It couldn't be opened".into(), |t| t.0.clone()));
                 }
                 self.describe_drawing(&json!({}))
             }
             "save_drawing" => {
                 let given = drawing_path(args)?;
-                let path = given.or(self.path.clone()).ok_or("The drawing has no file yet, so path is needed")?;
-                if self.path.as_ref() != Some(&path) && path.exists() && args["overwrite"] != true {
+                let path = given.or(self.file()).ok_or("The drawing has no file yet, so path is needed")?;
+                if self.file().as_ref() != Some(&path) && path.exists() && args["overwrite"] != true {
                     return Err(format!("{} exists already. Ask the user before replacing it", path.display()));
                 }
                 self.ed.commit();
@@ -972,8 +972,8 @@ impl App {
             .collect();
         let mut v = json!({
             "document": self.document_name(),
-            "file": self.path,
-            "unsaved_changes": self.ed.is_dirty(),
+            "file": self.file(),
+            "unsaved_changes": self.tab_is_dirty(self.front_tab()),
             "background": self.ed.scene.background(),
             "selected": self.ed.selected,
             "elements": all.iter().take(MANY).map(|e| describe(&self.ed, e)).collect::<Vec<_>>(),

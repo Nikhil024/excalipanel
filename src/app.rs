@@ -1,6 +1,8 @@
 //! The application: state, files, keyboard shortcuts and the window's life cycle.
 
 use crate::ai;
+use crate::architecture::Session;
+use crate::architecture_ui::{self, ArchitectureDialog, Open, Panels, View};
 use crate::canvas::{Canvas, Gesture};
 use crate::chart::Pasted;
 use crate::color;
@@ -120,6 +122,7 @@ pub enum Dialog {
     /// Makes a chart from numbers that are typed.
     InsertChart,
     Commands(Commands),
+    Architecture(ArchitectureDialog),
     /// A file that couldn't be saved, and what was open before.
     CantSave { ask: Ask, path: PathBuf, reason: String, blocked: bool, under: Option<Box<Dialog>> },
 }
@@ -160,6 +163,8 @@ pub struct Preview {
 pub enum Ask {
     Open,
     SaveAs,
+    /// The same for an architecture project.
+    SaveProjectAs,
     Image,
     ExportPng,
     ExportSvg,
@@ -177,8 +182,9 @@ impl Ask {
     /// What the files are called and how their names end. New ones get the first ending.
     pub fn kind(self) -> (&'static str, &'static [&'static str]) {
         match self {
-            Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "excalidrawlib", "png", "svg"]),
+            Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "excalipanel", "json", "excalidrawlib", "png", "svg"]),
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
+            Ask::SaveProjectAs => (plain("app.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
             Ask::SaveLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib"]),
             Ask::Image => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
@@ -296,6 +302,8 @@ struct Tab {
     path: Option<PathBuf>,
     agent_left: Option<Snapshot>,
     recovery: Option<Recovery>,
+    /// Set if it shows a diagram of an architecture project.
+    arch: Option<View>,
 }
 
 pub struct App {
@@ -323,7 +331,7 @@ pub struct App {
     title: String,
     quitting: bool,
     data_dir: Option<PathBuf>,
-    recovery: Option<Recovery>,
+    pub(crate) recovery: Option<Recovery>,
     /// The connection for AI apps.
     pub link: Option<Link>,
     /// What starting the app again is to open.
@@ -378,16 +386,21 @@ pub struct App {
     pub opened: Option<String>,
     /// What's there instead while no drawing is open.
     pub home: Home,
+    /// The architecture projects that are open.
+    pub projects: Vec<Open>,
+    /// What the tab in front shows of one.
+    pub arch: Option<View>,
+    pub architecture: Panels,
 }
 
 /// A copy of unsaved work, for after a crash. The lock tells a running instance's
 /// file from one left behind.
-struct Recovery {
-    file: PathBuf,
+pub(crate) struct Recovery {
+    pub(crate) file: PathBuf,
     lock_path: PathBuf,
     _lock: File,
     written: Vec<Arc<Element>>,
-    at: f64,
+    pub(crate) at: f64,
 }
 
 impl Recovery {
@@ -396,7 +409,7 @@ impl Recovery {
     }
 
     /// Its drawing is closed.
-    fn end(self) {
+    pub(crate) fn end(self) {
         let Recovery { file, lock_path, _lock, .. } = self;
         drop(_lock);
         let _ = std::fs::remove_file(file);
@@ -404,8 +417,14 @@ impl Recovery {
     }
 }
 
+/// What a crash left.
+enum Left {
+    Drawing(Scene),
+    Project(Box<Session>),
+}
+
 /// Whether two paths are the same file, however they're written.
-fn same_file(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
@@ -529,6 +548,9 @@ impl App {
             properties_shown: false,
             opened: None,
             home: Home::default(),
+            projects: vec![],
+            arch: None,
+            architecture: Panels::default(),
         };
         app.allow_agents(ctx, !app.prefs.refuse_agents);
         if let Some(d) = &app.data_dir {
@@ -550,7 +572,14 @@ impl App {
         if let Some(p) = open {
             app.open_path(ctx, &p);
         } else if !left.is_empty() {
-            for (scene, recovery) in left {
+            for (what, recovery) in left {
+                let scene = match what {
+                    Left::Drawing(s) => s,
+                    Left::Project(s) => {
+                        app.show_recovered(*s, recovery);
+                        continue;
+                    }
+                };
                 app.make_room();
                 app.load(Editor::new(scene), None);
                 app.ed.mark_unsaved();
@@ -561,7 +590,7 @@ impl App {
             }
             app.say(ctx, t("app.recovered", "Recovered unsaved work from last time"));
         }
-        app.home.open = app.tabs.len() == 1 && app.path.is_none() && app.ed.elements().is_empty();
+        app.home.open = app.tabs.len() == 1 && app.arch.is_none() && app.path.is_none() && app.ed.elements().is_empty();
         app
     }
 
@@ -591,15 +620,64 @@ impl App {
         self.front
     }
 
+    pub(crate) fn tabs_len(&self) -> usize {
+        self.tabs.len()
+    }
+
+    /// Which architecture project a tab shows.
+    pub(crate) fn tab_project(&self, i: usize) -> Option<u64> {
+        let v = if i == self.front { &self.arch } else { &self.tabs[i].arch };
+        v.as_ref().map(|v| v.project)
+    }
+
+    /// Has the tabs of a project show it anew.
+    pub(crate) fn forget_views(&mut self, project: u64) {
+        let all = self.tabs.iter_mut().filter_map(|t| t.arch.as_mut()).chain(&mut self.arch);
+        all.filter(|v| v.project == project).for_each(View::forget);
+    }
+
+    /// The file of what's in front.
+    pub fn file(&self) -> Option<PathBuf> {
+        self.tab_path(self.front).map(Into::into)
+    }
+
+    /// What it's called where it's about the file and not the diagram in front.
+    pub fn file_title(&self) -> String {
+        self.session().map_or_else(|| self.document_name(), |s| s.model().landscape.name.clone())
+    }
+
+    pub fn ask_save_as(&mut self) {
+        self.ask = Some(if self.arch.is_some() { Ask::SaveProjectAs } else { Ask::SaveAs });
+    }
+
     pub fn tab_path(&self, i: usize) -> Option<&Path> {
+        if let Some(p) = self.project_of_tab(i) {
+            return p.session.path.as_deref();
+        }
         if i == self.front { self.path.as_deref() } else { self.tabs[i].path.as_deref() }
     }
 
+    /// Whether closing this tab loses something. A project is still there as long as another tab shows it.
+    fn loses_changes(&self, i: usize) -> bool {
+        let project = self.tab_project(i);
+        let elsewhere = project.is_some() && (0..self.tabs.len()).any(|j| j != i && self.tab_project(j) == project);
+        self.tab_is_dirty(i) && !elsewhere
+    }
+
     pub fn tab_is_dirty(&self, i: usize) -> bool {
+        if let Some(p) = self.project_of_tab(i) {
+            return p.session.is_dirty() || i == self.front && self.has_loose_changes();
+        }
         if i == self.front { self.ed.is_dirty() } else { self.tabs[i].ed.is_dirty() }
     }
 
     pub fn tab_name(&self, i: usize) -> String {
+        if let Some(p) = self.project_of_tab(i) {
+            let m = p.session.model();
+            let v = if i == self.front { &self.arch } else { &self.tabs[i].arch };
+            let d = v.as_ref().and_then(|v| m.diagrams.get(v.diagram.as_ref()?));
+            return d.map_or(&m.landscape.name, |d| &d.name).clone();
+        }
         match (self.tab_path(i), self.tabs[i].number) {
             (Some(p), _) => p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
             _ if self.tabs[i].name.is_some() => self.tabs[i].name.clone().unwrap_or_default(),
@@ -612,7 +690,14 @@ impl App {
     pub fn settle(&mut self) {
         self.keep_link();
         self.canvas.finish(&mut self.ed);
+        self.keep_changes();
+        self.finish_typing();
+    }
+
+    /// Whatever changed since the last quiet moment is one step to undo.
+    fn keep_changes(&mut self) {
         self.ed.commit();
+        self.sync();
     }
 
     /// Swaps what the app has with what the tab in front has.
@@ -623,6 +708,7 @@ impl App {
         std::mem::swap(&mut self.path, &mut t.path);
         std::mem::swap(&mut self.agent_left, &mut t.agent_left);
         std::mem::swap(&mut self.recovery, &mut t.recovery);
+        std::mem::swap(&mut self.arch, &mut t.arch);
     }
 
     /// Brings a drawing to the front.
@@ -641,6 +727,8 @@ impl App {
         // the tools and colours at hand are for all drawings
         self.ed.style = left.ed.style.clone();
         self.canvas.take_over(&mut left.canvas);
+        self.architecture.chooser = None;
+        self.sync();
     }
 
     /// Shows the next drawing, or the one before.
@@ -663,17 +751,21 @@ impl App {
             self.canvas.reset();
             return;
         }
-        let recovery = self.new_recovery();
-        self.tabs.push(Tab { number: self.free_number(), recovery, ..Default::default() });
-        self.show_tab(self.tabs.len() - 1);
+        self.push_tab();
         self.canvas.reset();
     }
 
+    pub(crate) fn push_tab(&mut self) {
+        let recovery = self.new_recovery();
+        self.tabs.push(Tab { number: self.free_number(), recovery, ..Default::default() });
+        self.show_tab(self.tabs.len() - 1);
+    }
+
     /// Has an empty drawing in front to load something in.
-    fn make_room(&mut self) {
+    pub(crate) fn make_room(&mut self) {
         self.stop_presenting();
         self.settle();
-        if self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
+        if self.arch.is_some() || self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
             self.new_tab();
         }
     }
@@ -681,7 +773,7 @@ impl App {
     /// Closes a tab, asking first if it has changes.
     pub fn close_tab(&mut self, ctx: &Context, i: usize) {
         self.settle();
-        if self.tab_is_dirty(i) {
+        if self.loses_changes(i) {
             self.show_tab(i);
             self.leave(ctx, Next::Close);
         } else {
@@ -698,6 +790,7 @@ impl App {
             self.home.open = true;
             self.agent_left = None;
             self.tabs[0].number = 1;
+            self.drop_projects();
             return self.drop_recovery_file();
         }
         if i == self.front {
@@ -709,11 +802,17 @@ impl App {
         if i < self.front {
             self.front -= 1;
         }
+        self.drop_projects();
     }
 
     // ----------------------------------------------------------------- files
 
-    fn load(&mut self, ed: Editor, path: Option<PathBuf>) {
+    pub(crate) fn load(&mut self, ed: Editor, path: Option<PathBuf>) {
+        self.arch = None;
+        // a diagram has none of its own
+        if self.recovery.is_none() {
+            self.recovery = self.new_recovery();
+        }
         let style = self.ed.style.clone();
         self.ed = ed;
         self.ed.style = style;
@@ -747,7 +846,10 @@ impl App {
         } else {
             std::fs::read_to_string(path).map_err(|e| e.to_string())
         };
-        let open = (0..self.tabs.len()).find(|i| self.tab_path(*i).is_some_and(|p| same_file(p, path)));
+        if let Some(text) = read.as_ref().ok().filter(|t| architecture_ui::is_project(t)).cloned() {
+            return self.open_project(ctx, path, &text);
+        }
+        let open = (0..self.tabs.len()).find(|i| self.tab_project(*i).is_none() && self.tab_path(*i).is_some_and(|p| same_file(p, path)));
         if let Some(i) = open {
             self.show_tab(i);
             self.settle();
@@ -790,7 +892,7 @@ impl App {
     fn save_to(&mut self, ctx: &Context, path: &Path) {
         match self.write_drawing(ctx, path) {
             Ok(()) => self.continue_after_save(ctx),
-            Err(e) => self.cant_save(Ask::SaveAs, path, &e),
+            Err(e) => self.cant_save(if self.arch.is_some() { Ask::SaveProjectAs } else { Ask::SaveAs }, path, &e),
         }
     }
 
@@ -802,18 +904,32 @@ impl App {
     }
 
     fn write_drawing(&mut self, ctx: &Context, path: &Path) -> std::io::Result<()> {
-        write_file(path, self.ed.scene.to_file().as_bytes())?;
-        self.ed.mark_saved();
+        let project = self.tab_project(self.front);
+        if project.is_some() {
+            self.settle();
+            self.write_project(path)?;
+        } else {
+            write_file(path, self.ed.scene.to_file().as_bytes())?;
+            self.ed.mark_saved();
+        }
         // another tab that had this file keeps its drawing, without the file
-        for i in (0..self.tabs.len()).filter(|i| *i != self.front) {
-            if self.tab_path(i).is_some_and(|p| same_file(p, path)) {
+        let front = self.front;
+        for i in (0..self.tabs.len()).filter(|i| *i != front) {
+            if project.is_some() && self.tab_project(i) == project || !self.tab_path(i).is_some_and(|p| same_file(p, path)) {
+                continue;
+            }
+            if let Some(key) = self.tab_project(i) {
+                self.lose_file(key);
+            } else {
                 let number = self.free_number();
                 let t = &mut self.tabs[i];
                 (t.path, t.number) = (None, number);
                 t.ed.mark_unsaved();
             }
         }
-        self.path = Some(path.into());
+        if project.is_none() {
+            self.path = Some(path.into());
+        }
         self.home.open = false;
         self.remember(path);
         self.drop_recovery_file();
@@ -823,9 +939,9 @@ impl App {
 
     pub fn save(&mut self, ctx: &Context) {
         self.settle();
-        match self.path.clone() {
+        match self.file() {
             Some(p) => self.save_to(ctx, &p),
-            None => self.ask = Some(Ask::SaveAs),
+            None => self.ask_save_as(),
         }
     }
 
@@ -847,7 +963,7 @@ impl App {
                 self.tabs.iter_mut().for_each(|t| t.given_up = false);
                 self.quit(ctx);
             }
-            Next::Close if self.ed.is_dirty() => self.dialog = Some(Dialog::Unsaved(next)),
+            Next::Close if self.loses_changes(self.front) => self.dialog = Some(Dialog::Unsaved(next)),
             Next::Close => self.proceed(ctx, next),
         }
     }
@@ -883,13 +999,18 @@ impl App {
         match next {
             Next::Quit => {
                 self.tabs[self.front].given_up = true;
+                // it's asked once for all tabs of a project
+                if let Some(project) = self.tab_project(self.front) {
+                    let same: Vec<bool> = (0..self.tabs.len()).map(|i| self.tab_project(i) == Some(project)).collect();
+                    self.tabs.iter_mut().zip(same).filter(|t| t.1).for_each(|t| t.0.given_up = true);
+                }
                 self.quit(ctx);
             }
             Next::Close => self.drop_tab(self.front),
         }
     }
 
-    fn remember(&mut self, path: &Path) {
+    pub(crate) fn remember(&mut self, path: &Path) {
         self.prefs.recent.retain(|p| p != path);
         self.prefs.recent.insert(0, path.into());
         self.prefs.recent.truncate(8);
@@ -948,13 +1069,13 @@ impl App {
 
     /// What a file that's saved is called at first.
     fn name_for(&self, ask: Ask) -> String {
-        let name = if ask == Ask::SaveLibrary { "library".into() } else { self.document_name() };
+        let name = if ask == Ask::SaveLibrary { "library".into() } else if ask == Ask::SaveProjectAs { self.file_title() } else { self.document_name() };
         format!("{name}.{}", ask.kind().1[0])
     }
 
     /// Has the app show its own file window.
     pub fn ask_here(&mut self, ask: Ask) {
-        let beside = self.path.as_ref().and_then(|p| p.parent()).map(Into::into);
+        let beside = self.file().as_ref().and_then(|p| p.parent()).map(Into::into);
         self.files = Some(FileWindow::new(ask, self.name_for(ask), self.last_folder.clone().or(beside)));
     }
 
@@ -1001,7 +1122,7 @@ impl App {
     }
 
     pub(crate) fn answered(&mut self, ctx: &Context, ask: Ask, paths: Vec<PathBuf>) {
-        if paths.is_empty() && ask == Ask::SaveAs {
+        if paths.is_empty() && matches!(ask, Ask::SaveAs | Ask::SaveProjectAs) {
             self.after_save = None;
         }
         for p in paths {
@@ -1009,7 +1130,7 @@ impl App {
                 Ask::Open => self.open_path(ctx, &p),
                 Ask::OpenLibrary => self.open_library(ctx, &p),
                 Ask::SaveLibrary => self.save_library(ctx, &p),
-                Ask::SaveAs => self.save_to(ctx, &p),
+                Ask::SaveAs | Ask::SaveProjectAs => self.save_to(ctx, &p),
                 Ask::Image => {
                     let at = self.canvas.view_center();
                     self.insert_image_file(ctx, &p, at);
@@ -1128,7 +1249,10 @@ impl App {
 
     pub fn paste_text(&mut self, s: &str) {
         let at = self.canvas.paste_position();
-        if let Ok(scene) = Scene::parse(s) {
+        if let Ok(mut scene) = Scene::parse(s) {
+            if self.arch.is_none() {
+                architecture_ui::loosen(&mut scene);
+            }
             self.ed.paste(&scene, at);
         } else if !self.offer_chart(s) {
             self.paste_plain(s, at);
@@ -1207,7 +1331,7 @@ impl App {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == "json" || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || ext == "json" || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }
@@ -1221,7 +1345,7 @@ impl App {
     // -------------------------------------------------------------- recovery
 
     /// What instances that crashed left, oldest first, if it's to be restored.
-    fn left_behind(&self, restore: bool) -> Vec<(Scene, Recovery)> {
+    fn left_behind(&self, restore: bool) -> Vec<(Left, Recovery)> {
         let mut found = vec![];
         let dir = self.data_dir.as_ref().map(|d| d.join("recovery"));
         for entry in dir.and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
@@ -1234,11 +1358,19 @@ impl App {
             if lock.try_lock().is_err() {
                 continue;
             }
+            let project = lock_path.with_extension(architecture_ui::ENDING);
+            if project.exists() {
+                if restore && let Some(s) = std::fs::read_to_string(&project).ok().and_then(|t| Session::read(&t).ok()) {
+                    let when = project.metadata().and_then(|m| m.modified()).ok();
+                    found.push((when, Left::Project(Box::new(s)), Recovery::new(project, lock_path, lock)));
+                }
+                continue;
+            }
             let file = lock_path.with_extension("excalidraw");
             if restore && let Ok(t) = std::fs::read_to_string(&file) {
                 if let Some(s) = Scene::parse(&t).ok().filter(|s| !s.elements.is_empty()) {
                     let when = file.metadata().and_then(|m| m.modified()).ok();
-                    found.push((when, s, Recovery::new(file, lock_path, lock)));
+                    found.push((when, Left::Drawing(s), Recovery::new(file, lock_path, lock)));
                 }
             } else if !file.exists() {
                 drop(lock);
@@ -1250,7 +1382,7 @@ impl App {
     }
 
     /// Every drawing has a recovery file of its own.
-    fn new_recovery(&self) -> Option<Recovery> {
+    pub(crate) fn new_recovery(&self) -> Option<Recovery> {
         let dir = self.data_dir.as_ref()?.join("recovery");
         private_dir(self.data_dir.as_ref()?).and_then(|()| private_dir(&dir)).ok()?;
         let lock_path = dir.join(format!("{}.lock", new_id()));
@@ -1260,6 +1392,7 @@ impl App {
     }
 
     fn write_recovery(&mut self, now: f64) {
+        self.write_project_recovery(now);
         let Some(r) = &mut self.recovery else { return };
         if now - r.at < 3.0 || same_elements(&r.written, &self.ed.scene.elements) || !self.ed.is_dirty() {
             return;
@@ -1592,9 +1725,16 @@ impl App {
             Action::Preferences => self.open_preferences(ctx, Page::Appearance),
             Action::Shortcuts => self.open_preferences(ctx, Page::Shortcuts),
             Action::New => self.new_tab(),
+            Action::NewProject => self.ask_new_project(),
+            Action::Model if self.arch.is_some() => {
+                let open = self.shown_side() == Some(Side::Model);
+                self.open_side((!open).then_some(Side::Model));
+            }
+            Action::AddObject if self.arch.is_some() => self.ask_object(None, None),
+            Action::Model | Action::AddObject => {}
             Action::Open => self.ask = Some(Ask::Open),
             Action::Save => self.save(ctx),
-            Action::SaveAs => self.ask = Some(Ask::SaveAs),
+            Action::SaveAs => self.ask_save_as(),
             Action::Close => self.close_tab(ctx, self.front),
             Action::NextTab => self.next_tab(false),
             Action::PreviousTab => self.next_tab(true),
@@ -1661,13 +1801,13 @@ impl App {
 
     pub fn undo(&mut self) {
         if !self.canvas.cancel(&mut self.ed) {
-            self.ed.undo();
+            if self.arch.is_some() { self.step_project(true) } else { self.ed.undo() }
         }
     }
 
     pub fn redo(&mut self) {
         if !self.canvas.busy() {
-            self.ed.redo();
+            if self.arch.is_some() { self.step_project(false) } else { self.ed.redo() }
         }
     }
 
@@ -1904,19 +2044,19 @@ impl eframe::App for App {
         #[cfg(not(windows))]
         crate::alt::claim(self.focused && ctx.pointer_hover_pos().is_some_and(|p| p.y > crate::ui::TOP));
 
-        // whatever changed since the last quiet moment is one step to undo
         let pressed = ctx.input(|i| i.pointer.any_down());
         if !pressed && !self.canvas.busy() {
-            self.ed.commit();
+            self.keep_changes();
         }
         let now = ctx.input(|i| i.time);
         self.write_recovery(now);
-        if self.ed.is_dirty() && self.recovery.is_some() {
+        let dirty = self.tab_is_dirty(self.front);
+        if dirty && self.data_dir.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_secs(3));
         }
         let title = match self.home.open {
             true => "Excalidraw RS".into(),
-            false => format!("{}{} - Excalidraw RS", if self.ed.is_dirty() { "*" } else { "" }, self.document_name()),
+            false => format!("{}{} - Excalidraw RS", if dirty { "*" } else { "" }, self.document_name()),
         };
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
@@ -1935,10 +2075,15 @@ impl eframe::App for App {
         if update.is_some() {
             // the one in front last, so that it's there again
             let others = (0..self.tabs.len()).filter(|i| *i != self.front).chain([self.front]);
-            self.prefs.reopen = others.filter_map(|i| self.tab_path(i).map(Into::into)).collect();
+            let all: Vec<PathBuf> = others.filter_map(|i| self.tab_path(i).map(Into::into)).collect();
+            // several tabs can show the same project
+            self.prefs.reopen = all.iter().enumerate().filter(|(i, p)| !all[i + 1..].contains(p)).map(|(_, p)| p.clone()).collect();
         }
         self.save_preferences();
         for r in self.tabs.iter_mut().filter_map(|t| t.recovery.take()).chain(self.recovery.take()) {
+            r.end();
+        }
+        for r in self.projects.iter_mut().filter_map(|p| p.recovery.take()) {
             r.end();
         }
         if let Some(Err(e)) = update.map(|u| u.finish()) {
