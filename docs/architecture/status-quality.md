@@ -23,7 +23,8 @@ Somebody also looked at a picture of every diagram.
 - **The AppImage** wasn't built. `appimage.sh` was only checked for its syntax. The desktop file and the file type were tried with
   `desktop-file-validate` and `xdg-mime`, in a folder of their own
 - **The two apps weren't run at once.** The tests give this app a copy of what the other one leaves, and see that nothing in
-  there changes, not even the time of a file
+  there changes, not even the time of a file. The same was seen with the real program in a real window, under X11, which began
+  with the dark mode that was set in the other app: [246](screenshots/246-next-to-the-other.png)
 - **The icon** is still that of Excalidraw RS, so the two look the same in a menu but for their names
 - **The settings of the other app** are copied the first time, without asking. A note says so once. Whoever has used builds of
   the fork from before this finds everything there, except for unsaved work and API keys
