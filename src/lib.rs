@@ -39,6 +39,7 @@ pub mod freehand;
 pub mod geom;
 pub mod home;
 pub mod icons;
+pub mod identity;
 pub mod keys;
 pub mod lang;
 pub mod layout;

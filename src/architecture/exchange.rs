@@ -664,7 +664,7 @@ impl Export<'_> {
             name: self.text(&m.landscape.name),
             description: if all { self.text(&m.landscape.description) } else { String::new() },
             scope: Some(self.scope.clone()),
-            source: Some(Source { app: "excalidraw-rs".into(), project: self.project.into(), revision: self.revision, exported: self.time }),
+            source: Some(Source { app: crate::identity::ID.into(), project: self.project.into(), revision: self.revision, exported: self.time }),
             domains,
             tag_groups,
             technologies: tech,

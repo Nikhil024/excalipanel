@@ -1,7 +1,7 @@
 # Builds and tests the app for Linux, also from Windows. On an old enough Ubuntu that
 # what it builds starts on most of today's distributions.
-#   docker build -t excalidraw-rs-linux linux
-#   docker run --rm -v .:/app -v excalidraw-rs-target:/target excalidraw-rs-linux cargo test
+#   docker build -t excalipanel-linux linux
+#   docker run --rm -v .:/app -v excalipanel-target:/target excalipanel-linux cargo test
 # linux/build.ps1 makes the AppImage with it.
 FROM ubuntu:22.04
 RUN apt-get update && apt-get install -y --no-install-recommends \

@@ -203,8 +203,9 @@ pub const BAD: Color32 = Color32::from_rgb(0xe0, 0x31, 0x31);
 /// The same on something dark.
 pub const BAD_IN_DARK: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa5);
 
+/// That of the author of Excalidraw RS, which most of this app is.
 const DONATE: &str = "https://ko-fi.com/venom21";
-pub const ISSUES: &str = "https://github.com/Venom-a/excalidraw-rs/issues";
+pub const ISSUES: &str = "https://github.com/Nikhil024/excalipanel/issues";
 
 /// A name with its shortcut behind it.
 pub fn with_keys(name: &str, keys: &str) -> String {
@@ -1010,7 +1011,7 @@ impl App {
         let newer = self.updates.as_ref().and_then(|u| u.newer()).map(str::to_string);
         let update = match &newer {
             Some(version) => crate::lang::fill("app.update_to", "Update to {version}", &[("version", version)]),
-            None => t("app.update_look", "Check for updates").into(),
+            None => self.updates_name().into(),
         };
         if top_item(ui, &update, "") {
             self.look_for_updates(&ctx);
@@ -1022,6 +1023,12 @@ impl App {
         if top_item(ui, t("app.donate", "Donate"), "") {
             self.donate();
         }
+    }
+
+    /// What leads to their page. It doesn't promise to look where there's nothing to look at.
+    pub fn updates_name(&self) -> &'static str {
+        let on = self.updates.is_some() || crate::update::IS_ON;
+        if on { t("app.update_look", "Check for updates") } else { t("app.updates", "Updates") }
     }
 
     pub fn look_for_updates(&mut self, ctx: &Context) {

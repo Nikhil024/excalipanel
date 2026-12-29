@@ -915,7 +915,7 @@ impl App {
                 if e.images {
                     // the web app has no images in libraries
                     text += "\n";
-                    text += t("app.library_images", "The images in this library only show in Excalidraw RS");
+                    text += t("app.library_images", "The images in this library only show in Excalipanel");
                 }
                 if e.missing {
                     text += "\n";

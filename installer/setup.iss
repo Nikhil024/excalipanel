@@ -1,16 +1,19 @@
 ; Made by build.ps1 with Inno Setup, https://jrsoftware.org/isinfo.php
+; Excalidraw RS, which this app was made from, can be installed as well: nothing here may have a name of that one.
 #ifndef Version
   #error Run build.ps1, which knows the version
 #endif
 
 [Setup]
-AppId={{6F0C1B52-7C0E-4B0B-9E55-3B1D6B0A21C4}
-AppName=Excalidraw RS
+AppId={{B3A0D6C7-52E1-4E0F-8C1D-9A7E54F2D860}
+AppName=Excalipanel
 AppVersion={#Version}
-AppVerName=Excalidraw RS {#Version}
-AppPublisher=Venom-a
+AppVerName=Excalipanel {#Version}
+AppPublisher=Nikhil024
+AppPublisherURL=https://github.com/Nikhil024/excalipanel
+AppComments=Made from Excalidraw RS by Venom-a, which is a native version of Excalidraw
 VersionInfoVersion={#Version}
-DefaultDirName={autopf}\Excalidraw RS
+DefaultDirName={autopf}\Excalipanel
 DisableProgramGroupPage=yes
 ; for the user alone, without an administrator, unless they choose otherwise
 PrivilegesRequired=lowest
@@ -20,13 +23,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 ChangesAssociations=yes
 SetupIconFile=..\assets\icon.ico
-UninstallDisplayIcon={app}\excalidraw-rs.exe
+UninstallDisplayIcon={app}\excalipanel.exe
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 SourceDir=.
 OutputDir=..\target\dist
-OutputBaseFilename=excalidraw-rs-{#Version}-setup
+OutputBaseFilename=excalipanel-{#Version}-setup
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -43,39 +46,45 @@ Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [Tasks]
 Name: "desktop"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
-; not by itself if another app opens them already
-Name: "files"; Description: "{cm:AssocFileExtension,Excalidraw RS,.excalidraw}"; Check: not OtherApp
-Name: "filesother"; Description: "{cm:AssocFileExtension,Excalidraw RS,.excalidraw}"; Flags: unchecked; Check: OtherApp
+; not by itself if another app opens them already, such as Excalidraw RS
+Name: "files"; Description: "{cm:AssocFileExtension,Excalipanel,.excalidraw}"; Check: not OtherApp
+Name: "filesother"; Description: "{cm:AssocFileExtension,Excalipanel,.excalidraw}"; Flags: unchecked; Check: OtherApp
 
 [Files]
-Source: "..\target\dist\release\excalidraw-rs.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\dist\release\excalipanel.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Excalidraw RS"; Filename: "{app}\excalidraw-rs.exe"
-Name: "{autodesktop}\Excalidraw RS"; Filename: "{app}\excalidraw-rs.exe"; Tasks: desktop
+Name: "{autoprograms}\Excalipanel"; Filename: "{app}\excalipanel.exe"
+Name: "{autodesktop}\Excalipanel"; Filename: "{app}\excalipanel.exe"; Tasks: desktop
 
 [Registry]
-Root: HKA; Subkey: "Software\Classes\ExcalidrawRS.Drawing"; ValueType: string; ValueData: "Excalidraw"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\ExcalidrawRS.Drawing\DefaultIcon"; ValueType: string; ValueData: "{app}\excalidraw-rs.exe,0"
-Root: HKA; Subkey: "Software\Classes\ExcalidrawRS.Drawing\shell\open\command"; ValueType: string; ValueData: """{app}\excalidraw-rs.exe"" ""%1"""
-Root: HKA; Subkey: "Software\Classes\.excalidraw\OpenWithProgids"; ValueType: string; ValueName: "ExcalidrawRS.Drawing"; ValueData: ""; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.excalidraw"; ValueType: string; ValueData: "ExcalidrawRS.Drawing"; Tasks: files or filesother
+; architecture projects are only this app's, so there's nothing to ask
+Root: HKA; Subkey: "Software\Classes\Excalipanel.Project"; ValueType: string; ValueData: "Excalipanel architecture project"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Excalipanel.Project\DefaultIcon"; ValueType: string; ValueData: "{app}\excalipanel.exe,0"
+Root: HKA; Subkey: "Software\Classes\Excalipanel.Project\shell\open\command"; ValueType: string; ValueData: """{app}\excalipanel.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.excalipanel\OpenWithProgids"; ValueType: string; ValueName: "Excalipanel.Project"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\.excalipanel"; ValueType: string; ValueData: "Excalipanel.Project"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\Excalipanel.Drawing"; ValueType: string; ValueData: "Excalidraw"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Excalipanel.Drawing\DefaultIcon"; ValueType: string; ValueData: "{app}\excalipanel.exe,0"
+Root: HKA; Subkey: "Software\Classes\Excalipanel.Drawing\shell\open\command"; ValueType: string; ValueData: """{app}\excalipanel.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.excalidraw\OpenWithProgids"; ValueType: string; ValueName: "Excalipanel.Drawing"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.excalidraw"; ValueType: string; ValueData: "Excalipanel.Drawing"; Tasks: files or filesother
 
 [Run]
-Filename: "{app}\excalidraw-rs.exe"; Description: "{cm:LaunchProgram,Excalidraw RS}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\excalipanel.exe"; Description: "{cm:LaunchProgram,Excalipanel}"; Flags: nowait postinstall skipifsilent
 ; the app updates itself, and is there again afterwards
-Filename: "{app}\excalidraw-rs.exe"; Flags: nowait runasoriginaluser; Check: Updating
+Filename: "{app}\excalipanel.exe"; Flags: nowait runasoriginaluser; Check: Updating
 
 [UninstallDelete]
-Type: files; Name: "{app}\excalidraw-rs.exe.old*"
+Type: files; Name: "{app}\excalipanel.exe.old*"
 
 [Code]
 const
-  Ours = 'ExcalidrawRS.Drawing';
+  Ours = 'Excalipanel.Drawing';
   Extension = 'Software\Classes\.excalidraw';
-  Details = 'Software\Classes\ExcalidrawRS.Drawing';
+  Details = 'Software\Classes\Excalipanel.Drawing';
 
 { what opened drawings before this app }
 function Before: String;
@@ -123,7 +132,7 @@ begin
     Windows := CreateOleObject('WbemScripting.SWbemLocator');
     Windows := Windows.ConnectServer('.', 'root\cimv2');
     All := Windows.ExecQuery(
-      'SELECT ExecutablePath, CommandLine FROM Win32_Process WHERE Name = ''excalidraw-rs.exe''');
+      'SELECT ExecutablePath, CommandLine FROM Win32_Process WHERE Name = ''excalipanel.exe''');
     for I := 0 to All.Count - 1 do
     begin
       One := All.ItemIndex(I);
@@ -151,11 +160,11 @@ var
   I: Integer;
 begin
   Result := '';
-  App := ExpandConstant('{app}\excalidraw-rs.exe');
+  App := ExpandConstant('{app}\excalipanel.exe');
   { an update is started by the window that's closing }
   if not Updating then
     while IsOpen(App) do
-      if SuppressibleMsgBox(FmtMessage(SetupMessage(msgSetupAppRunningError), ['Excalidraw RS']), mbError, MB_OKCANCEL, IDCANCEL) <> IDOK then
+      if SuppressibleMsgBox(FmtMessage(SetupMessage(msgSetupAppRunningError), ['Excalipanel']), mbError, MB_OKCANCEL, IDCANCEL) <> IDOK then
       begin
         Result := SetupMessage(msgSetupAborted);
         Exit;

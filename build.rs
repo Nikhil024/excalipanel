@@ -7,7 +7,8 @@ fn main() {
         return;
     }
     let mut r = winresource::WindowsResource::new();
-    r.set_icon("assets/icon.ico").set("ProductName", "Excalidraw RS").set("FileDescription", "Excalidraw RS");
+    r.set_icon("assets/icon.ico").set("ProductName", "Excalipanel").set("FileDescription", "Excalipanel");
+    r.set("Comments", "Made from Excalidraw RS by Venom-a").set("LegalCopyright", "MIT, see LICENSE.txt");
     if let Err(e) = r.compile() {
         println!("cargo::warning=no icon for the program: {e}");
     }
