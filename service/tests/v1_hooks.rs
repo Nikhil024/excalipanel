@@ -245,7 +245,7 @@ fn one_that_is_off_gets_nothing() {
     // and once it's deleted there's nothing left of it
     a.rename("Ten");
     a.c.s.s.gather_events().unwrap();
-    a.k.send("DELETE", &format!("/webhooks/{id}"), None).status;
+    assert_eq!(a.k.send("DELETE", &format!("/webhooks/{id}"), None).status, 204);
     assert!(a.got().is_empty() && a.events("").is_empty());
 }
 
@@ -395,10 +395,7 @@ fn each_change_is_told_and_signed() {
     let gone = a.k.send("DELETE", &format!("{at}/stock"), None);
     assert_eq!(gone.status, 204);
     let got = a.got();
-    let mut last = [got[4].kind(), got[5].kind()];
-    last.sort();
-    assert_eq!((&kinds(&got)[..4], last), (&["object.created", "object.changed", "connection.created", "connection.changed"][..], ["connection.deleted", "object.deleted"]));
-    assert_eq!(got.len(), 6);
+    assert_eq!(kinds(&got), ["object.created", "object.changed", "connection.created", "connection.changed", "connection.deleted", "object.deleted"]);
     let d = openapi();
     for g in &got {
         assert!(g.is_signed_with(&secret), "{g:?}");
@@ -413,7 +410,7 @@ fn each_change_is_told_and_signed() {
     assert_eq!((data(0)["record"].clone(), data(0).get("before")), (made.json, None));
     assert_eq!((&data(1)["record"], &data(1)["before"]["name"], &data(1)["before"]["caption"]), (&k.json, &json!("Stock"), &Value::Null));
     assert_eq!((data(1)["revision"].to_string().as_str(), &data(1)["by"], &data(2)["by"]), (k.header("revision").unwrap(), &json!(a.k.id), &json!(ann.id)));
-    assert_eq!((data(4)["revision"].clone(), &data(4)["id"], &got.iter().find(|g| g.kind() == "object.deleted").unwrap().json["data"]["record"]["name"]), (data(5)["revision"].clone(), &data(4)["record"]["id"], &json!("Stocks")));
+    assert_eq!((data(4)["revision"].clone(), &data(4)["id"], &data(5)["record"]["name"]), (data(5)["revision"].clone(), &data(4)["record"]["id"], &json!("Stocks")));
     // the history has all of them
     let all = a.events("");
     assert_eq!(all.len(), 6);
@@ -718,7 +715,7 @@ fn a_flood_waits_where_it_is() {
     let a = place("hooks-flood");
     let (id, _) = a.hook("/", &["object"], None);
     let put = |from: usize, to: usize| {
-        let all = (from..to).map(|n| Command::Put { record: Record::Object(Object { id: format!("o{n}").into(), name: format!("O{n}"), kind: ObjectKind::System, parent: Some("r-commerce".into()), domain: "commerce".into(), ..Default::default() }.into()) });
+        let all = (from..to).map(|n| Command::Put { record: Record::Object(Object { id: format!("o{n}"), name: format!("O{n}"), kind: ObjectKind::System, parent: Some("r-commerce".into()), domain: "commerce".into(), ..Default::default() }.into()) });
         a.c.ann.open(&a.c.l).does(all.collect()).ok();
     };
     a.r.answers(&[500]);
@@ -742,6 +739,13 @@ fn a_flood_waits_where_it_is() {
     let last = &got[1211];
     assert_eq!((&last.json["data"]["tooLarge"], last.json["data"].get("record"), &last.json["data"]["id"]), (&json!(true), None, &json!("shop")));
     assert!(last.body.len() < 1000);
+    // the history doesn't grow without end
+    a.c.s.s.store.db().execute(
+        "WITH RECURSIVE c (x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 5000)
+            INSERT INTO deliveries (hook, landscape, event, type, record, name, revision, time, body, due, state) SELECT ?, ?, 'evt_' || x, 'object.changed', 'x', '', 1, ?, '', 0, 'delivered' FROM c",
+        (&id, &a.c.l, START),
+    ).unwrap();
+    assert_eq!((a.c.s.s.forget_events().unwrap(), a.c.s.s.forget_events().unwrap()), (1211, 0));
 }
 
 // ---------------------------------------------------------------------- I16, more of them
@@ -770,17 +774,19 @@ fn there_is_an_example_of_each() {
     let ask = |d: Deed| a.c.ann.open(&a.c.l).ask(d).ok();
     a.c.ann.open(&a.c.l).does(made).ok();
     ask(Deed::KeepVersion { id: Some("new-version".into()), name: "Before".into(), notes: "As it was".into() });
-    let kinds = [Kind::Object, Kind::Connection, Kind::Domain, Kind::Diagram, Kind::DiagramGroup, Kind::Flow, Kind::Tag, Kind::TagGroup, Kind::Technology];
-    for (k, f) in kinds.iter().zip(FAMILIES) {
+    let all = [Kind::Object, Kind::Connection, Kind::Domain, Kind::Diagram, Kind::DiagramGroup, Kind::Flow, Kind::Tag, Kind::TagGroup, Kind::Technology];
+    for (k, f) in all.iter().zip(FAMILIES) {
         a.c.ann.open(&a.c.l).does(vec![patch(*k, &format!("new-{f}"), json!({ "name": format!("Another {f}") }))]).ok();
     }
     ask(Deed::DescribeVersion { version: "new-version".into(), name: "Before the move".into(), notes: "As it was".into() });
     ask(Deed::DeleteVersion { version: "new-version".into() });
     for (k, f) in [(Kind::Flow, "flow"), (Kind::Diagram, "diagram"), (Kind::DiagramGroup, "diagram-group"), (Kind::Connection, "connection"), (Kind::Object, "object"), (Kind::Tag, "tag"), (Kind::TagGroup, "tag-group"), (Kind::Technology, "technology"), (Kind::Domain, "domain")] {
-        let x = a.c.ann.open(&a.c.l).does(vec![Command::Delete { kind: k, id: format!("new-{f}").into() }]);
+        let x = a.c.ann.open(&a.c.l).does(vec![Command::Delete { kind: k, id: format!("new-{f}") }]);
         assert!(x.status < 300, "{f}: {}", x.text);
     }
     let got = a.got();
+    // what something needs is told before it
+    assert_eq!(kinds(&got)[..10], ["technology", "tag-group", "tag", "domain", "object", "object", "connection", "diagram-group", "diagram", "flow"].map(|f| format!("{f}.created")));
     let d = openapi();
     let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/events");
     let write = std::env::var_os("EXCALIPANEL_WRITE").is_some();

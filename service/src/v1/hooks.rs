@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 
 /// A version, without the model in it.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
-#[allow(dead_code)]
 struct VersionRecord {
     id: Id,
     name: Option<String>,

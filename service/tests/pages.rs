@@ -70,7 +70,7 @@ fn changes_need_the_header() {
     let c = company("header");
     let jar = format!("excalipanel-session={}", c.ann.token);
     let paths = [
-        ("POST", c.at("/invitations")), ("POST", c.at("/domains")), ("POST", c.at("/teams")), ("POST", c.at("/technologies")), ("DELETE", c.at("/first-steps")),
+        ("POST", c.at("/invitations")), ("POST", c.at("/domains")), ("POST", c.at("/teams")), ("POST", c.at("/webhooks/x/secret")), ("POST", c.at("/technologies")), ("DELETE", c.at("/first-steps")),
         ("POST", format!("/landscapes/{}/copy", c.l)), ("POST", format!("/landscapes/{}/views", c.l)), ("POST", "/invitations/x".into()), ("POST", format!("/joinable/{}", c.o)), ("POST", "/proposals/x".into()),
     ];
     for (method, p) in paths {

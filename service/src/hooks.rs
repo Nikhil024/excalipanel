@@ -46,6 +46,7 @@ CREATE TABLE deliveries (
   first INTEGER, last INTEGER, status INTEGER, why TEXT, UNIQUE (hook, event)
 ) STRICT;
 CREATE INDEX deliveries_waiting ON deliveries (by_hand, hook, landscape, n) WHERE state = 'waiting';
+CREATE INDEX deliveries_by_hook ON deliveries (hook, n);
 CREATE INDEX deliveries_of ON deliveries (landscape);
 ";
 
@@ -59,6 +60,8 @@ pub const AGAIN: [i64; 7] = [10 * SECOND, MINUTE, 5 * MINUTE, 30 * MINUTE, 2 * H
 const SENDING: i64 = MINUTE;
 /// How long it's kept what was sent.
 const KEPT: i64 = 30 * DAY;
+/// And how many of one webhook at most.
+pub const HISTORY: i64 = 5000;
 /// How many of one webhook wait at most. What's after that stays where it is until there's room.
 const WAITING: i64 = 1000;
 /// How many of an organization there can be.
@@ -66,18 +69,20 @@ const MOST: i64 = 50;
 /// How many are sent at once: for everybody, for an organization, and from there to one server.
 const AT_ONCE: (usize, usize, usize) = (64, 8, 4);
 /// Longer than this, an event only says what it's about.
-const LONGEST: usize = 256 * 1024;
+const LONGEST: usize = 64 * 1024;
 
 /// What there are events of, each as created, changed and deleted. Teams belong to the organization, decisions can be drafts, and what
 /// people say to each other isn't for others.
 pub const FAMILIES: [&str; 10] = ["object", "connection", "domain", "diagram", "diagram-group", "flow", "tag", "tag-group", "technology", "version"];
+/// The order in which what was changed at once is told, so that something is there before what needs it. What's deleted goes the other way.
+const FIRST: [&str; 10] = ["technology", "tag-group", "tag", "domain", "object", "connection", "diagram-group", "diagram", "flow", "version"];
 pub const HOW: [&str; 3] = ["created", "changed", "deleted"];
 
 // ------------------------------------------------------------------------ what's told
 
 /// What another program is sent. `R` is the record as it is in the model.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
-#[allow(dead_code)]
+#[schemars(rename = "{R}Event")]
 pub struct Event<R> {
     /// Such as `object.changed`.
     #[serde(rename = "type")]
@@ -89,7 +94,7 @@ pub struct Event<R> {
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-#[allow(dead_code)]
+#[schemars(rename = "{R}Told")]
 pub struct Told<R> {
     organization: Id,
     landscape: Id,
@@ -175,6 +180,11 @@ fn news(organization: &str, landscape: &str, by: Option<&str>, d: &Delta) -> Res
             VersionNews::Gone(id) => tell("version", id, version(json!({ "id": id })), None)?,
         }
     }
+    out.sort_by_key(|n: &News| {
+        let (family, how) = n.kind.split_once('.').unwrap_or_default();
+        let at = FIRST.iter().position(|f| *f == family).unwrap_or_default();
+        if how == "deleted" { (true, FIRST.len() - at) } else { (false, at) }
+    });
     Ok(out)
 }
 
@@ -477,7 +487,11 @@ impl Service {
                 params![name, url.as_ref().map(|u| u.as_str()), events.as_ref().map(serde_json::to_string).transpose()?, id])?;
             if let Some(l) = &f.landscapes {
                 // it isn't told of what was changed before it was to know of a landscape
-                if !everywhere {
+                if everywhere {
+                    // these came later, and none of what was changed there was looked at yet
+                    let q = "INSERT OR IGNORE INTO hook_landscapes (hook, landscape, seq, chosen) SELECT h.id, l.id, 0, 0 FROM hooks h JOIN landscapes l ON l.organization = h.organization WHERE h.id = ?";
+                    t.execute(q, [id])?;
+                } else {
                     from_now_on(t, id, "COALESCE(x.chosen, 0) = 0")?;
                 }
                 choose(t, organization, id, l.as_deref())?;
@@ -770,7 +784,16 @@ impl Service {
 
     /// Forgets what was sent long ago.
     pub fn forget_events(&self) -> Result<usize> {
-        Ok(self.store.db().execute("DELETE FROM deliveries WHERE state <> 'waiting' AND max(time, COALESCE(last, 0)) < ?", [self.now() - KEPT])?)
+        self.store.all(|t| {
+            let old = t.execute("DELETE FROM deliveries WHERE state <> 'waiting' AND max(time, COALESCE(last, 0)) < ?", [self.now() - KEPT])?;
+            let hooks: Vec<Id> = t.prepare_cached("SELECT id FROM hooks")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let mut many = 0;
+            for h in hooks {
+                let q = "DELETE FROM deliveries WHERE state <> 'waiting' AND hook = ?1 AND n <= (SELECT n FROM deliveries WHERE hook = ?1 ORDER BY n DESC LIMIT 1 OFFSET ?2)";
+                many += t.execute(q, params![h, HISTORY])?;
+            }
+            Ok(old + many)
+        })
     }
 }
 

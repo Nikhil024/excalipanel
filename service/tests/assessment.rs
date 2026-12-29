@@ -130,7 +130,8 @@ fn the_little_program_reads_it() {
     assert!(texts.contains("\"caption\"") && !texts.contains("Private-label") && serde_json::from_str::<Value>(&texts).unwrap()["about"]["texts"] == true);
     // what isn't whole, or has more in it than it's to have, is refused
     let good = read("context.json");
-    let changes: [(&str, fn(&mut Value)); 8] = [
+    type Change = fn(&mut Value);
+    let changes: [(&str, Change); 8] = [
         ("owner", |v| v["parts"][0]["owner"] = json!("Zoe")), ("version 2", |v| v["version"] = json!(2)), ("mail", |v| v["parts"][0]["name"] = json!("zoe@example.com")),
         ("password", |v| v["parts"][0]["name"] = json!("https://a:b@example.com")), ("to of", |v| v["connections"][0]["to"] = json!("nothing")), ("twice", |v| v["parts"][1]["id"] = v["parts"][0]["id"].clone()),
         ("in itself", |v| { v["parts"][0]["within"] = v["parts"][0]["id"].clone(); }), ("texts", |v| v["parts"][0]["description"] = json!("Words")),
