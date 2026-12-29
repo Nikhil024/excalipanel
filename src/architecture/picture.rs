@@ -93,23 +93,15 @@ pub fn picture(m: &Model, d: &Diagram, files: &Files, what: &Shown) -> Scene {
     let ways = what.overlay.hidden_ways(m, d);
     let on_way = |e: &Element| e.id.strip_suffix("-via").or(e.id.strip_suffix("-via-back")).is_some_and(|i| ways.contains(i));
     let gone: BTreeSet<Id> = s.elements.iter().filter(|e| look(e) == Seen::Hidden || on_way(e)).map(|e| e.id.clone()).collect();
-    s.elements.retain(|e| !gone.contains(&e.id));
     for e in &mut s.elements {
-        if look(e) == Seen::Dimmed {
-            Arc::make_mut(e).opacity *= DIM;
-        }
-        // nothing may tell of what isn't there
+        let dimmed = look(e) == Seen::Dimmed;
         let e = Arc::make_mut(e);
-        if let Some(l) = &mut e.bound_elements {
-            l.retain(|b| !gone.contains(&b.id));
-        }
-        for b in [&mut e.start_binding, &mut e.end_binding] {
-            *b = b.take().filter(|b| !gone.contains(&b.element_id));
-        }
+        e.opacity *= if dimmed { DIM } else { 1.0 };
         if e.link.as_deref().is_some_and(|l| super::links::is_local(l) || exchange::is_local(l)) {
             e.link = None;
         }
     }
+    take_out(&mut s, &|i| gone.contains(i));
     let mut on_top = vec![];
     for (part, n) in numbers.iter().filter(|(p, _)| seen.get(*p) != Some(&Seen::Hidden)) {
         let Some(e) = s.elements.iter().find(|e| e.id == *part) else { continue };
@@ -122,9 +114,27 @@ pub fn picture(m: &Model, d: &Diagram, files: &Files, what: &Shown) -> Scene {
         on_top.extend(badge(part, &n.join(", "), at));
     }
     s.elements.extend(on_top.into_iter().map(Arc::new));
+    s
+}
+
+/// Takes elements out of a drawing, with their images. Nothing that's left tells of them.
+pub fn take_out(s: &mut Scene, gone: &dyn Fn(&str) -> bool) {
+    s.elements.retain(|e| !gone(&e.id));
+    for e in &mut s.elements {
+        let tells = e.bound_elements.iter().flatten().any(|b| gone(&b.id)) || [&e.start_binding, &e.end_binding].into_iter().flatten().any(|b| gone(&b.element_id));
+        if !tells {
+            continue;
+        }
+        let e = Arc::make_mut(e);
+        if let Some(l) = &mut e.bound_elements {
+            l.retain(|b| !gone(&b.id));
+        }
+        for b in [&mut e.start_binding, &mut e.end_binding] {
+            *b = b.take().filter(|b| !gone(&b.element_id));
+        }
+    }
     let used: BTreeSet<&String> = s.elements.iter().filter_map(|e| e.file_id.as_ref()).collect();
     s.files = s.files.iter().filter(|(id, _)| used.contains(*id)).map(|(id, f)| (id.clone(), f.clone())).collect();
-    s
 }
 
 /// How a picture is made.

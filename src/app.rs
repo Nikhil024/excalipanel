@@ -1205,13 +1205,18 @@ impl App {
     pub fn export_scope(&self) -> (Scene, ExportSettings) {
         match &self.dialog {
             Some(Dialog::Export { settings, selection, .. }) => (self.scope_of(*selection), *settings),
-            _ => (self.ed.scene.clone(), ExportSettings::default()),
+            _ => (self.scope_of(false), ExportSettings::default()),
         }
     }
 
     /// Only what's selected, or everything.
     pub fn scope_of(&self, selection: bool) -> Scene {
-        if selection && !self.ed.selected.is_empty() { self.ed.selection_scene() } else { self.ed.scene.clone() }
+        let mut s = if selection && !self.ed.selected.is_empty() { self.ed.selection_scene() } else { self.ed.scene.clone() };
+        // what a filter hides isn't given to others unnoticed
+        if self.ed.veil.values().any(|v| *v == 0.0) {
+            crate::architecture::picture::take_out(&mut s, &|id| self.ed.veil.get(id) == Some(&0.0));
+        }
+        s
     }
 
     pub fn export_png(&self) -> Result<Vec<u8>, String> {

@@ -376,3 +376,49 @@ fn exports_are_asked_for() {
     let g = giving(&h);
     assert!(g.landscape && h.state().given(&g).unwrap().starts_with(b"%PDF"));
 }
+
+/// X12: the exports for drawings are the same as ever for drawings, and work on a diagram too, without what's hidden there.
+#[test]
+fn exports_of_drawings_still_work() {
+    let mut h = start_in(None, None);
+    h.state_mut().open_example();
+    h.run_steps(3);
+    show(&mut h, "Inside the shop");
+    let ends = |h: &H| (h.state().export_png().unwrap(), h.state().export_svg().unwrap(), h.state().export_pages(false).unwrap(), h.state().export_pages(true).unwrap());
+    let all = ends(&h);
+    assert!(all.0.starts_with(b"\x89PNG") && all.1.starts_with("<svg") && all.2.starts_with(b"%PDF") && all.3.starts_with(b"PK"));
+    push(&mut h, "Filters");
+    push(&mut h, "Hide Personal data");
+    h.hover_at((900.0, 700.0).into());
+    h.run_steps(3);
+    let some = ends(&h);
+    assert!(pixels(&some.0).height() < pixels(&all.0).height(), "only one row is left");
+    assert!(some.1.len() < all.1.len() / 2 && some.2.len() < all.2.len() && some.3.len() < all.3.len());
+    // with the drawing in it
+    h.state_mut().open_export();
+    h.run_steps(3);
+    if let Some(Dialog::Export { settings, .. }) = &mut h.state_mut().dialog {
+        settings.drawing = true;
+    }
+    let inside = embed::drawing(&h.state().export_png().unwrap()).unwrap();
+    assert!(inside.contains("Web shop") && !inside.contains("Orders DB") && !inside.contains("Receipts worker"));
+    press(&mut h, Key::Escape);
+    push(&mut h, "Clear");
+    h.hover_at((900.0, 700.0).into());
+    h.run_steps(3);
+    assert_eq!(ends(&h).1, all.1, "as before");
+    // a drawing by itself, with a frame for each page
+    h.state_mut().new_tab();
+    h.run_steps(2);
+    let text = r##"{"type":"excalidraw","elements":[
+        {"id":"f","type":"frame","x":0,"y":0,"width":300,"height":200,"name":"One"},{"id":"g","type":"frame","x":400,"y":0,"width":300,"height":200,"name":"Two"},
+        {"id":"a","type":"rectangle","x":20,"y":20,"width":100,"height":60,"frameId":"f","seed":1,"strokeColor":"#1e1e1e"},{"id":"b","type":"ellipse","x":420,"y":20,"width":100,"height":60,"frameId":"g","seed":2,"strokeColor":"#1e1e1e"}]}"##;
+    let dir = folder("exports");
+    std::fs::write(dir.join("a.excalidraw"), text).unwrap();
+    let ctx = h.ctx.clone();
+    h.state_mut().open_path(&ctx, &dir.join("a.excalidraw"));
+    h.run_steps(3);
+    let (_, svg, pdf, _) = ends(&h);
+    assert_eq!(String::from_utf8_lossy(&pdf).matches("/Type /Page ").count(), 2);
+    assert!(!String::from_utf8_lossy(&pdf).contains("/Type3") && svg.contains("<path"), "nothing about it is different");
+}
