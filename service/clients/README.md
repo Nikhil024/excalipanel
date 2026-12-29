@@ -37,7 +37,7 @@ Excalipanel api = new Excalipanel("https://diagrams.example.com", System.getenv(
 api.objects.all(landscape, new ObjectsListQuery().status(Status.DEPRECATED)).forEach(o -> System.out.println(o.name()));
 
 Answer<ModelObject> shop = api.objects.get(landscape, "shop");
-api.objects.update(landscape, "shop", new ObjectFields().caption("Sells things"), null, Options.expecting(shop.revision()));
+api.objects.update(landscape, "shop", new ObjectFields().caption("Sells things"), Options.expecting(shop.revision()));
 ```
 
 A field that's set to `null` is sent, and brings back what it is by default. One that isn't set isn't sent. Words that this version doesn't know yet, such as a new status, are read as

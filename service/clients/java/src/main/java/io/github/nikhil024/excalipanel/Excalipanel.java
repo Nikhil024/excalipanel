@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.nikhil024.excalipanel.model.Job;
-import io.github.nikhil024.excalipanel.model.State;
+import io.github.nikhil024.excalipanel.model.JobState;
 import io.github.nikhil024.excalipanel.model.Thing;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -184,14 +184,14 @@ public final class Excalipanel extends Api {
     public Job finished(String landscape, Job job) {
         long until = System.nanoTime() + Duration.ofMinutes(10).toNanos();
         Job now = job;
-        for (long wait = 200; now.state() == State.WAITING || now.state() == State.RUNNING; wait = Math.min(wait * 3 / 2, 5000)) {
+        for (long wait = 200; now.state() == JobState.WAITING || now.state() == JobState.RUNNING; wait = Math.min(wait * 3 / 2, 5000)) {
             if (System.nanoTime() > until) {
                 throw new IllegalStateException("The job " + job.id() + " takes too long. It goes on by itself");
             }
             pause(wait);
             now = jobs.get(landscape, job.id()).value();
         }
-        if (now.state() != State.DONE) {
+        if (now.state() != JobState.DONE) {
             throw new JobException(now);
         }
         return now;

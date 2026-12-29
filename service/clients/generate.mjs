@@ -238,7 +238,8 @@ function javaFiles() {
       };
       make(o.name, false, false, `Answer<${gives}>`, 'one');
       if (asks) make(o.name, true, false, `Answer<${gives}>`, 'one');
-      make(o.name, !!asks, true, `Answer<${gives}>`, 'one');
+      make(o.name, false, true, `Answer<${gives}>`, 'one');
+      if (asks) make(o.name, true, true, `Answer<${gives}>`, 'one');
       if (o.item) {
         const name = o.name === 'list' ? 'all' : o.name + 'All';
         make(name, false, false, `Iterable<${item}>`, 'all');

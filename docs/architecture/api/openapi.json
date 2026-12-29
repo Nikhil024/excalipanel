@@ -907,6 +907,146 @@
         ],
         "type": "object"
       },
+      "Content": {
+        "description": "All that's on a diagram, each by its id.",
+        "properties": {
+          "background": {
+            "description": "The color behind all of it, white if there's none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drawing": {
+            "description": "What's drawn by hand over the objects, from the back to the front. The elements are those of Excalidraw.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EdgeView"
+            },
+            "description": "The connections that are drawn.",
+            "type": "object"
+          },
+          "placements": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Placement"
+            },
+            "description": "The objects on it, and where they are.",
+            "type": "object"
+          },
+          "under": {
+            "description": "The same behind the objects.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "placements",
+          "edges",
+          "drawing",
+          "under"
+        ],
+        "type": "object"
+      },
+      "ContentFields": {
+        "additionalProperties": false,
+        "description": "What to change on a diagram. All that isn't said stays as it is. Null takes something off.",
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drawing": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "description": "Elements of Excalidraw over the objects. Of one that's there it's enough to say the fields that change.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "edges": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EdgeFields"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "lines": {
+            "description": "Whether the connections of what's new on it are drawn. They are if nothing is said.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "place": {
+            "description": "Objects to put where there's room, as the app does. Those that are on it already stay where they are.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "placements": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PlacementFields"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "By their ids. For something new that's one of your own.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "under": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "description": "The same behind the objects. One that was over them goes behind them.",
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "CopyPreview": {
         "description": "What a copy would be.",
         "properties": {
@@ -1562,6 +1702,57 @@
         ],
         "type": "object"
       },
+      "DiagramFields": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "landings": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Which diagram an object on it leads to, by the id of the object.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "Another object or domain to look into. Everything on it has to fit there.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "DiagramGroup": {
         "additionalProperties": true,
         "description": "Holds diagrams of the same scope together in lists.",
@@ -1606,6 +1797,28 @@
           "type",
           "timestamp",
           "data"
+        ],
+        "type": "object"
+      },
+      "DiagramGroupPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramGroup"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -1666,6 +1879,119 @@
           "landscape",
           "revision",
           "id"
+        ],
+        "type": "object"
+      },
+      "DiagramInfo": {
+        "description": "A diagram without what's on it.",
+        "properties": {
+          "connections": {
+            "description": "How many connections are drawn on it.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "drawn": {
+            "description": "How many elements are drawn by hand.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "flows": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "group": {
+            "description": "The group it's listed in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "landings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For objects that don't lead to the first diagram inside of them, the one they do lead to.",
+            "type": "object"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "name": {
+            "type": "string"
+          },
+          "objects": {
+            "description": "How many objects are on it.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "order": {
+            "description": "Its place among those of the same scope. The first one is where going into the object leads.",
+            "format": "double",
+            "type": "number"
+          },
+          "scope": {
+            "description": "The object it looks into. For a whole domain that's its root.",
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "level",
+          "scope",
+          "domain",
+          "order",
+          "landings",
+          "objects",
+          "connections",
+          "drawn",
+          "flows",
+          "created",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "DiagramInfoPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramInfo"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -2354,6 +2680,141 @@
         },
         "type": "object"
       },
+      "EdgeFields": {
+        "additionalProperties": false,
+        "description": "A connection on a diagram. A new one needs `connection`. If it doesn't say which placements it's between, these are found.",
+        "properties": {
+          "connection": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "frameId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "A placement, and not an object.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "labelAt": {
+            "description": "Where the label is along the line, from 0 to 1.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "locked": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lower": {
+            "description": "Whether the connection is between things inside of these objects.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "points": {
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Route"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "x": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "y": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "EdgeView": {
         "additionalProperties": true,
         "description": "A connection on a diagram. Its name and direction are only in the connection.",
@@ -2748,6 +3209,76 @@
         ],
         "type": "object"
       },
+      "ExportFormat": {
+        "oneOf": [
+          {
+            "enum": [
+              "pdf",
+              "html",
+              "markdown",
+              "objects-csv",
+              "connections-csv",
+              "dependencies"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "json",
+            "description": "The model for other programs. It can be imported again.",
+            "type": "string"
+          },
+          {
+            "const": "yaml",
+            "description": "The same as YAML.",
+            "type": "string"
+          },
+          {
+            "const": "excalipanel",
+            "description": "All there is, with diagrams, images, versions and proposals. Only of a whole landscape as it is now.",
+            "type": "string"
+          },
+          {
+            "const": "llms",
+            "description": "For language models.",
+            "type": "string"
+          }
+        ]
+      },
+      "Facets": {
+        "additionalProperties": false,
+        "description": "Objects and connections that have any of these.",
+        "properties": {
+          "status": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Status"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "technologies": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "Family": {
         "description": "Something that there are events of.",
         "properties": {
@@ -2824,6 +3355,32 @@
         ],
         "type": "object"
       },
+      "FileIssue": {
+        "description": "Something about a part of a file.",
+        "properties": {
+          "line": {
+            "description": "Counted from 1, if it's known.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Such as `objects[3].parent`. Empty if it's about all of the file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object"
+      },
       "Flow": {
         "additionalProperties": true,
         "description": "A story told on a diagram, step by step.",
@@ -2888,6 +3445,69 @@
         ],
         "type": "object"
       },
+      "FlowFields": {
+        "additionalProperties": false,
+        "description": "`steps` replaces all of them. To change one, use the addresses of steps.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "diagram": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepFields"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "FlowPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Flow"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "FlowTold": {
         "properties": {
           "before": {
@@ -2948,6 +3568,14 @@
         ],
         "type": "object"
       },
+      "Format": {
+        "enum": [
+          "png",
+          "svg",
+          "pdf"
+        ],
+        "type": "string"
+      },
       "FoundKind": {
         "oneOf": [
           {
@@ -2992,6 +3620,25 @@
         "required": [
           "link"
         ],
+        "type": "object"
+      },
+      "GroupFields": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Hit": {
@@ -3239,6 +3886,99 @@
         ],
         "type": "string"
       },
+      "ImportCheck": {
+        "description": "What an import does, or would do.",
+        "properties": {
+          "changes": {
+            "description": "What changes in the landscape, field by field. Without a field it's all of a record that comes or goes.",
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ImportCounts"
+          },
+          "effects": {
+            "description": "What comes with it, such as what can't be on a diagram any more.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fine": {
+            "description": "Whether it can be imported.",
+            "type": "boolean"
+          },
+          "fromIcepanel": {
+            "description": "It was read as one of IcePanel's, which was only tried with files made for tests.",
+            "type": "boolean"
+          },
+          "issues": {
+            "description": "What's wrong. Nothing is imported before it's right.",
+            "items": {
+              "$ref": "#/components/schemas/FileIssue"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "description": "What should be looked at.",
+            "items": {
+              "$ref": "#/components/schemas/FileIssue"
+            },
+            "type": "array"
+          },
+          "nothing": {
+            "description": "Whether all of it is there already, so that nothing would change.",
+            "type": "boolean"
+          },
+          "skipped": {
+            "description": "What's in the file and isn't imported, such as diagrams.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOut"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fine",
+          "nothing",
+          "counts",
+          "changes",
+          "effects",
+          "issues",
+          "notes",
+          "skipped",
+          "fromIcepanel"
+        ],
+        "type": "object"
+      },
+      "ImportCounts": {
+        "description": "How many records of a file are new, change something, or are there already.",
+        "properties": {
+          "changed": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "new": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "same": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new",
+          "changed",
+          "same"
+        ],
+        "type": "object"
+      },
       "Inside": {
         "additionalProperties": true,
         "description": "An object that's a frame around what's in it, or was one.",
@@ -3440,6 +4180,221 @@
         ],
         "type": "object"
       },
+      "Job": {
+        "description": "Something that takes a while.",
+        "properties": {
+          "begun": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportCounts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What an import did."
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobKind"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "description": "From 0 to 100.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "description": "The revision of the landscape that an import made, or that something else is of.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "landscape",
+          "state",
+          "progress",
+          "created"
+        ],
+        "type": "object"
+      },
+      "JobKind": {
+        "enum": [
+          "import",
+          "export",
+          "picture"
+        ],
+        "type": "string"
+      },
+      "JobPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "JobProblem": {
+        "description": "Why a job failed.",
+        "properties": {
+          "error": {
+            "description": "The same words as in the answers of other operations, such as `wrong` or `not-allowed`.",
+            "type": "string"
+          },
+          "issues": {
+            "description": "What's wrong with the file.",
+            "items": {
+              "$ref": "#/components/schemas/FileIssue"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "more": {
+            "description": "How many more there are.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "type": "object"
+      },
+      "JobResult": {
+        "description": "What can be fetched.",
+        "properties": {
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "description": "In bytes.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "until": {
+            "description": "When it's deleted.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "mime",
+          "size",
+          "until"
+        ],
+        "type": "object"
+      },
+      "JobState": {
+        "oneOf": [
+          {
+            "enum": [
+              "waiting",
+              "running"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "done",
+            "description": "The result is there, for a day.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "Nothing was changed. `problem` says why.",
+            "type": "string"
+          }
+        ]
+      },
+      "KnownWord": {
+        "oneOf": [
+          {
+            "const": "update",
+            "description": "It becomes as it's in the file, where the file says something.",
+            "type": "string"
+          },
+          {
+            "const": "keep",
+            "description": "It stays as it is.",
+            "type": "string"
+          }
+        ]
+      },
       "LandscapeDetails": {
         "description": "A landscape with what's written about it.",
         "properties": {
@@ -3593,6 +4548,23 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "LeftOut": {
+        "properties": {
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "count"
+        ],
         "type": "object"
       },
       "Level": {
@@ -3892,6 +4864,10 @@
         ],
         "type": "object"
       },
+      "ModelText": {
+        "description": "JSON, YAML or Mermaid, up to 8 MB.",
+        "type": "string"
+      },
       "NewComment": {
         "additionalProperties": false,
         "properties": {
@@ -4093,6 +5069,58 @@
         ],
         "type": "object"
       },
+      "NewDiagram": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentFields"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What's on it from the beginning."
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "Without it it's the last one of its scope.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "What it looks into: a domain, a system, or an app or store. The level follows from that.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "scope"
+        ],
+        "type": "object"
+      },
       "NewDomain": {
         "additionalProperties": false,
         "properties": {
@@ -4141,6 +5169,170 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "NewExport": {
+        "additionalProperties": false,
+        "description": "What to export, and as what. Of these, only one can be said: `domain`, `object`, `diagram` or `flow`. Without any it's all of it.",
+        "properties": {
+          "diagram": {
+            "description": "What's shown on a diagram.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "domain": {
+            "description": "A domain with all that's in it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft": {
+            "description": "A proposal, rather than how it is now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flow": {
+            "description": "What the steps of a flow are about.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/ExportFormat"
+          },
+          "object": {
+            "description": "An object with all that's in it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Orientation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the pages of a PDF lie."
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaperSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The size of the pages of a PDF, A4 if nothing is said."
+          },
+          "redact": {
+            "description": "Whether paths, mail addresses and links with keys are left out. They are if nothing is said.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "schemaVersion": {
+            "description": "Which version of the schema `json` and `yaml` have to be of. There's only 1 so far.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "A version, rather than how it is now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "type": "object"
+      },
+      "NewFlow": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "diagram": {
+            "description": "The diagram it's told on.",
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StepFields"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "diagram"
+        ],
+        "type": "object"
+      },
+      "NewGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "What the diagrams in it look into: an object or a domain.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "scope"
         ],
         "type": "object"
       },
@@ -4428,6 +5620,152 @@
         ],
         "type": "object"
       },
+      "NewPath": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StepFields"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NewPicture": {
+        "additionalProperties": false,
+        "description": "How to draw a diagram.",
+        "properties": {
+          "background": {
+            "description": "Whether there's a color behind it. There is if nothing is said.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "draft": {
+            "description": "A proposal, rather than how it is now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "editable": {
+            "description": "Whether the drawing is put into a PNG or SVG, so that Excalidraw can open it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "flow": {
+            "description": "A flow on this diagram, whose steps get their numbers. What it isn't about is dimmed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Facets"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All else is dimmed. If several kinds are said, it has to fit one of each."
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format",
+            "default": "png"
+          },
+          "hide": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Facets"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "It's left out, with all that's in it."
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Orientation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a PDF: how the page lies."
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaperSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a PDF: the size of the page. Without it it's as large as the diagram."
+          },
+          "path": {
+            "description": "Only the way through the flow over this path.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scale": {
+            "description": "How much larger than on the screen it is, from 0.1 to 10. It's 2 if nothing is said.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Theme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "description": "A version, rather than how it is now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "width": {
+            "description": "In pixels, up to 16,000. It's either this or `scale`.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "NewReply": {
         "additionalProperties": false,
         "properties": {
@@ -4462,6 +5800,21 @@
         "required": [
           "version",
           "reason"
+        ],
+        "type": "object"
+      },
+      "NewStep": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Spot"
+          },
+          "step": {
+            "$ref": "#/components/schemas/StepFields"
+          }
+        },
+        "required": [
+          "step"
         ],
         "type": "object"
       },
@@ -5131,6 +6484,13 @@
         ],
         "type": "object"
       },
+      "Orientation": {
+        "enum": [
+          "portrait",
+          "landscape"
+        ],
+        "type": "string"
+      },
       "OwnedLandscape": {
         "description": "A landscape with something that a team owns.",
         "properties": {
@@ -5227,6 +6587,17 @@
         ],
         "type": "object"
       },
+      "PaperSize": {
+        "enum": [
+          "a3",
+          "a4",
+          "a5",
+          "letter",
+          "legal",
+          "tabloid"
+        ],
+        "type": "string"
+      },
       "Path": {
         "additionalProperties": true,
         "properties": {
@@ -5246,6 +6617,55 @@
         "required": [
           "id"
         ],
+        "type": "object"
+      },
+      "PathChange": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "Its place among the paths of the step, from 0.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "PathFields": {
+        "additionalProperties": false,
+        "description": "One of the ways that a flow can go on.",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepFields"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Picture": {
@@ -5355,6 +6775,98 @@
           "width",
           "height"
         ],
+        "type": "object"
+      },
+      "PlacementFields": {
+        "additionalProperties": false,
+        "description": "An object on a diagram. A new one needs `object`, and is put where there's room if it has neither `x` nor `y`.",
+        "properties": {
+          "frameId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "height": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "inside": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Inside"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an opened object shows what's in it."
+          },
+          "locked": {
+            "description": "Whether it can't be moved in the app until somebody unlocks it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "object": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "width": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "x": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "y": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "z": {
+            "description": "Higher ones are in front.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Reader": {
@@ -5868,6 +7380,13 @@
         ],
         "type": "object"
       },
+      "SmallFormat": {
+        "enum": [
+          "png",
+          "svg"
+        ],
+        "type": "string"
+      },
       "Source": {
         "description": "Which model a link shows.",
         "oneOf": [
@@ -5917,6 +7436,34 @@
             "type": "object"
           }
         ]
+      },
+      "Spot": {
+        "additionalProperties": false,
+        "description": "Where a step goes: only one of these. Without any it's the end of the flow.",
+        "properties": {
+          "after": {
+            "description": "After this step, on the same path as it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "description": "Before this step, on the same path as it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "At the end of this path.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "Status": {
         "oneOf": [
@@ -6105,9 +7652,159 @@
         "type": "object",
         "unevaluatedProperties": true
       },
+      "StepFields": {
+        "additionalProperties": false,
+        "description": "A step. Which fields it has depends on its kind. Ids that are missing are made here.",
+        "properties": {
+          "connection": {
+            "description": "For a message: what it goes along. If it doesn't say `from` and `to`, it goes as the connection does.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "description": "Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flow": {
+            "description": "For `subflow`: the flow that's told here.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepWord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "object": {
+            "description": "For a process: the object that it happens in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paths": {
+            "description": "For a choice (`alternate`) and for what happens at once (`parallel`).",
+            "items": {
+              "$ref": "#/components/schemas/PathFields"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "response": {
+            "description": "For a message: whether it's an answer.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "StepWord": {
+        "enum": [
+          "introduction",
+          "information",
+          "conclusion",
+          "process",
+          "message",
+          "alternate",
+          "parallel",
+          "subflow"
+        ],
+        "type": "string"
+      },
       "Style": {
         "additionalProperties": true,
         "description": "What looks different on one diagram. The values are those of an element.",
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fillStyle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opacity": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "roughness": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stroke": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strokeStyle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strokeWidth": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "StyleFields": {
+        "additionalProperties": false,
         "properties": {
           "background": {
             "type": [
@@ -6789,6 +8486,62 @@
           "landscape",
           "revision",
           "id"
+        ],
+        "type": "object"
+      },
+      "Theme": {
+        "enum": [
+          "light",
+          "dark"
+        ],
+        "type": "string"
+      },
+      "Thumbnail": {
+        "description": "Where the small picture of something is.",
+        "properties": {
+          "id": {
+            "description": "The diagram or the flow.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "description": "The address of the picture on this server.",
+            "type": "string"
+          },
+          "print": {
+            "description": "It's another one as soon as the picture looks different.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "print",
+          "path"
+        ],
+        "type": "object"
+      },
+      "ThumbnailPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Thumbnail"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -9826,6 +11579,1606 @@
         "x-needs": "read"
       }
     },
+    "/landscapes/{landscape}/diagram-groups": {
+      "get": {
+        "operationId": "diagramGroups.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What their diagrams look into: an object, or a domain.",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramGroupPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists groups of diagrams by name",
+        "tags": [
+          "diagramGroups"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "diagramGroups.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramGroup"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a group of diagrams",
+        "tags": [
+          "diagramGroups"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/diagram-groups/{group}": {
+      "delete": {
+        "operationId": "diagramGroups.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a group. The diagrams in it stay",
+        "tags": [
+          "diagramGroups"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "diagramGroups.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramGroup"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a group of diagrams",
+        "tags": [
+          "diagramGroups"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "diagramGroups.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramGroup"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of a group of diagrams",
+        "tags": [
+          "diagramGroups"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/diagram-groups/{group}/exists": {
+      "get": {
+        "operationId": "diagramGroups.exists",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exists"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Whether there's a group of diagrams",
+        "tags": [
+          "diagramGroups"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/diagram-thumbnails": {
+      "get": {
+        "operationId": "diagrams.thumbnails",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The group it's listed in.",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "With `true` those of the same scope and the same group come together, in the order that the app has them in. Else it goes by name.",
+            "in": "query",
+            "name": "grouped",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Level"
+            }
+          },
+          {
+            "description": "An object that's on it.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What it looks into: an object, or a domain.",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words in the name or the description.",
+            "in": "query",
+            "name": "text",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThumbnailPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says where the small pictures of diagrams are, and which of them changed",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "export",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/diagrams": {
+      "get": {
+        "operationId": "diagrams.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The group it's listed in.",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "With `true` those of the same scope and the same group come together, in the order that the app has them in. Else it goes by name.",
+            "in": "query",
+            "name": "grouped",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Level"
+            }
+          },
+          {
+            "description": "An object that's on it.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What it looks into: an object, or a domain.",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words in the name or the description.",
+            "in": "query",
+            "name": "text",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramInfoPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists diagrams by name, or by group",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "diagrams.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDiagram"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramInfo"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a diagram, with objects on it if you like",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/diagrams/{diagram}": {
+      "delete": {
+        "operationId": "diagrams.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a diagram with its flows. What was on it stays in the model",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "diagrams.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramInfo"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a diagram, without what's on it",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "diagrams.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagramFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramInfo"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of a diagram, or what it looks into",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/diagrams/{diagram}/content": {
+      "get": {
+        "operationId": "diagrams.content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives all that's on a diagram",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "diagrams.edit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes what's on a diagram, piece by piece",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/diagrams/{diagram}/exists": {
+      "get": {
+        "operationId": "diagrams.exists",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exists"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Whether there's a diagram",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/diagrams/{diagram}/pictures": {
+      "post": {
+        "operationId": "pictures.begin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPicture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Begins to draw a diagram as PNG, SVG or PDF",
+        "tags": [
+          "pictures"
+        ],
+        "x-counts-as": "export",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/diagrams/{diagram}/thumbnail": {
+      "get": {
+        "operationId": "diagrams.thumbnail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dark",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SmallFormat"
+            }
+          },
+          {
+            "description": "It fits into this as well. Without it it's as large as the width.",
+            "in": "query",
+            "name": "height",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "In pixels, from 16 to 1024. Without it it's 320.",
+            "in": "query",
+            "name": "width",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/svg+xml": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a small picture of a diagram",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "export",
+        "x-needs": "read"
+      }
+    },
     "/landscapes/{landscape}/domains": {
       "get": {
         "operationId": "domains.list",
@@ -10862,6 +14215,1778 @@
         "x-needs": "admin"
       }
     },
+    "/landscapes/{landscape}/exports": {
+      "post": {
+        "operationId": "exports.begin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Begins to export a landscape, or a part of it, as a file",
+        "tags": [
+          "exports"
+        ],
+        "x-counts-as": "export",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/flow-thumbnails": {
+      "get": {
+        "operationId": "flows.thumbnails",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A connection that one of its steps goes along.",
+            "in": "query",
+            "name": "connection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The diagram it's told on.",
+            "in": "query",
+            "name": "diagram",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "An object that one of its steps is about.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words in the name or the description.",
+            "in": "query",
+            "name": "text",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThumbnailPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says where the small pictures of flows are, and which of them changed",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "export",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/flows": {
+      "get": {
+        "operationId": "flows.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A connection that one of its steps goes along.",
+            "in": "query",
+            "name": "connection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The diagram it's told on.",
+            "in": "query",
+            "name": "diagram",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "An object that one of its steps is about.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words in the name or the description.",
+            "in": "query",
+            "name": "text",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists flows by name",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "flows.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFlow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a flow to a diagram",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}": {
+      "delete": {
+        "operationId": "flows.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "flows.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a flow with all of its steps",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "flows.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of a flow, or all of its steps",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/code": {
+      "get": {
+        "operationId": "flows.code",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain; charset=utf-8": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a flow as code for PlantUML",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/exists": {
+      "get": {
+        "operationId": "flows.exists",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exists"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Whether there's a flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/mermaid": {
+      "get": {
+        "operationId": "flows.mermaid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain; charset=utf-8": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a flow as a sequence diagram for Mermaid",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/paths/{path}": {
+      "delete": {
+        "operationId": "flows.deletePath",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a path with all that's on it, and gives the flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "patch": {
+        "operationId": "flows.updatePath",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PathChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a path another name or another place, and gives the flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/steps": {
+      "post": {
+        "operationId": "flows.addStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a step, also on a path, and gives the flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/steps/{step}": {
+      "delete": {
+        "operationId": "flows.deleteStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a step with all that's on its paths, and gives the flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "patch": {
+        "operationId": "flows.updateStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of a step, wherever it is in the flow, and gives the flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/steps/{step}/move": {
+      "post": {
+        "operationId": "flows.moveStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Spot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Moves a step with all that's on its paths, also onto a path or out of one, and gives the flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/steps/{step}/paths": {
+      "post": {
+        "operationId": "flows.addPath",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a path to a step that has some, and gives the flow",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/text": {
+      "get": {
+        "operationId": "flows.text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain; charset=utf-8": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a flow as an outline to read",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/thumbnail": {
+      "get": {
+        "operationId": "flows.thumbnail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dark",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SmallFormat"
+            }
+          },
+          {
+            "description": "It fits into this as well. Without it it's as large as the width.",
+            "in": "query",
+            "name": "height",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "In pixels, from 16 to 1024. Without it it's 320.",
+            "in": "query",
+            "name": "width",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/svg+xml": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a small picture of a flow: its diagram, with the numbers of the steps",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "export",
+        "x-needs": "read"
+      }
+    },
     "/landscapes/{landscape}/history": {
       "get": {
         "operationId": "history.list",
@@ -11125,6 +16250,481 @@
         "summary": "Lists what was changed by it one by one, with what was there before",
         "tags": [
           "history"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/imports": {
+      "post": {
+        "operationId": "imports.begin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What to do with what's there already. It's updated if nothing is said.",
+            "in": "query",
+            "name": "known",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/KnownWord"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Begins to import a file into a landscape, or into a proposal. With Expected-Revision only if nothing was changed since",
+        "tags": [
+          "imports"
+        ],
+        "x-counts-as": "import",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/imports/check": {
+      "post": {
+        "operationId": "imports.check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What to do with what's there already. It's updated if nothing is said.",
+            "in": "query",
+            "name": "known",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/KnownWord"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportCheck"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says what importing a file would change, and what's wrong with it. Nothing is changed",
+        "tags": [
+          "imports"
+        ],
+        "x-counts-as": "import",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/jobs": {
+      "get": {
+        "operationId": "jobs.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobState"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the jobs of this key, the last one first. A key for admins gets all",
+        "tags": [
+          "jobs"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/jobs/{job}": {
+      "delete": {
+        "operationId": "jobs.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a job that isn't running, with its result. What was imported stays",
+        "tags": [
+          "jobs"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "jobs.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says how far a job is, and why it failed",
+        "tags": [
+          "jobs"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/jobs/{job}/result": {
+      "get": {
+        "operationId": "jobs.result",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "application/octet-stream": {},
+              "application/pdf": {},
+              "application/yaml": {},
+              "image/png": {},
+              "image/svg+xml": {},
+              "text/csv; charset=utf-8": {},
+              "text/html; charset=utf-8": {},
+              "text/markdown; charset=utf-8": {},
+              "text/plain; charset=utf-8": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives what a job made: a file, or for an import what it changed",
+        "tags": [
+          "jobs"
         ],
         "x-counts-as": "read",
         "x-needs": "read"

@@ -592,8 +592,10 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         let external = o.external_id.clone().or(Some(o.id.clone()));
         match there.get(&id) {
             Some(x) => {
+                // a new one gets it like this too, so that reading the same again changes nothing
+                let name = o.name.split_whitespace().collect::<Vec<_>>().join(" ");
                 let f = json!({
-                    "name": o.name, "kind": o.kind, "external": o.external, "status": o.status, "caption": o.caption,
+                    "name": name, "kind": o.kind, "external": o.external, "status": o.status, "caption": o.caption,
                     "description": o.description, "tags": tags, "technologies": technologies, "teams": teams, "groups": groups,
                     "groupParent": group_parent,
                 });

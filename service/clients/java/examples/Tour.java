@@ -61,8 +61,8 @@ class Tour {
             Answer<ModelObject> read = api.objects.get(landscape, orders.id());
             api.objects.update(landscape, orders.id(), new ObjectFields().caption("Takes and checks orders"));
             Options expected = Options.expecting(read.revision());
-            same(fails(ApiException.Conflict.class, () -> api.objects.update(landscape, orders.id(), new ObjectFields().caption("Old"), null, expected)).error, "both");
-            ModelObject both = api.objects.update(landscape, orders.id(), new ObjectFields().status(Status.FUTURE), null, expected).value();
+            same(fails(ApiException.Conflict.class, () -> api.objects.update(landscape, orders.id(), new ObjectFields().caption("Old"), expected)).error, "both");
+            ModelObject both = api.objects.update(landscape, orders.id(), new ObjectFields().status(Status.FUTURE), expected).value();
             same(both.caption(), "Takes and checks orders");
             same(both.status(), Status.FUTURE);
             // null brings back what it is by default, which is different from not saying anything
@@ -91,7 +91,7 @@ class Tour {
             // export: a table at once, and a file as a job
             String table = new String(api.objects.csv(landscape).value(), StandardCharsets.UTF_8);
             same(table.contains("Takes and checks orders"), true);
-            Job job = api.finished(landscape, api.exports.begin(landscape, new Exporting().format(Kinds.JSON)).value());
+            Job job = api.finished(landscape, api.exports.begin(landscape, new NewExport().format(ExportFormat.JSON)).value());
             byte[] file = api.jobs.result(landscape, job.id()).value();
             Job back = api.finished(landscape, api.imports.begin(landscape, file).value());
             same(back.counts().new_(), 0L);

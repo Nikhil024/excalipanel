@@ -139,6 +139,25 @@ impl Hub {
         Ok(f(&l))
     }
 
+    /// Lets something look at the model, or at a proposal, as it was after a change that somebody had seen. What they ask for is worked out
+    /// from that. It doesn't ask who for.
+    pub fn seen<T>(&self, landscape: &str, seq: u64, draft: Option<&str>, f: impl FnOnce(&Model) -> T) -> Result<T> {
+        let l = self.live(landscape)?;
+        let m = {
+            let l = held(&l);
+            let past = l.past.iter().find(|p| p.seq == seq).ok_or(Error::Behind)?;
+            match draft {
+                None => past.model.clone(),
+                Some(d) => match past.drafts.iter().find(|x| x.0 == d) {
+                    Some(x) => x.1.clone(),
+                    None if l.project().drafts.iter().any(|x| x.id == d) => return Err(Error::Conflict("The proposal wasn't there then.".into())),
+                    None => return Err(Error::NotFound),
+                },
+            }
+        };
+        Ok(f(&m))
+    }
+
     /// Does what somebody asks for, if they may, and tells everybody. Gives what came of it.
     pub fn ask(&self, landscape: &str, user: &str, r: &Request) -> Result<Arc<Delta>> {
         crate::error::checked(&r.id).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;

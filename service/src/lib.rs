@@ -61,6 +61,7 @@ impl Service {
         let store = Arc::new(store::Store::open(&config.data.join("server.db"))?);
         // whoever began with a weekly version before this server was started never finished it
         store.db().execute("DELETE FROM due WHERE done = 0", [])?;
+        v1::jobs::after_restart(&store, clock())?;
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
         Ok(Arc::new(Service { hub, store, identity, clock, config, meters: Default::default(), asked: Default::default() }))
