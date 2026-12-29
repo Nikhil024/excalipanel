@@ -9,6 +9,7 @@ use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, SchemaGenerator};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 
 /// What went wrong.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
@@ -74,6 +75,16 @@ impl Operation {
         }).collect();
         for (name, mut schema, required) in self.queries(g) {
             let about = schema.as_object_mut().and_then(|s| s.remove("description"));
+            // it's either there or not, and never null
+            if let Some(Value::Array(l)) = schema.get_mut("type") {
+                l.retain(|t| t != "null");
+                if let [one] = &l[..] {
+                    schema["type"] = one.clone();
+                }
+            }
+            if let Some(one) = schema["anyOf"].as_array().filter(|l| l.len() == 2 && l[1]["type"] == "null").map(|l| l[0].clone()) {
+                schema = one;
+            }
             let mut p = json!({ "name": name, "in": "query", "required": required, "schema": schema });
             if let Some(a) = about {
                 p["description"] = a;
@@ -152,7 +163,51 @@ fn meter(m: Meter) -> &'static str {
     }
 }
 
+/// Takes out what only somebody who reads the code here can look up.
+fn tidied(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            if let Some(Value::String(d)) = m.get_mut("description")
+                && let Some(i) = d.find(" See `")
+            {
+                d.truncate(i);
+            }
+            m.values_mut().for_each(tidied);
+        }
+        Value::Array(l) => l.iter_mut().for_each(tidied),
+        _ => {}
+    }
+}
+
+fn referred(v: &Value, out: &mut BTreeSet<String>) {
+    match v {
+        Value::Object(m) => {
+            out.extend(m.get("$ref").and_then(Value::as_str).and_then(|r| r.strip_prefix("#/components/schemas/")).map(String::from));
+            m.values().for_each(|v| referred(v, out));
+        }
+        Value::Array(l) => l.iter().for_each(|v| referred(v, out)),
+        _ => {}
+    }
+}
+
 pub fn openapi() -> Value {
+    let mut d = described();
+    // what only had the fields for queries isn't needed any more
+    loop {
+        let mut needed = BTreeSet::new();
+        referred(&d, &mut needed);
+        let Some(all) = d["components"]["schemas"].as_object_mut() else { break };
+        let before = all.len();
+        all.retain(|k, _| needed.contains(k));
+        if all.len() == before {
+            break;
+        }
+    }
+    tidied(&mut d);
+    d
+}
+
+fn described() -> Value {
     let mut g = generator();
     let mut paths: Map<String, Value> = Map::new();
     for o in ALL.iter() {

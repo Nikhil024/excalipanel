@@ -1,0 +1,13 @@
+{
+  "name": "excalipanel-client",
+  "version": "1.0.0",
+  "description": "Reads and changes shared landscapes of Excalipanel",
+  "license": "MIT",
+  "type": "module",
+  "repository": "github:Nikhil024/excalipanel",
+  "engines": { "node": ">=20.3" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": { "build": "tsc", "prepack": "tsc" },
+  "devDependencies": { "typescript": "5.9.3" }
+}

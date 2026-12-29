@@ -120,26 +120,6 @@
       }
     },
     "schemas": {
-      "At": {
-        "description": "Which state of a landscape. Without either it's as it is now.",
-        "properties": {
-          "draft": {
-            "description": "A proposal.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "version": {
-            "description": "A version, which can only be looked at.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "Domain": {
         "additionalProperties": true,
         "properties": {
@@ -151,7 +131,7 @@
             "type": "string"
           },
           "handles": {
-            "description": "What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.",
+            "description": "What apps that look at code call it, to find it again whatever its name is.",
             "items": {
               "type": "string"
             },
@@ -215,6 +195,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "DomainPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Domain"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
         "type": "object"
       },
       "Exists": {
@@ -477,7 +479,7 @@
             "type": "array"
           },
           "handles": {
-            "description": "What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.",
+            "description": "What apps that look at code call it, to find it again whatever its name is.",
             "items": {
               "type": "string"
             },
@@ -715,29 +717,7 @@
           }
         ]
       },
-      "Page": {
-        "description": "A part of a list. With `next` as `cursor` there's more of it.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Domain"
-            },
-            "type": "array"
-          },
-          "next": {
-            "description": "Missing at the end.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "Page2": {
+      "ObjectPage": {
         "description": "A part of a list. With `next` as `cursor` there's more of it.",
         "properties": {
           "items": {
@@ -759,28 +739,6 @@
         ],
         "type": "object"
       },
-      "Paging": {
-        "description": "Which part of a list.",
-        "properties": {
-          "cursor": {
-            "description": "The `next` of the page before.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "limit": {
-            "description": "How many at most, up to 200. Without it 50.",
-            "format": "uint",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "Status": {
         "oneOf": [
           {
@@ -797,97 +755,6 @@
             "type": "string"
           }
         ]
-      },
-      "Which": {
-        "description": "What an object has to match. Without any it's all of them.",
-        "properties": {
-          "domain": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "external": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "externalId": {
-            "description": "What it's called where it was imported from.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "handle": {
-            "description": "What an app that looks at code calls it.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "label": {
-            "description": "A label that it has, as `name` or `name:value`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "parent": {
-            "description": "What it's directly in.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Status"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tag": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "team": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "technology": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "text": {
-            "description": "Words in its name, caption or description.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "type": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ObjectKind"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object"
       },
       "Wrong": {
         "description": "What of a model can't be as it was asked for.",
@@ -957,10 +824,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -969,10 +833,7 @@
             "name": "version",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -981,10 +842,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -995,10 +853,7 @@
             "schema": {
               "format": "uint",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -1007,7 +862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "$ref": "#/components/schemas/DomainPage"
                 }
               }
             },
@@ -1058,10 +913,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1156,10 +1008,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1235,10 +1084,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1247,10 +1093,7 @@
             "name": "version",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1318,10 +1161,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1416,10 +1256,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1428,10 +1265,7 @@
             "name": "version",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1492,10 +1326,7 @@
             "name": "domain",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1503,10 +1334,7 @@
             "name": "external",
             "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           },
           {
@@ -1515,10 +1343,7 @@
             "name": "externalId",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1527,10 +1352,7 @@
             "name": "handle",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1539,10 +1361,7 @@
             "name": "label",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1551,10 +1370,7 @@
             "name": "parent",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1562,14 +1378,7 @@
             "name": "status",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/Status"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/Status"
             }
           },
           {
@@ -1577,10 +1386,7 @@
             "name": "tag",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1588,10 +1394,7 @@
             "name": "team",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1599,10 +1402,7 @@
             "name": "technology",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1611,10 +1411,7 @@
             "name": "text",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1622,14 +1419,7 @@
             "name": "type",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/ObjectKind"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ObjectKind"
             }
           },
           {
@@ -1638,10 +1428,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1650,10 +1437,7 @@
             "name": "version",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1662,10 +1446,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1676,10 +1457,7 @@
             "schema": {
               "format": "uint",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -1688,7 +1466,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page2"
+                  "$ref": "#/components/schemas/ObjectPage"
                 }
               }
             },
@@ -1739,10 +1517,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1837,10 +1612,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1916,10 +1688,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1928,10 +1697,7 @@
             "name": "version",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1999,10 +1765,7 @@
             "name": "draft",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
