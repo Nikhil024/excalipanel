@@ -8,10 +8,12 @@ mod choose;
 mod dependencies;
 mod diagrams;
 mod dialogs;
+mod guide;
 mod inspector;
 mod knowledge;
 mod landscapes;
 mod navigator;
+mod overview;
 mod pages;
 mod relations;
 mod viewer;
@@ -19,9 +21,11 @@ mod viewer;
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
+pub use guide::example;
 pub use inspector::Inspector;
 pub use landscapes::Other;
 pub use navigator::Navigator;
+pub use overview::{Local, today};
 pub use pages::Page;
 pub use viewer::{Layout, layout, lines};
 
@@ -80,6 +84,7 @@ pub struct Panels {
     pub(crate) diagrams: diagrams::Diagrams,
     pub(crate) dependencies: dependencies::Dependencies,
     pub(crate) viewer: viewer::Viewer,
+    pub local: overview::Local,
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
@@ -176,6 +181,11 @@ impl App {
         }
         self.projects.push(Open { key, session, recovery, kept: None });
         self.make_room();
+        // the panel takes its room before the diagram is fitted in
+        if self.shown_side().is_none() && !self.view && !self.prefs.zen {
+            let side = if self.side_at_left() { &mut self.canvas.left } else { &mut self.canvas.right };
+            *side += crate::side::PANEL;
+        }
         self.become_view(key, first);
         self.open_side(Some(crate::side::Side::Model));
     }
@@ -363,6 +373,7 @@ impl App {
         v.diagram = Some(id.into());
         v.state = None;
         let left = v.left.get(id).cloned();
+        self.note_opened(id);
         self.ed.selected.clear();
         self.canvas.reset();
         self.sync();
@@ -443,8 +454,13 @@ impl App {
         let diagram = self.arch.as_ref().and_then(|v| v.diagram.clone());
         let Some(s) = self.session_mut() else { return false };
         let done = s.run(label, diagram.as_deref(), commands);
-        if let Err(e) = &done {
-            self.tell(visual(&e.message));
+        match &done {
+            Ok(set) => {
+                let diagrams = set.changes.iter().filter(|c| c.kind == crate::architecture::Kind::Diagram && c.after.is_some());
+                let ids: Vec<Id> = diagrams.map(|c| c.id.clone()).collect();
+                self.note_changed(&ids);
+            }
+            Err(e) => self.tell(visual(&e.message)),
         }
         self.refresh_view();
         done.is_ok()

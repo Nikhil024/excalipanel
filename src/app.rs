@@ -212,6 +212,8 @@ const PATIENCE: Duration = Duration::from_secs(5);
 #[serde(default)]
 pub struct Preferences {
     pub dark: bool,
+    /// Leave out what there is to try in an architecture project.
+    pub skip_first_steps: bool,
     /// Have `dark` be what the computer has.
     pub system_theme: bool,
     pub grid: bool,
@@ -554,6 +556,7 @@ impl App {
             arch: None,
             architecture: Panels::default(),
         };
+        app.architecture.local = architecture_ui::Local::read(app.data_dir.as_deref());
         app.allow_agents(ctx, !app.prefs.refuse_agents);
         if let Some(d) = &app.data_dir {
             let usual = crate::link::is_usual(d);
@@ -620,6 +623,11 @@ impl App {
 
     pub fn front_tab(&self) -> usize {
         self.front
+    }
+
+    /// Where preferences and the like are kept, if they are.
+    pub(crate) fn data_folder(&self) -> Option<PathBuf> {
+        self.data_dir.clone()
     }
 
     pub(crate) fn tabs_len(&self) -> usize {

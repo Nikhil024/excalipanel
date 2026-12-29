@@ -31,7 +31,7 @@ pub struct Diagrams {
     sort: Sort,
     pictures: HashMap<Id, ((u64, u64, bool), Option<egui::TextureHandle>)>,
     /// The card that's dragged to another place.
-    held: Option<Id>,
+    pub(super) held: Option<Id>,
 }
 
 /// Puts a diagram before another of the same scope, or at the end. The first of all is where going into it leads.
@@ -44,9 +44,10 @@ pub(crate) fn reordered(m: &Model, g: &Graph, diagram: &str, before: Option<&str
     moved.map(|(i, id)| Command::Patch { kind: Kind::Diagram, id: (*id).clone(), fields: fields(json!({ "order": i as f64 })) }).collect()
 }
 
-enum Wanted {
+pub(super) enum Wanted {
     Open(Id),
     Tab(Id),
+    Pin(Id),
     Details(Id),
     Copy(Id),
     Move(Id),
@@ -181,18 +182,20 @@ impl App {
         }
     }
 
-    fn diagram_card(&mut self, ui: &mut Ui, m: &Model, d: &Arc<Diagram>, first: bool, movable: bool, started: &Instant) -> Option<Wanted> {
+    pub(super) fn diagram_card(&mut self, ui: &mut Ui, m: &Model, d: &Arc<Diagram>, first: bool, movable: bool, started: &Instant) -> Option<Wanted> {
         let size = vec2(218.0, 204.0);
         let (r, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &d.name));
         let mut out = None;
         let v = ui.visuals().clone();
         let held = self.architecture.diagrams.held.clone();
+        // pins are in an order of their own
+        let pinned_page = self.page() == Some(super::Page::Overview);
         if movable && !self.view && resp.drag_started() {
             self.architecture.diagrams.held = Some(d.id.clone());
         }
         let below = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| r.contains(p));
-        let target = held.as_ref().filter(|h| **h != d.id && below && m.diagrams.get(*h).is_some_and(|h| h.scope == d.scope));
+        let target = held.as_ref().filter(|h| **h != d.id && below && (pinned_page || m.diagrams.get(*h).is_some_and(|h| h.scope == d.scope)));
         let line = if target.is_some() || resp.hovered() { egui::Stroke::new(1.5, accent(v.dark_mode)) } else { v.window_stroke };
         ui.painter().rect(r, 8.0, v.extreme_bg_color, line, egui::StrokeKind::Inside);
         if let Some(h) = target
@@ -220,8 +223,15 @@ impl App {
             ui.painter().galley(pos2(r.right() - 10.0 - g.size().x, r.top() + 173.0), g, Color32::PLACEHOLDER);
         }
         let more = Rect::from_center_size(pos2(r.right() - 20.0, r.top() + 140.0), vec2(26.0, 26.0));
+        let star = Rect::from_center_size(pos2(r.right() - 20.0, r.top() + 20.0), vec2(26.0, 26.0));
+        // it's always made, or what comes after it would be something else to egui while it's not there
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(star).id_salt((&d.id, "pin")));
+        if resp.contains_pointer() || self.is_pinned(&d.id) {
+            self.pin_button(&mut child, &d.id, &d.name);
+        }
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(more).id_salt(&d.id));
         let b = icon_button(&mut child, icons::MORE, &fill("arch.more_about", "More for {name}", &[("name", &d.name)]), false, true, 26.0, "");
+        let pinned = self.is_pinned(&d.id);
         let mut menu = |ui: &mut Ui| {
             ui.set_width(210.0);
             if item(ui, t("arch.open", "Open"), "") {
@@ -229,6 +239,9 @@ impl App {
             }
             if item(ui, t("arch.open_in_tab", "Open in a new tab"), "") {
                 out = Some(Wanted::Tab(d.id.clone()));
+            }
+            if item(ui, if pinned { t("arch.unpin_it", "Unpin from the overview") } else { t("arch.pin_it", "Pin to the overview") }, "") {
+                out = Some(Wanted::Pin(d.id.clone()));
             }
             if self.view {
                 return;
@@ -306,12 +319,13 @@ impl App {
         }
     }
 
-    fn do_with_diagrams(&mut self, m: &Model, g: &Graph, w: Wanted) {
+    pub(super) fn do_with_diagrams(&mut self, m: &Model, g: &Graph, w: Wanted) {
         let patch = |kind: Kind, id: &str, f: Value| Command::Patch { kind, id: id.into(), fields: fields(f) };
         let name = |id: &str| m.name_of(Kind::Diagram, id);
         match w {
             Wanted::Open(id) => self.show_diagram(&id),
             Wanted::Tab(id) => self.show_diagram_in_tab(&id),
+            Wanted::Pin(id) => self.toggle_pin(&id),
             Wanted::New(scope) => {
                 if let Some((o, level)) = m.objects.get(&scope).and_then(|o| Some((o, o.kind.level_inside()?))) {
                     self.ask_new_diagram(o, level);

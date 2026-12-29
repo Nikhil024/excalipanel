@@ -3,7 +3,7 @@
 //! What isn't copied: versions, drafts, the history, decisions, and whatever this app doesn't know, as that could be
 //! comments or somebody's access.
 
-use super::{Command, Domain, Id, Landscape, Model, Object, Project, Record, plain_name, remap};
+use super::{Command, Domain, Id, Landscape, Model, Object, Project, Record, plain_name, remap, tried};
 use crate::model::Files;
 use serde_json::Map;
 use std::collections::{BTreeSet, HashMap};
@@ -105,14 +105,8 @@ impl Project {
             updated: time,
             extra: Map::new(),
         };
-        let mut model = Model { landscape: Arc::new(landscape), ..empty };
-        for c in commands {
-            if let Command::Put { record } = c {
-                let id = record.id().to_string();
-                let done = model.set(record.kind(), &id, Some(record));
-                debug_assert!(done);
-            }
-        }
+        let model = Model { landscape: Arc::new(landscape), ..empty };
+        let model = tried(&model, &commands, time).expect("the ids are new");
         let files = files_of(&model, &self.files);
         Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], extra: Map::new() }
     }

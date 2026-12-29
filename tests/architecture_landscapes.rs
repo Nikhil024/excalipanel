@@ -383,3 +383,130 @@ fn the_model_shows_itself() {
     h.run_steps(3);
     assert_eq!(h.query_all_by_label("There's nothing in the model yet.").count(), 1);
 }
+
+/// L10: what's pinned, opened and changed is known the next time, and looking isn't changing.
+#[test]
+fn the_overview_knows_what_was_used() {
+    let dir = folder("overview");
+    let settings = dir.join("settings");
+    let mut h = start_in(Some(settings.clone()), None);
+    h.state_mut().open_example();
+    h.run_steps(3);
+    let id = h.state().session().unwrap().project().id.clone();
+    let (business, support) = (diagram(&h, "Business").id.clone(), diagram(&h, "Support").id.clone());
+    let revision = h.state().session().unwrap().revision();
+    show(&mut h, "Support");
+    push(&mut h, "Overview");
+    h.run_steps(3);
+    let used = |h: &H| h.state().architecture.local.of(&id);
+    let now = excalidraw_rs::architecture_ui::today();
+    let u = used(&h);
+    assert_eq!((u.opened.count(&business, Range::Today, now), u.opened.count(&support, Range::Today, now)), (1, 1));
+    assert!(u.changed.last().is_empty() && h.state().session().unwrap().revision() == revision, "it was only looked at");
+    push(&mut h, "Opened last: Support, today");
+    assert_eq!(h.state().diagram().unwrap().name, "Support");
+    let from = spot(&h, "Bank", 0.5, 0.9);
+    drag(&mut h, from, from + vec2(40.0, 0.0));
+    let u = used(&h);
+    assert_eq!((u.changed.count(&support, Range::All, now), u.changed.count(&business, Range::All, now)), (1, 0));
+    push(&mut h, "Diagrams");
+    push(&mut h, "More for Support");
+    push(&mut h, "Pin to the overview");
+    push(&mut h, "More for Business");
+    push(&mut h, "Pin to the overview");
+    push(&mut h, "Overview");
+    assert_eq!(used(&h).pins, [support.clone(), business.clone()]);
+    h.run_steps(5);
+    shot(&mut h, "121-overview");
+    push(&mut h, "More for Business");
+    push(&mut h, "Move forward");
+    assert_eq!(used(&h).pins, [business.clone(), support.clone()]);
+    // one domain has nothing of that
+    let payments = model(&h).domains.values().find(|d| d.name == "Payments").unwrap().id.clone();
+    h.state_mut().domain_of_lists(Some(&payments));
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label("More for Business").count(), 0);
+    let ctx = h.ctx.clone();
+    let file = dir.join("example.excalipanel");
+    assert!(h.state_mut().save_path(&ctx, &file));
+    leave(&mut h);
+    drop(h);
+    let mut h = start_in(Some(settings), Some(file));
+    push(&mut h, "Overview");
+    assert_eq!(h.state().architecture.local.of(&id).pins, [business, support]);
+    assert_eq!(h.query_all_by_label("Unpin Business").count(), 1);
+}
+
+#[test]
+fn days_are_counted() {
+    let mut t = Tally::default();
+    let today = 20_000;
+    for (day, id, n) in [(today, "a", 2), (today - 1, "a", 1), (today - 6, "b", 4), (today - 7, "b", 1), (today - 29, "c", 1), (today - 30, "c", 5)] {
+        (0..n).for_each(|_| t.add(id, day, day * 1000));
+    }
+    let top = |r| t.top(r, today).into_iter().map(|(id, n)| format!("{id}{n}")).collect::<Vec<_>>().join(" ");
+    assert_eq!(top(Range::Today), "a2");
+    assert_eq!(top(Range::Yesterday), "a1");
+    assert_eq!(top(Range::Week), "b4 a3");
+    assert_eq!(top(Range::Month), "b5 a3 c1");
+    assert_eq!(top(Range::All), "c6 b5 a3");
+    // very old days are only counted together
+    for d in 0..200 {
+        t.add("d", today + d, 0);
+    }
+    assert_eq!(t.count("d", Range::All, today + 199), 200);
+    assert_eq!(t.count("a", Range::All, today + 199), 3);
+    assert_eq!(serde_json::from_str::<Tally>(&serde_json::to_string(&t).unwrap()).unwrap(), t);
+}
+
+/// L11: there's an example to start with, which is another one each time, and all help can be sent away.
+#[test]
+fn the_first_time_is_easy() {
+    let dir = folder("first");
+    let settings = dir.join("settings");
+    let mut h = start_in(Some(settings.clone()), None);
+    push(&mut h, "New architecture project");
+    shot(&mut h, "122-start");
+    push(&mut h, "Start with an example");
+    let first = model(&h);
+    assert!(first.problems().is_empty() && first.dangling().is_empty(), "{:?}", first.problems());
+    assert!(first.diagrams.len() >= 2);
+    let shop = object(&h, "Shop").id.clone();
+    assert!(first.diagrams.values().filter(|d| d.placements.values().any(|p| p.object == shop)).count() >= 2, "it's shown twice");
+    h.run_steps(3);
+    shot(&mut h, "123-example");
+    // it's all as the app would have it, so nothing moves with the first change
+    assert_eq!(refit(&first), []);
+    let p = spot(&h, "Shop", 0.5, 0.9);
+    double_click(&mut h, p);
+    assert_eq!(h.state().diagram().unwrap().name, "Inside the shop");
+    shot(&mut h, "124-example-inside");
+    let file = dir.join("mine.excalipanel");
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().save_path(&ctx, &file));
+    let again = start_in(None, Some(file));
+    assert_eq!(model(&again).objects, model(&h).objects);
+    // another one has nothing to do with it
+    h.state_mut().open_example();
+    let second = model(&h);
+    assert!(second.objects.keys().all(|o| !first.objects.contains_key(o)) && second.diagrams.keys().all(|d| !first.diagrams.contains_key(d)));
+    // from nothing, with a list of what to try
+    h.state_mut().new_project("Mine", "Main", "First");
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label("0/5").count(), 1);
+    add(&mut h, "System", "Shop", (300.0, 300.0));
+    assert_eq!(h.query_all_by_label("1/5").count(), 1);
+    push(&mut h, "Don't show these");
+    h.run_steps(2);
+    assert_eq!(h.query_all_by_label("First steps").count(), 0);
+    leave(&mut h);
+    drop(h);
+    // drawing goes on without any of it
+    let mut h = start_in(Some(settings), None);
+    assert!(h.state().prefs.skip_first_steps && h.state().at_home());
+    push(&mut h, "New drawing");
+    press(&mut h, Key::R);
+    drag(&mut h, (400.0, 300.0).into(), (600.0, 400.0).into());
+    assert_eq!(h.state().ed.elements().len(), 1);
+    assert!(h.state().session().is_none());
+}

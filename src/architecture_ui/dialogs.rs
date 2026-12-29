@@ -217,6 +217,18 @@ impl App {
                 ui.add_space(6.0);
                 let mut keep = true;
                 ui.horizontal(|ui| {
+                    ui.label(RichText::new(t("arch.or_else", "Or")).weak());
+                    if ui.button(t("arch.see_example", "Start with an example")).clicked() {
+                        self.open_example();
+                        keep = false;
+                    }
+                    if ui.button(t("arch.open_existing", "Open a file…")).clicked() {
+                        self.ask = Some(crate::app::Ask::Open);
+                        keep = false;
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
                     let ok = ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked()).inner;
                     if (ok || enter) && ready {
                         self.new_project(landscape.trim(), domain.trim(), diagram.trim());

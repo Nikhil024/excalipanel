@@ -329,7 +329,8 @@ impl App {
                         continue;
                     }
                     let on = c.kind == Some(k);
-                    if ui.selectable_label(on, RichText::new(super::kind_word(k)).size(12.0)).clicked() {
+                    let b = ui.selectable_label(on, RichText::new(super::kind_word(k)).size(12.0));
+                    if b.on_hover_text(super::guide::also_known_as(k)).clicked() {
                         c.kind = (!on).then_some(k);
                         c.at = 0;
                     }

@@ -24,7 +24,7 @@ pub enum Page {
 
 impl Page {
     /// Those there are, in the order they're listed at the side.
-    pub const ALL: &[Page] = &[Page::Diagrams, Page::Dependencies, Page::Viewer];
+    pub const ALL: &[Page] = &[Page::Overview, Page::Diagrams, Page::Dependencies, Page::Viewer];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -105,6 +105,7 @@ impl App {
         // one line for each
         match page {
             Page::Diagram => {}
+            Page::Overview => self.overview_page(ui),
             Page::Diagrams => self.diagrams_page(ui),
             Page::Dependencies => self.dependencies_page(ui),
             Page::Viewer => self.viewer_page(ui),

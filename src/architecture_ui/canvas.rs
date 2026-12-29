@@ -185,6 +185,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = 2.0;
             for k in kinds_for(d.level) {
                 let about = t("arch.click_or_drag", "Click to add one, or drag it to its place");
+                let about = format!("{}\n{about}", super::guide::also_known_as(k));
                 let b = word_button(ui, kind_icon(k), kind_word(k), Sense::click_and_drag()).on_hover_text(about);
                 if b.drag_started() {
                     self.architecture.carried = Some(Carried::Kind(k));

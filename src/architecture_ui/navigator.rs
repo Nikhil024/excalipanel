@@ -163,7 +163,10 @@ impl App {
         let on: HashSet<Id> = self.diagram().map(|d| d.placements.values().map(|p| p.object.clone()).collect()).unwrap_or_default();
         let chosen = self.selected_object().map(|o| o.id.clone());
         let mut wanted = None;
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        // the first steps are below it
+        let below = if self.prefs.skip_first_steps { 0.0 } else { 152.0 };
+        let height = (ui.available_height() - below).max(120.0);
+        egui::ScrollArea::vertical().auto_shrink(false).max_height(height).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             for l in &lines {
                 let width = ui.available_width();
@@ -228,6 +231,7 @@ impl App {
                 ui.label(RichText::new(t("search.noMatch", "No matches found...")).weak());
             }
         });
+        self.first_steps(ui);
         if let Some(name) = named {
             let n = self.architecture.navigator.naming.take();
             if let (Some((kind, n)), Some(name)) = (n, name) {
