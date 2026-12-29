@@ -63,6 +63,81 @@ fn pick<T: PartialEq + Clone>(ui: &mut Ui, id: &str, label: &str, now: &T, all: 
     (chosen != *now).then_some(chosen)
 }
 
+/// What was chosen in [`search_pick`].
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Picked {
+    One(Id),
+    Nothing,
+    /// Something with this name, which isn't there yet.
+    New(String),
+}
+
+/// A button with what's chosen now, that opens a list with a search. `nothing` is what's there without a choice, and
+/// `new` whether something that isn't in the list can be made.
+pub(super) fn search_pick(
+    ui: &mut Ui,
+    salt: &str,
+    label: &str,
+    now: Option<&Id>,
+    nothing: &str,
+    mut all: Vec<(Id, String)>,
+    new: bool,
+) -> Option<Picked> {
+    all.sort_by_cached_key(|a| crate::architecture::plain_name(&a.1));
+    let shown = now.and_then(|n| all.iter().find(|a| a.0 == *n)).map_or(nothing.to_string(), |a| a.1.clone());
+    let b = egui::Button::new(RichText::new(visual(&shown)).size(13.0)).truncate().right_text(RichText::new("+").weak());
+    let b = ui.add_sized(vec2(ui.available_width(), 24.0), b);
+    b.widget_info(|| {
+        let mut w = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+        w.current_text_value = Some(shown.clone());
+        w
+    });
+    let key = egui::Id::unique(("search pick", salt));
+    if b.clicked() {
+        ui.data_mut(|d| d.insert_temp(key, String::new()));
+    }
+    let mut out = None;
+    egui::Popup::menu(&b).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_width(230.0);
+        let mut text: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+        let edit = crate::ui::search_box(ui, &mut text, t("arch.find", "Find..."), 230.0);
+        if !edit.has_focus() {
+            edit.request_focus();
+        }
+        let wanted = crate::architecture::plain_name(&text);
+        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let fits: Vec<_> = all.iter().filter(|a| crate::architecture::plain_name(&a.1).contains(&wanted)).collect();
+        let exact = all.iter().any(|a| crate::architecture::plain_name(&a.1) == wanted);
+        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+            if wanted.is_empty() && !nothing.is_empty() && ui.selectable_label(now.is_none(), nothing).clicked() {
+                out = Some(Picked::Nothing);
+            }
+            for a in &fits {
+                if ui.selectable_label(now == Some(&a.0), visual(&a.1)).clicked() {
+                    out = Some(Picked::One(a.0.clone()));
+                }
+            }
+            let name = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if new && !name.is_empty() && !exact {
+                let make = crate::lang::fill("arch.create_this", "Create “{name}”", &[("name", &name)]);
+                if ui.selectable_label(fits.is_empty(), make).clicked() || enter && fits.is_empty() {
+                    out = Some(Picked::New(name));
+                }
+            } else if fits.is_empty() {
+                ui.label(RichText::new(t("search.noMatch", "No matches found...")).weak());
+            }
+        });
+        if enter && out.is_none() && !wanted.is_empty() {
+            out = fits.first().map(|a| Picked::One(a.0.clone()));
+        }
+        ui.data_mut(|d| d.insert_temp(key, text));
+        if out.is_some() {
+            ui.close();
+        }
+    });
+    out
+}
+
 impl App {
     /// Text that's being typed is kept even if what it's about isn't shown any more.
     pub(crate) fn look_after_inspector(&mut self) {
@@ -146,7 +221,7 @@ impl App {
         match self.selected_part() {
             Some(Part::Node { object, placement }) => self.inspect_object(ui, &object, &placement),
             Some(Part::Edge { connection, edge }) => self.inspect_connection(ui, &connection, &edge),
-            _ => {}
+            _ => self.inspect_many(ui),
         }
         ui.add_space(4.0);
         ui.separator();
@@ -160,7 +235,48 @@ impl App {
 
     /// Whether the colours and lines are to be shown below.
     pub(crate) fn shows_look(&self) -> bool {
-        self.architecture.inspector.look || self.selected_part().is_none()
+        self.architecture.inspector.look || !self.inspects()
+    }
+
+    /// Whether the side is about something of the model.
+    pub(crate) fn inspects(&self) -> bool {
+        let (o, c) = self.selected_parts();
+        !o.is_empty() || !c.is_empty()
+    }
+
+    /// What several of them have in common.
+    fn inspect_many(&mut self, ui: &mut Ui) {
+        let (objects, connections) = self.selected_parts();
+        let Some(m) = self.session().map(|s| s.model().clone()) else { return };
+        let count = |n: usize, one: &'static str, many: &'static str| match n {
+            0 => None,
+            1 => Some(format!("1 {one}")),
+            n => Some(format!("{n} {many}")),
+        };
+        let parts = [
+            count(objects.len(), t("arch.one_object", "object"), t("arch.many_objects", "objects")),
+            count(connections.len(), t("arch.one_connection", "connection"), t("arch.many_connections", "connections")),
+        ];
+        ui.label(RichText::new(parts.into_iter().flatten().collect::<Vec<_>>().join(", ")).strong());
+        let mut now: Vec<Status> = objects.iter().filter_map(|o| Some(m.objects.get(o)?.status)).collect();
+        now.extend(connections.iter().filter_map(|c| Some(m.connections.get(c)?.status)));
+        let same = now.first().copied().filter(|s| now.iter().all(|n| n == s));
+        let mut all: Vec<(Option<Status>, String)> = STATUSES.iter().map(|s| (Some(*s), status_word(*s).to_string())).collect();
+        if same.is_none() {
+            all.insert(0, (None, t("arch.mixed", "Mixed").into()));
+        }
+        head(ui, t("arch.status", "Status"));
+        if let Some(Some(s)) = pick(ui, "status", t("arch.status", "Status"), &same, &all) {
+            let patch = |kind: Kind, id: &Id| Command::Patch { kind, id: id.clone(), fields: fields(json!({ "status": s })) };
+            let groups = |o: &&Id| m.objects.get(*o).is_some_and(|o| o.kind != ObjectKind::Group);
+            let c = objects.iter().filter(groups).map(|o| patch(Kind::Object, o)).chain(connections.iter().map(|c| patch(Kind::Connection, c)));
+            self.carry_out("Change status", c.collect());
+        }
+        if connections.is_empty() {
+            self.knowledge(ui, Kind::Object, &objects);
+        } else if objects.is_empty() {
+            self.knowledge(ui, Kind::Connection, &connections);
+        }
     }
 
     fn patch(&mut self, label: &str, kind: Kind, id: &str, f: Value) {
@@ -216,6 +332,20 @@ impl App {
                 self.patch(&format!("Edit {}", o.name), Kind::Object, id, json!({ "external": external }));
             }
         }
+        self.knowledge(ui, Kind::Object, &[id.to_string()]);
+        let through: Vec<(Id, String)> = {
+            let l = self.session().map(|s| s.graph().through(id).to_vec()).unwrap_or_default();
+            l.into_iter().map(|c| (c.clone(), connection_name(&m, &c))).collect()
+        };
+        if !through.is_empty() {
+            head(ui, t("arch.through", "Connections through it"));
+            for (c, name) in through {
+                let b = egui::Button::new(RichText::new(visual(&name)).size(13.0)).truncate().frame(false);
+                if ui.add(b).clicked() && !self.show_where(Kind::Connection, &c, None) {
+                    self.tell(t("arch.on_none", "That isn't on any diagram"));
+                }
+            }
+        }
         self.text_field(ui, of, "description", &o.description, t("arch.description", "Description"), 3);
         ui.add_space(4.0);
         let on = if shown == 1 { t("arch.on_one", "On this diagram only").into() } else { crate::lang::fill("arch.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
@@ -256,6 +386,18 @@ impl App {
         if let Some(v) = pick(ui, "status", t("arch.status", "Status"), &c.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
             self.patch("Change status of a connection", Kind::Connection, id, json!({ "status": v }));
         }
+        head(ui, t("arch.via", "Goes through"));
+        let m = self.session().map(|s| s.model().clone()).unwrap_or_default();
+        let fits = |o: &&Arc<Object>| {
+            !matches!(o.kind, ObjectKind::Root | ObjectKind::Group | ObjectKind::Actor) && o.id != c.from && o.id != c.to
+        };
+        let all: Vec<(Id, String)> = m.objects.values().filter(fits).map(|o| (o.id.clone(), parent_name(&m, o))).collect();
+        match search_pick(ui, "via", t("arch.via", "Goes through"), c.via.as_ref(), t("arch.nothing", "Nothing"), all, false) {
+            Some(Picked::One(o)) => self.patch("Change what a connection goes through", Kind::Connection, id, json!({ "via": o })),
+            Some(Picked::Nothing) => self.patch("Change what a connection goes through", Kind::Connection, id, json!({ "via": null })),
+            _ => {}
+        }
+        self.knowledge(ui, Kind::Connection, &[id.to_string()]);
         self.text_field(ui, (Kind::Connection, id), "description", &c.description, t("arch.description", "Description"), 3);
         ui.add_space(4.0);
         ui.separator();
@@ -354,7 +496,14 @@ impl App {
     }
 }
 
-fn parent_name(m: &crate::architecture::Model, p: &Arc<Object>) -> String {
+/// A connection by its name and what it's between.
+pub(super) fn connection_name(m: &crate::architecture::Model, id: &str) -> String {
+    let Some(c) = m.connections.get(id) else { return String::new() };
+    let ends = super::from_to(&m.name_of(Kind::Object, &c.from), &m.name_of(Kind::Object, &c.to));
+    if c.name.is_empty() { ends } else { format!("{} ({ends})", c.name) }
+}
+
+pub(super) fn parent_name(m: &crate::architecture::Model, p: &Arc<Object>) -> String {
     let domain = m.domains.get(&p.domain).map(|d| d.name.clone()).unwrap_or_default();
     match p.kind {
         ObjectKind::Root => visual(&domain),

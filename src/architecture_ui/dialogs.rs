@@ -92,6 +92,9 @@ impl App {
                         (Some(Record::Diagram(d)), None) => note(t("arch.goes_diagrams", "Diagrams inside it").into(), d.name.clone()),
                         (Some(Record::Diagram(d)), Some(_)) => note(t("arch.goes_from", "It disappears from").into(), d.name.clone()),
                         (Some(r), None) if c.kind != Kind::Object => note(t("arch.goes_rest", "Also deleted").into(), m.title(r)),
+                        (Some(r @ Record::Connection(k)), Some(_)) if k.via.as_deref() == Some(id) => {
+                            note(t("arch.goes_via", "No longer goes through it").into(), m.title(r))
+                        }
                         (Some(r), Some(_)) => note(t("arch.goes_changed", "Also changed").into(), m.title(r)),
                         _ => {}
                     }

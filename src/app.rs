@@ -1416,6 +1416,9 @@ impl App {
 
     pub fn set_tool(&mut self, tool: Tool) {
         self.canvas.finish(&mut self.ed);
+        if self.page().is_some() {
+            self.turn_to(architecture_ui::Page::Diagram);
+        }
         if !matches!(tool, Tool::Select | Tool::Hand) && self.has_nowhere_to_draw() {
             return self.tell_nowhere();
         }
@@ -1872,6 +1875,17 @@ impl App {
                     && let Some(a) = self.prefs.keys.find(key, physical_key, m).filter(|a| a.works_without_drawing())
                 {
                     self.act(ctx, a);
+                }
+                continue;
+            }
+            // the diagram behind a page stays as it is
+            if self.page().is_some() {
+                if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = e {
+                    match self.prefs.keys.find(key, physical_key, m).filter(|a| a.works_on_a_page()) {
+                        Some(a) => self.act(ctx, a),
+                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) => self.turn_to(architecture_ui::Page::Diagram),
+                        None => {}
+                    }
                 }
                 continue;
             }

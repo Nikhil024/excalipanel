@@ -227,6 +227,69 @@ fn cut(s: &str, size: f64, width: f64, lines: usize) -> String {
     l.into_iter().map(String::from).chain([format!("{}…", last.trim_end())]).collect::<Vec<_>>().join("\n")
 }
 
+/// A short text on a coloured ground, for the box or line `of`. Gives its width.
+fn pill(out: &mut Vec<Element>, of: &str, role: &str, s: &str, (ink, fill): (&str, &str), at: Pt, right: bool) -> f64 {
+    let (w, h) = text::measure(FONT, 12.0, 1.25, s);
+    let x = if right { at[0] - w - 12.0 } else { at[0] };
+    let mark = |role: &str| json!({ "of": of, "role": role });
+    let back = format!("{role}-back");
+    let mut b = element(Kind::Rectangle, format!("{of}-{back}"), mark(&back));
+    (b.x, b.y, b.width, b.height) = (x, at[1], w + 12.0, h + 4.0);
+    (b.stroke_width, b.roughness) = (1.0, 0.0);
+    b.fill_style = "solid".into();
+    (b.stroke_color, b.background_color) = (ink.into(), fill.into());
+    b.roundness = Some(Roundness { kind: 3, value: None });
+    out.push(b);
+    let mut t = label(format!("{of}-{role}"), s, 12.0, mark(role));
+    (t.width, t.height) = (w, h);
+    [t.x, t.y] = [x + 6.0, at[1] + 2.0];
+    t.stroke_color = ink.into();
+    out.push(t);
+    w + 12.0
+}
+
+/// What's shown on a connection besides its name: what it goes through, its technologies and its tags, in rows below.
+fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) -> Vec<Element> {
+    let mut rows: Vec<Vec<(String, String, String, String)>> = vec![];
+    if let Some(v) = c.via.as_ref().and_then(|v| m.objects.get(v)) {
+        let (ink, fill) = colors(v);
+        rows.push(vec![("via".into(), format!("via {}", v.name), ink.into(), fill.into())]);
+    }
+    let tech: Vec<&str> = c.technologies.iter().filter_map(|t| Some(m.technologies.get(t)?.name.as_str())).collect();
+    if !tech.is_empty() {
+        rows.push(vec![("type".into(), format!("[{}]", tech.join(", ")), FAINT.into(), "#ffffff".into())]);
+    }
+    let tag = |(i, t): (usize, &Arc<super::Tag>)| {
+        let color = if t.color.is_empty() { "#e9ecef" } else { &t.color };
+        (format!("tag{i}"), t.name.clone(), INK.to_string(), color.to_string())
+    };
+    let tags: Vec<_> = c.tags.iter().filter_map(|t| m.tags.get(t)).enumerate().map(tag).collect();
+    rows.extend((!tags.is_empty()).then_some(tags));
+    if rows.is_empty() {
+        return vec![];
+    }
+    let (mid, mut y) = match name {
+        Some(n) => (n.x + n.width / 2.0, n.y + n.height + 3.0),
+        None => {
+            let p = crate::editor::along(&crate::editor::global_line(a), 0.5);
+            (p[0], p[1] - 10.0)
+        }
+    };
+    let mut out = vec![];
+    for row in rows {
+        let width: f64 = row.iter().map(|r| text::measure(FONT, 12.0, 1.25, &r.1).0 + 18.0).sum::<f64>() - 6.0;
+        let mut x = mid - width / 2.0;
+        for (role, s, ink, fill) in row {
+            x += pill(&mut out, &a.id, &role, &s, (&ink, &fill), [x, y], false) + 6.0;
+        }
+        y += 23.0;
+    }
+    for e in &mut out {
+        (e.locked, e.opacity) = (true, a.opacity);
+    }
+    out
+}
+
 /// What's shown on an object besides its name. Can't be selected, and follows it.
 fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
     let mut out: Vec<Element> = vec![];
@@ -290,25 +353,8 @@ fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
         thin(&mut e);
         out.push(e);
     }
-    let mut pill = |role: &str, s: &str, ink: &str, fill: &str, at: Pt, right: bool| {
-        let (w, h) = text::measure(FONT, 12.0, 1.25, s);
-        let x = if right { at[0] - w - 12.0 } else { at[0] };
-        let back = format!("{role}-back");
-        let mut b = element(Kind::Rectangle, id(&back), mark(&back));
-        (b.x, b.y, b.width, b.height) = (x, at[1], w + 12.0, h + 4.0);
-        (b.stroke_width, b.roughness) = (1.0, 0.0);
-        (b.stroke_color, b.background_color) = (ink.into(), fill.into());
-        b.roundness = Some(Roundness { kind: 3, value: None });
-        out.push(b);
-        let mut t = label(id(role), s, 12.0, mark(role));
-        (t.width, t.height) = (w, h);
-        [t.x, t.y] = [x + 6.0, at[1] + 2.0];
-        t.stroke_color = ink.into();
-        out.push(t);
-        w + 12.0
-    };
     if let Some((s, ink, fill)) = status_mark(o.status) {
-        pill("status", s, ink, fill, [r.x + r.width - 8.0, r.y + 9.0], true);
+        pill(&mut out, &r.id, "status", s, (ink, fill), [r.x + r.width - 8.0, r.y + 9.0], true);
     }
     let mut x = r.x + 10.0;
     let mut end = r.x + r.width - 10.0;
@@ -318,7 +364,7 @@ fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
         if end - w < x {
             break;
         }
-        end -= pill(&format!("team{i}"), &t.name, color, "#ffffff", [end, bottom - 27.0], true) + 6.0;
+        end -= pill(&mut out, &r.id, &format!("team{i}"), &t.name, (color, "#ffffff"), [end, bottom - 27.0], true) + 6.0;
     }
     for (i, t) in o.tags.iter().filter_map(|t| m.tags.get(t)).enumerate() {
         let w = text::measure(FONT, 12.0, 1.25, &t.name).0 + 12.0;
@@ -326,7 +372,7 @@ fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
             break;
         }
         let color = if t.color.is_empty() { "#e9ecef" } else { &t.color };
-        x += pill(&format!("tag{i}"), &t.name, INK, color, [x, bottom - 27.0], false) + 6.0;
+        x += pill(&mut out, &r.id, &format!("tag{i}"), &t.name, (INK, color), [x, bottom - 27.0], false) + 6.0;
     }
     out.into_iter().map(finish).collect()
 }
@@ -508,6 +554,11 @@ pub fn dress(m: &Model, all: &[Arc<Element>]) -> Vec<Arc<Element>> {
             && let (Some(o), Some(name)) = (m.objects.get(&object), names.get(e.id.as_str()))
         {
             waiting = details(m, o, e, name).into_iter().map(Arc::new).collect();
+        }
+        if let Some(Part::Edge { connection, .. }) = part(e)
+            && let Some(c) = m.connections.get(&connection)
+        {
+            waiting = line_details(m, c, e, names.get(e.id.as_str()).map(|n| &***n)).into_iter().map(Arc::new).collect();
         }
     }
     out.append(&mut waiting);

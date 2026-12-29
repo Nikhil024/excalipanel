@@ -125,6 +125,7 @@ impl App {
                 }
             }
         });
+        self.page_list(ui);
         search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
         let lines = self.tree();
         let here = self.arch.as_ref().and_then(|v| v.diagram.clone());
@@ -217,6 +218,38 @@ impl App {
             }
             None => {}
         }
+    }
+
+    /// What there is to see of the whole model, two in a row.
+    fn page_list(&mut self, ui: &mut Ui) {
+        if super::Page::ALL.is_empty() {
+            return;
+        }
+        let now = self.page();
+        let width = (ui.available_width() - 4.0) / 2.0;
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for pair in super::Page::ALL.chunks(2) {
+            ui.horizontal(|ui| {
+                for p in pair {
+                    let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
+                    let on = now == Some(*p);
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, p.name()));
+                    let v = ui.visuals();
+                    if on || resp.hovered() {
+                        ui.painter().rect_filled(r, 6.0, if on { v.widgets.active.bg_fill } else { v.widgets.inactive.bg_fill });
+                    }
+                    let at = Rect::from_center_size(pos2(r.left() + 13.0, r.center().y), vec2(15.0, 15.0));
+                    icons::paint(ui.painter(), at, p.icon(), v.text_color(), 1.2);
+                    let font = FontId::proportional(13.0);
+                    ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, visual(p.name()), font, v.text_color());
+                    if resp.clicked() {
+                        self.turn_to(if on { super::Page::Diagram } else { *p });
+                    }
+                }
+            });
+        }
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
     }
 
     fn line_menu(&mut self, ui: &mut Ui, l: &Line) -> Option<Wanted> {

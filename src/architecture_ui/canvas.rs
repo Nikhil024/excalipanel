@@ -66,6 +66,10 @@ impl App {
             return;
         }
         self.look_after_inspector();
+        if let Some(p) = self.page() {
+            self.show_page(ctx, p, left, right);
+            return;
+        }
         if self.prefs.zen {
             return;
         }
@@ -245,6 +249,55 @@ impl App {
                 continue;
             }
             all.push((placement, object, o.name.clone(), count, corner));
+        }
+        // what lines go through is a button too
+        let mut via = vec![];
+        for e in self.ed.elements().iter().filter(|e| e.id.ends_with("-via-back")) {
+            let Some(edge) = e.part_of() else { continue };
+            let connection = self.diagram().and_then(|d| Some(d.edges.get(edge)?.connection.clone()));
+            let o = connection.and_then(|c| s.model().objects.get(s.model().connections.get(&c)?.via.as_ref()?).cloned());
+            let r = Rect::from_two_pos(self.canvas.to_screen([e.x, e.y]), self.canvas.to_screen([e.x + e.width, e.y + e.height]));
+            via.extend(o.map(|o| (edge.to_string(), r, o)));
+        }
+        let mut wanted = None;
+        for (edge, r, o) in via {
+            let resp = ui.interact(r, egui::Id::unique(("via", &edge)), Sense::click());
+            let label = fill("arch.goes_through", "Goes through {name}", &[("name", &o.name)]);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+            self.architecture.marks.push((edge, r));
+            if resp.hovered() {
+                ui.painter().rect_stroke(r.expand(1.0), 5.0, egui::Stroke::new(1.5, accent(ui.visuals().dark_mode)), egui::StrokeKind::Outside);
+            }
+            egui::Popup::menu(&resp).show(|ui| {
+                ui.set_width(220.0);
+                ui.label(RichText::new(visual(&o.name)).strong());
+                let on = self.session().map(|s| s.graph().shown_in(&o.id).to_vec()).unwrap_or_default();
+                let here = self.arch.as_ref().and_then(|v| v.diagram.clone()).unwrap_or_default();
+                if on.contains(&here) {
+                    if crate::ui::item(ui, t("arch.select_it", "Select it"), "") {
+                        wanted = Some((o.id.clone(), Some(here)));
+                    }
+                } else if !self.view && crate::ui::item(ui, t("arch.put_here", "Put it on this diagram"), "") {
+                    wanted = Some((o.id.clone(), None));
+                }
+                for d in on.iter().filter(|d| self.arch.as_ref().is_some_and(|v| v.diagram.as_ref() != Some(d))) {
+                    let name = self.session().and_then(|s| Some(s.model().diagrams.get(d)?.name.clone())).unwrap_or_default();
+                    if crate::ui::item(ui, &fill("arch.show_on", "Show on {name}", &[("name", &name)]), "") {
+                        wanted = Some((o.id.clone(), Some(d.clone())));
+                    }
+                }
+            });
+        }
+        match wanted {
+            Some((o, Some(d))) => {
+                self.show_where(crate::architecture::Kind::Object, &o, Some(&d));
+                return;
+            }
+            Some((o, None)) => {
+                let at = self.canvas.view_center();
+                return self.put_down(Carried::Object(o), at);
+            }
+            None => {}
         }
         let mut go = None;
         for (placement, object, name, count, corner) in all {

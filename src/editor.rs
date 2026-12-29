@@ -2399,7 +2399,7 @@ fn global_outline(e: &Element) -> Vec<Pt> {
     shape::visible_outline(e).into_iter().map(|p| rotate(add(p, [e.x, e.y]), c, e.angle)).collect()
 }
 
-fn global_line(e: &Element) -> Vec<Pt> {
+pub(crate) fn global_line(e: &Element) -> Vec<Pt> {
     let c = shape::center(e);
     shape::centerline(e).iter().map(|p| rotate(add(*p, [e.x, e.y]), c, e.angle)).collect()
 }
@@ -2649,7 +2649,7 @@ fn loose_elbow(s: Pt, e: Pt) -> Vec<Pt> {
 }
 
 /// The point a fraction of the way along a line.
-fn along(line: &[Pt], t: f64) -> Pt {
+pub(crate) fn along(line: &[Pt], t: f64) -> Pt {
     let total: f64 = line.windows(2).map(|w| dist(w[0], w[1])).sum();
     let mut left = total * t;
     for w in line.windows(2) {

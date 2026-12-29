@@ -306,6 +306,13 @@ impl Action {
         tool || view || file || self.works_without_drawing()
     }
 
+    /// These work where a page about the model is shown in place of the canvas.
+    pub fn works_on_a_page(self) -> bool {
+        use Action::*;
+        let file = matches!(self, Save | SaveAs | Close | NextTab | PreviousTab);
+        file || matches!(self, Undo | Redo | Model) || self.works_without_drawing()
+    }
+
     /// These are of use while writing a text as well.
     pub fn works_while_typing(self) -> bool {
         use Action::*;

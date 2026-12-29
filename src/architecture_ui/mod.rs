@@ -7,13 +7,16 @@ mod canvas;
 mod choose;
 mod dialogs;
 mod inspector;
+mod knowledge;
 mod navigator;
+mod pages;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
 pub use inspector::Inspector;
 pub use navigator::Navigator;
+pub use pages::Page;
 
 use crate::app::{App, Recovery};
 use crate::architecture::view::{self, Part, Wish};
@@ -41,6 +44,8 @@ pub struct View {
     pub project: u64,
     /// Nothing if the one it showed was deleted.
     pub diagram: Option<Id>,
+    /// What's shown in place of it, if anything.
+    pub page: Page,
     /// The elements as they were made from the model.
     shown: Scene,
     /// The state of the project they're from.
@@ -181,6 +186,7 @@ impl App {
         self.arch = Some(View {
             project,
             diagram: None,
+            page: Page::Diagram,
             shown: Scene::default(),
             state: None,
             trail: vec![],
@@ -326,6 +332,7 @@ impl App {
     pub fn show_diagram(&mut self, id: &str) {
         self.settle();
         let Some(v) = &mut self.arch else { return };
+        v.page = Page::Diagram;
         if v.diagram.as_deref() == Some(id) {
             return;
         }
@@ -580,6 +587,21 @@ impl App {
         }
     }
 
+    /// All objects and connections that are selected.
+    pub fn selected_parts(&self) -> (Vec<Id>, Vec<Id>) {
+        let (mut objects, mut connections) = (vec![], vec![]);
+        if self.arch.is_some() {
+            for e in self.ed.elements().iter().filter(|e| self.ed.selected.contains(&e.id)) {
+                match view::part(e) {
+                    Some(Part::Node { object, .. }) => objects.push(object),
+                    Some(Part::Edge { connection, .. }) => connections.push(connection),
+                    _ => {}
+                }
+            }
+        }
+        (objects, connections)
+    }
+
     pub(crate) fn part_of_element(&self, id: &str) -> Option<Part> {
         self.arch.as_ref()?;
         view::part(self.ed.get(id)?)
@@ -618,6 +640,27 @@ impl App {
         if self.carry_out_now(&label, vec![Command::Place { diagram: d.id.clone(), placement: p }]) {
             self.ed.selected = [new].into();
         }
+    }
+
+    /// Shows an object or a connection where it's drawn: on this diagram if it's there, or on one that's asked for, or
+    /// else on the first that has it. Tells whether there is one.
+    pub fn show_where(&mut self, kind: crate::architecture::Kind, id: &str, on: Option<&str>) -> bool {
+        use crate::architecture::Kind;
+        self.settle();
+        let Some(s) = self.session() else { return false };
+        let all = if kind == Kind::Object { s.graph().shown_in(id) } else { s.graph().drawn_in(id) };
+        let here = self.arch.as_ref().and_then(|v| v.diagram.as_ref()).filter(|d| all.contains(d)).cloned();
+        let Some(to) = on.map(Id::from).or(here).or_else(|| all.first().cloned()) else { return false };
+        self.show_diagram(&to);
+        let Some(d) = self.diagram() else { return false };
+        let found = match kind {
+            Kind::Object => d.placements.values().find(|p| p.object == id).map(|p| p.id.clone()),
+            _ => d.edges.values().find(|e| e.connection == id).map(|e| e.id.clone()),
+        };
+        if let Some(e) = &found {
+            self.point_out(e);
+        }
+        found.is_some()
     }
 
     /// Selects something on the diagram and has it be in view.

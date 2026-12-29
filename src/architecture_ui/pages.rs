@@ -1,0 +1,108 @@
+//! Pages about the whole model, which are shown in place of a diagram. Each is in a file of its own.
+
+use super::App;
+use crate::icons;
+use crate::lang::{t, visual};
+use crate::ui::{TOP, icon_button};
+use egui::{Context, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2};
+
+/// What a tab with an architecture project shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Page {
+    #[default]
+    Diagram,
+    Overview,
+    Objects,
+    Connections,
+    Dependencies,
+    Viewer,
+    Tags,
+    Technologies,
+    Teams,
+}
+
+impl Page {
+    /// Those there are, in the order they're listed at the side.
+    pub const ALL: &[Page] = &[];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Page::Diagram => t("arch.diagram", "Diagram"),
+            Page::Overview => t("arch.overview", "Overview"),
+            Page::Objects => t("arch.objects", "Objects"),
+            Page::Connections => t("arch.connections", "Connections"),
+            Page::Dependencies => t("arch.dependencies", "Dependencies"),
+            Page::Viewer => t("arch.viewer", "Model viewer"),
+            Page::Tags => t("arch.tags", "Tags"),
+            Page::Technologies => t("arch.technologies", "Technologies"),
+            Page::Teams => t("arch.teams", "Teams"),
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Page::Diagram => icons::DIAGRAM,
+            Page::Overview => icons::STAR,
+            Page::Objects => "M3 4 L7 4 L7 8 L3 8 Z M10 6 L17 6 M3 12 L7 12 L7 16 L3 16 Z M10 14 L17 14",
+            Page::Connections => "M3 6 L17 6 M13.5 2.5 L17 6 L13.5 9.5 M17 14 L3 14 M6.5 10.5 L3 14 L6.5 17.5",
+            Page::Dependencies => "O10 10 2.5 2.5 O3.5 4 1.5 1.5 O16.5 4 1.5 1.5 O10 17.5 1.5 1.5 M4.7 5 L8 8.2 M15.3 5 L12 8.2 M10 12.5 L10 16",
+            Page::Viewer => icons::GRID,
+            Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
+            Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
+            Page::Teams => "O7 6.5 3 3 M1.5 16.5 C1.5 10.5 12.5 10.5 12.5 16.5 M12.5 4 C16.5 4 16.5 9.5 12.5 9.5 M14 11.5 C17 12 18.5 13.5 18.5 16.5",
+        }
+    }
+}
+
+impl App {
+    /// The page in front, unless it's a diagram or a drawing.
+    pub fn page(&self) -> Option<Page> {
+        self.arch.as_ref().map(|v| v.page).filter(|p| *p != Page::Diagram)
+    }
+
+    pub fn turn_to(&mut self, page: Page) {
+        self.settle();
+        self.ed.selected.clear();
+        self.architecture.chooser = None;
+        if let Some(v) = &mut self.arch {
+            v.page = page;
+        }
+    }
+
+    /// Lies over the canvas, between what's at its sides.
+    pub(super) fn show_page(&mut self, ctx: &Context, page: Page, left: f32, right: f32) {
+        let screen = ctx.content_rect();
+        let r = Rect::from_min_max(pos2(left, TOP + self.canvas.bar), pos2(screen.right() - right, screen.bottom()));
+        // below menus and the panel, which may be loose
+        let area = egui::Area::new(egui::Id::unique("page")).order(egui::Order::Background).fixed_pos(r.min).constrain(false);
+        area.show(ctx, |ui| {
+            ui.set_min_size(r.size());
+            ui.interact(r, ui.scope_id().with("page"), Sense::click_and_drag());
+            ui.painter().rect_filled(r, 0.0, ui.visuals().panel_fill);
+            let mut inner = ui.new_child(UiBuilder::new().max_rect(r.shrink2(vec2(20.0, 14.0))));
+            let ui = &mut inner;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.label(RichText::new(page.name()).size(20.0));
+                let of = self.session().map(|s| s.model().landscape.name.clone()).unwrap_or_default();
+                ui.label(RichText::new(visual(&of)).weak());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let back = t("arch.back_to_diagram", "Back to the diagram");
+                    if icon_button(ui, icons::CLOSE, back, false, true, 30.0, "").clicked() {
+                        self.turn_to(Page::Diagram);
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.push_id(page, |ui| self.page_body(ui, page));
+        });
+    }
+
+    fn page_body(&mut self, _ui: &mut Ui, page: Page) {
+        // one line for each
+        match page {
+            Page::Diagram => {}
+            _ => {}
+        }
+    }
+}
