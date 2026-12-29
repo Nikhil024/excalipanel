@@ -46,12 +46,12 @@ fn a_copy_stays_the_same_as_the_original() {
             let v = p.versions.get(dice.roll(p.versions.len())).map(|v| v.id.clone());
             let d = p.drafts.get(dice.roll(p.drafts.len())).cloned();
             let deed = match (dice.roll(16), v, d) {
-                (0, ..) => Deed::KeepVersion { name: format!("V{n}"), notes: String::new() },
-                (1, ..) => Deed::NewDraft { name: format!("D{n}"), description: "Why".into() },
+                (0, ..) => Deed::KeepVersion { id: None, name: format!("V{n}"), notes: String::new() },
+                (1, ..) => Deed::NewDraft { id: None, name: format!("D{n}"), description: "Why".into() },
                 (2, Some(version), _) => Deed::DescribeVersion { version, name: format!("W{n}"), notes: "x".into() },
-                (3, Some(version), _) => Deed::Revert { version, reason: "So".into() },
+                (3, Some(version), _) => Deed::Revert { id: None, version, reason: "So".into() },
                 (4, Some(version), _) if n % 3 == 0 => Deed::DeleteVersion { version },
-                (5, _, Some(d)) => Deed::Merge { draft: d.id.clone(), choices: vec![], reviewed: (p.revision, d.revision) },
+                (5, _, Some(d)) => Deed::Merge { id: None, draft: d.id.clone(), choices: vec![], reviewed: (p.revision, d.revision) },
                 (6, _, Some(d)) => Deed::ArchiveDraft { draft: d.id, archived: n % 2 == 0 },
                 (7, _, Some(d)) if n % 3 == 0 => Deed::DeleteDraft { draft: d.id },
                 (7, _, Some(d)) => Deed::DescribeDraft { draft: d.id, name: format!("E{n}"), description: String::new() },
@@ -219,4 +219,244 @@ fn anything_can_be_taken_back() {
     }
     println!("{all} changes, {refused} that couldn't be taken back after others");
     assert!(all > 200 && refused * 5 < all);
+}
+
+// ------------------------------------------------------------- copies that are worked on
+
+/// What a server does with a request, without one.
+struct Hub {
+    s: Session,
+    seq: u64,
+    log: Vec<Delta>,
+    past: Vec<Project>,
+    done: std::collections::HashMap<Id, usize>,
+}
+
+enum Said {
+    Done,
+    Nothing,
+    No(String, Vec<shared::Overlap>),
+}
+
+impl Hub {
+    fn new() -> Hub {
+        let s = open();
+        Hub { seq: 0, log: vec![], past: vec![s.project().clone()], done: Default::default(), s }
+    }
+
+    fn ask(&mut self, who: &str, r: &shared::Request) -> Said {
+        if self.done.contains_key(&r.id) {
+            return Said::Done;
+        }
+        let before = self.s.project().clone();
+        let time = 10_000 + self.seq as i64;
+        let done: Result<(), Refusal> = match &r.deed {
+            Deed::Change { draft, label, commands } if r.base != self.seq => {
+                let of = |p: &Project| match draft {
+                    None => Some(p.model.clone()),
+                    Some(d) => p.drafts.iter().find(|x| x.id == *d).map(|x| x.model.clone()),
+                };
+                match (of(&self.past[r.base as usize]), of(&before)) {
+                    (Some(base), Some(now)) => {
+                        let d = draft.as_ref().and_then(|d| before.drafts.iter().find(|x| x.id == *d).cloned());
+                        joined(&base, d.as_ref(), &now, commands, who, time).and_then(|m| {
+                            if let Some(d) = draft {
+                                self.s.show(Showing::Draft(d.clone()))?;
+                            }
+                            let done = self.s.become_model(m, label, who, time).map(drop);
+                            self.s.show(Showing::Current)?;
+                            Ok(done?)
+                        })
+                    }
+                    _ => Err(Error { code: Code::NotFound, message: "gone".into(), id: String::new(), field: String::new() }.into()),
+                }
+            }
+            d => shared::carry_out(&mut self.s, d, who, time).map_err(Refusal::Wrong),
+        };
+        if let Err(e) = done {
+            self.s = Session::new(before);
+            return match e {
+                Refusal::Wrong(e) => Said::No(e.message, vec![]),
+                Refusal::Both(l) => Said::No("both".into(), l),
+            };
+        }
+        let mut d = Delta::between(&before, self.s.project());
+        if d.is_empty() {
+            return Said::Nothing;
+        }
+        self.seq += 1;
+        (d.seq, d.request, d.author) = (self.seq, r.id.clone(), who.into());
+        self.done.insert(r.id.clone(), self.log.len());
+        self.log.push(serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap());
+        self.past.push(self.s.project().clone());
+        Said::Done
+    }
+}
+
+fn copy_of(h: &Hub) -> Session {
+    let mut s = Session::mirrored(h.s.project().clone(), h.seq);
+    s.mirror_mut().unwrap().can_change = true;
+    s
+}
+
+/// Sends one, and takes what comes of it. The answer can get lost on the way.
+fn send(h: &mut Hub, s: &mut Session, who: &str, lost: bool) {
+    let Some(r) = s.mirror_mut().unwrap().to_send() else { return };
+    let said = h.ask(who, &serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap());
+    if lost {
+        return;
+    }
+    match said {
+        // what it did comes with the other changes, in order
+        Said::Done => {}
+        Said::Nothing => s.was_done(&r.id),
+        Said::No(why, both) => s.was_refused(&r.id, &why, both, 1),
+    }
+}
+
+fn hear(h: &Hub, s: &mut Session, most: usize) {
+    let from = s.mirror().unwrap().seq as usize;
+    for d in h.log[from..].iter().take(most) {
+        s.take_delta(d).unwrap();
+    }
+}
+
+/// C13, C15: three people work at once, with answers that are late or lost, breaks and restarts. In the end all have the same,
+/// and whatever isn't in there was put aside.
+#[test]
+fn copies_end_up_the_same() {
+    let (mut sent, mut aside, mut undone) = (0, 0, 0);
+    // another start tries others
+    let from: u64 = std::env::var("EXCALIPANEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    for seed in from..from + 25 {
+        let mut dice = Dice(seed * 15_485_863);
+        let mut h = Hub::new();
+        let mut all: Vec<(String, Session)> = (0..3).map(|i| (format!("P{i}"), copy_of(&h))).collect();
+        for n in 0..60 {
+            let who = dice.roll(3);
+            let away = dice.roll(4) == 0;
+            let (name, s) = &mut all[who];
+            match dice.roll(12) {
+                0..=4 => {
+                    let draft = s.project().drafts.iter().find(|d| d.status == DraftStatus::InProgress).map(|d| d.id.clone());
+                    if let Some(d) = draft.filter(|_| dice.roll(4) == 0) {
+                        s.show(Showing::Draft(d)).unwrap();
+                    }
+                    if let Some(c) = anything(s.model(), &mut dice, &format!("{name}{n}")) {
+                        let _ = s.run(&format!("{name} {n}"), None, vec![c]);
+                    }
+                    s.show(Showing::Current).unwrap();
+                }
+                5 => {
+                    if s.undo().is_some() {
+                        undone += 1;
+                    }
+                }
+                6 => drop(s.redo()),
+                7 if n % 5 == 0 => drop(s.new_draft(&format!("Try {n}"), "")),
+                7 => drop(s.keep_version(&format!("V {n}"), "")),
+                8 | 9 if !away => {
+                    let lost = dice.roll(4) == 0;
+                    send(&mut h, s, name, lost);
+                }
+                10 if n % 7 == 0 => {
+                    // closed and opened again
+                    let kept = serde_json::to_string(&s.mirror().unwrap().kept()).unwrap();
+                    let showing_same = serde_json::to_value(s.model()).unwrap();
+                    let mut again = Session::mirrored_again(serde_json::from_str(&kept).unwrap());
+                    again.mirror_mut().unwrap().can_change = true;
+                    let same = history::differences(&serde_json::from_value(showing_same).unwrap(), again.model());
+                    assert_eq!(same, [], "{seed}/{n}: something is another after a restart");
+                    *s = again;
+                }
+                _ if !away => {
+                    let most = dice.roll(4);
+                    hear(&h, s, most);
+                }
+                _ => {}
+            }
+            assert!(all[who].1.model().problems().is_empty(), "{seed}/{n}");
+        }
+        for _ in 0..200 {
+            for (name, s) in &mut all {
+                hear(&h, s, 1000);
+                send(&mut h, s, name, false);
+            }
+            if all.iter().all(|a| a.1.mirror().unwrap().waiting() == 0 && a.1.mirror().unwrap().seq == h.seq) {
+                break;
+            }
+        }
+        for (name, s) in &all {
+            let m = s.mirror().unwrap();
+            assert_eq!((m.waiting(), m.seq), (0, h.seq), "{seed}: {name} is done");
+            assert_eq!(told(s.project()), told(h.s.project()), "{seed}: {name} has something else");
+            aside += m.aside.len();
+            // each of them says what it was, and has it
+            assert!(m.aside.iter().all(|a| !a.label.is_empty() && !a.why.is_empty() && !a.mine.objects.is_empty()));
+        }
+        sent += h.seq;
+    }
+    println!("{sent} changes, {aside} put aside, {undone} taken back");
+    assert!(sent > 250 && (aside as u64) < sent / 4, "{sent} changes, {aside} put aside");
+}
+
+/// C13: undo takes back one's own move, and not what somebody else renamed.
+#[test]
+fn undo_leaves_others_alone() {
+    let mut h = Hub::new();
+    let (mut ann, mut ben) = (copy_of(&h), copy_of(&h));
+    let (shop, on) = (id(ann.model(), "Shop"), id(ann.model(), "Business"));
+    let p = ann.model().diagrams[&on].placements.values().find(|p| p.object == shop).unwrap().clone();
+    ann.run("Move", Some(&on), vec![patch(Kind::Diagram, &on, json!({ "placements": { p.id.clone(): { "x": 900.0 } } }))]).unwrap();
+    send(&mut h, &mut ann, "Ann", false);
+    hear(&h, &mut ben, 9);
+    ben.run("Rename", None, vec![patch(Kind::Object, &shop, json!({ "name": "Store" })), patch(Kind::Diagram, &on, json!({ "name": "All of it" }))]).unwrap();
+    send(&mut h, &mut ben, "Ben", false);
+    hear(&h, &mut ann, 9);
+    assert_eq!(ann.can_undo(), Some("Move"));
+    ann.undo().unwrap();
+    assert_eq!((ann.model().objects[&shop].name.as_str(), ann.model().diagrams[&on].name.as_str(), ann.model().diagrams[&on].placements[&p.id].x), ("Store", "All of it", p.x));
+    send(&mut h, &mut ann, "Ann", false);
+    hear(&h, &mut ben, 9);
+    assert_eq!(ben.model().diagrams[&on].placements[&p.id].x, p.x);
+    assert_eq!(h.s.project().journal.last().unwrap().detail, "Undo: Move");
+    // what somebody else changed since isn't one's own any more
+    ann.redo().unwrap();
+    send(&mut h, &mut ann, "Ann", false);
+    hear(&h, &mut ben, 9);
+    ben.run("Move", None, vec![patch(Kind::Diagram, &on, json!({ "placements": { p.id.clone(): { "x": 1.0 } } }))]).unwrap();
+    send(&mut h, &mut ben, "Ben", false);
+    hear(&h, &mut ann, 9);
+    ann.undo();
+    assert!(ann.last_problem.as_ref().is_some_and(|p| p.contains("Others changed this")));
+    assert_eq!((ann.model().diagrams[&on].placements[&p.id].x, ann.mirror().unwrap().waiting()), (1.0, 0));
+}
+
+/// C13: something that others deleted while it was moved stays deleted, and what was done is told of.
+#[test]
+fn what_is_gone_stays_gone() {
+    let mut h = Hub::new();
+    let (mut ann, mut ben) = (copy_of(&h), copy_of(&h));
+    let (bank, on) = (id(ann.model(), "Bank"), id(ann.model(), "Business"));
+    let p = ann.model().diagrams[&on].placements.values().find(|p| p.object == bank).unwrap().id.clone();
+    ben.run("Delete Bank", None, vec![Command::Delete { kind: Kind::Object, id: bank.clone() }]).unwrap();
+    send(&mut h, &mut ben, "Ben", false);
+    // she was just moving it
+    ann.run("Move Bank", None, vec![patch(Kind::Diagram, &on, json!({ "placements": { p.clone(): { "x": 5.0 } } }))]).unwrap();
+    ann.run("Rename Shop", None, vec![patch(Kind::Object, &id(&open_model(), "Shop"), json!({ "name": "Store" }))]).unwrap_err();
+    let shop = id(ann.model(), "Shop");
+    ann.run("Rename Shop", None, vec![patch(Kind::Object, &shop, json!({ "name": "Store" }))]).unwrap();
+    hear(&h, &mut ann, 9);
+    assert!(!ann.model().objects.contains_key(&bank) && ann.model().objects[&shop].name == "Store");
+    let m = ann.mirror().unwrap();
+    assert_eq!((m.aside.len(), m.aside[0].label.as_str(), m.waiting()), (1, "Move Bank", 1));
+    assert!(m.aside[0].mine.objects.contains_key(&bank), "what it was is still there to be looked at");
+    send(&mut h, &mut ann, "Ann", false);
+    hear(&h, &mut ann, 9);
+    assert!(h.s.model().objects[&shop].name == "Store" && !h.s.model().objects.contains_key(&bank));
+}
+
+fn open_model() -> Model {
+    // another one than anybody has open, with other ids
+    open().model().clone()
 }

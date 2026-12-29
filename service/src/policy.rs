@@ -1,9 +1,8 @@
 //! Who may do what. All of it is decided here, and nowhere else: `docs/architecture/sharing.md` has it as a table.
 
 use excalidraw_rs::architecture::shared::Deed;
-use excalidraw_rs::architecture::{ChangeSet, Code, Error, Id, Model, Object, Record};
+pub use excalidraw_rs::architecture::locks::{is_locked, locks};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -69,88 +68,4 @@ pub fn needed(d: &Deed) -> Right {
         Deed::Plan { .. } => Right::Manage,
         _ => Right::Change,
     }
-}
-
-/// Whether an object is for its teams only. Without any, a lock has nobody it's for, so it's none.
-pub fn is_locked(o: &Object) -> bool {
-    o.locked && !o.teams.is_empty()
-}
-
-fn owns(o: &Object, teams: &BTreeSet<Id>) -> bool {
-    !is_locked(o) || o.teams.iter().any(|t| teams.contains(t))
-}
-
-/// Fields that change along with others, and don't count as changing something.
-fn differs(a: &Record, b: &Record) -> bool {
-    let bare = |r: &Record| match r.clone() {
-        Record::Object(o) => Record::Object(Object { updated: 0, ..(*o).clone() }.into()),
-        Record::Connection(mut c) => {
-            std::sync::Arc::make_mut(&mut c).updated = 0;
-            Record::Connection(c)
-        }
-        Record::Diagram(mut d) => {
-            let x = std::sync::Arc::make_mut(&mut d);
-            (x.updated, x.camera) = (0, None);
-            Record::Diagram(d)
-        }
-        Record::Flow(mut f) => {
-            std::sync::Arc::make_mut(&mut f).updated = 0;
-            Record::Flow(f)
-        }
-        r => r,
-    };
-    bare(a) != bare(b)
-}
-
-/// Says no if a change of how things are now touches something that's locked for others. It looks at what came of a request
-/// and not at what was asked, so it's the same for many at once, for merging and for importing. `teams` are those that
-/// whoever asks is in. Admins don't have to be asked about.
-pub fn locks(before: &Model, after: &Model, set: &ChangeSet, teams: &BTreeSet<Id>) -> Result<(), Error> {
-    let no = |o: &Object, what: &str| Error {
-        code: Code::ReadOnly,
-        message: format!("“{}” is locked by its owners, so {what}.", o.name),
-        id: o.id.clone(),
-        field: "locked".into(),
-    };
-    // whoever changes something has to be allowed by how it was, and by how it is after that
-    let locked = |id: &str| [before, after].into_iter().filter_map(|m| m.objects.get(id)).find(|o| !owns(o, teams));
-    for c in &set.changes {
-        if let (Some(a), Some(b)) = (&c.before, &c.after)
-            && !differs(a, b)
-        {
-            continue;
-        }
-        for r in [&c.before, &c.after].into_iter().flatten() {
-            match r {
-                Record::Object(_) => {
-                    if let Some(o) = locked(&c.id) {
-                        return Err(no(o, "only they can change it"));
-                    }
-                }
-                Record::Connection(k) => {
-                    if let Some(o) = locked(&k.from) {
-                        return Err(no(o, "only they can change what goes out of it"));
-                    }
-                }
-                Record::Diagram(d) => {
-                    if let Some(o) = locked(&d.scope) {
-                        return Err(no(o, "only they can change its diagrams"));
-                    }
-                }
-                Record::DiagramGroup(g) => {
-                    if let Some(o) = locked(&g.scope) {
-                        return Err(no(o, "only they can change its diagrams"));
-                    }
-                }
-                Record::Flow(f) => {
-                    let scope = [before, after].into_iter().find_map(|m| m.diagrams.get(&f.diagram)).map(|d| d.scope.clone());
-                    if let Some(o) = scope.and_then(|s| locked(&s)) {
-                        return Err(no(o, "only they can change its flows"));
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    Ok(())
 }

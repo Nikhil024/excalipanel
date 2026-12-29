@@ -415,12 +415,12 @@ fn only_owners_change_what_is_locked() {
     }
     // in a proposal anybody can try something, and merging it is a change like any other
     let mut e = eve.open(&a.l);
-    e.ask(Deed::NewDraft { name: "Try".into(), description: String::new() }).ok();
+    e.ask(Deed::NewDraft { id: None, name: "Try".into(), description: String::new() }).ok();
     e.refresh();
     let d = e.p.drafts[0].id.clone();
     e.ask(Deed::Change { draft: Some(d.clone()), label: "Try".into(), commands: rename(&shop, "Taken") }).ok();
     e.refresh();
-    let merge = Deed::Merge { draft: d.clone(), choices: vec![], reviewed: (e.p.revision, e.p.drafts[0].revision) };
+    let merge = Deed::Merge { id: None, draft: d.clone(), choices: vec![], reviewed: (e.p.revision, e.p.drafts[0].revision) };
     let no = e.ask(merge.clone());
     assert_eq!((no.status, no.json["wrong"]["field"].as_str()), (422, Some("locked")));
     assert_eq!(eve.open(&a.l).p.drafts[0].status, DraftStatus::InProgress);
@@ -428,11 +428,11 @@ fn only_owners_change_what_is_locked() {
     assert_eq!(a.ann.open(&a.l).p.model.objects[&shop].name, "Taken");
     // versions: anybody who edits keeps one, and only an admin goes back with all of it
     let mut e = eve.open(&a.l);
-    e.ask(Deed::KeepVersion { name: "Mine".into(), notes: String::new() }).ok();
+    e.ask(Deed::KeepVersion { id: None, name: "Mine".into(), notes: String::new() }).ok();
     e.refresh();
     let v = e.p.versions.last().unwrap().id.clone();
     a.ben.open(&a.l).does(rename(&shop, "After")).ok();
-    let back = Deed::Revert { version: v, reason: "Why not".into() };
+    let back = Deed::Revert { id: None, version: v, reason: "Why not".into() };
     assert_eq!((eve.open(&a.l).ask(back.clone()).status, a.ben.open(&a.l).ask(back.clone()).status), (403, 403));
     a.ann.open(&a.l).ask(back).ok();
     // without a team a lock is nobody's, so it's none
@@ -471,17 +471,17 @@ fn going_back_is_all_or_nothing() {
     let a = acme("back");
     let mut c = a.ann.open(&a.l);
     let shop = c.id("Shop");
-    c.ask(Deed::KeepVersion { name: "First".into(), notes: String::new() }).ok();
+    c.ask(Deed::KeepVersion { id: None, name: "First".into(), notes: String::new() }).ok();
     c.refresh();
     c.does(rename(&shop, "Later")).ok();
     c.refresh();
     let v = c.p.versions[0].id.clone();
     let was = serde_json::to_value(&c.p).unwrap();
     a.s.s.store.db().execute_batch("CREATE TRIGGER full BEFORE INSERT ON changes BEGIN SELECT RAISE(ABORT, 'no'); END").unwrap();
-    assert_eq!(c.ask(Deed::Revert { version: v.clone(), reason: "So".into() }).status, 500);
+    assert_eq!(c.ask(Deed::Revert { id: None, version: v.clone(), reason: "So".into() }).status, 500);
     a.s.s.store.db().execute_batch("DROP TRIGGER full").unwrap();
     assert_eq!(serde_json::to_value(&a.ann.open(&a.l).p).unwrap(), was);
-    assert_eq!(c.ask(Deed::Revert { version: v.clone(), reason: " ".into() }).status, 422);
+    assert_eq!(c.ask(Deed::Revert { id: None, version: v.clone(), reason: " ".into() }).status, 422);
     let given = |q: &str| a.cleo.get(&format!("/landscapes/{}/export?{q}", a.l));
     assert!(given("").text.contains("Later") && !given(&format!("version={v}")).text.contains("Later"));
     assert!(given(&format!("version={v}")).json["source"]["label"].as_str().unwrap().contains("First"));
@@ -494,7 +494,7 @@ fn any_moment_can_be_made_again() {
     let a = acme("moment");
     let mut c = a.ann.open(&a.l);
     let shop = c.id("Shop");
-    c.ask(Deed::KeepVersion { name: "Before".into(), notes: String::new() }).ok();
+    c.ask(Deed::KeepVersion { id: None, name: "Before".into(), notes: String::new() }).ok();
     let put = http("PUT", &format!("{}/api/landscapes/{}/images/pic", a.s.address, a.l), &[("authorization", &format!("Bearer {}", a.ann.token))], Some(("image/png", b"pixels")));
     assert_eq!(put.status, 204);
     a.s.pass(60_000);
@@ -507,7 +507,7 @@ fn any_moment_can_be_made_again() {
     c.refresh();
     c.does(vec![Command::Delete { kind: Kind::Object, id: shop.clone() }]).ok();
     c.refresh();
-    c.ask(Deed::KeepVersion { name: "After".into(), notes: String::new() }).ok();
+    c.ask(Deed::KeepVersion { id: None, name: "After".into(), notes: String::new() }).ok();
     let head = jobs::counts(&a.s.s.store, &a.l, None).unwrap();
     let dir = folder("moment-backups");
     let file = backups::keep(&a.s.s.store, &dir, a.s.s.now(), 2).unwrap();

@@ -22,16 +22,18 @@ pub enum Deed {
         label: String,
         commands: Vec<Command>,
     },
-    KeepVersion { name: String, #[serde(default)] notes: String },
+    KeepVersion { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<Id>, name: String, #[serde(default)] notes: String },
     DescribeVersion { version: Id, name: String, #[serde(default)] notes: String },
     DeleteVersion { version: Id },
-    Revert { version: Id, reason: String },
-    NewDraft { name: String, #[serde(default)] description: String },
+    /// `id` is for the version of how it was before.
+    Revert { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<Id>, version: Id, reason: String },
+    NewDraft { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<Id>, name: String, #[serde(default)] description: String },
     DescribeDraft { draft: Id, name: String, #[serde(default)] description: String },
     ArchiveDraft { draft: Id, archived: bool },
     DeleteDraft { draft: Id },
     /// `reviewed` are the revisions of the model and the draft that were looked at.
-    Merge { draft: Id, #[serde(default)] choices: Vec<Choice>, reviewed: (u64, u64) },
+    /// `id` is for the version that's kept of it.
+    Merge { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<Id>, draft: Id, #[serde(default)] choices: Vec<Choice>, reviewed: (u64, u64) },
     Plan { schedule: Schedule },
 }
 
@@ -68,6 +70,25 @@ pub struct Request {
 pub fn carry_out(s: &mut Session, deed: &Deed, author: &str, time: i64) -> Result<(), Error> {
     s.show(Showing::Current)?;
     s.author = author.into();
+    // whoever asks may have said what something new is called, so that they know it at once
+    let given = match deed {
+        Deed::KeepVersion { id, .. } | Deed::Revert { id, .. } | Deed::NewDraft { id, .. } | Deed::Merge { id, .. } => id.clone(),
+        _ => None,
+    };
+    if let Some(i) = &given {
+        let p = s.project();
+        let fine = !i.is_empty() && i.len() <= 64 && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        if !fine || p.versions.iter().any(|v| v.id == *i) || p.drafts.iter().any(|d| d.id == *i) {
+            return Err(Error { code: Code::DuplicateId, message: "This id can't be used.".into(), id: i.clone(), field: "id".into() });
+        }
+    }
+    s.given = given;
+    let done = carry_out_now(s, deed, author, time);
+    s.given = None;
+    done
+}
+
+fn carry_out_now(s: &mut Session, deed: &Deed, author: &str, time: i64) -> Result<(), Error> {
     let named = |n: &str| if n.trim().is_empty() { Err(Error { code: Code::EmptyName, message: "It needs a name.".into(), id: Id::new(), field: "name".into() }) } else { Ok(()) };
     match deed {
         Deed::Change { draft, label, commands } => {
@@ -79,15 +100,15 @@ pub fn carry_out(s: &mut Session, deed: &Deed, author: &str, time: i64) -> Resul
             s.show(Showing::Current)?;
             done
         }
-        Deed::KeepVersion { name, notes } => named(name).map(|()| drop(s.keep_version(name, notes))),
+        Deed::KeepVersion { name, notes, .. } => named(name).map(|()| drop(s.keep_version(name, notes))),
         Deed::DescribeVersion { version, name, notes } => named(name).and_then(|()| s.describe_version(version, name, notes)),
         Deed::DeleteVersion { version } => s.delete_version(version),
-        Deed::Revert { version, reason } => s.revert(version, reason).map(drop),
-        Deed::NewDraft { name, description } => named(name).map(|()| drop(s.new_draft(name, description))),
+        Deed::Revert { version, reason, .. } => s.revert(version, reason).map(drop),
+        Deed::NewDraft { name, description, .. } => named(name).map(|()| drop(s.new_draft(name, description))),
         Deed::DescribeDraft { draft, name, description } => named(name).and_then(|()| s.describe_draft(draft, name, description)),
         Deed::ArchiveDraft { draft, archived } => s.archive_draft(draft, *archived),
         Deed::DeleteDraft { draft } => s.delete_draft(draft),
-        Deed::Merge { draft, choices, reviewed } => s.merge_draft(draft, &to_choices(choices), *reviewed).map(drop),
+        Deed::Merge { draft, choices, reviewed, .. } => s.merge_draft(draft, &to_choices(choices), *reviewed).map(drop),
         Deed::Plan { schedule } => {
             s.set_schedule(schedule.clone());
             Ok(())
@@ -251,7 +272,7 @@ impl Delta {
     }
 }
 
-fn apart(id: &str) -> Error {
+pub(super) fn apart(id: &str) -> Error {
     Error { code: Code::Stale, message: "This copy isn't the one that the server has.".into(), id: id.into(), field: String::new() }
 }
 
@@ -455,7 +476,7 @@ fn put_parent(set: &ChangeSet, id: &str) -> Option<Id> {
     }
 }
 
-fn fields_only_quiet(a: &Record, b: &Record) -> bool {
+pub(super) fn fields_only_quiet(a: &Record, b: &Record) -> bool {
     let bare = |r: &Record| {
         let mut m = inner(r);
         QUIET.iter().for_each(|k| drop(m.remove(*k)));
