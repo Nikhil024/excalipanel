@@ -24,6 +24,10 @@ pub enum Page {
     Decisions,
     Drafts,
     History,
+    /// What isn't right with it, or isn't known.
+    Health,
+    /// What people say. Only of a landscape on a server.
+    Comments,
     /// Not listed, as it's only there once it's asked for.
     Import,
 }
@@ -44,6 +48,7 @@ impl Page {
         Page::Decisions,
         Page::Drafts,
         Page::History,
+        Page::Health,
     ];
 
     pub fn name(self) -> &'static str {
@@ -62,6 +67,8 @@ impl Page {
             Page::Decisions => t("arch.decisions", "Decisions"),
             Page::Drafts => t("arch.proposals", "Proposals"),
             Page::History => t("arch.history", "History"),
+            Page::Health => t("arch.health", "Health check"),
+            Page::Comments => t("arch.comments", "Comments"),
             Page::Import => t("arch.import", "Import"),
         }
     }
@@ -69,6 +76,8 @@ impl Page {
     pub fn icon(self) -> &'static str {
         match self {
             Page::Diagram => icons::DIAGRAM,
+            Page::Health => super::comments::HEALTH,
+            Page::Comments => super::comments::TALK,
             Page::Overview => icons::STAR,
             Page::Diagrams => icons::MAP,
             Page::Objects => "M3 4 L7 4 L7 8 L3 8 Z M10 6 L17 6 M3 12 L7 12 L7 16 L3 16 Z M10 14 L17 14",
@@ -154,6 +163,8 @@ impl App {
             Page::Decisions => self.decisions_page(ui),
             Page::Drafts => self.drafts_page(ui),
             Page::History => self.history_page(ui),
+            Page::Health => self.health_page(ui),
+            Page::Comments => self.comments_page(ui),
         }
     }
 }

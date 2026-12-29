@@ -278,6 +278,13 @@ impl Server {
         User { id, token, address: self.address.clone() }
     }
 
+    /// The same person as the identity provider has, so that they can also come by browser.
+    pub fn browser_user(&self, name: &str) -> User {
+        let p = person(name);
+        let id = self.s.known_user(&self.idp.address, &p.subject, &p.email, Some(name)).unwrap();
+        User { token: self.s.add_session(&id, "Tests").unwrap(), id, address: self.address.clone() }
+    }
+
     /// Puts somebody into an organization, as an invitation does.
     pub fn join(&self, organization: &str, u: &User, role: &str, everywhere: &str) {
         self.s.store.db().execute("INSERT INTO members (organization, user, role, everywhere, joined) VALUES (?, ?, ?, ?, ?)", (organization, &u.id, role, everywhere, START)).unwrap();

@@ -46,6 +46,8 @@ enum Out {
     Request(Box<Request>),
     PutImage(Arc<FileData>),
     GetImages(Vec<Id>),
+    /// A diagram or a flow was opened.
+    View(Id),
 }
 
 pub struct Line {
@@ -69,6 +71,7 @@ struct Shared {
     seq: AtomicU64,
     /// Whether all of it is needed, and not only what's new.
     anew: AtomicBool,
+    organization: Mutex<Id>,
     at: Id,
 }
 
@@ -97,6 +100,7 @@ impl Shared {
     fn info(&self) -> Result<(), Trouble> {
         let v = self.account.ask("GET", &self.path(""), None)?;
         let i: Info = serde_json::from_value(v).map_err(|_| Trouble::Away("The server gave an answer that makes no sense".into()))?;
+        *self.organization.lock().unwrap_or_else(|e| e.into_inner()) = i.organization.clone();
         self.say(Said::Info(Box::new(i)));
         Ok(())
     }
@@ -142,8 +146,16 @@ impl Shared {
                 self.seq.store(d.seq, Ordering::Relaxed);
                 self.say(Said::Change(Box::new(d)));
             }
-            "ready" => self.say(Said::Online),
-            "access" => self.info()?,
+            "ready" => {
+                self.say(Said::Online);
+                self.talk()?;
+                self.inbox()?;
+            }
+            "access" => {
+                self.info()?;
+                self.talk()?;
+            }
+            "notice" => self.inbox()?,
             "no-access" => return Err(self.info().err().unwrap_or(Trouble::Away("The connection was ended".into()))),
             "behind" => {
                 self.whole()?;
@@ -151,6 +163,29 @@ impl Shared {
             }
             n => self.say(Said::Other(n.into(), serde_json::from_str(data).unwrap_or_default())),
         }
+        Ok(())
+    }
+
+    /// Asks for something that an older server may not have. Then there's none of it.
+    fn if_there(&self, path: &str) -> Result<Value, Trouble> {
+        match self.account.ask("GET", path, None) {
+            Err(Trouble::NotThere | Trouble::No(..)) => Ok(json!([])),
+            r => r,
+        }
+    }
+
+    /// What people say, and who they are. What comes in the meantime is newer, and waits behind this.
+    fn talk(&self) -> Result<(), Trouble> {
+        let (threads, people) = (self.if_there(&self.path("/threads"))?, self.if_there(&self.path("/people"))?);
+        let organization = self.organization.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let technologies = self.if_there(&format!("/organizations/{organization}/technologies"))?;
+        let teams = self.if_there(&self.path("/teams"))?;
+        self.say(Said::Other("talk".into(), json!({ "threads": threads, "people": people, "technologies": technologies, "teams": teams })));
+        Ok(())
+    }
+
+    fn inbox(&self) -> Result<(), Trouble> {
+        self.say(Said::Other("inbox".into(), self.if_there("/inbox")?));
         Ok(())
     }
 
@@ -198,6 +233,11 @@ impl Shared {
                         Err(e)
                     }
                 }
+            }
+            Out::View(id) => {
+                // it's only counted, so nobody has to know if it isn't
+                let _ = self.account.ask("POST", &self.path("/views"), Some(&json!({ "item": id })));
+                Ok(())
             }
             Out::GetImages(ids) => {
                 for (i, id) in ids.iter().enumerate() {
@@ -278,7 +318,7 @@ impl Line {
         let (out, todo) = channel::<Out>();
         let (ended, hurry) = (Arc::<AtomicBool>::default(), Arc::<AtomicBool>::default());
         let at = crate::model::new_id();
-        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), ended: ended.clone(), hurry: hurry.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), at: at.clone() });
+        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), ended: ended.clone(), hurry: hurry.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), organization: Mutex::default(), at: at.clone() });
         let (listening, telling) = (s.clone(), s.clone());
         let (places, moves) = channel();
         std::thread::spawn(move || keep_listening(&listening));
@@ -301,6 +341,10 @@ impl Line {
 
     pub fn get_images(&self, ids: Vec<Id>) {
         let _ = self.out.send(Out::GetImages(ids));
+    }
+
+    pub fn view(&self, id: &str) {
+        let _ = self.out.send(Out::View(id.into()));
     }
 
     pub fn place(&self, mut v: Value) {

@@ -2,109 +2,18 @@
 
 #[path = "../../tests/support/mod.rs"]
 mod app;
+mod desk;
 mod support;
 use app::{H, start_in, vec2};
+use desk::*;
 use excalidraw_rs::app::Dialog;
-use excalidraw_rs::architecture::shared::Deed;
 use excalidraw_rs::architecture::*;
-use excalidraw_rs::architecture_ui::sharing::{Link, What};
+use excalidraw_rs::architecture_ui::sharing::Link;
 use excalidraw_rs::architecture_ui::{ArchitectureDialog, Page};
-use excalidraw_rs::shared::Account;
 use serde_json::json;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use support::{DAY, Server, START, User, folder, http, patch, person, rename};
-
-/// Lets the app go on until something is so. What's behind the threads takes real time.
-#[track_caller]
-fn until(h: &mut H, what: &str, f: impl Fn(&H) -> bool) {
-    let begun = Instant::now();
-    while !f(h) {
-        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came. It says {:?}", h.state().toast);
-        std::thread::sleep(Duration::from_millis(15));
-        h.step();
-    }
-    h.run_steps(2);
-}
-
-fn is_quiet(h: &H) -> bool {
-    h.state().session().and_then(|s| s.mirror()).is_some_and(|m| m.waiting() == 0) && h.state().shared().is_some_and(|x| x.link == Link::Online)
-}
-
-fn model(h: &H) -> Model {
-    h.state().session().unwrap().model().clone()
-}
-
-/// All of a model, to compare. Where somebody looks at a diagram is their own.
-fn all(m: &Model) -> serde_json::Value {
-    let mut v = serde_json::to_value(m).unwrap();
-    v["diagrams"].as_object_mut().unwrap().values_mut().for_each(|d| drop(d.as_object_mut().unwrap().remove("camera")));
-    v
-}
-
-fn name_of(h: &H, id: &str) -> Option<String> {
-    model(h).objects.get(id).map(|o| o.name.clone())
-}
-
-/// Somebody at their computer, signed in with their browser.
-fn at_a_computer(s: &Server, who: &str, data: Option<PathBuf>) -> H {
-    let mut h = start_in(data, None);
-    h.set_size(vec2(1500.0, 900.0));
-    sign_in(&mut h, s, who);
-    h
-}
-
-fn sign_in(h: &mut H, s: &Server, who: &str) {
-    let ctx = h.ctx.clone();
-    h.state_mut().ask_sharing(&ctx, What::SignIn);
-    h.run_steps(2);
-    h.state_mut().begin_sign_in(&ctx, &s.address, false);
-    let url = h.state().sign_in_address().unwrap().to_string();
-    let (a, _) = s.browser(person(who), url.strip_prefix(&s.address).unwrap());
-    let back = a.header("location").unwrap().to_string();
-    // the browser goes back to the app, which says so
-    let page = http("GET", &back, &[], None);
-    assert!(page.status == 200 && page.text.contains("You're signed in"), "{}", page.text);
-    until(h, "being signed in", |h| h.state().sign_in_address().is_none());
-}
-
-fn open(h: &mut H, s: &Server, landscape: &str) {
-    let ctx = h.ctx.clone();
-    h.state_mut().open_shared(&ctx, &s.address, landscape);
-    until(h, "the landscape", is_quiet);
-    h.state_mut().dialog = None;
-    h.run_steps(3);
-}
-
-struct Team {
-    s: Server,
-    ann: User,
-    ben: User,
-    o: Id,
-    l: Id,
-}
-
-/// Ann is an admin, Ben edits, and there's the example.
-fn team(name: &str) -> Team {
-    let s = Server::start(name);
-    // the same people as the identity provider has
-    let [ann, ben] = ["Ann", "Ben"].map(|n| {
-        let p = person(n);
-        let id = s.s.known_user(&s.idp.address, &p.subject, &p.email, Some(n)).unwrap();
-        User { token: s.s.add_session(&id, "Tests").unwrap(), id, address: s.address.clone() }
-    });
-    let o = ann.organization("Acme");
-    let l = ann.landscape(&o);
-    s.join(&o, &ben, "editor", "edit");
-    Team { s, ann, ben, o, l }
-}
-
-fn step(h: &mut H, label: &str, c: Vec<Command>) -> bool {
-    let done = h.state_mut().carry_out(label, c);
-    h.run_steps(2);
-    done
-}
+use support::{folder, http, patch, person, rename};
 
 /// C03 and C13: signing in with the browser, choosing a landscape, and two people changing one diagram. Undo is one's own.
 #[test]
@@ -458,6 +367,81 @@ fn ai_only_where_the_organization_lets_it() {
     assert_eq!(t.ann.open(&t.l).p.model.objects[&shop].name, "By a robot");
 }
 
+/// C08, C17 and C18 in the app: teams and technologies of the organization are offered in its landscapes, and what's opened is counted.
+#[test]
+fn what_an_organization_has_is_offered() {
+    let t = team("offered");
+    let made = t.ann.send("POST", &format!("/organizations/{}/teams", t.o), Some(json!({ "name": "Billing crew", "color": "#1864ab" }))).ok();
+    let crew = made["id"].as_str().unwrap().to_string();
+    assert_eq!(t.ann.send("PUT", &format!("/organizations/{}/teams/{crew}/members/{}", t.o, t.ann.id), None).status, 204);
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><circle cx='10' cy='10' r='9' fill='#c92a2a'/></svg>";
+    t.ann.send("POST", &format!("/organizations/{}/technologies", t.o), Some(json!({ "name": "Acme Bus", "url": "https://bus.example.com", "picture": base64(svg.as_bytes()) }))).ok();
+    let mut ben = at_a_computer(&t.s, "Ben", None);
+    open(&mut ben, &t.s, &t.l);
+    app::show(&mut ben, "Business");
+    until(&mut ben, "what the organization has", |h| h.state().shared().unwrap().technologies.len() == 1);
+    app::select(&mut ben, "Shop");
+    app::push(&mut ben, "Add a team");
+    ben.run_steps(3);
+    app::push(&mut ben, "Billing crew");
+    ben.run_steps(3);
+    app::push(&mut ben, "Add a technology");
+    ben.run_steps(3);
+    app::write(&mut ben, "Acme");
+    ben.run_steps(3);
+    app::push(&mut ben, "Acme Bus");
+    until(&mut ben, "all of it being sent", |h| is_quiet(h) && model(h).technologies.values().any(|x| x.name == "Acme Bus"));
+    app::shot(&mut ben, "387-from-the-organization");
+    let p = t.ann.open(&t.l).p;
+    let shop = p.model.objects.values().find(|o| o.name == "Shop").unwrap();
+    let bus = p.model.technologies.values().find(|x| x.name == "Acme Bus").unwrap();
+    assert!(shop.teams.contains(&crew) && shop.technologies.contains(&bus.id) && bus.custom);
+    // only the team itself, and not who's in it
+    assert!(p.model.teams[&crew].extra.is_empty());
+    assert_eq!(t.ann.get(&format!("/landscapes/{}/images/{}", t.l, bus.icon)).status, 200);
+    let begun = Instant::now();
+    loop {
+        let a = t.ann.get(&format!("/organizations/{}/activity", t.o)).ok().to_string();
+        if a.contains("\"views\":1") && a.contains("Business") {
+            break;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(10), "{a}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn base64(b: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(b)
+}
+
+/// A link on a page opens the landscape in the app. At a server that's not known it only asks, and nothing is sent.
+#[test]
+fn links_open_the_app() {
+    let t = team("links-app");
+    let quote = |s: &str| s.replace(':', "%3A").replace('/', "%2F");
+    let link = |s: &str| std::path::PathBuf::from(format!("excalipanel://open?server={}&landscape={}", quote(s), t.l));
+    let mut ben = start_in(None, None);
+    let ctx = ben.ctx.clone();
+    ben.state_mut().open_path(&ctx, &link(&t.s.address));
+    ben.run_steps(5);
+    assert!(ben.state().session().is_none() && ben.state().sign_in_address().is_none(), "it's up to the user");
+    app::push(&mut ben, "Sign in");
+    ben.run_steps(2);
+    let url = ben.state().sign_in_address().unwrap().to_string();
+    let back = t.s.browser(person("Ben"), url.strip_prefix(&t.s.address).unwrap()).0.header("location").unwrap().to_string();
+    http("GET", &back, &[], None);
+    until(&mut ben, "the landscape", is_quiet);
+    // now that he's signed in it's one step, and it's there once
+    ben.state_mut().new_tab();
+    ben.state_mut().open_path(&ctx, &link(&t.s.address));
+    ben.run_steps(3);
+    assert!(ben.state().shared().is_some() && ben.state().projects.len() == 1);
+    ben.state_mut().open_path(&ctx, std::path::Path::new("excalipanel://open?server=http%3A%2F%2Fevil.example&landscape=x"));
+    ben.run_steps(3);
+    assert!(app::Queryable::query_by_label_contains(&ben, "This link doesn't lead to a landscape").is_some() || ben.state().toast.is_some());
+}
+
 /// C20: a file is published on purpose only, once, without what's private, and goes on by itself. A copy back is asked for.
 #[test]
 fn a_file_is_published() {
@@ -628,5 +612,4 @@ assert_eq!(all(ann.state().session().unwrap().current()), all(ben.state().sessio
     let _ = ben.state_mut().session_mut().unwrap().revert(&version, "Why not");
     until(&mut ben, "that it's refused", |h| h.state().session().unwrap().mirror().unwrap().aside.len() == 1 && is_quiet(h));
     assert_eq!((t.ann.open(&empty).seq, ben.state().session().unwrap().current().objects[&bank].caption.as_str()), (was, "Only pays out"));
-    let _ = (START, DAY, Deed::DeleteDraft { draft: String::new() }, Account::default());
 }

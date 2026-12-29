@@ -213,7 +213,7 @@ fn installers_have_names_of_their_own() {
     // it doesn't take drawings from another app unless it's told to
     assert!(setup.contains(r#"Name: "filesother"; Description: "{cm:AssocFileExtension,Excalipanel,.excalidraw}"; Flags: unchecked; Check: OtherApp"#));
     let desktop = text("linux/excalipanel.desktop");
-    for l in ["Name=Excalipanel", "Exec=excalipanel %F", "StartupWMClass=excalipanel", "Icon=excalipanel"] {
+    for l in ["Name=Excalipanel", "Exec=excalipanel %U", "StartupWMClass=excalipanel", "Icon=excalipanel"] {
         assert!(desktop.lines().any(|d| d == l), "{l}");
     }
     let types = text("linux/excalipanel.xml");

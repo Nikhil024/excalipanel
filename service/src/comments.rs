@@ -1,0 +1,541 @@
+//! What people say about landscapes (N01, N02, N03, N05). It's kept beside them: nothing that's made of a project has any of it, and going
+//! back to a version leaves it alone.
+
+use crate::api::{App, apart, on_landscape};
+use crate::error::{Error, Result, checked};
+use crate::orgs::{Caller, caller};
+use crate::policy::Right;
+use crate::store::Store;
+use crate::{Service, new_id};
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, Method, StatusCode};
+use axum::routing::{get, patch, post};
+use axum::{Json, Router};
+use excalidraw_rs::architecture::talk::{Anchor, Category, Message, Thread, mentioned, with_names};
+use excalidraw_rs::architecture::{Id, Model};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const TABLES: &str = "
+CREATE TABLE threads (
+  id TEXT PRIMARY KEY, landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, revision INTEGER NOT NULL, anchor TEXT NOT NULL,
+  about TEXT NOT NULL, category TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, resolved INTEGER, resolved_by TEXT
+) STRICT;
+CREATE INDEX threads_by_landscape ON threads (landscape, created);
+CREATE TABLE messages (
+  id TEXT PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users, text TEXT NOT NULL,
+  time INTEGER NOT NULL, edited INTEGER
+) STRICT;
+CREATE INDEX messages_by_thread ON messages (thread, time);
+CREATE TABLE notices (
+  id TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE, landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE,
+  thread TEXT NOT NULL REFERENCES threads ON DELETE CASCADE, message TEXT NOT NULL, kind TEXT NOT NULL, by TEXT NOT NULL REFERENCES users,
+  created INTEGER NOT NULL, seen INTEGER, mailed INTEGER, UNIQUE (user, message, kind)
+) STRICT;
+CREATE INDEX notices_by_user ON notices (user, created);
+CREATE INDEX notices_to_mail ON notices (created) WHERE mailed IS NULL;
+";
+
+const LONGEST: usize = 10_000;
+const MOST_MESSAGES: i64 = 1000;
+const MOST_THREADS: i64 = 20_000;
+/// Mail waits this long, so that whoever is there and sees it needs none, and a slip can be mended.
+pub const WAIT: i64 = 60 * 1000;
+
+/// Something for somebody to look at.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    pub id: Id,
+    pub landscape: Id,
+    /// What the landscape is called.
+    pub within: String,
+    pub thread: Id,
+    pub about: String,
+    /// `mention`, `reply` or `resolved`.
+    pub kind: String,
+    pub by: String,
+    pub text: String,
+    pub time: i64,
+    pub seen: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Person {
+    pub user: Id,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct NewThread {
+    /// Made by whoever asks, so that asking again doesn't make another one. The first message has it too.
+    pub id: Id,
+    pub anchor: Anchor,
+    #[serde(default)]
+    pub category: Category,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Change {
+    pub anchor: Option<Anchor>,
+    pub category: Option<Category>,
+    pub pinned: Option<bool>,
+    pub resolved: Option<bool>,
+}
+
+fn said(text: &str) -> Result<String> {
+    let text = text.trim();
+    match text.chars().count() {
+        0 => Err(Error::Bad("There's nothing in it.".into())),
+        n if n > LONGEST => Err(Error::Bad(format!("This is too long. {LONGEST} characters are the most."))),
+        _ => Ok(text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect()),
+    }
+}
+
+/// What it's on, as people call it. Nothing if that isn't there, which can't be commented on.
+fn about(m: &Model, a: &Anchor) -> Option<String> {
+    let d = m.diagrams.get(&a.diagram)?;
+    match &a.object {
+        None => Some(d.name.clone()),
+        Some(o) => d.placements.values().any(|p| p.object == *o).then(|| m.objects.get(o).map(|o| o.name.clone()))?,
+    }
+}
+
+fn read(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Vec<Thread>> {
+    let q = "SELECT t.id, t.revision, t.anchor, t.about, t.category, t.pinned, t.resolved, u.name FROM threads t LEFT JOIN users u ON u.id = t.resolved_by
+        WHERE t.landscape = ?1 AND (?2 IS NULL OR t.id = ?2) ORDER BY t.created, t.id";
+    let mut q = db.prepare_cached(q)?;
+    let rows = q.query_map(params![landscape, only], |r| {
+        let anchor: String = r.get(2)?;
+        let category: String = r.get(4)?;
+        Ok(Thread {
+            id: r.get(0)?, revision: r.get::<_, i64>(1)? as u64, anchor: serde_json::from_str(&anchor).unwrap_or_default(), about: r.get(3)?,
+            category: serde_json::from_value(Value::String(category)).unwrap_or_default(), pinned: r.get(5)?, resolved: r.get(6)?, resolved_by: r.get(7)?,
+            messages: vec![], people: BTreeMap::new(),
+        })
+    })?;
+    let mut all: Vec<Thread> = rows.collect::<rusqlite::Result<_>>()?;
+    let at: BTreeMap<Id, usize> = all.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+    let q = "SELECT m.thread, m.id, m.user, u.name, m.text, m.time, m.edited FROM messages m JOIN threads t ON t.id = m.thread JOIN users u ON u.id = m.user
+        WHERE t.landscape = ?1 AND (?2 IS NULL OR t.id = ?2) ORDER BY m.time, m.rowid";
+    let mut q = db.prepare_cached(q)?;
+    let rows = q.query_map(params![landscape, only], |r| {
+        Ok((r.get::<_, String>(0)?, Message { id: r.get(1)?, user: r.get(2)?, name: r.get(3)?, text: r.get(4)?, time: r.get(5)?, edited: r.get(6)? }))
+    })?;
+    for r in rows {
+        let (t, m) = r?;
+        if let Some(i) = at.get(&t) {
+            all[*i].messages.push(m);
+        }
+    }
+    let mut name = db.prepare_cached("SELECT name FROM users WHERE id = ?")?;
+    for t in &mut all {
+        for u in t.messages.iter().flat_map(|m| mentioned(&m.text)).collect::<BTreeSet<_>>() {
+            if let Some(n) = name.query_row([&u], |r| r.get::<_, String>(0)).optional()? {
+                t.people.insert(u, n);
+            }
+        }
+    }
+    Ok(all)
+}
+
+fn one(db: &Connection, landscape: &str, id: &str) -> Result<Thread> {
+    read(db, landscape, Some(id))?.pop().ok_or(Error::NotFound)
+}
+
+/// Whoever is mentioned has to be able to look at it. Others are taken out, as they'd never hear of it.
+fn only_who_may(db: &Connection, landscape: &str, text: &str) -> Result<String> {
+    let mut out = text.to_string();
+    for u in mentioned(text) {
+        if caller(db, landscape, &u).is_err() {
+            out = out.replace(&format!("<@{u}>"), "@somebody");
+        }
+    }
+    Ok(out)
+}
+
+impl Caller {
+    /// What somebody else began is changed by those who may also change the landscape.
+    fn may_settle(&self, t: &Thread) -> Result<()> {
+        if t.author() == Some(&self.user) || self.may(Right::Change) {
+            return Ok(());
+        }
+        Err(Error::NotAllowed("Only whoever began this, or who may change the landscape, can do that.".into()))
+    }
+
+    fn is_admin(&self) -> bool {
+        self.may(Right::Manage)
+    }
+}
+
+/// Has the others hear of it, each of them once for each message.
+fn notify(t: &Connection, thread: &Thread, landscape: &str, by: &str, message: &str, mentions: &[Id], kind: &str, now: i64) -> Result<Vec<Id>> {
+    let known = |u: &Id| caller(t, landscape, u).is_ok();
+    let mut all: Vec<(Id, &str)> = mentions.iter().map(|u| (u.clone(), "mention")).collect();
+    if kind != "mention" {
+        let before = thread.messages.iter().flat_map(|m| mentioned(&m.text));
+        all.extend(thread.author().cloned().into_iter().chain(before).map(|u| (u, kind)));
+    }
+    let mut told: Vec<Id> = vec![];
+    for (u, kind) in all {
+        if u == by || told.contains(&u) || !known(&u) {
+            continue;
+        }
+        let q = "INSERT OR IGNORE INTO notices (id, user, landscape, thread, message, kind, by, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        if t.execute(q, params![new_id(), u, landscape, thread.id, message, kind, by, now])? > 0 {
+            told.push(u);
+        }
+    }
+    Ok(told)
+}
+
+fn touch(t: &Connection, id: &str) -> Result<()> {
+    t.execute("UPDATE threads SET revision = revision + 1 WHERE id = ?", [id])?;
+    Ok(())
+}
+
+impl Service {
+    pub fn threads(&self, landscape: &str) -> Result<Vec<Thread>> {
+        read(&self.store.db(), landscape, None)
+    }
+
+    /// Who can be mentioned: whoever may look at it. Addresses aren't told.
+    pub fn people_of(&self, landscape: &str) -> Result<Vec<Person>> {
+        let db = self.store.db();
+        let mut q = db.prepare_cached("SELECT u.id, u.name FROM landscapes l JOIN members m ON m.organization = l.organization JOIN users u ON u.id = m.user WHERE l.id = ? ORDER BY u.name, u.id")?;
+        let all: Vec<Person> = q.query_map([landscape], |r| Ok(Person { user: r.get(0)?, name: r.get(1)? }))?.collect::<rusqlite::Result<_>>()?;
+        Ok(all.into_iter().filter(|p| caller(&db, landscape, &p.user).is_ok()).collect())
+    }
+
+    /// Looks at who asks and does it as one, then tells of it whoever has the landscape open, and those that it's about.
+    fn with_thread(&self, landscape: &str, user: &str, id: &str, f: impl FnOnce(&Connection, &Caller) -> Result<Vec<Id>>) -> Result<Option<Thread>> {
+        let (now, told) = self.store.all(|t| {
+            let c = caller(t, landscape, user)?;
+            c.check(Right::Comment)?;
+            let told = f(t, &c)?;
+            Ok((read(t, landscape, Some(id))?.pop(), told))
+        })?;
+        let data = match &now {
+            Some(t) => serde_json::to_value(t)?,
+            None => json!({ "id": id, "gone": true }),
+        };
+        self.hub.tell(landscape, "thread", data, None);
+        for u in told {
+            self.hub.tell(landscape, "notice", json!({}), Some(u));
+        }
+        Ok(now)
+    }
+
+    fn about(&self, landscape: &str, a: &Anchor) -> Result<String> {
+        checked(&a.diagram)?;
+        a.draft.iter().chain(&a.object).try_for_each(|i| checked(i).map(drop))?;
+        if !a.is_fine() {
+            return Err(Error::Bad("This isn't a place on a diagram.".into()));
+        }
+        let found = self.hub.look(landscape, |x| {
+            let p = x.project();
+            match &a.draft {
+                None => about(&p.model, a),
+                Some(d) => p.drafts.iter().find(|x| x.id == *d).and_then(|d| about(&d.model, a)),
+            }
+        })?;
+        found.ok_or_else(|| Error::Conflict("What this is about isn't there any more.".into()))
+    }
+
+    pub fn add_thread(&self, landscape: &str, user: &str, n: &NewThread) -> Result<Thread> {
+        let (id, text, about, now) = (checked(&n.id)?, said(&n.text)?, self.about(landscape, &n.anchor)?, self.now());
+        let made = self.with_thread(landscape, user, &id, |t, _| {
+            let there: Option<(String, String)> = t.query_row("SELECT t.landscape, m.user FROM threads t JOIN messages m ON m.thread = t.id WHERE t.id = ? AND m.id = t.id", [&id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+            if let Some((l, by)) = there {
+                // only the answer got lost
+                return if l == landscape && by == user { Ok(vec![]) } else { Err(Error::Conflict("There's something with this id already.".into())) };
+            }
+            let count: i64 = t.query_row("SELECT count(*) FROM threads WHERE landscape = ?", [landscape], |r| r.get(0))?;
+            if count >= MOST_THREADS {
+                return Err(Error::Conflict("There are too many comments here. Delete some first.".into()));
+            }
+            let text = only_who_may(t, landscape, &text)?;
+            let category = serde_json::to_value(n.category)?;
+            t.execute(
+                "INSERT INTO threads (id, landscape, revision, anchor, about, category, created) VALUES (?, ?, 1, ?, ?, ?, ?)",
+                params![id, landscape, serde_json::to_string(&n.anchor)?, about, category.as_str(), now],
+            )?;
+            t.execute("INSERT INTO messages (id, thread, user, text, time) VALUES (?, ?, ?, ?, ?)", params![id, id, user, text, now])?;
+            let thread = one(t, landscape, &id)?;
+            notify(t, &thread, landscape, user, &id, &mentioned(&text), "mention", now)
+        })?;
+        made.ok_or(Error::NotFound)
+    }
+
+    pub fn change_thread(&self, landscape: &str, user: &str, id: &str, n: &Change) -> Result<Thread> {
+        let (about, now) = (n.anchor.as_ref().map(|a| self.about(landscape, a)).transpose()?, self.now());
+        let made = self.with_thread(landscape, user, id, |t, c| {
+            let was = one(t, landscape, id)?;
+            let mut told = vec![];
+            if let (Some(a), Some(about)) = (&n.anchor, &about) {
+                c.may_settle(&was)?;
+                t.execute("UPDATE threads SET anchor = ?, about = ? WHERE id = ?", params![serde_json::to_string(a)?, about, id])?;
+            }
+            if let Some(k) = n.category {
+                c.may_settle(&was)?;
+                t.execute("UPDATE threads SET category = ? WHERE id = ?", params![serde_json::to_value(k)?.as_str(), id])?;
+            }
+            if let Some(p) = n.pinned {
+                c.may_settle(&was)?;
+                t.execute("UPDATE threads SET pinned = ? WHERE id = ?", params![p, id])?;
+            }
+            match n.resolved {
+                Some(true) if was.resolved.is_none() => {
+                    t.execute("UPDATE threads SET resolved = ?, resolved_by = ? WHERE id = ?", params![now, user, id])?;
+                    // once for each time that it's settled
+                    told = notify(t, &was, landscape, user, &format!("{id} {now}"), &[], "resolved", now)?;
+                }
+                Some(false) if was.resolved.is_some() => {
+                    t.execute("UPDATE threads SET resolved = NULL, resolved_by = NULL WHERE id = ?", [id])?;
+                    // it isn't true any more, so nobody needs to be told by mail
+                    t.execute("DELETE FROM notices WHERE thread = ? AND kind = 'resolved' AND mailed IS NULL", [id])?;
+                }
+                _ => {}
+            }
+            touch(t, id)?;
+            Ok(told)
+        })?;
+        made.ok_or(Error::NotFound)
+    }
+
+    pub fn delete_thread(&self, landscape: &str, user: &str, id: &str) -> Result<()> {
+        self.with_thread(landscape, user, id, |t, c| {
+            let was = one(t, landscape, id)?;
+            // nobody takes away what somebody else said
+            if !c.is_admin() && was.messages.iter().any(|m| m.user != c.user) {
+                return Err(Error::NotAllowed("Others answered to this, so only an admin can delete it. You can resolve it.".into()));
+            }
+            t.execute("DELETE FROM threads WHERE id = ?", [id])?;
+            Ok(vec![])
+        }).map(drop)
+    }
+
+    pub fn answer(&self, landscape: &str, user: &str, thread: &str, id: &str, text: &str) -> Result<Thread> {
+        let (id, text, now) = (checked(id)?, said(text)?, self.now());
+        let made = self.with_thread(landscape, user, thread, |t, _| {
+            let was = one(t, landscape, thread)?;
+            let there: Option<(String, String)> = t.query_row("SELECT thread, user FROM messages WHERE id = ?", [&id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+            if let Some((x, by)) = there {
+                return if x == thread && by == user { Ok(vec![]) } else { Err(Error::Conflict("There's something with this id already.".into())) };
+            }
+            if was.messages.len() as i64 >= MOST_MESSAGES {
+                return Err(Error::Conflict("There are too many answers here. Begin a new comment.".into()));
+            }
+            let text = only_who_may(t, landscape, &text)?;
+            t.execute("INSERT INTO messages (id, thread, user, text, time) VALUES (?, ?, ?, ?, ?)", params![id, thread, user, text, now])?;
+            touch(t, thread)?;
+            notify(t, &was, landscape, user, &id, &mentioned(&text), "reply", now)
+        })?;
+        made.ok_or(Error::NotFound)
+    }
+
+    pub fn edit_message(&self, landscape: &str, user: &str, thread: &str, id: &str, text: &str) -> Result<Thread> {
+        let (text, now) = (said(text)?, self.now());
+        let made = self.with_thread(landscape, user, thread, |t, c| {
+            let was = one(t, landscape, thread)?;
+            let m = was.messages.iter().find(|m| m.id == id).ok_or(Error::NotFound)?;
+            if m.user != c.user {
+                return Err(Error::NotAllowed("Only whoever wrote this can change it.".into()));
+            }
+            let text = only_who_may(t, landscape, &text)?;
+            if text == m.text {
+                return Ok(vec![]);
+            }
+            t.execute("UPDATE messages SET text = ?, edited = ? WHERE id = ?", params![text, now, id])?;
+            touch(t, thread)?;
+            // whoever isn't mentioned any more needn't hear of it, and who was already doesn't hear of it twice
+            let (before, after) = (mentioned(&m.text), mentioned(&text));
+            for u in before.iter().filter(|u| !after.contains(u)) {
+                t.execute("DELETE FROM notices WHERE user = ? AND message = ? AND kind = 'mention' AND mailed IS NULL", params![u, id])?;
+            }
+            let new: Vec<Id> = after.into_iter().filter(|u| !before.contains(u)).collect();
+            notify(t, &was, landscape, user, id, &new, "mention", now)
+        })?;
+        made.ok_or(Error::NotFound)
+    }
+
+    /// Without its first message there's nothing to answer to, so then all of it goes, if it can.
+    pub fn delete_message(&self, landscape: &str, user: &str, thread: &str, id: &str) -> Result<()> {
+        if thread == id {
+            return self.delete_thread(landscape, user, thread);
+        }
+        self.with_thread(landscape, user, thread, |t, c| {
+            let was = one(t, landscape, thread)?;
+            let m = was.messages.iter().find(|m| m.id == id).ok_or(Error::NotFound)?;
+            if m.user != c.user && !c.is_admin() {
+                return Err(Error::NotAllowed("Only whoever wrote this, or an admin, can delete it.".into()));
+            }
+            t.execute("DELETE FROM messages WHERE id = ?", [id])?;
+            t.execute("DELETE FROM notices WHERE message = ?", [id])?;
+            touch(t, thread)?;
+            Ok(vec![])
+        }).map(drop)
+    }
+
+    /// What's for somebody to look at, the newest first. What they may not look at any more isn't told.
+    pub fn inbox(&self, user: &str) -> Result<Vec<Notice>> {
+        let db = self.store.db();
+        let q = "SELECT n.id, n.landscape, l.name, n.thread, t.about, n.kind, u.name, m.text, n.created, n.seen IS NOT NULL FROM notices n
+            JOIN landscapes l ON l.id = n.landscape JOIN threads t ON t.id = n.thread JOIN users u ON u.id = n.by
+            LEFT JOIN messages m ON m.id = CASE n.kind WHEN 'resolved' THEN n.thread ELSE n.message END
+            WHERE n.user = ? ORDER BY n.created DESC, n.rowid DESC LIMIT 500";
+        let mut q = db.prepare_cached(q)?;
+        let all: Vec<Notice> = q.query_map([user], |r| {
+            Ok(Notice {
+                id: r.get(0)?, landscape: r.get(1)?, within: r.get(2)?, thread: r.get(3)?, about: r.get(4)?, kind: r.get(5)?, by: r.get(6)?,
+                text: r.get::<_, Option<String>>(7)?.unwrap_or_default(), time: r.get(8)?, seen: r.get(9)?,
+            })
+        })?.collect::<rusqlite::Result<_>>()?;
+        let mut may: BTreeMap<Id, bool> = BTreeMap::new();
+        let mut name = db.prepare_cached("SELECT name FROM users WHERE id = ?")?;
+        let mut out = vec![];
+        for mut n in all {
+            if !*may.entry(n.landscape.clone()).or_insert_with(|| caller(&db, &n.landscape, user).is_ok()) {
+                continue;
+            }
+            n.text = with_names(&n.text, |u| name.query_row([u], |r| r.get(0)).ok());
+            out.push(n);
+        }
+        Ok(out)
+    }
+
+    /// `thread` has all of one be seen, and nothing has all there is be.
+    pub fn seen(&self, user: &str, thread: Option<&str>) -> Result<()> {
+        let q = "UPDATE notices SET seen = ?1 WHERE user = ?2 AND seen IS NULL AND (?3 IS NULL OR thread = ?3)";
+        self.store.db().execute(q, params![self.now(), user, thread])?;
+        Ok(())
+    }
+
+    /// Writes to those who weren't there. Who may still look at it is asked at this moment, and not when it was said.
+    pub fn mail_notices(&self) -> Result<usize> {
+        let now = self.now();
+        let mut sent = 0;
+        let q = "SELECT n.id, n.user, n.landscape, l.name, l.organization, n.kind, b.name, t.about, u.email, u.preferences, n.seen IS NOT NULL FROM notices n
+            JOIN landscapes l ON l.id = n.landscape JOIN threads t ON t.id = n.thread JOIN users u ON u.id = n.user JOIN users b ON b.id = n.by
+            WHERE n.mailed IS NULL AND n.created <= ? ORDER BY n.created LIMIT 200";
+        self.store.all(|t| {
+            let mut q = t.prepare_cached(q)?;
+            let s = |r: &rusqlite::Row, i: usize| r.get::<_, String>(i);
+            let due = q.query_map([now - WAIT], |r| Ok(((s(r, 0)?, s(r, 1)?, s(r, 2)?, s(r, 3)?, s(r, 4)?), (s(r, 5)?, s(r, 6)?, s(r, 7)?, s(r, 8)?, s(r, 9)?, r.get::<_, bool>(10)?))))?;
+            for r in due.collect::<rusqlite::Result<Vec<_>>>()? {
+                let ((id, user, landscape, within, organization), (kind, by, about, email, preferences, seen)) = r;
+                let wants = serde_json::from_str::<Value>(&preferences).unwrap_or_default()["mail"] != false;
+                if !seen && wants && caller(t, &landscape, &user).is_ok() && self.config.mail.is_some() {
+                    let [by, within, about] = [by, within, about].map(|n| crate::mail::name(&n));
+                    let what = match kind.as_str() {
+                        "mention" => format!("{by} mentioned you in a comment on {about} in {within}."),
+                        "reply" => format!("{by} answered a comment on {about} in {within}."),
+                        _ => format!("{by} resolved a comment on {about} in {within}."),
+                    };
+                    let text = format!("{what}\n\nLook at it in Excalipanel, or here:\n{}/landscapes/{landscape}\n\nYou can turn off these mails in your account.\n", self.config.address);
+                    let m = crate::mail::Mail { to: email, subject: what.trim_end_matches('.').into(), text };
+                    crate::mail::put(t, &format!("comment/{organization}/{user}/{id}"), &m, now)?;
+                    sent += 1;
+                }
+                t.execute("UPDATE notices SET mailed = ? WHERE id = ?", params![now, id])?;
+            }
+            Ok(())
+        })?;
+        Ok(sent)
+    }
+}
+
+/// For a test: whether anything somewhere in what the server keeps of a landscape itself has a text in it.
+pub fn is_in_projects(s: &Store, text: &str) -> Result<bool> {
+    let db = s.db();
+    let mut q = db.prepare("SELECT data FROM checkpoints UNION ALL SELECT data FROM changes")?;
+    let mut rows = q.query([])?;
+    while let Some(r) = rows.next()? {
+        let b: Vec<u8> = r.get(0)?;
+        if String::from_utf8_lossy(&b).contains(text) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+// ------------------------------------------------------------------------- over HTTP
+
+pub fn routes() -> Router<App> {
+    Router::new()
+        .route("/landscapes/{l}/threads", get(threads).post(add))
+        .route("/landscapes/{l}/threads/{t}", patch(change).delete(remove))
+        .route("/landscapes/{l}/threads/{t}/messages", post(answer))
+        .route("/landscapes/{l}/threads/{t}/messages/{m}", patch(edit).delete(take_back))
+        .route("/landscapes/{l}/people", get(people))
+        .route("/inbox", get(inbox).post(seen))
+}
+
+#[derive(Deserialize)]
+struct Said {
+    #[serde(default)]
+    id: Id,
+    text: String,
+}
+
+async fn threads(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Json<Value>> {
+    on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    apart(move || Ok(Json(json!(s.threads(&l)?)))).await
+}
+
+async fn people(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Json<Value>> {
+    on_landscape(&s, &headers, &method, &l, Right::Comment).await?;
+    apart(move || Ok(Json(json!(s.people_of(&l)?)))).await
+}
+
+async fn add(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Json(n): Json<NewThread>) -> Result<Json<Thread>> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Comment).await?;
+    apart(move || s.add_thread(&l, &me.user, &n).map(Json)).await
+}
+
+async fn change(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, t)): Path<(String, String)>, Json(n): Json<Change>) -> Result<Json<Thread>> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Comment).await?;
+    apart(move || s.change_thread(&l, &me.user, &t, &n).map(Json)).await
+}
+
+async fn remove(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, t)): Path<(String, String)>) -> Result<StatusCode> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Comment).await?;
+    apart(move || s.delete_thread(&l, &me.user, &t)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn answer(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, t)): Path<(String, String)>, Json(n): Json<Said>) -> Result<Json<Thread>> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Comment).await?;
+    apart(move || s.answer(&l, &me.user, &t, &n.id, &n.text).map(Json)).await
+}
+
+async fn edit(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, t, m)): Path<(String, String, String)>, Json(n): Json<Said>) -> Result<Json<Thread>> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Comment).await?;
+    apart(move || s.edit_message(&l, &me.user, &t, &m, &n.text).map(Json)).await
+}
+
+async fn take_back(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, t, m)): Path<(String, String, String)>) -> Result<StatusCode> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Comment).await?;
+    apart(move || s.delete_message(&l, &me.user, &t, &m)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn inbox(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
+    let me = crate::api::me(&s, &headers, &method).await?;
+    apart(move || Ok(Json(json!(s.inbox(&me.user)?)))).await
+}
+
+#[derive(Deserialize)]
+struct Seen {
+    #[serde(default)]
+    thread: Option<Id>,
+}
+
+async fn seen(State(s): State<App>, method: Method, headers: HeaderMap, Json(n): Json<Seen>) -> Result<StatusCode> {
+    let me = crate::api::me(&s, &headers, &method).await?;
+    apart(move || s.seen(&me.user, n.thread.as_deref())).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

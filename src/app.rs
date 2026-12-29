@@ -875,6 +875,10 @@ impl App {
     }
 
     pub fn open_path(&mut self, ctx: &Context, path: &Path) {
+        if crate::shared::link::is_link(path) {
+            return self.open_link(ctx, &path.to_string_lossy());
+        }
+        let path = &*crate::shared::link::file(path);
         if is_library(path) {
             return self.open_library(ctx, path);
         }

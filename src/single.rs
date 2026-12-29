@@ -77,7 +77,7 @@ fn find(name: &[u16]) -> Option<HWND> {
 
 fn hand_over(window: HWND, drawings: &[PathBuf]) -> bool {
     // the other one may have been started in another folder
-    let paths = drawings.iter().map(|p| std::path::absolute(p).unwrap_or(p.clone()));
+    let paths = drawings.iter().map(|p| crate::shared::link::absolute(p));
     let text: Vec<u16> = paths.flat_map(|p| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>()).collect();
     let data = COPYDATASTRUCT {
         dwData: DRAWINGS,

@@ -58,7 +58,7 @@ fn hand_over(socket: &Path, drawings: &[PathBuf]) -> std::io::Result<()> {
     s.set_write_timeout(Some(Duration::from_secs(5)))?;
     for p in drawings {
         // the other one may have been started in another folder
-        let p = std::path::absolute(p).unwrap_or(p.clone());
+        let p = crate::shared::link::absolute(p);
         s.write_all(p.as_os_str().as_bytes())?;
         s.write_all(&[0])?;
     }

@@ -7,10 +7,10 @@ use super::objects::looker;
 use super::{App, ArchitectureDialog};
 use crate::app::Dialog;
 use crate::architecture::mirror::Aside;
-use crate::architecture::{Id, Prepared, Project, Session, Showing, for_a_server, images_of, plain_name};
+use crate::architecture::{Command, Id, Kind, Prepared, Project, Record, Session, Showing, Team, for_a_server, images_of, inventory, plain_name};
 use crate::icons;
 use crate::lang::{fill, t, visual};
-use crate::model::{now_ms, new_id};
+use crate::model::{FileData, now_ms, new_id};
 use crate::shared::line::{Line, Said, fetch, image};
 use crate::shared::sign_in::Waiting;
 use crate::shared::{Access, Account, Info, Listed, Organization, Shelf, Trouble, tidy_address};
@@ -47,6 +47,29 @@ pub struct Person {
     seen: Instant,
 }
 
+/// A technology that an organization keeps, or the server for all.
+#[derive(Clone, Debug, PartialEq, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct Technology {
+    pub id: Id,
+    pub name: String,
+    pub description: String,
+    pub url: String,
+    pub picture: bool,
+    /// Where that is.
+    #[serde(skip)]
+    at: String,
+}
+
+/// A technology that waits for its picture, and what gets it then.
+struct Bringing {
+    technology: Technology,
+    kind: Kind,
+    ids: Vec<Id>,
+    project: u64,
+    answer: Option<Receiver<Result<Vec<u8>, Trouble>>>,
+}
+
 /// What an open landscape has besides its project if it's on a server.
 pub struct Shared {
     pub account: Account,
@@ -58,6 +81,10 @@ pub struct Shared {
     flying: Option<Id>,
     /// When to try once more after there was no answer.
     again: Option<Instant>,
+    pub talk: super::comments::Talk,
+    /// What the organization has for all of its landscapes, to choose from.
+    pub teams: Vec<Team>,
+    pub technologies: Vec<Technology>,
     /// By the window that they're in.
     pub here: BTreeMap<Id, Person>,
     /// Images that are on both sides, or were asked for.
@@ -87,6 +114,9 @@ pub struct Sharing {
     opening: Option<(Receiver<Result<Opened, Trouble>>, Account, Id)>,
     sending: Option<Receiver<Result<Listed, Trouble>>>,
     copying: Option<Receiver<Result<Project, String>>>,
+    /// What a link led to, before anybody was signed in there.
+    after_sign_in: Option<(String, Id)>,
+    bringing: Option<Bringing>,
     /// Somebody asked for a file of what's in front.
     pub(crate) wants_copy: bool,
 }
@@ -131,6 +161,13 @@ fn color_of(user: &str) -> Color32 {
     ALL[user.bytes().fold(7usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize)) % ALL.len()]
 }
 
+pub(super) fn avatar(ui: &mut Ui, user: &str, name: &str, size: f32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    ui.painter().circle_filled(r.center(), size / 2.0 - 0.5, color_of(user));
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, initials(name), FontId::proportional(size * 0.48), Color32::WHITE);
+    resp
+}
+
 fn initials(name: &str) -> String {
     let mut w = name.split_whitespace().filter_map(|w| w.chars().next());
     let first = w.next().unwrap_or('?');
@@ -162,12 +199,16 @@ impl App {
     pub(crate) fn ai_may(&self, project: u64, model: Option<&str>) -> Result<(), String> {
         let Some(x) = self.projects.iter().find(|p| p.key == project).and_then(|p| p.shared.as_deref()) else { return Ok(()) };
         let s = &x.info.settings;
+        // it's the server that says so, and without an answer it's a no
+        if x.link != Link::Online {
+            return Err(t("arch.ai_offline", "Without a connection it can't be asked whether AI may be used on this landscape").into());
+        }
         if s["ai"] != true {
             return Err(t("arch.ai_not_there", "The organization of this landscape doesn't let AI be used on it").into());
         }
         let models: Vec<&str> = s["aiModels"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         match model {
-            Some(m) if !models.is_empty() && !models.contains(&m) => {
+            Some(m) if !models.is_empty() && !models.iter().any(|x| x.trim().eq_ignore_ascii_case(m.trim())) => {
                 Err(fill("arch.ai_other_model", "The organization of this landscape only lets these models be used on it: {models}", &[("models", &models.join(", "))]))
             }
             _ => Ok(()),
@@ -176,6 +217,11 @@ impl App {
 
     pub(crate) fn tell_no_right(&mut self) {
         self.tell(t("arch.no_right", "You aren't allowed to do that in this landscape"));
+    }
+
+    pub(super) fn shared_mut(&mut self) -> Option<&mut Shared> {
+        let key = self.arch.as_ref()?.project;
+        self.projects.iter_mut().find(|p| p.key == key)?.shared.as_deref_mut()
     }
 
     fn shelf(&mut self) -> &mut Shelf {
@@ -188,6 +234,7 @@ impl App {
     /// Takes what servers tell, and sends what's to be sent. Called for each frame, whatever is in front.
     pub(crate) fn look_after_sharing(&mut self, ctx: &Context) {
         self.look_after_answers(ctx);
+        self.look_after_technology(ctx);
         if std::mem::take(&mut self.architecture.sharing.wants_copy) {
             self.copy_shared(ctx);
         }
@@ -290,6 +337,42 @@ impl App {
                         let point = serde_json::from_value(v["point"].clone()).ok();
                         x.here.insert(at, Person { user: text("user").unwrap_or_default(), name: text("name").unwrap_or_default(), diagram: text("diagram"), shown: text("shown"), point, seen: Instant::now() });
                     }
+                }
+                Said::Other(name, v) if name == "thread" => {
+                    if v["gone"] == true {
+                        x.talk.forget(v["id"].as_str().unwrap_or_default());
+                    } else if let Ok(t) = serde_json::from_value(v) {
+                        x.talk.take(t);
+                    }
+                }
+                Said::Other(name, v) if name == "talk" => {
+                    if let Ok(all) = serde_json::from_value(v["threads"].clone()) {
+                        x.talk.take_all(all);
+                    }
+                    if let Ok(all) = serde_json::from_value(v["people"].clone()) {
+                        x.talk.people = all;
+                    }
+                    x.teams = serde_json::from_value(v["teams"].clone()).unwrap_or_default();
+                    // who's in them isn't the landscape's to know
+                    x.teams.iter_mut().for_each(|t| t.extra.clear());
+                    // those of the organization first
+                    x.technologies = [("own", format!("/organizations/{}/technologies", x.info.organization)), ("common", "/technologies".into())].iter().flat_map(|(k, at)| {
+                        let l: Vec<Technology> = serde_json::from_value(v["technologies"][k].clone()).unwrap_or_default();
+                        l.into_iter().map(move |t| Technology { at: format!("{at}/{}/picture", t.id), ..t })
+                    }).collect();
+                }
+                Said::Other(name, v) if name == "inbox" => {
+                    let all: Vec<super::comments::Notice> = serde_json::from_value(v).unwrap_or_default();
+                    let new = all.iter().find(|n| !n.seen && x.talk.known && !x.talk.inbox.iter().any(|o| o.id == n.id));
+                    if let Some(n) = new {
+                        let what = match n.kind.as_str() {
+                            "mention" => fill("arch.told_mention", "{who} mentioned you in {within}", &[("who", &n.by), ("within", &n.within)]),
+                            "reply" => fill("arch.told_reply", "{who} answered in {within}", &[("who", &n.by), ("within", &n.within)]),
+                            _ => fill("arch.told_resolved", "{who} resolved a comment in {within}", &[("who", &n.by), ("within", &n.within)]),
+                        };
+                        notes.push(visual(&what));
+                    }
+                    x.talk.inbox = all;
                 }
                 Said::Other(..) => {}
                 Said::NoAccess => {
@@ -586,6 +669,11 @@ impl App {
             }
         }
         self.list_organizations(ctx, &server);
+        if let Some((s, l)) = self.architecture.sharing.after_sign_in.take()
+            && s == server
+        {
+            self.open_shared(ctx, &s, &l);
+        }
         if !kept && self.data_folder().is_some() {
             self.tell(t("arch.not_remembered", "There's no safe place on this computer to remember that, so you'll have to sign in again next time"));
         }
@@ -658,6 +746,22 @@ impl App {
         }));
     }
 
+    /// Opens what a link leads to. If nobody is signed in at that server, it asks first, with the server's address to look at.
+    pub fn open_link(&mut self, ctx: &Context, link: &str) {
+        let Some(l) = crate::shared::link::read(link) else {
+            return self.tell(t("arch.odd_link", "This link doesn't lead to a landscape"));
+        };
+        self.architecture.comments.wanted = l.thread.clone();
+        if self.shelf().account(&l.server).is_some() {
+            return self.open_shared(ctx, &l.server, &l.landscape);
+        }
+        self.ask_sharing(ctx, What::SignIn);
+        self.architecture.sharing.after_sign_in = Some((l.server.clone(), l.landscape));
+        if let Some(d) = self.sharing_open() {
+            d.server = l.server;
+        }
+    }
+
     /// Opens a landscape of a server. If there's a copy of it here, that's there at once, and brought up to date.
     pub fn open_shared(&mut self, ctx: &Context, server: &str, landscape: &str) {
         let open = self.projects.iter().find(|p| p.shared.as_ref().is_some_and(|s| s.account.server == server && s.landscape == landscape)).map(|p| p.key);
@@ -712,12 +816,66 @@ impl App {
             link: Link::Connecting,
             flying: None,
             again: None,
+            talk: Default::default(),
+            teams: vec![],
+            technologies: vec![],
             here: BTreeMap::new(),
             images,
             kept: None,
             kept_at: Instant::now(),
             told: None,
         }));
+        // that was before anybody knew that it's a shared one
+        if let Some(d) = self.arch.as_ref().and_then(|v| v.diagram.clone()) {
+            self.tell_opened(&d);
+        }
+    }
+
+    /// Has a technology of the organization be put into the landscape, with its picture, and given to these.
+    pub(super) fn bring_technology(&mut self, id: &str, kind: Kind, ids: &[Id]) {
+        let Some(project) = self.arch.as_ref().map(|v| v.project) else { return };
+        let Some(technology) = self.shared().and_then(|x| x.technologies.iter().find(|t| t.id == id).cloned()) else { return };
+        self.architecture.sharing.bringing = Some(Bringing { technology, kind, ids: ids.to_vec(), project, answer: None });
+    }
+
+    fn look_after_technology(&mut self, ctx: &Context) {
+        let front = self.arch.as_ref().map(|v| v.project);
+        let Some(account) = self.shared().map(|x| x.account.clone()) else { return };
+        let Some(b) = &mut self.architecture.sharing.bringing else { return };
+        let picture = if b.technology.picture {
+            let at = b.technology.at.clone();
+            let r = b.answer.get_or_insert_with(|| crate::ai::aside(ctx, move || account.send("GET", &at, None, 30)));
+            match r.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                r => r.ok().map(|r| r.map(|b| FileData::from_bytes("image/png", &b))),
+            }
+        } else {
+            None
+        };
+        let Some(b) = self.architecture.sharing.bringing.take().filter(|b| Some(b.project) == front) else { return };
+        let picture = match picture.transpose() {
+            Ok(p) => p.map(Arc::new),
+            Err(e) => return self.tell(visual(&e.to_string())),
+        };
+        self.settle();
+        let t = b.technology;
+        let icon = picture.as_ref().map(|p| p.id.clone()).unwrap_or_default();
+        if let (Some(p), Some(s)) = (picture, self.session_mut()) {
+            s.add_files(&[(p.id.clone(), p)].into_iter().collect());
+        }
+        let custom = !icon.is_empty();
+        let record = crate::architecture::Technology { id: t.id.clone(), name: t.name.clone(), description: t.description, url: t.url, icon, custom, ..Default::default() };
+        let Some(m) = self.session().map(|s| s.model()) else { return };
+        let mut commands = vec![Command::Put { record: Record::Technology(Arc::new(record)) }];
+        commands.extend(inventory::assign(m, b.kind, &b.ids, inventory::List::Technologies, &t.id, true));
+        self.carry_out(&format!("Add {}", t.name), commands);
+    }
+
+    /// Something was opened, which the server counts for all.
+    pub(super) fn tell_opened(&self, id: &str) {
+        if let Some(l) = self.shared().and_then(|x| x.line.as_ref()) {
+            l.view(id);
+        }
     }
 
     /// Tries again at once, instead of after a while.
@@ -1113,10 +1271,8 @@ impl App {
                 ui.label(RichText::new(format!("+{}", people.len() - 4)).size(12.0));
             }
             for p in people.iter().take(4).rev() {
-                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+                let resp = avatar(ui, &p.user, &p.name, 22.0);
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.who_is_here", "{name} is here", &[("name", &p.name)])));
-                ui.painter().circle_filled(r.center(), 10.5, color_of(&p.user));
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, initials(&p.name), FontId::proportional(10.5), Color32::WHITE);
                 if resp.on_hover_text(visual(&fill("arch.go_where", "Go to where {name} is", &[("name", &p.name)]))).clicked() {
                     follow = Some(p.clone());
                 }
@@ -1132,6 +1288,11 @@ impl App {
         if aside > 0 {
             let text = if aside == 1 { t("arch.one_put_aside", "1 change couldn't be joined").to_string() } else { fill("arch.n_put_aside", "{n} changes couldn't be joined", &[("n", &aside.to_string())]) };
             show_aside = ui.add(egui::Button::new(RichText::new(text).size(12.5).color(bad(ui))).min_size(vec2(ui.available_width(), 24.0))).clicked();
+        }
+        let unseen = self.talk().map_or(0, |t| t.unseen());
+        if unseen > 0 && ui.add(egui::Button::new(RichText::new(fill("arch.for_you", "New for you: {n}", &[("n", &unseen.to_string())])).size(12.5)).min_size(vec2(ui.available_width(), 24.0))).clicked() {
+            self.architecture.comments.tab = super::comments::Tab::Inbox;
+            self.turn_to(super::Page::Comments);
         }
         if again {
             self.connect_now();

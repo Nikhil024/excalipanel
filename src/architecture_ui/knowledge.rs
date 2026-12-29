@@ -205,6 +205,8 @@ pub(super) fn from_catalog(m: &Model, key: &str) -> Option<(Id, Option<Command>)
 }
 
 /// What the ids of those start with that are only in the catalog.
+/// The same for one that an organization keeps on a server.
+const THEIRS: &str = "theirs:";
 const CATALOG: &str = "catalog:";
 
 impl App {
@@ -311,7 +313,11 @@ impl App {
     fn offered(&self, list: List) -> Vec<(Id, String)> {
         let Some(m) = self.session().map(|s| s.model()) else { return vec![] };
         match list {
-            List::Teams => m.teams.values().map(|t| (t.id.clone(), t.name.clone())).collect(),
+            List::Teams => {
+                // those of an organization can own something in each of its landscapes
+                let theirs = self.shared().map(|x| x.teams.iter().filter(|t| !m.teams.contains_key(&t.id)).map(|t| (t.id.clone(), t.name.clone())).collect::<Vec<_>>());
+                m.teams.values().map(|t| (t.id.clone(), t.name.clone())).chain(theirs.into_iter().flatten()).collect()
+            }
             List::Tags => {
                 let twice = |t: &Tag| m.tags.values().filter(|o| crate::architecture::plain_name(&o.name) == crate::architecture::plain_name(&t.name)).count() > 1;
                 let name = |t: &Tag| if twice(t) { format!("{} ({})", t.name, m.name_of(Kind::TagGroup, &t.group)) } else { t.name.clone() };
@@ -320,7 +326,8 @@ impl App {
             List::Technologies => {
                 let own = m.technologies.values().map(|t| (t.id.clone(), t.name.clone()));
                 let known = technologies::CATALOG.iter().filter(|k| technologies::in_model(m, k).is_none());
-                own.chain(known.map(|k| (format!("{CATALOG}{}", k.key), k.name.to_string()))).collect()
+                let theirs = self.shared().map(|x| x.technologies.iter().filter(|t| !m.technologies.contains_key(&t.id)).map(|t| (format!("{THEIRS}{}", t.id), t.name.clone())).collect::<Vec<_>>());
+                own.chain(theirs.into_iter().flatten()).chain(known.map(|k| (format!("{CATALOG}{}", k.key), k.name.to_string()))).collect()
             }
         }
     }
@@ -332,6 +339,13 @@ impl App {
         let mut commands = vec![];
         let (id, name) = match (p, list) {
             (Picked::Nothing, _) => return,
+            (Picked::One(id), List::Technologies) if id.starts_with(THEIRS) => return self.bring_technology(&id[THEIRS.len()..], kind, ids),
+            (Picked::One(id), List::Teams) if !m.teams.contains_key(&id) => {
+                let Some(t) = self.shared().and_then(|x| x.teams.iter().find(|t| t.id == id).cloned()) else { return };
+                let name = t.name.clone();
+                commands.push(Command::Put { record: Record::Team(Arc::new(t)) });
+                (id, name)
+            }
             (Picked::One(id), _) => match id.strip_prefix(CATALOG) {
                 Some(key) => {
                     let Some((id, put)) = from_catalog(m, key) else { return };

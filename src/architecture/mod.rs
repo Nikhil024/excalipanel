@@ -39,6 +39,7 @@ mod schedule;
 mod session;
 mod sketch;
 mod tables;
+pub mod talk;
 pub mod technologies;
 pub mod tools;
 mod usage;

@@ -4,6 +4,7 @@
 //! Nothing here is ever used for files of one's own.
 
 pub mod line;
+pub mod link;
 pub mod sign_in;
 
 use crate::app::{private_dir, write_file};
