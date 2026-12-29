@@ -5,6 +5,7 @@ mod call;
 mod discussions;
 mod doc;
 mod history;
+mod hooks;
 mod labels;
 mod ledger;
 mod logs;
@@ -162,7 +163,7 @@ impl Describe {
 
 /// All of them, by address.
 pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
-    let all = [model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations()];
+    let all = [model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations(), hooks::operations()];
     let mut all: Vec<Operation> = all.into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
     all

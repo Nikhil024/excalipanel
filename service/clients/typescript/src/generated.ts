@@ -2,6 +2,53 @@
 
 import type { Call, Changing, Looking, Sent } from './client.js';
 
+/** What something is about, with the name it had then. */
+export type About = {
+  id: string;
+  /** A kind of record, such as `object`, or `version` or `draft`. */
+  kind: string;
+  name: string;
+};
+
+/** What somebody has been given for a landscape. */
+export type Access = "none" | "view" | "edit";
+
+/** What came of inviting each address. */
+export type AllInvited = {
+  items: Array<Invited>;
+};
+
+/** Where the marker is. */
+export type Anchor = {
+  diagram: string;
+  /** The proposal that it's about. Nothing for how things are now. */
+  draft?: string | null;
+  /** The object that it's on, which it goes along with. Nothing if it's in an empty place. */
+  object?: string | null;
+  /** From 0 to 1 over the object's box, or a place on the diagram. */
+  x: number;
+  y: number;
+};
+
+/** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
+export type ByType = {
+  /** How much the server did by itself. That's in none of the other numbers. */
+  byItself: number;
+  deeds: Array<Often>;
+  /** What was done in proposals isn't in here until they're merged. */
+  kinds: Array<Counted>;
+  /** The day that it is where the server is. */
+  today: string;
+  /** How much people and programs did. */
+  total: number;
+};
+
+export type Camera = {
+  /** The scene point at the top left. */
+  scroll: Array<number>;
+  zoom: number;
+};
+
 /** A technology that everybody can use. Its id can be given to an object or a connection of any landscape. */
 export type CatalogTechnology = {
   /** Such as `Database`. Only of those that come with the app, and so are the next two. */
@@ -25,7 +72,68 @@ export type CatalogTechnologyPage = {
   next?: string | null;
 };
 
+/** What somebody means by it. */
+export type Category = "comment" | "idea" | "question" | "inaccuracy" | "todo";
+
 export type ChangeKind = "added" | "changed" | "removed";
+
+/** What to change of a link. What's left out stays, and null takes away a password or an end. */
+export type ChangedLink = {
+  ends?: number | null;
+  hosts?: Array<string> | null;
+  inside?: boolean | null;
+  name?: string | null;
+  password?: string | null;
+};
+
+/** Something that somebody said about a landscape. Its answers are a list of their own. */
+export type Comment = {
+  /** What it's on is called this, or was when that was still there. */
+  about: string;
+  anchor: Anchor;
+  category: Category;
+  /** When it was changed last. */
+  edited?: number | null;
+  id: string;
+  /** When somebody said something here last. */
+  last: number;
+  /** That of a key says that it's a program. */
+  name: string;
+  /** The names of those who are mentioned, by their ids. */
+  people: Record<string, string>;
+  /** Whether it's kept at the top. */
+  pinned: boolean;
+  /** Whether it's a key, or an assistant that somebody let in. */
+  program: boolean;
+  /** How many answers there are. */
+  replies: number;
+  /** When it was resolved. */
+  resolved?: number | null;
+  /** The name of who did that. */
+  resolvedBy?: string | null;
+  /** Goes up with each change of it or its answers. It has nothing to do with that of the landscape. */
+  revision: number;
+  /** Whoever is mentioned stands in it as `<@id>`. */
+  text: string;
+  time: number;
+  user: string;
+};
+
+/** What to change. The text only by who wrote it, whether it's resolved by anybody, and the rest by who began it and by who may change the landscape. */
+export type CommentFields = {
+  anchor?: Place | null;
+  category?: Category | null;
+  pinned?: boolean | null;
+  resolved?: boolean | null;
+  text?: string | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type CommentPage = {
+  items: Array<Comment>;
+  /** Missing at the end. */
+  next?: string | null;
+};
 
 export type ConflictReason = "both" | "gone" | "deletes" | "accepts" | "invalid";
 
@@ -54,6 +162,15 @@ export type Connection = {
   via?: string | null;
 };
 
+/** What another program is sent. `R` is the record as it is in the model. */
+export type ConnectionEvent = {
+  data: ConnectionTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
 /** Lists replace the ones before, and labels are changed one by one. With another end it's led there on diagrams that show that, and taken off the others. */
 export type ConnectionFields = {
   description?: string | null;
@@ -76,6 +193,53 @@ export type ConnectionPage = {
   items: Array<Connection>;
   /** Missing at the end. */
   next?: string | null;
+};
+
+export type ConnectionTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Connection | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+/** What a copy would be. */
+export type CopyPreview = {
+  /** How many of each kind there would be in it. */
+  has: Record<string, number>;
+  /** What would stay behind, and how much of it. */
+  leftOut: Record<string, number>;
+  name: string;
+  /** What the other organization is called. */
+  organization: string;
+  /** Send it as `Expected-Revision` to copy exactly this. */
+  revision: number;
+  /** How many people of the other organization would see it at once. */
+  seenBy: number;
+};
+
+export type CopyingTo = {
+  /** Without it, it's called the same. */
+  name?: string | null;
+  /** The organization that it's copied to. It has to be the one of the key in `X-Excalipanel-To-Key`. */
+  organization: string;
+};
+
+/** How many records of a kind were touched. One that was touched by two changes counts twice. */
+export type Counted = {
+  changed: number;
+  created: number;
+  deleted: number;
+  kind: string;
 };
 
 export type Decision = {
@@ -131,6 +295,38 @@ export type DecisionPage = {
 
 export type DecisionStatus = "draft" | "accepted" | "rejected" | "deprecated" | "superseded";
 
+/** An event that was sent, or is about to be. */
+export type Delivery = {
+  /** The same however often it's sent. It's in the header `webhook-id`. */
+  id: string;
+  landscape: string;
+  name: string;
+  /** When it's tried next. */
+  next?: number | null;
+  /** Of the record that it's about. */
+  record: string;
+  revision: number;
+  /** `waiting`, `delivered`, `failed`, or `stopped` as the webhook was turned off before. */
+  state: string;
+  /** What was answered the last time. What else was in the answer isn't looked at. */
+  status?: number | null;
+  time: number;
+  /** When it was tried last. */
+  tried?: number | null;
+  tries: number;
+  type: string;
+  webhook: string;
+  /** Why it didn't work the last time: `answered`, `no-address`, `no-connection` or `too-slow`. */
+  why?: string | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type DeliveryPage = {
+  items: Array<Delivery>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** Something that an object is connected with, as it's seen from there. */
 export type Dependency = {
   connection: Connection;
@@ -154,6 +350,92 @@ export type DependencyPage = {
   next?: string | null;
 };
 
+/** A view of a part of the model. Nothing gets on it by itself. */
+export type Diagram = {
+  background?: string | null;
+  /** What was in view the last time. */
+  camera?: Camera | null;
+  created?: number;
+  description?: string;
+  /** What's drawn by hand over the objects. */
+  drawing?: Array<Record<string, unknown>>;
+  edges?: Record<string, EdgeView>;
+  group?: string | null;
+  id: string;
+  /** For objects that don't lead to the first diagram inside them, the one they do lead to. */
+  landings?: Record<string, string>;
+  level: Level;
+  name: string;
+  /** The first diagram of a scope is where going into it leads. */
+  order?: number;
+  placements?: Record<string, Placement>;
+  /** The object it looks into: a root, a system, or an app or store. */
+  scope: string;
+  /** What's drawn by hand behind the objects. */
+  under?: Array<Record<string, unknown>>;
+  updated?: number;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type DiagramEvent = {
+  data: DiagramTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+/** Holds diagrams of the same scope together in lists. */
+export type DiagramGroup = {
+  id: string;
+  name: string;
+  order?: number;
+  scope: string;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type DiagramGroupEvent = {
+  data: DiagramGroupTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type DiagramGroupTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: DiagramGroup | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+export type DiagramTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Diagram | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
 /** Which ends of a connection have an arrowhead. */
 export type Direction = "outgoing" | "none" | "both";
 
@@ -170,6 +452,15 @@ export type Domain = {
   updated?: number;
 };
 
+/** What another program is sent. `R` is the record as it is in the model. */
+export type DomainEvent = {
+  data: DomainTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
 export type DomainFields = {
   description?: string | null;
   handles?: Array<string> | null;
@@ -183,6 +474,26 @@ export type DomainPage = {
   /** Missing at the end. */
   next?: string | null;
 };
+
+export type DomainTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Domain | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+/** What kind of thing was done. Most are called as in the history of the app. */
+export type Done = "edit" | "undo" | "redo" | "other" | "create" | "delete" | "merge" | "revert" | "version" | "draft" | "propose" | "archive" | "reopen" | "describe" | "plan";
 
 /** A record that the draft changes. */
 export type DraftChange = {
@@ -286,9 +597,137 @@ export type DraftSide = "draft" | "latest";
 
 export type DraftStatus = "in-progress" | "merged" | "archived";
 
+export type Duplicating = {
+  /** Without it, it's called the same with `copy` behind it. */
+  name?: string | null;
+};
+
+/** A connection on a diagram. Its name and direction are only in the connection. */
+export type EdgeView = {
+  connection: string;
+  end?: Array<number> | null;
+  /** The placement that shows where the connection comes from. */
+  from: string;
+  id: string;
+  /** Where the label is along the line, from 0 to 1. */
+  labelAt?: number;
+  /** Whether the connection is between things inside these objects. */
+  lower?: boolean;
+  /** The whole line, with its ends. Without any it's worked out. */
+  points?: Array<Array<number>>;
+  route?: Route;
+  /** Where it aims in the first object, as a fraction of its size. */
+  start?: Array<number> | null;
+  style?: Style | null;
+  /** The placement that shows where it goes to. */
+  to: string;
+  /** Where `points` start from, as in an arrow. */
+  x?: number;
+  y?: number;
+};
+
+/** How much was done to one record in some days. What was done in proposals isn't in here until they're merged. */
+export type Entity = {
+  /** By how many changes it was made or changed. For a diagram or a flow that's the number that the overview has. */
+  changes: number;
+  /** By how many of these it was made, which can be more than one if it was brought back. */
+  created: number;
+  deleted: number;
+  /** Whether it's still there. */
+  exists: boolean;
+  id: string;
+  kind: string;
+  landscape: string;
+  /** When it was touched last. */
+  last: number;
+  /** What it's called now, or was last. */
+  name: string;
+  /** What the landscape is called. */
+  within: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type EntityPage = {
+  items: Array<Entity>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** Something that was done to a landscape, all at once. */
+export type Event = {
+  deed: Done;
+  /** The proposal that it was done in. */
+  draft?: string | null;
+  id: string;
+  /** What whoever did it called it. */
+  label?: string;
+  landscape: string;
+  /** What they were called then. */
+  name: string;
+  /** Whether that's a key, or an assistant that somebody let in. */
+  program: boolean;
+  /** Why, if they said so. */
+  reason?: string;
+  /** How many records it touched, each once. None if that was in a proposal that's deleted by now. */
+  records: number;
+  /** The revision that the landscape had after it. */
+  revision: number;
+  /** What it's mostly about. */
+  subject?: About | null;
+  time: number;
+  /** Who did it. Missing if the server did it by itself, such as keeping a version each week. */
+  user?: string | null;
+  /** What the landscape is called now. */
+  within: string;
+};
+
+/** An event with how much of each kind it touched. */
+export type EventDetails = {
+  deed: Done;
+  /** The proposal that it was done in. */
+  draft?: string | null;
+  id: string;
+  kinds: Array<Counted>;
+  /** What whoever did it called it. */
+  label?: string;
+  landscape: string;
+  /** What they were called then. */
+  name: string;
+  /** Whether that's a key, or an assistant that somebody let in. */
+  program: boolean;
+  /** Why, if they said so. */
+  reason?: string;
+  /** How many records it touched, each once. None if that was in a proposal that's deleted by now. */
+  records: number;
+  /** The revision that the landscape had after it. */
+  revision: number;
+  /** What it's mostly about. */
+  subject?: About | null;
+  time: number;
+  /** Who did it. Missing if the server did it by itself, such as keeping a version each week. */
+  user?: string | null;
+  /** What the landscape is called now. */
+  within: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type EventPage = {
+  items: Array<Event>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** Whether something is there. */
 export type Exists = {
   exists: boolean;
+};
+
+/** Something that there are events of. */
+export type Family = {
+  /** To be told of only one of them. */
+  events: Array<string>;
+  /** To be told of all of it. */
+  name: string;
 };
 
 /** What went wrong. */
@@ -311,11 +750,231 @@ export type FieldChange = {
   subject: Subject;
 };
 
+/** A story told on a diagram, step by step. */
+export type Flow = {
+  created?: number;
+  description?: string;
+  diagram: string;
+  id: string;
+  name: string;
+  order?: number;
+  steps?: Array<Step>;
+  updated?: number;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type FlowEvent = {
+  data: FlowTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type FlowTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Flow | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+export type FoundKind = "domain" | "object" | "connection" | "diagram" | "flow" | "decision" | "step";
+
+/** A link, and its address if it was made just now. */
+export type GivenLink = {
+  /** Told this once, and kept nowhere. Whoever has it sees what the link shows. */
+  address?: string | null;
+  /** The code for a page that has it in a frame. */
+  embed?: string | null;
+  link: LinkInfo;
+};
+
+/** Something that was found by its name. */
+export type Hit = {
+  /** The proposal that a diagram is another one in. */
+  draft?: string | null;
+  /** The flow that a step is of. */
+  flow?: string | null;
+  id: string;
+  kind: FoundKind;
+  landscape: string;
+  name: string;
+  /** What it's in, from the domain down. */
+  place: string;
+  /** What the landscape is called. */
+  within: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type HitPage = {
+  items: Array<Hit>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** What of a webhook should be different. */
+export type HookFields = {
+  /** Whether it's on. What happens while it's off is never told, also not later. */
+  active?: boolean | null;
+  events?: Array<string> | null;
+  /** Null for all of them. */
+  landscapes?: Array<string> | null;
+  name?: string | null;
+  url?: string | null;
+};
+
+/** A webhook as it's listed. Its secret was shown once, and is in no list. */
+export type HookInfo = {
+  active: boolean;
+  created: number;
+  events: Array<string>;
+  /** Since when nothing gets through. */
+  failing?: number | null;
+  id: string;
+  /** Null for all of them, also those that come later. */
+  landscapes?: Array<string> | null;
+  madeBy: string;
+  name: string;
+  /** If the server turned it off: `failing` as nothing got through for too long, `gone` as the answer was 410, or `secret-gone` as the server can't make its secret any more. */
+  offWhy?: string | null;
+  /** Until when it's also signed with the secret before this one. */
+  oldEnds?: number | null;
+  url: string;
+  /** How many events weren't sent yet. */
+  waiting: number;
+  /** Why that is: `answered`, `no-address`, `no-connection` or `too-slow`. */
+  why?: string | null;
+  /** When something got through the last time. */
+  worked?: number | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type HookInfoPage = {
+  items: Array<HookInfo>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** What came of one record. */
+export type How = "created" | "changed" | "deleted";
+
+/** An object that's a frame around what's in it, or was one. */
+export type Inside = {
+  /** The same for connections with an end in there. */
+  edges?: Record<string, EdgeView>;
+  height: number;
+  /** Whether it's a frame now. */
+  open?: boolean;
+  /** While it's closed, what was in it, to have it in the same places again. Nothing goes by these before that. */
+  placements?: Record<string, Placement>;
+  /** The size it has when it isn't one. */
+  width: number;
+};
+
+export type Invitation = {
+  /** The name of whoever invited them. */
+  by: string;
+  created: number;
+  email: string;
+  ends: number;
+  everywhere: Access;
+  grants: Record<string, Access>;
+  id: string;
+  /** What became of the last mail: `waiting`, `sent` or `failed`. Nothing if it's passed on by hand. */
+  mail?: string | null;
+  role: Role;
+  /** `pending`, `expired`, `used` or `revoked`. */
+  state: string;
+  times: number;
+  /** When they were told last, and how often. */
+  told: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type InvitationPage = {
+  items: Array<Invitation>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+export type InvitationState = "pending" | "expired" | "used" | "revoked";
+
+/** What came of inviting one address. */
+export type Invited = {
+  /** Where it can be taken, if there's no mail to tell it, so that it can be passed on by hand. */
+  address?: string | null;
+  email: string;
+  id?: string | null;
+  /** `invited`, or why not: `member`, `bad-address`, `too-many`, or for a key `invited-as-admin`, as somebody else did that and it stays. */
+  outcome: string;
+};
+
+export type Inviting = {
+  /** Up to 50 mail addresses. */
+  emails: Array<string>;
+  /** For all landscapes, also those that come later. If nothing is said, `none`, so only those in `grants`. */
+  everywhere?: Access;
+  /** By landscape. */
+  grants?: Record<string, Access>;
+  /** `viewer` or `editor`. Only people make admins. */
+  role: Role;
+};
+
+/** A landscape with what's written about it. */
+export type LandscapeDetails = {
+  changed: number;
+  created: number;
+  /** The domain that's shown first. */
+  defaultDomain?: string | null;
+  description: string;
+  id: string;
+  name: string;
+  organization: string;
+  /** That of its last change. */
+  revision: number;
+};
+
+export type LandscapeFields = {
+  defaultDomain?: string | null;
+  description?: string | null;
+  name?: string | null;
+};
+
+/** A landscape, without what's in it. */
+export type LandscapeSummary = {
+  changed: number;
+  created: number;
+  id: string;
+  name: string;
+  organization: string;
+  /** That of its last change. */
+  revision: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LandscapeSummaryPage = {
+  items: Array<LandscapeSummary>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 export type LandscapeTechnologyFields = {
   description?: string | null;
   name?: string | null;
   url?: string | null;
 };
+
+export type Level = "context" | "app" | "component";
 
 export type Link = {
   id: string;
@@ -324,12 +983,77 @@ export type Link = {
   url: string;
 };
 
+/** A link for those who manage it. The address isn't in here, as nobody has it any more. */
+export type LinkInfo = {
+  created: number;
+  ends?: number | null;
+  hosts: Array<string>;
+  id: string;
+  inside: boolean;
+  madeBy?: string | null;
+  name: string;
+  password: boolean;
+  source: Source;
+  sourceName?: string | null;
+  /** `works`, `off` if the organization has links turned off, `ended`, or `gone` if what it's for isn't there. */
+  state: string;
+  what: Scope;
+  /** What that's called now, if it's still there. */
+  whatName?: string | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LinkInfoPage = {
+  items: Array<LinkInfo>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** Somebody in an organization, with what they may do. */
+export type Member = {
+  email?: string | null;
+  everywhere?: Access | null;
+  grants?: Record<string, Access> | null;
+  joined: number;
+  name: string;
+  role: Role;
+  /** When they were last there. 0 if they never were since they joined. */
+  seen?: number | null;
+  teams: Array<string>;
+  user: string;
+};
+
+/** What to change of what a member may do. What's left out stays. */
+export type MemberFields = {
+  /** For landscapes without a grant of their own, also for those that come later. */
+  everywhere?: Access | null;
+  /** By landscape. Null takes a grant away, so that `everywhere` counts again. */
+  grants?: Record<string, Access | null>;
+  /** `viewer` or `editor`. Only people make admins. */
+  role?: Role | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type MemberPage = {
+  items: Array<Member>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 export type MergedDraft = {
   /** All conflicts, with what was chosen for them. */
   conflicts: Array<DraftConflict>;
   merged: boolean;
   /** What's kept of how things are after it. */
   version?: VersionInfo | null;
+};
+
+export type NewComment = {
+  anchor: Place;
+  category?: Category;
+  id?: string | null;
+  /** `<@id>` mentions somebody who may look at the landscape. */
+  text: string;
 };
 
 export type NewConnection = {
@@ -386,12 +1110,43 @@ export type NewDraft = {
   name: string;
 };
 
+/** What a webhook should be. */
+export type NewHook = {
+  /** Such as `object` for all that happens to objects, or `object.deleted` for only that. */
+  events: Array<string>;
+  /** The only landscapes that it's told of. Without it all of them, also those that come later. */
+  landscapes?: Array<string> | null;
+  name: string;
+  /** Where it's sent, beginning with `https://`. */
+  url: string;
+};
+
+/** An empty one with a name, or one with what's in a project. */
+export type NewLandscape = {
+  /** Needed without a project. With one, it's called this instead of what's in there. */
+  name?: string | null;
+  /** What's in a file of the app (`.excalipanel`), with its images. */
+  project?: unknown;
+};
+
 /** One that a landscape gets for itself. It has no picture. */
 export type NewLandscapeTechnology = {
   description?: string;
   id?: string | null;
   name: string;
   url?: string;
+};
+
+/** What's asked for to have a new link. It has a password in it, so it's never written anywhere. */
+export type NewLink = {
+  ends?: number | null;
+  hosts?: Array<string>;
+  inside?: boolean;
+  name?: string;
+  password?: string | null;
+  source?: Source;
+  view?: View | null;
+  what: Scope;
 };
 
 export type NewObject = {
@@ -426,6 +1181,12 @@ export type NewOrganizationTechnology = {
   picture?: string;
   /** A page about it. */
   url?: string;
+};
+
+export type NewReply = {
+  id?: string | null;
+  /** `<@id>` mentions somebody who may look at the landscape. */
+  text: string;
 };
 
 export type NewRevert = {
@@ -498,6 +1259,15 @@ export type Object = {
   updated?: number;
 };
 
+/** What another program is sent. `R` is the record as it is in the model. */
+export type ObjectEvent = {
+  data: ObjectTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
 /** Lists replace the ones before, and labels are changed one by one. Another parent moves it, with all that's in it. */
 export type ObjectFields = {
   caption?: string | null;
@@ -525,6 +1295,49 @@ export type ObjectKind = "actor" | "system" | "app" | "store" | "component" | "g
 /** A part of a list. With `next` as `cursor` there's more of it. */
 export type ObjectPage = {
   items: Array<Object>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+export type ObjectTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Object | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+/** How often something of one kind was done. */
+export type Often = {
+  count: number;
+  deed: Done;
+};
+
+export type Organization = {
+  id: string;
+  name: string;
+  /** Of whoever asks. */
+  role: Role;
+  settings: Settings;
+};
+
+export type OrganizationFields = {
+  name?: string | null;
+  settings?: SettingsFields | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type OrganizationPage = {
+  items: Array<Organization>;
   /** Missing at the end. */
   next?: string | null;
 };
@@ -590,8 +1403,84 @@ export type OwnedObjectPage = {
   next?: string | null;
 };
 
+export type Path = {
+  id: string;
+  name?: string;
+  steps?: Array<Step>;
+};
+
 /** The bytes of a PNG, JPEG, GIF, WebP, BMP or SVG. */
 export type Picture = string;
+
+/** Where on a diagram. */
+export type Place = {
+  diagram: string;
+  /** The proposal that it's about. Without it it's about how things are now. */
+  draft?: string | null;
+  /** The object on the diagram that it goes along with. Without it it's in an empty place. */
+  object?: string | null;
+  /** From 0 to 1 over the object's box, where the upper right corner is what's usual, or a place on the diagram. */
+  x?: number | null;
+  y?: number | null;
+};
+
+/** An object on a diagram. Its name and the like are only in the object. */
+export type Placement = {
+  height: number;
+  id: string;
+  /** Set once the object was opened on the diagram, to show what's in it. */
+  inside?: Inside | null;
+  object: string;
+  style?: Style | null;
+  width: number;
+  x: number;
+  y: number;
+  /** Higher ones are in front. Equal ones go by id. */
+  z?: number;
+};
+
+/** Somebody who can be mentioned. */
+export type Reader = {
+  name: string;
+  user: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ReaderPage = {
+  items: Array<Reader>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** An answer to a comment. */
+export type Reply = {
+  /** The comment that it's an answer to. */
+  comment: string;
+  /** When it was changed last. */
+  edited?: number | null;
+  id: string;
+  /** That of a key says that it's a program. */
+  name: string;
+  /** The names of those who are mentioned, by their ids. */
+  people: Record<string, string>;
+  /** Whether it's a key, or an assistant that somebody let in. */
+  program: boolean;
+  /** Whoever is mentioned stands in it as `<@id>`. */
+  text: string;
+  time: number;
+  user: string;
+};
+
+export type ReplyFields = {
+  text: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ReplyPage = {
+  items: Array<Reply>;
+  /** Missing at the end. */
+  next?: string | null;
+};
 
 /** Once that somebody went back to a version. */
 export type Revert = {
@@ -620,7 +1509,150 @@ export type Reviewed = {
   model: number;
 };
 
+export type Role = "viewer" | "editor" | "admin";
+
+/** How long the secret before goes on. */
+export type Rotation = {
+  /** For so many hours it's signed with both secrets, up to 168. Without it only with the new one. */
+  hours?: number;
+};
+
+export type Route = "curved" | "straight" | "orthogonal";
+
+/** What an export is about. It never has more than that, apart from [`Exchange::references`]. */
+export type Scope = {
+  kind: "landscape";
+} | {
+  id: string;
+  kind: "domain";
+} | {
+  id: string;
+  kind: "object";
+} | {
+  id: string;
+  kind: "diagram";
+} | {
+  id: string;
+  kind: "flow";
+};
+
+export type Secret = {
+  /** Missing if it's the same request again, with an `Idempotency-Key`. */
+  secret?: string | null;
+};
+
+/** What an organization has decided for itself. What's missing is as it is by default. */
+export type Settings = {
+  /** Whether AI may be used on landscapes of the organization. */
+  ai?: boolean;
+  /** Only these models of AI, if there are any in here. */
+  aiModels?: Array<string>;
+  /** What assistants may do in the name of whoever lets them in: `off`, `read` or `write`. */
+  assistants?: string;
+  /** Whether editors may invite people. Admins always do. */
+  editorsInvite?: boolean;
+  editorsShare?: boolean;
+  /** Whether apps get at it with keys of their own. */
+  integrations?: boolean;
+  /** How new lines are drawn: `curved`, `straight` or `orthogonal`. */
+  line?: string;
+  /** Whether there can be links to landscapes at all, and whether editors make them. */
+  links?: boolean;
+};
+
+/** Which decisions of the organization to change. Those that are left out stay. */
+export type SettingsFields = {
+  ai?: boolean | null;
+  aiModels?: Array<string> | null;
+  /** Only a person changes this. */
+  assistants?: string | null;
+  editorsInvite?: boolean | null;
+  editorsShare?: boolean | null;
+  /** Only a person changes this. */
+  integrations?: boolean | null;
+  /** `curved`, `straight` or `orthogonal`. */
+  line?: string | null;
+  links?: boolean | null;
+};
+
+/** One field that was changed, or a whole record that came or went. */
+export type Single = {
+  after?: unknown;
+  /** As people read it: names instead of ids, and without keys and passwords. If it's long, neither this nor `after` is there. */
+  before?: unknown;
+  /** Missing if all of the record came or went. */
+  field?: string;
+  how: How;
+  id: string;
+  kind: string;
+  /** What it was called then. */
+  name: string;
+  /** What the field is about, such as the object of a place on a diagram. */
+  of?: string | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type SinglePage = {
+  items: Array<Single>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** Which model a link shows. */
+export type Source = {
+  kind: "live";
+} | {
+  id: string;
+  kind: "version";
+} | {
+  id: string;
+  kind: "draft";
+};
+
 export type Status = "live" | "future" | "deprecated" | "removed";
+
+/** A step that has nothing chosen yet has `None` for it. */
+export type Step = {
+  detail?: string;
+  id: string;
+  title?: string;
+} & ({
+  kind: "introduction";
+} | {
+  kind: "information";
+} | {
+  kind: "conclusion";
+} | {
+  kind: "process";
+  object?: string | null;
+} | {
+  connection?: string | null;
+  from?: string | null;
+  kind: "message";
+  /** Whether it's an answer, which goes against the connection's own direction. */
+  response?: boolean;
+  to?: string | null;
+} | {
+  kind: "alternate";
+  paths?: Array<Path>;
+} | {
+  kind: "parallel";
+  paths?: Array<Path>;
+} | {
+  flow?: string | null;
+  kind: "subflow";
+});
+
+/** What looks different on one diagram. The values are those of an element. */
+export type Style = {
+  background?: string | null;
+  fillStyle?: string | null;
+  opacity?: number | null;
+  roughness?: number | null;
+  stroke?: string | null;
+  strokeStyle?: string | null;
+  strokeWidth?: number | null;
+};
 
 /** What an entry is about, with the name it had then. */
 export type Subject = {
@@ -656,6 +1688,15 @@ export type Tag = {
   order?: number;
 };
 
+/** What another program is sent. `R` is the record as it is in the model. */
+export type TagEvent = {
+  data: TagTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
 export type TagFields = {
   color?: string | null;
   group?: string | null;
@@ -671,6 +1712,15 @@ export type TagGroup = {
   order?: number;
 };
 
+/** What another program is sent. `R` is the record as it is in the model. */
+export type TagGroupEvent = {
+  data: TagGroupTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
 export type TagGroupFields = {
   icon?: string | null;
   name?: string | null;
@@ -684,11 +1734,45 @@ export type TagGroupPage = {
   next?: string | null;
 };
 
+export type TagGroupTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: TagGroup | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
 /** A part of a list. With `next` as `cursor` there's more of it. */
 export type TagPage = {
   items: Array<Tag>;
   /** Missing at the end. */
   next?: string | null;
+};
+
+export type TagTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Tag | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
 };
 
 export type TeamFields = {
@@ -731,6 +1815,15 @@ export type Technology = {
   url?: string;
 };
 
+/** What another program is sent. `R` is the record as it is in the model. */
+export type TechnologyEvent = {
+  data: TechnologyTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
 /** A part of a list. With `next` as `cursor` there's more of it. */
 export type TechnologyPage = {
   items: Array<Technology>;
@@ -739,6 +1832,23 @@ export type TechnologyPage = {
 };
 
 export type TechnologySource = "built-in" | "common";
+
+export type TechnologyTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Technology | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
 
 /** Who gave a decision a status, and when. */
 export type Transition = {
@@ -773,6 +1883,87 @@ export type VersionInfoPage = {
   next?: string | null;
 };
 
+/** A version, without the model in it. */
+export type VersionRecord = {
+  /** Who kept it. Only if it's new. */
+  author?: string | null;
+  id: string;
+  name?: string | null;
+  notes?: string | null;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type VersionRecordEvent = {
+  data: VersionRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type VersionRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: VersionRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+/** What somebody wants others to see first. With the ids that the landscape has. */
+export type View = {
+  /** The point of the diagram that's in the middle, and how large it is, 1 being as drawn. */
+  camera?: Array<number> | null;
+  dark?: boolean | null;
+  diagram?: string | null;
+  flow?: string | null;
+  focus?: Array<Wanted>;
+  hide?: Array<Wanted>;
+  /** The object or connection that's selected. */
+  select?: string | null;
+  step?: string | null;
+};
+
+export type Wanted = {
+  about: string;
+  value: string;
+};
+
+/** A webhook with what signatures are checked with. It's told this once. */
+export type WithSecret = {
+  active: boolean;
+  created: number;
+  events: Array<string>;
+  /** Since when nothing gets through. */
+  failing?: number | null;
+  id: string;
+  /** Null for all of them, also those that come later. */
+  landscapes?: Array<string> | null;
+  madeBy: string;
+  name: string;
+  /** If the server turned it off: `failing` as nothing got through for too long, `gone` as the answer was 410, or `secret-gone` as the server can't make its secret any more. */
+  offWhy?: string | null;
+  /** Until when it's also signed with the secret before this one. */
+  oldEnds?: number | null;
+  /** Missing if it's the same request again, with an `Idempotency-Key`. */
+  secret?: string | null;
+  url: string;
+  /** How many events weren't sent yet. */
+  waiting: number;
+  /** Why that is: `answered`, `no-address`, `no-connection` or `too-slow`. */
+  why?: string | null;
+  /** When something got through the last time. */
+  worked?: number | null;
+};
+
 /** What of a model can't be as it was asked for. */
 export type Wrong = {
   /** Such as `missing-reference`, `duplicate-name`, `read-only` or `invalid-field`. */
@@ -788,6 +1979,12 @@ export const operations = {
   'catalog.get': { method: 'GET', path: '/technologies/{technology}', file: false, body: null },
   'catalog.list': { method: 'GET', path: '/technologies', file: false, body: null },
   'catalog.picture': { method: 'GET', path: '/technologies/{technology}/picture', file: true, body: null },
+  'comments.create': { method: 'POST', path: '/landscapes/{landscape}/comments', file: false, body: 'application/json' },
+  'comments.delete': { method: 'DELETE', path: '/landscapes/{landscape}/comments/{comment}', file: false, body: null },
+  'comments.get': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}', file: false, body: null },
+  'comments.list': { method: 'GET', path: '/landscapes/{landscape}/comments', file: false, body: null },
+  'comments.readers': { method: 'GET', path: '/landscapes/{landscape}/readers', file: false, body: null },
+  'comments.update': { method: 'PATCH', path: '/landscapes/{landscape}/comments/{comment}', file: false, body: 'application/json' },
   'connections.create': { method: 'POST', path: '/landscapes/{landscape}/connections', file: false, body: 'application/json' },
   'connections.csv': { method: 'GET', path: '/landscapes/{landscape}/connections.csv', file: true, body: null },
   'connections.delete': { method: 'DELETE', path: '/landscapes/{landscape}/connections/{connection}', file: false, body: null },
@@ -812,11 +2009,35 @@ export const operations = {
   'drafts.list': { method: 'GET', path: '/landscapes/{landscape}/drafts', file: false, body: null },
   'drafts.merge': { method: 'POST', path: '/landscapes/{landscape}/drafts/{draft}/merge', file: false, body: 'application/json' },
   'drafts.update': { method: 'PATCH', path: '/landscapes/{landscape}/drafts/{draft}', file: false, body: 'application/json' },
+  'history.changes': { method: 'GET', path: '/landscapes/{landscape}/history/{event}/changes', file: false, body: null },
+  'history.get': { method: 'GET', path: '/landscapes/{landscape}/history/{event}', file: false, body: null },
+  'history.list': { method: 'GET', path: '/landscapes/{landscape}/history', file: false, body: null },
+  'invitations.create': { method: 'POST', path: '/organizations/{organization}/invitations', file: false, body: 'application/json' },
+  'invitations.list': { method: 'GET', path: '/organizations/{organization}/invitations', file: false, body: null },
+  'invitations.revoke': { method: 'DELETE', path: '/organizations/{organization}/invitations/{invitation}', file: false, body: null },
   'landscapeTechnologies.create': { method: 'POST', path: '/landscapes/{landscape}/technologies', file: false, body: 'application/json' },
   'landscapeTechnologies.delete': { method: 'DELETE', path: '/landscapes/{landscape}/technologies/{technology}', file: false, body: null },
   'landscapeTechnologies.get': { method: 'GET', path: '/landscapes/{landscape}/technologies/{technology}', file: false, body: null },
   'landscapeTechnologies.list': { method: 'GET', path: '/landscapes/{landscape}/technologies', file: false, body: null },
   'landscapeTechnologies.update': { method: 'PATCH', path: '/landscapes/{landscape}/technologies/{technology}', file: false, body: 'application/json' },
+  'landscapes.copy': { method: 'POST', path: '/landscapes/{landscape}/copy', file: false, body: 'application/json' },
+  'landscapes.create': { method: 'POST', path: '/landscapes', file: false, body: 'application/json' },
+  'landscapes.delete': { method: 'DELETE', path: '/landscapes/{landscape}', file: false, body: null },
+  'landscapes.duplicate': { method: 'POST', path: '/landscapes/{landscape}/duplicate', file: false, body: 'application/json' },
+  'landscapes.get': { method: 'GET', path: '/landscapes/{landscape}', file: false, body: null },
+  'landscapes.list': { method: 'GET', path: '/landscapes', file: false, body: null },
+  'landscapes.preview-copy': { method: 'POST', path: '/landscapes/{landscape}/copy/preview', file: false, body: 'application/json' },
+  'landscapes.update': { method: 'PATCH', path: '/landscapes/{landscape}', file: false, body: 'application/json' },
+  'links.create': { method: 'POST', path: '/landscapes/{landscape}/links', file: false, body: 'application/json' },
+  'links.delete': { method: 'DELETE', path: '/landscapes/{landscape}/links/{link}', file: false, body: null },
+  'links.get': { method: 'GET', path: '/landscapes/{landscape}/links/{link}', file: false, body: null },
+  'links.list': { method: 'GET', path: '/landscapes/{landscape}/links', file: false, body: null },
+  'links.rotate': { method: 'POST', path: '/landscapes/{landscape}/links/{link}/rotate', file: false, body: null },
+  'links.update': { method: 'PATCH', path: '/landscapes/{landscape}/links/{link}', file: false, body: 'application/json' },
+  'members.delete': { method: 'DELETE', path: '/organizations/{organization}/members/{member}', file: false, body: null },
+  'members.get': { method: 'GET', path: '/organizations/{organization}/members/{member}', file: false, body: null },
+  'members.list': { method: 'GET', path: '/organizations/{organization}/members', file: false, body: null },
+  'members.update': { method: 'PATCH', path: '/organizations/{organization}/members/{member}', file: false, body: 'application/json' },
   'objects.create': { method: 'POST', path: '/landscapes/{landscape}/objects', file: false, body: 'application/json' },
   'objects.csv': { method: 'GET', path: '/landscapes/{landscape}/objects.csv', file: true, body: null },
   'objects.delete': { method: 'DELETE', path: '/landscapes/{landscape}/objects/{object}', file: false, body: null },
@@ -825,9 +2046,25 @@ export const operations = {
   'objects.get': { method: 'GET', path: '/landscapes/{landscape}/objects/{object}', file: false, body: null },
   'objects.list': { method: 'GET', path: '/landscapes/{landscape}/objects', file: false, body: null },
   'objects.update': { method: 'PATCH', path: '/landscapes/{landscape}/objects/{object}', file: false, body: 'application/json' },
+  'organization-history.get': { method: 'GET', path: '/organizations/{organization}/history/{event}', file: false, body: null },
+  'organization-history.list': { method: 'GET', path: '/organizations/{organization}/history', file: false, body: null },
+  'organization-statistics.by-entity': { method: 'GET', path: '/organizations/{organization}/statistics/by-entity', file: false, body: null },
+  'organization-statistics.by-type': { method: 'GET', path: '/organizations/{organization}/statistics/by-type', file: false, body: null },
+  'organizations.get': { method: 'GET', path: '/organizations/{organization}', file: false, body: null },
+  'organizations.list': { method: 'GET', path: '/organizations', file: false, body: null },
+  'organizations.update': { method: 'PATCH', path: '/organizations/{organization}', file: false, body: 'application/json' },
+  'replies.create': { method: 'POST', path: '/landscapes/{landscape}/comments/{comment}/replies', file: false, body: 'application/json' },
+  'replies.delete': { method: 'DELETE', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: null },
+  'replies.get': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: null },
+  'replies.list': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}/replies', file: false, body: null },
+  'replies.update': { method: 'PATCH', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: 'application/json' },
   'reverts.create': { method: 'POST', path: '/landscapes/{landscape}/reverts', file: false, body: 'application/json' },
   'reverts.get': { method: 'GET', path: '/landscapes/{landscape}/reverts/{revert}', file: false, body: null },
   'reverts.list': { method: 'GET', path: '/landscapes/{landscape}/reverts', file: false, body: null },
+  'search.all': { method: 'GET', path: '/search', file: false, body: null },
+  'search.landscape': { method: 'GET', path: '/landscapes/{landscape}/search', file: false, body: null },
+  'statistics.by-entity': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-entity', file: false, body: null },
+  'statistics.by-type': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-type', file: false, body: null },
   'tagGroups.create': { method: 'POST', path: '/landscapes/{landscape}/tag-groups', file: false, body: 'application/json' },
   'tagGroups.delete': { method: 'DELETE', path: '/landscapes/{landscape}/tag-groups/{group}', file: false, body: null },
   'tagGroups.get': { method: 'GET', path: '/landscapes/{landscape}/tag-groups/{group}', file: false, body: null },
@@ -859,6 +2096,15 @@ export const operations = {
   'versions.get': { method: 'GET', path: '/landscapes/{landscape}/versions/{version}', file: false, body: null },
   'versions.list': { method: 'GET', path: '/landscapes/{landscape}/versions', file: false, body: null },
   'versions.update': { method: 'PATCH', path: '/landscapes/{landscape}/versions/{version}', file: false, body: 'application/json' },
+  'webhookEvents.list': { method: 'GET', path: '/webhook-events', file: false, body: null },
+  'webhookEvents.resend': { method: 'POST', path: '/webhooks/{webhook}/events/{event}/resend', file: false, body: null },
+  'webhookEvents.types': { method: 'GET', path: '/webhook-events/types', file: false, body: null },
+  'webhooks.create': { method: 'POST', path: '/webhooks', file: false, body: 'application/json' },
+  'webhooks.delete': { method: 'DELETE', path: '/webhooks/{webhook}', file: false, body: null },
+  'webhooks.get': { method: 'GET', path: '/webhooks/{webhook}', file: false, body: null },
+  'webhooks.list': { method: 'GET', path: '/webhooks', file: false, body: null },
+  'webhooks.secret': { method: 'POST', path: '/webhooks/{webhook}/secret', file: false, body: 'application/json' },
+  'webhooks.update': { method: 'PATCH', path: '/webhooks/{webhook}', file: false, body: 'application/json' },
 } as const;
 
 export class Catalog {
@@ -882,6 +2128,50 @@ export class Catalog {
   /** Gives the picture of a technology that all organizations here have. Needs a key that can read. */
   picture(at: { technology: string }, options?: Looking): Promise<Uint8Array> {
     return this.call.one('catalog.picture', at, undefined, options) as Promise<Uint8Array>;
+  }
+}
+
+export class Comments {
+  constructor(private readonly call: Call) {}
+
+  /** Comments on a diagram or on something that's on it. Whoever is mentioned hears of it. Needs a key that can write. */
+  create(at: { landscape: string }, body: NewComment, options?: Changing): Promise<Comment> {
+    return this.call.one('comments.create', at, body, options) as Promise<Comment>;
+  }
+
+  /** Deletes a comment with its answers. If others answered, only a key for admins can. Needs a key that can write. */
+  delete(at: { landscape: string; comment: string }, options?: Changing): Promise<void> {
+    return this.call.one('comments.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a comment. Needs a key that can read. */
+  get(at: { landscape: string; comment: string }, options?: Looking): Promise<Comment> {
+    return this.call.one('comments.get', at, undefined, options) as Promise<Comment>;
+  }
+
+  /** Lists comments, the newest first. Needs a key that can read. */
+  list(at: { landscape: string; by?: string; category?: Category; diagram?: string; draft?: string; mentions?: string; object?: string; pinned?: boolean; resolved?: boolean; text?: string; cursor?: string; limit?: number }, options?: Looking): Promise<CommentPage> {
+    return this.call.one('comments.list', at, undefined, options) as Promise<CommentPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; by?: string; category?: Category; diagram?: string; draft?: string; mentions?: string; object?: string; pinned?: boolean; resolved?: boolean; text?: string; limit?: number }, options?: Looking): AsyncIterable<Comment> {
+    return this.call.all('comments.list', at, options) as AsyncIterable<Comment>;
+  }
+
+  /** Lists the people who may look at a landscape, and so can be mentioned. Needs a key that can read. */
+  readers(at: { landscape: string; cursor?: string; limit?: number }, options?: Looking): Promise<ReaderPage> {
+    return this.call.one('comments.readers', at, undefined, options) as Promise<ReaderPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  readersAll(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<Reader> {
+    return this.call.all('comments.readers', at, options) as AsyncIterable<Reader>;
+  }
+
+  /** Resolves a comment or opens it again, or changes what it says, where it is, or its category. Needs a key that can write. */
+  update(at: { landscape: string; comment: string }, body: CommentFields, options?: Changing): Promise<Comment> {
+    return this.call.one('comments.update', at, body, options) as Promise<Comment>;
   }
 }
 
@@ -1041,6 +2331,59 @@ export class Drafts {
   }
 }
 
+export class History {
+  constructor(private readonly call: Call) {}
+
+  /** Lists what was changed by it one by one, with what was there before. Needs a key that can read. */
+  changes(at: { landscape: string; event: string; cursor?: string; limit?: number }, options?: Looking): Promise<SinglePage> {
+    return this.call.one('history.changes', at, undefined, options) as Promise<SinglePage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  changesAll(at: { landscape: string; event: string; limit?: number }, options?: Looking): AsyncIterable<Single> {
+    return this.call.all('history.changes', at, options) as AsyncIterable<Single>;
+  }
+
+  /** Gives something that was done to a landscape, with how much of each kind it touched. Needs a key that can read. */
+  get(at: { landscape: string; event: string }, options?: Looking): Promise<EventDetails> {
+    return this.call.one('history.get', at, undefined, options) as Promise<EventDetails>;
+  }
+
+  /** Lists what was done to a landscape, the latest first. Needs a key that can read. */
+  list(at: { landscape: string; by?: string; deed?: Done; from?: string; kind?: string; record?: string; to?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EventPage> {
+    return this.call.one('history.list', at, undefined, options) as Promise<EventPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; by?: string; deed?: Done; from?: string; kind?: string; record?: string; to?: string; limit?: number }, options?: Looking): AsyncIterable<Event> {
+    return this.call.all('history.list', at, options) as AsyncIterable<Event>;
+  }
+}
+
+export class Invitations {
+  constructor(private readonly call: Call) {}
+
+  /** Invites people by mail. If the server sends none, the answer has the address of each invitation, this once. Needs a key that can look after the organization. */
+  create(at: { organization: string }, body: Inviting, options?: Changing): Promise<AllInvited> {
+    return this.call.one('invitations.create', at, body, options) as Promise<AllInvited>;
+  }
+
+  /** Lists invitations, the newest first. Needs a key that can look after the organization. */
+  list(at: { organization: string; state?: InvitationState; cursor?: string; limit?: number }, options?: Looking): Promise<InvitationPage> {
+    return this.call.one('invitations.list', at, undefined, options) as Promise<InvitationPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { organization: string; state?: InvitationState; limit?: number }, options?: Looking): AsyncIterable<Invitation> {
+    return this.call.all('invitations.list', at, options) as AsyncIterable<Invitation>;
+  }
+
+  /** Withdraws an invitation that nobody accepted yet. Needs a key that can look after the organization. */
+  revoke(at: { organization: string; invitation: string }, options?: Changing): Promise<void> {
+    return this.call.one('invitations.revoke', at, undefined, options) as Promise<void>;
+  }
+}
+
 export class LandscapeTechnologies {
   constructor(private readonly call: Call) {}
 
@@ -1072,6 +2415,123 @@ export class LandscapeTechnologies {
   /** Changes some fields of a technology in a landscape. Needs a key that can write. */
   update(at: { landscape: string; technology: string; draft?: string }, body: LandscapeTechnologyFields, options?: Changing): Promise<Technology> {
     return this.call.one('landscapeTechnologies.update', at, body, options) as Promise<Technology>;
+  }
+}
+
+export class Landscapes {
+  constructor(private readonly call: Call) {}
+
+  /** Copies a landscape to another organization, for which it needs a key too. Needs a key that can look after the organization. */
+  copy(at: { landscape: string }, body: CopyingTo, options?: Changing): Promise<LandscapeSummary> {
+    return this.call.one('landscapes.copy', at, body, options) as Promise<LandscapeSummary>;
+  }
+
+  /** Adds a landscape: an empty one, or with what's in a project. Needs a key that can look after the organization. */
+  create(body: NewLandscape, options?: Changing): Promise<LandscapeDetails> {
+    return this.call.one('landscapes.create', {}, body, options) as Promise<LandscapeDetails>;
+  }
+
+  /** Takes a landscape away from everybody. Needs a key that can look after the organization. */
+  delete(at: { landscape: string }, options?: Changing): Promise<void> {
+    return this.call.one('landscapes.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Makes another landscape in the same organization with all that's in this one now. Needs a key that can look after the organization. */
+  duplicate(at: { landscape: string }, body: Duplicating, options?: Changing): Promise<LandscapeDetails> {
+    return this.call.one('landscapes.duplicate', at, body, options) as Promise<LandscapeDetails>;
+  }
+
+  /** Gives a landscape, without what's in it. Needs a key that can read. */
+  get(at: { landscape: string }, options?: Looking): Promise<LandscapeDetails> {
+    return this.call.one('landscapes.get', at, undefined, options) as Promise<LandscapeDetails>;
+  }
+
+  /** Lists the landscapes that the key is for, by name. Needs a key that can read. */
+  list(at: { text?: string; cursor?: string; limit?: number } = {}, options?: Looking): Promise<LandscapeSummaryPage> {
+    return this.call.one('landscapes.list', at, undefined, options) as Promise<LandscapeSummaryPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { text?: string; limit?: number } = {}, options?: Looking): AsyncIterable<LandscapeSummary> {
+    return this.call.all('landscapes.list', at, options) as AsyncIterable<LandscapeSummary>;
+  }
+
+  /** Tells what a copy to another organization would have, and what would stay behind. Needs a key that can look after the organization. */
+  previewCopy(at: { landscape: string }, body: CopyingTo, options?: Changing): Promise<CopyPreview> {
+    return this.call.one('landscapes.preview-copy', at, body, options) as Promise<CopyPreview>;
+  }
+
+  /** Changes the name or the description of a landscape. Needs a key that can write. */
+  update(at: { landscape: string }, body: LandscapeFields, options?: Changing): Promise<LandscapeDetails> {
+    return this.call.one('landscapes.update', at, body, options) as Promise<LandscapeDetails>;
+  }
+}
+
+export class Links {
+  constructor(private readonly call: Call) {}
+
+  /** Makes a link for people without an account. Its address is told this once. Needs a key that can write. */
+  create(at: { landscape: string }, body: NewLink, options?: Changing): Promise<GivenLink> {
+    return this.call.one('links.create', at, body, options) as Promise<GivenLink>;
+  }
+
+  /** Revokes a link for good. Whoever has it open sees nothing any more. Needs a key that can write. */
+  delete(at: { landscape: string; link: string }, options?: Changing): Promise<void> {
+    return this.call.one('links.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a link without its address, which nobody has any more. Needs a key that can write. */
+  get(at: { landscape: string; link: string }, options?: Looking): Promise<LinkInfo> {
+    return this.call.one('links.get', at, undefined, options) as Promise<LinkInfo>;
+  }
+
+  /** Lists the links to a landscape, the newest first, without their addresses. Needs a key that can write. */
+  list(at: { landscape: string; cursor?: string; limit?: number }, options?: Looking): Promise<LinkInfoPage> {
+    return this.call.one('links.list', at, undefined, options) as Promise<LinkInfoPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<LinkInfo> {
+    return this.call.all('links.list', at, options) as AsyncIterable<LinkInfo>;
+  }
+
+  /** Gives a link another address, which is told this once, and closes the one before. Needs a key that can write. */
+  rotate(at: { landscape: string; link: string }, options?: Changing): Promise<GivenLink> {
+    return this.call.one('links.rotate', at, undefined, options) as Promise<GivenLink>;
+  }
+
+  /** Changes a link: its name, password, end, how much it shows, or which pages can have it in a frame. Needs a key that can write. */
+  update(at: { landscape: string; link: string }, body: ChangedLink, options?: Changing): Promise<LinkInfo> {
+    return this.call.one('links.update', at, body, options) as Promise<LinkInfo>;
+  }
+}
+
+export class Members {
+  constructor(private readonly call: Call) {}
+
+  /** Takes somebody out of the organization, unless they're an admin. Needs a key that can look after the organization. */
+  delete(at: { organization: string; member: string }, options?: Changing): Promise<void> {
+    return this.call.one('members.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives somebody of the organization. Needs a key that can read. */
+  get(at: { organization: string; member: string }, options?: Looking): Promise<Member> {
+    return this.call.one('members.get', at, undefined, options) as Promise<Member>;
+  }
+
+  /** Lists the people of the organization by name. Only a key for admins sees their addresses and what they were given. Needs a key that can read. */
+  list(at: { organization: string; role?: Role; text?: string; cursor?: string; limit?: number }, options?: Looking): Promise<MemberPage> {
+    return this.call.one('members.list', at, undefined, options) as Promise<MemberPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { organization: string; role?: Role; text?: string; limit?: number }, options?: Looking): AsyncIterable<Member> {
+    return this.call.all('members.list', at, options) as AsyncIterable<Member>;
+  }
+
+  /** Changes what somebody may do. Admins are only made and changed by people. Needs a key that can look after the organization. */
+  update(at: { organization: string; member: string }, body: MemberFields, options?: Changing): Promise<Member> {
+    return this.call.one('members.update', at, body, options) as Promise<Member>;
   }
 }
 
@@ -1129,6 +2589,102 @@ export class Objects {
   }
 }
 
+export class OrganizationHistory {
+  constructor(private readonly call: Call) {}
+
+  /** Gives something that was done to one of them. Needs a key that can read. */
+  get(at: { organization: string; event: string }, options?: Looking): Promise<EventDetails> {
+    return this.call.one('organization-history.get', at, undefined, options) as Promise<EventDetails>;
+  }
+
+  /** Lists what was done to all landscapes that the key is for, the latest first. Needs a key that can read. */
+  list(at: { organization: string; by?: string; deed?: Done; from?: string; kind?: string; landscape?: string; record?: string; to?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EventPage> {
+    return this.call.one('organization-history.list', at, undefined, options) as Promise<EventPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { organization: string; by?: string; deed?: Done; from?: string; kind?: string; landscape?: string; record?: string; to?: string; limit?: number }, options?: Looking): AsyncIterable<Event> {
+    return this.call.all('organization-history.list', at, options) as AsyncIterable<Event>;
+  }
+}
+
+export class OrganizationStatistics {
+  constructor(private readonly call: Call) {}
+
+  /** Lists the records that were changed in all of them, those with the most changes first. Needs a key that can read. */
+  byEntity(at: { organization: string; from?: string; kind?: string; record?: string; to?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EntityPage> {
+    return this.call.one('organization-statistics.by-entity', at, undefined, options) as Promise<EntityPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  byEntityAll(at: { organization: string; from?: string; kind?: string; record?: string; to?: string; limit?: number }, options?: Looking): AsyncIterable<Entity> {
+    return this.call.all('organization-statistics.by-entity', at, options) as AsyncIterable<Entity>;
+  }
+
+  /** Counts what was done to all landscapes that the key is for. Needs a key that can read. */
+  byType(at: { organization: string; from?: string; to?: string }, options?: Looking): Promise<ByType> {
+    return this.call.one('organization-statistics.by-type', at, undefined, options) as Promise<ByType>;
+  }
+}
+
+export class Organizations {
+  constructor(private readonly call: Call) {}
+
+  /** Gives the organization, with what it decided. Needs a key that can read. */
+  get(at: { organization: string }, options?: Looking): Promise<Organization> {
+    return this.call.one('organizations.get', at, undefined, options) as Promise<Organization>;
+  }
+
+  /** Lists the organization of the key, which is the only one. Needs a key that can read. */
+  list(at: { cursor?: string; limit?: number } = {}, options?: Looking): Promise<OrganizationPage> {
+    return this.call.one('organizations.list', at, undefined, options) as Promise<OrganizationPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { limit?: number } = {}, options?: Looking): AsyncIterable<Organization> {
+    return this.call.all('organizations.list', at, options) as AsyncIterable<Organization>;
+  }
+
+  /** Changes the name of the organization, or its settings one by one. Needs a key that can look after the organization. */
+  update(at: { organization: string }, body: OrganizationFields, options?: Changing): Promise<Organization> {
+    return this.call.one('organizations.update', at, body, options) as Promise<Organization>;
+  }
+}
+
+export class Replies {
+  constructor(private readonly call: Call) {}
+
+  /** Answers a comment. Who began it and who was mentioned hear of it. Needs a key that can write. */
+  create(at: { landscape: string; comment: string }, body: NewReply, options?: Changing): Promise<Reply> {
+    return this.call.one('replies.create', at, body, options) as Promise<Reply>;
+  }
+
+  /** Deletes an answer. One of somebody else only with a key for admins. Needs a key that can write. */
+  delete(at: { landscape: string; comment: string; reply: string }, options?: Changing): Promise<void> {
+    return this.call.one('replies.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives an answer. Needs a key that can read. */
+  get(at: { landscape: string; comment: string; reply: string }, options?: Looking): Promise<Reply> {
+    return this.call.one('replies.get', at, undefined, options) as Promise<Reply>;
+  }
+
+  /** Lists the answers to a comment, the first one first. Needs a key that can read. */
+  list(at: { landscape: string; comment: string; cursor?: string; limit?: number }, options?: Looking): Promise<ReplyPage> {
+    return this.call.one('replies.list', at, undefined, options) as Promise<ReplyPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; comment: string; limit?: number }, options?: Looking): AsyncIterable<Reply> {
+    return this.call.all('replies.list', at, options) as AsyncIterable<Reply>;
+  }
+
+  /** Changes what an answer says, which only who gave it can. Needs a key that can write. */
+  update(at: { landscape: string; comment: string; reply: string }, body: ReplyFields, options?: Changing): Promise<Reply> {
+    return this.call.one('replies.update', at, body, options) as Promise<Reply>;
+  }
+}
+
 export class Reverts {
   constructor(private readonly call: Call) {}
 
@@ -1150,6 +2706,49 @@ export class Reverts {
   /** The same, one after the other, however many pages that takes. */
   all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<Revert> {
     return this.call.all('reverts.list', at, options) as AsyncIterable<Revert>;
+  }
+}
+
+export class Search {
+  constructor(private readonly call: Call) {}
+
+  /** Finds things by name in all landscapes that the key is for, the best first. Needs a key that can read. */
+  all(at: { text?: string; cursor?: string; limit?: number } = {}, options?: Looking): Promise<HitPage> {
+    return this.call.one('search.all', at, undefined, options) as Promise<HitPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  allAll(at: { text?: string; limit?: number } = {}, options?: Looking): AsyncIterable<Hit> {
+    return this.call.all('search.all', at, options) as AsyncIterable<Hit>;
+  }
+
+  /** Finds things in a landscape by name, the best first. Needs a key that can read. */
+  landscape(at: { landscape: string; text?: string; cursor?: string; limit?: number }, options?: Looking): Promise<HitPage> {
+    return this.call.one('search.landscape', at, undefined, options) as Promise<HitPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  landscapeAll(at: { landscape: string; text?: string; limit?: number }, options?: Looking): AsyncIterable<Hit> {
+    return this.call.all('search.landscape', at, options) as AsyncIterable<Hit>;
+  }
+}
+
+export class Statistics {
+  constructor(private readonly call: Call) {}
+
+  /** Lists the records that were changed, those with the most changes first. Needs a key that can read. */
+  byEntity(at: { landscape: string; from?: string; kind?: string; record?: string; to?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EntityPage> {
+    return this.call.one('statistics.by-entity', at, undefined, options) as Promise<EntityPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  byEntityAll(at: { landscape: string; from?: string; kind?: string; record?: string; to?: string; limit?: number }, options?: Looking): AsyncIterable<Entity> {
+    return this.call.all('statistics.by-entity', at, options) as AsyncIterable<Entity>;
+  }
+
+  /** Counts what was done to a landscape by what kind of deed it was, and by kind of record. Needs a key that can read. */
+  byType(at: { landscape: string; from?: string; to?: string }, options?: Looking): Promise<ByType> {
+    return this.call.one('statistics.by-type', at, undefined, options) as Promise<ByType>;
   }
 }
 
@@ -1363,35 +2962,126 @@ export class Versions {
   }
 }
 
+export class WebhookEvents {
+  constructor(private readonly call: Call) {}
+
+  /** Lists what was sent in the last 30 days, the last first. Needs a key that can look after the organization. */
+  list(at: { landscape?: string; state?: string; type?: string; webhook?: string; cursor?: string; limit?: number } = {}, options?: Looking): Promise<DeliveryPage> {
+    return this.call.one('webhookEvents.list', at, undefined, options) as Promise<DeliveryPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape?: string; state?: string; type?: string; webhook?: string; limit?: number } = {}, options?: Looking): AsyncIterable<Delivery> {
+    return this.call.all('webhookEvents.list', at, options) as AsyncIterable<Delivery>;
+  }
+
+  /** Sends an event again, with the same id. Needs a key that can look after the organization. */
+  resend(at: { webhook: string; event: string }, options?: Changing): Promise<void> {
+    return this.call.one('webhookEvents.resend', at, undefined, options) as Promise<void>;
+  }
+
+  /** Lists what a webhook can be told of. Needs a key that can look after the organization. */
+  types(options?: Looking): Promise<Array<Family>> {
+    return this.call.one('webhookEvents.types', {}, undefined, options) as Promise<Array<Family>>;
+  }
+}
+
+export class Webhooks {
+  constructor(private readonly call: Call) {}
+
+  /** Adds a webhook, and gives its secret this once. Needs a key that can look after the organization. */
+  create(body: NewHook, options?: Changing): Promise<WithSecret> {
+    return this.call.one('webhooks.create', {}, body, options) as Promise<WithSecret>;
+  }
+
+  /** Deletes a webhook with its history. Needs a key that can look after the organization. */
+  delete(at: { webhook: string }, options?: Changing): Promise<void> {
+    return this.call.one('webhooks.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a webhook. Needs a key that can look after the organization. */
+  get(at: { webhook: string }, options?: Looking): Promise<HookInfo> {
+    return this.call.one('webhooks.get', at, undefined, options) as Promise<HookInfo>;
+  }
+
+  /** Lists the webhooks of the organization by name. Needs a key that can look after the organization. */
+  list(at: { cursor?: string; limit?: number } = {}, options?: Looking): Promise<HookInfoPage> {
+    return this.call.one('webhooks.list', at, undefined, options) as Promise<HookInfoPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { limit?: number } = {}, options?: Looking): AsyncIterable<HookInfo> {
+    return this.call.all('webhooks.list', at, options) as AsyncIterable<HookInfo>;
+  }
+
+  /** Gives a webhook another secret. Needs a key that can look after the organization. */
+  secret(at: { webhook: string }, body: Rotation, options?: Changing): Promise<Secret> {
+    return this.call.one('webhooks.secret', at, body, options) as Promise<Secret>;
+  }
+
+  /** Changes a webhook, or turns it on or off. Needs a key that can look after the organization. */
+  update(at: { webhook: string }, body: HookFields, options?: Changing): Promise<HookInfo> {
+    return this.call.one('webhooks.update', at, body, options) as Promise<HookInfo>;
+  }
+}
+
 /** Everything, in groups. */
 export abstract class Groups {
   readonly catalog: Catalog;
+  readonly comments: Comments;
   readonly connections: Connections;
   readonly decisions: Decisions;
   readonly domains: Domains;
   readonly drafts: Drafts;
+  readonly history: History;
+  readonly invitations: Invitations;
   readonly landscapeTechnologies: LandscapeTechnologies;
+  readonly landscapes: Landscapes;
+  readonly links: Links;
+  readonly members: Members;
   readonly objects: Objects;
+  readonly organizationHistory: OrganizationHistory;
+  readonly organizationStatistics: OrganizationStatistics;
+  readonly organizations: Organizations;
+  readonly replies: Replies;
   readonly reverts: Reverts;
+  readonly search: Search;
+  readonly statistics: Statistics;
   readonly tagGroups: TagGroups;
   readonly tags: Tags;
   readonly teams: Teams;
   readonly technologies: Technologies;
   readonly versions: Versions;
+  readonly webhookEvents: WebhookEvents;
+  readonly webhooks: Webhooks;
 
   constructor(call: Call) {
     this.catalog = new Catalog(call);
+    this.comments = new Comments(call);
     this.connections = new Connections(call);
     this.decisions = new Decisions(call);
     this.domains = new Domains(call);
     this.drafts = new Drafts(call);
+    this.history = new History(call);
+    this.invitations = new Invitations(call);
     this.landscapeTechnologies = new LandscapeTechnologies(call);
+    this.landscapes = new Landscapes(call);
+    this.links = new Links(call);
+    this.members = new Members(call);
     this.objects = new Objects(call);
+    this.organizationHistory = new OrganizationHistory(call);
+    this.organizationStatistics = new OrganizationStatistics(call);
+    this.organizations = new Organizations(call);
+    this.replies = new Replies(call);
     this.reverts = new Reverts(call);
+    this.search = new Search(call);
+    this.statistics = new Statistics(call);
     this.tagGroups = new TagGroups(call);
     this.tags = new Tags(call);
     this.teams = new Teams(call);
     this.technologies = new Technologies(call);
     this.versions = new Versions(call);
+    this.webhookEvents = new WebhookEvents(call);
+    this.webhooks = new Webhooks(call);
   }
 }

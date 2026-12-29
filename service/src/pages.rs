@@ -26,7 +26,7 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes()];
+    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 

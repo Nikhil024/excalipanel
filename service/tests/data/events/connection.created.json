@@ -1,0 +1,22 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-connection",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "created": 1798804800000,
+      "from": "shop",
+      "id": "new-connection",
+      "name": "Sends parcels",
+      "technologies": [
+        "new-technology"
+      ],
+      "to": "new-object",
+      "updated": 1798804800000
+    },
+    "revision": 1
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "connection.created"
+}

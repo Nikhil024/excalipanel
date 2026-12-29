@@ -7,6 +7,7 @@ A [server](sharing.md) has an API at `/api/v1`. Programs read and change shared 
   comparable: addresses and contents are other ones, so a program for that API doesn't work with this one
 - **[The model](api-model.md)** has examples for objects, connections, tags, technologies, teams, decisions, proposals and versions
 - **[People, comments, links and history](api-people.md)**: what a key can do about these, and what's left to people
+- **[Webhooks](api-events.md)** tell other programs of changes, and **[this](api-assessment.md)** is what a security assessment is given
 
 ## Begin
 

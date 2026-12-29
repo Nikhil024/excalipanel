@@ -3,6 +3,7 @@
 mod support;
 use serde_json::json;
 use support::company::*;
+use std::sync::Arc;
 use support::*;
 
 const PAGES: [&str; 9] = ["/", "/account", "/proposals", "/o/abc", "/o/abc/people", "/landscapes/abc", "/invitations/abc", "/o/abc/settings", "/assistants/new"];
@@ -69,7 +70,7 @@ fn changes_need_the_header() {
     let c = company("header");
     let jar = format!("excalipanel-session={}", c.ann.token);
     let paths = [
-        ("POST", c.at("/invitations")), ("POST", c.at("/domains")), ("POST", c.at("/teams")), ("POST", c.at("/technologies")), ("DELETE", c.at("/first-steps")),
+        ("POST", c.at("/invitations")), ("POST", c.at("/domains")), ("POST", c.at("/teams")), ("POST", c.at("/webhooks/x/secret")), ("POST", c.at("/technologies")), ("DELETE", c.at("/first-steps")),
         ("POST", format!("/landscapes/{}/copy", c.l)), ("POST", format!("/landscapes/{}/views", c.l)), ("POST", "/invitations/x".into()), ("POST", format!("/joinable/{}", c.o)), ("POST", "/proposals/x".into()),
     ];
     for (method, p) in paths {
@@ -109,4 +110,55 @@ fn a_server_to_look_at() {
         std::thread::sleep(std::time::Duration::from_millis(500));
         c.s.pass(500);
     }
+}
+
+/// Webhooks as an admin sees them: `browser/webhooks.cjs` has what's done and what has to come of it. It needs node with Playwright and
+/// Chromium, so it only runs when asked. `EXCALIPANEL_SHOTS=<folder>` has pictures made:
+///
+///     EXCALIPANEL_SHOTS=docs/architecture/screenshots cargo test -p excalipanel-service --test pages -- --ignored webhooks
+#[test]
+#[ignore = "needs a browser"]
+fn webhooks_in_a_real_browser() {
+    use support::receiver::*;
+    let (r, book) = (Receiver::start(), Arc::new(Book::default()));
+    let hook = format!("http://hooks.example.com:{}", r.port);
+    book.says("hooks.example.com", &[&["127.0.0.1"]]);
+    // it's there when it's looked at the first time, and then no more
+    book.says("wiki.example.com", &[&["8.8.8.8"], &[]]);
+    let c = company_with("hooks-browser", |c| sending(c, &[&hook], &book));
+    let tick = || c.s.time.store(excalidraw_rs::model::now_ms(), std::sync::atomic::Ordering::SeqCst);
+    tick();
+    c.ann.program(&c.o, "Nightly sync", "write", &[]);
+    let own = folder("hooks-browser-own");
+    let (file, go) = (own.join("input.json"), own.join("go"));
+    let input = json!({ "address": c.s.address, "organization": c.o, "landscape": c.l, "token": c.ann.token, "hook": format!("{hook}/changes"), "go": go });
+    std::fs::write(&file, input.to_string()).unwrap();
+    let mut run = std::process::Command::new("node");
+    run.arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/browser/webhooks.cjs")).arg(&file);
+    if let Some(s) = std::env::var_os("EXCALIPANEL_SHOTS") {
+        run.arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(s));
+    }
+    let (mut child, mut changed) = (run.spawn().unwrap(), false);
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break s;
+        }
+        tick();
+        if go.exists() && !changed {
+            let open = || c.ann.open(&c.l);
+            let shop = open().id("Shop");
+            r.answers(&[204, 204, 500]);
+            open().does(rename(&shop, "Online shop")).ok();
+            open().does(vec![patch(excalidraw_rs::architecture::Kind::Object, &shop, json!({ "caption": "Sells things" }))]).ok();
+            c.s.send_events();
+            let wire = open().p.model.connections.values().next().unwrap().id.clone();
+            open().does(vec![patch(excalidraw_rs::architecture::Kind::Connection, &wire, json!({ "name": "Orders" }))]).ok();
+            let new = excalidraw_rs::architecture::Object { name: "Stock".into(), kind: excalidraw_rs::architecture::ObjectKind::System, id: "stock".into(), ..(*open().p.model.objects[&shop]).clone() };
+            open().does(vec![excalidraw_rs::architecture::Command::Put { record: excalidraw_rs::architecture::Record::Object(new.into()) }]).ok();
+            changed = true;
+        }
+        c.s.send_events();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert!(status.success(), "see above");
 }

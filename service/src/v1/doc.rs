@@ -218,6 +218,7 @@ fn described() -> Value {
         let at = paths.entry(o.path).or_insert_with(|| json!({}));
         at[o.method.as_str().to_lowercase()] = o.describe(&mut g);
     }
+    let webhooks = super::hooks::described(&mut g);
     let fault = g.subschema_for::<Fault>().to_value();
     let failed = |about: &str| json!({ "description": about, "content": { "application/json": { "schema": fault } } });
     let mut many = failed("Too much was asked for in this minute. `Retry-After` has the seconds to wait.");
@@ -234,6 +235,7 @@ fn described() -> Value {
         "servers": [{ "url": "{address}/api/v1", "variables": { "address": { "default": "http://localhost:8080", "description": "Where your server is." } } }],
         "security": [{ "key": [] }],
         "paths": paths,
+        "webhooks": webhooks,
         "components": {
             "securitySchemes": { "key": { "type": "http", "scheme": "bearer", "description": "A key that an admin made on the page of the organization." } },
             "parameters": {

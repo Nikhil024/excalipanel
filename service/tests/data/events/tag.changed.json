@@ -1,0 +1,20 @@
+{
+  "data": {
+    "before": {
+      "name": "Europe"
+    },
+    "by": "person-1",
+    "id": "new-tag",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "color": "#b2f2bb",
+      "group": "new-tag-group",
+      "id": "new-tag",
+      "name": "Another tag"
+    },
+    "revision": 9
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "tag.changed"
+}

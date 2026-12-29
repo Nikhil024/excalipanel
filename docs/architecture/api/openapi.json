@@ -244,6 +244,30 @@
         ],
         "type": "object"
       },
+      "Camera": {
+        "additionalProperties": true,
+        "properties": {
+          "scroll": {
+            "description": "The scene point at the top left.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "zoom": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scroll",
+          "zoom"
+        ],
+        "type": "object"
+      },
       "CatalogTechnology": {
         "description": "A technology that everybody can use. Its id can be given to an object or a connection of any landscape.",
         "properties": {
@@ -668,6 +692,28 @@
         ],
         "type": "object"
       },
+      "ConnectionEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConnectionTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
       "ConnectionFields": {
         "additionalProperties": false,
         "description": "Lists replace the ones before, and labels are changed one by one. With another end it's led there on diagrams that show that, and\ntaken off the others.",
@@ -798,6 +844,66 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ConnectionTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Connection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
         ],
         "type": "object"
       },
@@ -1150,6 +1256,113 @@
           }
         ]
       },
+      "Delivery": {
+        "description": "An event that was sent, or is about to be.",
+        "properties": {
+          "id": {
+            "description": "The same however often it's sent. It's in the header `webhook-id`.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next": {
+            "description": "When it's tried next.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "record": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "`waiting`, `delivered`, `failed`, or `stopped` as the webhook was turned off before.",
+            "type": "string"
+          },
+          "status": {
+            "description": "What was answered the last time. What else was in the answer isn't looked at.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "time": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tried": {
+            "description": "When it was tried last.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "webhook": {
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it didn't work the last time: `answered`, `no-address`, `no-connection` or `too-slow`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "webhook",
+          "landscape",
+          "type",
+          "record",
+          "name",
+          "revision",
+          "time",
+          "state",
+          "tries"
+        ],
+        "type": "object"
+      },
+      "DeliveryPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Dependency": {
         "description": "Something that an object is connected with, as it's seen from there.",
         "properties": {
@@ -1227,6 +1440,295 @@
         ],
         "type": "object"
       },
+      "Diagram": {
+        "additionalProperties": true,
+        "description": "A view of a part of the model. Nothing gets on it by itself.",
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Camera"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was in view the last time."
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "drawing": {
+            "description": "What's drawn by hand over the objects.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EdgeView"
+            },
+            "type": "object"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "landings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For objects that don't lead to the first diagram inside them, the one they do lead to.",
+            "type": "object"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "The first diagram of a scope is where going into it leads.",
+            "format": "double",
+            "type": "number"
+          },
+          "placements": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Placement"
+            },
+            "type": "object"
+          },
+          "scope": {
+            "description": "The object it looks into: a root, a system, or an app or store.",
+            "type": "string"
+          },
+          "under": {
+            "description": "What's drawn by hand behind the objects.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "level",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "DiagramEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DiagramTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
+      "DiagramGroup": {
+        "additionalProperties": true,
+        "description": "Holds diagrams of the same scope together in lists.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "format": "double",
+            "type": "number"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "DiagramGroupEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DiagramGroupTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
+      "DiagramGroupTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
+      },
+      "DiagramTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Diagram"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
+      },
       "Direction": {
         "description": "Which ends of a connection have an arrowhead.",
         "enum": [
@@ -1276,6 +1778,28 @@
           "id",
           "name",
           "root"
+        ],
+        "type": "object"
+      },
+      "DomainEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DomainTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
         ],
         "type": "object"
       },
@@ -1332,6 +1856,66 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "DomainTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Domain"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
         ],
         "type": "object"
       },
@@ -1770,6 +2354,102 @@
         },
         "type": "object"
       },
+      "EdgeView": {
+        "additionalProperties": true,
+        "description": "A connection on a diagram. Its name and direction are only in the connection.",
+        "properties": {
+          "connection": {
+            "type": "string"
+          },
+          "end": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "The placement that shows where the connection comes from.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labelAt": {
+            "description": "Where the label is along the line, from 0 to 1.",
+            "format": "double",
+            "type": "number"
+          },
+          "lower": {
+            "description": "Whether the connection is between things inside these objects.",
+            "type": "boolean"
+          },
+          "points": {
+            "description": "The whole line, with its ends. Without any it's worked out.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "route": {
+            "$ref": "#/components/schemas/Route"
+          },
+          "start": {
+            "description": "Where it aims in the first object, as a fraction of its size.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Style"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "description": "The placement that shows where it goes to.",
+            "type": "string"
+          },
+          "x": {
+            "description": "Where `points` start from, as in an arrow.",
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "connection",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "Entity": {
         "description": "How much was done to one record in some days. What was done in proposals isn't in here until they're merged.",
         "properties": {
@@ -2068,6 +2748,27 @@
         ],
         "type": "object"
       },
+      "Family": {
+        "description": "Something that there are events of.",
+        "properties": {
+          "events": {
+            "description": "To be told of only one of them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "To be told of all of it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "events"
+        ],
+        "type": "object"
+      },
       "Fault": {
         "description": "What went wrong.",
         "properties": {
@@ -2120,6 +2821,130 @@
         },
         "required": [
           "subject"
+        ],
+        "type": "object"
+      },
+      "Flow": {
+        "additionalProperties": true,
+        "description": "A story told on a diagram, step by step.",
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "diagram": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "format": "double",
+            "type": "number"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "diagram"
+        ],
+        "type": "object"
+      },
+      "FlowEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FlowTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
+      "FlowTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Flow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
         ],
         "type": "object"
       },
@@ -2239,6 +3064,172 @@
         ],
         "type": "object"
       },
+      "HookFields": {
+        "additionalProperties": false,
+        "description": "What of a webhook should be different.",
+        "properties": {
+          "active": {
+            "default": null,
+            "description": "Whether it's on. What happens while it's off is never told, also not later.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "events": {
+            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "landscapes": {
+            "default": null,
+            "description": "Null for all of them.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "HookInfo": {
+        "description": "A webhook as it's listed. Its secret was shown once, and is in no list.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failing": {
+            "description": "Since when nothing gets through.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "landscapes": {
+            "description": "Null for all of them, also those that come later.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "madeBy": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "offWhy": {
+            "description": "If the server turned it off: `failing` as nothing got through for too long, `gone` as the answer was 410, or `secret-gone` as\nthe server can't make its secret any more.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldEnds": {
+            "description": "Until when it's also signed with the secret before this one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "waiting": {
+            "description": "How many events weren't sent yet.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "why": {
+            "description": "Why that is: `answered`, `no-address`, `no-connection` or `too-slow`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "worked": {
+            "description": "When something got through the last time.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "events",
+          "active",
+          "waiting",
+          "madeBy",
+          "created"
+        ],
+        "type": "object"
+      },
+      "HookInfoPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HookInfo"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "How": {
         "description": "What came of one record.",
         "enum": [
@@ -2247,6 +3238,44 @@
           "deleted"
         ],
         "type": "string"
+      },
+      "Inside": {
+        "additionalProperties": true,
+        "description": "An object that's a frame around what's in it, or was one.",
+        "properties": {
+          "edges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EdgeView"
+            },
+            "description": "The same for connections with an end in there.",
+            "type": "object"
+          },
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "open": {
+            "description": "Whether it's a frame now.",
+            "type": "boolean"
+          },
+          "placements": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Placement"
+            },
+            "description": "While it's closed, what was in it, to have it in the same places again. Nothing goes by these before that.",
+            "type": "object"
+          },
+          "width": {
+            "description": "The size it has when it isn't one.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
       },
       "Invitation": {
         "properties": {
@@ -2565,6 +3594,25 @@
           }
         },
         "type": "object"
+      },
+      "Level": {
+        "oneOf": [
+          {
+            "const": "context",
+            "description": "The actors and systems of a domain.",
+            "type": "string"
+          },
+          {
+            "const": "app",
+            "description": "The apps and stores of a system.",
+            "type": "string"
+          },
+          {
+            "const": "component",
+            "description": "The components of an app or a store.",
+            "type": "string"
+          }
+        ]
       },
       "Link": {
         "additionalProperties": true,
@@ -3096,6 +4144,43 @@
         ],
         "type": "object"
       },
+      "NewHook": {
+        "additionalProperties": false,
+        "description": "What a webhook should be.",
+        "properties": {
+          "events": {
+            "description": "Such as `object` for all that happens to objects, or `object.deleted` for only that.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "landscapes": {
+            "default": null,
+            "description": "The only landscapes that it's told of. Without it all of them, also those that come later.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Where it's sent, beginning with `https://`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "events"
+        ],
+        "type": "object"
+      },
       "NewLandscape": {
         "additionalProperties": false,
         "description": "An empty one with a name, or one with what's in a project.",
@@ -3594,6 +4679,28 @@
         ],
         "type": "object"
       },
+      "ObjectEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ObjectTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
       "ObjectFields": {
         "additionalProperties": false,
         "description": "Lists replace the ones before, and labels are changed one by one. Another parent moves it, with all that's in it.",
@@ -3780,6 +4887,66 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ObjectTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
         ],
         "type": "object"
       },
@@ -4060,6 +5227,27 @@
         ],
         "type": "object"
       },
+      "Path": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "Picture": {
         "description": "The bytes of a PNG, JPEG, GIF, WebP, BMP or SVG.",
         "type": "string"
@@ -4103,6 +5291,69 @@
         },
         "required": [
           "diagram"
+        ],
+        "type": "object"
+      },
+      "Placement": {
+        "additionalProperties": true,
+        "description": "An object on a diagram. Its name and the like are only in the object.",
+        "properties": {
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inside": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Inside"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once the object was opened on the diagram, to show what's in it."
+          },
+          "object": {
+            "type": "string"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Style"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          },
+          "z": {
+            "description": "Higher ones are in front. Equal ones go by id.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "x",
+          "y",
+          "width",
+          "height"
         ],
         "type": "object"
       },
@@ -4330,6 +5581,28 @@
         ],
         "type": "string"
       },
+      "Rotation": {
+        "additionalProperties": false,
+        "description": "How long the secret before goes on.",
+        "properties": {
+          "hours": {
+            "default": 0,
+            "description": "For so many hours it's signed with both secrets, up to 168. Without it only with the new one.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Route": {
+        "enum": [
+          "curved",
+          "straight",
+          "orthogonal"
+        ],
+        "type": "string"
+      },
       "Scope": {
         "description": "What an export is about. It never has more than that, apart from [`Exchange::references`].",
         "oneOf": [
@@ -4411,6 +5684,18 @@
             "type": "object"
           }
         ]
+      },
+      "Secret": {
+        "properties": {
+          "secret": {
+            "description": "Missing if it's the same request again, with an `Idempotency-Key`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "Settings": {
         "description": "What an organization has decided for itself. What's missing is as it is by default.",
@@ -4650,6 +5935,228 @@
           }
         ]
       },
+      "Step": {
+        "description": "A step that has nothing chosen yet has `None` for it.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "introduction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "information",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "conclusion",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Something happens inside an object.",
+            "properties": {
+              "kind": {
+                "const": "process",
+                "type": "string"
+              },
+              "object": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Something goes along a connection. `from` and `to` are the objects as the step tells it.",
+            "properties": {
+              "connection": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "const": "message",
+                "type": "string"
+              },
+              "response": {
+                "description": "Whether it's an answer, which goes against the connection's own direction.",
+                "type": "boolean"
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of the paths is taken.",
+            "properties": {
+              "kind": {
+                "const": "alternate",
+                "type": "string"
+              },
+              "paths": {
+                "items": {
+                  "$ref": "#/components/schemas/Path"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "All of the paths are taken at once.",
+            "properties": {
+              "kind": {
+                "const": "parallel",
+                "type": "string"
+              },
+              "paths": {
+                "items": {
+                  "$ref": "#/components/schemas/Path"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Another flow is told here.",
+            "properties": {
+              "flow": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "const": "subflow",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "detail": {
+            "default": "",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "unevaluatedProperties": true
+      },
+      "Style": {
+        "additionalProperties": true,
+        "description": "What looks different on one diagram. The values are those of an element.",
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fillStyle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opacity": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "roughness": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stroke": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strokeStyle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strokeWidth": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Subject": {
         "additionalProperties": true,
         "description": "What an entry is about, with the name it had then.",
@@ -4747,6 +6254,28 @@
         ],
         "type": "object"
       },
+      "TagEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TagTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
       "TagFields": {
         "additionalProperties": false,
         "properties": {
@@ -4802,6 +6331,28 @@
         ],
         "type": "object"
       },
+      "TagGroupEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TagGroupTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
       "TagGroupFields": {
         "additionalProperties": false,
         "properties": {
@@ -4849,6 +6400,66 @@
         ],
         "type": "object"
       },
+      "TagGroupTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
+      },
       "TagPage": {
         "description": "A part of a list. With `next` as `cursor` there's more of it.",
         "properties": {
@@ -4868,6 +6479,66 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "TagTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
         ],
         "type": "object"
       },
@@ -5003,6 +6674,28 @@
         ],
         "type": "object"
       },
+      "TechnologyEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TechnologyTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
       "TechnologyPage": {
         "description": "A part of a list. With `next` as `cursor` there's more of it.",
         "properties": {
@@ -5038,6 +6731,66 @@
             "type": "string"
           }
         ]
+      },
+      "TechnologyTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Technology"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
       },
       "Transition": {
         "additionalProperties": true,
@@ -5144,6 +6897,119 @@
         ],
         "type": "object"
       },
+      "VersionRecord": {
+        "description": "A version, without the model in it.",
+        "properties": {
+          "author": {
+            "description": "Who kept it. Only if it's new.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "VersionRecordEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VersionRecordTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
+      "VersionRecordTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
+      },
       "View": {
         "additionalProperties": false,
         "description": "What somebody wants others to see first. With the ids that the landscape has.",
@@ -5225,6 +7091,107 @@
         "required": [
           "about",
           "value"
+        ],
+        "type": "object"
+      },
+      "WithSecret": {
+        "description": "A webhook with what signatures are checked with. It's told this once.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failing": {
+            "description": "Since when nothing gets through.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "landscapes": {
+            "description": "Null for all of them, also those that come later.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "madeBy": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "offWhy": {
+            "description": "If the server turned it off: `failing` as nothing got through for too long, `gone` as the answer was 410, or `secret-gone` as\nthe server can't make its secret any more.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldEnds": {
+            "description": "Until when it's also signed with the secret before this one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "secret": {
+            "description": "Missing if it's the same request again, with an `Idempotency-Key`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "waiting": {
+            "description": "How many events weren't sent yet.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "why": {
+            "description": "Why that is: `answered`, `no-address`, `no-connection` or `too-slow`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "worked": {
+            "description": "When something got through the last time.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "events",
+          "active",
+          "waiting",
+          "madeBy",
+          "created"
         ],
         "type": "object"
       },
@@ -15043,6 +17010,590 @@
         "x-counts-as": "read",
         "x-needs": "read"
       }
+    },
+    "/webhook-events": {
+      "get": {
+        "operationId": "webhookEvents.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "landscape",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`waiting`, `delivered`, `failed` or `stopped`.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Such as `object.changed`.",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "webhook",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what was sent in the last 30 days, the last first",
+        "tags": [
+          "webhookEvents"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "admin"
+      }
+    },
+    "/webhook-events/types": {
+      "get": {
+        "operationId": "webhookEvents.types",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Family"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what a webhook can be told of",
+        "tags": [
+          "webhookEvents"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "admin"
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "operationId": "webhooks.list",
+        "parameters": [
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookInfoPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the webhooks of the organization by name",
+        "tags": [
+          "webhooks"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "admin"
+      },
+      "post": {
+        "operationId": "webhooks.create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewHook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithSecret"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a webhook, and gives its secret this once",
+        "tags": [
+          "webhooks"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "admin"
+      }
+    },
+    "/webhooks/{webhook}": {
+      "delete": {
+        "operationId": "webhooks.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhook",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a webhook with its history",
+        "tags": [
+          "webhooks"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "admin"
+      },
+      "get": {
+        "operationId": "webhooks.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhook",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookInfo"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a webhook",
+        "tags": [
+          "webhooks"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "admin"
+      },
+      "patch": {
+        "operationId": "webhooks.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhook",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HookFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookInfo"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes a webhook, or turns it on or off",
+        "tags": [
+          "webhooks"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "admin"
+      }
+    },
+    "/webhooks/{webhook}/events/{event}/resend": {
+      "post": {
+        "operationId": "webhookEvents.resend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhook",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Sends an event again, with the same id",
+        "tags": [
+          "webhookEvents"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "admin"
+      }
+    },
+    "/webhooks/{webhook}/secret": {
+      "post": {
+        "operationId": "webhooks.secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhook",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rotation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a webhook another secret",
+        "tags": [
+          "webhooks"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "admin"
+      }
     }
   },
   "security": [
@@ -15060,5 +17611,527 @@
         }
       }
     }
-  ]
+  ],
+  "webhooks": {
+    "connection": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind connection was created, changed or deleted"
+      }
+    },
+    "diagram": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagramEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind diagram was created, changed or deleted"
+      }
+    },
+    "diagram-group": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagramGroupEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind diagram-group was created, changed or deleted"
+      }
+    },
+    "domain": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind domain was created, changed or deleted"
+      }
+    },
+    "flow": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind flow was created, changed or deleted"
+      }
+    },
+    "object": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObjectEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind object was created, changed or deleted"
+      }
+    },
+    "tag": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind tag was created, changed or deleted"
+      }
+    },
+    "tag-group": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagGroupEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind tag-group was created, changed or deleted"
+      }
+    },
+    "technology": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TechnologyEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind technology was created, changed or deleted"
+      }
+    },
+    "version": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRecordEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind version was created, changed or deleted"
+      }
+    }
+  }
 }

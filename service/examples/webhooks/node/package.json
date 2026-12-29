@@ -1,0 +1,7 @@
+{
+  "name": "excalipanel-webhooks-example",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": { "standardwebhooks": "1.4.2" }
+}
