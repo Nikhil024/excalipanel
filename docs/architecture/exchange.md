@@ -92,6 +92,30 @@ changed, and what's wrong, each with its line. If anything is wrong, nothing is 
 - An object isn't put on any diagram by it, and diagrams and flows in the file are passed over. The page counts them
 - YAML has anchors, tags and several documents. None of these are read, and what's too deep or too large is refused
 
+### C4 diagrams of Mermaid
+
+The same page reads `C4Context`, `C4Container` and `C4Component`, also several in one document. They become objects, connections and a diagram each. All other
+Mermaid is only drawn as shapes, by **Mermaid to Excalidraw** as before.
+
+![A C4 diagram that's imported](screenshots/204-import-c4.png)
+
+| In the code | Becomes |
+|---|---|
+| `Person`, `System`, `Container`, `Component`, with `_Ext` for external ones | An actor, a system, an app, a component |
+| `ContainerDb`, `ContainerQueue` | A store |
+| `System_Boundary`, `Container_Boundary` | The system or app that things are in. With only systems in it, a group |
+| `Enterprise_Boundary`, `Boundary` | A group |
+| `Rel` and its directions, `Rel_Back`, `BiRel` | A connection. Where the line goes is up to the layout |
+| The technology, the description, `$link` | Technologies, one for each between commas, the caption, a link |
+
+- The names in the code are kept as external ids. So a container diagram that uses the names of an earlier context diagram is about the same
+  things, and adds what's inside them. Names such as `db` are easily used for something else in another file: you're told if something
+  would get another name by it
+- A container has to be in a `System_Boundary`, and a component in a `Container_Boundary`, unless the model knows it already. If not,
+  nothing is imported
+- `Update…` lines and the like are passed over, and listed with their line. Anything else that isn't known stops the import
+- Importing the same again adds nothing. A diagram with the same title in the same place gets what it doesn't have yet
+
 ### Drawings
 
 **Bring in a drawing…** adds an Excalidraw drawing to a diagram. For each shape and arrow you say which object or connection

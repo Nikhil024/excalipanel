@@ -213,6 +213,7 @@ impl App {
                     if crate::ui::item(ui, t("arch.export_menu", "Export…"), "") {
                         self.ask_give(None, None);
                     }
+                    self.assist_entries(ui, &d.id);
                 }
             });
             let about = t("arch.about_diagram", "Documentation of this diagram");

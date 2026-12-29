@@ -138,8 +138,16 @@ impl Settings {
 
 /// Nobody on the way can read what's sent there.
 fn is_private(address: &str) -> bool {
-    let host = address.strip_prefix("http://").and_then(|r| r.split(['/', ':']).next());
-    address.starts_with("https://") || matches!(host, Some("localhost" | "127.0.0.1"))
+    address.starts_with("https://") || is_here(address)
+}
+
+/// Whether an address is of this computer, so that what's sent there doesn't leave it.
+pub fn is_here(address: &str) -> bool {
+    let rest = address.strip_prefix("http://").or_else(|| address.strip_prefix("https://"));
+    let Some(host) = rest.and_then(|r| r.split(['/', '?', '#', '\\']).next()) else { return false };
+    // what's before an @ is a name to sign in with, and not the host
+    let name = host.strip_prefix("[::1]").map_or_else(|| host.split(':').next().unwrap_or_default(), |_| "[::1]");
+    !host.contains('@') && ["localhost", "127.0.0.1", "[::1]"].iter().any(|h| name.eq_ignore_ascii_case(h))
 }
 
 /// Does something slow on the side, and wakes the window when it's done.
@@ -164,8 +172,11 @@ pub fn tls() -> ureq::tls::TlsConfig {
     TlsConfig::builder().provider(provider).root_certs(RootCerts::PlatformVerifier).build()
 }
 
-fn agent(timeout: u64) -> ureq::Agent {
-    ureq::Agent::config_builder()
+/// Asks an address. One of this computer is reached directly, whatever proxy the system has.
+fn agent(timeout: u64, here: bool) -> ureq::Agent {
+    let config = ureq::Agent::config_builder();
+    let config = if here { config.proxy(None) } else { config };
+    config
         .tls_config(tls())
         .http_status_as_error(false)
         // the key goes nowhere else
@@ -208,7 +219,7 @@ fn send(a: &Access, path: &str, body: Option<&Value>) -> Result<Value, Failure> 
         headers.push(("authorization", format!("Bearer {}", a.key)));
     }
     // an answer takes a while, a list doesn't
-    let agent = agent(if body.is_some() { 300 } else { 20 });
+    let agent = agent(if body.is_some() { 300 } else { 20 }, is_here(&a.address));
     let answer = match body {
         Some(b) => headers.into_iter().fold(agent.post(&url), |r, (k, v)| r.header(k, v)).send_json(b),
         None => headers.into_iter().fold(agent.get(&url), |r, (k, v)| r.header(k, v)).call(),
@@ -225,7 +236,9 @@ fn send(a: &Access, path: &str, body: Option<&Value>) -> Result<Value, Failure> 
     }
     // Google puts it in a list
     let said = [&v["error"]["message"], &v[0]["error"]["message"], &v["error"]].into_iter().find_map(Value::as_str);
-    let said = said.map(|s| format!(": {}", s.chars().take(300).collect::<String>())).unwrap_or_default();
+    // some repeat the key that was wrong
+    let hidden = |s: &str| if a.key.is_empty() { s.to_string() } else { s.replace(&a.key, "(key)") };
+    let said = said.map(|s| format!(": {}", hidden(s).chars().take(300).collect::<String>())).unwrap_or_default();
     let what = match status {
         401 | 403 => plain("app.bad_key", "The service didn't accept the key").into(),
         404 => plain("app.unknown_model", "The service doesn't know this model or address").into(),
@@ -345,47 +358,111 @@ fn ask(a: &Access, said: &[Said]) -> Result<Option<String>, String> {
     while recent.first().is_some_and(|s| !s.by_user) {
         recent = &recent[1..];
     }
-    let said = recent.iter().map(|s| json!({ "role": if s.by_user { "user" } else { "assistant" }, "content": s.text }));
-    let text = if a.service == Service::Claude {
-        let v = send(a, "messages", Some(&json!({
-            "model": a.model,
-            "max_tokens": ROOM,
-            "system": SYSTEM,
-            "messages": said.collect::<Vec<_>>(),
-        })))?;
+    let Some(text) = answer(a, &Question { system: SYSTEM.into(), said: recent.to_vec(), picture: None })? else { return Ok(None) };
+    let code = mermaid::find(&text);
+    if code.is_empty() { Err(not_a_diagram()) } else { Ok(Some(code.into())) }
+}
+
+// ----------------------------------------------------------------- questions
+
+/// Something to ask a service, whatever it's about.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Question {
+    /// What it's told to do.
+    pub system: String,
+    pub said: Vec<Said>,
+    /// Goes along with what was said last.
+    pub picture: Option<Picture>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    /// Such as `image/png`.
+    pub mime: String,
+    /// In base64.
+    pub data: String,
+}
+
+/// What's sent for a question, to the letter. Previews are made of this too, so that they can't differ from it.
+pub fn request(a: &Access, q: &Question) -> Value {
+    let claude = a.service == Service::Claude;
+    let last = q.said.len().saturating_sub(1);
+    let message = |(i, s): (usize, &Said)| {
+        let role = if s.by_user { "user" } else { "assistant" };
+        let content = match q.picture.as_ref().filter(|_| i == last) {
+            None => json!(s.text),
+            Some(p) if claude => json!([
+                { "type": "image", "source": { "type": "base64", "media_type": p.mime, "data": p.data } },
+                { "type": "text", "text": s.text },
+            ]),
+            Some(p) => json!([
+                { "type": "image_url", "image_url": { "url": format!("data:{};base64,{}", p.mime, p.data) } },
+                { "type": "text", "text": s.text },
+            ]),
+        };
+        json!({ "role": role, "content": content })
+    };
+    let said = q.said.iter().enumerate().map(message);
+    if claude {
+        return json!({ "model": a.model, "max_tokens": ROOM, "system": q.system, "messages": said.collect::<Vec<_>>() });
+    }
+    let messages: Vec<Value> = std::iter::once(json!({ "role": "system", "content": q.system })).chain(said).collect();
+    let mut body = json!({ "model": a.model, "messages": messages });
+    // some allow very little unless they're told, while OpenAI and Google allow all there is
+    if a.service == Service::Compatible {
+        body["max_tokens"] = ROOM.into();
+    }
+    body
+}
+
+/// All texts that a request has, in their order: what it's told to do, and then what's said.
+pub fn texts_of(request: &Value) -> Vec<String> {
+    fn put(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) => out.push(s.clone()),
+            Value::Array(l) => l.iter().for_each(|p| put(&p["text"], out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    put(&request["system"], &mut out);
+    request["messages"].as_array().into_iter().flatten().for_each(|m| put(&m["content"], &mut out));
+    out
+}
+
+/// Asks a question. Gives nothing if the answer was cut off.
+pub fn answer(a: &Access, q: &Question) -> Result<Option<String>, String> {
+    let mut body = request(a, q);
+    if a.service == Service::Claude {
+        let v = send(a, "messages", Some(&body))?;
         match v["stop_reason"].as_str() {
             Some("refusal") => return Err(declined().into()),
             Some("max_tokens") => return Ok(None),
             _ => {}
         }
         let blocks = v["content"].as_array().into_iter().flatten();
-        blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect::<String>()
-    } else {
-        let messages: Vec<Value> = std::iter::once(json!({ "role": "system", "content": SYSTEM })).chain(said).collect();
-        let mut body = json!({ "model": a.model, "messages": messages });
-        // some allow very little unless they're told, while OpenAI and Google allow all there is
-        let limited = a.service == Service::Compatible;
-        if limited {
-            body["max_tokens"] = ROOM.into();
-        }
-        let mut v = send(a, "chat/completions", Some(&body));
-        // more than the model can do, or not known there
-        if limited && matches!(&v, Err(Failure { status: Some(400 | 413 | 422), .. })) {
-            body.as_object_mut().expect("made above").remove("max_tokens");
-            v = send(a, "chat/completions", Some(&body));
-        }
-        let v = v?;
-        let choice = &v["choices"][0];
-        if choice["finish_reason"] == "length" {
-            return Ok(None);
-        }
-        if let Some(r) = choice["message"]["refusal"].as_str() {
-            return Err(format!("{}: {r}", declined()));
-        }
-        choice["message"]["content"].as_str().unwrap_or_default().to_string()
-    };
-    let code = mermaid::find(&text);
-    if code.is_empty() { Err(not_a_diagram()) } else { Ok(Some(code.into())) }
+        return Ok(Some(blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect()));
+    }
+    let mut v = send(a, "chat/completions", Some(&body));
+    // more than the model can do, or not known there
+    if a.service == Service::Compatible && matches!(&v, Err(Failure { status: Some(400 | 413 | 422), .. })) {
+        body.as_object_mut().expect("made above").remove("max_tokens");
+        v = send(a, "chat/completions", Some(&body));
+    }
+    let v = v?;
+    let choice = &v["choices"][0];
+    if choice["finish_reason"] == "length" {
+        return Ok(None);
+    }
+    if let Some(r) = choice["message"]["refusal"].as_str() {
+        return Err(format!("{}: {r}", declined()));
+    }
+    Ok(Some(choice["message"]["content"].as_str().unwrap_or_default().to_string()))
+}
+
+/// The same, for what can't be asked for in a shorter way.
+pub fn whole_answer(a: &Access, q: &Question) -> Result<String, String> {
+    answer(a, q)?.ok_or_else(|| cut_off().into())
 }
 
 #[cfg(test)]
@@ -512,6 +589,54 @@ mod tests {
         assert_eq!(e, "The service didn't accept the key: invalid x-api-key");
         let e = diagram(&access(Service::OpenAi, "http://127.0.0.1:9/v1".into()), &user("x")).unwrap_err();
         assert!(e.starts_with("The service can't be reached"), "{e}");
+    }
+
+    /// Nothing that's shown or logged has the key, whatever the service says.
+    #[test]
+    fn a_key_isnt_repeated() {
+        let (at, _) = service("401 Unauthorized", json!({ "error": { "message": "Incorrect API key provided: secret. See our page" } }));
+        let e = diagram(&access(Service::OpenAi, at), &user("x")).unwrap_err();
+        assert!(!e.contains("secret") && e.contains("(key)"), "{e}");
+    }
+
+    #[test]
+    fn addresses_of_this_computer_are_told_apart() {
+        for a in ["http://localhost:11434/v1", "http://127.0.0.1", "https://LOCALHOST/v1", "http://[::1]:8080/v1"] {
+            assert!(is_here(a), "{a}");
+        }
+        let others = [
+            "http://localhost.example.com", "http://localhost@example.com/v1", "http://localhost:1@example.com/v1", "http://127.0.0.1.example.com",
+            "https://example.com/localhost", "ftp://localhost", "localhost", "http://10.0.0.1/v1", "http://example.com\\@localhost/",
+        ];
+        for a in others {
+            assert!(!is_here(a), "{a}");
+        }
+        assert!(!is_private("http://localhost:1@example.com/v1"));
+    }
+
+    /// Pictures go along in the way that each service wants, and the preview has the words of what's sent.
+    #[test]
+    fn questions_are_sent_as_they_are_shown() {
+        let q = Question {
+            system: "Read it.".into(),
+            said: user("What's on it?"),
+            picture: Some(Picture { mime: "image/png".into(), data: "AAAA".into() }),
+        };
+        for s in Service::ALL {
+            let (at, asked) = service("200 OK", match s {
+                Service::Claude => json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": "A map" }] }),
+                _ => json!({ "choices": [{ "finish_reason": "stop", "message": { "content": "A map" } }] }),
+            });
+            let a = access(s, at);
+            assert_eq!(whole_answer(&a, &q).unwrap(), "A map");
+            let sent = asked.join().unwrap().1;
+            assert_eq!(sent, request(&a, &q));
+            assert_eq!(texts_of(&sent), ["Read it.", "What's on it?"]);
+            let content = &sent["messages"].as_array().unwrap().last().unwrap()["content"][0];
+            let data = if s == Service::Claude { &content["source"]["data"] } else { &content["image_url"]["url"] };
+            assert!(data.as_str().unwrap().ends_with("AAAA"), "{sent}");
+            assert!(!sent.to_string().contains("secret"));
+        }
     }
 
     #[test]

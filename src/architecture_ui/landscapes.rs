@@ -82,6 +82,7 @@ impl App {
             if !self.view && item(ui, t("arch.import_model", "Import a model…"), "") {
                 self.ask_import();
             }
+            self.picture_entry(ui);
             if item(ui, t("arch.export_menu", "Export…"), "") {
                 self.ask_give(Some(crate::architecture::Scope::Landscape), None);
             }

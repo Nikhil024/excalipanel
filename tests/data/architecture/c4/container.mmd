@@ -1,0 +1,18 @@
+C4Container
+  title Library, inside
+
+  Person(reader, "Reader")
+  System_Ext(post, "Post", "Sends letters")
+
+  System_Boundary(library, "Library") {
+    Container(web, "Website", "TypeScript, React", "Finds and reserves books", $link="https://example.com/web")
+    Container(loans, "Loans API", "Rust", "Knows who has which book")
+    ContainerDb(books, "Books", "PostgreSQL", "All books, and who has them")
+    ContainerQueue(due, "Due dates", "Apache Kafka")
+  }
+
+  Rel(reader, web, "Looks for books", "HTTPS")
+  Rel_R(web, loans, "Asks for loans", "JSON, HTTPS")
+  Rel_D(loans, books, "Reads and writes")
+  Rel(loans, due, "Tells of new ones")
+  Rel(due, post, "Has reminders sent by")

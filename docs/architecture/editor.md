@@ -41,7 +41,8 @@ has another `Session::state`. Ordinary drawings don't come through any of this.
 - The recovery file is written like that of a drawing, at most every 3 seconds and only for unsaved changes
 - Closing a tab asks only if it's the last one of a project with unsaved changes. Quitting asks once for each project
 - Without a diagram in front there's nothing to draw on: tools and pasting say so, and AI apps get an error
-- AI apps change a diagram as the user does. Lines between objects are refused, as only the user can say what they stand for.
+- AI apps draw on a diagram as the user does. Whatever else they do with the tools for drawings goes through `App::cant_keep`, which only lets it
+  pass if the user allows changes. Lines between objects are refused, as only the user can say what they stand for.
   Their `undo` only works while theirs is the last step of the project
 - Marks never get into drawings: `loosen` takes them off what's pasted, opened or taken from the library
 - Undo takes back the last step of the project, whichever diagram it was on. The history of `Editor` isn't used on a diagram

@@ -155,6 +155,9 @@ impl App {
                 add(t("arch.keep_version", "Keep a version…"), group, Does::Run(|a, _| a.ask_keep_version()), false);
                 add(t("arch.new_proposal", "New proposal…"), group, Does::Run(|a, _| a.ask_new_draft()), false);
                 add(t("arch.export_menu", "Export…"), group, Does::Run(|a, _| a.ask_give(None, None)), false);
+                for (name, run) in crate::architecture_ui::ASSISTS {
+                    add(name(), group, Does::Run(run), false);
+                }
                 add(t("arch.import", "Import"), group, Does::Look(crate::architecture_ui::Page::Import), false);
             }
             let bar = t("app.toolbar", "Toolbar");

@@ -3,6 +3,8 @@
 //! A project has one [`Session`], whatever number of tabs show it. A tab only has the elements that its diagram was
 //! last shown with. At each quiet moment [`App::sync`] makes commands of what was changed in them.
 
+mod ai_settings;
+mod assist;
 mod canvas;
 mod choose;
 mod connections;
@@ -30,6 +32,7 @@ mod overview;
 mod pages;
 mod playback;
 mod relations;
+mod review;
 mod search;
 mod shapes;
 mod table;
@@ -39,6 +42,9 @@ mod technologies;
 mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
+pub use ai_settings::AiSettings;
+pub(crate) use assist::ASSISTS;
+pub use assist::{Asking, Assist, Purpose};
 pub use choose::{Chooser, Goal};
 pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;
@@ -57,6 +63,7 @@ pub use overview::{Local, today};
 pub use search::Search;
 pub use flow_index::{FlowIndex, Used};
 pub use pages::Page;
+pub use review::Review;
 pub use viewer::{Layout, layout, lines};
 
 use crate::app::{App, Recovery};
@@ -124,6 +131,7 @@ pub struct Panels {
     pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
     pub filters: filters::Filters,
+    pub assist: Assist,
     pub flows: Flows,
     pub flow_index: FlowIndex,
     pub history: HistoryPage,
@@ -626,6 +634,12 @@ impl App {
         if !a.wishes.is_empty() {
             return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
         }
+        if s.is_read_only() {
+            return Some("A version is shown, which can only be looked at (read-only)".into());
+        }
+        if !self.prefs.architecture_ai.changes && !crate::architecture::tools::only_draws(&a.commands) {
+            return Some(crate::model_tools::NOT_ALLOWED.into());
+        }
         let wrong = || crate::architecture::would(s.model(), &a.commands, crate::model::now_ms()).err().map(|e| e.message);
         let harm = || (!self.harm_of(&a.commands).is_empty()).then(|| "Steps of flows are about this, so only the user can change it".to_string());
         a.refused.or_else(wrong).or_else(harm).map(|e| e.trim_end_matches('.').into())
@@ -825,7 +839,7 @@ pub fn is_model(path: &Path, text: &str) -> bool {
         model_objects: serde_json::Value,
     }
     let ours = |h: Head| h.format == crate::architecture::FORMAT || !h.model_objects.is_null();
-    yaml || serde_json::from_str::<Head>(text).is_ok_and(ours)
+    yaml || crate::architecture::is_c4(text) || serde_json::from_str::<Head>(text).is_ok_and(ours)
 }
 
 /// What's copied from a diagram is only drawn elsewhere: its objects can be changed like any shapes, and stay together.

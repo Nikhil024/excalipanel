@@ -48,6 +48,7 @@ pub mod mcp;
 pub mod mermaid;
 pub mod minimap;
 pub mod model;
+pub mod model_tools;
 pub mod note;
 pub mod originals;
 pub mod pdf;

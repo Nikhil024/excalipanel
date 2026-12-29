@@ -291,6 +291,7 @@ impl App {
             self.allow_agents(&ui.ctx().clone(), allow);
             self.save_preferences();
         }
+        self.architecture_ai_page(ui);
     }
 }
 

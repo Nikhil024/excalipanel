@@ -2,10 +2,13 @@
 //!
 //! What's here is plain data and has no interface. `docs/architecture/contract.md` tells the rules.
 
+mod arrange;
 mod boundary;
+mod c4_mermaid;
 mod change;
 mod combine;
 mod command;
+pub mod context;
 mod data;
 mod dependencies;
 mod exchange;
@@ -25,6 +28,7 @@ pub mod overlay;
 pub mod picture;
 pub mod report;
 pub mod report_pdf;
+pub mod proposal;
 mod run;
 mod scene;
 pub mod search;
@@ -33,9 +37,12 @@ mod session;
 mod sketch;
 mod tables;
 pub mod technologies;
+pub mod tools;
 mod usage;
 
+pub use arrange::*;
 pub use boundary::*;
+pub use c4_mermaid::*;
 pub use change::*;
 use change::remap_elements;
 pub use combine::*;

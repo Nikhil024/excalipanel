@@ -70,6 +70,8 @@ pub struct Import {
     pub from_icepanel: bool,
     /// The objects that are new, by their ids in the model.
     pub created: Vec<Id>,
+    /// What was passed over without harm, or should be looked at. The import can be done all the same.
+    pub notes: Vec<Issue>,
 }
 
 type Lines = HashMap<String, usize>;
@@ -304,7 +306,22 @@ impl Lists<'_> {
 /// Looks at a file for a model. `project` is the id of the project, to know its own exports again.
 pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
     let mut out = Import::default();
-    let (mut v, mut lines) = match parse(text) {
+    let of = |id: &str| m.objects.values().find(|o| o.external_id.as_deref() == Some(id) && o.kind != ObjectKind::Root);
+    let mut c4 = None;
+    let read = if super::is_c4(text) && text.len() <= MOST_BYTES {
+        let mut c = super::read_c4(text, &|id| of(id).map(|o| o.kind));
+        out.notes = std::mem::take(&mut c.notes);
+        if !c.issues.is_empty() {
+            out.issues = c.issues;
+            return out;
+        }
+        let read = (std::mem::take(&mut c.file), std::mem::take(&mut c.lines));
+        c4 = Some(c.views);
+        Ok(read)
+    } else {
+        parse(text)
+    };
+    let (mut v, mut lines) = match read {
         Ok(v) => v,
         Err(e) => {
             out.issues.push(e);
@@ -568,6 +585,10 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                 keys.retain(|k| f.get(k).is_some());
                 let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
                 let changes = with_links(changes, &keys_said, &o.links, &x.links, new_id);
+                if c4.is_some() && known == Known::Update && changes.contains_key("name") {
+                    let message = format!("“{}” is {} here already, which gets this name. If it's something else, give it another name to refer to it by.", o.id, x.name);
+                    out.notes.push(Issue { path: path.clone(), line: lines.get(path).copied(), message });
+                }
                 let mut act = act_on(&mut commands, Kind::Object, &id, changes, known);
                 if known == Known::Update && o.parent.is_some() && x.parent != parent {
                     commands.extend(parent.map(|p| Command::Move { object: id.clone(), parent: p }));
@@ -691,6 +712,14 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             l.issue(if at.is_empty() { "" } else { &field }, e.message);
         }
         (commands, out.effects) = (p.commands, p.effects);
+        if let (Some(views), true, Ok(after)) = (c4, l.issues.is_empty(), super::tried(m, &commands, time)) {
+            let (more, told) = super::views(&after, &views, new_id);
+            commands.extend(more);
+            for (i, (name, new)) in told.into_iter().enumerate() {
+                let action = new.map_or(Action::Keep, |n| if n { Action::New } else { Action::Update });
+                out.rows.push(Row { path: format!("diagrams[{i}]"), kind: Kind::Diagram, name, action });
+            }
+        }
     }
     out.issues = l.issues;
     out.commands = if out.issues.is_empty() { commands } else { vec![] };

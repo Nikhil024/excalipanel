@@ -13,6 +13,7 @@ use crate::geom::*;
 use crate::layout::{Direction, Plan, layered};
 use crate::link::PATIENCE;
 use crate::model::*;
+use crate::model_tools;
 use crate::pdf;
 use crate::raster::{self, Images};
 use crate::shape;
@@ -104,7 +105,7 @@ pub fn tools() -> Value {
         json!({ "name": name, "title": title, "description": description, "inputSchema": input,
             "annotations": { "title": title, "readOnlyHint": reads, "destructiveHint": destroys, "openWorldHint": false } })
     };
-    json!([
+    let mut all = json!([
         tool("get_drawing", "Read the drawing",
             "Lists what's in the open drawing: ids, types, positions, texts, colours and what arrows connect, and what the user has selected.",
             schema(json!({ "ids": id_list }), &[]), true, false),
@@ -166,7 +167,9 @@ pub fn tools() -> Value {
                 "each_frame": { "type": "boolean", "description": "For PDF: put each frame on its own page when frames exist, without what's outside of them (default true; set false to put everything on one page)" },
                 "embed_scene": { "type": "boolean", "description": "For PNG and SVG: include editable drawing data inside the file (default false)" },
             }), &["path"]), false, true),
-    ])
+    ]);
+    all.as_array_mut().expect("a list").extend(model_tools::tools());
+    all
 }
 
 // --------------------------------------------------------------- the arguments
@@ -837,7 +840,7 @@ impl App {
         link.receive();
         let mut later = std::collections::VecDeque::new();
         for r in std::mem::take(&mut link.waiting) {
-            let reads = matches!(r.tool.as_str(), "get_drawing" | "view_drawing");
+            let reads = matches!(r.tool.as_str(), "get_drawing" | "view_drawing") || model_tools::knows(&r.tool) == Some(true);
             // someone who only typed nothing yet is still busy
             let busy = !matches!(self.canvas.gesture, Gesture::None)
                 || self.canvas.editing.is_some()
@@ -874,6 +877,9 @@ impl App {
         if let Some(t) = known.as_array().into_iter().flatten().find(|t| t["name"] == tool) {
             check(args, &t["inputSchema"], "")?;
         }
+        if model_tools::knows(tool).is_some() {
+            return self.do_with_model(ctx, tool, args, &who);
+        }
         match tool {
             "get_drawing" => self.describe_drawing(args),
             "view_drawing" => self.picture(args),
@@ -907,7 +913,12 @@ impl App {
                     }
                 };
                 self.ed.selected = before.1.into_iter().filter(|i| self.ed.get(i).is_some()).collect();
+                // the history of a project has who did it
+                let own = self.session_mut().map(|s| std::mem::replace(&mut s.author, who.clone()));
                 self.keep_changes();
+                if let (Some(own), Some(s)) = (own, self.session_mut()) {
+                    s.author = own;
+                }
                 let state = self.session().map(|s| s.state());
                 if let Some(v) = &mut self.arch {
                     v.agent = state;

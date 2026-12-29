@@ -34,6 +34,10 @@ pub enum ArchitectureDialog {
     /// Asks before something is gone from the model, and tells what goes with it.
     Delete { kind: Kind, id: Id, name: String, gone: Vec<(String, Vec<String>)>, problem: Option<String> },
     Knowledge(super::KnowledgeDialog),
+    /// Shows what an AI service would get, and then what it says.
+    Assist(Box<super::Asking>),
+    /// What somebody proposes, to be taken over or not.
+    Review(Box<super::Review>),
 }
 
 pub fn level_word(l: Level) -> &'static str {
@@ -145,6 +149,8 @@ impl App {
         match d {
             ArchitectureDialog::Plan(a) => self.plan_dialog(ui, a),
             ArchitectureDialog::Give(g) => self.give_dialog(ui, g),
+            ArchitectureDialog::Assist(a) => self.assist_dialog(ui, a),
+            ArchitectureDialog::Review(r) => self.review_dialog(ui, r),
             ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
             ArchitectureDialog::History(d) => self.history_dialog(ui, d),
             ArchitectureDialog::Draft(d) => self.draft_dialog(ui, d),
