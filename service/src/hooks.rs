@@ -639,7 +639,7 @@ impl Service {
         let mut made = 0;
         for (hook, organization, landscape, seq, events, edited) in behind {
             // one that's damaged doesn't keep others from theirs
-            match self.gather(&hook, &organization, &landscape, seq, &serde_json::from_str::<Vec<String>>(&events)?, edited, most) {
+            match self.gather([&hook, &organization, &landscape], seq, &serde_json::from_str::<Vec<String>>(&events)?, edited, most) {
                 Ok(n) => made += n,
                 Err(e) => eprintln!("events of {landscape}: {e}"),
             }
@@ -647,7 +647,7 @@ impl Service {
         Ok(made)
     }
 
-    fn gather(&self, hook: &str, organization: &str, landscape: &str, mut at: i64, events: &[String], edited: i64, most: i64) -> Result<usize> {
+    fn gather(&self, [hook, organization, landscape]: [&str; 3], mut at: i64, events: &[String], edited: i64, most: i64) -> Result<usize> {
         let mut made = 0;
         loop {
             let rows: Vec<(i64, Option<String>, String)> = {
