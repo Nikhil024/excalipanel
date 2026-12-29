@@ -40,6 +40,10 @@ Admins get a mail when somebody asks, after three days, and after ten. That's al
 it's decided. It's looked at each week whether the record is still there. If it's gone for three days, the domain doesn't count any more, as it
 could be somebody else's by now.
 
+### By single sign-on
+
+With an identity provider of your company people come in by that, with what their groups there say, and nobody else does if you want that: see [single sign-on](single-sign-on.md).
+
 ## People and what they may do
 
 | Role | |
@@ -110,3 +114,7 @@ server looks at it, sees which organization it's from, and takes it or says why 
 - If you change it while it's being looked at, the proposal is taken back
 
 Landscapes have their own copy of each technology they use, so nothing in a diagram ever disappears because somebody tidied up a list.
+
+## Who did what
+
+Admins see who signed in, looked at something, changed or exported it, and what was done to people, links and keys, in the [audit log](audit-log.md). It can be sent on to where your company collects such things.

@@ -5,9 +5,9 @@ use crate::hub::{Event, MOST_MISSED, with_images};
 use crate::identity::{COOKIE, Me, STATE, Signed, Waiting, cookie};
 use crate::orgs::{Caller, caller};
 use crate::policy::{Access, Right, Role};
-use crate::{Service, store};
+use crate::{Service, audit, request, store};
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Query, Request as Asked, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, RawQuery, Request as Asked, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{self, Sse};
@@ -30,7 +30,7 @@ const MB: usize = 1 << 20;
 
 /// Does something with the database away from what waits for others.
 pub async fn apart<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-    tokio::task::spawn_blocking(f).await.map_err(|e| Error::Broken(format!("a task: {e}")))?
+    tokio::task::spawn_blocking(request::carried(f)).await.map_err(|e| Error::Broken(format!("a task: {e}")))?
 }
 
 /// Who asks. What changes something can't be asked for by a page of somebody else, for which the browser would send the cookie.
@@ -41,8 +41,16 @@ pub async fn me(s: &App, headers: &HeaderMap, method: &Method) -> Result<Me> {
         if changes && me.by_cookie && headers.get("x-excalipanel").is_none() {
             return Err(Error::NotAllowed("The header X-Excalipanel is missing.".into()));
         }
+        is_asking(&me);
         Ok(me)
     }).await
+}
+
+/// From here on it's known who the request that's being answered is from.
+pub(crate) fn is_asking(me: &Me) {
+    if let Some(r) = request::now() {
+        let _ = r.me.set(me.clone());
+    }
 }
 
 /// Who asks, and what they may do with the landscape in the address.
@@ -91,10 +99,12 @@ pub fn router(s: App) -> Router {
         .route("/sign-in/back", get(signed_in))
         .nest("/api", api)
         .merge(crate::pages::routes())
+        .merge(crate::sso::routes())
         .merge(crate::assistants::routes())
         .merge(crate::mcp::routes())
         .layer(middleware::from_fn(crate::pages::told))
         .merge(crate::viewer::routes())
+        .layer(middleware::from_fn_with_state(s.clone(), audit::kept))
         .layer(middleware::from_fn(careful))
         .with_state(s)
 }
@@ -114,7 +124,7 @@ async fn known_first(State(s): State<App>, r: Asked, next: Next) -> Response {
 
 /// What every answer has, whatever it is.
 async fn careful(r: Asked, next: Next) -> Response {
-    let private = r.uri().path().starts_with("/api") || r.uri().path().starts_with("/sign-in");
+    let private = ["/api", "/sign-in", "/saml"].iter().any(|p| r.uri().path().starts_with(p));
     let mut a = next.run(r).await;
     let h = a.headers_mut();
     let mut put = |k: header::HeaderName, v: &'static str| {
@@ -138,7 +148,7 @@ async fn health(State(s): State<App>) -> Result<Json<Value>> {
 
 // ----------------------------------------------------------------------- signing in
 
-fn device_of(h: &HeaderMap) -> String {
+pub(crate) fn device_of(h: &HeaderMap) -> String {
     let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or_default();
     let find = |l: &[&'static str]| l.iter().find(|w| agent.contains(**w)).copied();
     let browser = find(&["Firefox", "Edg", "Chrome", "Safari"]).map_or("A browser", |b| if b == "Edg" { "Edge" } else { b });
@@ -148,13 +158,14 @@ fn device_of(h: &HeaderMap) -> String {
     }
 }
 
-fn set_cookie(s: &App, name: &str, value: &str, seconds: i64) -> HeaderValue {
+pub(crate) fn set_cookie(s: &App, name: &str, value: &str, seconds: i64) -> HeaderValue {
     let secure = if s.config.is_secure() { "; Secure" } else { "" };
     HeaderValue::from_str(&format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}{secure}")).expect("nothing odd is in it")
 }
 
-async fn sign_in(State(s): State<App>, Query(q): Query<Asking>) -> Result<Response> {
-    let app = match q.get("app") {
+/// The app that somebody signs in from, if they do.
+pub(crate) fn waiting(q: &Asking) -> Result<Option<Waiting>> {
+    Ok(match q.get("app") {
         None => None,
         Some(p) => {
             let port = p.parse::<u16>().ok().filter(|p| *p >= 1024).ok_or_else(|| Error::Bad("The app can't be reached there.".into()))?;
@@ -162,7 +173,18 @@ async fn sign_in(State(s): State<App>, Query(q): Query<Asking>) -> Result<Respon
             let (Some(state), Some(challenge)) = (word("state"), word("challenge")) else { return Err(Error::Bad("The app didn't say all that's needed.".into())) };
             Some(Waiting { port, state, challenge, device: q.get("device").cloned().unwrap_or("Excalipanel".into()) })
         }
-    };
+    })
+}
+
+async fn sign_in(State(s): State<App>, RawQuery(raw): RawQuery, Query(q): Query<Asking>) -> Result<Response> {
+    let app = waiting(&q)?;
+    if app.is_some() && !q.contains_key("with") {
+        // from the app nobody has said yet how they'd like to sign in, if there's a choice
+        let t = s.clone();
+        if apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active)", [], |r| r.get::<_, bool>(0))?)).await? {
+            return Ok(Redirect::to(&format!("/sign-in/choose?{}", raw.unwrap_or_default())).into_response());
+        }
+    }
     let next = q.get("next").map_or("/", |n| n.as_str());
     let (to, state) = s.identity.begin(s.now(), next, app, q.contains_key("other")).await?;
     let mut r = Redirect::to(&to).into_response();
@@ -195,8 +217,9 @@ struct HandOff {
     verifier: String,
 }
 
-async fn hand_off(State(s): State<App>, Json(h): Json<HandOff>) -> Result<Json<Value>> {
-    apart(move || Ok(Json(json!({ "token": s.hand_off(&h.code, &h.verifier)? })))).await
+async fn hand_off(State(s): State<App>, headers: HeaderMap, Json(h): Json<HandOff>) -> Result<Json<Value>> {
+    let had = crate::v1::bearer(&headers).ok().map(String::from);
+    apart(move || Ok(Json(json!({ "token": s.hand_off(&h.code, &h.verifier, had.as_deref())? })))).await
 }
 
 async fn sign_out(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Response> {
@@ -211,9 +234,9 @@ async fn sign_out(State(s): State<App>, method: Method, headers: HeaderMap) -> R
 async fn who_am_i(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
     let me = me(&s, &headers, &method).await?;
     apart(move || {
-        let founder = s.config.founders.is_empty() || s.config.founders.contains(&me.email.to_lowercase());
+        let founder = !me.alone && (s.config.founders.is_empty() || s.config.founders.contains(&me.email.to_lowercase()));
         Ok(Json(json!({
-            "user": me.user, "name": me.name, "email": me.email, "session": me.session, "preferences": s.preferences(&me)?,
+            "user": me.user, "name": me.name, "email": me.email, "session": me.session, "alone": me.alone, "preferences": s.preferences(&me)?,
             "organizations": s.organizations(&me.user)?, "canAddOrganizations": founder,
         })))
     }).await
@@ -522,6 +545,8 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         let ours = of.is_none_or(|n| t.store.name().is_ok_and(|x| x == n)) && after <= t.store.seq(&id)?;
         Ok((if ours { t.store.changes_after(&id, after, MOST_MISSED)? } else { None }, news))
     }).await?;
+    // the task that listens isn't a part of this request any more, but it's still this person who does
+    let asking = request::now();
     let left = Left { s: s.clone(), landscape: l.clone(), at: q.get("as").and_then(|a| checked(a).ok()) };
     tokio::spawn(async move {
         let _left = left;
@@ -542,9 +567,18 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         if send.send(Ok(word("ready"))).await.is_err() {
             return;
         }
-        let still = async |s: &App| -> bool {
+        // nothing if they're only to sign in once more
+        let still = async |s: &App| -> Option<bool> {
             let (s, l, user, session) = (s.clone(), l.clone(), me.user.clone(), me.session.clone());
-            apart(move || Ok(s.is_session(&session)? && caller(&s.store.db(), &l, &user).is_ok())).await.unwrap_or(false)
+            let r = Arc::new(request::Request { time: s.now(), me: asking.as_ref().map(|a| a.me.clone()).unwrap_or_default(), ..Default::default() });
+            let done = request::within(r, apart(move || {
+                if !s.is_session(&session)? {
+                    return Ok(Some(false));
+                }
+                let c = caller(&s.store.db(), &l, &user);
+                Ok(if matches!(c, Err(Error::Sso(_))) { None } else { Some(c.is_ok()) })
+            })).await;
+            done.unwrap_or(Some(false))
         };
         // a session also ends by itself, however much happens meanwhile
         let mut look = tokio::time::interval(s.config.look);
@@ -560,21 +594,28 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
                         Err(_) => true,
                     };
                     if mine {
-                        if !still(&s).await {
-                            let _ = send.send(Ok(word("no-access"))).await;
-                            return;
+                        match still(&s).await {
+                            Some(true) => {}
+                            Some(false) => {
+                                let _ = send.send(Ok(word("no-access"))).await;
+                                return;
+                            }
+                            // it asks again, and is told why there's nothing
+                            None => return,
                         }
                         if send.send(Ok(word("access"))).await.is_err() {
                             return;
                         }
                     }
                 }
-                _ = look.tick() => {
-                    if !still(&s).await {
+                _ = look.tick() => match still(&s).await {
+                    Some(true) => {}
+                    Some(false) => {
                         let _ = send.send(Ok(word("no-access"))).await;
                         return;
                     }
-                }
+                    None => return,
+                },
                 e = news.recv() => match e {
                     Ok(Event::Change(d)) if d.seq <= at => {}
                     Ok(Event::Change(d)) if d.seq == at + 1 => {

@@ -189,6 +189,7 @@ impl Service {
         let n = NewKey { name, level: if y.write { Level::Write } else { Level::Read }, landscapes: y.landscapes.clone(), days: y.days };
         // the key itself isn't told to anybody, only what's made from it
         let (key, _) = self.add_assistant(&y.organization, user, &n)?;
+        crate::request::note(|n| n.organization = Some(y.organization.clone()));
         let code = secret();
         self.store.db().execute("UPDATE assistant_clients SET used = ? WHERE id = ?", params![self.now(), y.client])?;
         let q = "INSERT INTO assistant_codes (print, client, key, back, challenge, ends) VALUES (?, ?, ?, ?, ?, ?)";
@@ -280,6 +281,7 @@ impl Service {
             "read" => k.level = Level::Read,
             _ => return Err(Error::NotAllowed("The organization doesn't let assistants in.".into())),
         }
+        crate::keys::is_asking(&k);
         Ok(k)
     }
 
@@ -371,11 +373,11 @@ async fn token(State(s): State<App>, b: Bytes) -> Result<Response, No> {
     let done = match given("grant_type")?.as_str() {
         "authorization_code" => {
             let (code, back, verifier) = (given("code")?, given("redirect_uri")?, given("code_verifier")?);
-            tokio::task::spawn_blocking(move || s.redeem(&client, &code, &back, &verifier)).await
+            tokio::task::spawn_blocking(crate::request::carried(move || s.redeem(&client, &code, &back, &verifier))).await
         }
         "refresh_token" => {
             let token = given("refresh_token")?;
-            tokio::task::spawn_blocking(move || s.refresh(&client, &token)).await
+            tokio::task::spawn_blocking(crate::request::carried(move || s.refresh(&client, &token))).await
         }
         _ => return Err(No("unsupported_grant_type", "There's authorization_code and refresh_token.".into())),
     };
@@ -391,7 +393,8 @@ async fn asks(State(s): State<App>, method: Method, headers: HeaderMap, Query(q)
         let (client, back) = (checked(&get("client"))?, get("back"));
         let name = s.client(&client, &back)?;
         let mut all = vec![];
-        for o in s.organizations(&me.user)? {
+        // one that needs its single sign-on isn't offered until they came in by that
+        for o in s.organizations(&me.user)?.into_iter().filter(|o| o.sign_in.is_none()) {
             let landscapes: Vec<Value> = s.landscapes(&o.id, &me.user)?.into_iter().map(|l| json!({ "id": l.id, "name": l.name, "edit": l.access == Access::Edit })).collect();
             all.push(json!({ "id": o.id, "name": o.name, "assistants": o.settings.assistants, "landscapes": landscapes }));
         }
@@ -424,6 +427,9 @@ async fn revoke(State(s): State<App>, method: Method, headers: HeaderMap, Path(k
     apart(move || {
         // also after leaving the organization
         let o: Option<Id> = s.store.db().query_row("SELECT organization FROM keys WHERE id = ? AND person = ?", params![k, me.user], |r| r.get(0)).optional()?;
+        if me.alone && let Some(o) = &o {
+            crate::sso::fits(&s.store.db(), o, &me.user)?;
+        }
         s.revoke_key(&o.ok_or(Error::NotFound)?, &me.user, &k)
     }).await?;
     Ok(StatusCode::NO_CONTENT)

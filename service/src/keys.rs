@@ -203,7 +203,9 @@ fn standing(db: &Connection, id: &str) -> Result<Option<Standing>> {
             if s.assistants != "write" {
                 k.level = Level::Read;
             }
-            s.assistants != "off"
+            // whoever isn't let in by their company any more doesn't go on by way of an assistant
+            let known = crate::request::now().map_or(Ok(true), |r| crate::sso::still_known(db, &k.organization, k.person.as_deref().unwrap_or_default(), r.time))?;
+            known && s.assistants != "off"
         }
     };
     Ok(fine.then_some(k))
@@ -249,6 +251,13 @@ pub fn organization_of(db: &Connection, id: &str) -> Result<Option<Id>> {
     Ok(standing(db, id)?.map(|k| k.organization))
 }
 
+/// From here on it's known which program the request that's being answered is from.
+pub(crate) fn is_asking(k: &Key) {
+    if let Some(r) = crate::request::now() {
+        let _ = r.program.set(crate::request::Program { id: k.id.clone(), organization: k.organization.clone() });
+    }
+}
+
 impl Service {
     /// Who a key is, if it still works.
     pub fn key(&self, token: &str) -> Result<Key> {
@@ -266,6 +275,7 @@ impl Service {
         // it's still a key, but the organization doesn't want any
         let s = standing(&db, &k.id)?.ok_or_else(|| Error::NotAllowed("The organization doesn't let other programs in.".into()))?;
         k.level = s.level;
+        is_asking(&k);
         if used.is_none_or(|u| now - u > 5 * 60 * 1000) {
             db.execute("UPDATE keys SET used = ? WHERE id = ?", params![now, k.id])?;
         }

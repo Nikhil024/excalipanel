@@ -9,7 +9,7 @@ use crate::invites::{DAY, Given, Grants, are_here, enter, organization_name};
 use crate::mail::{self, Mail};
 use crate::orgs::{admin, read, word};
 use crate::policy::{Access, Role};
-use crate::{Service, new_id, secret};
+use crate::{Service, new_id, request, secret};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
@@ -142,6 +142,17 @@ fn domain(s: &str) -> Result<String> {
     Ok(s)
 }
 
+/// Domains of people from outside. Nobody has to show that these are theirs, as all they get is what a link shows.
+pub(crate) fn guests(l: &[String]) -> Result<Vec<String>> {
+    if l.len() > 100 {
+        return Err(Error::Bad("There can be 100 domains at most.".into()));
+    }
+    let mut out: Vec<String> = l.iter().filter(|d| !d.trim().is_empty()).map(|d| domain(d)).collect::<Result<_>>()?;
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
 fn record_of(domain: &str) -> String {
     format!("_excalipanel.{domain}")
 }
@@ -227,6 +238,10 @@ impl Service {
             admin(t, organization, user)?;
             Self::one_domain(t, organization, id)?;
             t.execute("DELETE FROM domains WHERE id = ?", [id])?;
+            let left: i64 = t.query_row("SELECT count(*) FROM domains WHERE organization = ? AND proven IS NOT NULL", [organization], |r| r.get(0))?;
+            if left == 0 && crate::sso::is_active(t, organization)? {
+                return Err(Error::Conflict("Single sign-on only lets people in who have an address at a domain of yours, and this is the last one. Turn it off first.".into()));
+            }
             Ok(())
         })
     }
@@ -290,6 +305,9 @@ impl Service {
 
     /// The organizations that whoever asks can get into by their address.
     pub fn joinable(&self, me: &Me) -> Result<Vec<Joinable>> {
+        if me.alone {
+            return Ok(vec![]);
+        }
         let db = self.store.db();
         let q = "SELECT d.organization, o.name FROM domains d JOIN organizations o ON o.id = d.organization WHERE d.proven IS NOT NULL
             AND d.domain = ?1 AND NOT EXISTS (SELECT 1 FROM members m WHERE m.organization = d.organization AND m.user = ?2) ORDER BY o.name COLLATE NOCASE";
@@ -320,6 +338,10 @@ impl Service {
 
     /// Joins, or asks to. Gives whether they're in.
     pub fn join(&self, me: &Me, organization: &str, words: &str) -> Result<bool> {
+        if me.alone {
+            return Err(Error::NotFound);
+        }
+        request::note(|n| n.organization = Some(organization.into()));
         let now = self.now();
         let words: String = words.chars().filter(|c| !c.is_control() || *c == '\n').take(500).collect();
         let is_in = self.store.all(|t| {

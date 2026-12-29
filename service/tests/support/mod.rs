@@ -3,6 +3,7 @@
 
 pub mod company;
 pub mod receiver;
+pub mod saml;
 
 use excalidraw_rs::architecture::shared::{Deed, Delta, Request};
 use excalidraw_rs::architecture::{Command, Id, Kind, Model, Project};
@@ -420,6 +421,17 @@ pub struct Events {
 }
 
 impl Events {
+    /// Whether it ends without a word about why.
+    pub fn closes(&self) -> bool {
+        loop {
+            match self.next().0.as_str() {
+                "end" => return true,
+                "no-access" => return false,
+                _ => {}
+            }
+        }
+    }
+
     #[track_caller]
     pub fn next(&self) -> (String, Value) {
         self.get.recv_timeout(Duration::from_secs(10)).expect("something happens")

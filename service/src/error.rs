@@ -15,6 +15,8 @@ pub enum Error {
     NotFound,
     /// They may see that it's there, but not do this.
     NotAllowed(String),
+    /// They're in the organization, but have to come in by its single sign-on first.
+    Sso(Id),
     /// What was sent makes no sense.
     Bad(String),
     /// It can't be done as things are.
@@ -75,6 +77,7 @@ impl Error {
             Error::SignIn => (StatusCode::UNAUTHORIZED, "sign-in", s("Sign in first.")),
             Error::NotFound => (StatusCode::NOT_FOUND, "not-found", s("This isn't there, or it isn't for you.")),
             Error::NotAllowed(m) => (StatusCode::FORBIDDEN, "not-allowed", m.clone()),
+            Error::Sso(_) => (StatusCode::FORBIDDEN, "sso", s("This organization needs its single sign-on. Sign in with that first.")),
             Error::Bad(m) => (StatusCode::BAD_REQUEST, "bad-request", m.clone()),
             Error::Conflict(m) => (StatusCode::CONFLICT, "conflict", m.clone()),
             Error::Wrong(e) => (StatusCode::UNPROCESSABLE_ENTITY, "wrong", e.message.clone()),
@@ -106,6 +109,7 @@ impl IntoResponse for Error {
         match self {
             Error::Wrong(e) => v["wrong"] = json!(e),
             Error::Both(l) => v["both"] = json!(l),
+            Error::Sso(o) => (v["signIn"], v["organization"]) = (json!(format!("/sign-in/saml/{o}")), json!(o)),
             _ => {}
         }
         (status, Json(v)).into_response()

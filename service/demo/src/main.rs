@@ -118,6 +118,8 @@ fn main() {
     let data = std::env::temp_dir().join(format!("excalipanel-demo-{}", new_id()));
     let mut config = Config::at(data.clone(), &address);
     config.provider = Some(Provider { issuer: issuer.clone(), client: "excalipanel".into(), secret: "demo".into(), name: "the demo".into() });
+    // what single sign-on and the log can be tried with, see docs/architecture/single-sign-on.md
+    config.outside.inside = vec!["http://localhost:8181".into(), "http://localhost:9000".into()];
     let s = Service::open(config, real_clock()).unwrap();
     let r = api::router(s.clone());
     run.spawn(async move { axum::serve(web, r.into_make_service_with_connect_info::<std::net::SocketAddr>()).await });
@@ -130,6 +132,9 @@ fn main() {
         let everywhere = if *role == "viewer" { "view" } else { "edit" };
         s.store.db().execute("INSERT INTO members (organization, user, role, everywhere, joined) VALUES (?, ?, ?, ?, ?)", (&o, id, role, everywhere, s.now())).unwrap();
     }
+    // elsewhere that's shown by a record in the DNS
+    let q = "INSERT INTO domains (id, organization, domain, word, mode, role, everywhere, created, proven, checked) VALUES (?1, ?2, 'example.com', ?1, 'ask', 'viewer', 'view', ?3, ?3, ?3)";
+    s.store.db().execute(q, (new_id(), &o, s.now())).unwrap();
     ask(&address, &ann, "PATCH", &format!("/api/organizations/{o}"), json!({ "settings": { "links": true, "integrations": true, "assistants": "write" } }));
     let p = Project::parse(include_str!("../../../assets/architecture/checkout.excalipanel")).unwrap();
     let l = s.store.add_landscape(&o, &ids[0], None, &p, s.now()).unwrap();
@@ -154,6 +159,8 @@ It runs, only for this computer. Stop it with Ctrl+C, and everything in it is go
                      Then Shared landscapes on the first page, with {address} as the server
   For programs       {address}/reference
                      curl -H \"Authorization: Bearer {k}\" {address}/api/v1/landscapes
+  Single sign-on     {address}/o/{o}/sign-in
+  Audit log          {address}/o/{o}/audit
   For an assistant   claude mcp add --transport http excalipanel-demo {address}/mcp
 ", link["address"].as_str().unwrap_or_default());
     let _ = run.block_on(tokio::signal::ctrl_c());

@@ -4,6 +4,7 @@ pub mod activity;
 pub mod api;
 pub mod asked;
 pub mod assistants;
+pub mod audit;
 pub mod backups;
 pub mod comments;
 pub mod config;
@@ -25,8 +26,12 @@ pub mod orgs;
 pub mod outside;
 pub mod pages;
 pub mod policy;
+pub mod request;
+pub mod saml;
 pub mod shown;
+pub mod sso;
 pub mod store;
+pub mod stream;
 pub mod suggest;
 pub mod teams;
 pub mod v1;
@@ -46,6 +51,9 @@ pub struct Service {
     pub identity: identity::Identity,
     pub meters: keys::Meters,
     pub asked: v1::Asked,
+    /// Whoever is on the way to an identity provider of an organization.
+    pub flows: sso::Flows,
+    pub audited: audit::Lately,
     /// In milliseconds since 1970. Another one in tests.
     pub clock: Clock,
 }
@@ -66,7 +74,7 @@ impl Service {
         v1::jobs::after_restart(&store, clock())?;
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
-        Ok(Arc::new(Service { hub, store, identity, clock, config, meters: Default::default(), asked: Default::default() }))
+        Ok(Arc::new(Service { hub, store, identity, clock, config, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default() }))
     }
 
     pub fn now(&self) -> i64 {

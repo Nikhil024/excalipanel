@@ -3,7 +3,7 @@
 use crate::error::{Error, Result};
 use crate::keys::people_only;
 use crate::policy::{self, Access, Right, Role};
-use crate::{Service, new_id};
+use crate::{Service, new_id, request};
 use excalidraw_rs::architecture::{Id, Project};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -29,12 +29,18 @@ pub struct Settings {
     pub integrations: bool,
     /// What assistants may do in the name of whoever lets them in: `off`, `read` or `write`.
     pub assistants: String,
+    /// Whether whoever has a link also has to say who they are, by the single sign-on of the organization.
+    pub links_sso: bool,
+    /// People with an address at one of these may use links then, besides those at the domains of the organization.
+    pub guest_domains: Vec<String>,
+    /// For how many days it's kept who did what.
+    pub audit_days: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         // what gives something away has to be turned on
-        Settings { line: "curved".into(), editors_invite: false, links: false, editors_share: false, ai: false, ai_models: vec![], integrations: false, assistants: "off".into() }
+        Settings { line: "curved".into(), editors_invite: false, links: false, editors_share: false, ai: false, ai_models: vec![], integrations: false, assistants: "off".into(), links_sso: false, guest_domains: vec![], audit_days: 90 }
     }
 }
 
@@ -46,6 +52,10 @@ pub struct Organization {
     pub settings: Settings,
     /// Of whoever asks.
     pub role: Role,
+    /// Where they have to sign in before they can do anything there, if that's so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub sign_in: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -141,7 +151,9 @@ pub fn role(db: &Connection, organization: &str, user: &str) -> Result<Role> {
 
 pub(crate) fn member_role(db: &Connection, organization: &str, user: &str) -> Result<Role> {
     let r = db.query_row("SELECT role FROM members WHERE organization = ? AND user = ?", params![organization, user], |r| read::<Role>(r.get(0)?)).optional()?;
-    r.ok_or(Error::NotFound)
+    let r = r.ok_or(Error::NotFound)?;
+    crate::sso::fits(db, organization, user)?;
+    Ok(r)
 }
 
 pub fn admin(db: &Connection, organization: &str, user: &str) -> Result<()> {
@@ -177,6 +189,7 @@ pub(crate) fn member(db: &Connection, landscape: &str, user: &str) -> Result<Cal
     if access == Access::None {
         return Err(Error::NotFound);
     }
+    crate::sso::fits(db, &organization, user)?;
     let mut q = db.prepare_cached("SELECT t.team FROM team_members t JOIN teams x ON x.id = t.team WHERE t.user = ? AND x.organization = ?")?;
     let teams = q.query_map(params![user, organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let settings = settings_of(db, &organization)?;
@@ -199,17 +212,30 @@ impl Service {
         let rows = q.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, read::<Role>(r.get(3)?)?)))?;
         let all: Vec<Organization> = rows.map(|r| {
             let (id, name, settings, role) = r?;
-            Ok(Organization { id, name, settings: serde_json::from_str(&settings)?, role })
+            Ok(Organization { id, name, settings: serde_json::from_str(&settings)?, role, sign_in: None })
         }).collect::<Result<_>>()?;
+        let mut fitting = vec![];
+        for mut o in all {
+            match crate::sso::fits(&db, &o.id, user) {
+                Ok(()) => {}
+                // that they're in there isn't news to them, but nothing else is told
+                Err(Error::Sso(id)) => (o.settings, o.sign_in) = (Settings::default(), Some(format!("/sign-in/saml/{id}"))),
+                Err(Error::NotFound) => continue,
+                Err(e) => return Err(e),
+            }
+            fitting.push(o);
+        }
+        let all = fitting;
         if let (true, Some(id)) = (all.is_empty(), crate::keys::organization_of(&db, user)?) {
             let name = db.query_row("SELECT name FROM organizations WHERE id = ?", [&id], |r| r.get(0))?;
-            return Ok(vec![Organization { settings: settings_of(&db, &id)?, role: role(&db, &id, user)?, id, name }]);
+            return Ok(vec![Organization { settings: settings_of(&db, &id)?, role: role(&db, &id, user)?, sign_in: None, id, name }]);
         }
         Ok(all)
     }
 
     pub fn organization(&self, id: &str, user: &str) -> Result<Organization> {
-        self.organizations(user)?.into_iter().find(|o| o.id == id).ok_or(Error::NotFound)
+        let o = self.organizations(user)?.into_iter().find(|o| o.id == id).ok_or(Error::NotFound)?;
+        if o.sign_in.is_some() { Err(Error::Sso(o.id)) } else { Ok(o) }
     }
 
     pub fn add_organization(&self, user: &str, name: &str) -> Result<Organization> {
@@ -217,11 +243,15 @@ impl Service {
         let now = self.now();
         let id = self.store.all(|t| {
             let email: String = t.query_row("SELECT email FROM users WHERE id = ?", [user], |r| r.get(0))?;
+            if request::is_alone() {
+                return Err(Error::NotAllowed("With the single sign-on of an organization you can't make another one. Sign in the other way for that.".into()));
+            }
             if !self.config.founders.is_empty() && !self.config.founders.contains(&email.to_lowercase()) {
                 return Err(Error::NotAllowed("Whoever runs this server decides who can make organizations. Ask them, or have somebody invite you.".into()));
             }
             let id = new_id();
             t.execute("INSERT INTO organizations (id, name, created) VALUES (?, ?, ?)", params![id, name, now])?;
+            request::note(|n| n.organization = Some(id.clone()));
             t.execute("INSERT INTO members (organization, user, role, everywhere, joined, seen) VALUES (?, ?, 'admin', 'edit', ?, ?)", params![id, user, now, now])?;
             Ok(id)
         })?;
@@ -238,8 +268,8 @@ impl Service {
             }
             let mut now = serde_json::to_value(settings_of(t, id)?)?;
             // a key that got to the wrong people doesn't open other doors, and doesn't close those of all others
-            if ["integrations", "assistants", "links", "ai", "aiModels"].iter().any(|k| settings.get(*k).is_some_and(|v| now.get(*k) != Some(v))) {
-                people_only(t, user, "Only a person decides whether there are links, and whether programs, assistants and AI are let in.")?;
+            if ["integrations", "assistants", "links", "ai", "aiModels", "linksSso", "guestDomains", "auditDays"].iter().any(|k| settings.get(*k).is_some_and(|v| now.get(*k) != Some(v))) {
+                people_only(t, user, "Only a person decides whether there are links and who they are for, whether programs, assistants and AI are let in, and how long the log is kept.")?;
             }
             let usual = serde_json::to_value(Settings::default())?;
             for (k, v) in settings {
@@ -251,7 +281,14 @@ impl Service {
                 }
                 now[k] = v.clone();
             }
-            let s: Settings = serde_json::from_value(now).map_err(|e| Error::Bad(format!("The settings can't be read: {e}.")))?;
+            let mut s: Settings = serde_json::from_value(now).map_err(|e| Error::Bad(format!("The settings can't be read: {e}.")))?;
+            s.guest_domains = crate::joining::guests(&s.guest_domains)?;
+            if !(crate::audit::SHORTEST..=crate::audit::LONGEST).contains(&i64::from(s.audit_days)) {
+                return Err(Error::Bad(format!("The log is kept for {} to {} days.", crate::audit::SHORTEST, crate::audit::LONGEST)));
+            }
+            if s.links_sso && !crate::sso::is_active(t, id)? {
+                return Err(Error::Conflict("Set up single sign-on first, so that people can say who they are.".into()));
+            }
             if !matches!(s.line.as_str(), "curved" | "straight" | "orthogonal") {
                 return Err(Error::Bad("Lines are curved, straight or orthogonal.".into()));
             }
@@ -307,12 +344,10 @@ impl Service {
             if let Some(r) = new_role {
                 if was == Role::Admin && r != Role::Admin {
                     another_admin(t, organization, user)?;
+                    crate::sso::can_go(t, organization, user)?;
                 }
-                t.execute("UPDATE members SET role = ? WHERE organization = ? AND user = ?", params![word(r), organization, user])?;
             }
-            if let Some(a) = everywhere {
-                t.execute("UPDATE members SET everywhere = ? WHERE organization = ? AND user = ?", params![word(a), organization, user])?;
-            }
+            set(t, organization, user, new_role, everywhere)?;
             for (l, a) in grants {
                 let here: Option<String> = t.query_row("SELECT organization FROM landscapes WHERE id = ? AND deleted IS NULL", [l], |r| r.get(0)).optional()?;
                 if here.as_deref() != Some(organization) {
@@ -323,13 +358,7 @@ impl Service {
                     None => t.execute("DELETE FROM grants WHERE landscape = ? AND user = ?", params![l, user])?,
                 };
             }
-            // whoever may do less in any way doesn't let in others with what they had
-            let can = given(t, organization, user)?;
-            if role(t, organization, user)? < was || could.iter().any(|(l, a)| can.get(l).is_none_or(|b| b < a)) {
-                crate::invites::withdraw_all(t, organization, user, self.now())?;
-            }
-            crate::comments::take_back_mail(t, organization, user)?;
-            Ok(())
+            has_less(t, organization, user, was, &could, self.now())
         })?;
         self.hub.rights_changed(organization, Some(user));
         Ok(())
@@ -354,10 +383,12 @@ impl Service {
             if member_role(t, organization, user)? == Role::Admin {
                 people_only(t, by, ABOUT_ADMINS)?;
                 another_admin(t, organization, user)?;
+                crate::sso::can_go(t, organization, user)?;
             }
             t.execute("DELETE FROM grants WHERE user = ? AND landscape IN (SELECT id FROM landscapes WHERE organization = ?)", params![user, organization])?;
             t.execute("DELETE FROM team_members WHERE user = ? AND team IN (SELECT id FROM teams WHERE organization = ?)", params![user, organization])?;
             t.execute("DELETE FROM members WHERE organization = ? AND user = ?", params![organization, user])?;
+            t.execute("DELETE FROM proofs WHERE organization = ? AND session IN (SELECT id FROM sessions WHERE user = ?)", params![organization, user])?;
             crate::invites::left(t, organization, user, by != user, now)?;
             Ok(())
         })?;
@@ -429,6 +460,30 @@ impl Service {
         self.hub.close(landscape);
         Ok(())
     }
+}
+
+fn set(t: &Connection, organization: &str, user: &str, role: Option<Role>, everywhere: Option<Access>) -> Result<()> {
+    let q = "UPDATE members SET role = COALESCE(?, role), everywhere = COALESCE(?, everywhere) WHERE organization = ? AND user = ?";
+    t.execute(q, params![role.map(word), everywhere.map(word), organization, user])?;
+    Ok(())
+}
+
+/// Whoever may do less in any way than before doesn't let in others with what they had, and doesn't hear of what they can't see any more.
+fn has_less(t: &Connection, organization: &str, user: &str, was: Role, could: &std::collections::BTreeMap<Id, Access>, now: i64) -> Result<()> {
+    let can = given(t, organization, user)?;
+    let is = t.query_row("SELECT role FROM members WHERE organization = ? AND user = ?", params![organization, user], |r| read::<Role>(r.get(0)?))?;
+    if is < was || could.iter().any(|(l, a)| can.get(l).is_none_or(|b| b < a)) {
+        crate::invites::withdraw_all(t, organization, user, now)?;
+    }
+    crate::comments::take_back_mail(t, organization, user)
+}
+
+/// Changes what somebody may do without anybody asking for it, as their identity provider says so.
+pub(crate) fn set_role(t: &Connection, organization: &str, user: &str, role: Option<Role>, everywhere: Option<Access>, now: i64) -> Result<()> {
+    let was = t.query_row("SELECT role FROM members WHERE organization = ? AND user = ?", params![organization, user], |r| read::<Role>(r.get(0)?))?;
+    let could = given(t, organization, user)?;
+    set(t, organization, user, role, everywhere)?;
+    has_less(t, organization, user, was, &could, now)
 }
 
 /// What somebody was given: for each landscape, and with an empty id for those that come later.

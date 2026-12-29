@@ -156,7 +156,8 @@ impl Service {
 
     /// Whether somebody runs this server, going by their address.
     pub fn is_operator(&self, me: &Me) -> bool {
-        self.config.operators.contains(&me.email.to_lowercase())
+        // an organization could have its single sign-on say any address
+        !me.alone && self.config.operators.contains(&me.email.to_lowercase())
     }
 
     fn operator(&self, me: &Me) -> Result<()> {

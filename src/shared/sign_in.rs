@@ -29,6 +29,8 @@ pub struct Waiting {
     state: String,
     verifier: String,
     server: String,
+    /// The session that's there already. If somebody only signs in to one more organization with it, it stays the same one.
+    pub had: Option<String>,
     /// Where the browser is to go.
     pub url: String,
     pub given_up: Arc<AtomicBool>,
@@ -46,7 +48,7 @@ impl Waiting {
         let device = device.map_or("Excalipanel".into(), |h| format!("Excalipanel on {h}"));
         let port = listener.local_addr()?.port();
         let url = format!("{server}/sign-in?app={port}&state={state}&challenge={challenge}&device={}{}", escape(&device), if other { "&other=1" } else { "" });
-        Ok(Waiting { listener, state, verifier, server: server.into(), url, given_up: Arc::default() })
+        Ok(Waiting { listener, state, verifier, server: server.into(), had: None, url, given_up: Arc::default() })
     }
 
     /// Waits for the browser, and fetches the session. For a thread of its own.
@@ -89,7 +91,11 @@ impl Waiting {
     fn fetch(&self, code: &str) -> Result<Account, Trouble> {
         let away = |e: ureq::Error| Trouble::Away(format!("The server can't be reached: {e}"));
         let body = json!({ "code": code, "verifier": self.verifier });
-        let mut a = agent(Some(30), crate::ai::is_here(&self.server)).post(format!("{}/api/sessions/app", self.server)).send_json(&body).map_err(away)?;
+        let mut r = agent(Some(30), crate::ai::is_here(&self.server)).post(format!("{}/api/sessions/app", self.server));
+        if let Some(t) = &self.had {
+            r = r.header("authorization", format!("Bearer {t}"));
+        }
+        let mut a = r.send_json(&body).map_err(away)?;
         let (status, bytes) = (a.status().as_u16(), a.body_mut().read_to_vec().map_err(away)?);
         if status != 200 {
             return Err(trouble(status, &bytes));

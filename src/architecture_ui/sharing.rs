@@ -722,7 +722,8 @@ impl App {
 
     pub fn begin_sign_in(&mut self, ctx: &Context, server: &str, other: bool) {
         match tidy_address(server).map_err(String::from).and_then(|s| Waiting::begin(&s, other).map(|w| (s, w)).map_err(|e| e.to_string())) {
-            Ok((s, w)) => {
+            Ok((s, mut w)) => {
+                w.had = self.shelf().account(&s).filter(|_| !other).map(|a| a.token.clone());
                 let (url, given_up) = (w.url.clone(), w.given_up.clone());
                 self.architecture.sharing.signing = Some((crate::ai::aside(ctx, move || w.finish()), given_up, url.clone()));
                 if let Some(d) = self.sharing_open() {

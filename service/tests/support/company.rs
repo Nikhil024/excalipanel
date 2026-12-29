@@ -86,3 +86,22 @@ impl Company {
 pub fn token_in(text: &str) -> String {
     text.split("/invitations/").nth(1).expect("there's an address in it").split_whitespace().next().unwrap().to_string()
 }
+
+impl Company {
+    /// Has a domain be the organization's.
+    pub fn own_domain(&self, domain: &str) -> String {
+        let d = self.ann.send("POST", &self.at("/domains"), Some(json!({ "domain": domain }))).ok();
+        self.dns.all.lock().unwrap().as_mut().unwrap().insert(d["record"].as_str().unwrap().into(), vec![d["value"].as_str().unwrap().into()]);
+        let id = d["id"].as_str().unwrap().to_string();
+        assert!(self.ann.send("POST", &self.at(&format!("/domains/{id}/check")), Some(json!({}))).ok()["proven"].is_i64());
+        id
+    }
+
+    /// Acme with single sign-on, that Ann tried.
+    pub fn with_sso(&self) -> super::saml::SamlIdp {
+        self.own_domain("example.com");
+        let idp = super::saml::SamlIdp::new("acme");
+        self.s.use_sso(&self.o, &self.ann, &idp, &idp.says(&self.s, &self.o, "ann@example.com", "Ann"));
+        idp
+    }
+}

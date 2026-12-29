@@ -82,7 +82,7 @@ async function api(method, path, body) {
   }
   const v = r.status === 204 ? null : await r.json().catch(() => null);
   if (r.ok) return v;
-  throw Object.assign(new Error((v && v.message) || 'That didn’t work. Load the page again.'), { status: r.status });
+  throw Object.assign(new Error((v && v.message) || 'That didn’t work. Load the page again.'), { status: r.status, word: v && v.error, signIn: v && v.signIn });
 }
 const get = path => api('GET', path);
 
@@ -219,32 +219,36 @@ function alone(title, ...inside) {
   document.title = title + ' · Excalipanel';
   const m = document.getElementById('main');
   m.className = 'alone';
-  m.replaceChildren(h('h1', {}, title), ...inside.filter(Boolean));
+  m.replaceChildren(h('h1', {}, title), ...inside.flat(9).filter(Boolean));
 }
 
 const signInAt = other => '/sign-in?' + (other ? 'other=1&' : '') + 'next=' + encodeURIComponent(location.pathname + location.search);
 
 function signIn() {
   document.getElementById('top').replaceChildren();
-  if (!about.provider) {
+  if (!about.provider && !about.sso) {
     return alone('Nobody can sign in here yet', h('p', {}, 'Whoever runs this server has to say first who people sign in with. How that’s done is in its README.'));
   }
   const invited = location.pathname.startsWith('/invitations/'), asked = location.pathname.startsWith('/assistants/');
   alone(invited ? 'You’re invited' : 'Excalipanel',
     h('p', {}, asked ? 'An assistant wants to work with your landscapes. Sign in, and then decide what it may do.' : invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
-    h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
-    h('p', { class: 'weak' }, 'No account is made here. ' + about.provider + ' tells this server your name and your mail address, and nothing else.'));
+    about.sso ? chooseHow() : h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
+    h('p', { class: 'weak' }, 'No account is made here. ' + (about.sso ? 'Whoever knows you there' : about.provider) + ' tells this server your name and your mail address, and nothing else.'));
 }
+
+/** Somebody is in an organization, but has to say so once more by its single sign-on. */
+const signInTo = o => `${o.signIn}?next=${encodeURIComponent('/o/' + o.id)}`;
 
 // ---------------------------------------------------------------------------------- the first page
 
 async function home() {
   const orgs = me.organizations;
   const [invitations, joinable, recents] = await Promise.all([get('/invitations'), get('/joinable'), get('/recents')]);
-  const more = await Promise.all(orgs.map(async o => ({ o, landscapes: await get(`/organizations/${o.id}/landscapes`), news: await get(`/organizations/${o.id}/news`), steps: await get(`/organizations/${o.id}/first-steps`) })));
+  const more = await Promise.all(orgs.filter(o => !o.signIn).map(async o => ({ o, landscapes: await get(`/organizations/${o.id}/landscapes`), news: await get(`/organizations/${o.id}/news`), steps: await get(`/organizations/${o.id}/first-steps`) })));
   const news = more.flatMap(x => x.news).sort((a, b) => b.time - a.time).slice(0, 10);
   const isNew = more.find(x => x.steps.length > 0 && x.landscapes.length > 0) || (more.length === 1 && more[0].steps.length > 0 && more[0]);
   show('', h('h1', {}, `Hello ${me.name}`),
+    me.alone && h('div', { class: 'note' }, h('p', {}, `You came in by single sign-on, which counts only for ${orgs.map(o => o.name).join(', ') || 'one organization'}.`), about.provider && h('p', {}, h('a', { href: '/sign-in?with=provider' }, `Sign in with ${about.provider}`), ' to get to your others.')),
     invitations.map(i => h('div', { class: 'note' }, h('p', {}, `${i.by} invites you to ${i.organization}, as ${roleName(i.role).toLowerCase()}.`),
       act('Accept', { class: 'main' }, async () => { const r = await api('POST', '/invitations/' + i.id); location.href = '/o/' + r.organization; }))),
     joinable.map(joinNote),
@@ -254,7 +258,8 @@ async function home() {
       more.map(({ o, landscapes }) => h('div', { class: 'card' },
         h('div', { class: 'head' }, h('h3', {}, h('a', { href: '/o/' + o.id }, o.name)), h('span', { class: 'weak' }, roleName(o.role))),
         landscapeList(landscapes.slice(0, 5), o, true),
-        landscapes.length > 5 && h('p', {}, h('a', { href: '/o/' + o.id }, `All ${landscapes.length} landscapes`))))),
+        landscapes.length > 5 && h('p', {}, h('a', { href: '/o/' + o.id }, `All ${landscapes.length} landscapes`)))),
+      orgs.filter(o => o.signIn).map(o => h('div', { class: 'card' }, h('div', { class: 'head' }, h('h3', {}, o.name), h('span', { class: 'weak' }, roleName(o.role))), h('p', {}, 'Nobody gets in here without the single sign-on of this organization.'), h('p', {}, h('a', { class: 'button main', href: signInTo(o) }, 'Sign in to it'))))),
     orgs.length > 0 && h('div', { class: 'two' },
       section('Opened last', recents.length === 0 ? nothing('What you open in the app is listed here.') : h('ul', { class: 'list' }, recents.slice(0, 8).map(r =>
         h('li', {}, h('div', { class: 'what' }, h('a', { href: '/landscapes/' + r.landscape }, r.name), h('p', { class: 'weak' }, `${r.within} / ${r.place}`)), h('span', { class: 'weak' }, when(r.time)))))),
@@ -306,18 +311,19 @@ function newOrganization() {
 
 // ------------------------------------------------------------------------------- an organization
 
-const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['settings', 'Settings']];
+const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['sign-in', 'Single sign-on'], ['audit', 'Audit log'], ['settings', 'Settings']];
 
 async function organization(id, part) {
   const o = me.organizations.find(x => x.id === id);
   if (!o || !PARTS.some(p => p[0] === part)) return gone();
+  if (o.signIn) return alone(o.name, h('p', {}, 'Nobody gets in here without the single sign-on of this organization.'), h('p', {}, h('a', { class: 'button main', href: `${o.signIn}?next=${encodeURIComponent(location.pathname)}` }, 'Sign in to it')));
   const isAdmin = o.role === 'admin';
   const invites = isAdmin || o.role === 'editor' && o.settings.editorsInvite;
   const waiting = isAdmin ? (await get(`/organizations/${id}/requests`)).filter(r => !r.settled).length : 0;
-  const parts = PARTS.filter(([p]) => isAdmin || !['requests', 'programs', 'settings'].includes(p) && (p !== 'invitations' || invites));
+  const parts = PARTS.filter(([p]) => isAdmin || !['requests', 'programs', 'sign-in', 'audit', 'settings'].includes(p) && (p !== 'invitations' || invites));
   if (!parts.some(p => p[0] === part)) return gone();
   const to = `/organizations/${id}`;
-  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, settings: settingsPage }[part]({ o, to, isAdmin });
+  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, 'sign-in': signInPage, audit: auditPage, settings: settingsPage }[part]({ o, to, isAdmin });
   show(`${parts.find(p => p[0] === part)[1]} of ${o.name}`, h('h1', {}, o.name),
     h('nav', { class: 'tabs', 'aria-label': o.name }, parts.map(([p, name]) => h('a', { href: `/o/${id}` + (p && '/' + p), 'aria-current': p === part ? 'page' : null }, name,
       p === 'requests' && waiting > 0 && h('span', { class: 'count' }, String(waiting), h('span', { class: 'hidden' }, ' waiting'))))),
@@ -652,13 +658,17 @@ async function settingsPage({ o, to }) {
   const name = h('input', { value: o.name, required: true, maxLength: 120 });
   const line = pick([['curved', 'Curved'], ['straight', 'Straight'], ['orthogonal', 'With right angles']], s.line, { onchange: () => save({ settings: { line: line.value } }).catch(failed) });
   const models = h('textarea', { value: s.aiModels.join('\n'), spellcheck: false });
+  const guests = h('textarea', { value: s.guestDomains.join('\n'), spellcheck: false, placeholder: 'partner.example' });
   return [
     section('Name', form(async () => { await save({ name: name.value }); await render(); }, h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field('Name of the organization', name)), h('button', {}, 'Rename')))),
     section('For new diagrams', field('New lines are', line)),
     section('People and links', h('div', { class: 'card' },
       set('editorsInvite', 'Editors can invite people', 'With no more than they have themselves. Admins always can.'),
-      set('links', 'There can be links to landscapes', 'Whoever has such a link sees what it’s for, without signing in.'),
+      set('links', 'There can be links to landscapes', 'Whoever has such a link sees what it’s for, without an account.'),
       set('editorsShare', 'Editors can make links too', 'Only counts if there can be links.'),
+      set('linksSso', 'Whoever has a link has to sign in too', 'With your single sign-on, also for links that are out already. They get no account by it, and see only what the link shows.'),
+      h('details', { open: s.guestDomains.length > 0 }, h('summary', {}, 'Who may use links then, besides your own people'), form(async () => { await save({ settings: { guestDomains: guests.value.split(/[\s,;]+/).filter(Boolean) } }); await render(); },
+        field('Domains of their mail addresses', guests, 'One on each line. Your identity provider has to know these people too, as guests.'), h('div', {}, h('button', {}, 'Save the domains')))),
       set('integrations', 'Other programs can get at landscapes', 'With keys of their own, which admins make under Programs.'))),
     await domainsPart(to),
     assistantsPolicy(s, save),
@@ -723,6 +733,7 @@ async function render() {
   const [, first, id, part = ''] = location.pathname.split('/');
   try {
     if (first === 'reference') return await reference();
+    if (first === 'sign-in') return alone('How do you like to sign in?', location.search.includes('app=') && h('p', {}, 'Excalipanel on your computer waits for you.'), chooseHow());
     if (!me) return signIn();
     me = await get('/me');
     frame();
@@ -736,6 +747,7 @@ async function render() {
     else gone();
   } catch (e) {
     if (e.status === 401) signIn();
+    else if (e.word === 'sso') alone('Sign in once more', h('p', {}, e.message), h('p', {}, h('a', { class: 'button main', href: `${e.signIn}?next=${encodeURIComponent(location.pathname)}` }, 'Sign in')));
     else if (e.status === 404) gone();
     else {
       console.error(e);

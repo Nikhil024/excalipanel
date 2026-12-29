@@ -314,20 +314,20 @@ pub struct Which {
     pub kind: Option<String>,
 }
 
-fn mac(key: &[u8], what: &[u8]) -> Vec<u8> {
+pub(crate) fn mac(key: &[u8], what: &[u8]) -> Vec<u8> {
     let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("a key of any length");
     m.update(what);
     m.finalize().into_bytes().to_vec()
 }
 
 /// The header `webhook-signature`, as Standard Webhooks has it: one for each secret.
-fn signature(secrets: &[Vec<u8>], id: &str, seconds: i64, body: &str) -> String {
+pub(crate) fn signature(secrets: &[Vec<u8>], id: &str, seconds: i64, body: &str) -> String {
     let what = format!("{id}.{seconds}.{body}");
     secrets.iter().map(|s| format!("v1,{}", STANDARD.encode(mac(s, what.as_bytes())))).collect::<Vec<_>>().join(" ")
 }
 
 /// A secret as whoever checks signatures needs it.
-fn shown(secret: &[u8]) -> String {
+pub(crate) fn shown(secret: &[u8]) -> String {
     format!("whsec_{}", STANDARD.encode(secret))
 }
 
@@ -391,7 +391,7 @@ fn list(db: &Connection, organization: &str, one: Option<&str>) -> Result<Vec<Ho
 impl Service {
     /// What secrets are made with. It's in a file next to the database and in none of its backups, so a copy of the database alone doesn't
     /// let anybody sign. Nothing if there's none and it isn't to be made.
-    fn hook_key(&self, make: bool) -> Result<Option<Vec<u8>>> {
+    pub(crate) fn hook_key(&self, make: bool) -> Result<Option<Vec<u8>>> {
         let at = self.config.data.join("webhooks.key");
         if make {
             use std::io::Write;
@@ -418,7 +418,7 @@ impl Service {
     }
 
     /// Something to make a secret of, and the secret.
-    fn new_hook_secret(&self) -> Result<(String, Vec<u8>)> {
+    pub(crate) fn new_hook_secret(&self) -> Result<(String, Vec<u8>)> {
         let key = self.hook_key(true)?.ok_or_else(|| Error::Broken("there's no key for webhooks".into()))?;
         let salt = secret();
         let s = mac(&key, salt.as_bytes());

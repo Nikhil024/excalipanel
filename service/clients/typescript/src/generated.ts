@@ -1915,15 +1915,21 @@ export type Settings = {
   aiModels?: Array<string>;
   /** What assistants may do in the name of whoever lets them in: `off`, `read` or `write`. */
   assistants?: string;
+  /** For how many days it's kept who did what. */
+  auditDays?: number;
   /** Whether editors may invite people. Admins always do. */
   editorsInvite?: boolean;
   editorsShare?: boolean;
+  /** People with an address at one of these may use links then, besides those at the domains of the organization. */
+  guestDomains?: Array<string>;
   /** Whether apps get at it with keys of their own. */
   integrations?: boolean;
   /** How new lines are drawn: `curved`, `straight` or `orthogonal`. */
   line?: string;
   /** Whether there can be links to landscapes at all, and whether editors make them. */
   links?: boolean;
+  /** Whether whoever has a link also has to say who they are, by the single sign-on of the organization. */
+  linksSso?: boolean;
 };
 
 /** Which decisions of the organization to change. Those that are left out stay. */
