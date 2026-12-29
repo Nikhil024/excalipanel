@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
 
-/** What organization-statistics.by-entity can be asked with. */
+/** What organizationStatistics.byEntity can be asked with. */
 public final class OrganizationStatisticsByEntityQuery extends Thing {
     /** The first day, such as `2027-01-31`. Days are those of the server. */
     public String from() {

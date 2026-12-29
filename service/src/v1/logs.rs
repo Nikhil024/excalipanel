@@ -185,35 +185,35 @@ pub fn operations() -> Vec<Operation> {
                 let all = c.s.singles(&l, &c.key.id, event_of(&l, &e)?)?;
                 c.page(all.into_iter().enumerate().map(|(i, s)| (format!("{i:09}"), s)))
             }),
-        op(Method::GET, "/landscapes/{landscape}/statistics/by-type", "statistics.by-type", "Counts what was done to a landscape by what kind of deed it was, and by kind of record").like(&["landscapes/logs/stats/by-type"])
+        op(Method::GET, "/landscapes/{landscape}/statistics/by-type", "statistics.byType", "Counts what was done to a landscape by what kind of deed it was, and by kind of record").like(&["landscapes/logs/stats/by-type"])
             .query::<Days>().gives::<ByType>()
             .does(|c| by_type(c, Some(&landscape(c)?))),
-        op(Method::GET, "/landscapes/{landscape}/statistics/by-entity", "statistics.by-entity", "Lists the records that were changed, those with the most changes first").like(&["landscapes/logs/stats/by-entity"])
+        op(Method::GET, "/landscapes/{landscape}/statistics/by-entity", "statistics.byEntity", "Lists the records that were changed, those with the most changes first").like(&["landscapes/logs/stats/by-entity"])
             .query::<WhichRecords>().lists::<Entity>()
             .does(|c| by_entity(c, Some(&landscape(c)?))),
         op(Method::GET, "/landscapes/{landscape}/search", "search.landscape", "Finds things in a landscape by name, the best first").like(&["landscapes/search"]).query::<Words>().lists::<Hit>()
             .does(|c| search(c, Some(&landscape(c)?))),
         // --------------------------------------------------------------- of all of them
-        op(Method::GET, "/organizations/{organization}/history", "organization-history.list", "Lists what was done to all landscapes that the key is for, the latest first").like(&["organizations/logs/list"])
+        op(Method::GET, "/organizations/{organization}/history", "organizationHistory.list", "Lists what was done to all landscapes that the key is for, the latest first").like(&["organizations/logs/list"])
             .query::<WhichOfAll>().lists::<Event>()
             .does(|c| {
                 organization(c)?;
                 events(c, c.query::<WhichOfAll>()?.landscape.as_deref())
             }),
-        op(Method::GET, "/organizations/{organization}/history/{event}", "organization-history.get", "Gives something that was done to one of them").like(&["organizations/logs/get"]).gives::<EventDetails>()
+        op(Method::GET, "/organizations/{organization}/history/{event}", "organizationHistory.get", "Gives something that was done to one of them").like(&["organizations/logs/get"]).gives::<EventDetails>()
             .does(|c| {
                 organization(c)?;
                 let e = c.id("event")?;
                 let (l, seq) = event_id(&e)?;
                 event(c, l, seq)
             }),
-        op(Method::GET, "/organizations/{organization}/statistics/by-type", "organization-statistics.by-type", "Counts what was done to all landscapes that the key is for").like(&["organizations/logs/stats/by-type"])
+        op(Method::GET, "/organizations/{organization}/statistics/by-type", "organizationStatistics.byType", "Counts what was done to all landscapes that the key is for").like(&["organizations/logs/stats/by-type"])
             .query::<Days>().gives::<ByType>()
             .does(|c| {
                 organization(c)?;
                 by_type(c, None)
             }),
-        op(Method::GET, "/organizations/{organization}/statistics/by-entity", "organization-statistics.by-entity", "Lists the records that were changed in all of them, those with the most changes first")
+        op(Method::GET, "/organizations/{organization}/statistics/by-entity", "organizationStatistics.byEntity", "Lists the records that were changed in all of them, those with the most changes first")
             .like(&["organizations/logs/stats/by-entity"]).query::<WhichRecords>().lists::<Entity>()
             .does(|c| {
                 organization(c)?;

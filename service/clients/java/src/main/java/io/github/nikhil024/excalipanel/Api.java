@@ -10,6 +10,8 @@ import java.util.Map;
 public abstract class Api {
     abstract <T> Answer<T> one(Operation o, String[] places, Thing query, Object body, Options options, Class<T> gives);
 
+    abstract <T> Answer<List<T>> many(Operation o, String[] places, Thing query, Object body, Options options, Class<T> item);
+
     abstract <T> Iterable<T> all(Operation o, String[] places, Thing query, Options options, Class<T> item);
 
     record Operation(String method, String path, String body) {}
@@ -2001,12 +2003,12 @@ public abstract class Api {
 
         /** Lists what a webhook can be told of. Needs a key that can look after the organization. */
         public Answer<List<Family>> types() {
-            return Api.this.one(new Operation("GET", "/webhook-events/types", null), new String[] {}, null, null, Options.NONE, List.class);
+            return Api.this.many(new Operation("GET", "/webhook-events/types", null), new String[] {}, null, null, Options.NONE, Family.class);
         }
 
         /** Lists what a webhook can be told of. Needs a key that can look after the organization. */
         public Answer<List<Family>> types(Options options) {
-            return Api.this.one(new Operation("GET", "/webhook-events/types", null), new String[] {}, null, null, options, List.class);
+            return Api.this.many(new Operation("GET", "/webhook-events/types", null), new String[] {}, null, null, options, Family.class);
         }
     }
 

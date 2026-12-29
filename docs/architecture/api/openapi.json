@@ -9183,7 +9183,7 @@
     },
     "/landscapes/{landscape}/copy/preview": {
       "post": {
-        "operationId": "landscapes.preview-copy",
+        "operationId": "landscapes.previewCopy",
         "parameters": [
           {
             "in": "path",
@@ -12660,7 +12660,7 @@
     },
     "/landscapes/{landscape}/statistics/by-entity": {
       "get": {
-        "operationId": "statistics.by-entity",
+        "operationId": "statistics.byEntity",
         "parameters": [
           {
             "in": "path",
@@ -12769,7 +12769,7 @@
     },
     "/landscapes/{landscape}/statistics/by-type": {
       "get": {
-        "operationId": "statistics.by-type",
+        "operationId": "statistics.byType",
         "parameters": [
           {
             "in": "path",
@@ -14687,7 +14687,7 @@
     },
     "/organizations/{organization}/history": {
       "get": {
-        "operationId": "organization-history.list",
+        "operationId": "organizationHistory.list",
         "parameters": [
           {
             "in": "path",
@@ -14814,7 +14814,7 @@
         },
         "summary": "Lists what was done to all landscapes that the key is for, the latest first",
         "tags": [
-          "organization-history"
+          "organizationHistory"
         ],
         "x-counts-as": "read",
         "x-needs": "read"
@@ -14822,7 +14822,7 @@
     },
     "/organizations/{organization}/history/{event}": {
       "get": {
-        "operationId": "organization-history.get",
+        "operationId": "organizationHistory.get",
         "parameters": [
           {
             "in": "path",
@@ -14875,7 +14875,7 @@
         },
         "summary": "Gives something that was done to one of them",
         "tags": [
-          "organization-history"
+          "organizationHistory"
         ],
         "x-counts-as": "read",
         "x-needs": "read"
@@ -15387,7 +15387,7 @@
     },
     "/organizations/{organization}/statistics/by-entity": {
       "get": {
-        "operationId": "organization-statistics.by-entity",
+        "operationId": "organizationStatistics.byEntity",
         "parameters": [
           {
             "in": "path",
@@ -15488,7 +15488,7 @@
         },
         "summary": "Lists the records that were changed in all of them, those with the most changes first",
         "tags": [
-          "organization-statistics"
+          "organizationStatistics"
         ],
         "x-counts-as": "read",
         "x-needs": "read"
@@ -15496,7 +15496,7 @@
     },
     "/organizations/{organization}/statistics/by-type": {
       "get": {
-        "operationId": "organization-statistics.by-type",
+        "operationId": "organizationStatistics.byType",
         "parameters": [
           {
             "in": "path",
@@ -15559,7 +15559,7 @@
         },
         "summary": "Counts what was done to all landscapes that the key is for",
         "tags": [
-          "organization-statistics"
+          "organizationStatistics"
         ],
         "x-counts-as": "read",
         "x-needs": "read"

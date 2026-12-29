@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
 
-/** What organization-history.list can be asked with. */
+/** What organizationHistory.list can be asked with. */
 public final class OrganizationHistoryListQuery extends Thing {
     /** What a person or a key did. */
     public String by() {

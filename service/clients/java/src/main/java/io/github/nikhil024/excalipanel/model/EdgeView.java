@@ -65,11 +65,11 @@ public final class EdgeView extends Thing {
     }
 
     /** The whole line, with its ends. Without any it's worked out. */
-    public List<List<Double>> points() {
-        return readList("points", List.class);
+    public List<double[]> points() {
+        return readList("points", double[].class);
     }
 
-    public EdgeView points(List<List<Double>> value) {
+    public EdgeView points(List<double[]> value) {
         put("points", value);
         return this;
     }

@@ -17,7 +17,9 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -162,6 +164,14 @@ public final class Excalipanel extends Api {
         } catch (IOException e) {
             throw new UncheckedIOException("The answer can't be read", e);
         }
+    }
+
+    @Override
+    <T> Answer<List<T>> many(Operation o, String[] places, Thing query, Object body, Options options, Class<T> item) {
+        Answer<JsonNode> a = one(o, places, query, body, options, JsonNode.class);
+        List<T> all = new ArrayList<>();
+        a.value().forEach(x -> all.add(Thing.value(x, item)));
+        return new Answer<>(all, a.revision());
     }
 
     private static final class Asks extends Thing {}

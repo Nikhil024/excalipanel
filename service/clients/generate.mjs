@@ -161,6 +161,9 @@ function java(s, name) {
   if (plain) return { type: plain, read: k => `read("${k}", ${plain}.class)` };
   if (t[0] === 'array' && !s.prefixItems) {
     const i = java(s.items, name + 'Item');
+    // a point, which has no name for its numbers
+    if (i.type === 'List<Double>') i.type = 'double[]';
+    if (i.type.includes('<')) i.type = 'JsonNode';
     return { type: `List<${i.type}>`, read: k => `readList("${k}", ${i.type.replace(/<.*/, '')}.class)` };
   }
   if (t[0] === 'object' && typeof s.additionalProperties === 'object') {
@@ -209,6 +212,7 @@ function javaFiles() {
   const files = {};
   const api = [`// ${HEAD}`, `package ${PACKAGE};`, '', 'import com.fasterxml.jackson.databind.JsonNode;', `import ${PACKAGE}.model.*;`, 'import java.util.List;', 'import java.util.Map;', '',
     '/** Everything that can be asked for, in groups. Each answer has the revision of the landscape, if it\'s about one. */', 'public abstract class Api {', '    abstract <T> Answer<T> one(Operation o, String[] places, Thing query, Object body, Options options, Class<T> gives);', '',
+    '    abstract <T> Answer<List<T>> many(Operation o, String[] places, Thing query, Object body, Options options, Class<T> item);', '',
     '    abstract <T> Iterable<T> all(Operation o, String[] places, Thing query, Options options, Class<T> item);', '', '    record Operation(String method, String path, String body) {}', ''];
   for (const g of groups) {
     const G = cls(g) + 'Api';
@@ -227,7 +231,8 @@ function javaFiles() {
       const make = (name, query, options, ret, how) => {
         const args = [...o.places.map(p => `String ${word(p)}`), body && how === 'one' && `${body} body`, query && `${asks} query`, options && 'Options options'].filter(Boolean).join(', ');
         const places = `new String[] {${o.places.map(word).join(', ')}}`;
-        const pass = how === 'one' ? `Api.this.one(${constant}, ${places}, ${query ? 'query' : 'null'}, ${body ? 'body' : 'null'}, ${options ? 'options' : 'Options.NONE'}, ${gives.replace(/<.*/, '')}.class)`
+        const several = gives.match(/^List<(.*)>$/);
+        const pass = how === 'one' ? `Api.this.${several ? 'many' : 'one'}(${constant}, ${places}, ${query ? 'query' : 'null'}, ${body ? 'body' : 'null'}, ${options ? 'options' : 'Options.NONE'}, ${several ? several[1] : gives.replace(/<.*/, '')}.class)`
           : `Api.this.all(${constant}, ${places}, ${query ? 'query' : 'null'}, ${options ? 'options' : 'Options.NONE'}, ${item}.class)`;
         api.push('', `        /** ${o.title}. Needs a key that can ${o.needs === 'admin' ? 'look after the organization' : o.needs}. */`, `        public ${ret} ${word(name)}(${args}) {`, `            return ${pass};`, '        }');
       };

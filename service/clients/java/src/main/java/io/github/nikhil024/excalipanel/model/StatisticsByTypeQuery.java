@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
 
-/** What statistics.by-type can be asked with. */
+/** What statistics.byType can be asked with. */
 public final class StatisticsByTypeQuery extends Thing {
     /** The first day, such as `2027-01-31`. Days are those of the server. */
     public String from() {

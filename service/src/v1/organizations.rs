@@ -301,7 +301,7 @@ pub fn operations() -> Vec<Operation> {
                 let r = made.revision;
                 Ok(Answer::made(made)?.of_revision(r))
             }),
-        op(Method::POST, "/landscapes/{landscape}/copy/preview", "landscapes.preview-copy", "Tells what a copy to another organization would have, and what would stay behind")
+        op(Method::POST, "/landscapes/{landscape}/copy/preview", "landscapes.previewCopy", "Tells what a copy to another organization would have, and what would stay behind")
             .needs(Level::Admin).counts_as(Meter::Import).header("X-Excalipanel-To-Key", WHAT_TO_KEY).body::<CopyingTo>().gives::<CopyPreview>()
             .does(|c| {
                 let l = c.id("landscape")?;

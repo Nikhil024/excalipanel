@@ -2026,7 +2026,7 @@ export const operations = {
   'landscapes.duplicate': { method: 'POST', path: '/landscapes/{landscape}/duplicate', file: false, body: 'application/json' },
   'landscapes.get': { method: 'GET', path: '/landscapes/{landscape}', file: false, body: null },
   'landscapes.list': { method: 'GET', path: '/landscapes', file: false, body: null },
-  'landscapes.preview-copy': { method: 'POST', path: '/landscapes/{landscape}/copy/preview', file: false, body: 'application/json' },
+  'landscapes.previewCopy': { method: 'POST', path: '/landscapes/{landscape}/copy/preview', file: false, body: 'application/json' },
   'landscapes.update': { method: 'PATCH', path: '/landscapes/{landscape}', file: false, body: 'application/json' },
   'links.create': { method: 'POST', path: '/landscapes/{landscape}/links', file: false, body: 'application/json' },
   'links.delete': { method: 'DELETE', path: '/landscapes/{landscape}/links/{link}', file: false, body: null },
@@ -2046,10 +2046,10 @@ export const operations = {
   'objects.get': { method: 'GET', path: '/landscapes/{landscape}/objects/{object}', file: false, body: null },
   'objects.list': { method: 'GET', path: '/landscapes/{landscape}/objects', file: false, body: null },
   'objects.update': { method: 'PATCH', path: '/landscapes/{landscape}/objects/{object}', file: false, body: 'application/json' },
-  'organization-history.get': { method: 'GET', path: '/organizations/{organization}/history/{event}', file: false, body: null },
-  'organization-history.list': { method: 'GET', path: '/organizations/{organization}/history', file: false, body: null },
-  'organization-statistics.by-entity': { method: 'GET', path: '/organizations/{organization}/statistics/by-entity', file: false, body: null },
-  'organization-statistics.by-type': { method: 'GET', path: '/organizations/{organization}/statistics/by-type', file: false, body: null },
+  'organizationHistory.get': { method: 'GET', path: '/organizations/{organization}/history/{event}', file: false, body: null },
+  'organizationHistory.list': { method: 'GET', path: '/organizations/{organization}/history', file: false, body: null },
+  'organizationStatistics.byEntity': { method: 'GET', path: '/organizations/{organization}/statistics/by-entity', file: false, body: null },
+  'organizationStatistics.byType': { method: 'GET', path: '/organizations/{organization}/statistics/by-type', file: false, body: null },
   'organizations.get': { method: 'GET', path: '/organizations/{organization}', file: false, body: null },
   'organizations.list': { method: 'GET', path: '/organizations', file: false, body: null },
   'organizations.update': { method: 'PATCH', path: '/organizations/{organization}', file: false, body: 'application/json' },
@@ -2063,8 +2063,8 @@ export const operations = {
   'reverts.list': { method: 'GET', path: '/landscapes/{landscape}/reverts', file: false, body: null },
   'search.all': { method: 'GET', path: '/search', file: false, body: null },
   'search.landscape': { method: 'GET', path: '/landscapes/{landscape}/search', file: false, body: null },
-  'statistics.by-entity': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-entity', file: false, body: null },
-  'statistics.by-type': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-type', file: false, body: null },
+  'statistics.byEntity': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-entity', file: false, body: null },
+  'statistics.byType': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-type', file: false, body: null },
   'tagGroups.create': { method: 'POST', path: '/landscapes/{landscape}/tag-groups', file: false, body: 'application/json' },
   'tagGroups.delete': { method: 'DELETE', path: '/landscapes/{landscape}/tag-groups/{group}', file: false, body: null },
   'tagGroups.get': { method: 'GET', path: '/landscapes/{landscape}/tag-groups/{group}', file: false, body: null },
@@ -2458,7 +2458,7 @@ export class Landscapes {
 
   /** Tells what a copy to another organization would have, and what would stay behind. Needs a key that can look after the organization. */
   previewCopy(at: { landscape: string }, body: CopyingTo, options?: Changing): Promise<CopyPreview> {
-    return this.call.one('landscapes.preview-copy', at, body, options) as Promise<CopyPreview>;
+    return this.call.one('landscapes.previewCopy', at, body, options) as Promise<CopyPreview>;
   }
 
   /** Changes the name or the description of a landscape. Needs a key that can write. */
@@ -2594,17 +2594,17 @@ export class OrganizationHistory {
 
   /** Gives something that was done to one of them. Needs a key that can read. */
   get(at: { organization: string; event: string }, options?: Looking): Promise<EventDetails> {
-    return this.call.one('organization-history.get', at, undefined, options) as Promise<EventDetails>;
+    return this.call.one('organizationHistory.get', at, undefined, options) as Promise<EventDetails>;
   }
 
   /** Lists what was done to all landscapes that the key is for, the latest first. Needs a key that can read. */
   list(at: { organization: string; by?: string; deed?: Done; from?: string; kind?: string; landscape?: string; record?: string; to?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EventPage> {
-    return this.call.one('organization-history.list', at, undefined, options) as Promise<EventPage>;
+    return this.call.one('organizationHistory.list', at, undefined, options) as Promise<EventPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
   all(at: { organization: string; by?: string; deed?: Done; from?: string; kind?: string; landscape?: string; record?: string; to?: string; limit?: number }, options?: Looking): AsyncIterable<Event> {
-    return this.call.all('organization-history.list', at, options) as AsyncIterable<Event>;
+    return this.call.all('organizationHistory.list', at, options) as AsyncIterable<Event>;
   }
 }
 
@@ -2613,17 +2613,17 @@ export class OrganizationStatistics {
 
   /** Lists the records that were changed in all of them, those with the most changes first. Needs a key that can read. */
   byEntity(at: { organization: string; from?: string; kind?: string; record?: string; to?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EntityPage> {
-    return this.call.one('organization-statistics.by-entity', at, undefined, options) as Promise<EntityPage>;
+    return this.call.one('organizationStatistics.byEntity', at, undefined, options) as Promise<EntityPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
   byEntityAll(at: { organization: string; from?: string; kind?: string; record?: string; to?: string; limit?: number }, options?: Looking): AsyncIterable<Entity> {
-    return this.call.all('organization-statistics.by-entity', at, options) as AsyncIterable<Entity>;
+    return this.call.all('organizationStatistics.byEntity', at, options) as AsyncIterable<Entity>;
   }
 
   /** Counts what was done to all landscapes that the key is for. Needs a key that can read. */
   byType(at: { organization: string; from?: string; to?: string }, options?: Looking): Promise<ByType> {
-    return this.call.one('organization-statistics.by-type', at, undefined, options) as Promise<ByType>;
+    return this.call.one('organizationStatistics.byType', at, undefined, options) as Promise<ByType>;
   }
 }
 
@@ -2738,17 +2738,17 @@ export class Statistics {
 
   /** Lists the records that were changed, those with the most changes first. Needs a key that can read. */
   byEntity(at: { landscape: string; from?: string; kind?: string; record?: string; to?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EntityPage> {
-    return this.call.one('statistics.by-entity', at, undefined, options) as Promise<EntityPage>;
+    return this.call.one('statistics.byEntity', at, undefined, options) as Promise<EntityPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
   byEntityAll(at: { landscape: string; from?: string; kind?: string; record?: string; to?: string; limit?: number }, options?: Looking): AsyncIterable<Entity> {
-    return this.call.all('statistics.by-entity', at, options) as AsyncIterable<Entity>;
+    return this.call.all('statistics.byEntity', at, options) as AsyncIterable<Entity>;
   }
 
   /** Counts what was done to a landscape by what kind of deed it was, and by kind of record. Needs a key that can read. */
   byType(at: { landscape: string; from?: string; to?: string }, options?: Looking): Promise<ByType> {
-    return this.call.one('statistics.by-type', at, undefined, options) as Promise<ByType>;
+    return this.call.one('statistics.byType', at, undefined, options) as Promise<ByType>;
   }
 }
 

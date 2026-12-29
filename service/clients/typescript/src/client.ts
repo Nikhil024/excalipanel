@@ -3,7 +3,7 @@
 import type { Fault } from './generated.js';
 import { operations } from './generated.js';
 
-export interface Settings {
+export interface Connect {
   /** Where the server is, such as https://diagrams.example.com. */
   address: string;
   /** A key that an admin made. Keep it out of code, and out of browsers. */
@@ -87,7 +87,7 @@ const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((done, fai
   signal?.addEventListener('abort', stop, { once: true });
 });
 
-export function caller(s: Settings): Call {
+export function caller(s: Connect): Call {
   const base = new URL(s.address.replace(/\/+$/, '') + '/api/v1');
   const here = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
   if (base.protocol !== 'https:' && !here) throw new TypeError('The address has to begin with https://, as anybody on the way could read the key otherwise');
