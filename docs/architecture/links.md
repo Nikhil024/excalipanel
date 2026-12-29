@@ -134,6 +134,8 @@ If one of them shows nothing, open the tools of the browser: a line about `frame
 
 ## For programs
 
+Programs with a key [have an API of their own](api-people.md#links). This is what the app uses.
+
 All of these are for whoever may share the landscape, with a session as in the other requests. Others get `403`, or `404` if the landscape isn't
 for them.
 

@@ -105,10 +105,10 @@ pub struct Event {
     pub program: bool,
     pub deed: Done,
     /// What whoever did it called it.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
     /// Why, if they said so.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// What it's mostly about.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -130,7 +130,7 @@ pub struct Single {
     pub name: String,
     pub how: How,
     /// Missing if all of the record came or went.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub field: String,
     /// What the field is about, such as the object of a place on a diagram.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -268,7 +268,7 @@ fn told(d: &Delta) -> Told {
         (Some(DraftNews::Changed(x, changes)), _) => Told {
             deed: if changes.is_empty() { Done::Describe } else { Done::Propose },
             subject: about("draft", &x.id, &x.name),
-            draft: Some(x.id.clone()).filter(|_| !changes.is_empty()),
+            draft: (!changes.is_empty()).then(|| x.id.clone()),
             ..nothing
         },
         (_, Some(VersionNews::Described { id, name, .. })) => Told { deed: Done::Describe, subject: about("version", id, name), ..nothing },

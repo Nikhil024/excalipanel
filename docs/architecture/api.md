@@ -5,6 +5,7 @@ A [server](sharing.md) has an API at `/api/v1`. Programs read and change shared 
 - **[openapi.json](api/openapi.json)** describes every operation. Each server has its own at `/api/v1/openapi.json`
 - **[operations.csv](api/operations.csv)** says what there is for each operation of the API that this was compared with, or why there's none. Only what it does is
   comparable: addresses and contents are other ones, so a program for that API doesn't work with this one
+- **[People, comments, links and history](api-people.md)**: what a key can do about these, and what's left to people
 
 ## Begin
 
