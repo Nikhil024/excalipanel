@@ -64,6 +64,8 @@ pub struct Import {
     pub issues: Vec<Issue>,
     /// What's in the file, but isn't read, such as diagrams.
     pub skipped: Vec<(String, usize)>,
+    /// It's one of IcePanel's, which was never tried with a real one.
+    pub from_icepanel: bool,
     /// The objects that are new, by their ids in the model.
     pub created: Vec<Id>,
 }
@@ -287,13 +289,19 @@ impl Lists<'_> {
 /// Looks at a file for a model. `project` is the id of the project, to know its own exports again.
 pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
     let mut out = Import::default();
-    let (v, lines) = match parse(text) {
+    let (mut v, mut lines) = match parse(text) {
         Ok(v) => v,
         Err(e) => {
             out.issues.push(e);
             return out;
         }
     };
+    if super::is_icepanel(&v) {
+        (v, out.skipped) = super::from_icepanel(&v);
+        // the places are those in our own format then
+        lines.clear();
+        out.from_icepanel = true;
+    }
     let Value::Object(file) = v else {
         out.issues.push(Issue { path: String::new(), line: None, message: "There's no model in this file.".into() });
         return out;

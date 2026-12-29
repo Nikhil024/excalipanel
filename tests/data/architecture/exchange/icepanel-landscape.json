@@ -1,0 +1,27 @@
+{
+  "name": "Synthetic",
+  "domains": { "d1": { "id": "d1", "name": "Commerce", "landscapeId": "l" }, "d2": { "id": "d2", "name": "Money" } },
+  "modelObjects": {
+    "r1": { "id": "r1", "name": "Commerce", "type": "root", "domainId": "d1", "parentId": null },
+    "r2": { "id": "r2", "name": "Money", "type": "root", "domainId": "d2", "parentId": null },
+    "shop": { "id": "shop", "name": "Shop", "type": "system", "domainId": "d1", "parentId": "r1", "external": false, "status": "live", "caption": "Sells things", "tagIds": ["t1"], "groupIds": ["g1"],
+      "links": { "x": { "id": "x", "customName": "Code", "url": "https://example.com/shop" }, "y": { "id": "y" } }, "icon": { "url": "https://example.com/i.svg" }, "createdAt": "2024-01-01" },
+    "api": { "id": "api", "name": "API", "type": "app", "domainId": "d1", "parentId": "shop", "technologies": { "rust": {}, "unknown": {} }, "teamIds": ["team"] },
+    "queue": { "id": "queue", "name": "Orders", "type": "store", "domainId": "d1", "parentId": "shop" },
+    "part": { "id": "part", "name": "Validator", "type": "component", "domainId": "d1", "parentId": "api", "status": "future" },
+    "bank": { "id": "bank", "name": "Bank", "type": "system", "domainId": "d2", "parentId": "r2", "external": true },
+    "g1": { "id": "g1", "name": "EU", "type": "group", "domainId": "d1", "parentId": "r1", "groupIds": ["g2"] },
+    "g2": { "id": "g2", "name": "World", "type": "group", "domainId": "d1", "parentId": "r1" }
+  },
+  "modelConnections": {
+    "c1": { "id": "c1", "name": "Pays", "originId": "api", "targetId": "bank", "viaId": "queue", "direction": "outgoing", "status": "live", "tagIds": ["t2"] },
+    "c2": { "id": "c2", "name": "Talks", "originId": "shop", "targetId": "bank", "direction": "bidirectional" },
+    "c3": { "id": "c3", "name": "Knows", "originId": "bank", "targetId": "shop", "direction": null }
+  },
+  "tagGroups": { "tg": { "id": "tg", "name": "Risk", "icon": "bug" } },
+  "tags": { "t1": { "id": "t1", "name": "High", "color": "red", "groupId": "tg" }, "t2": { "id": "t2", "name": "Slow", "color": "blue", "groupId": "tg" } },
+  "technologies": { "rust": { "id": "rust", "name": "Rust", "websiteUrl": "https://www.rust-lang.org" } },
+  "teams": [{ "id": "team", "name": "Payments", "color": "green" }],
+  "diagrams": { "x1": { "id": "x1", "name": "Context" }, "x2": { "id": "x2", "name": "Apps" } },
+  "flows": { "f1": { "id": "f1", "name": "Buy" } }
+}

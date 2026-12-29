@@ -349,3 +349,37 @@ fn dependencies_are_given_as_data() {
     assert_eq!(only["objects"].as_array().unwrap().len(), 3);
     assert!(only["references"].as_array().unwrap().iter().any(|r| r["id"] == json!(bank)));
 }
+
+/// X11: what's known of IcePanel's files is read, and what isn't is counted. These files were made for the test: whether
+/// real ones are like that isn't known.
+#[test]
+fn icepanel_files_are_read_as_far_as_known() {
+    let m = empty();
+    let text = include_str!("data/architecture/exchange/icepanel-landscape.json");
+    let i = read(&m, text, Known::Update);
+    let n = apply(&m, &i);
+    assert!(i.from_icepanel);
+    // as many as there are, in the same places
+    let count = |k: ObjectKind| n.objects.values().filter(|o| o.kind == k).count();
+    assert_eq!((count(ObjectKind::System), count(ObjectKind::App), count(ObjectKind::Store), count(ObjectKind::Component), count(ObjectKind::Group)), (2, 1, 1, 1, 2));
+    let find = |s: &str| n.objects.values().find(|o| o.external_id.as_deref() == Some(s)).unwrap();
+    assert_eq!(n.path_of(&find("part").id), "Shop / API / Validator");
+    assert_eq!((n.domains[&find("bank").domain].name.as_str(), find("bank").external, find("part").status), ("Money", true, Status::Future));
+    assert_eq!((n.name_of(Kind::Object, &find("shop").groups[0]), n.name_of(Kind::Object, find("g1").group_parent.as_ref().unwrap())), ("EU".into(), "World".into()));
+    assert_eq!((n.name_of(Kind::Tag, &find("shop").tags[0]), n.name_of(Kind::Technology, &find("api").technologies[0]), n.name_of(Kind::Team, &find("api").teams[0])), ("High".into(), "Rust".into(), "Payments".into()));
+    assert_eq!(find("shop").links.len(), 1);
+    let line = |s: &str| n.connections.values().find(|c| c.name == s).unwrap();
+    assert_eq!(line("Pays").via.as_ref(), Some(&find("queue").id));
+    assert_eq!((line("Pays").direction, line("Talks").direction, line("Knows").direction), (Direction::Outgoing, Direction::Both, Direction::None));
+    let left = |k: &str| i.skipped.iter().find(|s| s.0 == k).map(|s| s.1);
+    assert_eq!((left("diagrams"), left("flows")), (Some(2), Some(1)), "there's no layout");
+    assert_eq!((left("modelObjects.icon"), left("links without an address"), left("technologies that aren't in the file")), (Some(1), Some(1), Some(1)));
+    // files for its import are something else
+    let i = read(&m, include_str!("data/architecture/exchange/icepanel-import.yaml"), Known::Update);
+    let n = apply(&m, &i);
+    assert_eq!((n.objects.values().filter(|o| o.parent.is_some()).count(), n.connections.len(), n.tags.len()), (3, 1, 1));
+    // whatever is wrong stops all of it
+    let broken = text.replace("\"targetId\": \"bank\", \"viaId\"", "\"targetId\": \"nobody\", \"viaId\"");
+    let i = read(&m, &broken, Known::Update);
+    assert!(i.commands.is_empty() && i.issues[0].message.contains("nobody"));
+}

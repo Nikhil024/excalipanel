@@ -750,8 +750,12 @@ pub fn is_model(path: &Path, text: &str) -> bool {
     struct Head {
         #[serde(default)]
         format: serde_json::Value,
+        /// IcePanel's have this.
+        #[serde(default, rename = "modelObjects")]
+        model_objects: serde_json::Value,
     }
-    yaml || serde_json::from_str::<Head>(text).is_ok_and(|h| h.format == crate::architecture::FORMAT)
+    let ours = |h: Head| h.format == crate::architecture::FORMAT || !h.model_objects.is_null();
+    yaml || serde_json::from_str::<Head>(text).is_ok_and(ours)
 }
 
 /// What's copied from a diagram is only drawn elsewhere: its objects can be changed like any shapes, and stay together.

@@ -151,8 +151,16 @@ impl App {
         if found.issues.is_empty() && found.commands.is_empty() {
             ui.label(RichText::new(t("arch.nothing_new", "All of it is here already.")).weak());
         }
+        if found.from_icepanel {
+            let s = t("arch.from_icepanel", "This looks like a file of IcePanel. It's read as far as its format is known, which was never checked with a real export. Compare what's below with the original.");
+            ui.colored_label(crate::ui::accent(ui.visuals().dark_mode), RichText::new(s).size(12.0));
+        }
         for (what, n) in &found.skipped {
-            let what = if what == "diagrams" { t("arch.diagrams", "Diagrams") } else { t("arch.flows", "Flows") };
+            let what = match &**what {
+                "diagrams" => t("arch.diagrams", "Diagrams"),
+                "flows" => t("arch.flows", "Flows"),
+                w => w,
+            };
             let s = fill("arch.not_read", "{what} aren't imported: {count}", &[("what", what), ("count", &n.to_string())]);
             ui.label(RichText::new(s).size(12.0).weak());
         }
