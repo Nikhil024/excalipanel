@@ -10,7 +10,7 @@ use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKin
 use crate::export::Paper;
 use crate::lang::{fill, t, visual};
 use crate::model::now_ms;
-use crate::ui::{BAD, first_button};
+use crate::ui::{bad, first_button};
 use egui::{RichText, Ui, vec2};
 use std::path::Path;
 
@@ -376,7 +376,7 @@ impl App {
             }
         }
         let Some(m) = self.session().and_then(|s| s.model_of(&g.from)).cloned() else {
-            ui.colored_label(BAD, t("arch.no_source", "This version or proposal isn't there any more."));
+            ui.colored_label(bad(ui), t("arch.no_source", "This version or proposal isn't there any more."));
             return !ui.button(t("buttons.cancel", "Cancel")).clicked();
         };
         ui.label(RichText::new(t("arch.export_what", "What")).size(12.0));
@@ -474,7 +474,7 @@ impl App {
             ui.label(RichText::new(about).size(12.0).weak());
         }
         if let Some(p) = &g.problem {
-            ui.colored_label(BAD, visual(p));
+            ui.colored_label(bad(ui), visual(p));
         }
         ui.add_space(6.0);
         let mut keep = true;

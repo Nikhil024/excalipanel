@@ -11,7 +11,7 @@ use crate::geom::*;
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, accent, island};
+use crate::ui::{bad, accent, island};
 use egui::{Color32, Context, FontId, Key, Modifiers, Rect, RichText, Sense, Ui, pos2, vec2};
 use serde_json::json;
 use std::sync::Arc;
@@ -354,7 +354,7 @@ impl App {
             }
         }
         if let Some(p) = &c.problem {
-            ui.colored_label(BAD, RichText::new(p).size(12.0));
+            ui.colored_label(bad(ui), RichText::new(p).size(12.0));
         }
         match chosen.and_then(|i| rows.into_iter().nth(i)) {
             Some(row) => self.choose_row(c, d, row),

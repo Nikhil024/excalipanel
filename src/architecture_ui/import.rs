@@ -7,7 +7,7 @@ use crate::architecture::{Action, Import, Kind, Known, read_import};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, first_button};
+use crate::ui::{bad, first_button};
 use egui::{Context, FontId, RichText, Sense, Ui, vec2};
 use std::path::Path;
 
@@ -176,7 +176,7 @@ impl App {
         ui.add_space(4.0);
         if !found.issues.is_empty() {
             let n = found.issues.len().to_string();
-            ui.colored_label(BAD, fill("arch.issues", "Nothing is imported before these are right: {count}", &[("count", &n)]));
+            ui.colored_label(bad(ui), fill("arch.issues", "Nothing is imported before these are right: {count}", &[("count", &n)]));
             let height = 44.0;
             egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, height, found.issues.len(), |ui, range| {
                 for i in &found.issues[range] {

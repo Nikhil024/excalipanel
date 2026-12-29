@@ -18,9 +18,13 @@ use support::*;
 
 // ---------------------------------------------------------------- fixtures
 
+/// Memory is that of all tests together, so those that measure it run while no other one does.
+static MEMORY: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 /// They're the same each time, or no two measurements could be compared.
 #[test]
 fn projects_of_any_size_are_whole_and_always_the_same() {
+    let _others = MEMORY.read().unwrap_or_else(|e| e.into_inner());
     for (n, sum) in [(100, 3_098_863_649u32), (1_000, 2_987_322_316), (10_000, 1_702_681_255)] {
         let p = scale::project(n);
         let m = &p.model;
@@ -107,6 +111,7 @@ fn command(d: &mut Dice, m: &Model, new: &str) -> Command {
 /// taking all of them back gives the one it began with.
 #[test]
 fn transactions_can_be_repeated_and_taken_back() {
+    let _others = MEMORY.read().unwrap_or_else(|e| e.into_inner());
     let (mut done, mut refused) = (0, 0);
     for seed in seeds() {
         let mut d = Dice::new(seed + 1000);
@@ -168,6 +173,7 @@ fn transactions_can_be_repeated_and_taken_back() {
 /// Only the frames that a change can have to do with are looked at again after it. That has to be enough, whatever it was.
 #[test]
 fn frames_fit_after_any_change() {
+    let _others = MEMORY.read().unwrap_or_else(|e| e.into_inner());
     let mut done = 0;
     for seed in seeds() {
         let mut d = Dice::new(seed + 9000);
@@ -204,6 +210,7 @@ fn frames_fit_after_any_change() {
 /// Any reference in a file that's turned to something that isn't there, or that it can't be about, is found.
 #[test]
 fn broken_references_are_found() {
+    let _others = MEMORY.read().unwrap_or_else(|e| e.into_inner());
     /// Where the ids of others are, as in the file: the collection, the field, and whether a list has them.
     const PLACES: [(&str, &str); 13] = [
         ("domains", "root"),
@@ -346,6 +353,7 @@ impl Bare {
 /// Going from diagram to diagram and from tab to tab for long neither changes the project nor takes more and more memory.
 #[test]
 fn going_around_for_long_changes_nothing() {
+    let _alone = MEMORY.write().unwrap_or_else(|e| e.into_inner());
     let p = scale::project(200);
     let mut b = Bare::open(p.clone());
     let all: Vec<Id> = b.model().diagrams.keys().cloned().collect();
@@ -383,6 +391,7 @@ fn going_around_for_long_changes_nothing() {
 /// Many steps don't take more and more memory either, as only so many can be taken back.
 #[test]
 fn changes_for_long_stay_in_bounds() {
+    let _alone = MEMORY.write().unwrap_or_else(|e| e.into_inner());
     let mut s = Session::new(scale::project(1000));
     let rename = |s: &mut Session, i: usize| s.run("Rename", None, vec![patch(Kind::Object, &format!("o{}", i % 900), json!({ "name": format!("New {i}") }))]).unwrap();
     for i in 0..700 {
@@ -402,6 +411,7 @@ fn changes_for_long_stay_in_bounds() {
 /// are many times what they need, so they only tell of something that has become a lot worse.
 #[test]
 fn large_projects_dont_freeze() {
+    let _others = MEMORY.read().unwrap_or_else(|e| e.into_inner());
     let limit = |what: &str, seconds: f64, f: &mut dyn FnMut()| {
         let started = Instant::now();
         f();

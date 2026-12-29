@@ -10,7 +10,7 @@ use crate::icons;
 use crate::keys::Action;
 use crate::lang::{fill, t, visual};
 use crate::model::new_id;
-use crate::ui::{BAD, TOP, accent, danger_item, first_button, icon_button, island, item};
+use crate::ui::{BAD, bad, TOP, accent, danger_item, first_button, icon_button, island, item};
 use egui::{Align2, Color32, Context, FontId, Key, Pos2, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -927,7 +927,7 @@ impl App {
             if x == Trouble::Unset {
                 ui.label(RichText::new(trouble_text(&s.kind, x)).size(12.0).weak());
             } else {
-                ui.colored_label(BAD, RichText::new(trouble_text(&s.kind, x)).size(12.0));
+                ui.colored_label(bad(ui), RichText::new(trouble_text(&s.kind, x)).size(12.0));
             }
         }
         self.pick_target(ui, m, f, s);

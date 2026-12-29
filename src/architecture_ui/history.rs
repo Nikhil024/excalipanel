@@ -10,7 +10,7 @@ use crate::architecture::history::{self, Difference, How, differences};
 use crate::architecture::{DraftStatus, FieldChange, Id, JournalEntry, Kind, ObjectKind, Session, Showing, Version, last_of, plain_name};
 use crate::icons;
 use crate::lang::{fill, t, visual};
-use crate::ui::{BAD, accent, danger_item, first_button, icon_button, item};
+use crate::ui::{BAD, bad, accent, danger_item, first_button, icon_button, item};
 use egui::{Color32, RichText, Sense, Ui, vec2};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -899,7 +899,8 @@ impl App {
                 ui.label(RichText::new(kind_word_of(&s.kind).to_lowercase()).size(11.0).weak());
                 let whole = fields.iter().find(|f| f.field.is_empty());
                 if let Some(f) = whole {
-                    let (word, color) = if f.after.is_some() { (t("arch.new", "New"), ADDED) } else { (t("arch.removed", "Deleted"), REMOVED) };
+                    let good = if ui.visuals().dark_mode { Color32::from_rgb(0x69, 0xdb, 0x7c) } else { Color32::from_rgb(0x23, 0x7b, 0x36) };
+                    let (word, color) = if f.after.is_some() { (t("arch.new", "New"), good) } else { (t("arch.removed", "Deleted"), bad(ui)) };
                     ui.label(RichText::new(word).size(11.0).color(color));
                 }
             });
@@ -986,7 +987,7 @@ impl App {
                 ui.label(RichText::new(t("arch.revert_about", "How it is now is kept as a version of its own first. Decisions and proposals stay as they are.")).size(12.0).weak());
                 field(ui, t("arch.reason", "Why"), reason, Some(fresh));
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {

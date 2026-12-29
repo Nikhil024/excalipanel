@@ -203,6 +203,11 @@ pub const BAD: Color32 = Color32::from_rgb(0xe0, 0x31, 0x31);
 /// The same on something dark.
 pub const BAD_IN_DARK: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa5);
 
+/// Red for texts, which can be read in the light and in the dark.
+pub fn bad(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode { BAD_IN_DARK } else { BAD }
+}
+
 /// That of the author of Excalidraw RS, which most of this app is.
 const DONATE: &str = "https://ko-fi.com/venom21";
 pub const ISSUES: &str = "https://github.com/Nikhil024/excalipanel/issues";

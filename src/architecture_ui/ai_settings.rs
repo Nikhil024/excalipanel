@@ -4,7 +4,7 @@ use super::App;
 use crate::ai::{self, Access, Service};
 use crate::architecture::Id;
 use crate::lang::{plain, t};
-use crate::ui::{BAD, wrapped};
+use crate::ui::{bad, wrapped};
 use egui::{RichText, Ui};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -129,7 +129,7 @@ impl App {
                 }
             });
             if s.local && !ai::is_here(s.local_address()) {
-                ui.label(RichText::new(t("arch.ai_only_here", "Only an address of this computer can be used, such as http://localhost:11434/v1")).size(12.0).color(BAD));
+                ui.label(RichText::new(t("arch.ai_only_here", "Only an address of this computer can be used, such as http://localhost:11434/v1")).size(12.0).color(bad(ui)));
             }
         });
         ui.add_space(8.0);

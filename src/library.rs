@@ -682,7 +682,9 @@ impl Library {
             return Err(not_a_library());
         }
         name_all(&mut items, &[]);
-        origin.added = now_ms();
+        // two within the same moment still have an order
+        let last = self.store().shelves.iter().filter_map(|s| s.origin.as_ref()).map(|o| o.added).max().unwrap_or(0);
+        origin.added = now_ms().max(last + 1);
         let store = self.store();
         let known: HashSet<String> = store.items().map(|i| i.id.clone()).collect();
         let before = names_of(store.items());

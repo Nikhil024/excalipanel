@@ -13,7 +13,7 @@ use crate::architecture::{Command, Id, Kind, Model, Object, ObjectKind, Record, 
 use crate::icons;
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, accent, first_button, icon_button, wrapped};
+use crate::ui::{BAD, bad, accent, first_button, icon_button, wrapped};
 use egui::{Color32, FontId, Key, Painter, Rect, RichText, Sense, Stroke, TextureHandle, Ui, pos2, vec2};
 use serde_json::json;
 use std::collections::HashMap;
@@ -621,7 +621,7 @@ impl App {
                 ui.heading(&**title);
                 wrapped(ui, about, |t| t);
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 super::dialogs::consequence_list(ui, comes);
                 ui.add_space(6.0);
@@ -661,7 +661,7 @@ impl App {
                     *parent = p;
                 }
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 ui.add_space(6.0);

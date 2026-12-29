@@ -12,7 +12,7 @@ use crate::icons;
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
 use crate::raster;
-use crate::ui::{BAD, accent, first_button, wrapped};
+use crate::ui::{bad, accent, first_button, wrapped};
 use base64::Engine;
 use egui::{Color32, FontId, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
@@ -327,7 +327,7 @@ impl App {
             self.note_review(r);
         }
         if let Some(p) = &r.problem {
-            ui.colored_label(BAD, visual(p));
+            ui.colored_label(bad(ui), visual(p));
         }
         ui.add_space(6.0);
         ui.checkbox(&mut r.draw, t("arch.put_on_diagrams", "Put what's new on diagrams, with its connections"));
@@ -434,7 +434,7 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(visual(&format!("{}{quote}", e.place()))).size(11.5).monospace().weak()).truncate());
             }
             if let Seen::Waits(w) = seen {
-                ui.label(RichText::new(why_text(w)).size(12.0).color(BAD));
+                ui.label(RichText::new(why_text(w)).size(12.0).color(bad(ui)));
             }
             ui.horizontal_wrapped(|ui| {
                 let button = |ui: &mut Ui, label: &str| {

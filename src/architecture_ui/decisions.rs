@@ -44,7 +44,7 @@ const STATUSES: [DecisionStatus; 5] = [DecisionStatus::Draft, DecisionStatus::Ac
 fn status_colors(s: DecisionStatus) -> (&'static str, &'static str) {
     match s {
         DecisionStatus::Draft => ("#e7f5ff", "#1864ab"),
-        DecisionStatus::Accepted => ("#d3f9d8", "#2b8a3e"),
+        DecisionStatus::Accepted => ("#d3f9d8", "#1e6b2e"),
         DecisionStatus::Rejected => ("#ffe3e3", "#c92a2a"),
         DecisionStatus::Superseded | DecisionStatus::Deprecated => ("#e9ecef", "#495057"),
     }

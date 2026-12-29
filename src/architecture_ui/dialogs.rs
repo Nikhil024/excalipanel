@@ -5,7 +5,7 @@ use crate::app::{App, Dialog};
 use crate::architecture::{ChangeSet, Command, Diagram, DiagramGroup, Id, Kind, Level, Model, Object, Record, domain_records, would};
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, first_button, wrapped};
+use crate::ui::{BAD, bad, first_button, wrapped};
 use egui::{Key, RichText, Ui, vec2};
 use std::sync::Arc;
 
@@ -168,7 +168,7 @@ impl App {
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 let enter = entered(ui, &edit);
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 ui.add_space(6.0);
                 let mut keep = true;
@@ -207,7 +207,7 @@ impl App {
                     e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, t("arch.description", "Description")));
                 }
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 ui.add_space(6.0);
                 let mut keep = true;
@@ -277,7 +277,7 @@ impl App {
                 ui.label(RichText::new(level_word(*level)).weak());
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 let enter = entered(ui, &edit);
                 ui.add_space(6.0);
@@ -312,7 +312,7 @@ impl App {
                 ui.heading(t("arch.new_domain", "New domain"));
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 if let Some(p) = problem {
-                    ui.colored_label(BAD, visual(p));
+                    ui.colored_label(bad(ui), visual(p));
                 }
                 let enter = entered(ui, &edit);
                 ui.add_space(6.0);
@@ -340,7 +340,7 @@ impl App {
                 match problem {
                     Some(p) => {
                         wrapped(ui, &fill_plain("arch.cant_delete", "“{name}” can't be deleted.", &[("name", name)]), |t| t);
-                        ui.colored_label(BAD, visual(p));
+                        ui.colored_label(bad(ui), visual(p));
                     }
                     None if *kind == Kind::Domain => {
                         wrapped(ui, &fill_plain("arch.delete_domain", "The domain “{name}” is deleted with all that's in it.", &[("name", name)]), |t| t);

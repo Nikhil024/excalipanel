@@ -6,7 +6,7 @@ use crate::architecture::{Command, Id, Kind, Project, Session, amounts, copied_i
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
-use crate::ui::{BAD, danger_item, icon_button, item, wrapped};
+use crate::ui::{BAD, bad, danger_item, icon_button, item, wrapped};
 use egui::{Context, RichText, Ui};
 use serde_json::json;
 use std::path::PathBuf;
@@ -177,7 +177,7 @@ impl App {
         wrapped(ui, &fill("arch.delete_landscape_about", en, &values), |t| t);
         ui.label(RichText::new(path.to_string_lossy()).size(12.0).weak());
         if let Some(p) = problem {
-            ui.colored_label(BAD, visual(p));
+            ui.colored_label(bad(ui), visual(p));
         }
         ui.add_space(6.0);
         let mut keep = true;

@@ -8,7 +8,7 @@ use crate::architecture::{Command, Direction, EdgeView, Id, Kind, Object, Object
 use crate::icons;
 use crate::lang::{t, visual};
 use crate::model::now_ms;
-use crate::ui::{BAD, danger_item, icon_button};
+use crate::ui::{bad, danger_item, icon_button};
 use egui::{RichText, Ui, vec2};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -239,7 +239,7 @@ impl App {
             }
         }
         if let Some(p) = wrong {
-            ui.colored_label(BAD, RichText::new(visual(&p)).size(12.0));
+            ui.colored_label(bad(ui), RichText::new(visual(&p)).size(12.0));
         }
     }
 

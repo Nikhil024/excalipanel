@@ -12,7 +12,7 @@ use crate::architecture::merge::{Choices, Clash, Conflict, Merged, Side, Spot};
 use crate::architecture::{Draft, DraftStatus, Id, Kind, Showing, plain_name};
 use crate::icons;
 use crate::lang::{fill, t, visual};
-use crate::ui::{BAD, accent, danger_item, first_button, icon_button, item, wrapped};
+use crate::ui::{BAD, bad, accent, danger_item, first_button, icon_button, item, wrapped};
 use egui::{Color32, RichText, Sense, Ui, vec2};
 use std::sync::Arc;
 
@@ -419,11 +419,11 @@ impl App {
         ui.separator();
         ui.label(RichText::new(t("arch.merge_about", "All of it is one step. The outcome is kept as a version, and the project is saved.")).size(12.0).weak());
         if let Some(p) = &g.problem {
-            ui.colored_label(BAD, visual(p));
+            ui.colored_label(bad(ui), visual(p));
         }
         if stale {
             ui.horizontal(|ui| {
-                ui.colored_label(BAD, t("arch.merge_again", "Something was changed since you opened this."));
+                ui.colored_label(bad(ui), t("arch.merge_again", "Something was changed since you opened this."));
                 if ui.button(t("arch.look_again", "Look again")).clicked()
                     && let Some(n) = self.merged_again(g)
                 {
@@ -525,7 +525,7 @@ impl App {
                 if !e.message.is_empty() {
                     ui.horizontal(|ui| {
                         ui.add_space(10.0);
-                        ui.label(RichText::new(visual(&e.message)).size(12.0).color(BAD));
+                        ui.label(RichText::new(visual(&e.message)).size(12.0).color(bad(ui)));
                     });
                 }
                 side(ui, Side::Latest, t("arch.solution", "Solution"), t("arch.leave_it_out", "leave this change out"));

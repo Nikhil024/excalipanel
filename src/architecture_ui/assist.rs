@@ -13,7 +13,7 @@ use crate::architecture::proposal::{Choice, PICTURE_SYSTEM, PICTURE_TEXT, Propos
 use crate::architecture::{Id, Kind, Model, Showing, search::Target};
 use crate::icons;
 use crate::lang::{fill, fill_plain, plain, t, visual};
-use crate::ui::{BAD, accent, first_button, icon_button, item, wrapped};
+use crate::ui::{bad, accent, first_button, icon_button, item, wrapped};
 use egui::{Frame, RichText, ScrollArea, Ui, vec2};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::mpsc::Receiver;
@@ -381,11 +381,12 @@ impl App {
             wrapped(ui, &s, |t| t.size(12.0).weak());
         }
         if nothing {
-            ui.label(RichText::new(t("arch.all_withheld", "All of it is in domains that are left out")).color(BAD));
+            ui.label(RichText::new(t("arch.all_withheld", "All of it is in domains that are left out")).color(bad(ui)));
         }
         let trouble = access.as_ref().err().or(a.problem.as_ref());
         if let Some(e) = trouble.filter(|_| !waiting) {
-            wrapped(ui, e, |t| t.color(BAD));
+            let red = bad(ui);
+            wrapped(ui, e, |t| t.color(red));
         }
         ui.add_space(6.0);
         let mut keep = true;
@@ -532,11 +533,11 @@ impl App {
                         None => None,
                     };
                     if let Some(d) = doubt {
-                        ui.label(RichText::new(d).size(11.5).color(BAD));
+                        ui.label(RichText::new(d).size(11.5).color(bad(ui)));
                     }
                     if s.wrong > 0 {
                         let w = fill("arch.wrong_sources", "Refers to something it wasn't told of: {count}", &[("count", &s.wrong.to_string())]);
-                        ui.label(RichText::new(w).size(11.5).color(BAD));
+                        ui.label(RichText::new(w).size(11.5).color(bad(ui)));
                     }
                 });
             }
@@ -605,7 +606,7 @@ impl App {
                     let e = ui.add_enabled(!done && !r.left, edit);
                     e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, &label));
                     if let Some(p) = &r.problem {
-                        ui.colored_label(BAD, visual(p));
+                        ui.colored_label(bad(ui), visual(p));
                     }
                     ui.horizontal(|ui| {
                         ui.set_min_height(26.0);

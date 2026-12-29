@@ -112,10 +112,18 @@ that change a project while a window waits for an answer.
 - **W13, W14:** the texts were never read by the real Mermaid and PlantUML
 - **T05:** clouds have letters on a colour, not the logos of the vendors
 - **T10:** "no authored diagram" is taken as "on no diagram"
-- **L07:** diagrams that are only in drafts are found, but there's no way to open drafts before phase 4
 - **X10:** the tests that read the PDFs again pass over that if `pdftotext` isn't installed
 - The texts of architecture projects are in English only, and the reports are too
 
+## Phase 2
+
+| Tickets | Where |
+|---|---|
+| V01 to V11, R01 to R03: history, versions, proposals, decisions | [Table](status-history.md), [what it does](history.md) |
+| A01 to A09: AI, tools for AI apps, C4 of Mermaid | [Table](status-ai.md), [AI in the app](ai.md), [AI apps](agents.md) |
+| Q01 to Q03: an identity of its own, examples, measurements | [Table](status-quality.md), [names](../identity.md), [measurements](measurements.md) |
+| Q04: whether it's ready | [Release check](release.md), with what was tried and what wasn't |
+
 ## Later phases
 
-Nothing of phases 2 to 5 is done. Phases 3 to 5 need a service and an identity provider, which have to be chosen first.
+Nothing of phases 3 to 5 is done. They need a service and an identity provider, which have to be chosen first.
