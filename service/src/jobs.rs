@@ -66,6 +66,7 @@ impl Service {
 /// Does all of it now and then, for as long as the server runs.
 pub async fn run(s: Arc<Service>) {
     tokio::spawn(crate::mail::run(s.clone()));
+    tokio::spawn(crate::hooks::run(s.clone()));
     loop {
         let t = s.clone();
         let done = tokio::task::spawn_blocking(move || {

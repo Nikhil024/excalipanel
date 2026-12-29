@@ -3,6 +3,7 @@
 
 mod call;
 mod doc;
+mod hooks;
 mod ledger;
 mod model;
 pub mod records;
@@ -69,6 +70,8 @@ pub struct Operation {
     pub paged: bool,
     /// Whether it can also look at a proposal or a version, or change a proposal.
     pub at: bool,
+    /// Whether the answer has a `secret`, which isn't kept for whoever asks twice.
+    pub secret: bool,
     /// The names of what can be after `?`, once somebody asked.
     queries: std::sync::OnceLock<Vec<String>>,
     does: Does,
@@ -82,7 +85,7 @@ pub fn op(method: Method, path: &'static str, id: &'static str, title: &'static 
     let looks = method == Method::GET;
     let (needs, meter) = if looks { (Level::Read, Meter::Read) } else { (Level::Write, Meter::Write) };
     let does: Does = Box::new(|_| Err(Error::Broken("nothing is done".into())));
-    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, queries: Default::default(), does })
+    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, secret: false, queries: Default::default(), does })
 }
 
 impl Describe {
@@ -130,6 +133,11 @@ impl Describe {
         self.0.at = true;
         self
     }
+    /// It has a `secret` that's only told once, so asking twice gives the answer without it.
+    pub fn gives_secret(mut self) -> Self {
+        self.0.secret = true;
+        self
+    }
     pub fn does(mut self, f: impl Fn(&Call) -> Result<Answer> + Send + Sync + 'static) -> Operation {
         self.0.does = Box::new(f);
         self.0
@@ -138,7 +146,7 @@ impl Describe {
 
 /// All of them, by address.
 pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
-    let mut all: Vec<Operation> = [model::operations()].into_iter().flatten().collect();
+    let mut all: Vec<Operation> = [model::operations(), hooks::operations()].into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
     all
 });
@@ -263,10 +271,17 @@ async fn done(o: &'static Operation, c: Call) -> Result<Response> {
         // only what was done is kept. What went wrong changed nothing, and can be asked for again
         let a = (o.does)(&c)?;
         let (status, headers, body) = a.parts()?;
+        let kept = if o.secret { without_secret(&body)? } else { body.clone() };
         let q = "INSERT OR REPLACE INTO answers (key, request, print, status, headers, body, time) VALUES (?, ?, ?, ?, ?, ?, ?)";
-        c.s.store.db().execute(q, params![c.key.id, again, print, status, serde_json::to_string(&headers)?, body, c.s.now()])?;
+        c.s.store.db().execute(q, params![c.key.id, again, print, status, serde_json::to_string(&headers)?, kept, c.s.now()])?;
         Answer::of(status, headers, body)
     }).await
+}
+
+fn without_secret(body: &[u8]) -> Result<Vec<u8>> {
+    let mut v: serde_json::Value = serde_json::from_slice(body)?;
+    v.as_object_mut().map(|m| m.remove("secret"));
+    Ok(serde_json::to_vec(&v)?)
 }
 
 /// For answers that are only a word.

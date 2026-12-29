@@ -1,0 +1,16 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-version",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "id": "new-version",
+      "name": "Before the move",
+      "notes": "As it was"
+    },
+    "revision": 12
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "version.changed"
+}

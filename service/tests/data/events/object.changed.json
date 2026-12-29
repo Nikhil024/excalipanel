@@ -1,0 +1,26 @@
+{
+  "data": {
+    "before": {
+      "name": "Parcels"
+    },
+    "by": "person-1",
+    "id": "new-object",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "created": 1798804800000,
+      "domain": "new-domain",
+      "id": "new-object",
+      "kind": "system",
+      "name": "Another object",
+      "parent": "r-new",
+      "tags": [
+        "new-tag"
+      ],
+      "updated": 1798804800000
+    },
+    "revision": 3
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "object.changed"
+}

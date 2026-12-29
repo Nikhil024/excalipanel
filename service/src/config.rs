@@ -26,6 +26,8 @@ pub struct Config {
     pub limits: crate::keys::Limits,
     /// Where it's looked up whether a domain is somebody's.
     pub dns: Arc<dyn crate::joining::Dns>,
+    /// Where webhooks may be sent.
+    pub outside: crate::outside::Outside,
 }
 
 #[derive(Clone)]
@@ -47,7 +49,7 @@ impl std::fmt::Debug for Provider {
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), dns: Arc::new(crate::joining::System) }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), dns: Arc::new(crate::joining::System), outside: Default::default() }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -85,7 +87,12 @@ impl Config {
             Some(l) => crate::keys::Limits::parse(&l).ok_or_else(|| format!("EXCALIPANEL_API_LIMITS has to be like read=600,write=180,import=10,export=30, and {l} isn't"))?,
             None => Default::default(),
         };
+        let inside = match get("WEBHOOKS_INSIDE") {
+            Some(l) => crate::outside::Outside::parse(&l).ok_or_else(|| format!("EXCALIPANEL_WEBHOOKS_INSIDE has to be like https://hooks.internal,http://localhost:9000, and {l} isn't"))?,
+            None => vec![],
+        };
         Ok(Config {
+            outside: crate::outside::Outside { inside, ..Default::default() },
             limits,
             look: std::time::Duration::from_secs(60),
             data: get("DATA").unwrap_or("data".into()).into(),

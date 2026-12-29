@@ -1,0 +1,17 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-version",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "author": "Ann",
+      "id": "new-version",
+      "name": "Before",
+      "notes": "As it was"
+    },
+    "revision": 2
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "version.created"
+}

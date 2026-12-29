@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod company;
+pub mod receiver;
 
 use excalidraw_rs::architecture::shared::{Deed, Delta, Request};
 use excalidraw_rs::architecture::{Command, Id, Kind, Model, Project};
