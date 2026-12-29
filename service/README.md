@@ -36,6 +36,7 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_MAIL_FROM` | Who mail is from, such as `Excalipanel <diagrams@example.com>`. Needed along with `_SMTP` |
 | `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept |
 | `EXCALIPANEL_API_LIMITS` | How many requests the keys of an organization have in a minute: `read=600,write=180,import=10,export=30`, if nothing is said |
+| `EXCALIPANEL_AI`, `_AI_MODEL`, `_AI_KEY` | An AI that suggests descriptions, see [below](#ai). Without it there are no suggestions, and nothing goes out |
 | `EXCALIPANEL_INSECURE` | `yes` to start without `https`, which only makes sense where nobody else can listen in |
 
 For Caddy, this is all:
@@ -62,6 +63,19 @@ so if anybody can make organizations on your server, anybody can have it send an
 
 To find out whether a domain is an organization's, the server looks up a TXT record as this computer looks up everything else. Nothing has to
 be set for that.
+
+### AI
+
+Programs with a key can [have descriptions of connections suggested](../docs/architecture/api-model.md#have-a-description-suggested). For that the server asks an AI service that you choose:
+
+    EXCALIPANEL_AI=https://ai.example.com/v1 EXCALIPANEL_AI_MODEL=<model> EXCALIPANEL_AI_KEY=<key>
+
+- The address is up to where `/chat/completions` begins, and has to begin with `https://`, unless it's of this computer. The services that the app has by name are asked in their own way, by
+  the addresses that it has for them, and any other like one that's compatible with OpenAI. A key is only needed if the service wants one
+- An organization has to allow it in its settings first, and can say for which models. It's off at first
+- What's sent are [parts of a landscape](../docs/architecture/ai.md#whats-sent), so choose somebody whom you would give that to. Whoever has a key that writes can ask, as often as
+  `write` in `EXCALIPANEL_API_LIMITS` allows. That's on your bill. Three are asked for at once at most
+- If the service doesn't answer, why that is is only in the log, without the key
 
 **One at a time:** two servers mustn't use the same folder. Nothing breaks, but each would tell only its own people of a change.
 

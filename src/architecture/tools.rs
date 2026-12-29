@@ -912,7 +912,8 @@ impl Outcome {
     }
 }
 
-fn effect(e: &Effect) -> String {
+/// What a change comes with, in plain words.
+pub fn effect(e: &Effect) -> String {
     match e {
         Effect::TakenOff(o, d) => format!("{o} is taken off the diagram {d}"),
         Effect::LineGone(c, d) => format!("{c} is no longer drawn on the diagram {d}"),
