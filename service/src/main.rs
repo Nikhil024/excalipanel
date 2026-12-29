@@ -76,7 +76,7 @@ async fn serve(c: Config) -> Result<(), String> {
         None => println!("Nobody can sign in, as EXCALIPANEL_ISSUER and EXCALIPANEL_CLIENT aren't set"),
     }
     tokio::spawn(jobs::run(s.clone()));
-    axum::serve(l, api::router(s)).with_graceful_shutdown(async {
+    axum::serve(l, api::router(s).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;
     }).await.map_err(|e| e.to_string())
 }

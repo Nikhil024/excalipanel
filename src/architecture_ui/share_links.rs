@@ -107,7 +107,12 @@ impl App {
         let (_, doing) = self.architecture.links.asked.take().expect("just seen");
         let l = &mut self.architecture.links;
         match (r, doing) {
-            (Ok(v), Doing::List) => l.all = serde_json::from_value(v).unwrap_or_default(),
+            (Ok(v), Doing::List) => {
+                l.all = serde_json::from_value(v["links"].clone()).unwrap_or_default();
+                if v["on"] == false {
+                    l.problem = Some(t("arch.links_off", "Links are turned off for this organization. An admin can turn them on in its settings").into());
+                }
+            }
             (Ok(v), doing) => {
                 if let (Doing::Made, Some(a), Some(e)) = (doing, v["address"].as_str(), v["embed"].as_str()) {
                     (l.made, l.form) = (Some((a.into(), e.into())), None);

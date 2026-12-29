@@ -117,6 +117,17 @@ CREATE TABLE proposed_technologies (
   settled_by TEXT, outcome TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT ''
 ) STRICT;
 CREATE UNIQUE INDEX proposed_open ON proposed_technologies (technology) WHERE settled IS NULL;
+", "
+CREATE TABLE links (
+  id TEXT PRIMARY KEY, landscape TEXT NOT NULL REFERENCES landscapes ON DELETE CASCADE, print TEXT NOT NULL UNIQUE, salt TEXT NOT NULL,
+  name TEXT NOT NULL, what TEXT NOT NULL, inside INTEGER NOT NULL, source TEXT NOT NULL, password TEXT, hosts TEXT NOT NULL DEFAULT '[]',
+  ends INTEGER, made_by TEXT REFERENCES users ON DELETE SET NULL, created INTEGER NOT NULL
+) STRICT;
+CREATE INDEX links_of ON links (landscape);
+CREATE TABLE link_sessions (
+  print TEXT PRIMARY KEY, link TEXT NOT NULL REFERENCES links ON DELETE CASCADE, ends INTEGER NOT NULL
+) STRICT;
+CREATE INDEX link_sessions_of ON link_sessions (link);
 ", crate::comments::TABLES];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.

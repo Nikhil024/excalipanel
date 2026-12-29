@@ -287,6 +287,11 @@ impl Server {
         User { token: self.s.add_session(&id, "Tests").unwrap(), id, address: self.address.clone() }
     }
 
+    /// Listens with a link, as a browser that shows it does.
+    pub fn watch(&self, link: &str, session: Option<&str>) -> Events {
+        follow(&format!("{}/view/{link}/events", self.address), session.map(|s| ("x-excalipanel-link", s.to_string())))
+    }
+
     /// Puts somebody into an organization, as an invitation does.
     pub fn join(&self, organization: &str, u: &User, role: &str, everywhere: &str) {
         self.s.store.db().execute("INSERT INTO members (organization, user, role, everywhere, joined) VALUES (?, ?, ?, ?, ?)", (organization, &u.id, role, everywhere, START)).unwrap();
@@ -335,26 +340,33 @@ impl User {
 
     /// Listens to what happens after a change.
     pub fn listen(&self, landscape: &str, after: u64) -> Events {
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
-        let url = format!("{}/api/landscapes/{landscape}/events?after={after}", self.address);
-        let a = agent.get(&url).header("authorization", format!("Bearer {}", self.token)).call().unwrap();
-        let status = a.status().as_u16();
-        let (send, get) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut name = String::new();
-            for line in BufReader::new(a.into_body().into_reader()).lines().map_while(Result::ok) {
-                if let Some(n) = line.strip_prefix("event:") {
-                    name = n.trim().into();
-                } else if let Some(d) = line.strip_prefix("data:")
-                    && send.send((name.clone(), serde_json::from_str(d.trim()).unwrap_or(Value::Null))).is_err()
-                {
-                    return;
-                }
-            }
-            let _ = send.send(("end".into(), Value::Null));
-        });
-        Events { status, get }
+        follow(&format!("{}/api/landscapes/{landscape}/events?after={after}", self.address), Some(("authorization", format!("Bearer {}", self.token))))
     }
+}
+
+fn follow(url: &str, header: Option<(&str, String)>) -> Events {
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    let mut r = agent.get(url);
+    if let Some((k, v)) = header {
+        r = r.header(k, v);
+    }
+    let a = r.call().unwrap();
+    let status = a.status().as_u16();
+    let (send, get) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut name = String::new();
+        for line in BufReader::new(a.into_body().into_reader()).lines().map_while(Result::ok) {
+            if let Some(n) = line.strip_prefix("event:") {
+                name = n.trim().into();
+            } else if let Some(d) = line.strip_prefix("data:")
+                && send.send((name.clone(), serde_json::from_str(d.trim()).unwrap_or(Value::Null))).is_err()
+            {
+                return;
+            }
+        }
+        let _ = send.send(("end".into(), Value::Null));
+    });
+    Events { status, get }
 }
 
 pub struct Events {

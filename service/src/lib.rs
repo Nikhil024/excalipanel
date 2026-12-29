@@ -15,11 +15,14 @@ pub mod jobs;
 pub mod joining;
 pub mod library;
 pub mod mail;
+pub mod links;
 pub mod orgs;
 pub mod pages;
 pub mod policy;
+pub mod shown;
 pub mod store;
 pub mod teams;
+pub mod viewer;
 
 pub use error::{Error, Result};
 

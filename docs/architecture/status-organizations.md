@@ -22,8 +22,8 @@ in Chromium, with a server from `a_server_to_look_at` in `pages.rs`.
   sending, signing in there, and how mails look in mail programs weren't tried
 - **The DNS was asked once by hand**, with the real program, for a record that isn't there. That one is found if it's there is only shown with
   the made-up DNS of the tests
-- **The app's side isn't in here.** It has to ask whether AI is allowed, tell what's opened, offer the technologies and teams of the organization, and
-  know links that begin with `excalipanel://`. Until it does, **Open in the app** does nothing, views aren't counted, and AI isn't held back
+- **The app's side** is shown by `ai_only_where_the_organization_lets_it`, `what_an_organization_has_is_offered` and `links_open_the_app` in
+  `service/tests/together.rs`. Its page **Overview** still counts what's used on that computer only, and invitations are only taken in the browser
 - **C06:** mail is sent once, but if the server is killed in the very moment that it's sending one, that one goes out again. Both have the same
   `Message-ID`
 - **C07:** an address is confirmed when somebody signs in. A session lasts up to 30 days, so somebody who lost their address in between can still

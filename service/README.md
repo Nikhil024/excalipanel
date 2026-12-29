@@ -43,7 +43,11 @@ For Caddy, this is all:
         reverse_proxy 127.0.0.1:8080
     }
 
-nginx has to pass on what the server sends at once: `proxy_buffering off;` and `proxy_read_timeout 1h;`.
+nginx has to pass on what the server sends at once: `proxy_buffering off;` and `proxy_read_timeout 1h;`. It also has to say where a request comes
+from, so that wrong passwords of [links](../docs/architecture/links.md) are counted for each: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+
+The address of a link lets anybody look at what it shows, and it's in the logs of most proxies. Keep these to yourself, or leave out the paths that begin
+with `/view/` and `/embed/`.
 
 ### Mail
 

@@ -414,6 +414,46 @@ fn base64(b: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(b)
 }
 
+/// S02 and S05 in the app: links are made, told once, and revoked. Whoever may not make any isn't offered to.
+#[test]
+fn links_for_others_are_made() {
+    let t = team("links-made");
+    let mut ann = at_a_computer(&t.s, "Ann", None);
+    open(&mut ann, &t.s, &t.l);
+    app::show(&mut ann, "Business");
+    let ctx = ann.ctx.clone();
+    ann.state_mut().ask_links(&ctx);
+    until(&mut ann, "that they're off", |h| app::Queryable::query_by_label_contains(h, "Links are turned off").is_some());
+    assert_eq!(t.ann.send("PATCH", &format!("/organizations/{}", t.o), Some(json!({ "settings": { "links": true } }))).status, 200);
+    ann.state_mut().ask_links(&ctx);
+    until(&mut ann, "the list", |h| app::Queryable::query_by_label(h, "There are none yet").is_some());
+    app::push(&mut ann, "New link…");
+    ann.run_steps(2);
+    app::retype(&mut ann, "Password, if it needs one", "open sesame");
+    app::shot(&mut ann, "388-new-link");
+    app::push(&mut ann, "Make the link");
+    until(&mut ann, "its address", |h| h.state().architecture.links.address().is_some() && h.state().architecture.links.list().len() == 1);
+    app::shot(&mut ann, "389-its-address");
+    let address = ann.state().architecture.links.address().unwrap().to_string();
+    assert!(address.starts_with(&format!("{}/view/", t.s.address)));
+    let ask = |p: &str| http("GET", &format!("{address}{p}"), &[], None).status;
+    assert_eq!((ask(""), ask("/about")), (200, 401), "the page is there, and asks for the password");
+    assert!(ann.state().architecture.links.list()[0].password);
+    app::push(&mut ann, "Done");
+    ann.run_steps(2);
+    assert!(ann.state().architecture.links.address().is_none(), "nobody can look it up later");
+    app::push(&mut ann, "More about the link Business");
+    ann.run_steps(2);
+    app::push(&mut ann, "Revoke it");
+    until(&mut ann, "being revoked", |h| h.state().architecture.links.list().is_empty());
+    assert_eq!(ask("/about"), 404);
+    let mut ben = at_a_computer(&t.s, "Ben", None);
+    open(&mut ben, &t.s, &t.l);
+    let ctx = ben.ctx.clone();
+    ben.state_mut().ask_links(&ctx);
+    assert!(ben.state().dialog.is_none(), "editors don't, unless the organization lets them");
+}
+
 /// A link on a page opens the landscape in the app. At a server that's not known it only asks, and nothing is sent.
 #[test]
 fn links_open_the_app() {

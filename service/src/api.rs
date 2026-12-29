@@ -80,6 +80,7 @@ pub fn router(s: App) -> Router {
         .route("/landscapes/{l}/presence", post(presence))
         .merge(crate::pages::api_routes())
         .merge(crate::comments::routes())
+        .merge(crate::links::routes())
         .fallback(async || Error::NotFound)
         .layer(DefaultBodyLimit::max(64 * MB));
     Router::new()
@@ -89,6 +90,7 @@ pub fn router(s: App) -> Router {
         .nest("/api", api)
         .merge(crate::pages::routes())
         .layer(middleware::from_fn(crate::pages::told))
+        .merge(crate::viewer::routes())
         .layer(middleware::from_fn(careful))
         .with_state(s)
 }
