@@ -439,6 +439,8 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     }
     let mut anchors = BTreeMap::new();
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    // where to go on for those with the same title, as there can be hundreds of them
+    let mut last: BTreeMap<String, usize> = BTreeMap::new();
     for s in &sections {
         let Some(key) = &s.about else { continue };
         let word = match key.0 {
@@ -449,7 +451,13 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
             _ => "flow",
         };
         let first = format!("{word}-{}", slug(&s.title)).trim_end_matches('-').to_string();
-        let name = (1..).map(|n| if n == 1 { first.clone() } else { format!("{first}-{n}") }).find(|n| taken.insert(n.clone())).expect("there's always another");
+        let mut n = last.get(&first).map_or(1, |n| n + 1);
+        let mut name = if n == 1 { first.clone() } else { format!("{first}-{n}") };
+        while !taken.insert(name.clone()) {
+            n += 1;
+            name = format!("{first}-{n}");
+        }
+        last.insert(first, n);
         anchors.insert(key.clone(), name);
     }
     Some(Report { title, about, source: String::new(), sections, outside, anchors, redact })
