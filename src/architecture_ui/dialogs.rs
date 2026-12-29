@@ -17,6 +17,10 @@ pub enum ArchitectureDialog {
     NewGroup { scope: Id, with: Option<Id>, name: String, fresh: bool, problem: Option<String> },
     /// The name of something, and its description if it has one.
     Details { kind: Kind, id: Id, name: String, description: Option<String>, fresh: bool, problem: Option<String> },
+    /// What to export, and how.
+    Give(super::Giving),
+    /// What shapes that are only drawn stand for.
+    Shapes(super::shapes::Shapes),
     /// Asks before the file of a landscape is deleted.
     DeleteLandscape { problem: Option<String> },
     /// Asks before a change that comes with others, or tells why it can't be made.
@@ -133,6 +137,8 @@ impl App {
         let cancel = |ui: &mut Ui| ui.button(t("buttons.cancel", "Cancel")).clicked();
         match d {
             ArchitectureDialog::Plan(a) => self.plan_dialog(ui, a),
+            ArchitectureDialog::Give(g) => self.give_dialog(ui, g),
+            ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),
             ArchitectureDialog::DeleteLandscape { problem } => self.delete_landscape_dialog(ui, problem),
             ArchitectureDialog::NewGroup { scope, with, name, fresh, problem } => {
                 ui.set_width(340.0);
@@ -220,6 +226,11 @@ impl App {
                     ui.label(RichText::new(t("arch.or_else", "Or")).weak());
                     if ui.button(t("arch.see_example", "Start with an example")).clicked() {
                         self.open_example();
+                        keep = false;
+                    }
+                    if ui.button(t("arch.import_model", "Import a model…")).clicked() && ready {
+                        self.new_project(landscape.trim(), domain.trim(), diagram.trim());
+                        self.ask_import();
                         keep = false;
                     }
                     if ui.button(t("arch.open_existing", "Open a file…")).clicked() {

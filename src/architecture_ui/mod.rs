@@ -10,6 +10,8 @@ mod diagrams;
 mod dialogs;
 mod guide;
 mod flows;
+mod give;
+mod import;
 mod inspector;
 mod knowledge;
 mod landscapes;
@@ -17,13 +19,16 @@ mod navigator;
 mod overview;
 mod pages;
 mod relations;
+mod shapes;
 mod viewer;
 mod playback;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
+pub use give::{Format, Giving};
 pub use guide::example;
+pub use import::{Importing, SAMPLE, SCHEMA};
 pub use flows::{Chosen, Flows};
 pub use inspector::Inspector;
 pub use landscapes::Other;
@@ -88,6 +93,7 @@ pub struct Panels {
     pub(crate) dependencies: dependencies::Dependencies,
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
+    pub importing: Importing,
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
@@ -733,6 +739,17 @@ pub fn is_project(text: &str) -> bool {
         kind: serde_json::Value,
     }
     serde_json::from_str::<Head>(text).is_ok_and(|h| h.kind == crate::architecture::TYPE)
+}
+
+/// Whether a text is a model to import, in the format for other programs.
+pub fn is_model(path: &Path, text: &str) -> bool {
+    let yaml = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("yaml") || e.eq_ignore_ascii_case("yml"));
+    #[derive(serde::Deserialize)]
+    struct Head {
+        #[serde(default)]
+        format: serde_json::Value,
+    }
+    yaml || serde_json::from_str::<Head>(text).is_ok_and(|h| h.format == crate::architecture::FORMAT)
 }
 
 /// What's copied from a diagram is only drawn elsewhere: its objects can be changed like any shapes, and stay together.

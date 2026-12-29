@@ -73,6 +73,13 @@ impl App {
             if item(ui, t("arch.duplicate_landscape", "Duplicate as a new landscape"), "") {
                 self.duplicate_landscape();
             }
+            ui.separator();
+            if !self.view && item(ui, t("arch.import_model", "Import a model…"), "") {
+                self.ask_import();
+            }
+            if item(ui, t("arch.export_menu", "Export…"), "") {
+                self.ask_give(Some(crate::architecture::Scope::Landscape), None);
+            }
             let others = self.other_landscapes();
             if !others.is_empty() {
                 ui.separator();

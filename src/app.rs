@@ -171,21 +171,31 @@ pub enum Ask {
     ExportPdf,
     ExportPptx,
     OpenLibrary,
+    /// A model for the architecture project.
+    ImportModel,
+    /// A drawing for the diagram in front.
+    BringIn,
+    /// What the window for exports has.
+    Give,
     SaveLibrary,
 }
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::ImportModel | Ask::BringIn)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
     pub fn kind(self) -> (&'static str, &'static [&'static str]) {
         match self {
-            Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "excalipanel", "json", "excalidrawlib", "png", "svg"]),
+            Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "excalipanel", "json", "yaml", "yml", "excalidrawlib", "png", "svg"]),
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
+            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json"]),
+            Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
+            // the ending goes by the format
+            Ask::Give => (plain("arch.export", "Export"), &["json", "csv", "excalidraw", "md", "html", "txt", "pdf", "svg", "png"]),
             Ask::SaveLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib"]),
             Ask::Image => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
             Ask::ExportPng => ("PNG", &["png"]),
@@ -858,6 +868,9 @@ impl App {
         } else {
             std::fs::read_to_string(path).map_err(|e| e.to_string())
         };
+        if read.as_ref().is_ok_and(|t| architecture_ui::is_model(path, t)) {
+            return self.import_file(ctx, path);
+        }
         if let Some(text) = read.as_ref().ok().filter(|t| architecture_ui::is_project(t)).cloned() {
             return self.open_project(ctx, path, &text);
         }
@@ -1084,6 +1097,10 @@ impl App {
     /// What a file that's saved is called at first.
     fn name_for(&self, ask: Ask) -> String {
         let name = if ask == Ask::SaveLibrary { "library".into() } else if ask == Ask::SaveProjectAs { self.file_title() } else { self.document_name() };
+        if ask == Ask::Give {
+            let (name, ending) = self.given_name();
+            return format!("{name}.{ending}");
+        }
         format!("{name}.{}", ask.kind().1[0])
     }
 
@@ -1135,6 +1152,12 @@ impl App {
         }
     }
 
+    /// As if this file had been chosen.
+    #[doc(hidden)]
+    pub fn answered_for_tests(&mut self, ctx: &Context, ask: Ask, path: PathBuf) {
+        self.answered(ctx, ask, vec![path]);
+    }
+
     pub(crate) fn answered(&mut self, ctx: &Context, ask: Ask, paths: Vec<PathBuf>) {
         if paths.is_empty() && matches!(ask, Ask::SaveAs | Ask::SaveProjectAs) {
             self.after_save = None;
@@ -1143,6 +1166,9 @@ impl App {
             match ask {
                 Ask::Open => self.open_path(ctx, &p),
                 Ask::OpenLibrary => self.open_library(ctx, &p),
+                Ask::ImportModel => self.import_file(ctx, &p),
+                Ask::BringIn => self.bring_in(ctx, &p),
+                Ask::Give => self.give_to(ctx, &p),
                 Ask::SaveLibrary => self.save_library(ctx, &p),
                 Ask::SaveAs | Ask::SaveProjectAs => self.save_to(ctx, &p),
                 Ask::Image => {
@@ -1343,7 +1369,7 @@ impl App {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == architecture_ui::ENDING || ext == "json" || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml") || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }

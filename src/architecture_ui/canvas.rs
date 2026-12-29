@@ -172,6 +172,15 @@ impl App {
                             self.ask_new_diagram(&o, d.level);
                         }
                     }
+                    if crate::ui::item(ui, t("arch.bring_in", "Bring in a drawing…"), "") {
+                        self.ask = Some(crate::app::Ask::BringIn);
+                    }
+                    if crate::ui::item(ui, t("arch.shapes_menu", "Make objects of shapes…"), "") {
+                        self.ask_shapes();
+                    }
+                    if crate::ui::item(ui, t("arch.export_menu", "Export…"), "") {
+                        self.ask_give(None, None);
+                    }
                 }
             });
             self.connections_button(ui);

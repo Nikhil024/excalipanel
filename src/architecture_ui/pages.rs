@@ -20,6 +20,8 @@ pub enum Page {
     Tags,
     Technologies,
     Teams,
+    /// Not listed, as it's only there once it's asked for.
+    Import,
 }
 
 impl Page {
@@ -38,6 +40,7 @@ impl Page {
             Page::Tags => t("arch.tags", "Tags"),
             Page::Technologies => t("arch.technologies", "Technologies"),
             Page::Teams => t("arch.teams", "Teams"),
+            Page::Import => t("arch.import", "Import"),
         }
     }
 
@@ -52,6 +55,7 @@ impl Page {
             Page::Viewer => icons::GRID,
             Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
             Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
+            Page::Import => "M10 3 L10 13 M6 9 L10 13 L14 9 M4 16.5 L16 16.5",
             Page::Teams => "O7 6.5 3 3 M1.5 16.5 C1.5 10.5 12.5 10.5 12.5 16.5 M12.5 4 C16.5 4 16.5 9.5 12.5 9.5 M14 11.5 C17 12 18.5 13.5 18.5 16.5",
         }
     }
@@ -109,6 +113,7 @@ impl App {
             Page::Diagrams => self.diagrams_page(ui),
             Page::Dependencies => self.dependencies_page(ui),
             Page::Viewer => self.viewer_page(ui),
+            Page::Import => self.import_page(ui),
             _ => {}
         }
     }

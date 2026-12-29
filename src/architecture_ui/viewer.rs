@@ -21,6 +21,14 @@ pub struct Viewer {
     search: String,
 }
 
+impl Viewer {
+    /// Shows what's in these.
+    pub(super) fn open_all(&mut self, ids: impl IntoIterator<Item = Id>) {
+        self.open.extend(ids);
+        self.fit = true;
+    }
+}
+
 impl Default for Viewer {
     fn default() -> Self {
         Viewer { open: HashSet::new(), selected: None, connection: None, offset: Vec2::ZERO, zoom: 1.0, fit: true, search: String::new() }
