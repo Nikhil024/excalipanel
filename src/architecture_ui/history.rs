@@ -362,10 +362,12 @@ impl App {
         } else if let Some(before) = a.looked.take() {
             self.view = before;
         }
-        if let Some(s) = self.arch.as_ref().map(|v| v.project).and_then(|p| self.projects.iter_mut().find(|x| x.key == p))
-            && s.session.author != self.prefs.author
-        {
-            s.session.author = self.prefs.author.clone();
+        if let Some(p) = self.arch.as_ref().map(|v| v.project).and_then(|p| self.projects.iter_mut().find(|x| x.key == p)) {
+            // a server knows who somebody is
+            let own = p.shared.as_ref().map_or(&self.prefs.author, |s| &s.account.name);
+            if p.session.author != *own {
+                p.session.author = own.clone();
+            }
         }
     }
 
@@ -425,7 +427,7 @@ impl App {
             ui.label(RichText::new(about).size(12.0).weak());
             match &showing {
                 Showing::Version(id) => {
-                    if ui.button(t("arch.go_back_to", "Go back to this…")).clicked() {
+                    if self.may("replace") && ui.button(t("arch.go_back_to", "Go back to this…")).clicked() {
                         self.ask_revert(id);
                     }
                 }
@@ -441,7 +443,7 @@ impl App {
                         self.show_draft_page(id);
                     }
                     let open = self.session().and_then(|s| s.draft(id)).is_some_and(|d| d.status == DraftStatus::InProgress);
-                    if open && ui.button(t("arch.merge", "Merge…")).clicked() {
+                    if open && self.may("change") && ui.button(t("arch.merge", "Merge…")).clicked() {
                         self.ask_merge(id);
                     }
                 }
@@ -520,11 +522,17 @@ impl App {
     }
 
     pub fn ask_keep_version(&mut self) {
+        if !self.may("change") {
+            return self.tell_no_right();
+        }
         self.settle();
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::History(HistoryDialog::Keep { id: None, name: String::new(), notes: String::new(), fresh: true })));
     }
 
     pub fn ask_revert(&mut self, id: &str) {
+        if !self.may("replace") {
+            return self.tell_no_right();
+        }
         self.settle();
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::History(HistoryDialog::Revert { id: id.into(), reason: String::new(), fresh: true, problem: None })));
     }
@@ -551,7 +559,7 @@ impl App {
                 }
             }
             at_right(ui, 130.0, |ui| {
-                if first_button(ui, t("arch.keep_version", "Keep a version…"), vec2(130.0, 28.0)).clicked() {
+                if self.may("change") && first_button(ui, t("arch.keep_version", "Keep a version…"), vec2(130.0, 28.0)).clicked() {
                     self.ask_keep_version();
                 }
             });
@@ -682,6 +690,9 @@ impl App {
     }
 
     fn schedule_part(&mut self, ui: &mut Ui) {
+        if !self.may("manage") {
+            return;
+        }
         let Some(s) = self.session() else { return };
         let mut plan = s.schedule();
         let was = plan.clone();
@@ -734,6 +745,10 @@ impl App {
     /// Keeps the version that's due by the schedule of the project in front. A project with nothing unsaved is saved with it,
     /// so that it isn't made again.
     pub(crate) fn keep_scheduled(&mut self) {
+        if self.shared().is_some() {
+            // the server does that, whoever has it open
+            return;
+        }
         let Some(s) = self.session_mut() else { return };
         let was_clean = !s.is_dirty();
         let path = s.path.clone();
@@ -756,6 +771,9 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t("arch.version", "Version")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !self.may("change") {
+                    return;
+                }
                 let b = icon_button(ui, icons::MORE, t("arch.more", "More"), false, true, 26.0, "");
                 egui::Popup::menu(&b).show(|ui| {
                     ui.set_width(180.0);
@@ -779,7 +797,7 @@ impl App {
             if first_button(ui, t("arch.look_at_it", "Look at it"), vec2(96.0, 26.0)).clicked() && self.show_state(Showing::Version(v.id.clone())) {
                 self.turn_to(Page::Diagram);
             }
-            if ui.add(egui::Button::new(t("arch.go_back_to", "Go back to this…")).min_size(vec2(0.0, 26.0))).clicked() {
+            if self.may("replace") && ui.add(egui::Button::new(t("arch.go_back_to", "Go back to this…")).min_size(vec2(0.0, 26.0))).clicked() {
                 self.ask_revert(&v.id);
             }
         });

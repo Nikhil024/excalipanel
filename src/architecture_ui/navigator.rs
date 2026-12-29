@@ -168,6 +168,7 @@ impl App {
             }
             self.landscape_menu(ui);
         });
+        self.shared_line(ui);
         self.state_pick(ui);
         self.assist_waiting(ui);
         self.page_list(ui);

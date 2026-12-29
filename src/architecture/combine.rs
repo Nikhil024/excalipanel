@@ -143,6 +143,90 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
     (commands, ids)
 }
 
+/// The images that a model shows, whether they're there or not.
+pub fn images_of(m: &Model) -> Vec<Id> {
+    let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());
+    drawn.chain(m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone())).collect()
+}
+
+/// What's left of a project that's to be shown to others, and what was changed for that.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Prepared {
+    /// Texts and links that had something private in them.
+    pub cleaned: usize,
+    /// Teams that are the ones of the same name there.
+    pub teams: usize,
+    /// Locks that nobody there could open.
+    pub unlocked: usize,
+    pub versions: usize,
+    pub drafts: usize,
+}
+
+/// Gets a project ready for a server. Its history stays here, with who did what, and so do paths, mail addresses and keys.
+/// `teams` are those that there are already, by their names. Records keep their ids, so that all in it still fits together.
+pub fn for_a_server(p: &Project, teams: &[(Id, String)], with_past: bool) -> (Project, Prepared) {
+    let mut told = Prepared::default();
+    let mut made = |m: &Model| {
+        let mut m = clean(m, &mut told.cleaned);
+        let same: std::collections::HashMap<Id, Id> = m.teams.values().filter_map(|t| {
+            let other = teams.iter().find(|x| plain_name(&x.1) == plain_name(&t.name))?;
+            (other.0 != t.id).then(|| (t.id.clone(), other.0.clone()))
+        }).collect();
+        for (old, new) in &same {
+            let mut t = (*m.teams[old]).clone();
+            t.id = new.clone();
+            m.teams.remove(old);
+            m.teams.insert(new.clone(), Arc::new(t));
+        }
+        let known: std::collections::HashSet<&Id> = teams.iter().map(|t| &t.0).collect();
+        let mut unlocked = 0;
+        for o in m.objects.values_mut() {
+            let ours = o.teams.iter().any(|t| same.contains_key(t));
+            let teams: Vec<Id> = o.teams.iter().map(|t| same.get(t).unwrap_or(t).clone()).collect();
+            let shut = o.locked && !teams.iter().any(|t| known.contains(t));
+            if ours || shut {
+                let o = Arc::make_mut(o);
+                o.teams = teams;
+                o.locked &= !shut;
+                unlocked += usize::from(shut);
+            }
+        }
+        (m, same.len(), unlocked)
+    };
+    let (model, same, unlocked) = made(&p.model);
+    let versions: Vec<super::Version> = p.versions.iter().filter(|_| with_past).map(|v| super::Version { model: Arc::new(made(&v.model).0), author: String::new(), ..v.clone() }).collect();
+    let drafts: Vec<super::Draft> = p.drafts.iter().filter(|d| with_past && d.status == super::DraftStatus::InProgress).map(|d| {
+        super::Draft { base: Arc::new(made(&d.base).0), model: made(&d.model).0, author: String::new(), contributors: vec![], ..d.clone() }
+    }).collect();
+    (told.teams, told.unlocked, told.versions, told.drafts) = (same, unlocked, versions.len(), drafts.len());
+    let models = std::iter::once(&model).chain(versions.iter().map(|v| &*v.model)).chain(drafts.iter().flat_map(|d| [&*d.base, &d.model]));
+    let mut files = Files::default();
+    models.for_each(|m| files.extend(files_of(m, &p.files)));
+    (Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, extra: Default::default() }, told)
+}
+
+/// Without paths, addresses and keys in any of its texts.
+fn clean(m: &Model, count: &mut usize) -> Model {
+    fn walk(v: &mut serde_json::Value, count: &mut usize) {
+        match v {
+            serde_json::Value::String(s) => {
+                let c = super::redacted(s);
+                if c != *s {
+                    *count += 1;
+                    *s = c;
+                }
+            }
+            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, count)),
+            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, count)),
+            _ => {}
+        }
+    }
+    let before = *count;
+    let mut v = serde_json::to_value(m).expect("a model is plain data");
+    walk(&mut v, count);
+    if *count == before { m.clone() } else { serde_json::from_value(v).unwrap_or_else(|_| m.clone()) }
+}
+
 /// The images that a model shows, out of those there are.
 pub fn files_of(m: &Model, files: &Files) -> Files {
     let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());

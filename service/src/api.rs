@@ -76,6 +76,8 @@ pub fn router(s: App) -> Router {
         .route("/landscapes/{l}/requests", post(ask))
         .route("/landscapes/{l}/images/{i}", get(image).put(put_image))
         .route("/landscapes/{l}/export", get(export))
+        .route("/landscapes/{l}/file", get(file))
+        .route("/landscapes/{l}/presence", post(presence))
         .fallback(async || Error::NotFound)
         .layer(DefaultBodyLimit::max(64 * MB));
     Router::new()
@@ -437,7 +439,68 @@ async fn export(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
     }).await
 }
 
+/// All of it as a file of one's own, with images. It's a copy: nothing leads back from it.
+async fn file(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Response> {
+    on_landscape(&s, &headers, &method, &l, Right::Export).await?;
+    apart(move || {
+        let mut p = as_file(&s, &l)?;
+        // another project than the one that's here, so that neither is ever taken for the other
+        p.id = crate::new_id();
+        Ok(([(header::CONTENT_TYPE, "application/json"), (header::CONTENT_DISPOSITION, "attachment")], p.to_file()).into_response())
+    }).await
+}
+
+/// Where somebody is, for others who look at the same. It's told on and never kept.
+#[derive(Deserialize)]
+struct Place {
+    /// Another one for each window, made by it.
+    at: Id,
+    #[serde(default)]
+    diagram: Option<Id>,
+    /// The version or proposal that's looked at. Nothing for how things are now.
+    #[serde(default)]
+    shown: Option<Id>,
+    #[serde(default)]
+    point: Option<[f64; 2]>,
+    #[serde(default)]
+    gone: bool,
+}
+
+async fn presence(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Json(p): Json<Place>) -> Result<StatusCode> {
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    checked(&p.at)?;
+    for i in p.diagram.iter().chain(&p.shown) {
+        checked(i)?;
+    }
+    if p.point.is_some_and(|x| !x.iter().all(|v| v.is_finite())) {
+        return Err(Error::Bad("This isn't a place.".into()));
+    }
+    apart(move || {
+        let hidden = s.preferences(&me)?["presence"] == false;
+        let gone = p.gone || hidden;
+        let data = if gone { json!({ "at": p.at, "gone": true }) } else { json!({ "at": p.at, "user": me.user, "name": me.name, "diagram": p.diagram, "shown": p.shown, "point": p.point }) };
+        s.hub.tell(&l, "presence", data, None);
+        Ok(())
+    }).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // --------------------------------------------------------------------------- events
+
+/// Whoever stops to listen isn't there any more, however that comes.
+struct Left {
+    s: App,
+    landscape: Id,
+    at: Option<Id>,
+}
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        if let Some(at) = self.at.take() {
+            self.s.hub.tell(&self.landscape, "presence", json!({ "at": at, "gone": true }), None);
+        }
+    }
+}
 
 /// Tells of each change after a number, in order, and of what else happens, for as long as whoever listens may.
 async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<Asking>) -> Result<Response> {
@@ -452,7 +515,9 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         let (_, news) = t.hub.listen(&id)?;
         Ok((t.store.changes_after(&id, after, MOST_MISSED)?, news))
     }).await?;
+    let left = Left { s: s.clone(), landscape: l.clone(), at: q.get("as").and_then(|a| checked(a).ok()) };
     tokio::spawn(async move {
+        let _left = left;
         let change = |d: &excalidraw_rs::architecture::shared::Delta| sse::Event::default().event("change").id(d.seq.to_string()).data(serde_json::to_string(d).unwrap_or_default());
         let word = |w: &str| sse::Event::default().event(w).data("{}");
         let Some(missed) = missed else {

@@ -27,5 +27,10 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal
 tokio-stream = "0.1"
 
 [dev-dependencies]
+eframe = "0.38.1"
+egui = "0.38.1"
+egui_kittest = { version = "0.38.1", features = ["wgpu", "eframe"] }
+egui_system_font_provider = "0.38.1"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 rsa = { version = "0.10", features = ["encoding"] }
 ureq = { version = "3.6", default-features = false, features = ["json"] }

@@ -1101,9 +1101,11 @@ impl App {
                     self.switch(|p| &mut p.minimap);
                 }
             });
-            if zen || self.view {
+            let looks = self.view && !self.may("change");
+            if zen || self.view && !looks {
                 return;
             }
+            if !looks {
             island(ui).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let undo = with_keys(t("buttons.undo", "Undo"), &self.keys(Action::Undo));
@@ -1115,6 +1117,7 @@ impl App {
                     self.redo();
                 }
             });
+            }
             let button = island(ui).show(ui, |ui| {
                 let icon = if self.side_at_left() { icons::PANEL_LEFT } else { icons::PANEL_RIGHT };
                 let open = self.shown_side().is_some();

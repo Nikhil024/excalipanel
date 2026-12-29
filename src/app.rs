@@ -232,6 +232,8 @@ pub struct Preferences {
     pub skip_first_steps: bool,
     /// Who changes architecture projects, for their history. It's written into them.
     pub author: String,
+    /// Don't tell others where one is in a landscape that's shared.
+    pub hide_presence: bool,
     /// Have `dark` be what the computer has.
     pub system_theme: bool,
     pub grid: bool,
@@ -676,6 +678,11 @@ impl App {
     }
 
     pub fn ask_save_as(&mut self) {
+        if self.shared().is_some() {
+            // whoever wants a file gets a copy from the server, if that's allowed
+            self.architecture.sharing.wants_copy = true;
+            return;
+        }
         self.ask = Some(if self.arch.is_some() { Ask::SaveProjectAs } else { Ask::SaveAs });
     }
 
@@ -976,6 +983,11 @@ impl App {
 
     pub fn save(&mut self, ctx: &Context) {
         self.settle();
+        if self.shared().is_some() {
+            // there's nothing to save: whatever is done is sent
+            self.say(ctx, t("arch.kept_on_server", "This landscape is on its server, which keeps each change by itself"));
+            return self.continue_after_save(ctx);
+        }
         match self.file() {
             Some(p) => self.save_to(ctx, &p),
             None => self.ask_save_as(),
@@ -1256,6 +1268,9 @@ impl App {
     }
 
     pub fn copy_svg(&mut self, ctx: &Context) {
+        if !self.may("export") {
+            return self.tell_no_right();
+        }
         let (scene, s) = self.copy_scope();
         match svg_of(&scene, &s) {
             Ok(svg) => {
@@ -1268,6 +1283,9 @@ impl App {
     }
 
     pub fn copy_png(&mut self, ctx: &Context) {
+        if !self.may("export") {
+            return self.tell_no_right();
+        }
         let (scene, s) = self.copy_scope();
         match export::pixmap(&scene.elements, &scene.files, scene.background(), &s) {
             Ok(p) => {
@@ -1618,6 +1636,9 @@ impl App {
     }
 
     pub fn open_export(&mut self) {
+        if !self.may("export") {
+            return self.tell_no_right();
+        }
         self.canvas.finish(&mut self.ed);
         self.ed.commit();
         let settings = ExportSettings { dark: self.prefs.dark, pictures: self.prefs.slide_pictures, ..Default::default() };
@@ -2075,6 +2096,7 @@ impl eframe::App for App {
         self.open_for_later_starts(ctx);
         self.hear_dialog(ctx);
         self.serve_agents(ctx);
+        self.look_after_sharing(ctx);
         self.hear_ai();
         self.hear_libraries(ctx);
         self.hear_library_files(ctx);
@@ -2166,6 +2188,7 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, #[cfg(not(windows))] _: Option<&eframe::glow::Context>) {
         self.link = None;
+        self.keep_all_shared();
         // whoever starts it from here on, as an update does, gets a window of their own
         self.later_starts = None;
         let update = self.updates.take().filter(|u| u.restart);

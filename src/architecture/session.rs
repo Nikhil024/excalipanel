@@ -327,6 +327,9 @@ impl Session {
 
     /// The same for a transaction from elsewhere, which may be stale. It's for what's shown.
     pub fn carry_out(&mut self, t: &Transaction, diagram: Option<&str>) -> Result<ChangeSet, Error> {
+        if self.mirror.as_ref().is_some_and(|m| !m.can_change) {
+            return Err(read_only("You may only look at this landscape."));
+        }
         let before = self.model().clone();
         let set = match self.showing.clone() {
             Showing::Current => {

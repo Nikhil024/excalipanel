@@ -354,7 +354,7 @@ impl App {
 
     fn assist_preview(&mut self, ui: &mut Ui, a: &mut Asking) -> bool {
         self.make_context(a);
-        let access = self.prefs.architecture_ai.access(&self.prefs.ai);
+        let access = self.prefs.architecture_ai.access(&self.prefs.ai).and_then(|x| self.ai_may(a.project, Some(&x.model)).map(|()| x));
         let waiting = a.waiting.is_some();
         let nothing = a.purpose != Purpose::Picture && a.made.as_ref().is_none_or(|m| m.2.about.is_empty());
         if let Ok(to) = &access {

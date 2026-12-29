@@ -7,6 +7,7 @@ use crate::store::Store;
 use crate::{Clock, new_id};
 use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, Request, joined};
 use excalidraw_rs::architecture::{ChangeSet, Id, Model, Project, Session, Showing, files_of};
+pub use excalidraw_rs::architecture::images_of;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -247,12 +248,6 @@ impl Hub {
     pub fn count(&self) -> usize {
         held(&self.open).len()
     }
-}
-
-/// The images that a model shows, whether they're there or not.
-pub fn images_of(m: &Model) -> Vec<Id> {
-    let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());
-    drawn.chain(m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone())).collect()
 }
 
 /// A project with all images that it shows, to be put into a file.

@@ -199,6 +199,19 @@ impl Session {
         }
     }
 
+    /// Nothing may be changed any more, so what still waits is put aside, and never sent.
+    pub fn refuse_all(&mut self, why: &str, time: i64) {
+        let Some(m) = &mut self.mirror else { return };
+        if m.queue.is_empty() {
+            return;
+        }
+        m.sent = None;
+        for w in std::mem::take(&mut m.queue) {
+            put_aside(m, &w, why, vec![], time);
+        }
+        self.make_again(true);
+    }
+
     /// The server can't tell any more what was there when it was asked for. It's asked for anew, from what's known now.
     pub fn ask_anew(&mut self) {
         let Some(m) = &mut self.mirror else { return };

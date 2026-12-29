@@ -55,6 +55,9 @@ fn status_text(s: DraftStatus) -> &'static str {
 impl App {
     /// Asks what a new proposal is called.
     pub fn ask_new_draft(&mut self) {
+        if !self.may("change") {
+            return self.tell_no_right();
+        }
         self.settle();
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Draft(DraftDialog::Name { id: None, name: String::new(), description: String::new(), fresh: true })));
     }
@@ -66,6 +69,9 @@ impl App {
 
     /// Shows what merging a proposal would do, and what has to be decided for that.
     pub fn ask_merge(&mut self, id: &str) {
+        if !self.may("change") {
+            return self.tell_no_right();
+        }
         self.settle();
         if let Some(m) = self.merging(id, Choices::new(), None) {
             self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Draft(DraftDialog::Merge(m))));
@@ -122,7 +128,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             looker(ui, &mut self.architecture.drafts.search, t("arch.search_proposals", "Search proposals..."));
             at_right(ui, 130.0, |ui| {
-                if first_button(ui, t("arch.new_proposal", "New proposal…"), vec2(130.0, 28.0)).clicked() {
+                if self.may("change") && first_button(ui, t("arch.new_proposal", "New proposal…"), vec2(130.0, 28.0)).clicked() {
                     self.ask_new_draft();
                 }
             });
@@ -249,7 +255,9 @@ impl App {
                 self.open_draft(&d.id);
             }
             let big = |s: &'static str| egui::Button::new(s).min_size(vec2(0.0, 26.0));
-            if d.status == DraftStatus::InProgress {
+            if !self.may("change") {
+                // it can only be looked at
+            } else if d.status == DraftStatus::InProgress {
                 if ui.add(big(t("arch.merge", "Merge…"))).clicked() {
                     self.ask_merge(&d.id);
                 }

@@ -155,6 +155,9 @@ impl App {
                 add(t("arch.keep_version", "Keep a version…"), group, Does::Run(|a, _| a.ask_keep_version()), false);
                 add(t("arch.new_proposal", "New proposal…"), group, Does::Run(|a, _| a.ask_new_draft()), false);
                 add(t("arch.export_menu", "Export…"), group, Does::Run(|a, _| a.ask_give(None, None)), false);
+                if self.shared().is_none() {
+                    add(t("arch.publish_more", "Publish to a server…"), group, Does::Run(|a, c| a.ask_publish(c)), false);
+                }
                 for (name, run) in crate::architecture_ui::ASSISTS {
                     add(name(), group, Does::Run(run), false);
                 }

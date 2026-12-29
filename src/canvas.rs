@@ -363,6 +363,11 @@ impl Canvas {
         let c = b.center();
         self.scroll = [c[0] - w / 2.0 / self.zoom, c[1] - h / 2.0 / self.zoom];
     }
+    /// Has a place be in the middle, as large as it is.
+    pub fn center_at(&mut self, p: Pt) {
+        let c = self.free_rect().center() - self.rect.min;
+        self.scroll = [p[0] - c.x as f64 / self.zoom, p[1] - c.y as f64 / self.zoom];
+    }
     pub fn clear_beams(&mut self) {
         self.beams.clear();
         self.gesture = Gesture::None;

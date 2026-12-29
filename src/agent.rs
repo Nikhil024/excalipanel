@@ -885,6 +885,9 @@ impl App {
         if self.is_playing() && !matches!(tool, "get_drawing" | "view_drawing" | "export_drawing" | "save_drawing") {
             return Err(model_tools::PLAYING.into());
         }
+        if let Some(p) = self.arch.as_ref().map(|v| v.project).filter(|_| !matches!(tool, "new_drawing" | "open_drawing")) {
+            self.ai_may(p, None)?;
+        }
         match tool {
             "get_drawing" => self.describe_drawing(args),
             "view_drawing" => self.picture(args),
@@ -1076,6 +1079,9 @@ impl App {
     }
 
     fn export_for_agent(&mut self, ctx: &Context, args: &Value) -> Answer {
+        if !self.may("export") {
+            return Err("The user isn't allowed to export this landscape".into());
+        }
         let (path, format) = export_path(args)?;
         if path.is_dir() {
             return Err(format!("{} is a folder, not a file", path.display()));

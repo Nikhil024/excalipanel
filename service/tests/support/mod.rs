@@ -131,6 +131,50 @@ pub struct Server {
     pub address: String,
     pub time: Arc<AtomicI64>,
     pub data: PathBuf,
+    pub wire: Wire,
+}
+
+/// What's between people and the server. It can be cut, and then nobody gets through.
+pub struct Wire {
+    pub port: u16,
+    to: Arc<Mutex<Option<u16>>>,
+    open: Arc<Mutex<Vec<std::net::TcpStream>>>,
+    cut: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Wire {
+    fn new() -> Wire {
+        use std::net::{Shutdown, TcpListener, TcpStream};
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let w = Wire { port: l.local_addr().unwrap().port(), to: Arc::default(), open: Arc::default(), cut: Arc::default() };
+        let (to, open, cut) = (w.to.clone(), w.open.clone(), w.cut.clone());
+        std::thread::spawn(move || {
+            for c in l.incoming().map_while(Result::ok) {
+                let Some(port) = to.lock().unwrap().filter(|_| !cut.load(Ordering::SeqCst)) else { continue };
+                let Ok(s) = TcpStream::connect(("127.0.0.1", port)) else { continue };
+                let _ = (c.set_nodelay(true), s.set_nodelay(true));
+                open.lock().unwrap().extend([c.try_clone().unwrap(), s.try_clone().unwrap()]);
+                for (mut a, mut b) in [(c.try_clone().unwrap(), s.try_clone().unwrap()), (s, c)] {
+                    std::thread::spawn(move || {
+                        let _ = std::io::copy(&mut a, &mut b);
+                        let _ = b.shutdown(Shutdown::Write);
+                    });
+                }
+            }
+        });
+        w
+    }
+
+    pub fn cut(&self) {
+        self.cut.store(true, Ordering::SeqCst);
+        for c in self.open.lock().unwrap().drain(..) {
+            let _ = c.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
+    pub fn mend(&self) {
+        self.cut.store(false, Ordering::SeqCst);
+    }
 }
 
 /// An answer: its status, and what's in it as JSON or as text.
@@ -184,18 +228,17 @@ impl Server {
     pub fn with(data: PathBuf, change: impl FnOnce(&mut Config)) -> Server {
         let idp = Idp::start();
         let time = Arc::new(AtomicI64::new(START));
-        // the address has to be known before there's a server
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let address = format!("http://127.0.0.1:{port}");
+        // people reach it over a wire that can be cut
+        let wire = Wire::new();
+        let address = format!("http://127.0.0.1:{}", wire.port);
         let mut c = Config::at(data.clone(), &address);
         c.provider = Some(Provider { issuer: idp.address.clone(), client: "excalipanel".into(), secret: "shared".into(), name: "Test".into() });
         change(&mut c);
         let t = time.clone();
         let s = Service::open(c, Arc::new(move || t.load(Ordering::SeqCst))).unwrap();
-        let l = runtime().block_on(tokio::net::TcpListener::bind(("127.0.0.1", port))).unwrap();
-        let r = api::router(s.clone());
-        runtime().spawn(async move { axum::serve(l, r).await });
-        Server { s, idp, address, time, data }
+        let to = listen(api::router(s.clone()));
+        *wire.to.lock().unwrap() = Some(to.port());
+        Server { s, idp, address, time, data, wire }
     }
 
     pub fn pass(&self, ms: i64) {

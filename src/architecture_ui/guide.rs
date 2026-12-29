@@ -43,7 +43,7 @@ pub(super) fn steps(s: &Session) -> [(&'static str, bool); 5] {
         (t("arch.try_connection", "Connect two of them"), !m.connections.is_empty()),
         (t("arch.try_reuse", "Show one on a second diagram"), twice),
         (t("arch.try_inside", "Go into a system"), m.diagrams.values().any(|d| d.level.depth() > 0)),
-        (t("arch.try_save", "Save it"), s.path.is_some()),
+        (t("arch.try_save", "Save it"), s.path.is_some() || s.mirror().is_some()),
     ]
 }
 

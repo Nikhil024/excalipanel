@@ -223,6 +223,11 @@ impl App {
         if ui.available_height() > 46.0 && large_button(ui, icons::STAR, t("arch.examples", "Architecture examples"), "", false) {
             self.ask_template();
         }
+        let shared = t("arch.shared_landscapes", "Shared landscapes");
+        if ui.available_height() > 46.0 && large_button(ui, crate::architecture_ui::sharing::CLOUD, shared, "", false) {
+            let ctx = ui.ctx().clone();
+            self.ask_sharing(&ctx, crate::architecture_ui::sharing::What::Choose);
+        }
         ui.add_space(6.0);
         // files can be dropped anywhere, so it's no loss where there's no room
         if ui.available_height() < 64.0 || height < 300.0 {
