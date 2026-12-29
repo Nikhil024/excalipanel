@@ -3,7 +3,7 @@
 use super::files_of;
 use super::{
     Camera, ChangeSet, Code, Command, Domain, Draft, DraftStatus, Error, Graph, Id, JournalEntry, Kind, Landscape, Model, Object, ObjectKind, Project,
-    ReadError, Record, Status, Subject, Transaction, Version, refit, run, swap, tried,
+    ReadError, Record, Status, Subject, Transaction, Version, refit, refit_after, run, swap, tried,
 };
 use super::{history, merge, schedule};
 use crate::model::{Files, new_id, now_ms};
@@ -61,6 +61,8 @@ pub struct Session {
     /// That of what's shown.
     graph: Arc<Graph>,
     pub path: Option<PathBuf>,
+    /// What `graph` was when all frames were seen to fit. Else they've to be looked at first.
+    fitted: Option<Arc<Graph>>,
     /// What was done to the current model, and to each draft.
     steps: HashMap<Showing, Steps>,
     showing: Showing,
@@ -133,7 +135,7 @@ impl Session {
     /// A project that isn't in a file yet.
     pub fn new(project: Project) -> Session {
         let graph = Arc::new(Graph::new(&project.model));
-        Session { project, graph, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new() }
+        Session { project, graph, fitted: None, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new() }
     }
 
     pub fn read(text: &str) -> Result<Session, OpenError> {
@@ -287,10 +289,15 @@ impl Session {
         let mut commands = commands;
         // frames fit what's in them, as a part of the same step
         if let Ok(after) = tried(self.model(), &commands, time) {
-            commands.extend(refit(&after));
+            let fits = self.fitted.as_ref().is_some_and(|g| Arc::ptr_eq(g, &self.graph));
+            commands.extend(if fits { refit_after(self.model(), &after) } else { refit(&after) });
         }
         let t = Transaction { revision: self.revision(), author: self.author.clone(), time, label: label.into(), commands };
-        self.carry_out(&t, diagram)
+        let done = self.carry_out(&t, diagram);
+        if done.is_ok() {
+            self.fitted = Some(self.graph.clone());
+        }
+        done
     }
 
     /// The same for a transaction from elsewhere, which may be stale. It's for what's shown.
