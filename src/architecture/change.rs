@@ -21,6 +21,8 @@ pub enum Effect {
     LandingGone(String, String),
     /// A diagram that can't be there any more.
     DiagramGone(String),
+    /// A flow that goes with its diagram.
+    FlowGone(String, String),
 }
 
 /// What to do to get a change done, or why it can't be.
@@ -58,6 +60,7 @@ pub fn plan(m: &Model, mut commands: Vec<Command>, time: i64) -> Plan {
                     }
                     _ => {
                         effects.push(Effect::DiagramGone(d.name.clone()));
+                        effects.extend(after.flows.values().filter(|f| f.diagram == d.id).map(|f| Effect::FlowGone(f.name.clone(), d.name.clone())));
                         more.push(Command::Delete { kind: Kind::Diagram, id: d.id.clone() });
                     }
                 }
@@ -254,6 +257,21 @@ fn remap_steps(l: &mut [Step], ids: &HashMap<Id, Id>) {
     }
 }
 
+/// Lets go of what's no longer there. A record may still refer to it, but a new one can't.
+pub(super) fn sever(m: &Model, r: &mut Record) {
+    match r {
+        Record::Object(o) if o.icon.as_ref().is_some_and(|i| !m.technologies.contains_key(i)) => Arc::make_mut(o).icon = None,
+        Record::Diagram(d) if d.landings.iter().any(|(o, l)| !m.objects.contains_key(o) || !m.diagrams.contains_key(l)) => {
+            Arc::make_mut(d).landings.retain(|o, l| m.objects.contains_key(o) && m.diagrams.contains_key(l));
+        }
+        Record::Flow(f) => {
+            let f = Arc::make_mut(f);
+            f.steps.iter_mut().for_each(|s| super::flows::sever(m, s));
+        }
+        _ => {}
+    }
+}
+
 /// A name that isn't taken yet, such as "Shop 2".
 pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -274,6 +292,7 @@ pub fn copy_of(m: &Model, d: &Diagram, new_id: &mut dyn FnMut() -> Id) -> Diagra
         ids.entry(id.clone()).or_insert_with(&mut *new_id);
     }
     let mut r = Record::Diagram(Arc::new(d.clone()));
+    sever(m, &mut r);
     remap(&mut r, &ids);
     let Record::Diagram(n) = r else { unreachable!("it's still a diagram") };
     let mut n = Diagram::clone(&n);
@@ -303,6 +322,7 @@ pub fn clones(m: &Model, objects: &[Id], connections: &[Id], new_id: &mut dyn Fn
         let other = |g: &Id| ids.get(g).unwrap_or(g).clone();
         let (groups, group_parent) = (o.groups.iter().map(other).collect(), o.group_parent.as_ref().map(other));
         let n = Object { id: other(&o.id), name, groups, group_parent, external_id: None, created: 0, updated: 0, ..Object::clone(o) };
+        let n = Object { icon: n.icon.clone().filter(|i| m.technologies.contains_key(i)), ..n };
         out.push(Command::Put { record: Record::Object(Arc::new(n)) });
     }
     for c in connections.iter().filter_map(|c| m.connections.get(c)) {

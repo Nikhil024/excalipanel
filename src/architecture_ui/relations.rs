@@ -40,15 +40,16 @@ pub enum Choice {
 }
 
 /// What a plan does besides, one line for each thing.
-pub(super) fn effect_lines(p: &Plan) -> Vec<String> {
+pub(super) fn effect_lines(all: &[Effect]) -> Vec<String> {
     let line = |e: &Effect| match e {
         Effect::TakenOff(o, d) => fill("arch.taken_off", "{name} is taken off {diagram}", &[("name", o), ("diagram", d)]),
         Effect::LineGone(c, d) => fill("arch.line_gone", "{name} is no longer drawn on {diagram}", &[("name", c), ("diagram", d)]),
         Effect::LineMoved(c, d) => fill("arch.line_moved", "{name} goes elsewhere on {diagram}", &[("name", c), ("diagram", d)]),
         Effect::LandingGone(o, d) => fill("arch.landing_gone", "Going into {name} on {diagram} opens the first one again", &[("name", o), ("diagram", d)]),
+        Effect::FlowGone(f, d) => fill("arch.flow_gone_with", "The flow {name} is deleted with the diagram {diagram}", &[("name", f), ("diagram", d)]),
         Effect::DiagramGone(d) => fill("arch.diagram_gone", "The diagram {name} is deleted", &[("name", d)]),
     };
-    p.effects.iter().map(line).collect()
+    all.iter().map(line).collect()
 }
 
 impl App {
@@ -94,7 +95,7 @@ impl App {
         for f in &a.facts {
             wrapped(ui, &visual(f), |t| t);
         }
-        let effects = effect_lines(&a.plan);
+        let effects = effect_lines(&a.plan.effects);
         if !effects.is_empty() && a.plan.blocked.is_empty() {
             ui.add_space(4.0);
             ui.label(RichText::new(t("arch.also", "This comes with it")).strong().size(13.0));
@@ -179,6 +180,8 @@ impl App {
         self.ed.duplicate(if self.arch.is_some() { [40.0, 40.0] } else { [10.0, 10.0] });
         if self.arch.is_some() {
             self.keep_changes();
+            // there may have been nothing to copy
+            self.architecture.cloning = false;
         }
     }
 

@@ -4,7 +4,7 @@
 
 use super::exchange::{FORMAT, FORMAT_VERSION, XConnection, XDomain, XObject, XTagGroup, XTeam, XTechnology};
 use super::{
-    Command, Connection, Domain, Id, Kind, Link, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name, tried,
+    Command, Connection, Domain, Id, Kind, Link, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -64,6 +64,8 @@ pub struct Import {
     pub issues: Vec<Issue>,
     /// What's in the file, but isn't read, such as diagrams.
     pub skipped: Vec<(String, usize)>,
+    /// What becomes of diagrams.
+    pub effects: Vec<super::Effect>,
     /// It's one of IcePanel's, which was never tried with a real one.
     pub from_icepanel: bool,
     /// The objects that are new, by their ids in the model.
@@ -198,7 +200,20 @@ fn parse(text: &str) -> Result<(Value, Lines), Issue> {
         return Ok((v, Lines::new()));
     }
     let mut r = Reader { stack: vec![], out: None, lines: Lines::new(), error: None, documents: 0 };
-    let done = Parser::new_from_str(text).load(&mut r, true);
+    // one by one, as the reader's own way calls itself for each level, however deep it goes
+    let mut p = Parser::new_from_str(text);
+    let done = loop {
+        match p.next_token() {
+            Ok((e, m)) => {
+                let end = e == Event::StreamEnd;
+                r.on_event(e, m);
+                if end || r.error.is_some() {
+                    break Ok(());
+                }
+            }
+            Err(e) => break Err(e),
+        }
+    };
     if let Some((line, e)) = r.error {
         return Err(whole(Some(line), format!("This can't be read: {e}.")));
     }
@@ -484,9 +499,6 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     let by_handle: HashMap<&str, &XObject> = objects.iter().map(|(_, o, _)| (o.id.as_str(), o)).collect();
     let usual = domains_in_file.first().filter(|_| domains_in_file.len() == 1).cloned();
     let usual = usual.or_else(|| if domains_in_file.is_empty() { m.landscape.default_domain.clone().or_else(|| m.domains.keys().next().cloned()) } else { None });
-    let links = |all: &[super::XLink], new_id: &mut dyn FnMut() -> Id| -> Vec<Link> {
-        all.iter().map(|x| Link { id: new_id(), name: x.name.clone(), url: x.url.clone(), extra: Map::new() }).collect()
-    };
     for (path, o, keys) in &objects {
         let Some(id) = ids.get(&o.id).cloned() else { continue };
         let fine = Cell::new(true);
@@ -552,8 +564,10 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                 });
                 let was = serde_json::to_value(&**x).unwrap_or_default();
                 let mut keys: Vec<String> = keys.iter().map(|k| if k == "type" { "kind".into() } else { k.clone() }).collect();
+                let keys_said = keys.clone();
                 keys.retain(|k| f.get(k).is_some());
                 let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
+                let changes = with_links(changes, &keys_said, &o.links, &x.links, new_id);
                 let mut act = act_on(&mut commands, Kind::Object, &id, changes, known);
                 if known == Known::Update && o.parent.is_some() && x.parent != parent {
                     commands.extend(parent.map(|p| Command::Move { object: id.clone(), parent: p }));
@@ -622,8 +636,9 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                     "description": c.description, "tags": tags, "technologies": technologies,
                 });
                 let was = serde_json::to_value(&**x).unwrap_or_default();
-                let keys: Vec<String> = keys.iter().filter(|k| f.get(k.as_str()).is_some()).cloned().collect();
-                let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
+                let known_keys: Vec<String> = keys.iter().filter(|k| f.get(k.as_str()).is_some()).cloned().collect();
+                let changes = pick(&f, &known_keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
+                let changes = with_links(changes, keys, &c.links, &x.links, new_id);
                 let act = act_on(&mut commands, Kind::Connection, &x.id, changes, known);
                 from.insert(x.id.clone(), path.clone());
                 row(&mut out, path, Kind::Connection, &c.name, act);
@@ -664,25 +679,35 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     }
     // the rest is as for any other change
     if l.issues.is_empty() {
-        match tried(m, &commands, time) {
-            Err(e) => l.issue(from.get(&e.id).map_or("", |p| p), e.message),
-            Ok(after) => {
-                let before = m.problems();
-                for e in after.problems().into_iter().filter(|e| !before.contains(e)) {
-                    let at = from.get(&e.id).cloned().unwrap_or_default();
-                    let field = match e.field.as_str() {
-                        "" => at.clone(),
-                        "kind" => format!("{at}.type"),
-                        f => format!("{at}.{f}"),
-                    };
-                    l.issue(if at.is_empty() { "" } else { &field }, e.message);
-                }
-            }
+        // what's drawn goes along where it can
+        let p = super::plan(m, commands, time);
+        for e in p.blocked {
+            let at = from.get(&e.id).cloned().unwrap_or_default();
+            let field = match e.field.as_str() {
+                "" => at.clone(),
+                "kind" => format!("{at}.type"),
+                f => format!("{at}.{f}"),
+            };
+            l.issue(if at.is_empty() { "" } else { &field }, e.message);
         }
+        (commands, out.effects) = (p.commands, p.effects);
     }
     out.issues = l.issues;
     out.commands = if out.issues.is_empty() { commands } else { vec![] };
     out
+}
+
+fn links(all: &[super::XLink], new_id: &mut dyn FnMut() -> Id) -> Vec<Link> {
+    all.iter().map(|x| Link { id: new_id(), name: x.name.clone(), url: x.url.clone(), extra: Map::new() }).collect()
+}
+
+/// Adds the links to what's changed, if the file says any and they're others than those that are there.
+fn with_links(mut f: Map<String, Value>, said: &[String], now: &[super::exchange::XLink], was: &[Link], new_id: &mut dyn FnMut() -> Id) -> Map<String, Value> {
+    let same = now.len() == was.len() && now.iter().zip(was).all(|(a, b)| (&a.name, &a.url) == (&b.name, &b.url));
+    if !same && said.iter().any(|k| k == "links") {
+        f.insert("links".into(), serde_json::to_value(links(now, new_id)).expect("plain data"));
+    }
+    f
 }
 
 /// Whether an address is one that people open: a page, a mail or a file.

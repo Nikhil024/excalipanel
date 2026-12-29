@@ -642,12 +642,12 @@ impl App {
         self.data_dir.clone()
     }
 
-    pub(crate) fn tabs_len(&self) -> usize {
+    pub fn tabs_len(&self) -> usize {
         self.tabs.len()
     }
 
     /// Which architecture project a tab shows.
-    pub(crate) fn tab_project(&self, i: usize) -> Option<u64> {
+    pub fn tab_project(&self, i: usize) -> Option<u64> {
         let v = if i == self.front { &self.arch } else { &self.tabs[i].arch };
         v.as_ref().map(|v| v.project)
     }

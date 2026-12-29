@@ -164,6 +164,14 @@ impl App {
             let s = fill("arch.not_read", "{what} aren't imported: {count}", &[("what", what), ("count", &n.to_string())]);
             ui.label(RichText::new(s).size(12.0).weak());
         }
+        if found.issues.is_empty() && !found.effects.is_empty() {
+            ui.label(RichText::new(t("arch.comes_with_it", "What comes with it:")).size(12.0).strong());
+            egui::ScrollArea::vertical().id_salt("effects").max_height(110.0).show(ui, |ui| {
+                for l in super::relations::effect_lines(&found.effects) {
+                    ui.label(RichText::new(format!("·  {l}")).size(12.0));
+                }
+            });
+        }
         ui.add_space(4.0);
         if !found.issues.is_empty() {
             let n = found.issues.len().to_string();
@@ -220,7 +228,7 @@ impl App {
     /// Does all of it as one step, and shows what's new.
     pub fn import_now(&mut self, found: Import) {
         let n = found.rows.iter().filter(|r| r.action != Action::Keep).count();
-        if !self.carry_out("Import", found.commands) {
+        if !self.carry_out_asking("Import", found.commands) {
             return;
         }
         self.tell(fill("arch.imported", "Imported: {count}", &[("count", &n.to_string())]));

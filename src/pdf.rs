@@ -413,24 +413,35 @@ pub fn document(leaves: &[Vec<Mark>], (w, h): (f64, f64), title: &str, chapters:
     if !chapters.is_empty() {
         let root = d.objects.len() + 1;
         let number = |i: usize| root + 1 + i;
-        let parent = |i: usize| chapters[..i].iter().rposition(|c| c.3 < chapters[i].3);
-        let inside = |p: Option<usize>| -> Vec<usize> { (0..chapters.len()).filter(|i| parent(*i) == p).collect() };
+        // what each is in, and what's in it. The last one has those at the top
+        let mut parents: Vec<Option<usize>> = vec![];
+        let mut inside: Vec<Vec<usize>> = vec![vec![]; chapters.len() + 1];
+        let mut open: Vec<usize> = vec![];
+        for (i, c) in chapters.iter().enumerate() {
+            while open.last().is_some_and(|o| chapters[*o].3 >= c.3) {
+                open.pop();
+            }
+            parents.push(open.last().copied());
+            inside[open.last().copied().unwrap_or(chapters.len())].push(i);
+            open.push(i);
+        }
+        let mut beside = vec![(None, None); chapters.len()];
+        for l in &inside {
+            for (n, i) in l.iter().enumerate() {
+                beside[*i] = (n.checked_sub(1).map(|n| l[n]), l.get(n + 1).copied());
+            }
+        }
         let ends = |l: &[usize]| match (l.first(), l.last()) {
             (Some(a), Some(b)) => format!("/First {} 0 R /Last {} 0 R /Count -{}", number(*a), number(*b), l.len()),
             _ => String::new(),
         };
-        let top = inside(None);
-        d.add(format!("<< /Type /Outlines {} >>", ends(&top).replace("/Count -", "/Count ")));
+        d.add(format!("<< /Type /Outlines {} >>", ends(&inside[chapters.len()]).replace("/Count -", "/Count ")));
         for (i, (name, leaf, y, _)) in chapters.iter().enumerate() {
-            let p = parent(i);
-            let beside = inside(p);
-            let at = beside.iter().position(|b| *b == i).expect("it's in there");
-            let mut s = format!("<< /Title <FEFF{}> /Parent {} 0 R /Dest [{} 0 R /XYZ 0 {} null] {}", in_hex(name), p.map_or(root, number), made[*leaf].0, real(h - y), ends(&inside(Some(i))));
-            if at > 0 {
-                s += &format!(" /Prev {} 0 R", number(beside[at - 1]));
-            }
-            if let Some(n) = beside.get(at + 1) {
-                s += &format!(" /Next {} 0 R", number(*n));
+            let mut s = format!("<< /Title <FEFF{}> /Parent {} 0 R /Dest [{} 0 R /XYZ 0 {} null] {}", in_hex(name), parents[i].map_or(root, number), made[*leaf].0, real(h - y), ends(&inside[i]));
+            for (word, to) in [("Prev", beside[i].0), ("Next", beside[i].1)] {
+                if let Some(n) = to {
+                    s += &format!(" /{word} {} 0 R", number(n));
+                }
             }
             d.add(s + " >>");
         }

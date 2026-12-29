@@ -206,7 +206,7 @@ impl App {
             Format::Objects => objects_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
             Format::Connections => connections_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
             Format::Dependencies => {
-                serde_json::to_string_pretty(&dependencies_json(m, graph, &g.scope).ok_or_else(no_such)?).map_err(|e| e.to_string())?
+                serde_json::to_string_pretty(&dependencies_json(m, graph, &g.scope, g.redact).ok_or_else(no_such)?).map_err(|e| e.to_string())?
             }
             Format::Drawing => {
                 let Scope::Diagram(d) = &g.scope else { return Err(no_such()) };
@@ -215,6 +215,12 @@ impl App {
             }
         };
         Ok(text.into_bytes())
+    }
+
+    /// Whether there'd be a file. A long report isn't made only to know that.
+    fn can_give(&self, g: &Giving) -> Result<(), String> {
+        let there = self.session().is_some_and(|s| crate::architecture::select(s.model(), &g.scope).is_some());
+        if g.format.is_picture() || !there { self.given(g).map(drop) } else { Ok(()) }
     }
 
     /// Writes it to the file that was chosen.
@@ -385,7 +391,7 @@ impl App {
             g.redact = !marks;
             let about = t("arch.drawing_about", "What's meant is lost: elsewhere these are only shapes, arrows and texts.");
             ui.label(RichText::new(about).size(12.0).weak());
-        } else if g.format != Format::Dependencies {
+        } else {
             ui.checkbox(&mut g.redact, t("arch.redact", "Leave out what could be private"));
             let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions never go along, and what's drawn only in pictures.");
             ui.label(RichText::new(about).size(12.0).weak());
@@ -398,9 +404,9 @@ impl App {
         ui.horizontal(|ui| {
             let ready = g.format.fits(&g.scope);
             if ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.save_as_file", "Save…"), vec2(90.0, 28.0)).clicked()).inner {
-                // it's made first, so that there's something to save
-                match self.given(g) {
-                    Ok(_) => self.ask = Some(Ask::Give),
+                // it's known that there's something to save before it's asked where
+                match self.can_give(g) {
+                    Ok(()) => self.ask = Some(Ask::Give),
                     Err(e) => g.problem = Some(e),
                 }
             }

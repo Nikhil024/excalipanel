@@ -120,7 +120,13 @@ impl Session {
         let models = [&p.model].into_iter().chain(p.versions.iter().map(|v| &*v.model)).chain(p.drafts.iter().flat_map(|d| [&*d.base, &d.model]));
         let mut used = Files::default();
         models.for_each(|m| used.extend(files_of(m, &p.files)));
-        if used.len() == p.files.len() { p.to_file() } else { Project { files: used, ..p.clone() }.to_file() }
+        if used.len() == p.files.len() {
+            return p.to_file();
+        }
+        // a newer version may have use for one that this one knows nothing of
+        let rest = Project { files: Files::default(), ..p.clone() }.to_file();
+        used.extend(p.files.iter().filter(|(id, _)| rest.contains(&format!("\"{id}\""))).map(|(id, f)| (id.clone(), f.clone())));
+        Project { files: used, ..p.clone() }.to_file()
     }
 
     pub fn project(&self) -> &Project {

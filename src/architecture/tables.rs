@@ -28,8 +28,13 @@ fn word<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_value(v).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
 }
 
-fn names(m: &Model, kind: Kind, l: &[Id]) -> String {
-    l.iter().map(|i| m.name_of(kind, i)).collect::<Vec<_>>().join("; ")
+/// A text as it can be given to others, if that's wanted.
+fn said(s: &str, redact: bool) -> String {
+    if redact { exchange::redacted(s) } else { s.into() }
+}
+
+fn names(m: &Model, kind: Kind, l: &[Id], redact: bool) -> String {
+    l.iter().map(|i| said(&m.name_of(kind, i), redact)).collect::<Vec<_>>().join("; ")
 }
 
 fn yes(b: bool) -> String {
@@ -39,7 +44,7 @@ fn yes(b: bool) -> String {
 /// Links that can be shown to others, or all of them.
 fn links(l: &[super::Link], redact: bool) -> String {
     let fine = l.iter().filter(|l| !redact || !exchange::is_local(&l.url) && exchange::redacted(&l.url) == l.url);
-    fine.map(|l| if l.name.is_empty() { l.url.clone() } else { format!("{} <{}>", l.name, l.url) }).collect::<Vec<_>>().join("; ")
+    fine.map(|l| if l.name.is_empty() { l.url.clone() } else { format!("{} <{}>", said(&l.name, redact), l.url) }).collect::<Vec<_>>().join("; ")
 }
 
 /// A row for each object of a scope.
@@ -49,29 +54,29 @@ pub fn objects_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<
         "id", "name", "type", "domain", "parent_id", "path", "external", "status", "caption", "description", "teams", "tags", "technologies", "groups",
         "links", "diagrams", "connections_direct", "connections_inside", "external_id", "created", "updated",
     ];
-    let text = |t: &str| if redact { exchange::redacted(t) } else { t.to_string() };
+    let text = |t: &str| said(t, redact);
     let rows = m.objects.values().filter(|o| s.objects.contains(&o.id)).map(|o: &std::sync::Arc<Object>| {
         let c = m.counts(g, &o.id);
         vec![
             o.id.clone(),
             text(&o.name),
             word(&o.kind),
-            m.name_of(Kind::Domain, &o.domain),
+            text(&m.name_of(Kind::Domain, &o.domain)),
             o.parent.clone().filter(|p| m.objects.get(p).is_some_and(|p| p.parent.is_some())).unwrap_or_default(),
             text(&m.path_of(&o.id)),
             yes(o.external),
             word(&o.status),
             text(&o.caption),
             text(&o.description),
-            names(m, Kind::Team, &o.teams),
-            names(m, Kind::Tag, &o.tags),
-            names(m, Kind::Technology, &o.technologies),
-            names(m, Kind::Object, &o.groups),
+            names(m, Kind::Team, &o.teams, redact),
+            names(m, Kind::Tag, &o.tags, redact),
+            names(m, Kind::Technology, &o.technologies, redact),
+            names(m, Kind::Object, &o.groups, redact),
             links(&o.links, redact),
             g.shown_in(&o.id).len().to_string(),
             c.direct.to_string(),
             c.lower.to_string(),
-            o.external_id.clone().unwrap_or_default(),
+            text(o.external_id.as_deref().unwrap_or_default()),
             date(o.created),
             date(o.updated),
         ]
@@ -86,9 +91,9 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
         "id", "name", "sender_id", "sender", "sender_type", "receiver_id", "receiver", "receiver_type", "direction", "via_id", "via", "status",
         "description", "tags", "technologies", "sender_teams", "receiver_teams", "links", "diagrams", "external_id", "created", "updated",
     ];
-    let text = |t: &str| if redact { exchange::redacted(t) } else { t.to_string() };
+    let text = |t: &str| said(t, redact);
     let rows = m.connections.values().filter(|c| s.connections.contains(&c.id)).map(|c| {
-        let end = |id: &Id| m.objects.get(id).map(|o| (text(&m.path_of(id)), kind_name(o).to_string(), names(m, Kind::Team, &o.teams))).unwrap_or_default();
+        let end = |id: &Id| m.objects.get(id).map(|o| (text(&m.path_of(id)), kind_name(o).to_string(), names(m, Kind::Team, &o.teams, redact))).unwrap_or_default();
         let (from, to) = (end(&c.from), end(&c.to));
         vec![
             c.id.clone(),
@@ -104,13 +109,13 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
             c.via.as_ref().map(|v| text(&m.path_of(v))).unwrap_or_default(),
             word(&c.status),
             text(&c.description),
-            names(m, Kind::Tag, &c.tags),
-            names(m, Kind::Technology, &c.technologies),
+            names(m, Kind::Tag, &c.tags, redact),
+            names(m, Kind::Technology, &c.technologies, redact),
             from.2,
             to.2,
             links(&c.links, redact),
             g.drawn_in(&c.id).len().to_string(),
-            c.external_id.clone().unwrap_or_default(),
+            text(c.external_id.as_deref().unwrap_or_default()),
             date(c.created),
             date(c.updated),
         ]
@@ -121,7 +126,8 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
 pub const DEPENDENCIES_FORMAT: &str = "excalipanel-dependencies";
 
 /// For each object of a scope, what comes in, what goes out, what goes through it, and the same for what's in it.
-pub fn dependencies_json(m: &Model, g: &Graph, scope: &Scope) -> Option<Value> {
+pub fn dependencies_json(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Value> {
+    let text = |t: &str| said(t, redact);
     let Selection { objects, .. } = select(m, scope)?;
     let mut others: BTreeSet<Id> = BTreeSet::new();
     let mut all = vec![];
@@ -135,7 +141,7 @@ pub fn dependencies_json(m: &Model, g: &Graph, scope: &Scope) -> Option<Value> {
             let fits = deps.iter().filter(|d| d.lower == lower && if incoming { d.incoming } else { d.outgoing });
             let one = fits.map(|d| {
                 others.extend([d.far.clone()].into_iter().chain(d.connection.via.clone()));
-                let mut v = json!({ "connection": d.connection.id, "name": d.connection.name, "object": d.far });
+                let mut v = json!({ "connection": d.connection.id, "name": text(&d.connection.name), "object": d.far });
                 if lower {
                     v["inside"] = json!(d.near);
                 }
@@ -152,9 +158,9 @@ pub fn dependencies_json(m: &Model, g: &Graph, scope: &Scope) -> Option<Value> {
         let c = m.counts(g, id);
         all.push(json!({
             "id": id,
-            "name": o.name,
+            "name": text(&o.name),
             "type": o.kind,
-            "path": m.path_of(id),
+            "path": text(&m.path_of(id)),
             "incoming": list(true, false, &mut others),
             "outgoing": list(false, false, &mut others),
             "lowerIncoming": list(true, true, &mut others),
@@ -163,7 +169,7 @@ pub fn dependencies_json(m: &Model, g: &Graph, scope: &Scope) -> Option<Value> {
             "counts": { "direct": c.direct, "lower": c.lower },
         }));
     }
-    let references: Vec<Value> = others.iter().filter(|o| !objects.contains(*o)).map(|o| json!({ "id": o, "name": m.name_of(Kind::Object, o) })).collect();
+    let references: Vec<Value> = others.iter().filter(|o| !objects.contains(*o)).map(|o| json!({ "id": o, "name": text(&m.name_of(Kind::Object, o)) })).collect();
     Some(json!({
         "format": DEPENDENCIES_FORMAT,
         "version": 1,

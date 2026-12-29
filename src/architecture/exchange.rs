@@ -294,41 +294,91 @@ pub fn is_local(url: &str) -> bool {
 
 /// Whether something in an address is meant to be secret.
 fn has_secret(url: &str) -> bool {
-    let after = url.split_once("://").map_or(url, |u| u.1);
-    let host = after.split(['/', '?', '#']).next().unwrap_or_default();
-    let query = url.split_once(['?', '#']).map(|q| q.1.to_lowercase()).unwrap_or_default();
-    let words = ["token", "key", "secret", "password", "passwd", "pwd", "sig", "signature", "auth", "code", "session", "credential"];
+    let after = url.split_once("://").map(|u| u.1);
+    let host = after.map_or("", |a| a.split(['/', '?', '#']).next().unwrap_or_default());
+    let words = ["token", "key", "secret", "password", "passwd", "pwd", "signature", "auth", "code", "session", "credential"];
+    // these are too short to go by the end of a word
+    let whole = ["sig", "pw"];
     host.contains('@')
-        || query.split(['&', ';']).any(|p| {
-            let name = p.split('=').next().unwrap_or_default();
-            words.iter().any(|w| name == *w || name.ends_with(&format!("_{w}")) || name.ends_with(&format!("-{w}")) || name.ends_with(w) && w.len() > 3)
+        || url.split(['?', '#', '&', ';']).skip(1).any(|p| {
+            let name = p.split('=').next().unwrap_or_default().to_lowercase();
+            let last = name.rsplit(['_', '-', '.']).next().unwrap_or_default();
+            whole.contains(&last) || words.iter().any(|w| name.ends_with(w))
         })
+}
+
+/// What stands around a word without being of it.
+fn is_around(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '`' | ',')
+}
+
+/// How long the address is that a text begins with. Brackets are of it if they're closed in it.
+fn address_len(s: &str) -> usize {
+    let mut open = vec![];
+    for (i, c) in s.char_indices() {
+        match c {
+            '(' | '[' => open.push(c),
+            ')' if open.pop() != Some('(') => return i,
+            ']' if open.pop() != Some('[') => return i,
+            c if c.is_whitespace() || matches!(c, '<' | '>' | '"' | '`') => return i,
+            _ => {}
+        }
+    }
+    s.len()
 }
 
 /// A text without addresses of people, addresses that hold secrets, and places on this computer.
 pub fn redacted(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    for part in s.split_inclusive(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '`' | ',')) {
-        let end = part.char_indices().next_back().filter(|(_, c)| c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '`' | ',')).map(|(i, _)| i);
-        let (word, rest) = part.split_at(end.unwrap_or(part.len()));
+    let mut rest = s;
+    // whole addresses first, as they can have anything in them
+    while let Some(at) = rest.find("://") {
+        let scheme = rest[..at].char_indices().rev().take_while(|(_, c)| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')).last().map_or(at, |c| c.0);
+        let (before, url) = rest.split_at(scheme);
+        let len = 3 + at - scheme + address_len(&url[3 + at - scheme..]);
+        let (url, after) = url.split_at(len);
+        out += &redacted_words(before);
+        let bare = url.trim_end_matches(['.', ',', ':', ';', '!', '?']);
+        if bare.to_lowercase().starts_with("file:") {
+            out += "(path left out)";
+        } else if has_secret(bare) {
+            out += "(link left out)";
+        } else {
+            out += bare;
+        }
+        out += &url[bare.len()..];
+        rest = after;
+    }
+    out + &redacted_words(rest)
+}
+
+fn redacted_words(s: &str) -> String {
+    let is_mail = |s: &str| s.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.'));
+    let mut out = String::with_capacity(s.len());
+    let mut put = |word: &str| {
         let bare = word.trim_end_matches(['.', ':', ';', '!', '?']);
-        let mail = bare.strip_prefix("mailto:").unwrap_or(bare);
-        let is_mail = !mail.contains('/') && mail.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.'));
-        let path = is_local(bare) && bare.len() > 3 && bare.contains(['/', '\\']) && !bare.starts_with("//") && bare.matches(['/', '\\']).count() > 1;
-        if is_mail {
+        let ways = bare.matches(['/', '\\']).count();
+        let b = bare.as_bytes();
+        let drive = b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
+        let path = bare.len() > 3 && !bare.starts_with("//") && (drive || bare.starts_with("~/") || bare.starts_with("\\\\") || is_local(bare) && ways > 1);
+        if bare.split('/').any(is_mail) {
             out.push_str("(address left out)");
-        } else if bare.contains("://") && has_secret(bare) {
-            out.push_str("(link left out)");
         } else if path || bare.to_lowercase().starts_with("file:") {
             out.push_str("(path left out)");
+        } else if bare.contains(['?', '#']) && bare.contains('=') && has_secret(bare) {
+            out.push_str("(link left out)");
         } else {
-            out.push_str(word);
-            out.push_str(rest);
-            continue;
+            return out.push_str(word);
         }
         out.push_str(&word[bare.len()..]);
-        out.push_str(rest);
+    };
+    let mut from = 0;
+    for (i, c) in s.char_indices().filter(|c| is_around(c.1)) {
+        put(&s[from..i]);
+        put(&s[i..i + c.len_utf8()]);
+        from = i + c.len_utf8();
     }
+    put(&s[from..]);
     out
 }
 
@@ -444,7 +494,7 @@ impl Export<'_> {
             teams: o.teams.clone(),
             groups: o.groups.clone(),
             group_parent: o.group_parent.clone(),
-            external_id: o.external_id.clone(),
+            external_id: o.external_id.as_deref().map(|e| self.text(e)),
             created: o.created,
             updated: o.updated,
         }
@@ -464,7 +514,7 @@ impl Export<'_> {
             links: self.links(&c.links, left),
             tags: c.tags.clone(),
             technologies: c.technologies.clone(),
-            external_id: c.external_id.clone(),
+            external_id: c.external_id.as_deref().map(|e| self.text(e)),
             created: c.created,
             updated: c.updated,
         }

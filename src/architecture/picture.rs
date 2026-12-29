@@ -2,7 +2,7 @@
 //! only one way through it.
 
 use super::overlay::{Overlay, Seen};
-use super::{Diagram, Flow, Id, Model, Step, exchange, flows, view};
+use super::{Diagram, Flow, Id, Model, Step, flows, view};
 use crate::export::{self, Settings};
 use crate::geom::*;
 use crate::model::{Element, Files, Kind, Roundness, Scene};
@@ -97,9 +97,6 @@ pub fn picture(m: &Model, d: &Diagram, files: &Files, what: &Shown) -> Scene {
         let dimmed = look(e) == Seen::Dimmed;
         let e = Arc::make_mut(e);
         e.opacity *= if dimmed { DIM } else { 1.0 };
-        if e.link.as_deref().is_some_and(|l| super::links::is_local(l) || exchange::is_local(l)) {
-            e.link = None;
-        }
     }
     take_out(&mut s, &|i| gone.contains(i));
     let mut on_top = vec![];

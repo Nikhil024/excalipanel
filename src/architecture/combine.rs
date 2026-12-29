@@ -3,11 +3,59 @@
 //! What isn't copied: versions, drafts, the history, decisions, and whatever this app doesn't know, as that could be
 //! comments or somebody's access.
 
-use super::{Command, Domain, Id, Landscape, Model, Object, Project, Record, plain_name, remap, tried};
+use super::{Command, Domain, EdgeView, Id, Landscape, Link, Model, Object, Placement, Project, Record, Step, Style, plain_name, remap, tried, view};
 use crate::model::Files;
 use serde_json::Map;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
+
+/// Takes out what this app doesn't know, however deep it is.
+fn forget_unknown(r: &mut Record) {
+    fn links(l: &mut [Link]) {
+        l.iter_mut().for_each(|l| l.extra.clear());
+    }
+    fn steps(l: &mut [Step]) {
+        for s in l {
+            s.extra.clear();
+            for p in s.paths_mut().into_iter().flatten() {
+                p.extra.clear();
+                steps(&mut p.steps);
+            }
+        }
+    }
+    fn style(s: &mut Option<Style>) {
+        s.iter_mut().for_each(|s| s.extra.clear());
+    }
+    fn lines(l: &mut BTreeMap<Id, EdgeView>) {
+        for e in l.values_mut() {
+            e.extra.retain(|k, _| view::OWN.contains(&k.as_str()));
+            style(&mut e.style);
+        }
+    }
+    fn places(l: &mut BTreeMap<Id, Placement>) {
+        for p in l.values_mut() {
+            p.extra.retain(|k, _| view::OWN.contains(&k.as_str()));
+            style(&mut p.style);
+            if let Some(i) = &mut p.inside {
+                i.extra.clear();
+                places(&mut i.placements);
+                lines(&mut i.edges);
+            }
+        }
+    }
+    match r {
+        Record::Object(o) if !o.links.is_empty() => links(&mut Arc::make_mut(o).links),
+        Record::Connection(c) if !c.links.is_empty() => links(&mut Arc::make_mut(c).links),
+        Record::Flow(f) => steps(&mut Arc::make_mut(f).steps),
+        Record::Diagram(d) => {
+            let d = Arc::make_mut(d);
+            places(&mut d.placements);
+            lines(&mut d.edges);
+            d.camera.iter_mut().for_each(|c| c.extra.clear());
+        }
+        _ => {}
+    }
+}
 
 /// All of a model as new records with new ids, to be put into another one. Its tags, technologies and teams are used
 /// where they have the same names there. Gives the new id of each as well.
@@ -49,7 +97,10 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
                     ids.insert(r.id.clone(), new_id());
                     let mut n = (**r).clone();
                     n.extra = Map::new();
-                    records.push(Record::$kind(Arc::new(n)));
+                    let mut r = Record::$kind(Arc::new(n));
+                    super::sever(source, &mut r);
+                    forget_unknown(&mut r);
+                    records.push(r);
                 }
             })*
         };

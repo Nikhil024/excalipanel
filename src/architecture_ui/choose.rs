@@ -346,7 +346,7 @@ impl App {
         }
         if matches!(&c.goal, Goal::Connection { instead_of: Some(_), .. }) {
             let effects = match rows.get(c.at) {
-                Some(Row::Retarget(_, p)) => super::relations::effect_lines(p),
+                Some(Row::Retarget(_, p)) => super::relations::effect_lines(&p.effects),
                 _ => vec![t("arch.moved_line", "Other diagrams keep the connection as it was.").to_string()],
             };
             for e in effects {

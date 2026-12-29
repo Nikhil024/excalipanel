@@ -181,6 +181,10 @@ pub fn convert_sketches(
 pub fn as_drawing(m: &Model, d: &Diagram, files: &crate::model::Files, project: &str, keep_marks: bool) -> crate::model::Scene {
     let mut s = view::project(m, d, files);
     for e in &mut s.elements {
+        // places on this computer lead nowhere for others, and addresses with keys aren't for them
+        if e.link.as_ref().is_some_and(|l| super::report::web_address(l, !keep_marks).is_none()) {
+            Arc::make_mut(e).link = None;
+        }
         let Some(mut mark) = e.custom(view::KEY).filter(|_| view::part(e).is_some()).cloned() else { continue };
         let e = Arc::make_mut(e);
         // elsewhere they're shapes like any others

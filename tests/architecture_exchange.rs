@@ -330,7 +330,7 @@ fn dependencies_are_given_as_data() {
         put(&mut m, Record::Connection(Arc::new(Connection { id: i.into(), from: a.clone(), to: b.clone(), ..Default::default() })));
     }
     let g = Graph::new(&m);
-    let v = dependencies_json(&m, &g, &Scope::Landscape).unwrap();
+    let v = dependencies_json(&m, &g, &Scope::Landscape, false).unwrap();
     let v: Value = serde_json::from_str(&v.to_string()).unwrap();
     let of = |i: &str| v["objects"].as_array().unwrap().iter().find(|o| o["id"] == i).unwrap().clone();
     for o in v["objects"].as_array().unwrap() {
@@ -345,7 +345,7 @@ fn dependencies_are_given_as_data() {
     assert_eq!((of(&shop)["counts"]["direct"].clone(), of(&shop)["counts"]["lower"].clone()), (json!(2), json!(1)));
     assert_eq!(of(&shop)["lowerOutgoing"][0]["inside"], json!(api));
     assert_eq!(of(&id(&m, "No"))["through"].as_array().unwrap().len(), 1);
-    let only = dependencies_json(&m, &g, &Scope::Object(shop)).unwrap();
+    let only = dependencies_json(&m, &g, &Scope::Object(shop), false).unwrap();
     assert_eq!(only["objects"].as_array().unwrap().len(), 3);
     assert!(only["references"].as_array().unwrap().iter().any(|r| r["id"] == json!(bank)));
 }

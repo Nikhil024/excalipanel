@@ -24,6 +24,8 @@ const GROUP_SIZE: [f64; 2] = [560.0, 380.0];
 /// The side of the icon of a technology.
 const ICON: f64 = 24.0;
 const FONT: i64 = 5;
+/// What the app itself keeps besides the fields of a placement or an edge.
+pub(super) const OWN: [&str; 3] = ["groupIds", "frameId", "locked"];
 const INK: &str = "#1e1e1e";
 const FAINT: &str = "#495057";
 /// The middle, but not quite, so that it's never treated as a corner.

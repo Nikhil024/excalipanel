@@ -105,11 +105,14 @@ impl App {
             // lists don't show any of it
             _ => None,
         });
-        if place.is_some() && place != self.architecture.filters.place {
-            let f = &mut self.architecture.filters;
-            if f.place.as_ref().map(|p| p.0) != place.as_ref().map(|p| p.0) {
-                (f.overlay, f.more) = Default::default();
-            }
+        // those of one project are nothing to another, whatever is shown of it
+        let project = self.arch.as_ref().map(|v| v.project);
+        let f = &mut self.architecture.filters;
+        if f.place.as_ref().map(|p| p.0) != project {
+            (f.overlay, f.more, f.hovered) = Default::default();
+            f.place = project.map(|p| (p, None));
+        }
+        if place.is_some() && place != f.place {
             f.overlay.keep_pinned();
             (f.place, f.hovered) = (place, None);
         }

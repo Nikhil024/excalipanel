@@ -531,7 +531,12 @@ impl App {
         let touched = v.state.is_some()
             && (!same_elements(self.ed.elements(), &v.shown.elements) || background(&self.ed.scene) != background(&v.shown));
         if !touched {
-            if v.state != self.session().map(Session::state) {
+            // once nothing is held any more, nothing is to be copied either
+            let state = v.state;
+            if !self.canvas.busy() {
+                self.architecture.cloning = false;
+            }
+            if state != self.session().map(Session::state) {
                 self.refresh_view();
             }
             return;

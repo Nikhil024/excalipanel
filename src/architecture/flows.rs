@@ -227,6 +227,15 @@ pub fn beside(steps: &[Step], id: &str, up: bool) -> Option<Place> {
 /// nowhere.
 pub fn renewed(m: &Model, s: &Step) -> Step {
     let mut s = Step { id: new_id(), ..s.clone() };
+    sever(m, &mut s);
+    if let Some(l) = s.paths_mut() {
+        l.iter_mut().for_each(|p| *p = renewed_path(m, p));
+    }
+    s
+}
+
+/// Has a step be about nothing where that's no longer there, on its paths as well.
+pub(super) fn sever(m: &Model, s: &mut Step) {
     let there = |kind: Kind, id: &mut Option<Id>| {
         if id.as_ref().is_some_and(|i| m.get(kind, i).is_none()) {
             *id = None;
@@ -241,11 +250,10 @@ pub fn renewed(m: &Model, s: &Step) -> Step {
         }
         StepKind::Subflow { flow } => there(Kind::Flow, flow),
         StepKind::Alternate { paths } | StepKind::Parallel { paths } => {
-            paths.iter_mut().for_each(|p| *p = renewed_path(m, p));
+            paths.iter_mut().flat_map(|p| &mut p.steps).for_each(|s| sever(m, s));
         }
         StepKind::Introduction | StepKind::Information | StepKind::Conclusion => {}
     }
-    s
 }
 
 fn renewed_path(m: &Model, p: &Path) -> Path {
@@ -459,7 +467,9 @@ pub fn mended(before: &Model, after: &Model, harms: &[Harm], how: Mend) -> Vec<s
                 Mend::Follow => {
                     let Some(StepKind::Message { connection: Some(c), from, to, .. }) = step_mut(&mut steps, &h.step).map(|s| &mut s.kind) else { continue };
                     let on = after.diagrams.get(&f.diagram).and_then(|d| ends(d, &edge_of(d, c)?));
-                    let was = before.connections.get(c).map(|c| (c.from.clone(), c.to.clone()));
+                    // steps have what's drawn, which can be what the real ends are in
+                    let drawn = before.diagrams.get(&f.diagram).and_then(|d| ends(d, &edge_of(d, c)?));
+                    let was = drawn.or_else(|| before.connections.get(c).map(|c| (c.from.clone(), c.to.clone())));
                     if let (Some((a, b)), Some(was)) = (on, was) {
                         // it's told in the same direction as before
                         let back = from.as_ref() == Some(&was.1) || to.as_ref() == Some(&was.0);
