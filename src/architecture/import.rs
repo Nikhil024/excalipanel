@@ -1,0 +1,711 @@
+//! Reads a model from JSON or YAML, and tells what it'd do and what's wrong with it before anything is done.
+//!
+//! The ids in a file are only handles. They're kept as `externalId`, so that the same file can be read again.
+
+use super::exchange::{FORMAT, FORMAT_VERSION, XConnection, XDomain, XObject, XTagGroup, XTeam, XTechnology, is_local};
+use super::{
+    Command, Connection, Domain, Id, Kind, Link, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name, tried,
+};
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value, json};
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser};
+use yaml_rust2::scanner::{Marker, TScalarStyle};
+
+/// How large a file may be, and how much there may be in it.
+pub const MOST_BYTES: usize = 8 << 20;
+pub const MOST_ROWS: usize = 20_000;
+const MOST_DEPTH: usize = 40;
+const MOST_TEXT: usize = 100_000;
+
+/// What to do with what's in the model already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Known {
+    /// Have it be as in the file, where the file says something.
+    #[default]
+    Update,
+    /// Leave it as it is.
+    Keep,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    New,
+    Update,
+    /// It's there already, and stays as it is.
+    Keep,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    /// Where it is in the file, such as `objects[3]`.
+    pub path: String,
+    pub kind: Kind,
+    pub name: String,
+    pub action: Action,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Issue {
+    /// Such as `objects[3].parent`. Empty if it's about the whole file.
+    pub path: String,
+    /// The line, counted from 1, if that's known.
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+/// What reading a file came to. Nothing may be done if there are issues.
+#[derive(Clone, Debug, Default)]
+pub struct Import {
+    pub commands: Vec<Command>,
+    pub rows: Vec<Row>,
+    pub issues: Vec<Issue>,
+    /// What's in the file, but isn't read, such as diagrams.
+    pub skipped: Vec<(String, usize)>,
+    /// The objects that are new, by their ids in the model.
+    pub created: Vec<Id>,
+}
+
+type Lines = HashMap<String, usize>;
+
+/// Makes JSON of YAML. Scalars stay as they're written, so `no` and `1.10` are texts where a text is expected.
+struct Reader {
+    /// The containers that aren't complete, each with its path and, in a map, the key that comes next.
+    stack: Vec<(Value, String, Option<String>)>,
+    out: Option<Value>,
+    lines: Lines,
+    error: Option<(usize, String)>,
+    documents: usize,
+}
+
+const NUMBERS: [&str; 9] = ["version", "created", "updated", "exported", "revision", "x", "y", "width", "height"];
+const FLAGS: [&str; 2] = ["external", "response"];
+
+impl Reader {
+    fn fail(&mut self, m: Marker, s: &str) {
+        self.error.get_or_insert((m.line(), s.into()));
+    }
+
+    fn path(&self) -> String {
+        match self.stack.last() {
+            None => String::new(),
+            Some((Value::Array(l), p, _)) => format!("{p}[{}]", l.len()),
+            Some((_, p, Some(k))) if p.is_empty() => k.clone(),
+            Some((_, p, Some(k))) => format!("{p}.{k}"),
+            Some((_, p, None)) => p.clone(),
+        }
+    }
+
+    fn put(&mut self, v: Value, m: Marker) {
+        match self.stack.last_mut() {
+            None => self.out = Some(v),
+            Some((Value::Array(l), ..)) => l.push(v),
+            Some((Value::Object(o), _, key)) => match key.take() {
+                Some(k) => {
+                    if o.insert(k.clone(), v).is_some() {
+                        self.fail(m, &format!("`{k}` is there twice"));
+                    }
+                }
+                None => match v {
+                    Value::String(s) => *key = Some(s),
+                    _ => self.fail(m, "a name was expected here"),
+                },
+            },
+            _ => {}
+        }
+    }
+}
+
+impl MarkedEventReceiver for Reader {
+    fn on_event(&mut self, e: Event, m: Marker) {
+        if self.error.is_some() {
+            return;
+        }
+        let is_key = matches!(self.stack.last(), Some((Value::Object(_), _, None)));
+        match e {
+            Event::Alias(_) => self.fail(m, "aliases (*) aren't allowed"),
+            Event::DocumentStart => {
+                self.documents += 1;
+                if self.documents > 1 {
+                    self.fail(m, "there's more than one document in it");
+                }
+            }
+            Event::MappingStart(..) | Event::SequenceStart(..) if is_key => self.fail(m, "a name was expected here"),
+            Event::MappingStart(..) | Event::SequenceStart(..) if self.stack.len() >= MOST_DEPTH => self.fail(m, "it's nested too deep"),
+            Event::MappingStart(..) => {
+                let p = self.path();
+                self.lines.insert(p.clone(), m.line());
+                self.stack.push((json!({}), p, None));
+            }
+            Event::SequenceStart(..) => {
+                let p = self.path();
+                self.lines.insert(p.clone(), m.line());
+                self.stack.push((json!([]), p, None));
+            }
+            Event::MappingEnd | Event::SequenceEnd => {
+                if let Some((v, ..)) = self.stack.pop() {
+                    self.put(v, m);
+                }
+            }
+            Event::Scalar(s, style, ..) => {
+                let p = self.path();
+                if !is_key {
+                    self.lines.insert(p, m.line());
+                }
+                let key = self.stack.last().and_then(|s| s.2.clone()).unwrap_or_default();
+                let plain = style == TScalarStyle::Plain;
+                let v = match &*s {
+                    _ if is_key => Value::String(s),
+                    "" | "~" | "null" if plain => Value::Null,
+                    "true" | "yes" if plain && FLAGS.contains(&&*key) => json!(true),
+                    "false" | "no" if plain && FLAGS.contains(&&*key) => json!(false),
+                    n if plain && NUMBERS.contains(&&*key) => {
+                        n.parse::<i64>().map(|n| json!(n)).or_else(|_| n.parse::<f64>().map(|n| json!(n))).unwrap_or(Value::String(s))
+                    }
+                    _ => Value::String(s),
+                };
+                self.put(v, m);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn depth(v: &Value) -> usize {
+    match v {
+        Value::Array(l) => 1 + l.iter().map(depth).max().unwrap_or(0),
+        Value::Object(o) => 1 + o.values().map(depth).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// Reads the text as either of the two.
+fn parse(text: &str) -> Result<(Value, Lines), Issue> {
+    let whole = |line, message: String| Issue { path: String::new(), line, message };
+    if text.len() > MOST_BYTES {
+        return Err(whole(None, format!("The file is larger than {} MB.", MOST_BYTES >> 20)));
+    }
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim_start().starts_with(['{', '[']) {
+        let v: Value = serde_json::from_str(text).map_err(|e| whole(Some(e.line()), format!("This isn't valid JSON: {e}.")))?;
+        if depth(&v) > MOST_DEPTH {
+            return Err(whole(None, "It's nested too deep.".into()));
+        }
+        return Ok((v, Lines::new()));
+    }
+    let mut r = Reader { stack: vec![], out: None, lines: Lines::new(), error: None, documents: 0 };
+    let done = Parser::new_from_str(text).load(&mut r, true);
+    if let Some((line, e)) = r.error {
+        return Err(whole(Some(line), format!("This can't be read: {e}.")));
+    }
+    done.map_err(|e| whole(Some(e.marker().line()), format!("This isn't valid YAML: {}.", e.info())))?;
+    Ok((r.out.unwrap_or(Value::Null), r.lines))
+}
+
+/// Words that others use for the kinds.
+fn kind_of(s: &str) -> &str {
+    match s {
+        "person" | "user" => "actor",
+        "software-system" | "softwareSystem" => "system",
+        "container" | "application" | "service" => "app",
+        "database" | "queue" => "store",
+        s => s,
+    }
+}
+
+/// Lists of the file, one after the other.
+struct Lists<'a> {
+    file: &'a Map<String, Value>,
+    lines: &'a Lines,
+    issues: Vec<Issue>,
+    count: usize,
+}
+
+impl Lists<'_> {
+    fn issue(&mut self, path: &str, message: String) {
+        // the line of the field, or of what it's in
+        let mut p = path;
+        let line = loop {
+            if let Some(l) = self.lines.get(p) {
+                break Some(*l);
+            }
+            match p.rfind(['.', '[']) {
+                Some(i) => p = &p[..i],
+                None => break None,
+            }
+        };
+        self.issues.push(Issue { path: path.into(), line, message });
+    }
+
+    /// The rows of a list that can be read, each with its path and the names of what it says.
+    fn rows<T: DeserializeOwned>(&mut self, name: &str) -> Vec<(String, T, Vec<String>)> {
+        let all = match self.file.get(name) {
+            None | Some(Value::Null) => return vec![],
+            Some(Value::Array(l)) => l.clone(),
+            Some(_) => {
+                self.issue(name, format!("`{name}` has to be a list."));
+                return vec![];
+            }
+        };
+        self.count += all.len();
+        if self.count > MOST_ROWS {
+            self.issue(name, format!("There are more than {MOST_ROWS} rows."));
+            return vec![];
+        }
+        let mut out = vec![];
+        for (i, mut v) in all.into_iter().enumerate() {
+            let path = format!("{name}[{i}]");
+            if let Some(o) = v.as_object_mut() {
+                // nothing is the same as not there
+                o.retain(|_, v| !v.is_null());
+                if let Some(Value::String(k)) = o.get_mut("type") {
+                    *k = kind_of(k).to_string();
+                }
+                // ids that look like numbers are still ids
+                for k in ["id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent"] {
+                    if let Some(n @ Value::Number(_)) = o.get_mut(k) {
+                        *n = Value::String(n.to_string());
+                    }
+                }
+                if let Some(k) = o.iter().find(|(_, v)| v.as_str().is_some_and(|s| s.len() > MOST_TEXT)).map(|(k, _)| k.clone()) {
+                    self.issue(&format!("{path}.{k}"), "This text is too long.".into());
+                    continue;
+                }
+            }
+            let keys = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+            match serde_json::from_value(v) {
+                Ok(r) => out.push((path, r, keys)),
+                Err(e) => self.issue(&path, format!("{e}.")),
+            }
+        }
+        out
+    }
+}
+
+/// Looks at a file for a model. `project` is the id of the project, to know its own exports again.
+pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
+    let mut out = Import::default();
+    let (v, lines) = match parse(text) {
+        Ok(v) => v,
+        Err(e) => {
+            out.issues.push(e);
+            return out;
+        }
+    };
+    let Value::Object(file) = v else {
+        out.issues.push(Issue { path: String::new(), line: None, message: "There's no model in this file.".into() });
+        return out;
+    };
+    let mut l = Lists { file: &file, lines: &lines, issues: vec![], count: 0 };
+    match file.get("format").and_then(Value::as_str) {
+        Some(FORMAT) => {}
+        Some(_) => l.issue("format", format!("`format` has to be `{FORMAT}`.")),
+        None if file.get("type").and_then(Value::as_str) == Some(super::TYPE) => {
+            l.issue("", "This is a project of this app. Open it instead of importing it.".into());
+        }
+        None => l.issue("format", format!("It has to begin with `format: {FORMAT}`.")),
+    }
+    match file.get("version").and_then(Value::as_u64) {
+        Some(n) if n == u64::from(FORMAT_VERSION) => {}
+        Some(n) if n > u64::from(FORMAT_VERSION) => l.issue("version", format!("Version {n} is newer than what this app reads ({FORMAT_VERSION}).")),
+        _ => l.issue("version", format!("`version` has to be {FORMAT_VERSION}.")),
+    }
+    let fields = [
+        "format", "version", "name", "description", "scope", "source", "domains", "tagGroups", "technologies", "teams", "objects", "connections",
+        "diagrams", "flows", "references", "omitted",
+    ];
+    for k in file.keys().filter(|k| !fields.contains(&k.as_str())) {
+        l.issue(k, format!("There's nothing called `{k}`."));
+    }
+    if !l.issues.is_empty() {
+        out.issues = l.issues;
+        return out;
+    }
+    let own = file.get("source").and_then(|s| s.get("project")).and_then(Value::as_str) == Some(project);
+    for k in ["diagrams", "flows"] {
+        if let Some(n) = file.get(k).and_then(Value::as_array).map(Vec::len).filter(|n| *n > 0) {
+            out.skipped.push((k.into(), n));
+        }
+    }
+
+    // what a handle of the file is in the model
+    let mut ids: HashMap<String, Id> = HashMap::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    // where each new record comes from, to say what's wrong with it
+    let mut from: BTreeMap<Id, String> = BTreeMap::new();
+    let mut commands: Vec<Command> = vec![];
+    macro_rules! handle {
+        ($l:ident, $path:expr, $id:expr) => {{
+            let fine = !$id.trim().is_empty();
+            if !fine {
+                $l.issue(&format!("{}.id", $path), "An id can't be empty.".into());
+            } else if !seen.insert($id.clone()) {
+                $l.issue(&format!("{}.id", $path), format!("The id `{}` is there twice.", $id));
+            }
+            fine
+        }};
+    }
+    let row = |out: &mut Import, path: &str, kind: Kind, name: &str, action: Action| {
+        out.rows.push(Row { path: path.into(), kind, name: name.into(), action });
+    };
+
+    for (path, d, keys) in l.rows::<XDomain>("domains") {
+        if !handle!(l, path, d.id) {
+            continue;
+        }
+        let there = m.domains.values().find(|x| own && x.id == d.id).or_else(|| m.domains.values().find(|x| plain_name(&x.name) == plain_name(&d.name)));
+        match there {
+            Some(x) => {
+                ids.insert(d.id.clone(), x.id.clone());
+                let f = json!({ "name": d.name, "description": d.description });
+                let changes = pick(&f, &keys, |k| match k {
+                    "name" => json!(x.name),
+                    _ => json!(x.description),
+                });
+                let act = act_on(&mut commands, Kind::Domain, &x.id, changes, known);
+                row(&mut out, &path, Kind::Domain, &d.name, act);
+            }
+            None => {
+                let (id, root) = (new_id(), new_id());
+                ids.insert(d.id.clone(), id.clone());
+                from.insert(id.clone(), path.clone());
+                from.insert(root.clone(), path.clone());
+                let order = m.domains.values().map(|d| d.order + 1.0).fold(0.0, f64::max) + commands.len() as f64;
+                let [mut a, b] = super::domain_records(&id, &root, &d.name, order);
+                if let Record::Domain(x) = &mut a {
+                    let x: &mut Domain = Arc::make_mut(x);
+                    x.description = d.description.clone();
+                }
+                commands.extend([Command::Put { record: a }, Command::Put { record: b }]);
+                row(&mut out, &path, Kind::Domain, &d.name, Action::New);
+            }
+        }
+    }
+    let domains_in_file: Vec<Id> = file.get("domains").and_then(Value::as_array).into_iter().flatten().filter_map(|d| d.get("id")?.as_str().and_then(|i| ids.get(i)).cloned()).collect();
+
+    for (path, g, _) in l.rows::<XTagGroup>("tagGroups") {
+        if !handle!(l, path, g.id) {
+            continue;
+        }
+        let there = m.tag_groups.values().find(|x| plain_name(&x.name) == plain_name(&g.name));
+        let id = there.map_or_else(&mut *new_id, |x| x.id.clone());
+        ids.insert(g.id.clone(), id.clone());
+        if there.is_none() {
+            from.insert(id.clone(), path.clone());
+            let n = TagGroup { id: id.clone(), name: g.name.clone(), icon: g.icon.clone(), order: commands.len() as f64, ..Default::default() };
+            commands.push(Command::Put { record: Record::TagGroup(Arc::new(n)) });
+        }
+        row(&mut out, &path, Kind::TagGroup, &g.name, if there.is_some() { Action::Keep } else { Action::New });
+        for (i, t) in g.tags.iter().enumerate() {
+            let path = format!("{path}.tags[{i}]");
+            if !handle!(l, path, t.id) {
+                continue;
+            }
+            let there = m.tags.values().find(|x| x.group == id && plain_name(&x.name) == plain_name(&t.name));
+            let tag = there.map_or_else(&mut *new_id, |x| x.id.clone());
+            ids.insert(t.id.clone(), tag.clone());
+            if there.is_none() {
+                from.insert(tag.clone(), path.clone());
+                let n = Tag { id: tag, name: t.name.clone(), group: id.clone(), color: t.color.clone(), order: i as f64, ..Default::default() };
+                commands.push(Command::Put { record: Record::Tag(Arc::new(n)) });
+            }
+            row(&mut out, &path, Kind::Tag, &t.name, if there.is_some() { Action::Keep } else { Action::New });
+        }
+    }
+    for (path, t, _) in l.rows::<XTechnology>("technologies") {
+        if !handle!(l, path, t.id) {
+            continue;
+        }
+        let there = m.technologies.values().find(|x| plain_name(&x.name) == plain_name(&t.name));
+        let id = there.map_or_else(&mut *new_id, |x| x.id.clone());
+        ids.insert(t.id.clone(), id.clone());
+        if there.is_none() {
+            from.insert(id.clone(), path.clone());
+            let n = Technology { id, name: t.name.clone(), description: t.description.clone(), url: t.url.clone(), icon: t.icon.clone(), ..Default::default() };
+            commands.push(Command::Put { record: Record::Technology(Arc::new(n)) });
+        }
+        row(&mut out, &path, Kind::Technology, &t.name, if there.is_some() { Action::Keep } else { Action::New });
+    }
+    for (path, t, _) in l.rows::<XTeam>("teams") {
+        if !handle!(l, path, t.id) {
+            continue;
+        }
+        let there = m.teams.values().find(|x| plain_name(&x.name) == plain_name(&t.name));
+        let id = there.map_or_else(&mut *new_id, |x| x.id.clone());
+        ids.insert(t.id.clone(), id.clone());
+        if there.is_none() {
+            from.insert(id.clone(), path.clone());
+            let n = Team { id, name: t.name.clone(), color: t.color.clone(), description: t.description.clone(), ..Default::default() };
+            commands.push(Command::Put { record: Record::Team(Arc::new(n)) });
+        }
+        row(&mut out, &path, Kind::Team, &t.name, if there.is_some() { Action::Keep } else { Action::New });
+    }
+
+    let objects = l.rows::<XObject>("objects");
+    let connections = l.rows::<XConnection>("connections");
+    let is_known = |id: &str, external: &Option<String>, of: &Option<String>, own_id: &str| {
+        let handle = external.as_deref().unwrap_or(id);
+        own && own_id == id || of.as_deref() == Some(handle)
+    };
+    // all of them first, as they can refer to each other in any order
+    let mut there: HashMap<Id, Arc<Object>> = HashMap::new();
+    for (path, o, _) in &objects {
+        if !handle!(l, path, o.id) {
+            continue;
+        }
+        let x = m.objects.values().find(|x| x.kind != ObjectKind::Root && is_known(&o.id, &o.external_id, &x.external_id, &x.id));
+        let id = x.map_or_else(&mut *new_id, |x| x.id.clone());
+        if let Some(x) = x {
+            there.insert(id.clone(), x.clone());
+        }
+        ids.insert(o.id.clone(), id);
+    }
+    // what's referred to can also be in the model already
+    let outside = |s: &str| m.objects.values().find(|o| o.external_id.as_deref() == Some(s) || own && o.id == s).map(|o| o.id.clone());
+    let find = |s: &str| ids.get(s).cloned().or_else(|| outside(s));
+    let is_domain = |id: &Id| m.domains.contains_key(id) || domains_in_file.contains(id);
+    let root_of = |domain: &Id, commands: &[Command]| -> Option<Id> {
+        let new = commands.iter().find_map(|c| match c {
+            Command::Put { record: Record::Domain(d) } if d.id == *domain => Some(d.root.clone()),
+            _ => None,
+        });
+        new.or_else(|| m.domains.get(domain).map(|d| d.root.clone()))
+    };
+    let by_handle: HashMap<&str, &XObject> = objects.iter().map(|(_, o, _)| (o.id.as_str(), o)).collect();
+    let usual = domains_in_file.first().filter(|_| domains_in_file.len() == 1).cloned();
+    let usual = usual.or_else(|| if domains_in_file.is_empty() { m.landscape.default_domain.clone().or_else(|| m.domains.keys().next().cloned()) } else { None });
+    let links = |all: &[super::XLink], new_id: &mut dyn FnMut() -> Id| -> Vec<Link> {
+        all.iter().map(|x| Link { id: new_id(), name: x.name.clone(), url: x.url.clone(), extra: Map::new() }).collect()
+    };
+    for (path, o, keys) in &objects {
+        let Some(id) = ids.get(&o.id).cloned() else { continue };
+        let fine = Cell::new(true);
+        let need = |l: &mut Lists, field: &str, s: &str| -> Option<Id> {
+            let to = find(s);
+            if to.is_none() {
+                l.issue(&format!("{path}.{field}"), format!("There's nothing with the id `{s}`."));
+                fine.set(false);
+            }
+            to
+        };
+        let list = |l: &mut Lists, field: &str, all: &[Id]| -> Vec<Id> {
+            all.iter().enumerate().filter_map(|(i, s)| need(l, &format!("{field}[{i}]"), s)).collect()
+        };
+        let tags = list(&mut l, "tags", &o.tags);
+        let technologies = list(&mut l, "technologies", &o.technologies);
+        let teams = list(&mut l, "teams", &o.teams);
+        let groups = list(&mut l, "groups", &o.groups);
+        let group_parent = o.group_parent.as_ref().and_then(|g| need(&mut l, "groupParent", g));
+        let parent = o.parent.as_ref().and_then(|p| need(&mut l, "parent", p));
+        // the domain is that of the topmost one it's in
+        let mut top = o;
+        let mut way: HashSet<&str> = HashSet::from([o.id.as_str()]);
+        while let Some(p) = top.parent.as_deref().and_then(|p| by_handle.get(p)) {
+            if !way.insert(&p.id) {
+                l.issue(&format!("{path}.parent"), format!("“{}” would be inside itself.", o.name));
+                fine.set(false);
+                break;
+            }
+            top = p;
+        }
+        let outer = top.parent.as_ref().and_then(|p| find(p));
+        let domain = match (&outer, &top.domain) {
+            (Some(p), _) if is_domain(p) => Some(p.clone()),
+            (Some(p), _) => m.objects.get(p).map(|o| o.domain.clone()),
+            (None, Some(d)) => need(&mut l, "domain", d).filter(|d| is_domain(d)),
+            (None, None) => usual.clone(),
+        };
+        let Some(domain) = domain else {
+            if fine.get() {
+                l.issue(&format!("{path}.domain"), "It has to say which domain it's in.".into());
+            }
+            continue;
+        };
+        if o.domain.as_ref().and_then(|d| find(d)).is_some_and(|d| d != domain) {
+            l.issue(&format!("{path}.domain"), "This is another domain than that of what it's in.".into());
+            continue;
+        }
+        let parent = match parent.filter(|p| !is_domain(p)) {
+            Some(p) => Some(p),
+            None => root_of(&domain, &commands),
+        };
+        if !fine.get() {
+            continue;
+        }
+        let external = o.external_id.clone().or(Some(o.id.clone()));
+        match there.get(&id) {
+            Some(x) => {
+                let f = json!({
+                    "name": o.name, "kind": o.kind, "external": o.external, "status": o.status, "caption": o.caption,
+                    "description": o.description, "tags": tags, "technologies": technologies, "teams": teams, "groups": groups,
+                    "groupParent": group_parent,
+                });
+                let was = serde_json::to_value(&**x).unwrap_or_default();
+                let mut keys: Vec<String> = keys.iter().map(|k| if k == "type" { "kind".into() } else { k.clone() }).collect();
+                keys.retain(|k| f.get(k).is_some());
+                let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
+                let mut act = act_on(&mut commands, Kind::Object, &id, changes, known);
+                if known == Known::Update && o.parent.is_some() && x.parent != parent {
+                    commands.extend(parent.map(|p| Command::Move { object: id.clone(), parent: p }));
+                    act = Action::Update;
+                }
+                from.insert(id.clone(), path.clone());
+                row(&mut out, path, Kind::Object, &o.name, act);
+            }
+            None => {
+                let n = Object {
+                    id: id.clone(),
+                    name: o.name.split_whitespace().collect::<Vec<_>>().join(" "),
+                    kind: o.kind,
+                    parent,
+                    domain,
+                    external: o.external,
+                    status: o.status,
+                    caption: o.caption.clone(),
+                    description: o.description.clone(),
+                    links: links(&o.links, new_id),
+                    tags,
+                    technologies,
+                    icon: None,
+                    teams,
+                    groups,
+                    group_parent,
+                    external_id: external,
+                    created: 0,
+                    updated: 0,
+                    extra: Map::new(),
+                };
+                if o.kind == ObjectKind::Root {
+                    l.issue(&format!("{path}.type"), "This isn't a type.".into());
+                    continue;
+                }
+                from.insert(id.clone(), path.clone());
+                out.created.push(id);
+                commands.push(Command::Put { record: Record::Object(Arc::new(n)) });
+                row(&mut out, path, Kind::Object, &o.name, Action::New);
+            }
+        }
+    }
+    for (path, c, keys) in &connections {
+        if !handle!(l, path, c.id) {
+            continue;
+        }
+        let fine = Cell::new(true);
+        let need = |l: &mut Lists, field: &str, s: &str| -> Option<Id> {
+            let to = find(s);
+            if to.is_none() {
+                l.issue(&format!("{path}.{field}"), format!("There's nothing with the id `{s}`."));
+                fine.set(false);
+            }
+            to
+        };
+        let (a, b) = (need(&mut l, "from", &c.from), need(&mut l, "to", &c.to));
+        let via = c.via.as_ref().and_then(|v| need(&mut l, "via", v));
+        let tags: Vec<Id> = c.tags.iter().enumerate().filter_map(|(i, t)| need(&mut l, &format!("tags[{i}]"), t)).collect();
+        let technologies: Vec<Id> = c.technologies.iter().enumerate().filter_map(|(i, t)| need(&mut l, &format!("technologies[{i}]"), t)).collect();
+        let (Some(a), Some(b), true) = (a, b, fine.get()) else { continue };
+        let x = m.connections.values().find(|x| is_known(&c.id, &c.external_id, &x.external_id, &x.id));
+        match x {
+            Some(x) => {
+                let f = json!({
+                    "name": c.name, "from": a, "to": b, "via": via, "direction": c.direction, "status": c.status,
+                    "description": c.description, "tags": tags, "technologies": technologies,
+                });
+                let was = serde_json::to_value(&**x).unwrap_or_default();
+                let keys: Vec<String> = keys.iter().filter(|k| f.get(k.as_str()).is_some()).cloned().collect();
+                let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
+                let act = act_on(&mut commands, Kind::Connection, &x.id, changes, known);
+                from.insert(x.id.clone(), path.clone());
+                row(&mut out, path, Kind::Connection, &c.name, act);
+            }
+            None => {
+                let id = new_id();
+                from.insert(id.clone(), path.clone());
+                let n = Connection {
+                    id,
+                    name: c.name.clone(),
+                    from: a,
+                    to: b,
+                    via,
+                    direction: c.direction,
+                    status: c.status,
+                    description: c.description.clone(),
+                    links: links(&c.links, new_id),
+                    tags,
+                    technologies,
+                    external_id: c.external_id.clone().or(Some(c.id.clone())),
+                    ..Default::default()
+                };
+                commands.push(Command::Put { record: Record::Connection(Arc::new(n)) });
+                row(&mut out, path, Kind::Connection, &c.name, Action::New);
+            }
+        }
+    }
+    // addresses that would do something else than open a page or a file
+    for (path, o, _) in &objects {
+        for (i, x) in o.links.iter().enumerate().filter(|(_, x)| !is_plain_link(&x.url)) {
+            l.issue(&format!("{path}.links[{i}].url"), format!("`{}` can't be a link.", x.url.chars().take(60).collect::<String>()));
+        }
+    }
+    for (path, c, _) in &connections {
+        for (i, x) in c.links.iter().enumerate().filter(|(_, x)| !is_plain_link(&x.url)) {
+            l.issue(&format!("{path}.links[{i}].url"), format!("`{}` can't be a link.", x.url.chars().take(60).collect::<String>()));
+        }
+    }
+    // the rest is as for any other change
+    if l.issues.is_empty() {
+        match tried(m, &commands, time) {
+            Err(e) => l.issue(from.get(&e.id).map_or("", |p| p), e.message),
+            Ok(after) => {
+                let before = m.problems();
+                for e in after.problems().into_iter().filter(|e| !before.contains(e)) {
+                    let at = from.get(&e.id).cloned().unwrap_or_default();
+                    let field = match e.field.as_str() {
+                        "" => at.clone(),
+                        "kind" => format!("{at}.type"),
+                        f => format!("{at}.{f}"),
+                    };
+                    l.issue(if at.is_empty() { "" } else { &field }, e.message);
+                }
+            }
+        }
+    }
+    out.issues = l.issues;
+    out.commands = if out.issues.is_empty() { commands } else { vec![] };
+    out
+}
+
+/// Whether an address is one that people open: a page, a mail or a file.
+pub fn is_plain_link(url: &str) -> bool {
+    let u = url.trim();
+    let scheme = u.split_once(':').map(|s| s.0.to_lowercase());
+    is_local(u) || matches!(scheme.as_deref(), Some("http" | "https" | "mailto")) && !u.chars().any(char::is_control)
+}
+
+/// What a field has when it isn't written.
+fn usual_of(v: &Value) -> Value {
+    match v {
+        Value::String(s) if ["live", "future", "deprecated", "removed"].contains(&s.as_str()) => json!("live"),
+        Value::String(s) if ["outgoing", "none", "both"].contains(&s.as_str()) => json!("outgoing"),
+        Value::String(_) => json!(""),
+        Value::Array(_) => json!([]),
+        Value::Bool(_) => json!(false),
+        _ => Value::Null,
+    }
+}
+
+/// The fields that the file has and that differ from what's there.
+fn pick(now: &Value, keys: &[String], was: impl Fn(&str) -> Value) -> Map<String, Value> {
+    let fields = now.as_object().into_iter().flatten().filter(|(k, _)| keys.iter().any(|x| x == *k));
+    fields.filter(|(k, v)| was(k) != **v).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+fn act_on(commands: &mut Vec<Command>, kind: Kind, id: &str, changes: Map<String, Value>, known: Known) -> Action {
+    if changes.is_empty() || known == Known::Keep {
+        return Action::Keep;
+    }
+    commands.push(Command::Patch { kind, id: id.into(), fields: changes });
+    Action::Update
+}
