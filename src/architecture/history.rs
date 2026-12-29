@@ -122,7 +122,17 @@ pub fn told(before: &Model, after: &Model, set: &ChangeSet) -> Vec<FieldChange> 
         }
         let mut fields = vec![];
         t.fields(&c.before.as_ref().map(inner).unwrap_or_default(), &c.after.as_ref().map(inner).unwrap_or_default(), "", &mut fields);
-        out.extend(fields.into_iter().map(|(field, before, after)| FieldChange { subject: s.clone(), field, before, after, extra: Map::new() }));
+        // what it is on the diagram, as the id of a place says nothing
+        let what = |field: &str| {
+            let id = field.strip_prefix("placements.").or(field.strip_prefix("edges."))?;
+            let of = |r: &Option<Record>| match r {
+                Some(Record::Diagram(d)) => d.placements.get(id).map(|p| p.object.clone()).or_else(|| d.edges.get(id).map(|e| e.connection.clone())),
+                _ => None,
+            };
+            let of = of(&c.after).or_else(|| of(&c.before))?;
+            name_in(after, &of).or_else(|| name_in(before, &of)).map(|n| [("of".to_string(), json!(exchange::without_secrets(&n)))].into_iter().collect())
+        };
+        out.extend(fields.into_iter().map(|(field, before, after)| FieldChange { extra: what(&field).unwrap_or_default(), subject: s.clone(), field, before, after }));
     }
     out
 }

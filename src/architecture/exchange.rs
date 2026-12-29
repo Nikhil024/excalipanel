@@ -71,6 +71,9 @@ pub struct Source {
     pub app: String,
     pub project: Id,
     pub revision: u64,
+    /// Which version or proposal it was, if it isn't how things were then.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub label: String,
     /// In milliseconds since 1970.
     pub exported: i64,
 }
@@ -472,6 +475,7 @@ pub struct Export<'a> {
     pub model: &'a Model,
     pub project: &'a str,
     pub revision: u64,
+    pub label: String,
     pub scope: Scope,
     /// Leaves out what could be private: places on this computer, addresses of people, and addresses with secrets.
     pub redact: bool,
@@ -678,7 +682,7 @@ impl Export<'_> {
             name: self.text(&m.landscape.name),
             description: if all { self.text(&m.landscape.description) } else { String::new() },
             scope: Some(self.scope.clone()),
-            source: Some(Source { app: "excalidraw-rs".into(), project: self.project.into(), revision: self.revision, exported: self.time }),
+            source: Some(Source { app: "excalidraw-rs".into(), project: self.project.into(), revision: self.revision, label: self.label.clone(), exported: self.time }),
             domains,
             tag_groups,
             technologies: tech,

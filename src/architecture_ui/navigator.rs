@@ -137,6 +137,7 @@ impl App {
             }
             self.landscape_menu(ui);
         });
+        self.state_pick(ui);
         self.page_list(ui);
         let search = search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
         if std::mem::take(&mut self.architecture.navigator.focus) {

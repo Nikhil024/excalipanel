@@ -434,3 +434,36 @@ fn what_was_decided_stays() {
     assert_eq!(all, [(Draft, "Ann"), (Rejected, "Ann"), (Draft, "Ben"), (Accepted, "Ben"), (Superseded, "Ben")]);
     assert!(d.transitions.iter().all(|t| t.time > 0) && d.context == "Much too early");
 }
+
+/// What two people wrote about decisions meets: numbers stay unique, and what was decided meanwhile isn't rewritten.
+#[test]
+fn decisions_meet_in_a_merge() {
+    let mut s = open();
+    let write = |s: &mut Session, id: &str, n: u32, earlier: &[&str]| {
+        let d = Decision { id: id.into(), number: n, title: id.into(), decisions: earlier.iter().map(|i| i.to_string()).collect(), ..Default::default() };
+        does(s, "Write", vec![Command::Put { record: Record::Decision(Arc::new(d)) }]);
+    };
+    for (id, n) in [("one", 1), ("two", 2), ("three", 3)] {
+        write(&mut s, id, n, &[]);
+    }
+    let a = s.new_draft("Plan", "");
+    s.show(Showing::Draft(a.clone())).unwrap();
+    write(&mut s, "d4", 4, &[]);
+    write(&mut s, "d5", 5, &["d4"]);
+    does(&mut s, "Edit", vec![patch(Kind::Decision, "one", json!({ "context": "Rewritten" })), patch(Kind::Decision, "three", json!({ "status": "accepted" }))]);
+    does(&mut s, "Delete", vec![Command::Delete { kind: Kind::Decision, id: "two".into() }]);
+    s.show(Showing::Current).unwrap();
+    does(&mut s, "Accept", vec![patch(Kind::Decision, "one", json!({ "status": "accepted" })), patch(Kind::Decision, "two", json!({ "status": "accepted" }))]);
+    write(&mut s, "c4", 4, &[]);
+    let m = s.merged(&a, &Choices::new()).unwrap();
+    let ids: Vec<(&str, bool)> = m.conflicts.iter().map(|c| (c.at.id.as_str(), matches!(&c.clash, Clash::Invalid(e) if e.code == Code::ReadOnly))).collect();
+    assert_eq!(ids, [("one", true), ("two", true)]);
+    // whatever is chosen, these stay
+    let choices: Choices = m.conflicts.iter().map(|c| (c.at.clone(), Side::Draft)).collect();
+    let reviewed = (s.project().revision, s.draft(&a).unwrap().revision);
+    s.merge_draft(&a, &choices, reviewed).unwrap();
+    let m = s.current();
+    assert!(m.decisions["one"].context.is_empty() && m.decisions["two"].status == DecisionStatus::Accepted && m.decisions["three"].status == DecisionStatus::Accepted);
+    assert_eq!(["one", "two", "three", "c4", "d4", "d5"].map(|i| m.decisions[i].number), [1, 2, 3, 4, 5, 6]);
+    assert_eq!(m.decisions["d5"].decisions, ["d4"]);
+}

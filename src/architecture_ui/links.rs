@@ -58,6 +58,7 @@ impl App {
         let Some(m) = self.session().map(|s| s.model()) else { return vec![] };
         match kind {
             Kind::Object => m.objects.get(of).map(|o| o.links.clone()),
+            Kind::Decision => m.decisions.get(of).map(|d| d.links.clone()),
             _ => m.connections.get(of).map(|c| c.links.clone()),
         }
         .unwrap_or_default()

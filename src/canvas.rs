@@ -605,6 +605,9 @@ impl App {
 
     /// Lets the drawing only be looked at, or be changed again.
     pub fn toggle_view(&mut self) {
+        if self.is_locked() {
+            return self.tell(crate::lang::t("arch.only_looking", "This can only be looked at. Go back to now to change something."));
+        }
         if !self.view {
             self.canvas.finish(&mut self.ed);
             self.canvas.cancel(&mut self.ed);

@@ -1,9 +1,10 @@
 //! Puts a draft together with what became of the model since. Every field is looked at by itself: what only one side changed
 //! is kept, and where both did, the user says whose it is. Nothing is decided for them.
 
-use super::{Change, Code, Draft, Error, Id, Kind, Model, Record, history};
+use super::{Change, Code, Decision, Draft, Error, Id, Kind, Model, Record, history, is_open};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Side {
@@ -28,7 +29,8 @@ pub enum Clash {
     Gone,
     /// The draft deletes something that's been changed since.
     Deletes,
-    /// It can't be there as it is, such as inside of something that's gone. It can only be left out.
+    /// It can't be there as it is, such as inside of something that's gone, or a new text of what was decided meanwhile. It
+    /// can only be left out.
     Invalid(Error),
 }
 
@@ -61,7 +63,7 @@ fn inner(r: &Record) -> Map<String, Value> {
 }
 
 /// Fields where the order means nothing, so both sides can add and take away.
-const SETS: [&str; 8] = ["tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts"];
+const SETS: [&str; 9] = ["tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts", "transitions"];
 /// Fields that hold things by their id.
 const MAPS: [&str; 3] = ["placements", "edges", "landings"];
 /// Lists of what's drawn, where each thing has an id.
@@ -151,6 +153,11 @@ pub fn merge(d: &Draft, latest: &Model, choices: &Choices) -> Merged {
         let choice = choices.get(&whole).copied();
         let now = latest.get(c.kind, &c.id);
         let mut say = |clash: Clash| conflicts.push(Conflict { at: whole.clone(), name: name(c.kind, &c.id), clash, choice });
+        // what was decided since stays as it was written then
+        if let Some(e) = now.as_ref().and_then(|l| decided_since(c, l)) {
+            say(Clash::Invalid(e));
+            continue;
+        }
         let new = match (&c.before, &c.after, &now) {
             (None, Some(_), _) if choice == Some(Side::Latest) => {
                 // it was left out as it couldn't be there, which is found out again below
@@ -195,6 +202,7 @@ pub fn merge(d: &Draft, latest: &Model, choices: &Choices) -> Merged {
         let done = out.set(c.kind, &c.id, new);
         debug_assert!(done);
     }
+    renumber(&d.base, latest, &mut out);
     // what refers to something that's gone, or has a name that's taken by now
     let known = latest.problems();
     for e in out.problems().into_iter().chain(out.dangling()).filter(|e| !known.contains(e) && !latest.dangling().contains(e)) {
@@ -211,6 +219,29 @@ pub fn merge(d: &Draft, latest: &Model, choices: &Choices) -> Merged {
         conflicts.push(Conflict { name: name(c.kind, &c.id), at, clash: Clash::Invalid(e), choice: Some(Side::Latest) });
     }
     Merged { model: out, conflicts }
+}
+
+/// Why a draft can't change a decision that was accepted after the draft was started.
+fn decided_since(c: &Change, latest: &Record) -> Option<Error> {
+    let (Some(Record::Decision(b)), Record::Decision(l)) = (&c.before, latest) else { return None };
+    if is_open(l) || !is_open(b) || c.after.as_ref().is_some_and(|a| same(a, latest)) {
+        return None;
+    }
+    Some(Error { code: Code::ReadOnly, message: format!("“{}” was decided meanwhile, so it stays as it's written.", l.title), id: l.id.clone(), field: String::new() })
+}
+
+/// Decisions of a draft get the next numbers if theirs were given to others since.
+fn renumber(base: &Model, latest: &Model, out: &mut Model) {
+    let new = |d: &&Arc<Decision>| !latest.decisions.contains_key(&d.id) && !base.decisions.contains_key(&d.id);
+    let mut added: Vec<(u32, Id)> = out.decisions.values().filter(new).map(|d| (d.number, d.id.clone())).collect();
+    added.sort();
+    if !added.iter().any(|(n, _)| latest.decisions.values().any(|l| l.number == *n)) {
+        return;
+    }
+    let last = latest.decisions.values().map(|d| d.number).max().unwrap_or(0);
+    for ((_, id), n) in added.into_iter().zip(last + 1..) {
+        Arc::make_mut(out.decisions.get_mut(&id).expect("just seen")).number = n;
+    }
 }
 
 /// Whether two states of a record differ in more than when they were changed.
