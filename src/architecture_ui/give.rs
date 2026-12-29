@@ -6,7 +6,7 @@ use crate::app::{Ask, Dialog};
 use crate::architecture::overlay::Overlay;
 use crate::architecture::picture::{self, Look, Shown};
 use crate::architecture::{flows, report, report_pdf};
-use crate::architecture::{Export, Id, Kind, Model, ObjectKind, Scope, as_drawing, connections_csv, dependencies_json, objects_csv};
+use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKind, Scope, Session, Showing, as_drawing, connections_csv, dependencies_json, objects_csv};
 use crate::export::Paper;
 use crate::lang::{fill, t, visual};
 use crate::model::now_ms;
@@ -111,6 +111,8 @@ enum What {
 
 #[derive(Clone, Debug)]
 pub struct Giving {
+    /// How it is now, or a version or proposal. Whatever is looked at meanwhile, only this is given.
+    pub from: Showing,
     pub scope: Scope,
     pub format: Format,
     /// Leave out what could be private.
@@ -128,7 +130,7 @@ pub struct Giving {
 
 impl Giving {
     pub fn new(scope: Scope, format: Format) -> Giving {
-        Giving { scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, landscape: false, paper: Paper::A4 }
+        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, landscape: false, paper: Paper::A4 }
     }
 }
 
@@ -140,6 +142,32 @@ fn what(s: &Scope) -> (What, Option<&Id>) {
         Scope::Diagram(i) => (What::Diagram, Some(i)),
         Scope::Flow(i) => (What::Flow, Some(i)),
     }
+}
+
+/// Which version or proposal something is of, and its revision, in words that go along with it.
+pub fn source_label(s: &Session, from: &Showing) -> Option<String> {
+    let name = |n: &str| n.split_whitespace().collect::<Vec<_>>().join(" ");
+    Some(match from {
+        Showing::Current => format!("Revision {}", s.project().revision),
+        Showing::Version(id) => {
+            let v = s.version(id)?;
+            let day = chrono::DateTime::from_timestamp_millis(v.time).map_or(String::new(), |d| d.with_timezone(&chrono::Local).format(", %Y-%m-%d").to_string());
+            format!("Version “{}”, revision {}{day}", name(&v.name), v.revision)
+        }
+        Showing::Draft(id) => {
+            let d = s.draft(id)?;
+            let word = match d.status {
+                DraftStatus::InProgress => "Proposal",
+                DraftStatus::Merged => "Merged proposal",
+                DraftStatus::Archived => "Archived proposal",
+            };
+            format!("{word} “{}”, revision {} from revision {}", name(&d.name), d.revision, d.base_revision)
+        }
+        Showing::Base(id) => {
+            let d = s.draft(id)?;
+            format!("Before the proposal “{}”, revision {}", name(&d.name), d.base_revision)
+        }
+    })
 }
 
 /// What a scope is called.
@@ -163,13 +191,25 @@ impl App {
         let mut g = Giving::new(scope, format.unwrap_or(first));
         g.filtered = !self.architecture.filters.overlay.is_empty();
         g.look.dark = self.prefs.dark;
+        g.from = self.session().map(|s| s.showing().clone()).unwrap_or_default();
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Give(g)));
     }
 
     /// What goes into the file, or why there's none.
     pub fn given(&self, g: &Giving) -> Result<Vec<u8>, String> {
         let s = self.session().ok_or("no project is open")?;
-        let (m, graph) = (s.model(), s.graph());
+        // what isn't there any more is never replaced by how things are now
+        let gone = || t("arch.no_source", "This version or proposal isn't there any more.").to_string();
+        let (m, label) = (s.model_of(&g.from).ok_or_else(gone)?, source_label(s, &g.from).ok_or_else(gone)?);
+        let label = if g.redact { crate::architecture::redacted(&label) } else { label };
+        let other = g.from != Showing::Current;
+        let revision = match &g.from {
+            Showing::Current => s.project().revision,
+            Showing::Version(i) => s.version(i).map_or(0, |v| v.revision),
+            Showing::Draft(i) => s.draft(i).map_or(0, |d| d.revision),
+            Showing::Base(i) => s.draft(i).map_or(0, |d| d.base_revision),
+        };
+        let graph = &Graph::new(m);
         let no_such = || t("arch.no_scope", "This isn't in the model any more.").to_string();
         if !g.format.fits(&g.scope) {
             return Err(t("arch.cant_give", "This format can't have this. Choose another one of the two.").into());
@@ -181,7 +221,11 @@ impl App {
                 _ => None,
             };
             let d = on.and_then(|d| m.diagrams.get(&d)).ok_or_else(no_such)?;
-            Ok(picture::picture(m, d, &s.project().files, shown))
+            let mut made = picture::picture(m, d, &s.project().files, shown);
+            if other {
+                picture::caption(&mut made, &label);
+            }
+            Ok(made)
         };
         let shown = Shown {
             overlay: if g.filtered { self.architecture.filters.overlay.clone() } else { Overlay::default() },
@@ -191,7 +235,11 @@ impl App {
             project: s.project().id.clone(),
         };
         let too_large = |e: String| if e == picture::TOO_LARGE { t("arch.too_large", "The picture would be too large. Choose a smaller width.").to_string() } else { e };
-        let report = || report::report(m, graph, &g.scope, g.redact).ok_or_else(no_such);
+        let report = || {
+            let mut r = report::report(m, graph, &g.scope, g.redact).ok_or_else(no_such)?;
+            r.source = label.clone();
+            Ok::<_, String>(r)
+        };
         let text = match g.format {
             Format::Png => return picture::png(&picture(&shown)?, &g.look).map_err(too_large),
             Format::Svg => picture::svg(&picture(&shown)?, &g.look).map_err(too_large)?,
@@ -200,18 +248,24 @@ impl App {
             Format::Html => report()?.html(m, &s.project().files),
             Format::Llms => report()?.llms(),
             Format::Model => {
-                let e = Export { model: m, project: &s.project().id, revision: s.revision(), scope: g.scope.clone(), redact: g.redact, time: now_ms() };
+                let e = Export { model: m, project: &s.project().id, revision, label: if other { label.clone() } else { String::new() }, scope: g.scope.clone(), redact: g.redact, time: now_ms() };
                 serde_json::to_string_pretty(&e.run().ok_or_else(no_such)?).map_err(|e| e.to_string())?
             }
             Format::Objects => objects_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
             Format::Connections => connections_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
             Format::Dependencies => {
-                serde_json::to_string_pretty(&dependencies_json(m, graph, &g.scope, g.redact).ok_or_else(no_such)?).map_err(|e| e.to_string())?
+                let mut v = dependencies_json(m, graph, &g.scope, g.redact).ok_or_else(no_such)?;
+                v["source"] = serde_json::json!({ "revision": revision, "label": label });
+                serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
             }
             Format::Drawing => {
                 let Scope::Diagram(d) = &g.scope else { return Err(no_such()) };
                 let d = m.diagrams.get(d).ok_or_else(no_such)?;
-                as_drawing(m, d, &s.project().files, &s.project().id, !g.redact).to_file()
+                let mut made = as_drawing(m, d, &s.project().files, &s.project().id, !g.redact);
+                if other {
+                    picture::caption(&mut made, &label);
+                }
+                made.to_file()
             }
         };
         Ok(text.into_bytes())
@@ -219,7 +273,7 @@ impl App {
 
     /// Whether there'd be a file. A long report isn't made only to know that.
     fn can_give(&self, g: &Giving) -> Result<(), String> {
-        let there = self.session().is_some_and(|s| crate::architecture::select(s.model(), &g.scope).is_some());
+        let there = self.session().and_then(|s| s.model_of(&g.from)).is_some_and(|m| crate::architecture::select(m, &g.scope).is_some());
         if g.format.is_picture() || !there { self.given(g).map(drop) } else { Ok(()) }
     }
 
@@ -244,7 +298,12 @@ impl App {
     /// The name of the file to begin with.
     pub(crate) fn given_name(&self) -> (String, &'static str) {
         let Some(Dialog::Architecture(ArchitectureDialog::Give(g))) = &self.dialog else { return ("export".into(), "json") };
-        let name = self.session().map(|s| scope_name(s.model(), &g.scope)).unwrap_or_default();
+        let of = |s: &Session| {
+            let name = scope_name(s.model_of(&g.from)?, &g.scope);
+            // a table has no room for it in itself
+            Some(if g.from == Showing::Current { name } else { format!("{name} ({})", source_label(s, &g.from)?) })
+        };
+        let name = self.session().and_then(of).unwrap_or_default();
         let name: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();
         let more = match g.format {
             Format::Objects => " objects",
@@ -300,8 +359,24 @@ impl App {
     pub(super) fn give_dialog(&mut self, ui: &mut Ui, g: &mut Giving) -> bool {
         ui.set_width(560.0);
         ui.heading(t("arch.export", "Export"));
-        let Some(m) = self.session().map(|s| s.model().clone()) else { return false };
         ui.add_space(2.0);
+        let Some(s) = self.session() else { return false };
+        let all = super::history::states(s, &g.from);
+        if all.len() > 1 {
+            ui.label(RichText::new(t("arch.export_from", "From")).size(12.0));
+            if let Some(f) = pick(ui, "give from", t("arch.export_from", "From"), &g.from.clone(), &all) {
+                // something that isn't in there can't be had from there
+                let there = self.session().and_then(|s| s.model_of(&f)).is_some_and(|m| crate::architecture::select(m, &g.scope).is_some());
+                if !there {
+                    g.scope = Scope::Landscape;
+                }
+                (g.from, g.problem) = (f, None);
+            }
+        }
+        let Some(m) = self.session().and_then(|s| s.model_of(&g.from)).cloned() else {
+            ui.colored_label(BAD, t("arch.no_source", "This version or proposal isn't there any more."));
+            return !ui.button(t("buttons.cancel", "Cancel")).clicked();
+        };
         ui.label(RichText::new(t("arch.export_what", "What")).size(12.0));
         let (now, id) = what(&g.scope);
         let mut kinds = vec![
@@ -393,7 +468,7 @@ impl App {
             ui.label(RichText::new(about).size(12.0).weak());
         } else {
             ui.checkbox(&mut g.redact, t("arch.redact", "Leave out what could be private"));
-            let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions never go along, and what's drawn only in pictures.");
+            let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions are only in what's to read, and only those that were made. What's drawn is only in pictures.");
             ui.label(RichText::new(about).size(12.0).weak());
         }
         if let Some(p) = &g.problem {

@@ -47,11 +47,24 @@ private things aren't left out.
 
 The exports in the File menu work on diagrams too, for PowerPoint for example. They also leave out what's hidden.
 
+## Versions and proposals
+
+![Exporting a version](screenshots/168-export-a-version.png)
+
+**From** is there once a project has a version or a proposal. All formats can have these.
+
+- The name and the revision go along: below the title of a document, below a picture, as `source` in JSON, and in the name of
+  the file for tables
+- If the version or proposal was deleted meanwhile, there's no file. You never get how things are now in its place
+- The history itself, other versions and other proposals never go along, and nothing leads to them
+
 ## Leaving out what's private
 
 That's on at first. It takes out paths on your computer, mail addresses, and links with a key or a password. It looks at how
-things are written, so **read what you give away**. It can't know that a name is a secret. Decisions and what's unknown to
-this version never go along, and names in pictures stay as they are.
+things are written, so **read what you give away**. It can't know that a name is a secret. Decisions are only in
+documents: those about the part you chose, and only accepted ones or what took their place. Drafts and rejected ones are in there
+only if private things aren't left out, and proposals never are, not even by name. What's unknown to
+this version of the app never go along, and names in pictures stay as they are.
 
 ## What gets lost
 

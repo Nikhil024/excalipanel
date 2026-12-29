@@ -38,6 +38,9 @@ pub struct Project {
     /// Oldest first. Entries are only ever added.
     #[serde(default, skip_serializing_if = "unset")]
     pub journal: Vec<JournalEntry>,
+    /// When versions are made by themselves, if they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<super::Schedule>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -660,6 +663,18 @@ pub enum DecisionStatus {
     Deprecated,
 }
 
+/// Who gave a decision a status, and when.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transition {
+    pub status: DecisionStatus,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub author: String,
+    pub time: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Decision {
@@ -693,6 +708,9 @@ pub struct Decision {
     pub drafts: Vec<Id>,
     #[serde(default, skip_serializing_if = "unset")]
     pub decisions: Vec<Id>,
+    /// Every status it had, the first one first.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub transitions: Vec<Transition>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -749,6 +767,9 @@ pub struct Draft {
     /// Goes up by one with every change of the draft's own model, starting from `base_revision`.
     pub revision: u64,
     pub model: Model,
+    /// Everybody who changed it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub contributors: Vec<String>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -858,6 +879,33 @@ macro_rules! records {
                     Kind::Landscape => (self.landscape.id == id).then(|| Record::Landscape(self.landscape.clone())),
                     $(Kind::$kind => self.$collection.get(id).cloned().map(Record::$kind),)*
                 }
+            }
+
+            /// The records that aren't the same in another model, as changes from this one to that.
+            pub fn changed_in(&self, to: &Model) -> Vec<super::Change> {
+                let mut out = vec![];
+                if self.landscape != to.landscape {
+                    let l = |m: &Model| Some(Record::Landscape(m.landscape.clone()));
+                    out.push(super::Change { kind: Kind::Landscape, id: to.landscape.id.clone(), before: l(self), after: l(to) });
+                }
+                $({
+                    let (a, b) = (&self.$collection, &to.$collection);
+                    let change = |id: &Id, x: Option<&Arc<$kind>>, y: Option<&Arc<$kind>>| super::Change {
+                        kind: Kind::$kind,
+                        id: id.clone(),
+                        before: x.cloned().map(Record::$kind),
+                        after: y.cloned().map(Record::$kind),
+                    };
+                    for (id, x) in a {
+                        // most are the very same, so they aren't looked into
+                        match b.get(id) {
+                            Some(y) if Arc::ptr_eq(x, y) || x == y => {}
+                            y => out.push(change(id, Some(x), y)),
+                        }
+                    }
+                    out.extend(b.iter().filter(|(id, _)| !a.contains_key(*id)).map(|(id, y)| change(id, None, Some(y))));
+                })*
+                out
             }
 
             /// Puts a record in place, or takes it away. Checks nothing else, so only transactions and undo should

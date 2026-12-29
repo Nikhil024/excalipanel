@@ -90,7 +90,7 @@ pub fn known_word(name: &str) -> Option<ObjectKind> {
 }
 
 /// Lookups that would be slow without an index. Made anew for each revision.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 pub struct Graph {
     children: HashMap<Id, Vec<Id>>,
     outgoing: HashMap<Id, Vec<Id>>,
@@ -241,7 +241,7 @@ impl Model {
             }
             Record::Object(r) => r.name.clone(),
             Record::Connection(r) if r.name.is_empty() => {
-                format!("{} → {}", self.name_of(Kind::Object, &r.from), self.name_of(Kind::Object, &r.to))
+                format!("{} to {}", self.name_of(Kind::Object, &r.from), self.name_of(Kind::Object, &r.to))
             }
             Record::Connection(r) => r.name.clone(),
             Record::Diagram(r) => r.name.clone(),

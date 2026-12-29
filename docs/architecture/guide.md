@@ -148,6 +148,7 @@ same one, and is still where it was on diagrams.
 ## More
 
 - [Flows](flows.md): what happens on a diagram, step by step
+- [History, versions, proposals and decisions](history.md)
 - [Import and export](exchange.md)
 - [Tables of all objects and connections](inventory.md), to find, change and tidy up many at once
 - [Documentation, links, tags, technologies and teams](knowledge.md)

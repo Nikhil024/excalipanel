@@ -22,7 +22,7 @@ the file is in [`schema-1.json`](schema-1.json), and an example is
 ## The file
 
 ```text
-{ "type": "excalipanel", "schema": 1, "id", "revision", "model", "files", "versions", "drafts", "journal" }
+{ "type": "excalipanel", "schema": 1, "id", "revision", "model", "files", "versions", "drafts", "journal", "schedule" }
 ```
 
 - `model` is all that a version or a draft has its own copy of. `files` has the images of all of them, so one is only
@@ -174,6 +174,27 @@ back any record by its `Kind` and id.
 | `empty-name`, `duplicate-name`, `enclosing-name` | See the names above |
 | `in-use` | See deleting above. Also if something depends on it that this version doesn't know |
 | `invalid-field` | A value of the wrong type, one that isn't finite, or paths nested deeper than `MAX_PATH_DEPTH` |
+
+## What's shown
+
+`Session::showing` is `Current`, a `Version`, a `Draft` or the `Base` a draft was started from. `Session::model`, `graph` and
+`revision` are of what's shown, and `Session::current` is always how things are now.
+
+- `run` and `carry_out` change what's shown. In a version, in a base and in a draft that's closed they fail with `read-only`
+- `carry_out_on_current` is for others than the window, such as MCP. It never changes a draft because one happens to be shown
+- Each of these has its own steps to undo. A draft has its own `revision`, which starts at the one it was made from
+- In a draft, new objects and connections are `future`, and `kind` and `parent` of what the base has can't be changed
+
+A change to the current model adds one entry to `journal`: `author`, `time`, the `revision` that it made, the `op`, the `subject`
+and a field change for each field, or for the whole record if it's new or gone. Placements and edges are noted one by one,
+with `of` as the name of what they show. What's drawn and steps are only counted. Nothing that looks like a secret is noted.
+
+`merge::merge(draft, latest, choices)` is a function of these alone. It gives the model and all conflicts, and `merge_draft`
+refuses while one isn't decided, and if either revision isn't the one that was looked at. `kept` and `bring_back` are for a
+merge that couldn't be saved.
+
+What a decision says can change while it's a `draft` or `rejected`. Later, only its status can, to `superseded` or
+`deprecated`. `transitions` is written by `run` alone.
 
 ## Invalid references
 

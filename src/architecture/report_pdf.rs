@@ -378,7 +378,9 @@ pub fn pdf(r: &Report, m: &Model, files: &Files, paper: Paper, landscape: bool) 
     let size = Settings { paper, landscape, ..Default::default() }.page_size().expect("paper has a size");
     let mut l = Layout { r, size, leaves: vec![vec![]], y: MARGIN, chapters: vec![], places: BTreeMap::new(), later: vec![] };
     l.heading(&r.title, 0, None, 0.0);
-    l.paragraph(&Rich { text: r.about.clone(), links: vec![] }, 0.0, (FONT, 11.0, WEAK));
+    for s in [&r.about, &r.source].into_iter().filter(|s| !s.is_empty()) {
+        l.paragraph(&Rich { text: s.clone(), links: vec![] }, 0.0, (FONT, 11.0, WEAK));
+    }
     for s in &r.sections {
         let anchor = s.about.as_ref().and_then(|(k, i)| r.anchor(*k, i));
         // a picture is on the same page as its name

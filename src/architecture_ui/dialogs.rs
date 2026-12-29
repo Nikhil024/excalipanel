@@ -19,6 +19,8 @@ pub enum ArchitectureDialog {
     Details { kind: Kind, id: Id, name: String, description: Option<String>, fresh: bool, problem: Option<String> },
     /// What's looked for all over the project.
     Search(super::Search),
+    History(super::HistoryDialog),
+    Draft(super::DraftDialog),
     /// What becomes of the steps that a change harms.
     Mend(super::mend::Mending),
     /// What to export, and how.
@@ -146,6 +148,8 @@ impl App {
             ArchitectureDialog::Plan(a) => self.plan_dialog(ui, a),
             ArchitectureDialog::Give(g) => self.give_dialog(ui, g),
             ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
+            ArchitectureDialog::History(d) => self.history_dialog(ui, d),
+            ArchitectureDialog::Draft(d) => self.draft_dialog(ui, d),
             ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
             ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),
             ArchitectureDialog::Templates(t) => self.templates_dialog(ui, t),

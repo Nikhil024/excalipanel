@@ -268,6 +268,14 @@ pub(super) fn sever(m: &Model, r: &mut Record) {
             let f = Arc::make_mut(f);
             f.steps.iter_mut().for_each(|s| super::flows::sever(m, s));
         }
+        Record::Decision(d) => {
+            let d = Arc::make_mut(d);
+            d.objects.retain(|i| m.objects.contains_key(i));
+            d.diagrams.retain(|i| m.diagrams.contains_key(i));
+            d.decisions.retain(|i| m.decisions.contains_key(i));
+            // drafts are never where a copy is
+            d.drafts.clear();
+        }
         _ => {}
     }
 }

@@ -381,7 +381,7 @@ impl App {
         };
         ui.label(RichText::new(title).size(12.0).weak());
         if on.first() == here.as_ref() && on.len() == 1 {
-            return self.told_in_flows(ui, id);
+            return self.more_about(ui, kind, id);
         }
         let names: Vec<String> = on.iter().map(|d| s.model().name_of(Kind::Diagram, d)).collect();
         let mut wanted = None;
@@ -407,8 +407,18 @@ impl App {
         if let Some(d) = wanted {
             self.show_where(kind, id, Some(&d));
         }
+        self.more_about(ui, kind, id);
+    }
+
+    /// The flows and decisions about something, and what was done to it.
+    fn more_about(&mut self, ui: &mut Ui, kind: Kind, id: &str) {
         if !self.shows_flows() {
             self.told_in_flows(ui, id);
+        }
+        self.decisions_about(ui, kind, id);
+        let n = self.session().map_or(0, |s| crate::architecture::history::of(&s.project().journal, kind, id).len());
+        if n > 0 && Self::way(ui, super::history::CLOCK, &fill("arch.history_n", "History ({n})", &[("n", &n.to_string())]), true) {
+            self.show_history_of(kind, id);
         }
     }
 

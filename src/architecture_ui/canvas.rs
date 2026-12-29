@@ -2,6 +2,7 @@
 
 use super::{Carried, kinds_for};
 use crate::app::App;
+use crate::architecture::Showing;
 use crate::architecture::view::Part;
 use crate::architecture::{Id, ObjectKind};
 use crate::icons;
@@ -67,6 +68,12 @@ impl App {
             self.architecture.writing = None;
             return;
         }
+        self.look_after_showing();
+        self.sync_showing();
+        if self.canvas.time >= self.architecture.next_look {
+            self.architecture.next_look = self.canvas.time + 30.0;
+            self.keep_scheduled();
+        }
         self.look_after_inspector();
         self.look_after_filters();
         self.show_writing(ctx);
@@ -84,7 +91,12 @@ impl App {
         if self.diagram().is_none() {
             return self.show_no_diagram(ctx, left, right);
         }
-        self.show_filters(ctx, pos2(left + 12.0, top + 46.0), 76.0, None);
+        let mut below = top + 46.0;
+        if *self.session().map_or(&Showing::Current, |s| s.showing()) != Showing::Current {
+            area("what is shown", Align2::LEFT_TOP, left + 12.0, below).show(ctx, |ui| island(ui).show(ui, |ui| self.state_strip(ui)));
+            below += 44.0;
+        }
+        self.show_filters(ctx, pos2(left + 12.0, below), 76.0, None);
         if !self.view {
             let width = ctx.content_rect().width() - left - right;
             // not over what's at the bottom left
@@ -168,6 +180,9 @@ impl App {
                         ui.close();
                     }
                 }
+                if crate::ui::item(ui, t("arch.its_history", "Its history"), "") {
+                    self.show_history_of(crate::architecture::Kind::Diagram, &d.id);
+                }
                 if !self.view {
                     ui.separator();
                     if crate::ui::item(ui, t("arch.new_diagram", "New diagram…"), "") {
@@ -181,6 +196,13 @@ impl App {
                     }
                     if crate::ui::item(ui, t("arch.shapes_menu", "Make objects of shapes…"), "") {
                         self.ask_shapes();
+                    }
+                    ui.separator();
+                    if crate::ui::item(ui, t("arch.decide_about", "Write a decision about it"), "") {
+                        self.new_decision(Some((crate::architecture::Kind::Diagram, d.id.clone())));
+                    }
+                    if crate::ui::item(ui, t("arch.new_proposal", "New proposal…"), "") {
+                        self.ask_new_draft();
                     }
                     if crate::ui::item(ui, t("arch.export_menu", "Export…"), "") {
                         self.ask_give(None, None);
@@ -252,6 +274,7 @@ impl App {
     /// The marks on objects that have something inside, with how many. Painted with the drawing.
     pub(crate) fn show_marks(&mut self, ui: &mut Ui) {
         self.architecture.marks.clear();
+        self.show_differences(ui);
         if self.show_flow_marks(ui) {
             return;
         }

@@ -341,6 +341,7 @@ fn full_model() -> Model {
         diagrams: vec![s("dia")],
         drafts: vec![s("draft")],
         decisions: vec![s("adr-0")],
+        transitions: vec![Transition { status: DecisionStatus::Accepted, author: s("Ann"), time: 2, extra: later() }],
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -420,6 +421,7 @@ fn full_project() -> Project {
         description: s("Text"),
         author: s("Ann"),
         status: DraftStatus::Archived,
+        contributors: vec![s("Ann")],
         base_revision: 3,
         base: Arc::new(model.clone()),
         revision: 4,
@@ -455,6 +457,7 @@ fn full_project() -> Project {
         versions: vec![version],
         drafts: vec![draft],
         journal: vec![entry],
+        schedule: Some(Schedule { on: true, last: Some(s("2026-12-25")), extra: later(), ..Default::default() }),
         extra: later(),
     }
 }

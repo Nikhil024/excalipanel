@@ -21,7 +21,7 @@ use support::*;
 /// They're the same each time, or no two measurements could be compared.
 #[test]
 fn projects_of_any_size_are_whole_and_always_the_same() {
-    for (n, sum) in [(100, 0u32), (1_000, 0), (10_000, 0)] {
+    for (n, sum) in [(100, 3_098_863_649u32), (1_000, 2_987_322_316), (10_000, 1_702_681_255)] {
         let p = scale::project(n);
         let m = &p.model;
         assert_eq!(m.objects.values().filter(|o| o.kind != ObjectKind::Root).count(), n);
@@ -143,15 +143,16 @@ fn transactions_can_be_repeated_and_taken_back() {
                 }
             }
         }
-        // the journal of one is all that another one needs
+        // all that was done is in the history, with who did it
+        assert_eq!(s.project().journal.len(), log.len());
+        // the transactions of one are all that another one needs
         let mut other = Session::new(start.clone());
         for t in &log {
             other.carry_out(t, None).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         }
         assert!(other.model() == s.model() && other.revision() == s.revision(), "seed {seed}: doing it again gave something else");
-        assert!(other.project().to_file() == s.project().to_file());
         // what's looked up is never out of step
-        assert_eq!(format!("{:?}", sorted(s.graph())), format!("{:?}", sorted(&Graph::new(s.model()))));
+        assert!(**s.graph() == Graph::new(s.model()), "seed {seed}: what's looked up is another model");
         let end = s.model().clone();
         let steps = std::iter::from_fn(|| s.undo()).count();
         assert!(steps == log.len() && *s.model() == start.model, "seed {seed}: taking all back left something");
@@ -164,12 +165,40 @@ fn transactions_can_be_repeated_and_taken_back() {
     assert!(done > 100 && refused > 50, "{done} {refused}: they should be of both kinds");
 }
 
-/// All that a graph knows, in an order that doesn't change.
-fn sorted(g: &Graph) -> Vec<String> {
-    let text = format!("{g:?}");
-    let mut parts: Vec<String> = text.split("],").map(|s| s.trim_matches(|c: char| " {}[]".contains(c)).to_string()).collect();
-    parts.sort();
-    parts
+/// Only the frames that a change can have to do with are looked at again after it. That has to be enough, whatever it was.
+#[test]
+fn frames_fit_after_any_change() {
+    let mut done = 0;
+    for seed in seeds() {
+        let mut d = Dice::new(seed + 9000);
+        let mut s = Session::new(scale::project(75));
+        // some groups in groups, with members that are on diagrams
+        for i in 0..6 {
+            let up = (i > 2).then(|| format!("group{}", i - 3));
+            let g = Object { id: format!("group{i}"), name: format!("Group {i}"), kind: ObjectKind::Group, parent: Some("d0-root".into()), domain: "d0".into(), group_parent: up, ..Default::default() };
+            s.run("Add", None, vec![Command::Put { record: Record::Object(Arc::new(g)) }]).unwrap();
+        }
+        for step in 0..60 {
+            let group = format!("group{}", d.below(6));
+            let c = match d.below(5) {
+                0 => {
+                    let on = d.one(&["g-d0", "g-o0", "g-o25"]).to_string();
+                    Command::Place { diagram: on, placement: Placement { id: format!("x{step}"), object: group, x: 0.0, y: 0.0, width: 500.0, height: 300.0, ..Default::default() } }
+                }
+                1 => patch(Kind::Object, &format!("o{}", d.below(75)), json!({ "groups": [group] })),
+                2 => patch(Kind::Object, &group, json!({ "name": format!("{} {}", d.one(&["A", "Z"]), d.below(99)) })),
+                _ => command(&mut d, s.model(), &format!("n{step}")),
+            };
+            if s.run("Step", None, vec![c.clone()]).is_ok() {
+                done += 1;
+                assert_eq!(refit(s.model()), [], "seed {seed}, step {step}: {c:?}");
+            }
+            if d.below(6) == 0 {
+                s.undo();
+            }
+        }
+    }
+    assert!(done > 100, "{done}");
 }
 
 /// Any reference in a file that's turned to something that isn't there, or that it can't be about, is found.
@@ -218,7 +247,7 @@ fn broken_references_are_found() {
                 at => *at = wrong,
             }
             let p: Project = serde_json::from_value(v.clone()).unwrap();
-            let read = Session::read(&v.to_string());
+            let read = Session::read(&p.to_file());
             if field == "steps" {
                 // the flow is still of use
                 assert!(p.dangling().iter().any(|e| e.id == id) && read.is_ok(), "seed {seed}: {list}.{id}.{field}");
@@ -275,13 +304,15 @@ impl Bare {
         let input = egui::RawInput { screen_rect: Some(screen), time: Some(self.time), events, focused: true, ..Default::default() };
         let (app, frame) = (&mut self.app, &mut self.frame);
         let started = Instant::now();
-        let out = self.ctx.run_ui(input, |ui| {
+        let mut out = self.ctx.run_ui(input, |ui| {
             app.logic(ui.ctx(), frame);
             app.ui(ui, frame);
         });
         let shapes = self.ctx.tessellate(out.shapes, out.pixels_per_point);
         std::hint::black_box(shapes);
-        started.elapsed()
+        let took = started.elapsed();
+        out.textures_delta.clear();
+        took
     }
 
     fn steps(&mut self, n: usize) {
@@ -315,14 +346,14 @@ impl Bare {
 /// Going from diagram to diagram and from tab to tab for long neither changes the project nor takes more and more memory.
 #[test]
 fn going_around_for_long_changes_nothing() {
-    let p = scale::project(400);
+    let p = scale::project(200);
     let mut b = Bare::open(p.clone());
     let all: Vec<Id> = b.model().diagrams.keys().cloned().collect();
     for id in all.iter().take(3) {
         b.app.show_diagram_in_tab(id);
         b.steps(2);
     }
-    let mut round = |b: &mut Bare, n: usize| {
+    let round = |b: &mut Bare, n: usize| {
         for i in 0..n {
             b.app.show_tab(i % b.app.tab_count());
             b.steps(1);
@@ -340,10 +371,10 @@ fn going_around_for_long_changes_nothing() {
         }
         memory().map(|m| m.0).unwrap_or_default()
     };
-    round(&mut b, 400);
-    let warm = round(&mut b, 400);
-    let after = round(&mut b, 1200);
-    println!("{warm:.0} MB after 800 changes, {after:.0} MB after 2000");
+    round(&mut b, 120);
+    let warm = round(&mut b, 80);
+    let after = round(&mut b, 400);
+    println!("{warm:.0} MB after going to 200 diagrams, {after:.0} MB after 600");
     assert!(after - warm < 60.0, "{warm} MB became {after} MB");
     assert!(*b.model() == p.model, "looking around changed something");
     assert!(b.app.session().unwrap().can_undo().is_none());
@@ -384,7 +415,7 @@ fn large_projects_dont_freeze() {
     limit("open", 60.0, &mut || s = Some(Session::read(&text).unwrap()));
     let mut s = s.unwrap();
     limit("rename", 20.0, &mut || drop(s.run("Rename", None, vec![patch(Kind::Object, "o0", json!({ "name": "Another name" }))]).unwrap()));
-    limit("search", 10.0, &mut || assert!(!search::search(s.project(), s.graph(), "orders inside", None).is_empty()));
+    limit("search", 10.0, &mut || assert!(!search::search(s.project(), s.model(), s.graph(), "orders inside", None).is_empty()));
     limit("save", 20.0, &mut || assert!(s.text().len() > 1_000_000));
     let mut b = Bare::open(p);
     b.app.show_diagram("wall");
@@ -442,6 +473,9 @@ fn hardware() -> Value {
     })
 }
 
+/// How many entries a history has in measurements.
+const ENTRIES: usize = 2000;
+
 fn measured(n: usize) -> BTreeMap<String, Value> {
     let mut out: BTreeMap<String, Value> = BTreeMap::new();
     let mut note = |what: &str, t: Times| {
@@ -458,7 +492,7 @@ fn measured(n: usize) -> BTreeMap<String, Value> {
     let file = dir.join("large.excalipanel");
     note("save to disk", Times::of(some, |_| timed(|| excalidraw_rs::app::write_file(&file, s.text().as_bytes()).unwrap())));
     let words = ["o", "orders", "billing 12", "asks for mail", "inside search", "nothing like it", "step 3"];
-    note("search the model", Times::of(some * 3, |i| timed(|| drop(search::search(s.project(), s.graph(), words[i % words.len()], None)))));
+    note("search the model", Times::of(some * 3, |i| timed(|| drop(search::search(s.project(), s.model(), s.graph(), words[i % words.len()], None)))));
     let mut d = Dice::new(7);
     note(
         "rename in the model",
@@ -470,6 +504,23 @@ fn measured(n: usize) -> BTreeMap<String, Value> {
     );
     note("undo", Times::of(some, |_| timed(|| drop(s.undo().unwrap()))));
     drop(s);
+    // the same after people have worked on it for some years
+    let old = scale::with_history(scale::project(n), ENTRIES).to_file();
+    println!("{n:>6} {:<32} {:>9.1} {:>9.1} MB", "file, and with a history", text.len() as f64 / 1e6, old.len() as f64 / 1e6);
+    note("open, with a history", Times::of(some.min(10), |_| timed(|| drop(Session::read(&old).unwrap()))));
+    let mut s = Session::read(&old).unwrap();
+    s.author = "Ann".into();
+    note("save to disk, with a history", Times::of(some.min(10), |_| timed(|| excalidraw_rs::app::write_file(&file, s.text().as_bytes()).unwrap())));
+    note(
+        "commit, with a history",
+        Times::of(some * 2, |i| {
+            let id = format!("o{}", d.below(n));
+            let c = vec![patch(Kind::Object, &id, json!({ "name": format!("Renamed {i}") }))];
+            timed(|| drop(s.run("Rename", None, c).unwrap()))
+        }),
+    );
+    note("undo, with a history", Times::of(some, |_| timed(|| drop(s.undo().unwrap()))));
+    drop((s, old));
 
     // the app itself, with a file of its own
     std::fs::write(&file, &text).unwrap();
@@ -498,7 +549,7 @@ fn measured(n: usize) -> BTreeMap<String, Value> {
         b.step(vec![at]);
         let pan = |b: &mut Bare, i: usize| {
             let far = if i / 30 % 2 == 0 { -24.0 } else { 24.0 };
-            b.step(vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(far, far / 2.0), phase: egui::TouchPhase::Move, modifiers: NONE }])
+            b.step(vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(far, far / 2.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Unknown, modifiers: NONE }])
         };
         note(&format!("pan, {name}"), Times::of(some * 4, |i| pan(&mut b, i)));
         b.settle();

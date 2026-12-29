@@ -227,6 +227,8 @@ pub struct Preferences {
     pub dark: bool,
     /// Leave out what there is to try in an architecture project.
     pub skip_first_steps: bool,
+    /// Who changes architecture projects, for their history. It's written into them.
+    pub author: String,
     /// Have `dark` be what the computer has.
     pub system_theme: bool,
     pub grid: bool,

@@ -169,8 +169,19 @@ fn landscapes_are_copied() {
     two_domains(&mut h);
     // what a later version could keep here
     let mut project = h.state().session().unwrap().project().clone();
-    let d = Decision { id: "adr".into(), number: 1, title: "Secret".into(), ..Default::default() };
+    let d = Decision {
+        id: "adr".into(),
+        number: 1,
+        title: "Use a queue".into(),
+        objects: vec!["shop".into()],
+        diagrams: vec!["inside".into()],
+        drafts: vec!["plan-x".into()],
+        extra: serde_json::json!({ "comments": ["Secret"] }).as_object().unwrap().clone(),
+        ..Default::default()
+    };
+    let next = Decision { id: "adr2".into(), number: 2, title: "Which queue".into(), decisions: vec!["adr".into()], ..Default::default() };
     project.model.decisions.insert("adr".into(), Arc::new(d));
+    project.model.decisions.insert("adr2".into(), Arc::new(next));
     let o = Arc::make_mut(project.model.objects.get_mut("shop").unwrap());
     o.extra.insert("comments".into(), serde_json::json!(["Between us"]));
     Arc::make_mut(&mut project.model.landscape).extra.insert("shareToken".into(), "abc".into());
@@ -193,9 +204,15 @@ fn landscapes_are_copied() {
     let copy = project.duplicate("Acme copy", &mut new_id, 5);
     assert!(copy.model.problems().is_empty() && copy.model.dangling().is_empty(), "{:?}", copy.model.problems());
     assert_eq!(amounts(&copy.model, None), amounts(&source, None));
-    assert!(copy.model.decisions.is_empty() && copy.versions.is_empty() && copy.journal.is_empty());
+    assert!(copy.versions.is_empty() && copy.journal.is_empty());
+    // R03: decisions go along and lead to what was copied, but not to proposals, which don't
+    let numbered = |m: &Model, n: u32| m.decisions.values().find(|d| d.number == n).unwrap().clone();
+    let (first, second) = (numbered(&copy.model, 1), numbered(&copy.model, 2));
+    assert_eq!(copy.model.objects[&first.objects[0]].name, "Shop");
+    assert!(copy.model.diagrams.contains_key(&first.diagrams[0]) && first.diagrams[0] != "inside" && first.drafts.is_empty());
+    assert_eq!(second.decisions, std::slice::from_ref(&first.id));
     let text = copy.to_file();
-    for secret in ["Between us", "shareToken", "Secret"] {
+    for secret in ["Between us", "shareToken", "Secret", "plan-x"] {
         assert!(!text.contains(secret), "{secret}");
     }
     let ids: Vec<&Id> = source.objects.keys().chain(source.connections.keys()).chain(source.diagrams.keys()).collect();
@@ -224,6 +241,10 @@ fn landscapes_are_copied() {
         assert_eq!(end(&from.domain), end(&to.domain));
     }
     assert_eq!(target.flows.len(), 3);
+    assert_eq!(target.decisions.values().map(|d| d.number).collect::<std::collections::BTreeSet<_>>(), (1..=6).collect());
+    for d in target.decisions.values().filter(|d| !d.decisions.is_empty()) {
+        assert_eq!(target.decisions[&d.decisions[0]].number, d.number - 1);
+    }
 
     // the same with the menu
     let was = model(&h);

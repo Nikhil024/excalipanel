@@ -71,6 +71,9 @@ pub struct Source {
     pub app: String,
     pub project: Id,
     pub revision: u64,
+    /// Which version or proposal it was, if it isn't how things were then.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub label: String,
     /// In milliseconds since 1970.
     pub exported: i64,
 }
@@ -329,6 +332,18 @@ fn address_len(s: &str) -> usize {
 
 /// A text without addresses of people, addresses that hold secrets, and places on this computer.
 pub fn redacted(s: &str) -> String {
+    without(s, true)
+}
+
+/// Only without addresses that hold secrets, and words that look like the key of a service.
+pub fn without_secrets(s: &str) -> String {
+    without(s, false)
+}
+
+/// How the keys of some services begin.
+const KEYS: [&str; 12] = ["sk-", "sk_", "pk_live_", "rk_", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza", "eyJ"];
+
+fn without(s: &str, all: bool) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     // whole addresses first, as they can have anything in them
@@ -337,9 +352,9 @@ pub fn redacted(s: &str) -> String {
         let (before, url) = rest.split_at(scheme);
         let len = 3 + at - scheme + address_len(&url[3 + at - scheme..]);
         let (url, after) = url.split_at(len);
-        out += &redacted_words(before);
+        out += &redacted_words(before, all);
         let bare = url.trim_end_matches(['.', ',', ':', ';', '!', '?']);
-        if bare.to_lowercase().starts_with("file:") {
+        if all && bare.to_lowercase().starts_with("file:") {
             out += "(path left out)";
         } else if has_secret(bare) {
             out += "(link left out)";
@@ -349,10 +364,10 @@ pub fn redacted(s: &str) -> String {
         out += &url[bare.len()..];
         rest = after;
     }
-    out + &redacted_words(rest)
+    out + &redacted_words(rest, all)
 }
 
-fn redacted_words(s: &str) -> String {
+fn redacted_words(s: &str, all: bool) -> String {
     let is_mail = |s: &str| s.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.'));
     let mut out = String::with_capacity(s.len());
     let mut put = |word: &str| {
@@ -361,9 +376,11 @@ fn redacted_words(s: &str) -> String {
         let b = bare.as_bytes();
         let drive = b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
         let path = bare.len() > 3 && !bare.starts_with("//") && (drive || bare.starts_with("~/") || bare.starts_with("\\\\") || is_local(bare) && ways > 1);
-        if bare.split('/').any(is_mail) {
+        if KEYS.iter().any(|k| bare.starts_with(k)) && bare.len() > 18 {
+            out.push_str("(key left out)");
+        } else if all && bare.split('/').any(is_mail) {
             out.push_str("(address left out)");
-        } else if path || bare.to_lowercase().starts_with("file:") {
+        } else if all && (path || bare.to_lowercase().starts_with("file:")) {
             out.push_str("(path left out)");
         } else if bare.contains(['?', '#']) && bare.contains('=') && has_secret(bare) {
             out.push_str("(link left out)");
@@ -458,6 +475,7 @@ pub struct Export<'a> {
     pub model: &'a Model,
     pub project: &'a str,
     pub revision: u64,
+    pub label: String,
     pub scope: Scope,
     /// Leaves out what could be private: places on this computer, addresses of people, and addresses with secrets.
     pub redact: bool,
@@ -664,7 +682,7 @@ impl Export<'_> {
             name: self.text(&m.landscape.name),
             description: if all { self.text(&m.landscape.description) } else { String::new() },
             scope: Some(self.scope.clone()),
-            source: Some(Source { app: crate::identity::ID.into(), project: self.project.into(), revision: self.revision, exported: self.time }),
+            source: Some(Source { app: crate::identity::ID.into(), project: self.project.into(), revision: self.revision, label: self.label.clone(), exported: self.time }),
             domains,
             tag_groups,
             technologies: tech,

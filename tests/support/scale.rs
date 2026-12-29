@@ -180,5 +180,45 @@ pub fn project(n: usize) -> Project {
         let f = Flow { id: format!("flow{i}"), name: format!("Flow {i}"), diagram: d.id.clone(), steps: steps.collect(), ..Default::default() };
         m.flows.insert(f.id.clone(), Arc::new(f));
     }
-    Project { id: format!("scale-{n}"), revision: 0, model: m, files: Files::new(), versions: vec![], drafts: vec![], journal: vec![], extra: Map::new() }
+    Project { id: format!("scale-{n}"), revision: 0, model: m, files: Files::new(), versions: vec![], drafts: vec![], journal: vec![], schedule: None, extra: Map::new() }
+}
+
+/// What has happened to a project that people have worked on for some years: so many entries, 6 versions and an open proposal.
+pub fn with_history(mut p: Project, entries: usize) -> Project {
+    let mut dice = Dice::new(77);
+    let objects: Vec<Arc<Object>> = p.model.objects.values().filter(|o| o.kind != ObjectKind::Root).cloned().collect();
+    p.revision = entries as u64;
+    for i in 0..entries {
+        let o = dice.one(&objects).clone();
+        let subject = Subject { kind: "object".into(), id: o.id.clone(), name: o.name.clone(), ..Default::default() };
+        let change = |field: &str, a: &str, b: &str| FieldChange {
+            subject: subject.clone(),
+            field: field.into(),
+            before: Some(a.into()),
+            after: Some(b.into()),
+            extra: Map::new(),
+        };
+        let mut changes = vec![change("name", "What it was before", &o.name)];
+        if i % 3 == 0 {
+            changes.push(change("caption", "Did something else", &o.caption));
+        }
+        let author = ["Ann", "Ben", "Cleo"][i % 3];
+        let time = 1_700_000_000_000 + i as i64 * 3_600_000;
+        p.journal.push(JournalEntry { id: format!("j{i}"), time, author: author.into(), revision: i as u64 + 1, op: "edit".into(), subject: Some(subject), detail: format!("Rename {}", o.name), changes, extra: Map::new() });
+    }
+    for i in 0..6 {
+        // each with something of its own
+        let mut m = p.model.clone();
+        for o in objects.iter().skip(i).step_by(97) {
+            let mut o = Object::clone(o);
+            o.caption = format!("As it was in version {i}");
+            m.objects.insert(o.id.clone(), Arc::new(o));
+        }
+        let time = 1_700_000_000_000 + i as i64 * 600_000_000;
+        p.versions.push(Version { id: format!("v{i}"), name: format!("Version {i}"), notes: String::new(), author: "Ann".into(), time, revision: i as u64, model: Arc::new(m), extra: Map::new() });
+    }
+    let mut s = Session::new(p);
+    s.author = "Ben".into();
+    s.new_draft("A proposal", "To look at");
+    s.project().clone()
 }
