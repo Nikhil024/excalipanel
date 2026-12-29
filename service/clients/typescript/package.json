@@ -5,9 +5,24 @@
   "license": "MIT",
   "type": "module",
   "repository": "github:Nikhil024/excalipanel",
-  "engines": { "node": ">=20.3" },
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "files": ["dist"],
-  "scripts": { "build": "tsc", "prepack": "tsc" },
-  "devDependencies": { "typescript": "5.9.3" }
+  "engines": {
+    "node": ">=20.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepack": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "5.9.3"
+  }
 }
