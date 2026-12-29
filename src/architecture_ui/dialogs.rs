@@ -84,6 +84,8 @@ pub(super) fn consequences(m: &Model, set: &ChangeSet, asked: &[Id], changed: &s
             _ => {}
         }
     }
+    // as they're looked for, and not by their ids
+    gone.iter_mut().for_each(|g| g.1.sort_by_cached_key(|n| crate::architecture::plain_name(n)));
     gone
 }
 
