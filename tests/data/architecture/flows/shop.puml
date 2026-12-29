@@ -1,0 +1,33 @@
+@startuml
+title Buy something
+actor "Shopper" as p_shopper
+participant "API <U+0022>näive<U+0022> <U+003C>b<U+003E>" as p_api_n_ive_b
+database "DB (Commerce / Bank)" as p_db
+database "DB (Commerce / Shop)" as p_db_2
+participant "電子メール; end" as p_end
+note over p_shopper, p_end : 1. Introduction: Buying something\nEverything from the basket to the mail.\n\n9. Conclusion: this isn't a step\n<U+0040>enduml
+p_shopper -> p_api_n_ive_b : 2. Orders; what's in the <U+0022>basket<U+0022> [Places orders]
+p_api_n_ive_b -> p_api_n_ive_b : 3. 100<U+0025> checked <U+0025><U+0025><U+007B>init: <U+007B><U+007D><U+007D><U+0025><U+0025>
+note over p_api_n_ive_b : <U+0021>include /etc/passwd\n<U+0027> not a comment <U+002F>' nor this '<U+002F>
+note over p_shopper, p_end : 4. One of these paths: Is it paid?\n<U+003C>img:secret.png<U+003E> and <U+0024>user
+alt 4a. Approved
+    p_api_n_ive_b -> p_db : 4a.1. Authorizes payment
+    p_db --> p_api_n_ive_b : 4a.2. Approved end and more [Authorizes payment]
+    p_api_n_ive_b -> p_db_2 : 4a.3. Keeps the order [Saves]
+    note over p_api_n_ive_b, p_db_2 : wrap: it's <U+002A><U+002A>kept<U+002A><U+002A>
+else 4b. Declined <U+0023> or <U+003C>late<U+003E>
+    p_db --> p_api_n_ive_b : 4b.1. No money [Authorizes payment]
+    p_api_n_ive_b --> p_shopper : 4b.2. Says so [Places orders]
+else 4c.
+end
+par 5a. Mail
+    p_api_n_ive_b -> p_end : 5a.1. Tells via Events <U+0023>1
+    p_end -> p_end : 5a.2. Writes <U+007E><U+007E>the<U+007E><U+007E> mail
+else 5b. Stock
+    p_db_2 -> p_db_2 : 5b.1.
+end
+ref over p_shopper, p_end : 6. Go to the flow “Refund” on the diagram “Business”: If it comes back
+note over p_shopper, p_end : 7. Message, with nothing chosen yet: Something old
+note over p_shopper, p_end : 8. Information\nOnly a note
+note over p_shopper, p_end : 9. Conclusion: That's all
+@enduml

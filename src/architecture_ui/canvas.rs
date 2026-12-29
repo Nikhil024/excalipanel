@@ -61,6 +61,7 @@ fn word_button(ui: &mut Ui, icon: &str, label: &str, sense: Sense) -> egui::Resp
 impl App {
     /// All that a diagram has over it.
     pub(crate) fn show_architecture(&mut self, ctx: &Context, left: f32, right: f32) {
+        self.look_after_flows();
         if self.arch.is_none() {
             self.architecture.chooser = None;
             return;
@@ -70,6 +71,7 @@ impl App {
             self.show_page(ctx, p, left, right);
             return;
         }
+        self.show_flows(ctx, left, right);
         if self.prefs.zen {
             return;
         }
@@ -173,6 +175,7 @@ impl App {
                 }
             });
             self.connections_button(ui);
+            self.flows_button(ui);
             if let Some(id) = go {
                 self.go_up_to(&id);
             }
@@ -231,6 +234,9 @@ impl App {
     /// The marks on objects that have something inside, with how many. Painted with the drawing.
     pub(crate) fn show_marks(&mut self, ui: &mut Ui) {
         self.architecture.marks.clear();
+        if self.show_flow_marks(ui) {
+            return;
+        }
         if self.arch.is_none() || self.canvas.busy() {
             return;
         }

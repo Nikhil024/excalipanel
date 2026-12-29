@@ -9,6 +9,7 @@ mod dependencies;
 mod diagrams;
 mod dialogs;
 mod guide;
+mod flows;
 mod inspector;
 mod knowledge;
 mod landscapes;
@@ -17,11 +18,13 @@ mod overview;
 mod pages;
 mod relations;
 mod viewer;
+mod playback;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
 pub use guide::example;
+pub use flows::{Chosen, Flows};
 pub use inspector::Inspector;
 pub use landscapes::Other;
 pub use navigator::Navigator;
@@ -88,6 +91,7 @@ pub struct Panels {
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
+    pub flows: Flows,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
     /// Whether the copies that turn up on the diagram are to be objects of their own.

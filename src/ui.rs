@@ -419,10 +419,10 @@ impl App {
         }
         let drawing = (self.tool.kind().is_some() && self.tool != Tool::Frame) || matches!(self.tool, Tool::Sketch | Tool::Fill);
         let wanted = drawing || !self.ed.selected.is_empty() || self.canvas.editing.is_some();
-        let properties = wanted && self.dialog.is_none() && !zen && !self.view && !loose && self.page().is_none();
+        let properties = wanted && self.dialog.is_none() && !zen && !self.view && !loose && self.page().is_none() && !self.shows_flows();
         self.properties_shown = properties;
         self.show_numbers(ctx);
-        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && self.page().is_none() && !self.prefs.hide_hints && !self.view) {
+        if let Some(hint) = self.hint().filter(|_| self.dialog.is_none() && self.page().is_none() && !self.shows_flows() && !self.prefs.hide_hints && !self.view) {
             // between the toolbar and the properties, in the middle of what a panel leaves
             let panel = if at_left { left } else { 0.0 };
             let width = screen.width() - right - panel - 2.0 * (left - panel + 8.0).max(if properties || self.numbers.open { 232.0 } else { 8.0 });

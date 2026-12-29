@@ -1,0 +1,407 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "flow-example",
+  "revision": 3,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Flow example",
+      "defaultDomain": "commerce"
+    },
+    "domains": {
+      "commerce": {
+        "id": "commerce",
+        "name": "Commerce",
+        "root": "root"
+      }
+    },
+    "objects": {
+      "root": {
+        "id": "root",
+        "name": "",
+        "kind": "root",
+        "domain": "commerce"
+      },
+      "shopper": {
+        "id": "shopper",
+        "name": "Shopper",
+        "kind": "actor",
+        "parent": "root",
+        "domain": "commerce"
+      },
+      "shop": {
+        "id": "shop",
+        "name": "Shop",
+        "kind": "system",
+        "parent": "root",
+        "domain": "commerce"
+      },
+      "bank": {
+        "id": "bank",
+        "name": "Bank",
+        "kind": "system",
+        "parent": "root",
+        "domain": "commerce",
+        "external": true
+      },
+      "api": {
+        "id": "api",
+        "name": "API \"näive\" <b>",
+        "kind": "app",
+        "parent": "shop",
+        "domain": "commerce"
+      },
+      "shop-db": {
+        "id": "shop-db",
+        "name": "DB",
+        "kind": "store",
+        "parent": "shop",
+        "domain": "commerce"
+      },
+      "bank-db": {
+        "id": "bank-db",
+        "name": "DB",
+        "kind": "store",
+        "parent": "bank",
+        "domain": "commerce"
+      },
+      "mail": {
+        "id": "mail",
+        "name": "電子メール; end",
+        "kind": "app",
+        "parent": "shop",
+        "domain": "commerce"
+      },
+      "topic": {
+        "id": "topic",
+        "name": "Events #1",
+        "kind": "store",
+        "parent": "shop",
+        "domain": "commerce"
+      }
+    },
+    "connections": {
+      "orders": {
+        "id": "orders",
+        "name": "Places orders",
+        "from": "shopper",
+        "to": "api"
+      },
+      "saves": {
+        "id": "saves",
+        "name": "Saves",
+        "from": "api",
+        "to": "shop-db"
+      },
+      "pays": {
+        "id": "pays",
+        "name": "Authorizes payment",
+        "from": "api",
+        "to": "bank-db"
+      },
+      "tells": {
+        "id": "tells",
+        "name": "Tells",
+        "from": "api",
+        "to": "mail",
+        "via": "topic"
+      },
+      "asks": {
+        "id": "asks",
+        "name": "",
+        "from": "shopper",
+        "to": "bank"
+      }
+    },
+    "diagrams": {
+      "inside": {
+        "id": "inside",
+        "name": "Inside Shop",
+        "level": "app",
+        "scope": "shop",
+        "placements": {
+          "p-shopper": {
+            "id": "p-shopper",
+            "object": "shopper",
+            "x": 0,
+            "y": 0,
+            "width": 180,
+            "height": 100
+          },
+          "p-api": {
+            "id": "p-api",
+            "object": "api",
+            "x": 400,
+            "y": 0,
+            "width": 180,
+            "height": 100
+          },
+          "p-shop-db": {
+            "id": "p-shop-db",
+            "object": "shop-db",
+            "x": 400,
+            "y": 300,
+            "width": 180,
+            "height": 100
+          },
+          "p-bank-db": {
+            "id": "p-bank-db",
+            "object": "bank-db",
+            "x": 800,
+            "y": 0,
+            "width": 180,
+            "height": 100
+          },
+          "p-mail": {
+            "id": "p-mail",
+            "object": "mail",
+            "x": 800,
+            "y": 300,
+            "width": 180,
+            "height": 100
+          }
+        },
+        "edges": {
+          "e-orders": {
+            "id": "e-orders",
+            "connection": "orders",
+            "from": "p-shopper",
+            "to": "p-api"
+          },
+          "e-saves": {
+            "id": "e-saves",
+            "connection": "saves",
+            "from": "p-api",
+            "to": "p-shop-db"
+          },
+          "e-pays": {
+            "id": "e-pays",
+            "connection": "pays",
+            "from": "p-api",
+            "to": "p-bank-db"
+          },
+          "e-tells": {
+            "id": "e-tells",
+            "connection": "tells",
+            "from": "p-api",
+            "to": "p-mail"
+          }
+        }
+      },
+      "business": {
+        "id": "business",
+        "name": "Business",
+        "level": "context",
+        "scope": "root",
+        "placements": {
+          "b-shopper": {
+            "id": "b-shopper",
+            "object": "shopper",
+            "x": 0,
+            "y": 0,
+            "width": 180,
+            "height": 100
+          },
+          "b-bank": {
+            "id": "b-bank",
+            "object": "bank",
+            "x": 400,
+            "y": 0,
+            "width": 180,
+            "height": 100
+          }
+        },
+        "edges": {
+          "e-asks": {
+            "id": "e-asks",
+            "connection": "asks",
+            "from": "b-shopper",
+            "to": "b-bank"
+          }
+        }
+      }
+    },
+    "flows": {
+      "buy-flow": {
+        "id": "buy-flow",
+        "name": "Buy something",
+        "diagram": "inside",
+        "description": "What happens to an order",
+        "steps": [
+          {
+            "id": "intro",
+            "kind": "introduction",
+            "title": "Buying something",
+            "detail": "Everything from the basket to the mail.\n\n9. Conclusion: this isn't a step\n@enduml"
+          },
+          {
+            "id": "order",
+            "kind": "message",
+            "title": "Orders; what's in the \"basket\"",
+            "connection": "orders",
+            "from": "shopper",
+            "to": "api"
+          },
+          {
+            "id": "check",
+            "kind": "process",
+            "title": "100% checked %%{init: {}}%%",
+            "detail": "!include /etc/passwd\n' not a comment /' nor this '/",
+            "object": "api"
+          },
+          {
+            "id": "pay",
+            "kind": "alternate",
+            "title": "Is it paid?",
+            "detail": "<img:secret.png> and $user",
+            "paths": [
+              {
+                "id": "yes",
+                "name": "Approved",
+                "steps": [
+                  {
+                    "id": "auth",
+                    "kind": "message",
+                    "connection": "pays",
+                    "from": "api",
+                    "to": "bank-db"
+                  },
+                  {
+                    "id": "authed",
+                    "kind": "message",
+                    "title": "Approved\nend\nand more",
+                    "connection": "pays",
+                    "response": true,
+                    "from": "bank-db",
+                    "to": "api"
+                  },
+                  {
+                    "id": "keep",
+                    "kind": "message",
+                    "title": "Keeps the order",
+                    "detail": "wrap: it's **kept**",
+                    "connection": "saves",
+                    "from": "api",
+                    "to": "shop-db"
+                  }
+                ]
+              },
+              {
+                "id": "no",
+                "name": "Declined # or <late>",
+                "steps": [
+                  {
+                    "id": "decline",
+                    "kind": "message",
+                    "title": "No money",
+                    "connection": "pays",
+                    "response": true,
+                    "from": "bank-db",
+                    "to": "api"
+                  },
+                  {
+                    "id": "sorry",
+                    "kind": "message",
+                    "title": "Says so",
+                    "connection": "orders",
+                    "response": true,
+                    "from": "api",
+                    "to": "shopper"
+                  }
+                ]
+              },
+              {
+                "id": "never",
+                "name": ""
+              }
+            ]
+          },
+          {
+            "id": "fan",
+            "kind": "parallel",
+            "paths": [
+              {
+                "id": "email",
+                "name": "Mail",
+                "steps": [
+                  {
+                    "id": "send",
+                    "kind": "message",
+                    "connection": "tells",
+                    "from": "api",
+                    "to": "mail"
+                  },
+                  {
+                    "id": "write",
+                    "kind": "process",
+                    "title": "Writes ~~the~~ mail",
+                    "object": "mail"
+                  }
+                ]
+              },
+              {
+                "id": "stock",
+                "name": "Stock",
+                "steps": [
+                  {
+                    "id": "count",
+                    "kind": "process",
+                    "object": "shop-db"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "refund",
+            "kind": "subflow",
+            "title": "If it comes back",
+            "flow": "refund-flow"
+          },
+          {
+            "id": "lost",
+            "kind": "message",
+            "title": "Something old"
+          },
+          {
+            "id": "info",
+            "kind": "information",
+            "detail": "Only a note"
+          },
+          {
+            "id": "done",
+            "kind": "conclusion",
+            "title": "That's all"
+          }
+        ]
+      },
+      "refund-flow": {
+        "id": "refund-flow",
+        "name": "Refund",
+        "diagram": "business",
+        "steps": [
+          {
+            "id": "r1",
+            "kind": "message",
+            "title": "Wants money back",
+            "connection": "asks",
+            "from": "shopper",
+            "to": "bank"
+          },
+          {
+            "id": "r2",
+            "kind": "subflow",
+            "title": "Buys again",
+            "flow": "buy-flow"
+          },
+          {
+            "id": "r3",
+            "kind": "conclusion",
+            "title": "Sorry"
+          }
+        ]
+      }
+    }
+  }
+}
