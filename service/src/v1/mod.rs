@@ -1,0 +1,275 @@
+//! What other programs can ask for, with a key: `/api/v1`. Each operation says here what it takes and what it gives, and from that
+//! come its address, what's checked before it, what it counts as, and its description in OpenAPI. So none of these can differ.
+
+mod call;
+mod doc;
+mod ledger;
+mod model;
+pub mod records;
+
+pub use call::{Answer, At, Call, Page, Paging};
+pub use doc::{Fault, openapi};
+pub use ledger::{GAPS, ledger};
+
+use crate::api::{App, apart};
+use crate::error::{Error, Result};
+use crate::keys::{Allowance, Level, Meter};
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, RawQuery, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodFilter, get, on};
+use axum::{Json, Router};
+use rusqlite::{OptionalExtension, params};
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde_json::json;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex};
+use tokio::sync::Semaphore;
+
+pub const VERSION: &str = "1.0";
+/// Asking again with the same one does it once.
+pub const IDEMPOTENCY: &str = "idempotency-key";
+/// The revision that whoever asks had seen. If somebody changed the same since, it's refused.
+pub const EXPECTED: &str = "expected-revision";
+/// The revision after it.
+pub const REVISION: &str = "revision";
+
+pub type SchemaOf = fn(&mut SchemaGenerator) -> Schema;
+
+fn schema_of<T: JsonSchema>(g: &mut SchemaGenerator) -> Schema {
+    g.subschema_for::<T>()
+}
+
+pub enum Gives {
+    Nothing,
+    Json(SchemaOf),
+    /// A file, with what it can be.
+    File(&'static [&'static str]),
+}
+
+type Does = Box<dyn Fn(&Call) -> Result<Answer> + Send + Sync>;
+
+/// One thing that can be asked for.
+pub struct Operation {
+    pub method: Method,
+    /// After `/api/v1`.
+    pub path: &'static str,
+    /// What clients call it, such as `objects.list`.
+    pub id: &'static str,
+    /// One line for people.
+    pub title: &'static str,
+    pub needs: Level,
+    pub meter: Meter,
+    /// What it's an equivalent of, in the list of what was looked at: `docs/architecture/api-operations.csv`.
+    pub like: &'static [&'static str],
+    pub query: Option<SchemaOf>,
+    pub body: Option<(&'static str, SchemaOf)>,
+    pub gives: Gives,
+    pub paged: bool,
+    /// Whether it can also look at a proposal or a version, or change a proposal.
+    pub at: bool,
+    /// The names of what can be after `?`, once somebody asked.
+    queries: std::sync::OnceLock<Vec<String>>,
+    does: Does,
+}
+
+/// An operation that's being described. `does` ends it.
+pub struct Describe(Operation);
+
+/// Begins one. What only looks needs a key that reads, and all else one that writes.
+pub fn op(method: Method, path: &'static str, id: &'static str, title: &'static str) -> Describe {
+    let looks = method == Method::GET;
+    let (needs, meter) = if looks { (Level::Read, Meter::Read) } else { (Level::Write, Meter::Write) };
+    let does: Does = Box::new(|_| Err(Error::Broken("nothing is done".into())));
+    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, queries: Default::default(), does })
+}
+
+impl Describe {
+    pub fn like(mut self, l: &'static [&'static str]) -> Self {
+        self.0.like = l;
+        self
+    }
+    pub fn needs(mut self, l: Level) -> Self {
+        self.0.needs = l;
+        self
+    }
+    pub fn counts_as(mut self, m: Meter) -> Self {
+        self.0.meter = m;
+        self
+    }
+    /// What can be in the address after `?`: the fields of a struct.
+    pub fn query<T: JsonSchema>(mut self) -> Self {
+        self.0.query = Some(schema_of::<T>);
+        self
+    }
+    pub fn body<T: JsonSchema>(mut self) -> Self {
+        self.0.body = Some(("application/json", schema_of::<T>));
+        self
+    }
+    pub fn takes_file<T: JsonSchema>(mut self, mime: &'static str) -> Self {
+        self.0.body = Some((mime, schema_of::<T>));
+        self
+    }
+    pub fn gives<T: JsonSchema>(mut self) -> Self {
+        self.0.gives = Gives::Json(schema_of::<T>);
+        self
+    }
+    /// A page of a list of these.
+    pub fn lists<T: JsonSchema>(mut self) -> Self {
+        self.0.gives = Gives::Json(schema_of::<Page<T>>);
+        self.0.paged = true;
+        self
+    }
+    pub fn gives_file(mut self, mimes: &'static [&'static str]) -> Self {
+        self.0.gives = Gives::File(mimes);
+        self
+    }
+    /// It works on a proposal too with `?draft=`, and if it only looks also on a version with `?version=`.
+    pub fn at(mut self) -> Self {
+        self.0.at = true;
+        self
+    }
+    pub fn does(mut self, f: impl Fn(&Call) -> Result<Answer> + Send + Sync + 'static) -> Operation {
+        self.0.does = Box::new(f);
+        self.0
+    }
+}
+
+/// All of them, by address.
+pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
+    let mut all: Vec<Operation> = [model::operations()].into_iter().flatten().collect();
+    all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
+    all
+});
+
+/// What's being done now, so that nobody can have too much of it, or the same twice at once.
+pub struct Asked {
+    work: Arc<Semaphore>,
+    drawing: Arc<Semaphore>,
+    doing: Arc<Mutex<HashSet<(String, String)>>>,
+}
+
+impl Default for Asked {
+    fn default() -> Self {
+        Asked { work: Arc::new(Semaphore::new(12)), drawing: Arc::new(Semaphore::new(2)), doing: Arc::default() }
+    }
+}
+
+struct Doing {
+    all: Arc<Mutex<HashSet<(String, String)>>>,
+    this: (String, String),
+}
+
+impl Drop for Doing {
+    fn drop(&mut self) {
+        self.all.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.this);
+    }
+}
+
+pub fn routes() -> Router<App> {
+    let mut r = Router::new().route("/v1/openapi.json", get(async || {
+        static DOC: LazyLock<Bytes> = LazyLock::new(|| serde_json::to_vec(&openapi()).unwrap_or_default().into());
+        ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], DOC.clone())
+    }));
+    for (i, o) in ALL.iter().enumerate() {
+        let does = move |State(s): State<App>, path: Path<HashMap<String, String>>, RawQuery(q): RawQuery, headers: HeaderMap, body: Bytes| asked(s, i, path.0, q, headers, body);
+        let on = on(MethodFilter::try_from(o.method.clone()).expect("a common method"), does);
+        r = r.route(&format!("/v1{}", o.path), on);
+    }
+    r
+}
+
+/// The token in `Authorization: Bearer …`. Nothing else is looked at, so a browser never asks by itself.
+pub fn bearer(headers: &HeaderMap) -> Result<&str> {
+    headers.get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer ")).map(str::trim).ok_or(Error::SignIn)
+}
+
+fn told(r: &mut Response, a: &Allowance) {
+    let mut put = |k: &'static str, v: u32| drop(r.headers_mut().insert(HeaderName::from_static(k), v.into()));
+    put("ratelimit-limit", a.limit);
+    put("ratelimit-remaining", a.left);
+    put("ratelimit-reset", a.again);
+    if !a.fine {
+        put("retry-after", a.again);
+    }
+}
+
+async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<String>, headers: HeaderMap, body: Bytes) -> Response {
+    let o = &ALL[i];
+    let who = async {
+        let (token, t) = (bearer(&headers)?.to_string(), s.clone());
+        apart(move || t.key(&token)).await
+    };
+    let key = match who.await {
+        Ok(k) => k,
+        Err(e) => {
+            let mut r = e.into_response();
+            if r.status() == StatusCode::UNAUTHORIZED {
+                r.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+            }
+            return r;
+        }
+    };
+    let a = s.count(&key, o.meter);
+    let mut r = if a.fine {
+        let c = Call::new(s, key, o, path, query.unwrap_or_default(), headers, body);
+        done(o, c).await.unwrap_or_else(|e| e.into_response())
+    } else {
+        Error::TooMany.into_response()
+    };
+    told(&mut r, &a);
+    r
+}
+
+async fn done(o: &'static Operation, c: Call) -> Result<Response> {
+    if o.needs > c.key.level {
+        return Err(Error::NotAllowed(match c.key.level {
+            Level::Read => "This key can only read.".into(),
+            _ => "This needs a key for admins.".into(),
+        }));
+    }
+    c.known()?;
+    let gate = if o.meter == Meter::Export { &c.s.asked.drawing } else { &c.s.asked.work };
+    let _turn = gate.clone().acquire_owned().await.map_err(|_| Error::TooMany)?;
+    let again = if o.method == Method::GET { None } else { c.idempotency()? };
+    let Some(again) = again else { return apart(move || (o.does)(&c)?.response()).await };
+    let doing = {
+        let this = (c.key.id.clone(), again.clone());
+        if !c.s.asked.doing.lock().unwrap_or_else(|e| e.into_inner()).insert(this.clone()) {
+            return Err(Error::Conflict("The same is being done just now. Ask again in a moment.".into()));
+        }
+        Doing { all: c.s.asked.doing.clone(), this }
+    };
+    apart(move || {
+        let _doing = doing;
+        let print = crate::print_of(&format!("{} {}\n{}\n{}", o.id, c.whole_path(), c.raw_query, crate::store::digest(&c.body)));
+        let q = "SELECT print, status, headers, body FROM answers WHERE key = ? AND request = ?";
+        let known = c.s.store.db().query_row(q, params![c.key.id, again], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u16>(1)?, r.get::<_, String>(2)?, r.get::<_, Vec<u8>>(3)?))).optional()?;
+        if let Some((p, status, headers, body)) = known {
+            if p != print {
+                return Err(Error::Conflict("This Idempotency-Key was used for something else.".into()));
+            }
+            let mut r = Response::new(Body::from(body));
+            *r.status_mut() = StatusCode::from_u16(status).unwrap_or_default();
+            for (k, v) in serde_json::from_str::<Vec<(String, String)>>(&headers)? {
+                if let (Ok(k), Ok(v)) = (HeaderName::try_from(k), HeaderValue::try_from(v)) {
+                    r.headers_mut().insert(k, v);
+                }
+            }
+            r.headers_mut().insert("idempotent-replay", HeaderValue::from_static("true"));
+            return Ok(r);
+        }
+        // only what was done is kept. What went wrong changed nothing, and can be asked for again
+        let a = (o.does)(&c)?;
+        let (status, headers, body) = a.parts()?;
+        let q = "INSERT OR REPLACE INTO answers (key, request, print, status, headers, body, time) VALUES (?, ?, ?, ?, ?, ?, ?)";
+        c.s.store.db().execute(q, params![c.key.id, again, print, status, serde_json::to_string(&headers)?, body, c.s.now()])?;
+        Answer::of(status, headers, body)
+    }).await
+}
+
+/// For answers that are only a word.
+pub fn fine() -> Json<serde_json::Value> {
+    Json(json!({ "fine": true }))
+}

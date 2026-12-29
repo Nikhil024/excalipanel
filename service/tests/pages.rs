@@ -20,13 +20,14 @@ fn pages_are_only_from_here() {
         assert!(csp.contains("default-src 'none'") && csp.contains("script-src 'self';") && csp.contains("style-src 'self';") && csp.contains("frame-ancestors 'none'") && !csp.contains("unsafe"), "{csp}");
         assert_eq!((a.header("x-content-type-options"), a.header("referrer-policy")), (Some("nosniff"), Some("no-referrer")));
     }
-    assert!(!first.contains("style=") && !first.contains("onclick") && !first.contains("<style") && first.matches("<script").count() == 1);
+    assert!(!first.contains("style=") && !first.contains("onclick") && !first.contains("<style") && first.matches("<script").count() == 2);
     let (js, css) = (get("/admin/app.js"), get("/admin/app.css"));
+    let programs = get("/admin/programs.js").text;
     assert_eq!((js.header("content-type"), css.header("content-type"), get("/admin/icon.svg").status), (Some("text/javascript; charset=utf-8"), Some("text/css; charset=utf-8"), 200));
     for bad in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"] {
-        assert!(!js.text.contains(bad), "{bad}");
+        assert!(!js.text.contains(bad) && !programs.contains(bad), "{bad}");
     }
-    for t in [&first, &js.text, &css.text] {
+    for t in [&first, &js.text, &programs, &css.text] {
         // the page of the app is linked to, and that's all
         let outside: Vec<&str> = t.match_indices("https://").map(|(i, _)| &t[i..(i + 45).min(t.len())]).filter(|u| !u.starts_with("https://github.com/Nikhil024/excalipanel") && !u.starts_with("https://'")).collect();
         assert!(outside.is_empty() && !t.contains("@import"), "{outside:?}");

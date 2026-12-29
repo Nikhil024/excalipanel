@@ -1,0 +1,2091 @@
+{
+  "components": {
+    "headers": {
+      "Revision": {
+        "description": "The revision of the landscape that the answer is of.",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "parameters": {
+      "ExpectedRevision": {
+        "description": "The `Revision` you had seen. If somebody changed the same since, nothing is done and the answer is 409 `both`. What they changed elsewhere stays.",
+        "in": "header",
+        "name": "Expected-Revision",
+        "required": false,
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "IdempotencyKey": {
+        "description": "Made up for each request. If the answer gets lost, ask again with the same one within a day: it's done once, and you get the same answer.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": false,
+        "schema": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "What was sent makes no sense."
+      },
+      "Behind": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "Too much was changed since the expected revision. Load it again."
+      },
+      "Conflict": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "It can't be done as things are: `conflict`, or `both` if somebody else changed the same."
+      },
+      "NotAllowed": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "The key can't do this."
+      },
+      "NotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "It isn't there, or it isn't for this key. Which one of the two isn't told."
+      },
+      "SignIn": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "There's no key, or it doesn't work any more."
+      },
+      "TooMany": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "Too much was asked for in this minute. `Retry-After` has the seconds to wait.",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "Wrong": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fault"
+            }
+          }
+        },
+        "description": "The model can't be like this. `wrong` has the record and the field."
+      }
+    },
+    "schemas": {
+      "At": {
+        "description": "Which state of a landscape. Without either it's as it is now.",
+        "properties": {
+          "draft": {
+            "description": "A proposal.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "A version, which can only be looked at.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Domain": {
+        "additionalProperties": true,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "handles": {
+            "description": "What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "format": "double",
+            "type": "number"
+          },
+          "root": {
+            "description": "The hidden object that all others of the domain are in.",
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "root"
+        ],
+        "type": "object"
+      },
+      "DomainFields": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handles": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Exists": {
+        "description": "Whether something is there.",
+        "properties": {
+          "exists": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "exists"
+        ],
+        "type": "object"
+      },
+      "Fault": {
+        "description": "What went wrong.",
+        "properties": {
+          "both": {
+            "description": "With `both`: what somebody else changed too since the expected revision.",
+            "items": true,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "For programs: `sign-in`, `not-found`, `not-allowed`, `bad-request`, `conflict`, `wrong`, `both`, `behind`, `too-many` or `broken`.",
+            "type": "string"
+          },
+          "message": {
+            "description": "For people. It can change.",
+            "type": "string"
+          },
+          "wrong": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Wrong"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `wrong`: what of the model can't be like this."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Link": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "description": "An address or a local path.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "type": "object"
+      },
+      "NewDomain": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "handles": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "NewObject": {
+        "additionalProperties": false,
+        "properties": {
+          "caption": {
+            "default": "",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "external": {
+            "default": false,
+            "type": "boolean"
+          },
+          "externalId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupParent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "handles": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ObjectKind",
+            "description": "Not `root`, which only comes with a domain."
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "type": "object"
+          },
+          "links": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": "array"
+          },
+          "locked": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "description": "What it's in: a domain's root, a system, or an app or store. Without it it's in the first domain.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "default": "live"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "technologies": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Object": {
+        "additionalProperties": true,
+        "description": "Something in the model. Where it's shown, and how large, is up to the diagrams.",
+        "properties": {
+          "caption": {
+            "description": "The short text on the diagrams.",
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "description": "Markdown.",
+            "type": "string"
+          },
+          "domain": {
+            "description": "The domain of its parent, kept here to have it at hand.",
+            "type": "string"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "externalId": {
+            "description": "What it's called where it was imported from.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupParent": {
+            "description": "The group that a group is in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "description": "The groups it belongs to, which has nothing to do with `parent`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "handles": {
+            "description": "What apps that look at code call it, to find it again whatever its name is. See `proposal::kept_name`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "description": "The technology whose icon it has. The first one if there's none, or if it's not in `technologies`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ObjectKind"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What other programs noted about it, under names of their own.",
+            "type": "object"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": "array"
+          },
+          "locked": {
+            "description": "Whether only its teams change it, on a server that knows who's in them. A file is whoever's who has it.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "description": "What it's part of. Only a root has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "Who owns it. Says nothing about what's in it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "domain"
+        ],
+        "type": "object"
+      },
+      "ObjectFields": {
+        "additionalProperties": false,
+        "description": "Lists replace the ones before. Another parent moves it, with all that's in it.",
+        "properties": {
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "external": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "externalId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupParent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "handles": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "locked": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Status"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ObjectKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "actor",
+              "system",
+              "app",
+              "store",
+              "component",
+              "group"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "root",
+            "description": "The hidden top of a domain. Never shown on a diagram.",
+            "type": "string"
+          }
+        ]
+      },
+      "Page": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Domain"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Page2": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Object"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Paging": {
+        "description": "Which part of a list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next` of the page before.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many at most, up to 200. Without it 50.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Status": {
+        "oneOf": [
+          {
+            "enum": [
+              "live",
+              "future",
+              "deprecated"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "removed",
+            "description": "Says that it no longer runs. The record is still there.",
+            "type": "string"
+          }
+        ]
+      },
+      "Which": {
+        "description": "What an object has to match. Without any it's all of them.",
+        "properties": {
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "external": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "externalId": {
+            "description": "What it's called where it was imported from.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handle": {
+            "description": "What an app that looks at code calls it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "description": "A label that it has, as `name` or `name:value`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent": {
+            "description": "What it's directly in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Status"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "technology": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "Words in its name, caption or description.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Wrong": {
+        "description": "What of a model can't be as it was asked for.",
+        "properties": {
+          "code": {
+            "description": "Such as `missing-reference`, `duplicate-name`, `read-only` or `invalid-field`.",
+            "type": "string"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The record that's wrong.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "key": {
+        "description": "A key that an admin made on the page of the organization.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Shared landscapes of Excalipanel, for other programs. Sign in with a key of an organization: `Authorization: Bearer exk_…`. Fields and operations can be added to version 1, but none are taken away or mean something else.",
+    "license": {
+      "identifier": "MIT",
+      "name": "MIT"
+    },
+    "title": "Excalipanel",
+    "version": "1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/landscapes/{landscape}/domains": {
+      "get": {
+        "operationId": "domains.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the domains by name",
+        "tags": [
+          "domains"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "domains.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a domain",
+        "tags": [
+          "domains"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/domains/{domain}": {
+      "delete": {
+        "operationId": "domains.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a domain with all that's in it",
+        "tags": [
+          "domains"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "domains.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a domain",
+        "tags": [
+          "domains"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "domains.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of a domain",
+        "tags": [
+          "domains"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/domains/{domain}/exists": {
+      "get": {
+        "operationId": "domains.exists",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exists"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Whether there's a domain",
+        "tags": [
+          "domains"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/objects": {
+      "get": {
+        "operationId": "objects.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "external",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "What it's called where it was imported from.",
+            "in": "query",
+            "name": "externalId",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "What an app that looks at code calls it.",
+            "in": "query",
+            "name": "handle",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A label that it has, as `name` or `name:value`.",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "What it's directly in.",
+            "in": "query",
+            "name": "parent",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Status"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "technology",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Words in its name, caption or description.",
+            "in": "query",
+            "name": "text",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ObjectKind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page2"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists objects by name",
+        "tags": [
+          "objects"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "objects.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewObject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds an object to the model",
+        "tags": [
+          "objects"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/objects/{object}": {
+      "delete": {
+        "operationId": "objects.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes an object with all that's in it, and its connections",
+        "tags": [
+          "objects"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "objects.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives an object",
+        "tags": [
+          "objects"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "objects.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObjectFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of an object, or moves it",
+        "tags": [
+          "objects"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    }
+  },
+  "security": [
+    {
+      "key": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "{address}/api/v1",
+      "variables": {
+        "address": {
+          "default": "http://localhost:8080",
+          "description": "Where your server is."
+        }
+      }
+    }
+  ]
+}

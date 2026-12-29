@@ -645,6 +645,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                     group_parent,
                     external_id: external,
                     handles: vec![],
+                    labels: Default::default(),
                     created: 0,
                     updated: 0,
                     extra: Map::new(),

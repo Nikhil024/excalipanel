@@ -122,3 +122,10 @@ dialog form { gap: 1.1rem; }
   .tabs { gap: 0 1.1rem; }
 }
 @media (prefers-reduced-motion: no-preference) { button, .button { transition: border-color .12s; } }
+
+/* ---- tables and code ---- */
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--field); font-weight: 400; }
+thead th { color: var(--weak); font-size: .9rem; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+code { font-family: ui-monospace, monospace; font-size: .9em; color: var(--weak); overflow-wrap: anywhere; }

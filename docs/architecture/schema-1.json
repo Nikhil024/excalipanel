@@ -105,6 +105,7 @@
         "groupParent": { "$ref": "#/$defs/id", "description": "The group that a group is in." },
         "externalId": { "type": "string" },
         "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
+        "labels": { "type": "object", "additionalProperties": { "type": "string" }, "description": "What other programs noted about it." },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }
@@ -126,6 +127,7 @@
         "technologies": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Technologies." },
         "externalId": { "type": "string" },
         "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
+        "labels": { "type": "object", "additionalProperties": { "type": "string" }, "description": "What other programs noted about it." },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }

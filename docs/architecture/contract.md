@@ -72,6 +72,8 @@ domain, and its name isn't shown.
 | `component` | An app or a store | `component` | None |
 | `group` | A root | All | None |
 
+- `labels` of an object or a connection is what other programs noted about it, by names of their own. They come and go one by one, and are left out of
+  copies, exchange files and links
 - `domain` is always that of the parent. `move` keeps it so for all that's inside.
 - An object can be on no diagram at all, and is there at most once on each. The same goes for connections.
 - Objects on a diagram don't have to be inside its scope, but the scope itself can't be on it.

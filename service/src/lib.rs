@@ -13,6 +13,7 @@ pub mod identity;
 pub mod invites;
 pub mod jobs;
 pub mod joining;
+pub mod keys;
 pub mod library;
 pub mod mail;
 pub mod links;
@@ -22,6 +23,7 @@ pub mod policy;
 pub mod shown;
 pub mod store;
 pub mod teams;
+pub mod v1;
 pub mod viewer;
 
 pub use error::{Error, Result};
@@ -36,6 +38,8 @@ pub struct Service {
     pub store: Arc<store::Store>,
     pub hub: hub::Hub,
     pub identity: identity::Identity,
+    pub meters: keys::Meters,
+    pub asked: v1::Asked,
     /// In milliseconds since 1970. Another one in tests.
     pub clock: Clock,
 }
@@ -53,7 +57,7 @@ impl Service {
         store.db().execute("DELETE FROM due WHERE done = 0", [])?;
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
-        Ok(Arc::new(Service { hub, store, identity, clock, config }))
+        Ok(Arc::new(Service { hub, store, identity, clock, config, meters: Default::default(), asked: Default::default() }))
     }
 
     pub fn now(&self) -> i64 {

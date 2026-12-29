@@ -24,7 +24,7 @@ use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;
 
 pub type App = Arc<Service>;
-type Asking = HashMap<String, String>;
+pub(crate) type Asking = HashMap<String, String>;
 
 const MB: usize = 1 << 20;
 
@@ -81,6 +81,7 @@ pub fn router(s: App) -> Router {
         .merge(crate::pages::api_routes())
         .merge(crate::comments::routes())
         .merge(crate::links::routes())
+        .merge(crate::v1::routes())
         .fallback(async || Error::NotFound)
         .layer(DefaultBodyLimit::max(64 * MB));
     Router::new()

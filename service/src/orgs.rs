@@ -25,12 +25,14 @@ pub struct Settings {
     pub ai_models: Vec<String>,
     /// Whether apps get at it with keys of their own.
     pub integrations: bool,
+    /// What assistants may do in the name of whoever lets them in: `off`, `read` or `write`.
+    pub assistants: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         // what gives something away has to be turned on
-        Settings { line: "curved".into(), editors_invite: false, links: false, editors_share: false, ai: false, ai_models: vec![], integrations: false }
+        Settings { line: "curved".into(), editors_invite: false, links: false, editors_share: false, ai: false, ai_models: vec![], integrations: false, assistants: "off".into() }
     }
 }
 
@@ -124,8 +126,15 @@ pub(crate) fn settings_of(db: &Connection, organization: &str) -> Result<Setting
     Ok(serde_json::from_str(&s)?)
 }
 
-/// The role of somebody in an organization. If they aren't in it, it's as if it weren't there.
+/// The role of somebody in an organization, or of a key. If they aren't in it, it's as if it weren't there.
 pub fn role(db: &Connection, organization: &str, user: &str) -> Result<Role> {
+    match member_role(db, organization, user) {
+        Err(Error::NotFound) => crate::keys::role(db, organization, user),
+        r => r,
+    }
+}
+
+pub(crate) fn member_role(db: &Connection, organization: &str, user: &str) -> Result<Role> {
     let r = db.query_row("SELECT role FROM members WHERE organization = ? AND user = ?", params![organization, user], |r| read::<Role>(r.get(0)?)).optional()?;
     r.ok_or(Error::NotFound)
 }
@@ -137,8 +146,15 @@ pub fn admin(db: &Connection, organization: &str, user: &str) -> Result<()> {
     }
 }
 
-/// What somebody may do with a landscape. If that's nothing, it's as if it weren't there.
+/// What somebody may do with a landscape, or a key. If that's nothing, it's as if it weren't there.
 pub fn caller(db: &Connection, landscape: &str, user: &str) -> Result<Caller> {
+    match member(db, landscape, user) {
+        Err(Error::NotFound) => crate::keys::caller(db, landscape, user),
+        r => r,
+    }
+}
+
+pub(crate) fn member(db: &Connection, landscape: &str, user: &str) -> Result<Caller> {
     let q = "SELECT l.organization, m.role, m.everywhere, g.access, u.name FROM landscapes l
         JOIN members m ON m.organization = l.organization AND m.user = ?2
         JOIN users u ON u.id = m.user
@@ -176,10 +192,15 @@ impl Service {
         let db = self.store.db();
         let mut q = db.prepare_cached("SELECT o.id, o.name, o.settings, m.role FROM organizations o JOIN members m ON m.organization = o.id WHERE m.user = ? ORDER BY o.name COLLATE NOCASE, o.id")?;
         let rows = q.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, read::<Role>(r.get(3)?)?)))?;
-        rows.map(|r| {
+        let all: Vec<Organization> = rows.map(|r| {
             let (id, name, settings, role) = r?;
             Ok(Organization { id, name, settings: serde_json::from_str(&settings)?, role })
-        }).collect()
+        }).collect::<Result<_>>()?;
+        if let (true, Some(id)) = (all.is_empty(), crate::keys::organization_of(&db, user)?) {
+            let name = db.query_row("SELECT name FROM organizations WHERE id = ?", [&id], |r| r.get(0))?;
+            return Ok(vec![Organization { settings: settings_of(&db, &id)?, role: role(&db, &id, user)?, id, name }]);
+        }
+        Ok(all)
     }
 
     pub fn organization(&self, id: &str, user: &str) -> Result<Organization> {
@@ -221,6 +242,9 @@ impl Service {
             let s: Settings = serde_json::from_value(now).map_err(|e| Error::Bad(format!("The settings can't be read: {e}.")))?;
             if !matches!(s.line.as_str(), "curved" | "straight" | "orthogonal") {
                 return Err(Error::Bad("Lines are curved, straight or orthogonal.".into()));
+            }
+            if !matches!(s.assistants.as_str(), "off" | "read" | "write") {
+                return Err(Error::Bad("Assistants are off, or they read or write.".into()));
             }
             t.execute("UPDATE organizations SET settings = ? WHERE id = ?", params![serde_json::to_string(&s)?, id])?;
             Ok(())

@@ -306,7 +306,7 @@ function newOrganization() {
 
 // ------------------------------------------------------------------------------- an organization
 
-const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['settings', 'Settings']];
+const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['settings', 'Settings']];
 
 async function organization(id, part) {
   const o = me.organizations.find(x => x.id === id);
@@ -314,10 +314,10 @@ async function organization(id, part) {
   const isAdmin = o.role === 'admin';
   const invites = isAdmin || o.role === 'editor' && o.settings.editorsInvite;
   const waiting = isAdmin ? (await get(`/organizations/${id}/requests`)).filter(r => !r.settled).length : 0;
-  const parts = PARTS.filter(([p]) => isAdmin || !['requests', 'settings'].includes(p) && (p !== 'invitations' || invites));
+  const parts = PARTS.filter(([p]) => isAdmin || !['requests', 'programs', 'settings'].includes(p) && (p !== 'invitations' || invites));
   if (!parts.some(p => p[0] === part)) return gone();
   const to = `/organizations/${id}`;
-  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, settings: settingsPage }[part]({ o, to, isAdmin });
+  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, settings: settingsPage }[part]({ o, to, isAdmin });
   show(`${parts.find(p => p[0] === part)[1]} of ${o.name}`, h('h1', {}, o.name),
     h('nav', { class: 'tabs', 'aria-label': o.name }, parts.map(([p, name]) => h('a', { href: `/o/${id}` + (p && '/' + p), 'aria-current': p === part ? 'page' : null }, name,
       p === 'requests' && waiting > 0 && h('span', { class: 'count' }, String(waiting), h('span', { class: 'hidden' }, ' waiting'))))),
@@ -659,7 +659,7 @@ async function settingsPage({ o, to }) {
       set('editorsInvite', 'Editors can invite people', 'With no more than they have themselves. Admins always can.'),
       set('links', 'There can be links to landscapes', 'Whoever has such a link sees what it’s for, without signing in.'),
       set('editorsShare', 'Editors can make links too', 'Only counts if there can be links.'),
-      set('integrations', 'Other programs can get at landscapes', 'With keys of their own, which admins make.'))),
+      set('integrations', 'Other programs can get at landscapes', 'With keys of their own, which admins make under Programs.'))),
     await domainsPart(to),
     section('AI', h('div', { class: 'card' },
       set('ai', 'AI may be used on landscapes of this organization', 'As long as this is off, the app refuses it for everybody here, whatever they’ve set on their computer. It can’t keep anybody from copying texts to another program.'),

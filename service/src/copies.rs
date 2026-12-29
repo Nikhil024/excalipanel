@@ -118,8 +118,8 @@ impl Cleaner {
     }
 
     fn fields(&mut self, m: &mut Map<String, Value>) {
-        for (key, what) in [("author", "people"), ("handles", "handles"), ("externalId", "handles")] {
-            if m.get(key).is_some_and(|v| v.is_string() || v.is_array()) {
+        for (key, what) in [("author", "people"), ("handles", "handles"), ("externalId", "handles"), ("labels", "handles")] {
+            if m.get(key).is_some_and(|v| v.is_string() || v.is_array() || key == "labels" && v.is_object()) {
                 m.remove(key);
                 self.out(what, 1);
             }

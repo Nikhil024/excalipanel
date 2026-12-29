@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 const PAGE: &str = include_str!("../web/admin/index.html");
 const SCRIPT: &str = include_str!("../web/admin/app.js");
 const STYLE: &str = include_str!("../web/admin/app.css");
+const PROGRAMS: &str = include_str!("../web/admin/programs.js");
 const ICON: &str = include_str!("../web/admin/icon.svg");
 
 /// Only what's from this server, and no script or style that's in the page itself.
@@ -24,7 +25,7 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes()];
+    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 
@@ -35,6 +36,7 @@ pub fn routes() -> Router<App> {
         r = r.route(p, get(page));
     }
     r.route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
+        .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
         .route("/admin/app.css", get(async || file("text/css; charset=utf-8", STYLE)))
         .route("/admin/icon.svg", get(async || file("image/svg+xml", ICON)))
 }

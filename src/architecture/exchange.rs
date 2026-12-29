@@ -622,6 +622,7 @@ impl Export<'_> {
     fn object(&self, o: &Object, left: &mut Left) -> XObject {
         let parent = o.parent.as_ref().and_then(|p| self.model.objects.get(p)).filter(|p| p.kind != ObjectKind::Root);
         left.out("unknown fields", o.extra.len());
+        left.out("labels of other programs", o.labels.len());
         XObject {
             id: o.id.clone(),
             name: self.text(&o.name),
@@ -646,6 +647,7 @@ impl Export<'_> {
 
     fn connection(&self, c: &Connection, left: &mut Left) -> XConnection {
         left.out("unknown fields", c.extra.len());
+        left.out("labels of other programs", c.labels.len());
         XConnection {
             id: c.id.clone(),
             name: self.text(&c.name),

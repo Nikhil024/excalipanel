@@ -35,6 +35,7 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_SMTP_USER`, `_SMTP_PASSWORD` | If it wants to know who sends |
 | `EXCALIPANEL_MAIL_FROM` | Who mail is from, such as `Excalipanel <diagrams@example.com>`. Needed along with `_SMTP` |
 | `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept |
+| `EXCALIPANEL_API_LIMITS` | How many requests the keys of an organization have in a minute: `read=600,write=180,import=10,export=30`, if nothing is said |
 | `EXCALIPANEL_INSECURE` | `yes` to start without `https`, which only makes sense where nobody else can listen in |
 
 For Caddy, this is all:
