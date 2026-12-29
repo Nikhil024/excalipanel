@@ -3,7 +3,7 @@
 use super::{EXPECTED, IDEMPOTENCY, Operation, REVISION};
 use crate::Service;
 use crate::error::{Error, Result, checked};
-use crate::keys::Key;
+use crate::keys::{ANSWERED, Key};
 use crate::orgs::{Caller, caller};
 use crate::policy::Right;
 use axum::body::{Body, Bytes};
@@ -17,6 +17,7 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use rusqlite::params;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -60,6 +61,10 @@ pub struct Call {
     path: HashMap<String, String>,
     headers: HeaderMap,
     made: Cell<u32>,
+    /// What new ids are made from if it's asked for again, see `begin`.
+    seed: String,
+    /// Whether somebody was faster, so that all of it has to be looked at again.
+    raced: Cell<bool>,
 }
 
 /// What's sent back.
@@ -140,7 +145,7 @@ impl Answer {
 
 impl Call {
     pub(super) fn new(s: Arc<Service>, key: Key, op: &'static Operation, path: HashMap<String, String>, raw_query: String, headers: HeaderMap, body: Bytes) -> Call {
-        Call { s, key, body, raw_query, op, path, headers, made: Cell::new(0) }
+        Call { s, key, body, raw_query, op, path, headers, made: Cell::new(0), seed: String::new(), raced: Cell::new(false) }
     }
 
     pub(super) fn whole_path(&self) -> String {
@@ -181,7 +186,8 @@ impl Call {
 
     /// Whether all that's after `?` is known, and what's expected can be. What isn't would look as if it had been heeded.
     pub(super) fn known(&self) -> Result<()> {
-        if self.op.beside && self.header(EXPECTED).is_some() {
+        let has_none = self.op.beside || !self.op.path.starts_with("/landscapes/{landscape}");
+        if has_none && self.header(EXPECTED).is_some() {
             return Err(Error::Bad("This has no revision, so none can be expected.".into()));
         }
         let known = self.op.known_queries();
@@ -212,13 +218,33 @@ impl Call {
         self.body()
     }
 
+    /// Has an `Idempotency-Key` give the same ids again for a day, for the same request. `print` is what tells that from others.
+    pub(super) fn begin(&mut self, word: &str, print: &str) -> Result<()> {
+        let (now, db) = (self.s.now(), self.s.store.db());
+        let q = "INSERT INTO words (key, request, seed, time) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET seed = excluded.seed, time = excluded.time WHERE time <= ?5";
+        db.execute(q, params![self.key.id, word, crate::new_id(), now, now - ANSWERED])?;
+        let seed: String = db.query_row("SELECT seed FROM words WHERE key = ? AND request = ?", params![self.key.id, word], |r| r.get(0))?;
+        self.seed = format!("{seed} {print}");
+        Ok(())
+    }
+
+    /// Does it, and once more if somebody else changed something in the meantime and nobody said by which revision they go.
+    pub(super) fn carried_out(&self, does: impl Fn(&Call) -> Result<Answer>) -> Result<Answer> {
+        for _ in 0..60 {
+            self.made.set(0);
+            self.raced.set(false);
+            match does(self) {
+                Err(_) if self.raced.get() => {}
+                done => return done,
+            }
+        }
+        Err(Error::Conflict("Others change this all the time. Try again.".into()))
+    }
+
     /// A new id. If the same is asked for again, with an `Idempotency-Key`, it's the same one.
     pub fn new_id(&self) -> Id {
         self.made.set(self.made.get() + 1);
-        match self.header(IDEMPOTENCY) {
-            Some(k) => crate::print_of(&format!("{} {} {} {k}", self.key.id, self.made.get(), self.op.id))[..24].into(),
-            None => crate::new_id(),
-        }
+        if self.seed.is_empty() { crate::new_id() } else { crate::print_of(&format!("{} {}", self.made.get(), self.seed))[..24].into() }
     }
 
     /// What the key may do with a landscape. Fails if it isn't enough.
@@ -263,11 +289,23 @@ impl Call {
 
     /// Has something done with a landscape. `seen` is the revision it was worked out from.
     pub fn ask(&self, landscape: &str, seen: u64, deed: Deed) -> Result<Arc<Delta>> {
-        let base = self.expected()?.unwrap_or(seen);
-        if base > seen {
-            return Err(Error::Bad(format!("There's no revision {base} yet.")));
+        self.send(landscape, self.new_id(), seen, deed)
+    }
+
+    /// The same with an id for the request. If others changed something since `Expected-Revision`, a change is put together with that. Anything
+    /// else is only done if it's still as it was when it was looked at.
+    pub(super) fn send(&self, landscape: &str, id: Id, seen: u64, deed: Deed) -> Result<Arc<Delta>> {
+        let expected = self.expected()?;
+        if let Some(e) = expected.filter(|e| *e > seen) {
+            return Err(Error::Bad(format!("There's no revision {e} yet.")));
         }
-        self.s.hub.ask(landscape, &self.key.id, &Request { id: self.new_id(), base, deed })
+        let hub = &self.s.hub;
+        if let (Some(base), Deed::Change { .. }) = (expected, &deed) {
+            return hub.ask_whole(landscape, &self.key.id, &Request { id, base, deed });
+        }
+        let done = hub.ask_as_it_is(landscape, &self.key.id, &Request { id, base: seen, deed });
+        self.raced.set(done == Err(Error::Behind));
+        done
     }
 
     /// How many are asked for, and what the ones before end with. For lists that are too long to be looked through as a whole.

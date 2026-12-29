@@ -373,9 +373,13 @@ fn an_assistant_is_never_more_than_a_person() {
     settings("write");
     assert_eq!(k.send("POST", &at(&l), new("Two")).status, 201);
     ann.send("DELETE", &format!("/organizations/{o}/members/{}", ben.id), None);
-    assert_eq!(k.get(&at(&l)).status, 404);
+    assert_eq!(k.get(&at(&l)).status, 401);
     // ben can take back what's theirs, and not a key of the organization
     s.join(&o, &ben, "viewer", "view");
+    assert_eq!(k.get(&at(&l)).status, 401, "it doesn't come back with Ben");
+    let (id, key) = s.s.add_assistant(&o, &ben.id, &n(Level::Read)).unwrap();
+    let k = Program { id, key, ..k };
+    assert_eq!(k.get(&at(&l)).status, 200);
     let theirs = ann.program(&o, "Sync", "write", &[]);
     assert_eq!(ben.send("DELETE", &format!("/organizations/{o}/keys/{}", theirs.id), None).status, 403);
     assert_eq!(ben.send("DELETE", &format!("/organizations/{o}/keys/{}", k.id), None).status, 204);

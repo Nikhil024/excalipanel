@@ -414,13 +414,13 @@ fn technology_operations() -> Vec<Operation> {
         op(Method::GET, "/organizations/{organization}/technologies/{technology}", "technologies.get", "Gives a technology of the organization").like(&["organizations/technologies/get"]).gives::<Own>()
             .does(|c| Answer::json(own(c, &c.id("organization")?, &c.id("technology")?)?)),
         op(Method::POST, "/organizations/{organization}/technologies", "technologies.create", "Adds a technology that only the organization has").like(&["organizations/technologies/create"])
-            .needs(Level::Admin).body::<NewOrganizationTechnology>().gives::<Own>().does(|c| {
+            .needs(Level::Admin).body::<NewOrganizationTechnology>().gives::<Own>().most(8).does(|c| {
                 let (o, n) = (c.id("organization")?, c.body::<NewOrganizationTechnology>()?);
                 let id = c.s.add_technology(&o, &c.key.id, &NewTechnology { name: Some(n.name), description: Some(n.description), url: Some(n.url), picture: Some(n.picture) })?;
                 Answer::made(own(c, &o, &id)?)
             }),
         op(Method::PATCH, "/organizations/{organization}/technologies/{technology}", "technologies.update", "Changes some fields of a technology. Landscapes that have it keep it as it was")
-            .like(&["organizations/technologies/update"]).needs(Level::Admin).body::<OrganizationTechnologyFields>().gives::<Own>().does(|c| {
+            .like(&["organizations/technologies/update"]).needs(Level::Admin).body::<OrganizationTechnologyFields>().gives::<Own>().most(8).does(|c| {
                 let given = c.fields::<OrganizationTechnologyFields>()?;
                 let n: OrganizationTechnologyFields = c.body()?;
                 // null is what's there by default, which is nothing
@@ -438,7 +438,7 @@ fn technology_operations() -> Vec<Operation> {
                 Ok(Answer::file("image/png", "picture.png", c.s.technology_picture(Some((&o, &c.key.id)), &c.id("technology")?)?))
             }),
         op(Method::PUT, "/organizations/{organization}/technologies/{technology}/picture", "technologies.setPicture", "Gives a technology of the organization a picture, which is sent as it is")
-            .like(&["catalog/technologies/create-signed-icon-url"]).needs(Level::Admin).takes_file::<Picture>("image/*").gives::<Own>().does(|c| {
+            .like(&["catalog/technologies/create-signed-icon-url"]).needs(Level::Admin).takes_file::<Picture>("image/*").gives::<Own>().most(8).does(|c| {
                 if c.body.is_empty() {
                     return Err(Error::Bad("There's no picture in what was sent.".into()));
                 }

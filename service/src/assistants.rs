@@ -27,8 +27,9 @@ type Result<T, E = Error> = std::result::Result<T, E>;
 
 pub const TABLES: &str = "
 CREATE TABLE assistant_clients (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL, back TEXT NOT NULL, origin TEXT NOT NULL, created INTEGER NOT NULL
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, back TEXT NOT NULL, origin TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER
 ) STRICT;
+CREATE INDEX assistant_clients_since ON assistant_clients (created);
 CREATE TABLE assistant_codes (
   print TEXT PRIMARY KEY, client TEXT NOT NULL REFERENCES assistant_clients ON DELETE CASCADE, key TEXT NOT NULL REFERENCES keys ON DELETE CASCADE,
   back TEXT NOT NULL, challenge TEXT NOT NULL, ends INTEGER NOT NULL, used INTEGER
@@ -49,9 +50,12 @@ const TOKEN: i64 = 60 * MINUTE;
 const REFRESH: i64 = 60 * DAY;
 /// The answer with the next one can get lost, so the last one still does for this long.
 const AGAIN: i64 = MINUTE;
-/// How many programs can register in an hour: from one place, and altogether.
+/// How many programs can register in an hour from one place, and how many are kept that nobody has let in yet.
 const NEW_FROM_ONE: i64 = 30;
-const NEW: i64 = 1000;
+const NEW: i64 = 5000;
+/// How long one is known that was let in once, and one that never was.
+const KNOWN: i64 = 400 * DAY;
+const WAITS: i64 = 30 * DAY;
 const START: &str = "exa_";
 
 /// What programs are told if they ask for a token in vain. The words are those of OAuth.
@@ -71,7 +75,11 @@ impl From<rusqlite::Error> for No {
 
 impl IntoResponse for No {
     fn into_response(self) -> Response {
-        let status = if self.0 == "server_error" { StatusCode::INTERNAL_SERVER_ERROR } else { StatusCode::BAD_REQUEST };
+        let status = match self.0 {
+            "server_error" => StatusCode::INTERNAL_SERVER_ERROR,
+            "invalid_client" => StatusCode::UNAUTHORIZED,
+            _ => StatusCode::BAD_REQUEST,
+        };
         (status, [(header::CACHE_CONTROL, "no-store")], Json(json!({ "error": self.0, "error_description": self.1 }))).into_response()
     }
 }
@@ -148,10 +156,13 @@ impl Service {
     fn add_client(&self, name: &str, back: &[String], origin: &str) -> Result<Id> {
         let now = self.now();
         self.store.all(|t| {
-            let new = |q: &str, p: &str| t.query_row(q, params![now - 60 * MINUTE, p], |r| r.get::<_, i64>(0));
-            if new("SELECT count(*) FROM assistant_clients WHERE created > ?1 AND origin = ?2", origin)? >= NEW_FROM_ONE || new("SELECT count(*) FROM assistant_clients WHERE created > ?1 AND ?2 <> ''", "all")? >= NEW {
+            let since = now - 60 * MINUTE;
+            if t.query_row("SELECT count(*) FROM assistant_clients WHERE created > ? AND origin = ?", params![since, origin], |r| r.get::<_, i64>(0))? >= NEW_FROM_ONE {
                 return Err(Error::TooMany);
             }
+            // many together don't fill it up either, nor keep others out: those go that were never let in
+            let q = "DELETE FROM assistant_clients WHERE used IS NULL AND id IN (SELECT id FROM assistant_clients WHERE used IS NULL ORDER BY created DESC, id LIMIT -1 OFFSET ?)";
+            t.execute(q, [NEW - 1])?;
             let id = new_id();
             t.execute("INSERT INTO assistant_clients (id, name, back, origin, created) VALUES (?, ?, ?, ?, ?)", params![id, name, serde_json::to_string(back)?, origin, now])?;
             Ok(id)
@@ -179,6 +190,7 @@ impl Service {
         // the key itself isn't told to anybody, only what's made from it
         let (key, _) = self.add_assistant(&y.organization, user, &n)?;
         let code = secret();
+        self.store.db().execute("UPDATE assistant_clients SET used = ? WHERE id = ?", params![self.now(), y.client])?;
         let q = "INSERT INTO assistant_codes (print, client, key, back, challenge, ends) VALUES (?, ?, ?, ?, ?, ?)";
         self.store.db().execute(q, params![print_of(&code), y.client, key, y.back, y.challenge, self.now() + CODE])?;
         Ok(code)
@@ -281,7 +293,9 @@ impl Service {
         db.execute(q, params![now, now - DAY])?;
         let mut n = db.execute("DELETE FROM assistant_tokens WHERE ends < ?", [now - DAY])?;
         n += db.execute("DELETE FROM assistant_codes WHERE ends < ?", [now - DAY])?;
-        n += db.execute("DELETE FROM assistant_clients WHERE created < ? AND NOT EXISTS (SELECT 1 FROM assistant_tokens t WHERE t.client = assistant_clients.id)", [now - DAY])?;
+        let q = "DELETE FROM assistant_clients WHERE COALESCE(used, created) < CASE WHEN used IS NULL THEN ?1 ELSE ?2 END
+            AND NOT EXISTS (SELECT 1 FROM assistant_tokens t WHERE t.client = assistant_clients.id)";
+        n += db.execute(q, params![now - WAITS, now - KNOWN])?;
         Ok(n)
     }
 }
@@ -319,7 +333,9 @@ async fn server(State(s): State<App>) -> Json<Value> {
 }
 
 async fn register(State(s): State<App>, e: Extensions, headers: HeaderMap, b: Bytes) -> Result<Response, No> {
+    // whoever has a line has many addresses there: what's given out to one begins with the same three groups
     let from = crate::viewer::from(&e, &headers);
+    let from = if from.ends_with(':') { from.split_inclusive(':').take(3).collect() } else { from };
     let n: NewClient = serde_json::from_slice(&b[..b.len().min(64 << 10)]).map_err(|e| No("invalid_client_metadata", format!("It can't be read: {e}.")))?;
     if n.redirect_uris.is_empty() || n.redirect_uris.len() > 10 || !n.redirect_uris.iter().all(|u| can_go_back(u)) {
         return Err(No("invalid_redirect_uri", "It has to be https, http on the same computer, or an address of the app's own.".into()));
@@ -347,6 +363,11 @@ async fn token(State(s): State<App>, b: Bytes) -> Result<Response, No> {
         return Err(No("invalid_target", "That isn't here.".into()));
     }
     let client = given("client_id")?;
+    let (t, c) = (s.clone(), client.clone());
+    if !apart(move || Ok(t.store.db().query_row("SELECT 1 FROM assistant_clients WHERE id = ?", [c], |_| Ok(())).optional()?.is_some())).await? {
+        // so that it registers again
+        return Err(No("invalid_client", "It isn't known here, or not any more.".into()));
+    }
     let done = match given("grant_type")?.as_str() {
         "authorization_code" => {
             let (code, back, verifier) = (given("code")?, given("redirect_uri")?, given("code_verifier")?);
@@ -388,7 +409,7 @@ async fn assistants(State(s): State<App>, method: Method, headers: HeaderMap) ->
     apart(move || {
         let names: HashMap<Id, String> = s.organizations(&me.user)?.into_iter().map(|o| (o.id, o.name)).collect();
         let mut all = vec![];
-        for k in s.assistants(&me.user)?.into_iter().filter(|k| k.revoked.is_none()) {
+        for k in s.assistants(&me.user)?.into_iter().filter(|k| k.revoked.is_none() && k.ends.is_none_or(|e| e > s.now())) {
             let o: Id = s.store.db().query_row("SELECT organization FROM keys WHERE id = ?", [&k.id], |r| r.get(0))?;
             let mut v = json!(k);
             v["organization"] = json!(names.get(&o));

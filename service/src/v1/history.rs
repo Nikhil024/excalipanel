@@ -118,7 +118,8 @@ fn decide(c: &Call) -> Result<Answer> {
         }
         if !before.is_empty() {
             let mut all = n.decisions.clone().unwrap_or_else(|| now.decisions.clone());
-            all.extend(before.iter().filter(|b| !now.decisions.contains(b) && !n.decisions.as_ref().is_some_and(|d| d.contains(b))).cloned());
+            let more: Vec<Id> = before.iter().filter(|b| !all.contains(b)).cloned().collect();
+            all.extend(more);
             fields.insert("decisions".into(), json!(all));
         }
         let mut out = vec![Command::Patch { kind: Kind::Decision, id: id.clone(), fields }];
@@ -478,7 +479,7 @@ fn list_drafts(c: &Call) -> Result<Answer> {
 fn change_draft(c: &Call) -> Result<Answer> {
     let (l, id, given, n) = (c.id("landscape")?, c.id("draft")?, c.fields::<DraftFields>()?, c.body::<DraftFields>()?);
     c.may(&l, Right::Change)?;
-    let (x, seq) = Proposal::of(c, &l, &id)?;
+    let (x, mut seq) = Proposal::of(c, &l, &id)?;
     unchanged(c, &l, seq, |d| is_of_draft(d, &id))?;
     // before anything is done, so that it isn't only done by half
     if n.archived.is_some() && x.draft.status == DraftStatus::Merged {
@@ -487,10 +488,16 @@ fn change_draft(c: &Call) -> Result<Answer> {
     if given.contains_key("name") || given.contains_key("description") {
         let name = if given.contains_key("name") { n.name.unwrap_or_default() } else { x.draft.name };
         let description = if given.contains_key("description") { n.description.unwrap_or_default() } else { x.draft.description };
-        c.ask(&l, seq, Deed::DescribeDraft { draft: id.clone(), name, description })?;
+        seq = c.ask(&l, seq, Deed::DescribeDraft { draft: id.clone(), name, description })?.seq;
     }
     if let Some(archived) = n.archived {
-        c.ask(&l, seq, Deed::ArchiveDraft { draft: id.clone(), archived })?;
+        // the first half may be done already, so this doesn't begin with that again
+        while let Err(e) = c.ask(&l, seq, Deed::ArchiveDraft { draft: id.clone(), archived }) {
+            if e != Error::Behind {
+                return Err(e);
+            }
+            seq = Proposal::of(c, &l, &id)?.1;
+        }
     }
     let (x, r) = Proposal::of(c, &l, &id)?;
     Ok(Answer::json(x.info())?.of_revision(r))

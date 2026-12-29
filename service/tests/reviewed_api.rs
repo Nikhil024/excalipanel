@@ -1,4 +1,4 @@
-//! A review of the API for programs and of assistants. Each test says how it should be, and fails as long as it isn't.
+//! What a review of the API for programs and of assistants found, each with what shows that it's mended.
 
 mod support;
 use base64::Engine;
@@ -414,7 +414,9 @@ fn a_stranger_sends_nothing_large() {
     let mut c = std::net::TcpStream::connect(p.s.address.strip_prefix("http://").unwrap()).unwrap();
     let head = format!("POST /api/v1/landscapes/{}/objects HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 60000000\r\n\r\n", p.l);
     c.write_all(head.as_bytes()).unwrap();
-    c.write_all(&vec![b' '; 40 << 20]).unwrap();
+    // it's told while it still sends, which it can't if nobody takes it
+    let mut more = c.try_clone().unwrap();
+    std::thread::spawn(move || more.write_all(&vec![b' '; 40 << 20]));
     c.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
     let mut b = [0; 12];
     let n = c.read(&mut b).unwrap_or(0);

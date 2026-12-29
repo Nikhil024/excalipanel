@@ -10,7 +10,7 @@ use crate::keys::{Key, Level, Meter};
 use crate::orgs::caller;
 use crate::policy::Right;
 use crate::{Service, new_id};
-use axum::body::Bytes;
+use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -72,7 +72,7 @@ fn only_reads(tool: &str) -> Option<bool> {
 
 pub fn routes() -> Router<App> {
     // without anything that's told from here there's nothing to listen to, which is what the answer to all else says
-    Router::new().route("/mcp", post(asked).layer(axum::extract::DefaultBodyLimit::max(4 << 20)))
+    Router::new().route("/mcp", post(asked))
 }
 
 fn fail(id: &Value, code: i32, m: &str) -> Value {
@@ -89,7 +89,7 @@ fn sign_in(s: &App) -> Response {
     r
 }
 
-async fn asked(State(s): State<App>, headers: HeaderMap, b: Bytes) -> Response {
+async fn asked(State(s): State<App>, headers: HeaderMap, b: Body) -> Response {
     // a page somewhere else can't talk to this, even with a token
     let own = |o: &HeaderValue| o.to_str().is_ok_and(|o| s.config.address == o || s.config.address.starts_with(&format!("{o}/")));
     if headers.get(header::ORIGIN).is_some_and(|o| !own(o)) {
@@ -105,6 +105,7 @@ async fn asked(State(s): State<App>, headers: HeaderMap, b: Bytes) -> Response {
     if headers.get("mcp-protocol-version").is_some_and(|v| !VERSIONS.iter().any(|x| v == x)) {
         return Error::Bad(format!("This speaks the versions {}.", VERSIONS.join(", "))).into_response();
     }
+    let Ok(b) = axum::body::to_bytes(b, 4 << 20).await else { return Error::Bad("What was sent didn't arrive, or it's more than 4 MB.".into()).into_response() };
     let m = match serde_json::from_slice::<Value>(&b) {
         Ok(m) if m.is_object() => m,
         Ok(_) => return (StatusCode::BAD_REQUEST, Json(fail(&Value::Null, -32600, "One message at a time"))).into_response(),
@@ -144,7 +145,10 @@ fn answer(s: &Service, k: &Key, method: &str, p: &Value) -> Result<Value, (i32, 
         "tools/call" => {
             let tool = p["name"].as_str().unwrap_or_default();
             let Some(reads) = only_reads(tool) else { return Err((-32602, format!("There's no tool \"{tool}\""))) };
-            let done = if !reads && k.level == Level::Read { Err("You were only let in to read. Nothing was changed. The user can allow more by connecting again".into()) } else { s.tool(k, tool, &p["arguments"]) };
+            let asks = TOOLS.iter().find(|t| t["name"] == tool).map_or(Ok(()), |t| model_tools::fits(&t["inputSchema"], &p["arguments"], ""));
+            let done = if let Err(e) = asks {
+                Err(format!("{e}. Nothing was done"))
+            } else if !reads && k.level == Level::Read { Err("You were only let in to read. Nothing was changed. The user can allow more by connecting again".into()) } else { s.tool(k, tool, &p["arguments"]) };
             match done {
                 Ok(v) => json!({ "content": [{ "type": "text", "text": v.to_string() }] }),
                 Err(e) => json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
@@ -178,7 +182,7 @@ struct Seen {
 
 impl Seen {
     fn here<'a>(&'a self, id: &'a str, graph: &'a Graph) -> Here<'a> {
-        Here { id, revision: self.seq, project: &self.project, model: &self.project.model, graph }
+        Here { id, revision: self.seq, proposal: self.draft.as_deref(), project: &self.project, model: &self.project.model, graph }
     }
 }
 
@@ -212,7 +216,7 @@ impl Service {
             Planned::Do(t) => t,
         };
         let deed = Deed::Change { draft: seen.draft.clone(), label: todo.label.clone(), commands: todo.commands.clone() };
-        let d = self.hub.ask(&l, &k.id, &Request { id: new_id(), base: seen.seq, deed }).map_err(said)?;
+        let d = self.hub.ask_whole(&l, &k.id, &Request { id: new_id(), base: seen.seq, deed }).map_err(said)?;
         let after = self.looked_at(&l, args["proposal"].as_str())?;
         Ok(todo.answer(&after.project.model, d.seq))
     }
@@ -248,8 +252,8 @@ impl Service {
         let last = self.store.db().query_row(q, params![landscape, k.id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).optional()?;
         let Some((seq, delta)) = last else { return Ok(None) };
         let d: Delta = serde_json::from_str(&delta)?;
-        // what was done to a proposal, or that there's one, is taken back in the app
-        if d.changes.is_empty() {
+        // what was done to a proposal, or that there's one, is taken back in the app. So is a merge, of which this would only be a half
+        if d.changes.is_empty() || !d.versions.is_empty() || !d.drafts.is_empty() {
             return Ok(None);
         }
         let set = ChangeSet { revision: d.revision, changes: d.changes };

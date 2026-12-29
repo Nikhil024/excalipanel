@@ -191,11 +191,53 @@ fn count(v: &Value, k: &str) -> Result<Option<u64>, String> {
     }
 }
 
+/// Whether what a tool was called with is what it says it takes. What isn't known would look as if it had been heeded.
+pub fn fits(schema: &Value, v: &Value, at: &str) -> Result<(), String> {
+    let here = if at.is_empty() { "the arguments" } else { at };
+    let fine = match schema["type"].as_str() {
+        Some("object") => v.is_object() || at.is_empty() && v.is_null(),
+        Some("array") => v.is_array(),
+        Some("string") => v.is_string(),
+        Some("boolean") => v.is_boolean(),
+        Some("integer") => v.is_i64() || v.is_u64() || v.as_f64().is_some_and(|f| f.fract() == 0.0),
+        Some("number") => v.is_number(),
+        _ => true,
+    };
+    if !fine {
+        return Err(format!("{here} has to be of the type {}", schema["type"].as_str().unwrap_or_default()));
+    }
+    if let Some(words) = schema["enum"].as_array().filter(|w| !w.contains(v)) {
+        return Err(format!("{here} can't be {v}, only {}", words.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")));
+    }
+    let below = |k: &str| if at.is_empty() { k.to_string() } else { format!("{at}.{k}") };
+    if let Some(known) = schema["properties"].as_object() {
+        // null is the same as nothing
+        for (k, x) in v.as_object().into_iter().flatten().filter(|x| !x.1.is_null()) {
+            match known.get(k) {
+                Some(s) => fits(s, x, &below(k))?,
+                None if schema["additionalProperties"] == false => return Err(format!("there's no {} here, only {}", below(k), known.keys().cloned().collect::<Vec<_>>().join(", "))),
+                None => {}
+            }
+        }
+        if let Some(k) = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).find(|k| v[*k].is_null()) {
+            return Err(format!("{} is missing", below(k)));
+        }
+    }
+    if schema["items"].is_object() {
+        for (i, x) in v.as_array().into_iter().flatten().enumerate() {
+            fits(&schema["items"], x, &format!("{at}[{i}]"))?;
+        }
+    }
+    Ok(())
+}
+
 /// What a call is about: a model, and what it's called in the answers.
 pub struct Here<'a> {
     /// Of the project, or of the landscape on a server.
     pub id: &'a str,
     pub revision: u64,
+    /// The proposal that it's about, if it's not how things are now.
+    pub proposal: Option<&'a str>,
     pub project: &'a Project,
     /// The one of the project, or of a proposal in it.
     pub model: &'a Model,
@@ -335,7 +377,7 @@ impl Here<'_> {
     /// Says what a preview was of, so that only that can be confirmed.
     fn seal(&self, tool: &str, what: &Value) -> String {
         let mut h = DefaultHasher::new();
-        (self.id, self.revision, tool, what.to_string()).hash(&mut h);
+        (self.id, self.proposal, self.revision, tool, what.to_string()).hash(&mut h);
         format!("{:016x}", h.finish())
     }
 }
@@ -376,7 +418,7 @@ fn graph_of(s: &Session) -> Arc<Graph> {
 
 fn here<'a>(p: &'a Open, graph: &'a Graph) -> Here<'a> {
     let project = p.session.project();
-    Here { id: &project.id, revision: project.revision, project, model: p.session.current(), graph }
+    Here { id: &project.id, revision: project.revision, proposal: None, project, model: p.session.current(), graph }
 }
 
 /// Takes the last step of the current model back, under the name of an AI app. What's shown stays. Tells whether there was one.
@@ -445,6 +487,9 @@ impl App {
 
     /// Runs one of these tools.
     pub(crate) fn do_with_model(&mut self, ctx: &Context, tool: &str, args: &Value, who: &str) -> Answer {
+        if let Some(t) = tools().iter().find(|t| t["name"] == tool) {
+            fits(&t["inputSchema"], args, "").map_err(|e| format!("{e}. Nothing was done"))?;
+        }
         // what the user just did on the diagram in front belongs to the model
         if knows(tool) == Some(false) {
             self.keep_changes();

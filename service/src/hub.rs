@@ -5,7 +5,7 @@ use crate::orgs::{Caller, caller};
 use crate::policy::{self, Right, Role};
 use crate::store::Store;
 use crate::{Clock, new_id};
-use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, Request, joined};
+use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, Request, joined, joined_whole};
 use excalidraw_rs::architecture::{ChangeSet, Id, Kind, Model, Project, Session, Showing, files_of};
 pub use excalidraw_rs::architecture::images_of;
 use serde_json::Value;
@@ -33,6 +33,17 @@ pub struct Rights {
     pub user: Option<Id>,
 }
 
+/// What to do if others changed something since.
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    Joined,
+    /// Joined, but a list is one thing.
+    Whole,
+    /// Nothing.
+    AsItIs,
+}
+
+#[derive(Clone)]
 struct Past {
     seq: u64,
     model: Model,
@@ -143,32 +154,47 @@ impl Hub {
     /// from that. It doesn't ask who for.
     pub fn seen<T>(&self, landscape: &str, seq: u64, draft: Option<&str>, f: impl FnOnce(&Model) -> T) -> Result<T> {
         let l = self.live(landscape)?;
-        let m = {
+        let (past, now, there) = {
             let l = held(&l);
-            let past = l.past.iter().find(|p| p.seq == seq).ok_or(Error::Behind)?;
-            match draft {
-                None => past.model.clone(),
-                Some(d) => match past.drafts.iter().find(|x| x.0 == d) {
-                    Some(x) => x.1.clone(),
-                    None if l.project().drafts.iter().any(|x| x.id == d) => return Err(Error::Conflict("The proposal wasn't there then.".into())),
-                    None => return Err(Error::NotFound),
-                },
-            }
+            (l.past.iter().find(|p| p.seq == seq).cloned(), l.seq, draft.is_some_and(|d| l.project().drafts.iter().any(|x| x.id == d)))
+        };
+        let past = past.map_or_else(|| self.older(landscape, seq, now), Ok)?;
+        let m = match draft {
+            None => past.model,
+            Some(d) => match past.drafts.into_iter().find(|x| x.0 == d) {
+                Some(x) => x.1,
+                None if there => return Err(Error::Conflict("The proposal wasn't there then.".into())),
+                None => return Err(Error::NotFound),
+            },
         };
         Ok(f(&m))
     }
 
     /// Does what somebody asks for, if they may, and tells everybody. Gives what came of it.
     pub fn ask(&self, landscape: &str, user: &str, r: &Request) -> Result<Arc<Delta>> {
-        self.asked(landscape, user, r, false)
+        self.asked(landscape, user, r, How::Joined)
+    }
+
+    /// The same for a program, which means a list as it says it.
+    pub fn ask_whole(&self, landscape: &str, user: &str, r: &Request) -> Result<Arc<Delta>> {
+        self.asked(landscape, user, r, How::Whole)
+    }
+
+    /// How it was after an older change, from what's kept. It's not in memory after a restart, or if nobody had the landscape open.
+    fn older(&self, landscape: &str, seq: u64, now: u64) -> Result<Past> {
+        if seq > now || now - seq > MOST_MISSED as u64 {
+            return Err(Error::Behind);
+        }
+        let (p, seq) = self.store.landscape_at(landscape, seq).map_err(|e| if e == Error::NotFound { Error::Behind } else { e })?;
+        Ok(Past { seq, drafts: p.drafts.iter().map(|d| (d.id.clone(), d.model.clone())).collect(), model: p.model })
     }
 
     /// The same, but only if nothing at all was changed since. For what's worked out from all of a landscape, such as an import.
     pub fn ask_as_it_is(&self, landscape: &str, user: &str, r: &Request) -> Result<Arc<Delta>> {
-        self.asked(landscape, user, r, true)
+        self.asked(landscape, user, r, How::AsItIs)
     }
 
-    fn asked(&self, landscape: &str, user: &str, r: &Request, as_it_is: bool) -> Result<Arc<Delta>> {
+    fn asked(&self, landscape: &str, user: &str, r: &Request, how: How) -> Result<Arc<Delta>> {
         crate::error::checked(&r.id).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
         let l = self.live(landscape)?;
         let mut l = held(&l);
@@ -177,13 +203,17 @@ impl Hub {
             return Ok(Arc::new(d));
         }
         c.check(policy::needed(&r.deed))?;
-        if as_it_is && r.base != l.seq {
+        if how == How::AsItIs && r.base != l.seq {
             return Err(Error::Behind);
         }
+        let older = match &r.deed {
+            Deed::Change { .. } if r.base != l.seq && !l.past.iter().any(|p| p.seq == r.base) => Some(self.older(landscape, r.base, l.seq)?),
+            _ => None,
+        };
         self.change(&mut l, landscape, Some(&c), &r.id, |l, time| {
             match &r.deed {
                 Deed::Change { draft, label, commands } if r.base != l.seq => {
-                    let past = l.past.iter().find(|p| p.seq == r.base).ok_or(Error::Behind)?;
+                    let past = older.as_ref().or_else(|| l.past.iter().find(|p| p.seq == r.base)).ok_or(Error::Behind)?;
                     let of = |p: &Past| match draft {
                         None => Some(p.model.clone()),
                         Some(d) => p.drafts.iter().find(|x| x.0 == *d).map(|x| x.1.clone()),
@@ -192,7 +222,7 @@ impl Hub {
                     let p = l.session.project();
                     let d = draft.as_ref().map(|d| p.drafts.iter().find(|x| x.id == *d).cloned().ok_or_else(|| Error::Conflict("The proposal isn't there any more.".into()))).transpose()?;
                     let now = d.as_ref().map_or(&p.model, |d| &d.model);
-                    let new = joined(&base, d.as_ref(), now, commands, &c.name, time)?;
+                    let new = if how == How::Whole { joined_whole } else { joined }(&base, d.as_ref(), now, commands, &c.name, time)?;
                     if let Some(d) = draft {
                         l.session.show(Showing::Draft(d.clone()))?;
                     }

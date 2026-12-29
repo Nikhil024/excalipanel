@@ -23,6 +23,7 @@ What an assistant reads goes to the service behind it, with all names and descri
 An assistant on the web has to reach your server from there, so that doesn't work for one that's only inside of your network.
 
 A service that can't sign somebody in can use a [key](api.md) of the organization. What the organization has decided about assistants goes for that too.
+A key for admins can only change things here, as one that writes does, but it also changes what's locked.
 
 **What was tested:** the official MCP client for TypeScript, from registering to calling a tool, with a real browser for letting it in: `service/examples/assistant/try.mjs`. Claude Code
 2.1 connected with a key in a header; signing in from there wasn't tried. The other products in the table weren't, as they need accounts and a server on the web. Their lines go by their
@@ -58,6 +59,8 @@ It's OAuth 2.1 as MCP describes it: the server tells where to go (`/.well-known/
 on a page of the server, and the program gets a code that's good once, for two minutes, and only with the secret that only it has (PKCE, S256).
 
 - Any program can register, so its name proves nothing. That's why the page says where the answer goes. Only addresses that were registered count, letter by letter; only the port of `localhost` can differ
-- Tokens are good for an hour, and only at `/mcp`. What gets the next one works once. If an old one turns up again, somebody else has it, and everything ends
+- Tokens are good for an hour, and only at `/mcp`. What gets the next one works once, or again
+  within a minute if the answer got lost. If an old one turns up later, somebody else has it, and everything ends
 - The server keeps fingerprints of tokens and codes, and not themselves
 - An assistant that hasn't come back for 60 days has to ask again
+- If somebody leaves the organization or is taken out, what they let in ends for good, also if they come back

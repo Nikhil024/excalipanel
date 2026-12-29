@@ -258,7 +258,7 @@ pub fn operations() -> Vec<Operation> {
             }),
         op(Method::POST, "/landscapes", "landscapes.create", "Adds a landscape: an empty one, or with what's in a project").like(&["organizations/landscapes/create"])
             .needs(Level::Admin).counts_as(Meter::Import).body::<NewLandscape>().gives::<LandscapeDetails>()
-            .does(|c| {
+            .most(64).does(|c| {
                 let n: NewLandscape = c.body()?;
                 made(c, &c.s.new_landscape(&c.key.organization, &c.key.id, &c.new_id(), n.name.as_deref(), n.project)?)
             }),

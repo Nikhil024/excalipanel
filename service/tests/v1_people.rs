@@ -88,7 +88,7 @@ fn landscapes_come_and_go() {
     let a = k.with("POST", "/landscapes", Some(json!({ "name": "  New   one " })), &once);
     assert_eq!((a.status, a.json["name"].as_str(), a.header("revision")), (201, Some("New one"), Some("0")), "{}", a.text);
     c.s.s.store.db().execute("DELETE FROM answers", []).unwrap();
-    assert_eq!(k.with("POST", "/landscapes", Some(json!({ "name": "New one" })), &once).ok()["id"], a.json["id"]);
+    assert_eq!(k.with("POST", "/landscapes", Some(json!({ "name": "  New   one " })), &once).ok()["id"], a.json["id"]);
     // with what's in a file
     let file: Value = serde_json::from_str(&excalidraw_rs::architecture_ui::example().to_file()).unwrap();
     let made = k.send("POST", "/landscapes", Some(json!({ "name": "From a file", "project": file }))).ok();

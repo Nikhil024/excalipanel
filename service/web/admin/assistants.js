@@ -36,7 +36,10 @@ async function letIn() {
   };
   if (given('response_type') !== 'code' || given('code_challenge_method') !== 'S256' || !given('code_challenge')) return refused('The program asked in a way that isn’t safe.');
   const can = asks.organizations.filter(o => o.assistants !== 'off' && o.landscapes.length);
-  if (!can.length) return refused(asks.organizations.length ? 'None of your organizations lets assistants in. An admin can change that in the settings.' : 'You’re in no organization yet.');
+  if (!can.length) {
+    return refused(!asks.organizations.length ? 'You’re in no organization yet.' : asks.organizations.some(o => o.assistants !== 'off') ? 'There’s no landscape yet that you may see, and that it could work with.'
+      : 'None of your organizations lets assistants in. An admin can change that in the settings.');
+  }
 
   const org = pick(can.map(o => [o.id, o.name]), can[0].id);
   const places = h('div', { class: 'card', role: 'group', 'aria-label': 'Landscapes' });

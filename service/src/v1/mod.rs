@@ -87,6 +87,8 @@ pub struct Operation {
     pub header: Option<(&'static str, &'static str)>,
     /// The names of what can be after `?`, once somebody asked.
     queries: std::sync::OnceLock<Vec<String>>,
+    /// How much can be sent, in bytes.
+    pub most: usize,
     does: Does,
 }
 
@@ -98,7 +100,7 @@ pub fn op(method: Method, path: &'static str, id: &'static str, title: &'static 
     let looks = method == Method::GET;
     let (needs, meter) = if looks { (Level::Read, Meter::Read) } else { (Level::Write, Meter::Write) };
     let does: Does = Box::new(|_| Err(Error::Broken("nothing is done".into())));
-    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, beside: false, hides: false, header: None, queries: Default::default(), does })
+    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, beside: false, hides: false, header: None, queries: Default::default(), most: 4 << 20, does })
 }
 
 impl Describe {
@@ -139,6 +141,11 @@ impl Describe {
     }
     pub fn gives_file(mut self, mimes: &'static [&'static str]) -> Self {
         self.0.gives = Gives::File(mimes);
+        self
+    }
+    /// More can be sent than usually, in MB.
+    pub fn most(mut self, mb: usize) -> Self {
+        self.0.most = mb << 20;
         self
     }
     /// It works on a proposal too with `?draft=`, and if it only looks also on a version with `?version=`.
@@ -216,7 +223,7 @@ pub fn routes() -> Router<App> {
         ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], DOC.clone())
     }));
     for (i, o) in ALL.iter().enumerate() {
-        let does = move |State(s): State<App>, path: Path<HashMap<String, String>>, RawQuery(q): RawQuery, headers: HeaderMap, body: Bytes| asked(s, i, path.0, q, headers, body);
+        let does = move |State(s): State<App>, path: Path<HashMap<String, String>>, RawQuery(q): RawQuery, headers: HeaderMap, body: Body| asked(s, i, path.0, q, headers, body);
         let on = on(MethodFilter::try_from(o.method.clone()).expect("a common method"), does);
         r = r.route(&format!("/v1{}", o.path), on);
     }
@@ -238,7 +245,7 @@ fn told(r: &mut Response, a: &Allowance) {
     }
 }
 
-async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<String>, headers: HeaderMap, body: Bytes) -> Response {
+async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<String>, headers: HeaderMap, body: Body) -> Response {
     let o = &ALL[i];
     let who = async {
         let (token, t) = (bearer(&headers)?.to_string(), s.clone());
@@ -257,16 +264,29 @@ async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<St
     // what a key can't do anyway only counts as having looked
     let a = s.count(&key, if o.needs > key.level { Meter::Read } else { o.meter });
     let mut r = if a.fine {
+        // not before it's known who sends it
+        let body = match axum::body::to_bytes(body, o.most).await {
+            Ok(b) => b,
+            Err(_) => {
+                let mut r = Error::Bad(format!("What was sent didn't arrive, or it's more than {} MB.", o.most >> 20)).into_response();
+                told(&mut r, &a);
+                return r;
+            }
+        };
         let c = Call::new(s, key, o, path, query.unwrap_or_default(), headers, body);
         done(o, c).await.unwrap_or_else(|e| e.into_response())
     } else {
         Error::TooMany.into_response()
     };
     told(&mut r, &a);
+    if r.status() == StatusCode::TOO_MANY_REQUESTS && a.fine {
+        // it was too much for something else, such as another organization
+        r.headers_mut().insert(header::RETRY_AFTER, a.again.into());
+    }
     r
 }
 
-async fn done(o: &'static Operation, c: Call) -> Result<Response> {
+async fn done(o: &'static Operation, mut c: Call) -> Result<Response> {
     if o.needs > c.key.level {
         return Err(Error::NotAllowed(match c.key.level {
             Level::Read => "This key can only read.".into(),
@@ -279,7 +299,7 @@ async fn done(o: &'static Operation, c: Call) -> Result<Response> {
     let gate = if draws { &c.s.asked.drawing } else { &c.s.asked.work };
     let _turn = gate.clone().acquire_owned().await.map_err(|_| Error::TooMany)?;
     let again = if o.method == Method::GET { None } else { c.idempotency()? };
-    let Some(again) = again else { return apart(move || (o.does)(&c)?.response()).await };
+    let Some(again) = again else { return apart(move || c.carried_out(&o.does)?.response()).await };
     let doing = {
         let this = (c.key.id.clone(), again.clone());
         if !c.s.asked.doing.lock().unwrap_or_else(|e| e.into_inner()).insert(this.clone()) {
@@ -291,8 +311,8 @@ async fn done(o: &'static Operation, c: Call) -> Result<Response> {
         let _doing = doing;
         let own = if o.hides { c.secret()? } else { "" };
         let print = crate::print_of(&format!("{} {}\n{}\n{}{own}", o.id, c.whole_path(), c.raw_query, crate::store::digest(&c.body)));
-        let q = "SELECT print, status, headers, body FROM answers WHERE key = ? AND request = ?";
-        let known = c.s.store.db().query_row(q, params![c.key.id, again], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u16>(1)?, r.get::<_, String>(2)?, r.get::<_, Vec<u8>>(3)?))).optional()?;
+        let q = "SELECT print, status, headers, body FROM answers WHERE key = ? AND request = ? AND time > ?";
+        let known = c.s.store.db().query_row(q, params![c.key.id, again, c.s.now() - crate::keys::ANSWERED], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u16>(1)?, r.get::<_, String>(2)?, r.get::<_, Vec<u8>>(3)?))).optional()?;
         if let Some((p, status, headers, body)) = known {
             if p != print {
                 return Err(Error::Conflict("This Idempotency-Key was used for something else.".into()));
@@ -307,8 +327,9 @@ async fn done(o: &'static Operation, c: Call) -> Result<Response> {
             r.headers_mut().insert("idempotent-replay", HeaderValue::from_static("true"));
             return Ok(r);
         }
+        c.begin(&again, &print)?;
         // only what was done is kept. What went wrong changed nothing, and can be asked for again
-        let (a, kept) = match (o.does)(&c)? {
+        let (a, kept) = match c.carried_out(&o.does)? {
             Answer::Once { now, again } => (*now, Some(again.parts()?)),
             a => (a, None),
         };

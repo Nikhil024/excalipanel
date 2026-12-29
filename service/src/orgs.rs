@@ -241,7 +241,10 @@ impl Service {
             if ["integrations", "assistants", "links", "ai", "aiModels"].iter().any(|k| settings.get(*k).is_some_and(|v| now.get(*k) != Some(v))) {
                 people_only(t, user, "Only a person decides whether there are links, and whether programs, assistants and AI are let in.")?;
             }
+            let usual = serde_json::to_value(Settings::default())?;
             for (k, v) in settings {
+                // null is how it is if nobody decided anything
+                let v = if v.is_null() { &usual[k] } else { v };
                 let known = now.get(k).ok_or_else(|| Error::Bad(format!("There's no setting {k}.")))?;
                 if std::mem::discriminant(known) != std::mem::discriminant(v) {
                     return Err(Error::Bad(format!("{k} can't be that.")));

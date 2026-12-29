@@ -9,7 +9,7 @@ use crate::error::{Error, Result, checked};
 use crate::keys::Meter;
 use crate::policy::Right;
 use axum::http::Method;
-use excalidraw_rs::architecture::shared::{Deed, Request};
+use excalidraw_rs::architecture::shared::Deed;
 use excalidraw_rs::architecture::{
     Code, Command, Diagram, DiagramGroup, EdgeView, Error as Wrong, Id, Inside, Kind, Level, Model, ObjectKind, Placement, Record, Route, Style, draw_lines, lay_out, move_diagram, refit_after, tried,
     view,
@@ -467,7 +467,7 @@ pub(super) fn change(c: &Call, landscape: &str, label: &str, f: impl FnOnce(&Mod
         return Err(Error::Bad(format!("There's no revision {base} yet.")));
     }
     let commands = c.s.hub.seen(landscape, base, at.draft.as_deref(), |m| Ok::<_, Error>(with_frames(m, f(m)?, c.s.now())))??;
-    c.s.hub.ask(landscape, &c.key.id, &Request { id: request, base, deed: Deed::Change { draft: at.draft, label: label.into(), commands } })?;
+    c.send(landscape, request, now, Deed::Change { draft: at.draft, label: label.into(), commands })?;
     Ok(())
 }
 

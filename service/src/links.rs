@@ -74,10 +74,12 @@ pub struct Link {
     pub ends: Option<i64>,
     pub created: i64,
     made_by: Option<String>,
+    /// Whether the version or proposal that it was for was deleted.
+    gone: bool,
 }
 
 const FIELDS: &str = "k.id, k.landscape, l.organization, k.name, k.what, k.inside, k.source, k.salt, k.password, k.hosts, k.ends, k.created,
-    (SELECT u.name FROM names u WHERE u.id = k.made_by) FROM links k JOIN landscapes l ON l.id = k.landscape AND l.deleted IS NULL";
+    (SELECT u.name FROM names u WHERE u.id = k.made_by), k.gone FROM links k JOIN landscapes l ON l.id = k.landscape AND l.deleted IS NULL";
 
 fn read<T: serde::de::DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<T> {
     let s: String = r.get(i)?;
@@ -99,6 +101,7 @@ fn link(r: &Row) -> rusqlite::Result<Link> {
         ends: r.get(10)?,
         created: r.get(11)?,
         made_by: r.get(12)?,
+        gone: r.get(13)?,
     })
 }
 
@@ -321,6 +324,9 @@ pub fn reach(s: &Service, gate: &Gate, token: &str, session: Option<&str>) -> Re
         let q = "SELECT 1 FROM link_sessions WHERE print = ? AND link = ? AND ends > ?";
         let fine = session.map(|x| s.store.db().query_row(q, params![print_of(x), l.id, s.now()], |_| Ok(())).optional()).transpose()?.flatten();
         fine.ok_or(Shut::Password)?;
+    }
+    if l.gone {
+        return Err(Shut::Gone(if matches!(l.source, Source::Version(_)) { VERSION_GONE } else { DRAFT_GONE }));
     }
     let (seq, found) = s.hub.look(&l.landscape, |x| (x.seq, model_of(x.project(), &l.source)))?;
     let (m, label) = found?;

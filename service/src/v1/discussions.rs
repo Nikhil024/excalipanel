@@ -242,8 +242,15 @@ pub fn operations() -> Vec<Operation> {
         op(Method::PATCH, "/landscapes/{landscape}/comments/{comment}", "comments.update", "Resolves a comment or opens it again, or changes what it says, where it is, or its category").like(&["comments/update"])
             .beside().body::<CommentFields>().gives::<Comment>()
             .does(|c| {
-                let ((l, t), n) = (thread(c)?, c.body::<CommentFields>()?);
-                let n = Change { anchor: n.anchor.map(Into::into), category: n.category, pinned: n.pinned, resolved: n.resolved, text: n.text };
+                let ((l, t), given, n) = (thread(c)?, c.fields::<CommentFields>()?, c.body::<CommentFields>()?);
+                let null = |k: &str| given.get(k).is_some_and(serde_json::Value::is_null);
+                if null("text") || null("anchor") {
+                    return Err(Error::Bad("A comment is always on something, and says something.".into()));
+                }
+                let usual = |k: &str, v: Option<bool>| v.or(null(k).then_some(false));
+                let n = Change {
+                    anchor: n.anchor.map(Into::into), category: n.category.or(null("category").then(Category::default)), pinned: usual("pinned", n.pinned), resolved: usual("resolved", n.resolved), text: n.text,
+                };
                 Answer::json(comment(c, c.s.change_thread(&l, &c.key.id, &t.id, &n)?)?)
             }),
         op(Method::DELETE, "/landscapes/{landscape}/comments/{comment}", "comments.delete", "Deletes a comment with its answers. If others answered, only a key for admins can").like(&["comments/delete"]).beside()

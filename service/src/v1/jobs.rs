@@ -946,7 +946,7 @@ pub fn operations() -> Vec<Operation> {
     vec![
         op(Method::POST, "/landscapes/{landscape}/imports/check", "imports.check", "Says what importing a file would change, and what's wrong with it. Nothing is changed").needs(Level::Read).counts_as(Meter::Import)
             .query::<Importing>().takes_file::<ModelText>("text/plain").gives::<Found>().at()
-            .does(|c| {
+            .most(9).does(|c| {
                 let (l, q): (_, Importing) = (c.id("landscape")?, c.query()?);
                 c.may(&l, Right::Browse)?;
                 let of = source(&c.s, &l, c.at()?.draft.as_ref(), None)?;
@@ -955,7 +955,7 @@ pub fn operations() -> Vec<Operation> {
             }),
         op(Method::POST, "/landscapes/{landscape}/imports", "imports.begin", "Begins to import a file into a landscape, or into a proposal. With Expected-Revision only if nothing was changed since").like(&["landscapes/import/create"]).counts_as(Meter::Import)
             .query::<Importing>().takes_file::<ModelText>("text/plain").gives::<Job>().at()
-            .does(|c| {
+            .most(9).does(|c| {
                 let (l, q, draft): (_, Importing, _) = (c.id("landscape")?, c.query()?, c.at()?.draft);
                 let asked = Asked::Import { known: q.known.unwrap_or_default(), draft: draft.clone(), since: c.expected()? };
                 c.may(&l, asked.right())?;

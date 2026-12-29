@@ -37,6 +37,9 @@ CREATE TABLE answers (
   key TEXT NOT NULL REFERENCES keys ON DELETE CASCADE, request TEXT NOT NULL, print TEXT NOT NULL, status INTEGER NOT NULL, headers TEXT NOT NULL,
   body BLOB NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (key, request)
 ) STRICT;
+CREATE TABLE words (
+  key TEXT NOT NULL REFERENCES keys ON DELETE CASCADE, request TEXT NOT NULL, seed TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (key, request)
+) STRICT;
 ";
 
 /// What each begins with, so that a key that got somewhere it shouldn't be can be told from other words.
@@ -46,7 +49,7 @@ const MOST: i64 = 200;
 /// How long what was counted is kept.
 const COUNTED: i64 = 400;
 /// How long an answer is kept for whoever asks again because it got lost.
-const ANSWERED: i64 = DAY;
+pub const ANSWERED: i64 = DAY;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -380,7 +383,8 @@ impl Service {
             }
             let now = self.now();
             t.execute("DELETE FROM meters WHERE day < ?", [now.div_euclid(DAY) - COUNTED])?;
-            t.execute("DELETE FROM answers WHERE time < ?", [now - ANSWERED])?;
+            t.execute("DELETE FROM answers WHERE time <= ?", [now - ANSWERED])?;
+            t.execute("DELETE FROM words WHERE time <= ?", [now - ANSWERED])?;
             Ok(all.len())
         });
         if done.is_err() {

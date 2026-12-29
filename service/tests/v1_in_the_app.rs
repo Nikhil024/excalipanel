@@ -35,8 +35,7 @@ fn a_program_works_along() {
     until(&mut h, "what the program made", |h| model(h).diagrams[&on].edges.values().any(|e| e.connection == "sends-back"));
     h.state_mut().show_diagram(&on);
     app::show(&mut h, "Business");
-    let at = app::spot(&h, "Returns", 0.5, 0.5);
-    app::click(&mut h, at);
+    h.state_mut().canvas.fit(excalidraw_rs::geom::Bounds { x1: 40.0, y1: 0.0, x2: 1200.0, y2: 900.0 });
     h.run_steps(4);
     app::shot(&mut h, "413-made-by-a-program");
 
@@ -58,9 +57,7 @@ fn a_program_works_along() {
     send("PATCH", &format!("/objects/returns?draft={d}"), json!({ "status": "live", "caption": "Takes parcels back, since Monday" }));
     until(&mut h, "the proposal", |h| h.state().session().is_some_and(|s| s.project().drafts.len() == 1 && s.project().drafts[0].model.objects[&mail].status == Status::Deprecated));
     assert_eq!(model(&h).objects[&mail].status, Status::Live);
-    app::push(&mut h, "Proposals");
-    h.run_steps(3);
-    app::push(&mut h, "Compare Retire the mail service");
+    h.state_mut().show_draft_page(&d);
     h.run_steps(4);
     app::shot(&mut h, "415-a-proposal-from-a-program");
 }

@@ -128,7 +128,9 @@ fn a_link_follows_what_changes() {
     assert_eq!(new.as_object().unwrap().keys().collect::<Vec<_>>(), ["print"], "nothing else is told");
     let m = a.visit(&t, "/model");
     assert_eq!(m.json["print"], new["print"]);
-    assert!(m.text.contains("Corner shop") && !m.text.contains("\"Shop\"") && !m.text.contains("Ben"));
+    assert!(m.text.contains("Corner shop") && !m.text.contains("\"Shop\""));
+    // ids are of any letters, so only a whole word is somebody
+    assert!(!m.text.split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_').any(|w| w == "Ben"));
     // something that no link shows isn't even mentioned
     let c = a.ben.open(&a.l);
     let object = c.id("Corner shop");

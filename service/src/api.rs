@@ -83,7 +83,8 @@ pub fn router(s: App) -> Router {
         .merge(crate::links::routes())
         .merge(crate::v1::routes())
         .fallback(async || Error::NotFound)
-        .layer(DefaultBodyLimit::max(64 * MB));
+        .layer(DefaultBodyLimit::max(64 * MB))
+        .layer(middleware::from_fn_with_state(s.clone(), known_first));
     Router::new()
         .route("/health", get(health))
         .route("/sign-in", get(sign_in))
@@ -96,6 +97,19 @@ pub fn router(s: App) -> Router {
         .merge(crate::viewer::routes())
         .layer(middleware::from_fn(careful))
         .with_state(s)
+}
+
+/// Nobody sends something large before it's known who they are. Operations for programs look at that themselves.
+async fn known_first(State(s): State<App>, r: Asked, next: Next) -> Response {
+    let length = r.headers().get(header::CONTENT_LENGTH).and_then(|l| l.to_str().ok()?.parse::<usize>().ok());
+    let small = r.method() == Method::GET || length.is_some_and(|l| l <= 64 << 10) || length.is_none() && !r.headers().contains_key(header::TRANSFER_ENCODING);
+    if !small && !r.uri().path().starts_with("/v1/") {
+        let (headers, method) = (r.headers().clone(), r.method().clone());
+        if let Err(e) = me(&s, &headers, &method).await {
+            return e.into_response();
+        }
+    }
+    next.run(r).await
 }
 
 /// What every answer has, whatever it is.

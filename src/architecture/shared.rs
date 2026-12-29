@@ -321,6 +321,22 @@ fn inner(r: &Record) -> Map<String, Value> {
 /// What's asked for, as it is on a model that others changed since it was asked. That goes by the same rules as merging a
 /// proposal: what only one side changed is kept, and for anything else it says what both did, and nothing is done.
 pub fn joined(base: &Model, draft: Option<&Draft>, latest: &Model, commands: &[Command], author: &str, time: i64) -> Result<Model, Refusal> {
+    joined_as(base, draft, latest, commands, author, time, false)
+}
+
+/// The same for a program, which says what a list is and not what to add to it, and chooses ids. So a list that both changed is a list that
+/// both changed, and something new isn't put together with what somebody else made under its id.
+pub fn joined_whole(base: &Model, draft: Option<&Draft>, latest: &Model, commands: &[Command], author: &str, time: i64) -> Result<Model, Refusal> {
+    let new = commands.iter().filter_map(|c| if let Command::Put { record } = c { Some(record) } else { None });
+    let taken = new.filter_map(|r| latest.get(r.kind(), r.id()).filter(|_| base.get(r.kind(), r.id()).is_none()));
+    let taken: Vec<Overlap> = taken.map(|r| Overlap { kind: r.kind(), id: r.id().into(), field: String::new(), name: latest.name_of(r.kind(), r.id()), latest: None }).collect();
+    if !taken.is_empty() {
+        return Err(Refusal::Both(taken));
+    }
+    joined_as(base, draft, latest, commands, author, time, true)
+}
+
+fn joined_as(base: &Model, draft: Option<&Draft>, latest: &Model, commands: &[Command], author: &str, time: i64, whole: bool) -> Result<Model, Refusal> {
     let mut mine = base.clone();
     let mut t = Transaction { revision: 0, author: author.into(), time, label: String::new(), commands: commands.to_vec() };
     if let Some(d) = draft {
@@ -328,7 +344,7 @@ pub fn joined(base: &Model, draft: Option<&Draft>, latest: &Model, commands: &[C
     }
     run(&mut mine, &mut 0, &t)?;
     let d = Draft { base: Arc::new(base.clone()), model: mine, ..no_draft() };
-    let m = merge::merge(&d, latest, &Choices::new());
+    let m = merge::merge_as(&d, latest, &Choices::new(), whole);
     if !m.conflicts.is_empty() {
         return Err(Refusal::Both(m.conflicts.into_iter().map(Overlap::from).collect()));
     }
