@@ -247,3 +247,37 @@ fn it_can_be_read_and_worked_without_a_mouse() {
     h.run_steps(3);
     assert_eq!(*h.state().session().unwrap().showing(), Showing::Version(v));
 }
+
+/// Q04: texts of the pages stand out by 4.5 to 1 at least, as WCAG asks for, in the light and in the dark.
+#[test]
+fn texts_stand_out() {
+    use egui::Color32;
+    let light = |c: Color32| {
+        let part = |v: u8| {
+            let v = v as f64 / 255.0;
+            if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * part(c.r()) + 0.7152 * part(c.g()) + 0.0722 * part(c.b())
+    };
+    let mut h = start_in(None, None);
+    for dark in [false, true] {
+        h.state_mut().prefs.dark = dark;
+        h.run_steps(3);
+        let v = h.ctx.global_style().visuals.clone();
+        assert_eq!(v.dark_mode, dark);
+        let red = if dark { excalidraw_rs::ui::BAD_IN_DARK } else { excalidraw_rs::ui::BAD };
+        for (what, ink) in [("text", v.text_color()), ("weak text", v.weak_text_color()), ("red", red)] {
+            for (on, ground) in [("page", v.panel_fill), ("chosen line", v.widgets.active.bg_fill), ("field", v.widgets.inactive.bg_fill)] {
+                // red is only on pages and windows
+                if what == "red" && on != "page" {
+                    continue;
+                }
+                let seen = ground.blend(ink);
+                let (a, b) = (light(seen), light(ground));
+                let by = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                println!("{what} on a {on}, {}: {by:.1}", if dark { "dark" } else { "light" });
+                assert!(by >= 4.5, "{what} on a {on} stands out by {by:.2} only, with dark {dark}");
+            }
+        }
+    }
+}

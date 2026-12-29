@@ -91,6 +91,8 @@ pub fn apply_theme(ctx: &Context, dark: bool) {
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(8);
     v.override_text_color = Some(rgb(text));
+    // enough to be read, also on a line that's chosen
+    v.weak_text_alpha = 0.72;
     v.selection.bg_fill = accent(dark).gamma_multiply(0.35);
     v.selection.stroke = Stroke::new(1.0, accent(dark));
     v.text_edit_bg_color = Some(rgb(if dark { 0x1b1b20 } else { 0xf3f3f7 }));
@@ -2210,7 +2212,7 @@ pub fn item(ui: &mut Ui, label: &str, keys: &str) -> bool {
 /// One that takes something away.
 pub fn danger_item(ui: &mut Ui, label: &str) -> bool {
     ui.scope(|ui| {
-        ui.visuals_mut().override_text_color = Some(BAD);
+        ui.visuals_mut().override_text_color = Some(bad(ui));
         item(ui, label, "")
     })
     .inner
