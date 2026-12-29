@@ -1,0 +1,12 @@
+services:
+  web:
+    build: ./web
+    environment:
+      ORDERS_URL: http://orders:8080
+  orders:
+    build: ./services/orders
+    environment:
+      DATABASE_URL: postgres://orders@db/orders
+      STRIPE_API: https://api.stripe.com
+  db:
+    image: postgres:17

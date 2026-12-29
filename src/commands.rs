@@ -153,6 +153,9 @@ impl App {
                     add(p.name(), group, Does::Look(*p), self.page() == Some(*p));
                 }
                 add(t("arch.export_menu", "Export…"), group, Does::Run(|a, _| a.ask_give(None, None)), false);
+                for (name, run) in crate::architecture_ui::ASSISTS {
+                    add(name(), group, Does::Run(run), false);
+                }
                 add(t("arch.import", "Import"), group, Does::Look(crate::architecture_ui::Page::Import), false);
             }
             let bar = t("app.toolbar", "Toolbar");

@@ -242,6 +242,7 @@ impl App {
             Some(Part::Edge { connection, edge }) => self.inspect_connection(ui, &connection, &edge),
             _ => self.inspect_many(ui),
         }
+        self.assist_buttons(ui);
         ui.add_space(4.0);
         ui.separator();
         let open = self.architecture.inspector.look;

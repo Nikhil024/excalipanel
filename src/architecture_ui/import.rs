@@ -85,7 +85,7 @@ impl App {
         if choose {
             self.ask = Some(Ask::ImportModel);
         }
-        let about = "YAML or JSON, up to 8 MB. Each object needs an id, a name and a type, and says by id what it's in. The ids are kept, so the same file can be imported again.";
+        let about = "YAML, JSON or C4 diagrams of Mermaid, up to 8 MB. Each object needs an id, a name and a type, and says by id what it's in. The ids are kept, so the same file can be imported again.";
         ui.label(RichText::new(t("arch.import_about", about)).size(12.0).weak());
         ui.add_space(6.0);
         let Some(state) = self.session().map(|s| s.state()) else { return };
@@ -155,6 +155,7 @@ impl App {
             let s = t("arch.from_icepanel", "This looks like a file of IcePanel. It's read as far as its format is known, which was never checked with a real export. Compare what's below with the original.");
             ui.colored_label(crate::ui::accent(ui.visuals().dark_mode), RichText::new(s).size(12.0));
         }
+        import_notes(ui, &found.notes, &mut self.architecture.importing.line);
         for (what, n) in &found.skipped {
             let what = match &**what {
                 "diagrams" => t("arch.diagrams", "Diagrams"),
@@ -250,6 +251,25 @@ impl App {
     }
 }
 
+/// What was passed over or should be looked at. Each leads to its line.
+fn import_notes(ui: &mut Ui, notes: &[crate::architecture::Issue], line: &mut Option<usize>) {
+    if notes.is_empty() {
+        return;
+    }
+    let title = fill("arch.import_notes", "Worth a look: {count}", &[("count", &notes.len().to_string())]);
+    egui::CollapsingHeader::new(RichText::new(title).size(12.0)).id_salt("import notes").default_open(true).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("notes").max_height(110.0).show(ui, |ui| {
+            for n in notes {
+                let at = n.line.map(|l| fill("arch.line", "line {number}", &[("number", &l.to_string())])).unwrap_or_default();
+                let b = egui::Button::new(RichText::new(format!("{at}  {}", visual(&n.message))).size(12.0).weak()).frame(false).wrap();
+                if ui.add(b).clicked() {
+                    *line = n.line;
+                }
+            }
+        });
+    });
+}
+
 fn kind_of_record(k: Kind) -> &'static str {
     match k {
         Kind::Domain => t("arch.domain", "Domain"),
@@ -259,6 +279,7 @@ fn kind_of_record(k: Kind) -> &'static str {
         Kind::Tag => t("arch.tag", "Tag"),
         Kind::Technology => t("arch.technology", "Technology"),
         Kind::Team => t("arch.team", "Team"),
+        Kind::Diagram => t("arch.diagram", "Diagram"),
         _ => "",
     }
 }

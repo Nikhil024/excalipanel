@@ -175,6 +175,8 @@ pub enum Ask {
     OpenLibrary,
     /// A model for the architecture project.
     ImportModel,
+    /// A picture for an AI service to read, for the architecture project.
+    ReadPicture,
     /// A drawing for the diagram in front.
     BringIn,
     /// What the window for exports has.
@@ -184,7 +186,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::BringIn)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -194,7 +196,8 @@ impl Ask {
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
-            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json"]),
+            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
+            Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
             Ask::Give => (plain("arch.export", "Export"), &["json", "csv", "excalidraw", "md", "html", "txt", "pdf", "svg", "png"]),
@@ -248,6 +251,7 @@ pub struct Preferences {
     /// The code of the interface's language.
     pub language: String,
     pub ai: ai::Settings,
+    pub architecture_ai: architecture_ui::AiSettings,
     /// Only look for updates when asked to.
     pub no_update_check: bool,
     /// Leave out the instructions above the canvas.
@@ -1170,6 +1174,7 @@ impl App {
                 Ask::Open => self.open_path(ctx, &p),
                 Ask::OpenLibrary => self.open_library(ctx, &p),
                 Ask::ImportModel => self.import_file(ctx, &p),
+                Ask::ReadPicture => self.read_picture_file(&p),
                 Ask::BringIn => self.bring_in(ctx, &p),
                 Ask::Give => self.give_to(ctx, &p),
                 Ask::SaveLibrary => self.save_library(ctx, &p),
@@ -1378,7 +1383,7 @@ impl App {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml") || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid") || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }
