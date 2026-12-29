@@ -470,6 +470,7 @@ fn two_views(settings: Option<PathBuf>) -> H {
     let mut support = (*business).clone();
     support.id = "support".into();
     support.name = "Support".into();
+    support.order = 1.0;
     support.placements = business.placements.values().map(|p| (format!("s-{}", p.id), Placement { id: format!("s-{}", p.id), ..p.clone() })).collect();
     support.edges = business
         .edges
