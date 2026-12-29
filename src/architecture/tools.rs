@@ -576,6 +576,12 @@ impl Asking<'_> {
                 if !s.get("id").is_some_and(Value::is_string) {
                     s.insert("id".into(), json!((a.new_id)()));
                 }
+                for (k, one) in [("title", true), ("detail", false)] {
+                    if let Some(Value::String(t)) = s.get(k) {
+                        let t = if one { cleaned_line(t) } else { cleaned(t) };
+                        s.insert(k.into(), json!(t));
+                    }
+                }
                 for (k, kind) in [("object", Kind::Object), ("from", Kind::Object), ("to", Kind::Object), ("connection", Kind::Connection), ("flow", Kind::Flow)] {
                     if let Some(Value::String(id)) = s.get(k) {
                         let id = a.id(kind, id).map_err(|e| format!("{at}.{k}: {e}"))?;
@@ -738,7 +744,7 @@ impl Asking<'_> {
                     let p = at(o).ok_or_else(|| format!("\"{}\" isn't on that diagram", self.now.name_of(Kind::Object, o)))?;
                     c.push(Command::Unplace { diagram: id.clone(), placement: p.id.clone() });
                 }
-                let gone: HashSet<&Id> = objects.iter().filter_map(|o| at(o)).map(|p| &p.id).collect();
+                let gone: HashSet<&Id> = objects.iter().filter_map(at).map(|p| &p.id).collect();
                 for x in &connections {
                     let e = d.edges.values().find(|e| e.connection == *x).ok_or_else(|| format!("\"{}\" isn't on that diagram", self.now.name_of(Kind::Connection, x)))?;
                     if !gone.contains(&e.from) && !gone.contains(&e.to) {

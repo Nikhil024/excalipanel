@@ -355,7 +355,7 @@ impl App {
                 let (key, id) = (p.key, p.session.project().id.clone());
                 let answer = self.take_proposal(key, who, proposal);
                 if self.dialog.is_none() {
-                    self.say(ctx, fill("arch.ai_proposes", "{who} proposes something for the model", &[("who", who)]));
+                    self.say(ctx, fill("arch.ai_proposes", "{who} suggests something for the model", &[("who", who)]));
                 }
                 let mut v = json!({ "items": answer, "project": id });
                 v["next"] = json!("The user was asked to look at it. Nothing is in the model before that. Items that are waiting need a decision: tell the user which and why");

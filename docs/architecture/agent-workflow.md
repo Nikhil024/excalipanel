@@ -1,7 +1,7 @@
 # Model an architecture from code or a text
 
 Follow these steps when somebody asks you to make or extend an architecture model from files they chose, or from what they
-wrote. The outcome is a proposal in the app that they accept or not. You never write to the model yourself for this.
+wrote. The outcome is a list in the app that they accept or not, one by one. You never write to the model yourself for this.
 
 ## Rules
 

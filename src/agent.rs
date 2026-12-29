@@ -913,7 +913,12 @@ impl App {
                     }
                 };
                 self.ed.selected = before.1.into_iter().filter(|i| self.ed.get(i).is_some()).collect();
+                // the history of a project has who did it
+                let own = self.session_mut().map(|s| std::mem::replace(&mut s.author, who.clone()));
                 self.keep_changes();
+                if let (Some(own), Some(s)) = (own, self.session_mut()) {
+                    s.author = own;
+                }
                 let state = self.session().map(|s| s.state());
                 if let Some(v) = &mut self.arch {
                     v.agent = state;

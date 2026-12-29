@@ -223,6 +223,8 @@ fn without_leave_nothing_is_changed() {
     allow(&mut h);
     ok(&mut h, "update_elements", json!({ "elements": [{ "id": shop, "text": "Cart" }] }));
     assert_eq!(one(&h, &project, "Cart").id, id);
+    let s = h.state().session().unwrap();
+    assert_eq!((s.project().journal.last().unwrap().author.as_str(), s.author.as_str()), ("Claude Code", ""));
     let bank = placed(&h, &on, "Bank").unwrap().id;
     refused(&mut h, "add_elements", json!({ "elements": [{ "type": "arrow", "from": shop, "to": bank }] }), "connections");
     refused(&mut h, "update_elements", json!({ "elements": [{ "id": shop, "text": "Shopper" }] }), "Shopper");
@@ -441,7 +443,7 @@ fn how_things_are_now_is_what_counts() {
     push(&mut h, "Back to now");
     h.state_mut().toast = None;
     shot(&mut h, "207-proposal-waits");
-    push(&mut h, "Look at what's proposed (1)");
+    push(&mut h, "Look at what's suggested (1)");
     h.run_steps(3);
     assert_eq!(*h.state().session().unwrap().showing(), Showing::Current);
     push(&mut h, "Take over 1");
@@ -547,7 +549,7 @@ fn code_becomes_a_proposal() {
     assert!(h.query_by_label("Take over 0").is_some());
     push(&mut h, "Decide later");
     assert!(model(&h) == m && h.state().dialog.is_none());
-    push(&mut h, "Look at what's proposed (1)");
+    push(&mut h, "Look at what's suggested (1)");
     push(&mut h, "Add it: shop:services/orders/stock");
     push(&mut h, "Take over 1");
     h.run_steps(3);

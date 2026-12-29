@@ -35,9 +35,9 @@ pub enum ArchitectureDialog {
     Delete { kind: Kind, id: Id, name: String, gone: Vec<(String, Vec<String>)>, problem: Option<String> },
     Knowledge(super::KnowledgeDialog),
     /// Shows what an AI service would get, and then what it says.
-    Assist(super::Asking),
+    Assist(Box<super::Asking>),
     /// What somebody proposes, to be taken over or not.
-    Review(super::Review),
+    Review(Box<super::Review>),
 }
 
 pub fn level_word(l: Level) -> &'static str {

@@ -168,7 +168,7 @@ impl App {
     }
 
     fn open_asking(&mut self, a: Asking) {
-        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Assist(a)));
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Assist(Box::new(a))));
     }
 
     /// Asks for a picture to be read. If that's off, it says so instead.
@@ -249,7 +249,7 @@ impl App {
         let Some(project) = self.arch.as_ref().map(|v| v.project) else { return };
         let n = self.architecture.assist.proposals.iter().filter(|w| w.project == project).count();
         if n > 0 {
-            let text = fill("arch.look_at_proposals", "Look at what's proposed ({count})", &[("count", &n.to_string())]);
+            let text = fill("arch.look_at_suggested", "Look at what's suggested ({count})", &[("count", &n.to_string())]);
             if ui.add_sized(vec2(ui.available_width(), 26.0), egui::Button::new(RichText::new(text).size(13.0)).fill(ui.visuals().selection.bg_fill)).clicked() {
                 self.open_proposal(project);
             }
@@ -470,7 +470,7 @@ impl App {
                 match read_picture(&name, &text) {
                     Some(p) => {
                         let r = Review::of_picture(a.project, p, a.picture.take());
-                        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Review(r)));
+                        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Review(Box::new(r))));
                         return true;
                     }
                     None => a.problem = useless(),

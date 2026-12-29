@@ -2,7 +2,8 @@
 
 AI apps such as coding agents can read the models of your projects over [MCP](https://modelcontextprotocol.io), propose parts for
 them, and change them if you allow that. All of it stays between the app and this program on your computer. What the AI app sends
-on to its own service is up to that app: what it reads here can end up there, with descriptions and links as they are.
+on to its own service is up to that app: what it reads here can end up there, with descriptions and links as they are. Nothing is taken
+out for it, and domains that you leave out in the app's own AI aren't left out here.
 
 What the app itself can ask an AI service about is in [AI in the app](ai.md).
 
@@ -92,9 +93,9 @@ as well, and they can't make connections.
 
 The app doesn't ask you before each change: that's up to the AI app, which can tell from each tool whether it only reads.
 
-## Proposals from code or a text
+## Suggestions from code or a text
 
-![A proposal](screenshots/201-proposal.png)
+![What was found in code](screenshots/201-proposal.png)
 
 Give the app a folder, files or a description. It follows the [workflow](agent-workflow.md): it only reads, and proposes objects and connections
 with the place that shows each. You decide in a window, and nothing is kept before that.
@@ -121,8 +122,10 @@ and look at the history afterwards.
 
 ## Limits
 
-- **Not there:** tools for versions, for proposals of your own (drafts), for the history and for comments. No tool can read or change a
-  proposal or a version, not even by its id
+- **Not there:** tools for versions, for [proposals](history.md#proposals) (drafts), for the history and for comments. The tools above never
+  read or change a proposal or a version, not even one that's named by its id. Those for drawings are about the tab in front, whatever it
+  shows: they see a version, and can change a proposal if you allow changes. What `propose_model` suggests isn't one of these: it's a list
+  to choose from
 - Only projects that are open. `open_drawing` opens another by its path, which also shows it to you
 - 300 changes and 400 proposed objects in a call
 - An id is needed for all references. Names are only for searching, as two things can have the same

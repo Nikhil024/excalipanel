@@ -81,7 +81,6 @@ fn arguments(s: &str) -> Option<(Vec<String>, BTreeMap<String, String>, &str)> {
     let mut plain = vec![];
     let mut named = BTreeMap::new();
     let (mut now, mut key, mut quoted) = (String::new(), None::<String>, false);
-    let mut chars = s.char_indices();
     let mut some = false;
     let mut put = |now: &mut String, key: &mut Option<String>, was_quoted: bool| {
         let v = std::mem::take(now);
@@ -92,7 +91,7 @@ fn arguments(s: &str) -> Option<(Vec<String>, BTreeMap<String, String>, &str)> {
         }
     };
     let mut was_quoted = false;
-    while let Some((i, c)) = chars.next() {
+    for (i, c) in s.char_indices() {
         match c {
             '"' => {
                 if !quoted && !was_quoted {

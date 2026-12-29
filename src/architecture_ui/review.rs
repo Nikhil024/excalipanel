@@ -104,6 +104,9 @@ impl Review {
     }
 }
 
+/// A part of the list, with what's in it.
+type Group = (&'static str, fn(&Seen) -> bool);
+
 /// What a click in a row does.
 enum Act {
     Choose(Choice),
@@ -121,7 +124,7 @@ fn why_text(w: &Why) -> String {
         Why::Parallel(_) => t("arch.why_parallel", "There's a connection between these already").into(),
         Why::NoPlace => t("arch.why_no_place", "It isn't clear what it belongs to").into(),
         Why::Waits => t("arch.why_waits", "It needs something above that isn't decided").into(),
-        Why::Twice => t("arch.why_twice", "It's proposed twice").into(),
+        Why::Twice => t("arch.why_twice", "It's in here twice").into(),
     }
 }
 
@@ -188,7 +191,7 @@ impl App {
         let Some(w) = self.architecture.assist.proposals.iter().rev().find(|w| w.project == project) else { return };
         let choices = vec![Choice::Usual; w.proposal.items.len()];
         let r = Review { project, from: Some(w.id), who: w.who.clone(), proposal: w.proposal.clone(), choices, draw: true, picture: None, problem: None };
-        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Review(r)));
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Review(Box::new(r))));
     }
 
     /// Returns whether it stays open.
@@ -208,7 +211,7 @@ impl App {
         if r.picture.is_some() {
             ui.heading(fill("arch.read_from", "Read from {name}", &[("name", &r.proposal.source)]));
         } else {
-            ui.heading(fill("arch.proposed_by", "Proposed by {who}", &[("who", &r.who)]));
+            ui.heading(fill("arch.suggested_by", "Suggested by {who}", &[("who", &r.who)]));
             ui.label(RichText::new(fill("arch.made_from", "Made from {source}", &[("source", &r.proposal.source)])).weak());
         }
         let counts = [("new", &*new.to_string()), ("waits", &*waits.to_string()), ("known", &*count(|s| matches!(s, Seen::Known(..))).to_string())];
@@ -232,7 +235,7 @@ impl App {
                 ui.set_width(list);
                 ScrollArea::vertical().id_salt("proposed").max_height(height).min_scrolled_height(height).auto_shrink([false, true]).show(ui, |ui| {
                     ui.set_width(list - 14.0);
-                    let groups: [(&'static str, fn(&Seen) -> bool); 4] = [
+                    let groups: [Group; 4] = [
                         (t("arch.not_clear", "Not clear"), |s| matches!(s, Seen::Waits(_))),
                         (t("arch.new", "New"), |s| *s == Seen::New),
                         (t("arch.not_wanted", "Left out"), |s| *s == Seen::Left),
@@ -301,7 +304,7 @@ impl App {
             r.problem = Some(e.message);
             return false;
         }
-        let label = if r.picture.is_some() { format!("Read {}", r.proposal.source) } else { format!("Take over what {} proposed", r.who) };
+        let label = if r.picture.is_some() { format!("Read {}", r.proposal.source) } else { format!("Take over what {} suggested", r.who) };
         if !commands.is_empty() && !self.carry_out(&label, commands) {
             return false;
         }
@@ -354,7 +357,10 @@ impl App {
                     item.unsure.clear();
                 }
             } else {
-                let name = if item.name.is_empty() { t("arch.unnamed", "Without a name").to_string() } else { visual(&item.name) };
+                // it may have another name in the model by now
+                let known = if let Seen::Known(id, _) = seen { [Kind::Domain, Kind::Object, Kind::Connection].iter().find_map(|k| m.get(*k, id)) } else { None };
+                let name = known.map_or_else(|| item.name.clone(), |r| m.title(&r));
+                let name = if name.is_empty() { t("arch.unnamed", "Without a name").to_string() } else { visual(&name) };
                 ui.label(RichText::new(name).weak());
             }
             ui.add(egui::Label::new(RichText::new(about).size(12.0).weak()).truncate());
