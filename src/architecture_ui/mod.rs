@@ -544,7 +544,7 @@ impl App {
             return;
         }
         let Some(s) = self.session() else { return };
-        self.ed.scene.elements = view::dress(s.model(), self.ed.elements());
+        self.ed.scene.elements = view::dress(s.model(), &self.ed.scene.files, self.ed.elements());
     }
 
     pub fn can_undo(&self) -> bool {

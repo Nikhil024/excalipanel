@@ -6,9 +6,13 @@ mod command;
 mod data;
 mod file;
 mod graph;
+pub mod inventory;
+pub mod links;
+pub mod markdown;
 mod run;
 mod scene;
 mod session;
+pub mod technologies;
 
 pub use command::*;
 pub use data::*;
