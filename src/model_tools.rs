@@ -206,7 +206,8 @@ pub fn fits(schema: &Value, v: &Value, at: &str) -> Result<(), String> {
     if !fine {
         return Err(format!("{here} has to be of the type {}", schema["type"].as_str().unwrap_or_default()));
     }
-    if let Some(words) = schema["enum"].as_array().filter(|w| !w.contains(v)) {
+    // which kinds there are, and what becomes of the others, is said better where it's known
+    if let Some(words) = schema["enum"].as_array().filter(|w| !w.contains(v) && here != "kind" && !here.ends_with(".kind")) {
         return Err(format!("{here} can't be {v}, only {}", words.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")));
     }
     let below = |k: &str| if at.is_empty() { k.to_string() } else { format!("{at}.{k}") };
@@ -488,7 +489,7 @@ impl App {
     /// Runs one of these tools.
     pub(crate) fn do_with_model(&mut self, ctx: &Context, tool: &str, args: &Value, who: &str) -> Answer {
         if let Some(t) = tools().iter().find(|t| t["name"] == tool) {
-            fits(&t["inputSchema"], args, "").map_err(|e| format!("{e}. Nothing was done"))?;
+            fits(&t["inputSchema"], args, "").map_err(|e| format!("{e}. Nothing was changed"))?;
         }
         // what the user just did on the diagram in front belongs to the model
         if knows(tool) == Some(false) {

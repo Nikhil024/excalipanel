@@ -147,7 +147,7 @@ fn answer(s: &Service, k: &Key, method: &str, p: &Value) -> Result<Value, (i32, 
             let Some(reads) = only_reads(tool) else { return Err((-32602, format!("There's no tool \"{tool}\""))) };
             let asks = TOOLS.iter().find(|t| t["name"] == tool).map_or(Ok(()), |t| model_tools::fits(&t["inputSchema"], &p["arguments"], ""));
             let done = if let Err(e) = asks {
-                Err(format!("{e}. Nothing was done"))
+                Err(format!("{e}. Nothing was changed"))
             } else if !reads && k.level == Level::Read { Err("You were only let in to read. Nothing was changed. The user can allow more by connecting again".into()) } else { s.tool(k, tool, &p["arguments"]) };
             match done {
                 Ok(v) => json!({ "content": [{ "type": "text", "text": v.to_string() }] }),

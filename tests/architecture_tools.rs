@@ -280,7 +280,7 @@ fn changes_are_made_together() {
         (json!([{ "action": "create", "kind": "flow", "fields": { "name": "X", "diagram": business.id, "steps": [{ "kind": "process", "colour": 1 }] } }]), "colour"),
         (json!([{ "action": "take_off", "diagram": business.id, "objects": [web.id] }]), "isn't on that diagram"),
         (json!([{ "action": "place", "diagram": business.id, "objects": [web.id] }]), "wrong-target"),
-        (json!([{ "action": "explode" }]), "action has to be"),
+        (json!([{ "action": "explode" }]), "explode"),
         (json!([]), "empty"),
     ];
     for (c, with) in bad {
