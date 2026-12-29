@@ -1,0 +1,272 @@
+{
+ "type": "excalidraw",
+ "version": 2,
+ "source": "https://excalidraw.com",
+ "elements": [
+  {
+   "id": "noted",
+   "type": "rectangle",
+   "x": 300,
+   "y": 250,
+   "width": 200,
+   "height": 120,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#d0bfff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [
+    "inner",
+    "outer"
+   ],
+   "frameId": null,
+   "index": "a19",
+   "roundness": null,
+   "seed": 1019,
+   "version": 29,
+   "versionNonce": 2019,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "id": "old",
+     "type": "arrow"
+    }
+   ],
+   "updated": 1700000000019,
+   "link": "https://example.com/?a=1&b=2",
+   "locked": false,
+   "customData": {
+    "other-plugin": {
+     "id": 9007199254740991,
+     "ratio": 0.25,
+     "on": true,
+     "nothing": null,
+     "list": [
+      1,
+      null,
+      "two",
+      []
+     ],
+     "empty": {},
+     "text": "naïve “שלום”"
+    },
+    "slide": 3,
+    "": "no name"
+   },
+   "futureField": {
+    "a": [
+     1,
+     2,
+     null
+    ]
+   },
+   "futureFlag": true,
+   "futureNull": null
+  },
+  {
+   "id": "hologram",
+   "type": "hologram",
+   "x": 560,
+   "y": 250,
+   "width": 120,
+   "height": 120,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [
+    "outer"
+   ],
+   "frameId": null,
+   "index": "a20",
+   "roundness": null,
+   "seed": 1020,
+   "version": 30,
+   "versionNonce": 2020,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000020,
+   "link": null,
+   "locked": false,
+   "depth": 9,
+   "customData": {
+    "k": 1
+   }
+  },
+  {
+   "id": "page",
+   "type": "embeddable",
+   "x": 740,
+   "y": 250,
+   "width": 240,
+   "height": 120,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a21",
+   "roundness": null,
+   "seed": 1021,
+   "version": 31,
+   "versionNonce": 2021,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000021,
+   "link": "https://example.com",
+   "locked": false,
+   "validated": true
+  },
+  {
+   "id": "fixed",
+   "type": "diamond",
+   "x": 300,
+   "y": 440,
+   "width": 160,
+   "height": 100,
+   "angle": 0.5,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "dashed",
+   "roughness": 1,
+   "opacity": 60,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a22",
+   "roundness": null,
+   "seed": 1022,
+   "version": 32,
+   "versionNonce": 2022,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000022,
+   "link": null,
+   "locked": true,
+   "customData": [
+    1,
+    "a list"
+   ]
+  },
+  {
+   "id": "old",
+   "type": "arrow",
+   "x": 505,
+   "y": 310,
+   "width": 120,
+   "height": 170,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a23",
+   "roundness": null,
+   "seed": 1023,
+   "version": 33,
+   "versionNonce": 2023,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000023,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     150
+    ],
+    [
+     120,
+     170
+    ]
+   ],
+   "startBinding": {
+    "elementId": "noted",
+    "focus": 0.1,
+    "gap": 5,
+    "fixedPoint": [
+     1,
+     0.5001
+    ],
+    "mode": "orbit"
+   },
+   "endBinding": null,
+   "startArrowhead": "circle",
+   "endArrowhead": null,
+   "elbowed": false,
+   "lastCommittedPoint": null
+  },
+  {
+   "id": "deleted",
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 10,
+   "height": 10,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a18",
+   "roundness": null,
+   "seed": 1018,
+   "version": 28,
+   "versionNonce": 2018,
+   "isDeleted": true,
+   "boundElements": null,
+   "updated": 1700000000018,
+   "link": null,
+   "locked": false
+  }
+ ],
+ "appState": {
+  "viewBackgroundColor": "#fff9db",
+  "gridSize": 20,
+  "gridStep": 5,
+  "gridModeEnabled": true,
+  "lockedMultiSelections": {},
+  "future": {
+   "a": [
+    1,
+    null
+   ]
+  },
+  "futureNull": null
+ },
+ "files": {},
+ "collaboration": {
+  "room": "a"
+ },
+ "futureKey": [
+  1,
+  2
+ ]
+}
