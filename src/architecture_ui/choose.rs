@@ -5,7 +5,7 @@ use super::{Carried, fields, kinds_for, parent_for};
 use crate::app::App;
 use crate::architecture::view::{self, Wish};
 use crate::architecture::{
-    Command, Connection, Diagram, EdgeView, Id, Kind, Model, Object, ObjectKind, Placement, Record, plain_name,
+    Command, Connection, Diagram, EdgeView, Id, Kind, Model, Object, ObjectKind, Placement, Record, known_word, plain_name,
 };
 use crate::geom::*;
 use crate::icons;
@@ -48,23 +48,6 @@ impl Chooser {
     pub fn new(goal: Goal, kind: Option<ObjectKind>) -> Self {
         Chooser { goal, kind, external: false, text: String::new(), at: 0, fresh: true, problem: None }
     }
-}
-
-/// The kind that a name says it is, such as "Orders database".
-pub(crate) fn known_as(name: &str) -> Option<ObjectKind> {
-    let words = plain_name(name);
-    let last = words.split(' ').next_back()?;
-    Some(match last {
-        "actor" | "person" | "user" | "customer" | "role" => ObjectKind::Actor,
-        "system" | "platform" => ObjectKind::System,
-        "app" | "application" | "container" | "service" | "microservice" | "website" | "frontend" | "backend" | "api" | "gateway" | "worker" | "function" | "job" => {
-            ObjectKind::App
-        }
-        "store" | "database" | "db" | "queue" | "topic" | "bucket" | "cache" | "storage" | "table" => ObjectKind::Store,
-        "component" | "module" | "class" | "package" | "library" => ObjectKind::Component,
-        "group" | "region" | "cluster" | "zone" | "boundary" => ObjectKind::Group,
-        _ => return None,
-    })
 }
 
 /// How well a name fits what's looked for. Lower is better.
@@ -214,7 +197,7 @@ impl App {
                 .collect();
             if !c.text.trim().is_empty() {
                 // a word people use for one of the kinds tells which is meant
-                let said = known_as(&c.text).filter(|k| kinds_for(d.level).contains(k));
+                let said = known_word(&c.text).filter(|k| kinds_for(d.level).contains(k));
                 let usual = if d.level == crate::architecture::Level::Context { ObjectKind::System } else { kinds_for(d.level)[0] };
                 l.push(Row::NewObject(c.kind.or(said).unwrap_or(usual)));
             }

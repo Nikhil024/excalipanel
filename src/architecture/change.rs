@@ -177,11 +177,8 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
                 one(&mut d);
                 (o, d)
             }).collect();
-            // what's drawn can be tied to an object
-            for e in r.drawing.iter_mut().chain(&mut r.under) {
-                [&mut e.start_binding, &mut e.end_binding].into_iter().flatten().for_each(|b| one(&mut b.element_id));
-                e.bound_elements.iter_mut().flatten().for_each(|b| one(&mut b.id));
-            }
+            remap_elements(&mut r.drawing, ids);
+            remap_elements(&mut r.under, ids);
         }
         Record::DiagramGroup(r) => {
             let r = Arc::make_mut(r);
@@ -204,6 +201,19 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             one(&mut r.id);
             [&mut r.objects, &mut r.diagrams, &mut r.decisions].into_iter().for_each(all);
         }
+    }
+}
+
+/// What's drawn can be tied to an object.
+pub(super) fn remap_elements(l: &mut [crate::model::Element], ids: &HashMap<Id, Id>) {
+    let one = |id: &mut Id| {
+        if let Some(n) = ids.get(id) {
+            *id = n.clone();
+        }
+    };
+    for e in l {
+        [&mut e.start_binding, &mut e.end_binding].into_iter().flatten().for_each(|b| one(&mut b.element_id));
+        e.bound_elements.iter_mut().flatten().for_each(|b| one(&mut b.id));
     }
 }
 

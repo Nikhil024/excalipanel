@@ -16,11 +16,13 @@ mod lower;
 mod run;
 mod scene;
 mod session;
+mod sketch;
 mod tables;
 mod usage;
 
 pub use boundary::*;
 pub use change::*;
+use change::remap_elements;
 pub use combine::*;
 pub use command::*;
 pub use data::*;
@@ -32,6 +34,7 @@ pub use import::*;
 pub use lower::*;
 pub use run::*;
 pub use session::*;
+pub use sketch::*;
 pub use tables::*;
 pub use usage::*;
 pub mod view {

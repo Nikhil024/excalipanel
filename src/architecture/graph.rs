@@ -72,6 +72,23 @@ pub fn plain_name(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
+/// The kind that a name says it is, such as "Orders database".
+pub fn known_word(name: &str) -> Option<ObjectKind> {
+    let words = plain_name(name);
+    let last = words.split(' ').next_back()?;
+    Some(match last {
+        "actor" | "person" | "user" | "customer" | "role" => ObjectKind::Actor,
+        "system" | "platform" => ObjectKind::System,
+        "app" | "application" | "container" | "service" | "microservice" | "website" | "frontend" | "backend" | "api" | "gateway" | "worker" | "function" | "job" => {
+            ObjectKind::App
+        }
+        "store" | "database" | "db" | "queue" | "topic" | "bucket" | "cache" | "storage" | "table" => ObjectKind::Store,
+        "component" | "module" | "class" | "package" | "library" => ObjectKind::Component,
+        "group" | "region" | "cluster" | "zone" | "boundary" => ObjectKind::Group,
+        _ => return None,
+    })
+}
+
 /// Lookups that would be slow without an index. Made anew for each revision.
 #[derive(Default, Debug)]
 pub struct Graph {
