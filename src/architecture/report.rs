@@ -10,7 +10,7 @@ use super::{Decision, DecisionStatus, Direction, Graph, Id, Kind, Link, Model, O
 use crate::export::escape;
 use crate::model::Files;
 use base64::Engine;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 /// A piece of a line.
@@ -111,6 +111,8 @@ struct Maker<'a> {
     redact: bool,
     here: BTreeSet<(Kind, Id)>,
     outside: BTreeMap<(Kind, Id), String>,
+    /// The flows that tell of each.
+    told: HashMap<Id, Vec<Id>>,
 }
 
 impl Maker<'_> {
@@ -213,7 +215,7 @@ impl Maker<'_> {
         if !on.is_empty() {
             facts.push(("Shown on", self.all(Kind::Diagram, &on)));
         }
-        let told: Vec<Id> = super::inventory::told_in(m, &o.id).into_iter().filter(|f| self.here.contains(&(Kind::Flow, f.clone()))).collect();
+        let told: Vec<Id> = self.told.get(&o.id).into_iter().flatten().filter(|f| self.here.contains(&(Kind::Flow, (*f).clone()))).cloned().collect();
         if !told.is_empty() {
             facts.push(("Told in", self.all(Kind::Flow, &told)));
         }
@@ -295,7 +297,7 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     let mut decisions: Vec<_> = m.decisions.values().filter(|d| is_told(d, &s, scope, redact)).collect();
     decisions.sort_by_key(|d| (d.number, &d.id));
     here.extend(decisions.iter().map(|d| (Kind::Decision, d.id.clone())));
-    let mut x = Maker { m, g, redact, here, outside: BTreeMap::new() };
+    let mut x = Maker { m, g, redact, here, outside: BTreeMap::new(), told: super::inventory::all_told(m) };
     let landscape = x.say(&m.landscape.name);
     let (title, about, words) = match scope {
         Scope::Landscape => (landscape, "The whole landscape".to_string(), m.landscape.description.clone()),
