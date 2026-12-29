@@ -25,6 +25,8 @@ pub enum ArchitectureDialog {
     Give(super::Giving),
     /// What shapes that are only drawn stand for.
     Shapes(super::shapes::Shapes),
+    /// The examples to start from.
+    Templates(super::Templates),
     /// Asks before the file of a landscape is deleted.
     DeleteLandscape { problem: Option<String> },
     /// Asks before a change that comes with others, or tells why it can't be made.
@@ -146,6 +148,7 @@ impl App {
             ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
             ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
             ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),
+            ArchitectureDialog::Templates(t) => self.templates_dialog(ui, t),
             ArchitectureDialog::DeleteLandscape { problem } => self.delete_landscape_dialog(ui, problem),
             ArchitectureDialog::NewGroup { scope, with, name, fresh, problem } => {
                 ui.set_width(340.0);
@@ -233,8 +236,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("arch.or_else", "Or")).weak());
                     if ui.button(t("arch.see_example", "Start with an example")).clicked() {
-                        self.open_example();
-                        keep = false;
+                        self.ask_template();
                     }
                     if ui.button(t("arch.import_model", "Import a model…")).clicked() && ready {
                         self.new_project(landscape.trim(), domain.trim(), diagram.trim());

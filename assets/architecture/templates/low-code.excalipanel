@@ -1,0 +1,1078 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-low-code",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Low-code builder",
+      "description": "People put small business apps together, and others use them. Shows how a design becomes a running app.",
+      "defaultDomain": "building"
+    },
+    "domains": {
+      "building": {
+        "id": "building",
+        "name": "Building",
+        "root": "r-building",
+        "description": "Designing apps, and running them"
+      },
+      "company": {
+        "id": "company",
+        "name": "The company",
+        "root": "r-company",
+        "description": "What apps work with",
+        "order": 1.0
+      }
+    },
+    "objects": {
+      "actions": {
+        "id": "actions",
+        "name": "Action runner",
+        "kind": "component",
+        "parent": "runner",
+        "domain": "building",
+        "caption": "One action after the other"
+      },
+      "binding": {
+        "id": "binding",
+        "name": "Data binding",
+        "kind": "component",
+        "parent": "runner",
+        "domain": "building",
+        "caption": "Knows what shows which value"
+      },
+      "builder": {
+        "id": "builder",
+        "name": "App builder",
+        "kind": "system",
+        "parent": "r-building",
+        "domain": "building",
+        "caption": "Design an app, then run it",
+        "description": "An app is only data: pages, rules and connections to other systems. The builder shows it to makers as a design, and runs it for everybody else.",
+        "teams": [
+          "team-design"
+        ]
+      },
+      "connectors": {
+        "id": "connectors",
+        "name": "Connector hub",
+        "kind": "app",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "The only way to other systems",
+        "description": "Adds the credentials last, so that no app ever sees them.",
+        "tags": [
+          "t-secret",
+          "t-paid"
+        ],
+        "technologies": [
+          "tech-csharp"
+        ],
+        "teams": [
+          "team-run"
+        ]
+      },
+      "definitions": {
+        "id": "definitions",
+        "name": "Design service",
+        "kind": "app",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "Keeps designs and publishes them",
+        "description": "Every published design has a number. Going back to an earlier one is publishing it again.",
+        "technologies": [
+          "tech-csharp"
+        ],
+        "teams": [
+          "team-design"
+        ]
+      },
+      "designer": {
+        "id": "designer",
+        "name": "Designer",
+        "kind": "app",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "Pages and rules by drag and drop",
+        "technologies": [
+          "tech-typescript",
+          "tech-svelte"
+        ],
+        "teams": [
+          "team-design"
+        ]
+      },
+      "designs-db": {
+        "id": "designs-db",
+        "name": "Design store",
+        "kind": "store",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "All versions of all apps",
+        "technologies": [
+          "tech-mongodb"
+        ]
+      },
+      "directory": {
+        "id": "directory",
+        "name": "Staff directory",
+        "kind": "system",
+        "parent": "r-company",
+        "domain": "company",
+        "external": true,
+        "caption": "Who works in which team"
+      },
+      "formulas": {
+        "id": "formulas",
+        "name": "Formula engine",
+        "kind": "component",
+        "parent": "runner",
+        "domain": "building",
+        "caption": "Works out formulas, with a limit",
+        "description": "Stops after 200 milliseconds. A formula can never reach the network.",
+        "tags": [
+          "t-foreign"
+        ]
+      },
+      "log": {
+        "id": "log",
+        "name": "Run log",
+        "kind": "store",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "What each app did",
+        "technologies": [
+          "tech-clickhouse"
+        ]
+      },
+      "mail": {
+        "id": "mail",
+        "name": "Mail service",
+        "kind": "system",
+        "parent": "r-company",
+        "domain": "company",
+        "external": true,
+        "caption": "Delivers messages"
+      },
+      "maker": {
+        "id": "maker",
+        "name": "App maker",
+        "kind": "actor",
+        "parent": "r-building",
+        "domain": "building",
+        "caption": "Knows the work, not the code"
+      },
+      "permits": {
+        "id": "permits",
+        "name": "Permission check",
+        "kind": "component",
+        "parent": "runner",
+        "domain": "building",
+        "caption": "Who may do what in this app"
+      },
+      "player": {
+        "id": "player",
+        "name": "App player",
+        "kind": "app",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "Shows an app to its users",
+        "technologies": [
+          "tech-typescript",
+          "tech-svelte"
+        ],
+        "teams": [
+          "team-run"
+        ]
+      },
+      "r-building": {
+        "id": "r-building",
+        "name": "",
+        "kind": "root",
+        "domain": "building"
+      },
+      "r-company": {
+        "id": "r-company",
+        "name": "",
+        "kind": "root",
+        "domain": "company"
+      },
+      "records": {
+        "id": "records",
+        "name": "Business records",
+        "kind": "system",
+        "parent": "r-company",
+        "domain": "company",
+        "external": true,
+        "caption": "Customers, orders, stock"
+      },
+      "runner": {
+        "id": "runner",
+        "name": "App runner",
+        "kind": "app",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "Carries out rules and actions",
+        "tags": [
+          "t-foreign"
+        ],
+        "technologies": [
+          "tech-csharp"
+        ],
+        "teams": [
+          "team-run"
+        ]
+      },
+      "session": {
+        "id": "session",
+        "name": "Session",
+        "kind": "component",
+        "parent": "runner",
+        "domain": "building",
+        "caption": "One for each open app"
+      },
+      "vault": {
+        "id": "vault",
+        "name": "Credential vault",
+        "kind": "store",
+        "parent": "builder",
+        "domain": "building",
+        "caption": "Keys for other systems",
+        "tags": [
+          "t-secret"
+        ],
+        "technologies": [
+          "tech-vault"
+        ]
+      },
+      "worker": {
+        "id": "worker",
+        "name": "Colleague",
+        "kind": "actor",
+        "parent": "r-building",
+        "domain": "building",
+        "caption": "Uses the finished app"
+      }
+    },
+    "connections": {
+      "acts": {
+        "id": "acts",
+        "name": "Sends what is done",
+        "from": "player",
+        "to": "runner",
+        "technologies": [
+          "tech-websocket"
+        ]
+      },
+      "calls": {
+        "id": "calls",
+        "name": "Asks other systems",
+        "from": "runner",
+        "to": "connectors",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "changes": {
+        "id": "changes",
+        "name": "Changes values",
+        "from": "actions",
+        "to": "binding"
+      },
+      "designs": {
+        "id": "designs",
+        "name": "Designs apps",
+        "from": "maker",
+        "to": "builder"
+      },
+      "draws": {
+        "id": "draws",
+        "name": "Puts it together",
+        "from": "maker",
+        "to": "designer"
+      },
+      "events": {
+        "id": "events",
+        "name": "Sends what is done",
+        "from": "player",
+        "to": "session",
+        "technologies": [
+          "tech-websocket"
+        ]
+      },
+      "fetches": {
+        "id": "fetches",
+        "name": "Asks other systems",
+        "from": "actions",
+        "to": "connectors",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "gets": {
+        "id": "gets",
+        "name": "Gets credentials",
+        "from": "connectors",
+        "to": "vault"
+      },
+      "loads": {
+        "id": "loads",
+        "name": "Loads the design",
+        "from": "runner",
+        "to": "definitions",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "looks-up": {
+        "id": "looks-up",
+        "name": "Looks up teams",
+        "from": "builder",
+        "to": "directory",
+        "technologies": [
+          "tech-openid"
+        ]
+      },
+      "mails": {
+        "id": "mails",
+        "name": "Sends messages",
+        "from": "builder",
+        "to": "mail",
+        "technologies": [
+          "tech-smtp"
+        ]
+      },
+      "may": {
+        "id": "may",
+        "name": "Asks if it may",
+        "from": "session",
+        "to": "permits"
+      },
+      "notes": {
+        "id": "notes",
+        "name": "Notes each run",
+        "from": "runner",
+        "to": "log"
+      },
+      "opens": {
+        "id": "opens",
+        "name": "Opens an app",
+        "from": "worker",
+        "to": "player"
+      },
+      "reaches": {
+        "id": "reaches",
+        "name": "Reads and changes",
+        "from": "connectors",
+        "to": "records",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "saves": {
+        "id": "saves",
+        "name": "Saves and publishes",
+        "from": "designer",
+        "to": "definitions",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "shows": {
+        "id": "shows",
+        "name": "What to show anew",
+        "from": "binding",
+        "to": "session"
+      },
+      "starts": {
+        "id": "starts",
+        "name": "Starts actions",
+        "from": "session",
+        "to": "actions"
+      },
+      "stores": {
+        "id": "stores",
+        "name": "Stores versions",
+        "from": "definitions",
+        "to": "designs-db"
+      },
+      "uses": {
+        "id": "uses",
+        "name": "Uses apps",
+        "from": "worker",
+        "to": "builder"
+      },
+      "works": {
+        "id": "works",
+        "name": "Works out values",
+        "from": "actions",
+        "to": "formulas"
+      },
+      "works-with": {
+        "id": "works-with",
+        "name": "Reads and changes",
+        "from": "builder",
+        "to": "records",
+        "technologies": [
+          "tech-rest"
+        ]
+      }
+    },
+    "diagrams": {
+      "d-context": {
+        "id": "d-context",
+        "name": "Makers and users",
+        "description": "Who uses it for what",
+        "level": "context",
+        "scope": "r-building",
+        "placements": {
+          "d-context-builder": {
+            "id": "d-context-builder",
+            "object": "builder",
+            "x": 540.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-context-directory": {
+            "id": "d-context-directory",
+            "object": "directory",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-mail": {
+            "id": "d-context-mail",
+            "object": "mail",
+            "x": 540.0,
+            "y": 616.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-context-maker": {
+            "id": "d-context-maker",
+            "object": "maker",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-records": {
+            "id": "d-context-records",
+            "object": "records",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-context-worker": {
+            "id": "d-context-worker",
+            "object": "worker",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          }
+        },
+        "edges": {
+          "d-context-designs": {
+            "id": "d-context-designs",
+            "connection": "designs",
+            "from": "d-context-maker",
+            "to": "d-context-builder"
+          },
+          "d-context-looks-up": {
+            "id": "d-context-looks-up",
+            "connection": "looks-up",
+            "from": "d-context-builder",
+            "to": "d-context-directory"
+          },
+          "d-context-mails": {
+            "id": "d-context-mails",
+            "connection": "mails",
+            "from": "d-context-builder",
+            "to": "d-context-mail"
+          },
+          "d-context-uses": {
+            "id": "d-context-uses",
+            "connection": "uses",
+            "from": "d-context-worker",
+            "to": "d-context-builder"
+          },
+          "d-context-works-with": {
+            "id": "d-context-works-with",
+            "connection": "works-with",
+            "from": "d-context-builder",
+            "to": "d-context-records"
+          }
+        }
+      },
+      "d-inside": {
+        "id": "d-inside",
+        "name": "Inside the builder",
+        "description": "The upper half is for makers, the lower one for users",
+        "level": "app",
+        "scope": "builder",
+        "placements": {
+          "d-inside-connectors": {
+            "id": "d-inside-connectors",
+            "object": "connectors",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-inside-definitions": {
+            "id": "d-inside-definitions",
+            "object": "definitions",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-inside-designer": {
+            "id": "d-inside-designer",
+            "object": "designer",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-inside-designs-db": {
+            "id": "d-inside-designs-db",
+            "object": "designs-db",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-inside-log": {
+            "id": "d-inside-log",
+            "object": "log",
+            "x": 1020.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-inside-maker": {
+            "id": "d-inside-maker",
+            "object": "maker",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-inside-player": {
+            "id": "d-inside-player",
+            "object": "player",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-inside-records": {
+            "id": "d-inside-records",
+            "object": "records",
+            "x": 1980.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 10.0
+          },
+          "d-inside-runner": {
+            "id": "d-inside-runner",
+            "object": "runner",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-inside-vault": {
+            "id": "d-inside-vault",
+            "object": "vault",
+            "x": 1500.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-inside-worker": {
+            "id": "d-inside-worker",
+            "object": "worker",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          }
+        },
+        "edges": {
+          "d-inside-acts": {
+            "id": "d-inside-acts",
+            "connection": "acts",
+            "from": "d-inside-player",
+            "to": "d-inside-runner"
+          },
+          "d-inside-calls": {
+            "id": "d-inside-calls",
+            "connection": "calls",
+            "from": "d-inside-runner",
+            "to": "d-inside-connectors"
+          },
+          "d-inside-draws": {
+            "id": "d-inside-draws",
+            "connection": "draws",
+            "from": "d-inside-maker",
+            "to": "d-inside-designer"
+          },
+          "d-inside-gets": {
+            "id": "d-inside-gets",
+            "connection": "gets",
+            "from": "d-inside-connectors",
+            "to": "d-inside-vault"
+          },
+          "d-inside-loads": {
+            "id": "d-inside-loads",
+            "connection": "loads",
+            "from": "d-inside-runner",
+            "to": "d-inside-definitions"
+          },
+          "d-inside-notes": {
+            "id": "d-inside-notes",
+            "connection": "notes",
+            "from": "d-inside-runner",
+            "to": "d-inside-log"
+          },
+          "d-inside-opens": {
+            "id": "d-inside-opens",
+            "connection": "opens",
+            "from": "d-inside-worker",
+            "to": "d-inside-player"
+          },
+          "d-inside-reaches": {
+            "id": "d-inside-reaches",
+            "connection": "reaches",
+            "from": "d-inside-connectors",
+            "to": "d-inside-records"
+          },
+          "d-inside-saves": {
+            "id": "d-inside-saves",
+            "connection": "saves",
+            "from": "d-inside-designer",
+            "to": "d-inside-definitions"
+          },
+          "d-inside-stores": {
+            "id": "d-inside-stores",
+            "connection": "stores",
+            "from": "d-inside-definitions",
+            "to": "d-inside-designs-db"
+          }
+        }
+      },
+      "d-runner": {
+        "id": "d-runner",
+        "name": "Inside the runner",
+        "description": "What happens after a click",
+        "level": "component",
+        "scope": "runner",
+        "placements": {
+          "d-runner-actions": {
+            "id": "d-runner-actions",
+            "object": "actions",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-runner-binding": {
+            "id": "d-runner-binding",
+            "object": "binding",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-runner-connectors": {
+            "id": "d-runner-connectors",
+            "object": "connectors",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-runner-formulas": {
+            "id": "d-runner-formulas",
+            "object": "formulas",
+            "x": 1020.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-runner-permits": {
+            "id": "d-runner-permits",
+            "object": "permits",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-runner-player": {
+            "id": "d-runner-player",
+            "object": "player",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-runner-session": {
+            "id": "d-runner-session",
+            "object": "session",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          }
+        },
+        "edges": {
+          "d-runner-changes": {
+            "id": "d-runner-changes",
+            "connection": "changes",
+            "from": "d-runner-actions",
+            "to": "d-runner-binding"
+          },
+          "d-runner-events": {
+            "id": "d-runner-events",
+            "connection": "events",
+            "from": "d-runner-player",
+            "to": "d-runner-session"
+          },
+          "d-runner-fetches": {
+            "id": "d-runner-fetches",
+            "connection": "fetches",
+            "from": "d-runner-actions",
+            "to": "d-runner-connectors"
+          },
+          "d-runner-may": {
+            "id": "d-runner-may",
+            "connection": "may",
+            "from": "d-runner-session",
+            "to": "d-runner-permits"
+          },
+          "d-runner-shows": {
+            "id": "d-runner-shows",
+            "connection": "shows",
+            "from": "d-runner-binding",
+            "to": "d-runner-session"
+          },
+          "d-runner-starts": {
+            "id": "d-runner-starts",
+            "connection": "starts",
+            "from": "d-runner-session",
+            "to": "d-runner-actions"
+          },
+          "d-runner-works": {
+            "id": "d-runner-works",
+            "connection": "works",
+            "from": "d-runner-actions",
+            "to": "d-runner-formulas"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-click": {
+        "id": "f-click",
+        "name": "Press a button",
+        "diagram": "d-runner",
+        "description": "What an app does with a click",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "The button was pressed",
+            "kind": "message",
+            "connection": "events",
+            "from": "player",
+            "to": "session"
+          },
+          {
+            "id": "s2",
+            "title": "May this person do that?",
+            "kind": "message",
+            "connection": "may",
+            "from": "session",
+            "to": "permits"
+          },
+          {
+            "id": "s3",
+            "title": "Allowed?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s4",
+                "name": "Yes",
+                "steps": [
+                  {
+                    "id": "s5",
+                    "title": "Starts its actions",
+                    "kind": "message",
+                    "connection": "starts",
+                    "from": "session",
+                    "to": "actions"
+                  },
+                  {
+                    "id": "s6",
+                    "title": "Works out the values",
+                    "kind": "message",
+                    "connection": "works",
+                    "from": "actions",
+                    "to": "formulas"
+                  },
+                  {
+                    "id": "s7",
+                    "title": "Changes a record",
+                    "kind": "message",
+                    "connection": "fetches",
+                    "from": "actions",
+                    "to": "connectors"
+                  },
+                  {
+                    "id": "s8",
+                    "title": "Puts the answer in place",
+                    "kind": "message",
+                    "connection": "changes",
+                    "from": "actions",
+                    "to": "binding"
+                  },
+                  {
+                    "id": "s9",
+                    "title": "Shows what changed",
+                    "kind": "message",
+                    "connection": "shows",
+                    "from": "binding",
+                    "to": "session"
+                  }
+                ]
+              },
+              {
+                "id": "s10",
+                "name": "No",
+                "steps": [
+                  {
+                    "id": "s11",
+                    "title": "Says so, and changes nothing",
+                    "kind": "message",
+                    "connection": "events",
+                    "from": "session",
+                    "to": "player",
+                    "response": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "f-publish": {
+        "id": "f-publish",
+        "name": "Publish an app",
+        "diagram": "d-inside",
+        "description": "From a draft to the colleagues",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "The app was tried out as a draft",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Presses Publish",
+            "kind": "message",
+            "connection": "draws",
+            "from": "maker",
+            "to": "designer"
+          },
+          {
+            "id": "s3",
+            "title": "Sends the design",
+            "kind": "message",
+            "connection": "saves",
+            "from": "designer",
+            "to": "definitions"
+          },
+          {
+            "id": "s4",
+            "title": "Checks that nothing is missing",
+            "kind": "process",
+            "object": "definitions"
+          },
+          {
+            "id": "s5",
+            "title": "Stores it as the next version",
+            "kind": "message",
+            "connection": "stores",
+            "from": "definitions",
+            "to": "designs-db"
+          },
+          {
+            "id": "s6",
+            "title": "New sessions get this version",
+            "kind": "message",
+            "connection": "loads",
+            "from": "runner",
+            "to": "definitions"
+          },
+          {
+            "id": "s7",
+            "title": "Sessions that are open keep the old one until they end",
+            "kind": "information"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-plan": {
+        "id": "g-plan",
+        "name": "Plan",
+        "icon": "star",
+        "order": 1.0
+      },
+      "g-trust": {
+        "id": "g-trust",
+        "name": "Trust",
+        "icon": "lock"
+      }
+    },
+    "tags": {
+      "t-foreign": {
+        "id": "t-foreign",
+        "name": "Runs user code",
+        "group": "g-trust",
+        "color": "#ffa8a8"
+      },
+      "t-paid": {
+        "id": "t-paid",
+        "name": "Paid plans only",
+        "group": "g-plan",
+        "color": "#a5d8ff"
+      },
+      "t-secret": {
+        "id": "t-secret",
+        "name": "Has secrets",
+        "group": "g-trust",
+        "color": "#ffc9c9",
+        "order": 1.0
+      }
+    },
+    "technologies": {
+      "tech-clickhouse": {
+        "id": "tech-clickhouse",
+        "name": "ClickHouse",
+        "description": "A column database for analysis",
+        "url": "https://clickhouse.com",
+        "icon": "clickhouse"
+      },
+      "tech-csharp": {
+        "id": "tech-csharp",
+        "name": "C#",
+        "description": "The main language of .NET",
+        "url": "https://learn.microsoft.com/dotnet/csharp/",
+        "icon": "csharp"
+      },
+      "tech-grpc": {
+        "id": "tech-grpc",
+        "name": "gRPC",
+        "description": "Typed calls between services",
+        "url": "https://grpc.io",
+        "icon": "grpc"
+      },
+      "tech-mongodb": {
+        "id": "tech-mongodb",
+        "name": "MongoDB",
+        "description": "A database of documents",
+        "url": "https://www.mongodb.com",
+        "icon": "mongodb"
+      },
+      "tech-openid": {
+        "id": "tech-openid",
+        "name": "OpenID Connect",
+        "description": "Who somebody is, on top of OAuth",
+        "url": "https://openid.net",
+        "icon": "openid"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      },
+      "tech-smtp": {
+        "id": "tech-smtp",
+        "name": "SMTP",
+        "description": "How mail is sent",
+        "url": "https://www.rfc-editor.org/rfc/rfc5321",
+        "icon": "smtp"
+      },
+      "tech-svelte": {
+        "id": "tech-svelte",
+        "name": "Svelte",
+        "description": "Web interfaces that are compiled ahead",
+        "url": "https://svelte.dev",
+        "icon": "svelte"
+      },
+      "tech-typescript": {
+        "id": "tech-typescript",
+        "name": "TypeScript",
+        "description": "JavaScript with types",
+        "url": "https://www.typescriptlang.org",
+        "icon": "typescript"
+      },
+      "tech-vault": {
+        "id": "tech-vault",
+        "name": "HashiCorp Vault",
+        "description": "Keeps secrets",
+        "url": "https://www.hashicorp.com/products/vault",
+        "icon": "vault"
+      },
+      "tech-websocket": {
+        "id": "tech-websocket",
+        "name": "WebSocket",
+        "description": "Both ways between a page and a server",
+        "url": "https://developer.mozilla.org/docs/Web/API/WebSockets_API",
+        "icon": "websocket"
+      }
+    },
+    "teams": {
+      "team-design": {
+        "id": "team-design",
+        "name": "Designer",
+        "color": "#7048e8"
+      },
+      "team-run": {
+        "id": "team-run",
+        "name": "Runtime",
+        "color": "#0b7285"
+      }
+    }
+  }
+}

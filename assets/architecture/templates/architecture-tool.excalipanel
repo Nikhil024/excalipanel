@@ -1,0 +1,1081 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-architecture-tool",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Architecture tool",
+      "description": "Teams model their software in it, and share diagrams. Shows how a change gets from the canvas into the model.",
+      "defaultDomain": "modelling"
+    },
+    "domains": {
+      "around": {
+        "id": "around",
+        "name": "Around it",
+        "root": "r-around",
+        "description": "What the studio relies on",
+        "order": 1.0
+      },
+      "modelling": {
+        "id": "modelling",
+        "name": "Modelling",
+        "root": "r-modelling",
+        "description": "Everything about describing software"
+      }
+    },
+    "objects": {
+      "api": {
+        "id": "api",
+        "name": "Model API",
+        "kind": "app",
+        "parent": "studio",
+        "domain": "modelling",
+        "caption": "The only way to change a model",
+        "description": "All changes are transactions: all of one is done, or nothing.",
+        "tags": [
+          "t-critical"
+        ],
+        "technologies": [
+          "tech-go"
+        ],
+        "teams": [
+          "team-core"
+        ]
+      },
+      "architect": {
+        "id": "architect",
+        "name": "Architect",
+        "kind": "actor",
+        "parent": "r-modelling",
+        "domain": "modelling",
+        "caption": "Models and draws diagrams"
+      },
+      "assistant": {
+        "id": "assistant",
+        "name": "AI assistant",
+        "kind": "system",
+        "parent": "r-around",
+        "domain": "around",
+        "external": true,
+        "status": "future",
+        "caption": "Answers questions"
+      },
+      "code": {
+        "id": "code",
+        "name": "Code hosting",
+        "kind": "system",
+        "parent": "r-around",
+        "domain": "around",
+        "external": true,
+        "caption": "Repositories and their files"
+      },
+      "commands": {
+        "id": "commands",
+        "name": "Commands",
+        "kind": "component",
+        "parent": "api",
+        "domain": "modelling",
+        "caption": "Carries out transactions"
+      },
+      "editor": {
+        "id": "editor",
+        "name": "Web editor",
+        "kind": "app",
+        "parent": "studio",
+        "domain": "modelling",
+        "caption": "Canvas, inspector and search",
+        "description": "Draws with the keyboard as well as the mouse. It keeps working for a while without a connection, and sends what was done later.",
+        "technologies": [
+          "tech-typescript",
+          "tech-react"
+        ],
+        "teams": [
+          "team-editor"
+        ]
+      },
+      "engineer": {
+        "id": "engineer",
+        "name": "Engineer",
+        "kind": "actor",
+        "parent": "r-modelling",
+        "domain": "modelling",
+        "caption": "Looks up what fits where"
+      },
+      "finder": {
+        "id": "finder",
+        "name": "Search index",
+        "kind": "component",
+        "parent": "api",
+        "domain": "modelling",
+        "caption": "Finds things by name and place"
+      },
+      "gate": {
+        "id": "gate",
+        "name": "Access check",
+        "kind": "component",
+        "parent": "api",
+        "domain": "modelling",
+        "caption": "Who may do what here",
+        "tags": [
+          "t-critical"
+        ]
+      },
+      "history": {
+        "id": "history",
+        "name": "History",
+        "kind": "component",
+        "parent": "api",
+        "domain": "modelling",
+        "caption": "Every step, to go back to"
+      },
+      "hub": {
+        "id": "hub",
+        "name": "Live hub",
+        "kind": "app",
+        "parent": "studio",
+        "domain": "modelling",
+        "caption": "Shows others what changes",
+        "description": "Tells everybody who has a diagram open that it changed.",
+        "technologies": [
+          "tech-elixir"
+        ],
+        "teams": [
+          "team-editor"
+        ]
+      },
+      "models-db": {
+        "id": "models-db",
+        "name": "Model database",
+        "kind": "store",
+        "parent": "studio",
+        "domain": "modelling",
+        "caption": "Models and their history",
+        "tags": [
+          "t-model"
+        ],
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "teams": [
+          "team-core"
+        ]
+      },
+      "orders": {
+        "id": "orders",
+        "name": "Export queue",
+        "kind": "store",
+        "parent": "studio",
+        "domain": "modelling",
+        "caption": "Pictures that are to be made",
+        "technologies": [
+          "tech-rabbitmq"
+        ]
+      },
+      "painter": {
+        "id": "painter",
+        "name": "Picture maker",
+        "kind": "app",
+        "parent": "studio",
+        "domain": "modelling",
+        "caption": "Exports diagrams as pictures",
+        "description": "Takes orders from a queue, as large diagrams need some time.",
+        "tags": [
+          "t-slow"
+        ],
+        "technologies": [
+          "tech-rust"
+        ],
+        "teams": [
+          "team-editor"
+        ]
+      },
+      "pictures": {
+        "id": "pictures",
+        "name": "Picture store",
+        "kind": "store",
+        "parent": "studio",
+        "domain": "modelling",
+        "caption": "Finished exports, for a week",
+        "technologies": [
+          "tech-aws-s3"
+        ]
+      },
+      "r-around": {
+        "id": "r-around",
+        "name": "",
+        "kind": "root",
+        "domain": "around"
+      },
+      "r-modelling": {
+        "id": "r-modelling",
+        "name": "",
+        "kind": "root",
+        "domain": "modelling"
+      },
+      "rules": {
+        "id": "rules",
+        "name": "Rules",
+        "kind": "component",
+        "parent": "api",
+        "domain": "modelling",
+        "caption": "Finds what does not fit",
+        "description": "For example a connection to something that is gone, or two things of the same name in one place."
+      },
+      "signin": {
+        "id": "signin",
+        "name": "Sign-in service",
+        "kind": "system",
+        "parent": "r-around",
+        "domain": "around",
+        "external": true,
+        "caption": "Knows who works here",
+        "tags": [
+          "t-personal"
+        ]
+      },
+      "studio": {
+        "id": "studio",
+        "name": "Model studio",
+        "kind": "system",
+        "parent": "r-modelling",
+        "domain": "modelling",
+        "caption": "One model, many diagrams",
+        "description": "The studio keeps **one model** of a landscape. Diagrams only show parts of it, so a name is changed in one place.\n\n## Good to know\n\n- Every change is a step in the history\n- Nothing is drawn that the model does not know",
+        "tags": [
+          "t-model",
+          "t-critical"
+        ],
+        "teams": [
+          "team-core"
+        ]
+      }
+    },
+    "connections": {
+      "announces": {
+        "id": "announces",
+        "name": "Says what changed",
+        "from": "api",
+        "to": "hub",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "asks": {
+        "id": "asks",
+        "name": "Reads the model",
+        "from": "assistant",
+        "to": "studio",
+        "status": "future",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "calls": {
+        "id": "calls",
+        "name": "Sends changes",
+        "from": "editor",
+        "to": "gate",
+        "technologies": [
+          "tech-graphql"
+        ]
+      },
+      "checks": {
+        "id": "checks",
+        "name": "Asks who it is",
+        "from": "studio",
+        "to": "signin",
+        "technologies": [
+          "tech-openid"
+        ]
+      },
+      "edits": {
+        "id": "edits",
+        "name": "Edits",
+        "from": "architect",
+        "to": "editor"
+      },
+      "follows": {
+        "id": "follows",
+        "name": "Follows changes",
+        "from": "editor",
+        "to": "hub",
+        "technologies": [
+          "tech-websocket"
+        ]
+      },
+      "has-checked": {
+        "id": "has-checked",
+        "name": "Has it checked",
+        "from": "commands",
+        "to": "rules"
+      },
+      "keeps": {
+        "id": "keeps",
+        "name": "Appends",
+        "from": "history",
+        "to": "models-db"
+      },
+      "lets": {
+        "id": "lets",
+        "name": "Lets through",
+        "from": "gate",
+        "to": "commands"
+      },
+      "links": {
+        "id": "links",
+        "name": "Links parts to code",
+        "from": "studio",
+        "to": "code",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "models": {
+        "id": "models",
+        "name": "Models and draws",
+        "from": "architect",
+        "to": "studio"
+      },
+      "notes": {
+        "id": "notes",
+        "name": "Adds a step",
+        "from": "commands",
+        "to": "history"
+      },
+      "orders-one": {
+        "id": "orders-one",
+        "name": "Orders a picture",
+        "from": "api",
+        "to": "orders"
+      },
+      "puts": {
+        "id": "puts",
+        "name": "Keeps the picture",
+        "from": "painter",
+        "to": "pictures"
+      },
+      "reads": {
+        "id": "reads",
+        "name": "Reads diagrams",
+        "from": "engineer",
+        "to": "studio"
+      },
+      "saves": {
+        "id": "saves",
+        "name": "Sends changes",
+        "from": "editor",
+        "to": "api",
+        "technologies": [
+          "tech-graphql"
+        ]
+      },
+      "signs": {
+        "id": "signs",
+        "name": "Checks the token",
+        "from": "api",
+        "to": "signin",
+        "technologies": [
+          "tech-openid"
+        ]
+      },
+      "stores": {
+        "id": "stores",
+        "name": "Reads and writes",
+        "from": "api",
+        "to": "models-db",
+        "tags": [
+          "t-model"
+        ]
+      },
+      "takes": {
+        "id": "takes",
+        "name": "Hands out work",
+        "from": "orders",
+        "to": "painter"
+      },
+      "updates": {
+        "id": "updates",
+        "name": "Updates names",
+        "from": "commands",
+        "to": "finder"
+      }
+    },
+    "diagrams": {
+      "d-api": {
+        "id": "d-api",
+        "name": "Inside the API",
+        "description": "How a change gets into a model",
+        "level": "component",
+        "scope": "api",
+        "placements": {
+          "d-api-commands": {
+            "id": "d-api-commands",
+            "object": "commands",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-api-editor": {
+            "id": "d-api-editor",
+            "object": "editor",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-api-finder": {
+            "id": "d-api-finder",
+            "object": "finder",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-api-gate": {
+            "id": "d-api-gate",
+            "object": "gate",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-api-history": {
+            "id": "d-api-history",
+            "object": "history",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-api-models-db": {
+            "id": "d-api-models-db",
+            "object": "models-db",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-api-rules": {
+            "id": "d-api-rules",
+            "object": "rules",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          }
+        },
+        "edges": {
+          "d-api-calls": {
+            "id": "d-api-calls",
+            "connection": "calls",
+            "from": "d-api-editor",
+            "to": "d-api-gate"
+          },
+          "d-api-has-checked": {
+            "id": "d-api-has-checked",
+            "connection": "has-checked",
+            "from": "d-api-commands",
+            "to": "d-api-rules"
+          },
+          "d-api-keeps": {
+            "id": "d-api-keeps",
+            "connection": "keeps",
+            "from": "d-api-history",
+            "to": "d-api-models-db"
+          },
+          "d-api-lets": {
+            "id": "d-api-lets",
+            "connection": "lets",
+            "from": "d-api-gate",
+            "to": "d-api-commands"
+          },
+          "d-api-notes": {
+            "id": "d-api-notes",
+            "connection": "notes",
+            "from": "d-api-commands",
+            "to": "d-api-history"
+          },
+          "d-api-updates": {
+            "id": "d-api-updates",
+            "connection": "updates",
+            "from": "d-api-commands",
+            "to": "d-api-finder"
+          }
+        }
+      },
+      "d-context": {
+        "id": "d-context",
+        "name": "Who uses the studio",
+        "description": "The studio with the people and systems around it",
+        "level": "context",
+        "scope": "r-modelling",
+        "placements": {
+          "d-context-architect": {
+            "id": "d-context-architect",
+            "object": "architect",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-assistant": {
+            "id": "d-context-assistant",
+            "object": "assistant",
+            "x": 540.0,
+            "y": 616.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-context-code": {
+            "id": "d-context-code",
+            "object": "code",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-engineer": {
+            "id": "d-context-engineer",
+            "object": "engineer",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-signin": {
+            "id": "d-context-signin",
+            "object": "signin",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-context-studio": {
+            "id": "d-context-studio",
+            "object": "studio",
+            "x": 540.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          }
+        },
+        "edges": {
+          "d-context-asks": {
+            "id": "d-context-asks",
+            "connection": "asks",
+            "from": "d-context-assistant",
+            "to": "d-context-studio"
+          },
+          "d-context-checks": {
+            "id": "d-context-checks",
+            "connection": "checks",
+            "from": "d-context-studio",
+            "to": "d-context-signin"
+          },
+          "d-context-links": {
+            "id": "d-context-links",
+            "connection": "links",
+            "from": "d-context-studio",
+            "to": "d-context-code"
+          },
+          "d-context-models": {
+            "id": "d-context-models",
+            "connection": "models",
+            "from": "d-context-architect",
+            "to": "d-context-studio"
+          },
+          "d-context-reads": {
+            "id": "d-context-reads",
+            "connection": "reads",
+            "from": "d-context-engineer",
+            "to": "d-context-studio"
+          }
+        }
+      },
+      "d-inside": {
+        "id": "d-inside",
+        "name": "Inside the studio",
+        "description": "What runs, and what keeps data",
+        "level": "app",
+        "scope": "studio",
+        "placements": {
+          "d-inside-api": {
+            "id": "d-inside-api",
+            "object": "api",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-inside-architect": {
+            "id": "d-inside-architect",
+            "object": "architect",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-inside-editor": {
+            "id": "d-inside-editor",
+            "object": "editor",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-inside-hub": {
+            "id": "d-inside-hub",
+            "object": "hub",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-inside-models-db": {
+            "id": "d-inside-models-db",
+            "object": "models-db",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-inside-orders": {
+            "id": "d-inside-orders",
+            "object": "orders",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-inside-painter": {
+            "id": "d-inside-painter",
+            "object": "painter",
+            "x": 1020.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-inside-pictures": {
+            "id": "d-inside-pictures",
+            "object": "pictures",
+            "x": 1500.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-inside-signin": {
+            "id": "d-inside-signin",
+            "object": "signin",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          }
+        },
+        "edges": {
+          "d-inside-announces": {
+            "id": "d-inside-announces",
+            "connection": "announces",
+            "from": "d-inside-api",
+            "to": "d-inside-hub"
+          },
+          "d-inside-edits": {
+            "id": "d-inside-edits",
+            "connection": "edits",
+            "from": "d-inside-architect",
+            "to": "d-inside-editor"
+          },
+          "d-inside-follows": {
+            "id": "d-inside-follows",
+            "connection": "follows",
+            "from": "d-inside-editor",
+            "to": "d-inside-hub"
+          },
+          "d-inside-orders-one": {
+            "id": "d-inside-orders-one",
+            "connection": "orders-one",
+            "from": "d-inside-api",
+            "to": "d-inside-orders"
+          },
+          "d-inside-puts": {
+            "id": "d-inside-puts",
+            "connection": "puts",
+            "from": "d-inside-painter",
+            "to": "d-inside-pictures"
+          },
+          "d-inside-saves": {
+            "id": "d-inside-saves",
+            "connection": "saves",
+            "from": "d-inside-editor",
+            "to": "d-inside-api"
+          },
+          "d-inside-signs": {
+            "id": "d-inside-signs",
+            "connection": "signs",
+            "from": "d-inside-api",
+            "to": "d-inside-signin"
+          },
+          "d-inside-stores": {
+            "id": "d-inside-stores",
+            "connection": "stores",
+            "from": "d-inside-api",
+            "to": "d-inside-models-db"
+          },
+          "d-inside-takes": {
+            "id": "d-inside-takes",
+            "connection": "takes",
+            "from": "d-inside-orders",
+            "to": "d-inside-painter"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-check": {
+        "id": "f-check",
+        "name": "Check a change",
+        "diagram": "d-api",
+        "description": "What a transaction goes through",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Sends commands",
+            "kind": "message",
+            "connection": "calls",
+            "from": "editor",
+            "to": "gate"
+          },
+          {
+            "id": "s2",
+            "title": "May this person change the model?",
+            "kind": "process",
+            "object": "gate"
+          },
+          {
+            "id": "s3",
+            "title": "Passes them on",
+            "kind": "message",
+            "connection": "lets",
+            "from": "gate",
+            "to": "commands"
+          },
+          {
+            "id": "s4",
+            "title": "Tries them on a copy",
+            "kind": "message",
+            "connection": "has-checked",
+            "from": "commands",
+            "to": "rules"
+          },
+          {
+            "id": "s5",
+            "title": "Does it all fit together?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s6",
+                "name": "Yes",
+                "steps": [
+                  {
+                    "id": "s7",
+                    "title": "Adds a step to the history",
+                    "kind": "message",
+                    "connection": "notes",
+                    "from": "commands",
+                    "to": "history"
+                  },
+                  {
+                    "id": "s8",
+                    "title": "Updates the names",
+                    "kind": "message",
+                    "connection": "updates",
+                    "from": "commands",
+                    "to": "finder"
+                  }
+                ]
+              },
+              {
+                "id": "s9",
+                "name": "No",
+                "steps": [
+                  {
+                    "id": "s10",
+                    "title": "Says what is wrong, and where",
+                    "kind": "message",
+                    "connection": "has-checked",
+                    "from": "rules",
+                    "to": "commands",
+                    "response": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "f-rename": {
+        "id": "f-rename",
+        "name": "Rename something",
+        "diagram": "d-inside",
+        "description": "One name, on every diagram",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "An architect finds a better name",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Types the new name",
+            "kind": "message",
+            "connection": "edits",
+            "from": "architect",
+            "to": "editor"
+          },
+          {
+            "id": "s3",
+            "title": "Sends one transaction",
+            "detail": "With the revision that the architect has seen, so that nothing is overwritten.",
+            "kind": "message",
+            "connection": "saves",
+            "from": "editor",
+            "to": "api"
+          },
+          {
+            "id": "s4",
+            "title": "Did anybody change it since?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s5",
+                "name": "No",
+                "steps": [
+                  {
+                    "id": "s6",
+                    "title": "Stores the change and its step",
+                    "kind": "message",
+                    "connection": "stores",
+                    "from": "api",
+                    "to": "models-db"
+                  },
+                  {
+                    "id": "s7",
+                    "title": "Tells which records changed",
+                    "kind": "message",
+                    "connection": "announces",
+                    "from": "api",
+                    "to": "hub"
+                  },
+                  {
+                    "id": "s8",
+                    "title": "Everybody sees the new name",
+                    "kind": "message",
+                    "connection": "follows",
+                    "from": "hub",
+                    "to": "editor",
+                    "response": true
+                  }
+                ]
+              },
+              {
+                "id": "s9",
+                "name": "Yes",
+                "steps": [
+                  {
+                    "id": "s10",
+                    "title": "Says that it is out of date",
+                    "kind": "message",
+                    "connection": "saves",
+                    "from": "api",
+                    "to": "editor",
+                    "response": true
+                  },
+                  {
+                    "id": "s11",
+                    "title": "The editor loads it again and asks",
+                    "kind": "information"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s12",
+            "title": "The name is the same everywhere",
+            "kind": "conclusion"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-care": {
+        "id": "g-care",
+        "name": "Handle with care",
+        "icon": "flag",
+        "order": 1.0
+      },
+      "g-data": {
+        "id": "g-data",
+        "name": "Data",
+        "icon": "shield"
+      }
+    },
+    "tags": {
+      "t-critical": {
+        "id": "t-critical",
+        "name": "Critical",
+        "group": "g-care",
+        "color": "#ffa8a8"
+      },
+      "t-model": {
+        "id": "t-model",
+        "name": "Customer models",
+        "group": "g-data",
+        "color": "#d0bfff"
+      },
+      "t-personal": {
+        "id": "t-personal",
+        "name": "Personal data",
+        "group": "g-data",
+        "color": "#ffc9c9",
+        "order": 1.0
+      },
+      "t-slow": {
+        "id": "t-slow",
+        "name": "Slow at times",
+        "group": "g-care",
+        "color": "#ffec99",
+        "order": 1.0
+      }
+    },
+    "technologies": {
+      "tech-aws-s3": {
+        "id": "tech-aws-s3",
+        "name": "Amazon S3",
+        "description": "Keeps files of any size",
+        "url": "https://aws.amazon.com/s3/",
+        "icon": "aws-s3"
+      },
+      "tech-elixir": {
+        "id": "tech-elixir",
+        "name": "Elixir",
+        "description": "A functional language for fault-tolerant systems",
+        "url": "https://elixir-lang.org",
+        "icon": "elixir"
+      },
+      "tech-go": {
+        "id": "tech-go",
+        "name": "Go",
+        "description": "A compiled language made for servers and tools",
+        "url": "https://go.dev",
+        "icon": "go"
+      },
+      "tech-graphql": {
+        "id": "tech-graphql",
+        "name": "GraphQL",
+        "description": "Clients ask for exactly the data they need",
+        "url": "https://graphql.org",
+        "icon": "graphql"
+      },
+      "tech-grpc": {
+        "id": "tech-grpc",
+        "name": "gRPC",
+        "description": "Typed calls between services",
+        "url": "https://grpc.io",
+        "icon": "grpc"
+      },
+      "tech-openid": {
+        "id": "tech-openid",
+        "name": "OpenID Connect",
+        "description": "Who somebody is, on top of OAuth",
+        "url": "https://openid.net",
+        "icon": "openid"
+      },
+      "tech-postgresql": {
+        "id": "tech-postgresql",
+        "name": "PostgreSQL",
+        "description": "An open relational database",
+        "url": "https://www.postgresql.org",
+        "icon": "postgresql"
+      },
+      "tech-rabbitmq": {
+        "id": "tech-rabbitmq",
+        "name": "RabbitMQ",
+        "description": "A broker for messages with queues and routing",
+        "url": "https://www.rabbitmq.com",
+        "icon": "rabbitmq"
+      },
+      "tech-react": {
+        "id": "tech-react",
+        "name": "React",
+        "description": "Interfaces of web pages from components",
+        "url": "https://react.dev",
+        "icon": "react"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      },
+      "tech-rust": {
+        "id": "tech-rust",
+        "name": "Rust",
+        "description": "A compiled language with memory safety and no garbage collector",
+        "url": "https://www.rust-lang.org",
+        "icon": "rust"
+      },
+      "tech-typescript": {
+        "id": "tech-typescript",
+        "name": "TypeScript",
+        "description": "JavaScript with types",
+        "url": "https://www.typescriptlang.org",
+        "icon": "typescript"
+      },
+      "tech-websocket": {
+        "id": "tech-websocket",
+        "name": "WebSocket",
+        "description": "Both ways between a page and a server",
+        "url": "https://developer.mozilla.org/docs/Web/API/WebSockets_API",
+        "icon": "websocket"
+      }
+    },
+    "teams": {
+      "team-core": {
+        "id": "team-core",
+        "name": "Core",
+        "color": "#2f9e44",
+        "description": "The model, its rules and its history"
+      },
+      "team-editor": {
+        "id": "team-editor",
+        "name": "Editor",
+        "color": "#1971c2",
+        "description": "Everything people click on"
+      }
+    }
+  }
+}

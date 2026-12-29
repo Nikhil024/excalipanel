@@ -14,6 +14,16 @@ It's kept in a single `.excalipanel` file on your computer. Drawings and their `
 
 ![A diagram with three objects](screenshots/05-business.png)
 
+### Examples
+
+**Architecture examples** on the home page, or **Start with an example** where a new project is begun, has eleven of them: a
+small shop, a news reader, an architecture tool, an online store, a marketplace, bank transfers, a low-code builder,
+microservices, events, deployment and networks. Each has diagrams of all levels, tags, teams, technologies and flows to play.
+
+![The examples](screenshots/242-examples.png)
+
+One that you open is a project of your own. Opening it again gives another one, which has nothing to do with the first.
+
 ## Objects
 
 | Kind | What it is | Is in | Has inside |

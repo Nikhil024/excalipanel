@@ -33,6 +33,7 @@ mod table;
 mod tags;
 mod teams;
 mod technologies;
+mod templates;
 mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
@@ -51,6 +52,7 @@ pub use overview::{Local, today};
 pub use search::Search;
 pub use flow_index::{FlowIndex, Used};
 pub use pages::Page;
+pub use templates::{TEMPLATES, Template, Templates};
 pub use viewer::{Layout, layout, lines};
 
 use crate::app::{App, Recovery};

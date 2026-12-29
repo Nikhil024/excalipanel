@@ -1,0 +1,839 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-news-reader",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "News reader",
+      "description": "Reads feeds of many sites and shows what is new, without the clutter. A small landscape to learn with.",
+      "defaultDomain": "reading"
+    },
+    "domains": {
+      "reading": {
+        "id": "reading",
+        "name": "Reading",
+        "root": "r-reading",
+        "description": "One domain is enough here"
+      }
+    },
+    "objects": {
+      "api": {
+        "id": "api",
+        "name": "Reader API",
+        "kind": "app",
+        "parent": "news",
+        "domain": "reading",
+        "caption": "Feeds, articles and marks",
+        "technologies": [
+          "tech-go"
+        ]
+      },
+      "cleaner": {
+        "id": "cleaner",
+        "name": "Cleaner",
+        "kind": "component",
+        "parent": "fetcher",
+        "domain": "reading",
+        "caption": "Takes out scripts and trackers",
+        "tags": [
+          "t-outside"
+        ]
+      },
+      "db": {
+        "id": "db",
+        "name": "Reader database",
+        "kind": "store",
+        "parent": "news",
+        "domain": "reading",
+        "caption": "Feeds, articles, marks",
+        "technologies": [
+          "tech-sqlite"
+        ]
+      },
+      "fetcher": {
+        "id": "fetcher",
+        "name": "Feed fetcher",
+        "kind": "app",
+        "parent": "news",
+        "domain": "reading",
+        "caption": "Asks each site now and then",
+        "tags": [
+          "t-timer",
+          "t-outside"
+        ],
+        "technologies": [
+          "tech-go"
+        ]
+      },
+      "images": {
+        "id": "images",
+        "name": "Picture cache",
+        "kind": "store",
+        "parent": "news",
+        "domain": "reading",
+        "caption": "Pictures, for a month",
+        "technologies": [
+          "tech-linux"
+        ]
+      },
+      "known": {
+        "id": "known",
+        "name": "Known articles",
+        "kind": "component",
+        "parent": "fetcher",
+        "domain": "reading",
+        "caption": "Tells which ones are new"
+      },
+      "loader": {
+        "id": "loader",
+        "name": "Downloader",
+        "kind": "component",
+        "parent": "fetcher",
+        "domain": "reading",
+        "caption": "Two at a time from one site"
+      },
+      "news": {
+        "id": "news",
+        "name": "News reader",
+        "kind": "system",
+        "parent": "r-reading",
+        "domain": "reading",
+        "caption": "Collects articles, and keeps them",
+        "description": "Follows any site that has a feed. What was read and what was kept is the same on all devices.",
+        "teams": [
+          "team-one"
+        ]
+      },
+      "parser": {
+        "id": "parser",
+        "name": "Feed parser",
+        "kind": "component",
+        "parent": "fetcher",
+        "domain": "reading",
+        "caption": "Reads what is nearly right, too",
+        "tags": [
+          "t-outside"
+        ]
+      },
+      "phone": {
+        "id": "phone",
+        "name": "Phone app",
+        "kind": "app",
+        "parent": "news",
+        "domain": "reading",
+        "caption": "Also without a connection",
+        "technologies": [
+          "tech-flutter"
+        ]
+      },
+      "r-reading": {
+        "id": "r-reading",
+        "name": "",
+        "kind": "root",
+        "domain": "reading"
+      },
+      "reader": {
+        "id": "reader",
+        "name": "Reader",
+        "kind": "actor",
+        "parent": "r-reading",
+        "domain": "reading",
+        "caption": "Follows many sites"
+      },
+      "site": {
+        "id": "site",
+        "name": "News site",
+        "kind": "system",
+        "parent": "r-reading",
+        "domain": "reading",
+        "external": true,
+        "caption": "Writes articles and has a feed"
+      },
+      "timer": {
+        "id": "timer",
+        "name": "Timer",
+        "kind": "component",
+        "parent": "fetcher",
+        "domain": "reading",
+        "caption": "Often for busy sites"
+      },
+      "web": {
+        "id": "web",
+        "name": "Web page",
+        "kind": "app",
+        "parent": "news",
+        "domain": "reading",
+        "caption": "Lists, articles, and nothing else",
+        "technologies": [
+          "tech-typescript",
+          "tech-svelte"
+        ]
+      }
+    },
+    "connections": {
+      "adds": {
+        "id": "adds",
+        "name": "Adds articles",
+        "from": "fetcher",
+        "to": "db"
+      },
+      "asks": {
+        "id": "asks",
+        "name": "Anything new?",
+        "from": "loader",
+        "to": "site",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "caches": {
+        "id": "caches",
+        "name": "Keeps pictures",
+        "from": "fetcher",
+        "to": "images"
+      },
+      "downloads": {
+        "id": "downloads",
+        "name": "Downloads feeds",
+        "from": "fetcher",
+        "to": "site",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "fetches": {
+        "id": "fetches",
+        "name": "Looks for new articles",
+        "from": "news",
+        "to": "site",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "gives": {
+        "id": "gives",
+        "name": "Hands over",
+        "from": "loader",
+        "to": "parser"
+      },
+      "learns": {
+        "id": "learns",
+        "name": "Says how busy it is",
+        "from": "known",
+        "to": "timer"
+      },
+      "lists": {
+        "id": "lists",
+        "name": "Loads lists",
+        "from": "web",
+        "to": "api",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "looks-up": {
+        "id": "looks-up",
+        "name": "Reads and marks",
+        "from": "api",
+        "to": "db"
+      },
+      "new-ones": {
+        "id": "new-ones",
+        "name": "Only new ones",
+        "from": "known",
+        "to": "cleaner"
+      },
+      "opens": {
+        "id": "opens",
+        "name": "Reads at the desk",
+        "from": "reader",
+        "to": "web"
+      },
+      "orders": {
+        "id": "orders",
+        "name": "It is time",
+        "from": "timer",
+        "to": "loader"
+      },
+      "reads": {
+        "id": "reads",
+        "name": "Reads and keeps",
+        "from": "reader",
+        "to": "news"
+      },
+      "serves": {
+        "id": "serves",
+        "name": "Reads",
+        "from": "api",
+        "to": "images"
+      },
+      "splits": {
+        "id": "splits",
+        "name": "Each article",
+        "from": "parser",
+        "to": "known"
+      },
+      "stores": {
+        "id": "stores",
+        "name": "Adds articles",
+        "from": "cleaner",
+        "to": "db"
+      },
+      "syncs": {
+        "id": "syncs",
+        "name": "Loads and tells",
+        "from": "phone",
+        "to": "api",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "taps": {
+        "id": "taps",
+        "name": "Reads on the train",
+        "from": "reader",
+        "to": "phone"
+      }
+    },
+    "diagrams": {
+      "d-context": {
+        "id": "d-context",
+        "name": "A reader and many sites",
+        "description": "All there is to it",
+        "level": "context",
+        "scope": "r-reading",
+        "placements": {
+          "d-context-news": {
+            "id": "d-context-news",
+            "object": "news",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-reader": {
+            "id": "d-context-reader",
+            "object": "reader",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-site": {
+            "id": "d-context-site",
+            "object": "site",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          }
+        },
+        "edges": {
+          "d-context-fetches": {
+            "id": "d-context-fetches",
+            "connection": "fetches",
+            "from": "d-context-news",
+            "to": "d-context-site"
+          },
+          "d-context-reads": {
+            "id": "d-context-reads",
+            "connection": "reads",
+            "from": "d-context-reader",
+            "to": "d-context-news"
+          }
+        }
+      },
+      "d-fetcher": {
+        "id": "d-fetcher",
+        "name": "Inside the feed fetcher",
+        "description": "What becomes of a feed",
+        "level": "component",
+        "scope": "fetcher",
+        "placements": {
+          "d-fetcher-cleaner": {
+            "id": "d-fetcher-cleaner",
+            "object": "cleaner",
+            "x": 60.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-fetcher-db": {
+            "id": "d-fetcher-db",
+            "object": "db",
+            "x": 540.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-fetcher-known": {
+            "id": "d-fetcher-known",
+            "object": "known",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-fetcher-loader": {
+            "id": "d-fetcher-loader",
+            "object": "loader",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-fetcher-parser": {
+            "id": "d-fetcher-parser",
+            "object": "parser",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-fetcher-site": {
+            "id": "d-fetcher-site",
+            "object": "site",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-fetcher-timer": {
+            "id": "d-fetcher-timer",
+            "object": "timer",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          }
+        },
+        "edges": {
+          "d-fetcher-asks": {
+            "id": "d-fetcher-asks",
+            "connection": "asks",
+            "from": "d-fetcher-loader",
+            "to": "d-fetcher-site"
+          },
+          "d-fetcher-gives": {
+            "id": "d-fetcher-gives",
+            "connection": "gives",
+            "from": "d-fetcher-loader",
+            "to": "d-fetcher-parser"
+          },
+          "d-fetcher-learns": {
+            "id": "d-fetcher-learns",
+            "connection": "learns",
+            "from": "d-fetcher-known",
+            "to": "d-fetcher-timer"
+          },
+          "d-fetcher-new-ones": {
+            "id": "d-fetcher-new-ones",
+            "connection": "new-ones",
+            "from": "d-fetcher-known",
+            "to": "d-fetcher-cleaner"
+          },
+          "d-fetcher-orders": {
+            "id": "d-fetcher-orders",
+            "connection": "orders",
+            "from": "d-fetcher-timer",
+            "to": "d-fetcher-loader"
+          },
+          "d-fetcher-splits": {
+            "id": "d-fetcher-splits",
+            "connection": "splits",
+            "from": "d-fetcher-parser",
+            "to": "d-fetcher-known"
+          },
+          "d-fetcher-stores": {
+            "id": "d-fetcher-stores",
+            "connection": "stores",
+            "from": "d-fetcher-cleaner",
+            "to": "d-fetcher-db"
+          }
+        }
+      },
+      "d-inside": {
+        "id": "d-inside",
+        "name": "Inside the news reader",
+        "description": "The upper half answers, the lower one fetches",
+        "level": "app",
+        "scope": "news",
+        "placements": {
+          "d-inside-api": {
+            "id": "d-inside-api",
+            "object": "api",
+            "x": 1020.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-inside-db": {
+            "id": "d-inside-db",
+            "object": "db",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-inside-fetcher": {
+            "id": "d-inside-fetcher",
+            "object": "fetcher",
+            "x": 1980.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-inside-images": {
+            "id": "d-inside-images",
+            "object": "images",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-inside-phone": {
+            "id": "d-inside-phone",
+            "object": "phone",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-inside-reader": {
+            "id": "d-inside-reader",
+            "object": "reader",
+            "x": 60.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-inside-site": {
+            "id": "d-inside-site",
+            "object": "site",
+            "x": 2460.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-inside-web": {
+            "id": "d-inside-web",
+            "object": "web",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          }
+        },
+        "edges": {
+          "d-inside-adds": {
+            "id": "d-inside-adds",
+            "connection": "adds",
+            "from": "d-inside-fetcher",
+            "to": "d-inside-db"
+          },
+          "d-inside-caches": {
+            "id": "d-inside-caches",
+            "connection": "caches",
+            "from": "d-inside-fetcher",
+            "to": "d-inside-images"
+          },
+          "d-inside-downloads": {
+            "id": "d-inside-downloads",
+            "connection": "downloads",
+            "from": "d-inside-fetcher",
+            "to": "d-inside-site"
+          },
+          "d-inside-lists": {
+            "id": "d-inside-lists",
+            "connection": "lists",
+            "from": "d-inside-web",
+            "to": "d-inside-api"
+          },
+          "d-inside-looks-up": {
+            "id": "d-inside-looks-up",
+            "connection": "looks-up",
+            "from": "d-inside-api",
+            "to": "d-inside-db"
+          },
+          "d-inside-opens": {
+            "id": "d-inside-opens",
+            "connection": "opens",
+            "from": "d-inside-reader",
+            "to": "d-inside-web"
+          },
+          "d-inside-serves": {
+            "id": "d-inside-serves",
+            "connection": "serves",
+            "from": "d-inside-api",
+            "to": "d-inside-images"
+          },
+          "d-inside-syncs": {
+            "id": "d-inside-syncs",
+            "connection": "syncs",
+            "from": "d-inside-phone",
+            "to": "d-inside-api"
+          },
+          "d-inside-taps": {
+            "id": "d-inside-taps",
+            "connection": "taps",
+            "from": "d-inside-reader",
+            "to": "d-inside-phone"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-fetch": {
+        "id": "f-fetch",
+        "name": "Fetch new articles",
+        "diagram": "d-fetcher",
+        "description": "Every quarter of an hour for busy sites",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "A site is due",
+            "kind": "message",
+            "connection": "orders",
+            "from": "timer",
+            "to": "loader"
+          },
+          {
+            "id": "s2",
+            "title": "Sends the date of the last time",
+            "kind": "message",
+            "connection": "asks",
+            "from": "loader",
+            "to": "site"
+          },
+          {
+            "id": "s3",
+            "title": "What does it say?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s4",
+                "name": "Nothing new",
+                "steps": [
+                  {
+                    "id": "s5",
+                    "title": "That was cheap. Next time a little later",
+                    "kind": "information"
+                  }
+                ]
+              },
+              {
+                "id": "s6",
+                "name": "A new feed",
+                "steps": [
+                  {
+                    "id": "s7",
+                    "title": "Hands over the text",
+                    "kind": "message",
+                    "connection": "gives",
+                    "from": "loader",
+                    "to": "parser"
+                  },
+                  {
+                    "id": "s8",
+                    "title": "One article after the other",
+                    "kind": "message",
+                    "connection": "splits",
+                    "from": "parser",
+                    "to": "known"
+                  },
+                  {
+                    "id": "s9",
+                    "title": "Leaves out known ones",
+                    "kind": "message",
+                    "connection": "new-ones",
+                    "from": "known",
+                    "to": "cleaner"
+                  },
+                  {
+                    "id": "s10",
+                    "title": "Stores the clean text",
+                    "kind": "message",
+                    "connection": "stores",
+                    "from": "cleaner",
+                    "to": "db"
+                  },
+                  {
+                    "id": "s11",
+                    "title": "This site is busy",
+                    "kind": "message",
+                    "connection": "learns",
+                    "from": "known",
+                    "to": "timer"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "f-read": {
+        "id": "f-read",
+        "name": "Read on the train",
+        "diagram": "d-inside",
+        "description": "With a connection that comes and goes",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "The train leaves the station",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Opens the list",
+            "kind": "message",
+            "connection": "taps",
+            "from": "reader",
+            "to": "phone"
+          },
+          {
+            "id": "s3",
+            "title": "Loads new articles and what was read elsewhere",
+            "kind": "message",
+            "connection": "syncs",
+            "from": "phone",
+            "to": "api"
+          },
+          {
+            "id": "s4",
+            "title": "Reads both",
+            "kind": "message",
+            "connection": "looks-up",
+            "from": "api",
+            "to": "db"
+          },
+          {
+            "id": "s5",
+            "title": "In the tunnel, the phone goes on with what it has",
+            "kind": "information"
+          },
+          {
+            "id": "s6",
+            "title": "Tells later what was read",
+            "kind": "message",
+            "connection": "syncs",
+            "from": "phone",
+            "to": "api"
+          },
+          {
+            "id": "s7",
+            "title": "Marks it",
+            "kind": "message",
+            "connection": "looks-up",
+            "from": "api",
+            "to": "db"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-work": {
+        "id": "g-work",
+        "name": "Work",
+        "icon": "flag"
+      }
+    },
+    "tags": {
+      "t-outside": {
+        "id": "t-outside",
+        "name": "Reads what strangers write",
+        "group": "g-work",
+        "color": "#ffc9c9",
+        "order": 1.0
+      },
+      "t-timer": {
+        "id": "t-timer",
+        "name": "Runs by a timer",
+        "group": "g-work",
+        "color": "#a5d8ff"
+      }
+    },
+    "technologies": {
+      "tech-flutter": {
+        "id": "tech-flutter",
+        "name": "Flutter",
+        "description": "Apps for phones, desktops and the web from one source",
+        "url": "https://flutter.dev",
+        "icon": "flutter"
+      },
+      "tech-go": {
+        "id": "tech-go",
+        "name": "Go",
+        "description": "A compiled language made for servers and tools",
+        "url": "https://go.dev",
+        "icon": "go"
+      },
+      "tech-http": {
+        "id": "tech-http",
+        "name": "HTTP",
+        "description": "Requests and answers of the web",
+        "url": "https://developer.mozilla.org/docs/Web/HTTP",
+        "icon": "http"
+      },
+      "tech-linux": {
+        "id": "tech-linux",
+        "name": "Linux",
+        "description": "An open operating system",
+        "url": "https://www.kernel.org",
+        "icon": "linux"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      },
+      "tech-sqlite": {
+        "id": "tech-sqlite",
+        "name": "SQLite",
+        "description": "A relational database in a single file",
+        "url": "https://www.sqlite.org",
+        "icon": "sqlite"
+      },
+      "tech-svelte": {
+        "id": "tech-svelte",
+        "name": "Svelte",
+        "description": "Web interfaces that are compiled ahead",
+        "url": "https://svelte.dev",
+        "icon": "svelte"
+      },
+      "tech-typescript": {
+        "id": "tech-typescript",
+        "name": "TypeScript",
+        "description": "JavaScript with types",
+        "url": "https://www.typescriptlang.org",
+        "icon": "typescript"
+      }
+    },
+    "teams": {
+      "team-one": {
+        "id": "team-one",
+        "name": "The two of us",
+        "color": "#7048e8",
+        "description": "It never was more than a side project"
+      }
+    }
+  }
+}

@@ -1,0 +1,1374 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-marketplace",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Marketplace",
+      "description": "People sell used things to each other. The marketplace holds the money until the buyer has what was promised.",
+      "defaultDomain": "trade"
+    },
+    "domains": {
+      "money": {
+        "id": "money",
+        "name": "Money",
+        "root": "r-money",
+        "description": "What is held, and for whom",
+        "order": 1.0
+      },
+      "trade": {
+        "id": "trade",
+        "name": "Trading",
+        "root": "r-trade",
+        "description": "Offers, deals and reviews"
+      }
+    },
+    "objects": {
+      "accounts": {
+        "id": "accounts",
+        "name": "Accounts",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "money",
+        "caption": "Whose money it is"
+      },
+      "balance": {
+        "id": "balance",
+        "name": "Balance check",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "money",
+        "caption": "Is the sum still zero?"
+      },
+      "bank": {
+        "id": "bank",
+        "name": "Payout bank",
+        "kind": "system",
+        "parent": "r-money",
+        "domain": "money",
+        "external": true,
+        "caption": "Pays sellers out"
+      },
+      "booking": {
+        "id": "booking",
+        "name": "Booking service",
+        "kind": "app",
+        "parent": "ledger",
+        "domain": "money",
+        "caption": "The only one that moves money",
+        "tags": [
+          "t-money"
+        ],
+        "technologies": [
+          "tech-java"
+        ],
+        "teams": [
+          "team-deals"
+        ]
+      },
+      "books": {
+        "id": "books",
+        "name": "Account books",
+        "kind": "store",
+        "parent": "ledger",
+        "domain": "money",
+        "caption": "Every movement, booked twice",
+        "tags": [
+          "t-money"
+        ],
+        "technologies": [
+          "tech-postgresql"
+        ]
+      },
+      "buyer": {
+        "id": "buyer",
+        "name": "Buyer",
+        "kind": "actor",
+        "parent": "r-trade",
+        "domain": "trade",
+        "caption": "Looks for a bargain",
+        "tags": [
+          "t-personal"
+        ]
+      },
+      "deals": {
+        "id": "deals",
+        "name": "Deal service",
+        "kind": "app",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "From a yes to the review",
+        "technologies": [
+          "tech-java",
+          "tech-spring"
+        ],
+        "teams": [
+          "team-deals"
+        ]
+      },
+      "deals-db": {
+        "id": "deals-db",
+        "name": "Deal database",
+        "kind": "store",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "Who bought what, and when",
+        "tags": [
+          "t-personal"
+        ],
+        "technologies": [
+          "tech-mysql"
+        ]
+      },
+      "desk": {
+        "id": "desk",
+        "name": "Moderation desk",
+        "kind": "app",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "Reports and what came of them",
+        "technologies": [
+          "tech-react"
+        ],
+        "teams": [
+          "team-trust"
+        ]
+      },
+      "finder": {
+        "id": "finder",
+        "name": "Search service",
+        "kind": "app",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "Near, cheap and new first",
+        "tags": [
+          "t-peaks"
+        ],
+        "technologies": [
+          "tech-elasticsearch"
+        ],
+        "teams": [
+          "team-offers"
+        ]
+      },
+      "identity": {
+        "id": "identity",
+        "name": "Identity check",
+        "kind": "system",
+        "parent": "r-trade",
+        "domain": "trade",
+        "external": true,
+        "caption": "Compares faces and papers",
+        "tags": [
+          "t-personal"
+        ]
+      },
+      "journal": {
+        "id": "journal",
+        "name": "Journal",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "money",
+        "caption": "Only ever adds entries"
+      },
+      "ledger": {
+        "id": "ledger",
+        "name": "Money keeper",
+        "kind": "system",
+        "parent": "r-money",
+        "domain": "money",
+        "caption": "Holds money until all is well",
+        "description": "Money belongs to nobody but the two sides of a deal. Every movement is booked twice, and the sum is always zero.",
+        "tags": [
+          "t-money"
+        ],
+        "teams": [
+          "team-deals"
+        ]
+      },
+      "listing": {
+        "id": "listing",
+        "name": "Offer service",
+        "kind": "app",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "Offers with their pictures",
+        "tags": [
+          "t-peaks"
+        ],
+        "technologies": [
+          "tech-python",
+          "tech-fastapi"
+        ],
+        "teams": [
+          "team-offers"
+        ]
+      },
+      "market": {
+        "id": "market",
+        "name": "Marketplace",
+        "kind": "system",
+        "parent": "r-trade",
+        "domain": "trade",
+        "caption": "Brings both sides together",
+        "description": "Buyers and sellers never see each other's addresses before there is a deal.",
+        "teams": [
+          "team-offers"
+        ]
+      },
+      "moderator": {
+        "id": "moderator",
+        "name": "Moderator",
+        "kind": "actor",
+        "parent": "r-trade",
+        "domain": "trade",
+        "caption": "Looks into what is reported"
+      },
+      "offers-db": {
+        "id": "offers-db",
+        "name": "Offer database",
+        "kind": "store",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "What is for sale",
+        "technologies": [
+          "tech-mysql"
+        ]
+      },
+      "payouts": {
+        "id": "payouts",
+        "name": "Payout job",
+        "kind": "app",
+        "parent": "ledger",
+        "domain": "money",
+        "caption": "Pays out every night",
+        "technologies": [
+          "tech-java"
+        ],
+        "teams": [
+          "team-deals"
+        ]
+      },
+      "phone": {
+        "id": "phone",
+        "name": "Phone app",
+        "kind": "app",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "For both sides",
+        "technologies": [
+          "tech-flutter"
+        ],
+        "teams": [
+          "team-offers"
+        ]
+      },
+      "photos": {
+        "id": "photos",
+        "name": "Photo store",
+        "kind": "store",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "Pictures in three sizes",
+        "technologies": [
+          "tech-gcp-storage"
+        ]
+      },
+      "r-money": {
+        "id": "r-money",
+        "name": "",
+        "kind": "root",
+        "domain": "money"
+      },
+      "r-trade": {
+        "id": "r-trade",
+        "name": "",
+        "kind": "root",
+        "domain": "trade"
+      },
+      "requests": {
+        "id": "requests",
+        "name": "Request check",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "money",
+        "caption": "Each request has a number"
+      },
+      "seller": {
+        "id": "seller",
+        "name": "Seller",
+        "kind": "actor",
+        "parent": "r-trade",
+        "domain": "trade",
+        "caption": "Has something to sell",
+        "tags": [
+          "t-personal"
+        ]
+      },
+      "trust": {
+        "id": "trust",
+        "name": "Trust service",
+        "kind": "app",
+        "parent": "market",
+        "domain": "trade",
+        "caption": "Rates sellers, spots fraud",
+        "technologies": [
+          "tech-python"
+        ],
+        "teams": [
+          "team-trust"
+        ]
+      }
+    },
+    "connections": {
+      "acts": {
+        "id": "acts",
+        "name": "Decides",
+        "from": "desk",
+        "to": "trust",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "agrees": {
+        "id": "agrees",
+        "name": "Buys and confirms",
+        "from": "phone",
+        "to": "deals",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "append": {
+        "id": "append",
+        "name": "Appends",
+        "from": "journal",
+        "to": "books"
+      },
+      "asks-hold": {
+        "id": "asks-hold",
+        "name": "Holds and releases",
+        "from": "deals",
+        "to": "booking",
+        "tags": [
+          "t-money"
+        ],
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "books-it": {
+        "id": "books-it",
+        "name": "Books",
+        "from": "booking",
+        "to": "books"
+      },
+      "buys": {
+        "id": "buys",
+        "name": "Finds and buys",
+        "from": "buyer",
+        "to": "market"
+      },
+      "cleans": {
+        "id": "cleans",
+        "name": "Takes bad offers down",
+        "from": "moderator",
+        "to": "market"
+      },
+      "collects": {
+        "id": "collects",
+        "name": "Adds up what is due",
+        "from": "payouts",
+        "to": "books"
+      },
+      "entry": {
+        "id": "entry",
+        "name": "Two entries",
+        "from": "accounts",
+        "to": "journal"
+      },
+      "hold-request": {
+        "id": "hold-request",
+        "name": "Hold, release, return",
+        "from": "deals",
+        "to": "requests",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "holds": {
+        "id": "holds",
+        "name": "Holds and releases",
+        "from": "market",
+        "to": "ledger",
+        "tags": [
+          "t-money"
+        ],
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "indexes": {
+        "id": "indexes",
+        "name": "Tells of new offers",
+        "from": "listing",
+        "to": "finder"
+      },
+      "locks": {
+        "id": "locks",
+        "name": "Holds and releases",
+        "from": "deals",
+        "to": "ledger",
+        "tags": [
+          "t-money"
+        ],
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "looks": {
+        "id": "looks",
+        "name": "Searches",
+        "from": "phone",
+        "to": "finder",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "offers": {
+        "id": "offers",
+        "name": "Offers things",
+        "from": "seller",
+        "to": "market"
+      },
+      "once": {
+        "id": "once",
+        "name": "Does it once",
+        "from": "requests",
+        "to": "accounts"
+      },
+      "pays-out": {
+        "id": "pays-out",
+        "name": "Pays out",
+        "from": "ledger",
+        "to": "bank",
+        "tags": [
+          "t-money"
+        ],
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "pictures": {
+        "id": "pictures",
+        "name": "Keeps pictures",
+        "from": "listing",
+        "to": "photos"
+      },
+      "proves": {
+        "id": "proves",
+        "name": "Checks new sellers",
+        "from": "market",
+        "to": "identity",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "puts-up": {
+        "id": "puts-up",
+        "name": "Puts offers up",
+        "from": "phone",
+        "to": "listing",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "rates": {
+        "id": "rates",
+        "name": "Tells how it went",
+        "from": "deals",
+        "to": "trust"
+      },
+      "records": {
+        "id": "records",
+        "name": "Reads and writes",
+        "from": "deals",
+        "to": "deals-db"
+      },
+      "reviews": {
+        "id": "reviews",
+        "name": "Works on reports",
+        "from": "moderator",
+        "to": "desk"
+      },
+      "sells": {
+        "id": "sells",
+        "name": "Puts things up",
+        "from": "seller",
+        "to": "phone"
+      },
+      "taps": {
+        "id": "taps",
+        "name": "Looks and buys",
+        "from": "buyer",
+        "to": "phone"
+      },
+      "transfers": {
+        "id": "transfers",
+        "name": "Orders transfers",
+        "from": "payouts",
+        "to": "bank",
+        "technologies": [
+          "tech-sftp"
+        ]
+      },
+      "verifies": {
+        "id": "verifies",
+        "name": "Checks new sellers",
+        "from": "trust",
+        "to": "identity",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "verify": {
+        "id": "verify",
+        "name": "Adds it all up",
+        "from": "balance",
+        "to": "journal"
+      },
+      "writes": {
+        "id": "writes",
+        "name": "Reads and writes",
+        "from": "listing",
+        "to": "offers-db"
+      }
+    },
+    "diagrams": {
+      "d-booking": {
+        "id": "d-booking",
+        "name": "Inside the booking service",
+        "description": "Why no money can appear or vanish",
+        "level": "component",
+        "scope": "booking",
+        "placements": {
+          "d-booking-accounts": {
+            "id": "d-booking-accounts",
+            "object": "accounts",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-booking-balance": {
+            "id": "d-booking-balance",
+            "object": "balance",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-booking-books": {
+            "id": "d-booking-books",
+            "object": "books",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-booking-deals": {
+            "id": "d-booking-deals",
+            "object": "deals",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-booking-journal": {
+            "id": "d-booking-journal",
+            "object": "journal",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-booking-requests": {
+            "id": "d-booking-requests",
+            "object": "requests",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          }
+        },
+        "edges": {
+          "d-booking-append": {
+            "id": "d-booking-append",
+            "connection": "append",
+            "from": "d-booking-journal",
+            "to": "d-booking-books"
+          },
+          "d-booking-entry": {
+            "id": "d-booking-entry",
+            "connection": "entry",
+            "from": "d-booking-accounts",
+            "to": "d-booking-journal"
+          },
+          "d-booking-hold-request": {
+            "id": "d-booking-hold-request",
+            "connection": "hold-request",
+            "from": "d-booking-deals",
+            "to": "d-booking-requests"
+          },
+          "d-booking-once": {
+            "id": "d-booking-once",
+            "connection": "once",
+            "from": "d-booking-requests",
+            "to": "d-booking-accounts"
+          },
+          "d-booking-verify": {
+            "id": "d-booking-verify",
+            "connection": "verify",
+            "from": "d-booking-balance",
+            "to": "d-booking-journal"
+          }
+        }
+      },
+      "d-context": {
+        "id": "d-context",
+        "name": "Two sides and a keeper",
+        "description": "Everybody who has a part in a deal",
+        "level": "context",
+        "scope": "r-trade",
+        "placements": {
+          "d-context-bank": {
+            "id": "d-context-bank",
+            "object": "bank",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-context-buyer": {
+            "id": "d-context-buyer",
+            "object": "buyer",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-identity": {
+            "id": "d-context-identity",
+            "object": "identity",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-context-ledger": {
+            "id": "d-context-ledger",
+            "object": "ledger",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-market": {
+            "id": "d-context-market",
+            "object": "market",
+            "x": 540.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-context-moderator": {
+            "id": "d-context-moderator",
+            "object": "moderator",
+            "x": 540.0,
+            "y": 616.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-context-seller": {
+            "id": "d-context-seller",
+            "object": "seller",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          }
+        },
+        "edges": {
+          "d-context-buys": {
+            "id": "d-context-buys",
+            "connection": "buys",
+            "from": "d-context-buyer",
+            "to": "d-context-market"
+          },
+          "d-context-cleans": {
+            "id": "d-context-cleans",
+            "connection": "cleans",
+            "from": "d-context-moderator",
+            "to": "d-context-market"
+          },
+          "d-context-holds": {
+            "id": "d-context-holds",
+            "connection": "holds",
+            "from": "d-context-market",
+            "to": "d-context-ledger"
+          },
+          "d-context-offers": {
+            "id": "d-context-offers",
+            "connection": "offers",
+            "from": "d-context-seller",
+            "to": "d-context-market"
+          },
+          "d-context-pays-out": {
+            "id": "d-context-pays-out",
+            "connection": "pays-out",
+            "from": "d-context-ledger",
+            "to": "d-context-bank"
+          },
+          "d-context-proves": {
+            "id": "d-context-proves",
+            "connection": "proves",
+            "from": "d-context-market",
+            "to": "d-context-identity"
+          }
+        }
+      },
+      "d-ledger": {
+        "id": "d-ledger",
+        "name": "Inside the money keeper",
+        "description": "Few parts, so that few can go wrong",
+        "level": "app",
+        "scope": "ledger",
+        "placements": {
+          "d-ledger-bank": {
+            "id": "d-ledger-bank",
+            "object": "bank",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-ledger-booking": {
+            "id": "d-ledger-booking",
+            "object": "booking",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-ledger-books": {
+            "id": "d-ledger-books",
+            "object": "books",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-ledger-deals": {
+            "id": "d-ledger-deals",
+            "object": "deals",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-ledger-payouts": {
+            "id": "d-ledger-payouts",
+            "object": "payouts",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          }
+        },
+        "edges": {
+          "d-ledger-asks-hold": {
+            "id": "d-ledger-asks-hold",
+            "connection": "asks-hold",
+            "from": "d-ledger-deals",
+            "to": "d-ledger-booking"
+          },
+          "d-ledger-books-it": {
+            "id": "d-ledger-books-it",
+            "connection": "books-it",
+            "from": "d-ledger-booking",
+            "to": "d-ledger-books"
+          },
+          "d-ledger-collects": {
+            "id": "d-ledger-collects",
+            "connection": "collects",
+            "from": "d-ledger-payouts",
+            "to": "d-ledger-books"
+          },
+          "d-ledger-transfers": {
+            "id": "d-ledger-transfers",
+            "connection": "transfers",
+            "from": "d-ledger-payouts",
+            "to": "d-ledger-bank"
+          }
+        }
+      },
+      "d-market": {
+        "id": "d-market",
+        "name": "Inside the marketplace",
+        "description": "Offers on the left, deals on the right",
+        "level": "app",
+        "scope": "market",
+        "placements": {
+          "d-market-buyer": {
+            "id": "d-market-buyer",
+            "object": "buyer",
+            "x": 60.0,
+            "y": 550.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-market-deals": {
+            "id": "d-market-deals",
+            "object": "deals",
+            "x": 1020.0,
+            "y": 705.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-market-deals-db": {
+            "id": "d-market-deals-db",
+            "object": "deals-db",
+            "x": 1500.0,
+            "y": 705.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-market-desk": {
+            "id": "d-market-desk",
+            "object": "desk",
+            "x": 540.0,
+            "y": 1015.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 11.0
+          },
+          "d-market-finder": {
+            "id": "d-market-finder",
+            "object": "finder",
+            "x": 1020.0,
+            "y": 395.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-market-identity": {
+            "id": "d-market-identity",
+            "object": "identity",
+            "x": 1020.0,
+            "y": 1325.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 13.0
+          },
+          "d-market-ledger": {
+            "id": "d-market-ledger",
+            "object": "ledger",
+            "x": 1500.0,
+            "y": 1015.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-market-listing": {
+            "id": "d-market-listing",
+            "object": "listing",
+            "x": 1020.0,
+            "y": 116.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-market-moderator": {
+            "id": "d-market-moderator",
+            "object": "moderator",
+            "x": 60.0,
+            "y": 1015.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 12.0
+          },
+          "d-market-offers-db": {
+            "id": "d-market-offers-db",
+            "object": "offers-db",
+            "x": 1500.0,
+            "y": 379.5,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-market-phone": {
+            "id": "d-market-phone",
+            "object": "phone",
+            "x": 540.0,
+            "y": 395.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-market-photos": {
+            "id": "d-market-photos",
+            "object": "photos",
+            "x": 1500.0,
+            "y": 116.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-market-seller": {
+            "id": "d-market-seller",
+            "object": "seller",
+            "x": 60.0,
+            "y": 240.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-market-trust": {
+            "id": "d-market-trust",
+            "object": "trust",
+            "x": 1020.0,
+            "y": 1015.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 10.0
+          }
+        },
+        "edges": {
+          "d-market-acts": {
+            "id": "d-market-acts",
+            "connection": "acts",
+            "from": "d-market-desk",
+            "to": "d-market-trust"
+          },
+          "d-market-agrees": {
+            "id": "d-market-agrees",
+            "connection": "agrees",
+            "from": "d-market-phone",
+            "to": "d-market-deals"
+          },
+          "d-market-indexes": {
+            "id": "d-market-indexes",
+            "connection": "indexes",
+            "from": "d-market-listing",
+            "to": "d-market-finder"
+          },
+          "d-market-locks": {
+            "id": "d-market-locks",
+            "connection": "locks",
+            "from": "d-market-deals",
+            "to": "d-market-ledger"
+          },
+          "d-market-looks": {
+            "id": "d-market-looks",
+            "connection": "looks",
+            "from": "d-market-phone",
+            "to": "d-market-finder"
+          },
+          "d-market-pictures": {
+            "id": "d-market-pictures",
+            "connection": "pictures",
+            "from": "d-market-listing",
+            "to": "d-market-photos"
+          },
+          "d-market-puts-up": {
+            "id": "d-market-puts-up",
+            "connection": "puts-up",
+            "from": "d-market-phone",
+            "to": "d-market-listing"
+          },
+          "d-market-rates": {
+            "id": "d-market-rates",
+            "connection": "rates",
+            "from": "d-market-deals",
+            "to": "d-market-trust"
+          },
+          "d-market-records": {
+            "id": "d-market-records",
+            "connection": "records",
+            "from": "d-market-deals",
+            "to": "d-market-deals-db"
+          },
+          "d-market-reviews": {
+            "id": "d-market-reviews",
+            "connection": "reviews",
+            "from": "d-market-moderator",
+            "to": "d-market-desk"
+          },
+          "d-market-sells": {
+            "id": "d-market-sells",
+            "connection": "sells",
+            "from": "d-market-seller",
+            "to": "d-market-phone"
+          },
+          "d-market-taps": {
+            "id": "d-market-taps",
+            "connection": "taps",
+            "from": "d-market-buyer",
+            "to": "d-market-phone"
+          },
+          "d-market-verifies": {
+            "id": "d-market-verifies",
+            "connection": "verifies",
+            "from": "d-market-trust",
+            "to": "d-market-identity"
+          },
+          "d-market-writes": {
+            "id": "d-market-writes",
+            "connection": "writes",
+            "from": "d-market-listing",
+            "to": "d-market-offers-db"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-deal": {
+        "id": "f-deal",
+        "name": "Buy a used bike",
+        "diagram": "d-market",
+        "description": "The money is safe until both are content",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "A buyer has found a bike nearby",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Taps on Buy",
+            "kind": "message",
+            "connection": "taps",
+            "from": "buyer",
+            "to": "phone"
+          },
+          {
+            "id": "s3",
+            "title": "Accepts the price",
+            "kind": "message",
+            "connection": "agrees",
+            "from": "phone",
+            "to": "deals"
+          },
+          {
+            "id": "s4",
+            "title": "Holds the money",
+            "kind": "message",
+            "connection": "locks",
+            "from": "deals",
+            "to": "ledger"
+          },
+          {
+            "id": "s5",
+            "title": "They meet, and the buyer tries it out",
+            "kind": "information"
+          },
+          {
+            "id": "s6",
+            "title": "Is it as described?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s7",
+                "name": "Yes",
+                "steps": [
+                  {
+                    "id": "s8",
+                    "title": "Confirms",
+                    "kind": "message",
+                    "connection": "agrees",
+                    "from": "phone",
+                    "to": "deals"
+                  },
+                  {
+                    "id": "s9",
+                    "title": "Releases the money",
+                    "kind": "message",
+                    "connection": "locks",
+                    "from": "deals",
+                    "to": "ledger"
+                  }
+                ]
+              },
+              {
+                "id": "s10",
+                "name": "No",
+                "steps": [
+                  {
+                    "id": "s11",
+                    "title": "Reports it",
+                    "kind": "message",
+                    "connection": "agrees",
+                    "from": "phone",
+                    "to": "deals"
+                  },
+                  {
+                    "id": "s12",
+                    "title": "Holds on to the money",
+                    "kind": "message",
+                    "connection": "locks",
+                    "from": "deals",
+                    "to": "ledger"
+                  },
+                  {
+                    "id": "s13",
+                    "title": "Tells of the dispute",
+                    "kind": "message",
+                    "connection": "rates",
+                    "from": "deals",
+                    "to": "trust"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s14",
+            "title": "Both can write a review",
+            "kind": "conclusion"
+          }
+        ]
+      },
+      "f-offer": {
+        "id": "f-offer",
+        "name": "Put something up",
+        "diagram": "d-market",
+        "description": "From three pictures to a place in the search",
+        "order": 1.0,
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Takes pictures, names a price",
+            "kind": "message",
+            "connection": "sells",
+            "from": "seller",
+            "to": "phone"
+          },
+          {
+            "id": "s2",
+            "title": "Sends the offer",
+            "kind": "message",
+            "connection": "puts-up",
+            "from": "phone",
+            "to": "listing"
+          },
+          {
+            "id": "s3",
+            "title": "Stored in two places",
+            "kind": "parallel",
+            "paths": [
+              {
+                "id": "s4",
+                "name": "Text",
+                "steps": [
+                  {
+                    "id": "s5",
+                    "title": "Stores the offer",
+                    "kind": "message",
+                    "connection": "writes",
+                    "from": "listing",
+                    "to": "offers-db"
+                  }
+                ]
+              },
+              {
+                "id": "s6",
+                "name": "Pictures",
+                "steps": [
+                  {
+                    "id": "s7",
+                    "title": "Makes three sizes",
+                    "kind": "message",
+                    "connection": "pictures",
+                    "from": "listing",
+                    "to": "photos"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s8",
+            "title": "Can be found from now on",
+            "kind": "message",
+            "connection": "indexes",
+            "from": "listing",
+            "to": "finder"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-data": {
+        "id": "g-data",
+        "name": "Data",
+        "icon": "shield"
+      },
+      "g-load": {
+        "id": "g-load",
+        "name": "Load",
+        "icon": "magnet",
+        "order": 1.0
+      }
+    },
+    "tags": {
+      "t-money": {
+        "id": "t-money",
+        "name": "Moves money",
+        "group": "g-data",
+        "color": "#ffc9c9",
+        "order": 1.0
+      },
+      "t-peaks": {
+        "id": "t-peaks",
+        "name": "Peaks on Sundays",
+        "group": "g-load",
+        "color": "#ffec99"
+      },
+      "t-personal": {
+        "id": "t-personal",
+        "name": "Personal data",
+        "group": "g-data",
+        "color": "#d0bfff"
+      }
+    },
+    "technologies": {
+      "tech-elasticsearch": {
+        "id": "tech-elasticsearch",
+        "name": "Elasticsearch",
+        "description": "Search in texts and logs",
+        "url": "https://www.elastic.co/elasticsearch",
+        "icon": "elasticsearch"
+      },
+      "tech-fastapi": {
+        "id": "tech-fastapi",
+        "name": "FastAPI",
+        "description": "Web services in Python with typed interfaces",
+        "url": "https://fastapi.tiangolo.com",
+        "icon": "fastapi"
+      },
+      "tech-flutter": {
+        "id": "tech-flutter",
+        "name": "Flutter",
+        "description": "Apps for phones, desktops and the web from one source",
+        "url": "https://flutter.dev",
+        "icon": "flutter"
+      },
+      "tech-gcp-storage": {
+        "id": "tech-gcp-storage",
+        "name": "Cloud Storage",
+        "description": "Keeps files of any size",
+        "url": "https://cloud.google.com/storage",
+        "icon": "gcp-storage"
+      },
+      "tech-grpc": {
+        "id": "tech-grpc",
+        "name": "gRPC",
+        "description": "Typed calls between services",
+        "url": "https://grpc.io",
+        "icon": "grpc"
+      },
+      "tech-java": {
+        "id": "tech-java",
+        "name": "Java",
+        "description": "A language that runs on the Java virtual machine",
+        "url": "https://dev.java",
+        "icon": "java"
+      },
+      "tech-mysql": {
+        "id": "tech-mysql",
+        "name": "MySQL",
+        "description": "A widely used relational database",
+        "url": "https://www.mysql.com",
+        "icon": "mysql"
+      },
+      "tech-postgresql": {
+        "id": "tech-postgresql",
+        "name": "PostgreSQL",
+        "description": "An open relational database",
+        "url": "https://www.postgresql.org",
+        "icon": "postgresql"
+      },
+      "tech-python": {
+        "id": "tech-python",
+        "name": "Python",
+        "description": "A general language, much used for data and scripts",
+        "url": "https://www.python.org",
+        "icon": "python"
+      },
+      "tech-react": {
+        "id": "tech-react",
+        "name": "React",
+        "description": "Interfaces of web pages from components",
+        "url": "https://react.dev",
+        "icon": "react"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      },
+      "tech-sftp": {
+        "id": "tech-sftp",
+        "name": "SFTP",
+        "description": "Files over a secured line",
+        "url": "https://www.openssh.com",
+        "icon": "sftp"
+      },
+      "tech-spring": {
+        "id": "tech-spring",
+        "name": "Spring Boot",
+        "description": "Java services with little setup",
+        "url": "https://spring.io/projects/spring-boot",
+        "icon": "spring"
+      }
+    },
+    "teams": {
+      "team-deals": {
+        "id": "team-deals",
+        "name": "Deals",
+        "color": "#c2255c"
+      },
+      "team-offers": {
+        "id": "team-offers",
+        "name": "Offers",
+        "color": "#1971c2"
+      },
+      "team-trust": {
+        "id": "team-trust",
+        "name": "Trust",
+        "color": "#2f9e44"
+      }
+    }
+  }
+}

@@ -1,0 +1,1238 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-networking",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Company network",
+      "description": "Networks are groups: what can be reached from outside, what only from inside, and the few ways in between.",
+      "defaultDomain": "company"
+    },
+    "domains": {
+      "company": {
+        "id": "company",
+        "name": "Company",
+        "root": "r-company",
+        "description": "The network and who uses it"
+      }
+    },
+    "objects": {
+      "admin": {
+        "id": "admin",
+        "name": "Administrator",
+        "kind": "actor",
+        "parent": "r-company",
+        "domain": "company",
+        "caption": "Mends what is broken"
+      },
+      "app-net": {
+        "id": "app-net",
+        "name": "Application network",
+        "kind": "group",
+        "parent": "r-company",
+        "domain": "company",
+        "caption": "10.0.1.0/24, no way out"
+      },
+      "backup": {
+        "id": "backup",
+        "name": "Backup vault",
+        "kind": "system",
+        "parent": "r-company",
+        "domain": "company",
+        "external": true,
+        "caption": "Copies in another place"
+      },
+      "data-net": {
+        "id": "data-net",
+        "name": "Data network",
+        "kind": "group",
+        "parent": "r-company",
+        "domain": "company",
+        "caption": "10.0.2.0/24, only for applications"
+      },
+      "db": {
+        "id": "db",
+        "name": "Company database",
+        "kind": "store",
+        "parent": "network",
+        "domain": "company",
+        "caption": "Only from the network next to it",
+        "tags": [
+          "t-few"
+        ],
+        "technologies": [
+          "tech-sqlserver"
+        ],
+        "groups": [
+          "data-net"
+        ]
+      },
+      "edge-net": {
+        "id": "edge-net",
+        "name": "Outer network",
+        "kind": "group",
+        "parent": "r-company",
+        "domain": "company",
+        "caption": "10.0.0.0/24, open to the internet"
+      },
+      "files": {
+        "id": "files",
+        "name": "File server",
+        "kind": "store",
+        "parent": "network",
+        "domain": "company",
+        "caption": "Drives of all departments",
+        "tags": [
+          "t-few"
+        ],
+        "technologies": [
+          "tech-windows-server"
+        ],
+        "groups": [
+          "data-net"
+        ]
+      },
+      "filter": {
+        "id": "filter",
+        "name": "Request filter",
+        "kind": "component",
+        "parent": "proxy",
+        "domain": "company",
+        "caption": "Turns attacks away"
+      },
+      "firewall": {
+        "id": "firewall",
+        "name": "Outer firewall",
+        "kind": "app",
+        "parent": "network",
+        "domain": "company",
+        "caption": "Lets two ports through",
+        "tags": [
+          "t-public"
+        ],
+        "technologies": [
+          "tech-linux"
+        ],
+        "teams": [
+          "team-net"
+        ],
+        "groups": [
+          "edge-net"
+        ]
+      },
+      "guest": {
+        "id": "guest",
+        "name": "Site visitor",
+        "kind": "actor",
+        "parent": "r-company",
+        "domain": "company",
+        "caption": "Somewhere on the internet"
+      },
+      "intranet": {
+        "id": "intranet",
+        "name": "Intranet",
+        "kind": "app",
+        "parent": "network",
+        "domain": "company",
+        "caption": "Rooms, forms and lunch",
+        "tags": [
+          "t-inside"
+        ],
+        "technologies": [
+          "tech-dotnet"
+        ],
+        "teams": [
+          "team-apps"
+        ],
+        "groups": [
+          "app-net"
+        ]
+      },
+      "jump": {
+        "id": "jump",
+        "name": "Jump host",
+        "kind": "app",
+        "parent": "network",
+        "domain": "company",
+        "caption": "Records every session",
+        "tags": [
+          "t-few"
+        ],
+        "technologies": [
+          "tech-linux"
+        ],
+        "teams": [
+          "team-net"
+        ],
+        "groups": [
+          "app-net"
+        ]
+      },
+      "listener": {
+        "id": "listener",
+        "name": "Listener",
+        "kind": "component",
+        "parent": "proxy",
+        "domain": "company",
+        "caption": "Speaks TLS with the outside"
+      },
+      "logs": {
+        "id": "logs",
+        "name": "Log collector",
+        "kind": "app",
+        "parent": "network",
+        "domain": "company",
+        "caption": "Who went where",
+        "tags": [
+          "t-few"
+        ],
+        "technologies": [
+          "tech-splunk"
+        ],
+        "teams": [
+          "team-net"
+        ],
+        "groups": [
+          "data-net"
+        ]
+      },
+      "network": {
+        "id": "network",
+        "name": "Company network",
+        "kind": "system",
+        "parent": "r-company",
+        "domain": "company",
+        "caption": "Three networks behind one wall",
+        "description": "Nothing is open unless there is a reason, and the reason is written at the connection.",
+        "teams": [
+          "team-net"
+        ]
+      },
+      "pool": {
+        "id": "pool",
+        "name": "Server pool",
+        "kind": "component",
+        "parent": "proxy",
+        "domain": "company",
+        "caption": "Only servers that answer"
+      },
+      "provider": {
+        "id": "provider",
+        "name": "Internet provider",
+        "kind": "system",
+        "parent": "r-company",
+        "domain": "company",
+        "external": true,
+        "caption": "Two lines, from two sides"
+      },
+      "proxy": {
+        "id": "proxy",
+        "name": "Reverse proxy",
+        "kind": "app",
+        "parent": "network",
+        "domain": "company",
+        "caption": "Ends encryption, hides the rest",
+        "tags": [
+          "t-public"
+        ],
+        "technologies": [
+          "tech-haproxy"
+        ],
+        "teams": [
+          "team-net"
+        ],
+        "groups": [
+          "edge-net"
+        ]
+      },
+      "r-company": {
+        "id": "r-company",
+        "name": "",
+        "kind": "root",
+        "domain": "company"
+      },
+      "router": {
+        "id": "router",
+        "name": "Path router",
+        "kind": "component",
+        "parent": "proxy",
+        "domain": "company",
+        "caption": "Knows which site is where"
+      },
+      "site": {
+        "id": "site",
+        "name": "Public site",
+        "kind": "app",
+        "parent": "network",
+        "domain": "company",
+        "caption": "What everybody may see",
+        "tags": [
+          "t-inside"
+        ],
+        "technologies": [
+          "tech-apache"
+        ],
+        "teams": [
+          "team-apps"
+        ],
+        "groups": [
+          "app-net"
+        ]
+      },
+      "staff": {
+        "id": "staff",
+        "name": "Employee",
+        "kind": "actor",
+        "parent": "r-company",
+        "domain": "company",
+        "caption": "In the office, or at home"
+      },
+      "vpn": {
+        "id": "vpn",
+        "name": "VPN gateway",
+        "kind": "app",
+        "parent": "network",
+        "domain": "company",
+        "caption": "The way in for employees",
+        "tags": [
+          "t-public"
+        ],
+        "technologies": [
+          "tech-linux",
+          "tech-openid"
+        ],
+        "teams": [
+          "team-net"
+        ],
+        "groups": [
+          "edge-net"
+        ]
+      }
+    },
+    "connections": {
+      "accepts": {
+        "id": "accepts",
+        "name": "Port 443",
+        "from": "firewall",
+        "to": "listener"
+      },
+      "browses": {
+        "id": "browses",
+        "name": "Opens the site",
+        "from": "guest",
+        "to": "provider",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "chooses": {
+        "id": "chooses",
+        "name": "What is left",
+        "from": "filter",
+        "to": "router"
+      },
+      "copies": {
+        "id": "copies",
+        "name": "Copies every night",
+        "from": "network",
+        "to": "backup",
+        "technologies": [
+          "tech-sftp"
+        ]
+      },
+      "enters": {
+        "id": "enters",
+        "name": "Ports 443 and 1194",
+        "from": "provider",
+        "to": "firewall"
+      },
+      "forwards": {
+        "id": "forwards",
+        "name": "Port 8080",
+        "from": "pool",
+        "to": "site",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "home": {
+        "id": "home",
+        "name": "From home",
+        "from": "staff",
+        "to": "vpn"
+      },
+      "intra-files": {
+        "id": "intra-files",
+        "name": "Port 445",
+        "from": "intranet",
+        "to": "files"
+      },
+      "jump-logs": {
+        "id": "jump-logs",
+        "name": "Sends recordings",
+        "from": "jump",
+        "to": "logs"
+      },
+      "leads": {
+        "id": "leads",
+        "name": "Only ports 443 and 1194",
+        "from": "provider",
+        "to": "network"
+      },
+      "mends": {
+        "id": "mends",
+        "name": "Maintains",
+        "from": "admin",
+        "to": "network"
+      },
+      "office": {
+        "id": "office",
+        "name": "From the office",
+        "from": "staff",
+        "to": "intranet"
+      },
+      "picks": {
+        "id": "picks",
+        "name": "Asks for a server",
+        "from": "router",
+        "to": "pool"
+      },
+      "servers": {
+        "id": "servers",
+        "name": "Signs in with a card",
+        "from": "admin",
+        "to": "jump"
+      },
+      "sieves": {
+        "id": "sieves",
+        "name": "Each request",
+        "from": "listener",
+        "to": "filter"
+      },
+      "site-db": {
+        "id": "site-db",
+        "name": "Port 1433, reads",
+        "from": "site",
+        "to": "db"
+      },
+      "to-db": {
+        "id": "to-db",
+        "name": "Port 1433",
+        "from": "jump",
+        "to": "db"
+      },
+      "to-files": {
+        "id": "to-files",
+        "name": "Port 445",
+        "from": "jump",
+        "to": "files"
+      },
+      "to-intranet": {
+        "id": "to-intranet",
+        "name": "Port 8443",
+        "from": "vpn",
+        "to": "intranet",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "to-jump": {
+        "id": "to-jump",
+        "name": "Port 22, few people",
+        "from": "vpn",
+        "to": "jump"
+      },
+      "to-site": {
+        "id": "to-site",
+        "name": "Port 8080",
+        "from": "proxy",
+        "to": "site",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "vpn-in": {
+        "id": "vpn-in",
+        "name": "Port 1194",
+        "from": "firewall",
+        "to": "vpn"
+      },
+      "web-in": {
+        "id": "web-in",
+        "name": "Port 443",
+        "from": "firewall",
+        "to": "proxy"
+      },
+      "works": {
+        "id": "works",
+        "name": "Works",
+        "from": "staff",
+        "to": "network"
+      }
+    },
+    "diagrams": {
+      "d-context": {
+        "id": "d-context",
+        "name": "In and out",
+        "description": "Who has to do with the network",
+        "level": "context",
+        "scope": "r-company",
+        "placements": {
+          "d-context-admin": {
+            "id": "d-context-admin",
+            "object": "admin",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-backup": {
+            "id": "d-context-backup",
+            "object": "backup",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-context-guest": {
+            "id": "d-context-guest",
+            "object": "guest",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-network": {
+            "id": "d-context-network",
+            "object": "network",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-context-provider": {
+            "id": "d-context-provider",
+            "object": "provider",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-staff": {
+            "id": "d-context-staff",
+            "object": "staff",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          }
+        },
+        "edges": {
+          "d-context-browses": {
+            "id": "d-context-browses",
+            "connection": "browses",
+            "from": "d-context-guest",
+            "to": "d-context-provider"
+          },
+          "d-context-copies": {
+            "id": "d-context-copies",
+            "connection": "copies",
+            "from": "d-context-network",
+            "to": "d-context-backup"
+          },
+          "d-context-leads": {
+            "id": "d-context-leads",
+            "connection": "leads",
+            "from": "d-context-provider",
+            "to": "d-context-network"
+          },
+          "d-context-mends": {
+            "id": "d-context-mends",
+            "connection": "mends",
+            "from": "d-context-admin",
+            "to": "d-context-network"
+          },
+          "d-context-works": {
+            "id": "d-context-works",
+            "connection": "works",
+            "from": "d-context-staff",
+            "to": "d-context-network"
+          }
+        }
+      },
+      "d-networks": {
+        "id": "d-networks",
+        "name": "Three networks",
+        "description": "What lies where, and which ports are open between them",
+        "level": "app",
+        "scope": "network",
+        "placements": {
+          "d-networks-app-net": {
+            "id": "d-networks-app-net",
+            "object": "app-net",
+            "x": 1690.0,
+            "y": 74.0,
+            "width": 312.0,
+            "height": 822.0,
+            "z": -1.0
+          },
+          "d-networks-data-net": {
+            "id": "d-networks-data-net",
+            "object": "data-net",
+            "x": 2311.0,
+            "y": 74.0,
+            "width": 312.0,
+            "height": 822.0,
+            "z": -1.0
+          },
+          "d-networks-db": {
+            "id": "d-networks-db",
+            "object": "db",
+            "x": 2337.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-networks-edge-net": {
+            "id": "d-networks-edge-net",
+            "object": "edge-net",
+            "x": 609.0,
+            "y": 74.0,
+            "width": 772.0,
+            "height": 677.0,
+            "z": -1.0
+          },
+          "d-networks-files": {
+            "id": "d-networks-files",
+            "object": "files",
+            "x": 2337.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-networks-firewall": {
+            "id": "d-networks-firewall",
+            "object": "firewall",
+            "x": 635.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-networks-intranet": {
+            "id": "d-networks-intranet",
+            "object": "intranet",
+            "x": 1716.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-networks-jump": {
+            "id": "d-networks-jump",
+            "object": "jump",
+            "x": 1716.0,
+            "y": 700.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-networks-logs": {
+            "id": "d-networks-logs",
+            "object": "logs",
+            "x": 2337.0,
+            "y": 700.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-networks-provider": {
+            "id": "d-networks-provider",
+            "object": "provider",
+            "x": 60.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-networks-proxy": {
+            "id": "d-networks-proxy",
+            "object": "proxy",
+            "x": 1095.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-networks-site": {
+            "id": "d-networks-site",
+            "object": "site",
+            "x": 1716.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-networks-vpn": {
+            "id": "d-networks-vpn",
+            "object": "vpn",
+            "x": 1095.0,
+            "y": 555.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          }
+        },
+        "edges": {
+          "d-networks-enters": {
+            "id": "d-networks-enters",
+            "connection": "enters",
+            "from": "d-networks-provider",
+            "to": "d-networks-firewall"
+          },
+          "d-networks-intra-files": {
+            "id": "d-networks-intra-files",
+            "connection": "intra-files",
+            "from": "d-networks-intranet",
+            "to": "d-networks-files"
+          },
+          "d-networks-jump-logs": {
+            "id": "d-networks-jump-logs",
+            "connection": "jump-logs",
+            "from": "d-networks-jump",
+            "to": "d-networks-logs"
+          },
+          "d-networks-site-db": {
+            "id": "d-networks-site-db",
+            "connection": "site-db",
+            "from": "d-networks-site",
+            "to": "d-networks-db"
+          },
+          "d-networks-to-intranet": {
+            "id": "d-networks-to-intranet",
+            "connection": "to-intranet",
+            "from": "d-networks-vpn",
+            "to": "d-networks-intranet"
+          },
+          "d-networks-to-jump": {
+            "id": "d-networks-to-jump",
+            "connection": "to-jump",
+            "from": "d-networks-vpn",
+            "to": "d-networks-jump"
+          },
+          "d-networks-to-site": {
+            "id": "d-networks-to-site",
+            "connection": "to-site",
+            "from": "d-networks-proxy",
+            "to": "d-networks-site"
+          },
+          "d-networks-vpn-in": {
+            "id": "d-networks-vpn-in",
+            "connection": "vpn-in",
+            "from": "d-networks-firewall",
+            "to": "d-networks-vpn"
+          },
+          "d-networks-web-in": {
+            "id": "d-networks-web-in",
+            "connection": "web-in",
+            "from": "d-networks-firewall",
+            "to": "d-networks-proxy"
+          }
+        }
+      },
+      "d-proxy": {
+        "id": "d-proxy",
+        "name": "Inside the reverse proxy",
+        "description": "What a request goes through",
+        "level": "component",
+        "scope": "proxy",
+        "placements": {
+          "d-proxy-app-net": {
+            "id": "d-proxy-app-net",
+            "object": "app-net",
+            "x": 34.0,
+            "y": 384.0,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-proxy-edge-net": {
+            "id": "d-proxy-edge-net",
+            "object": "edge-net",
+            "x": 34.0,
+            "y": 74.0,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-proxy-filter": {
+            "id": "d-proxy-filter",
+            "object": "filter",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-proxy-firewall": {
+            "id": "d-proxy-firewall",
+            "object": "firewall",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-proxy-listener": {
+            "id": "d-proxy-listener",
+            "object": "listener",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-proxy-pool": {
+            "id": "d-proxy-pool",
+            "object": "pool",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-proxy-router": {
+            "id": "d-proxy-router",
+            "object": "router",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-proxy-site": {
+            "id": "d-proxy-site",
+            "object": "site",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          }
+        },
+        "edges": {
+          "d-proxy-accepts": {
+            "id": "d-proxy-accepts",
+            "connection": "accepts",
+            "from": "d-proxy-firewall",
+            "to": "d-proxy-listener"
+          },
+          "d-proxy-chooses": {
+            "id": "d-proxy-chooses",
+            "connection": "chooses",
+            "from": "d-proxy-filter",
+            "to": "d-proxy-router"
+          },
+          "d-proxy-forwards": {
+            "id": "d-proxy-forwards",
+            "connection": "forwards",
+            "from": "d-proxy-pool",
+            "to": "d-proxy-site"
+          },
+          "d-proxy-picks": {
+            "id": "d-proxy-picks",
+            "connection": "picks",
+            "from": "d-proxy-router",
+            "to": "d-proxy-pool"
+          },
+          "d-proxy-sieves": {
+            "id": "d-proxy-sieves",
+            "connection": "sieves",
+            "from": "d-proxy-listener",
+            "to": "d-proxy-filter"
+          }
+        }
+      },
+      "d-staff": {
+        "id": "d-staff",
+        "name": "Ways in for employees",
+        "description": "One from home, one from the office, and one for administrators",
+        "level": "app",
+        "scope": "network",
+        "order": 1.0,
+        "placements": {
+          "d-staff-admin": {
+            "id": "d-staff-admin",
+            "object": "admin",
+            "x": 60.0,
+            "y": 630.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-staff-app-net": {
+            "id": "d-staff-app-net",
+            "object": "app-net",
+            "x": 994.0,
+            "y": 224.0,
+            "width": 312.0,
+            "height": 602.0,
+            "z": -1.0
+          },
+          "d-staff-data-net": {
+            "id": "d-staff-data-net",
+            "object": "data-net",
+            "x": 1474.0,
+            "y": 224.0,
+            "width": 312.0,
+            "height": 602.0,
+            "z": -1.0
+          },
+          "d-staff-db": {
+            "id": "d-staff-db",
+            "object": "db",
+            "x": 1500.0,
+            "y": 630.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-staff-edge-net": {
+            "id": "d-staff-edge-net",
+            "object": "edge-net",
+            "x": 514.0,
+            "y": 74.0,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-staff-files": {
+            "id": "d-staff-files",
+            "object": "files",
+            "x": 1500.0,
+            "y": 270.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-staff-intranet": {
+            "id": "d-staff-intranet",
+            "object": "intranet",
+            "x": 1020.0,
+            "y": 270.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-staff-jump": {
+            "id": "d-staff-jump",
+            "object": "jump",
+            "x": 1020.0,
+            "y": 630.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-staff-staff": {
+            "id": "d-staff-staff",
+            "object": "staff",
+            "x": 60.0,
+            "y": 270.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-staff-vpn": {
+            "id": "d-staff-vpn",
+            "object": "vpn",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          }
+        },
+        "edges": {
+          "d-staff-home": {
+            "id": "d-staff-home",
+            "connection": "home",
+            "from": "d-staff-staff",
+            "to": "d-staff-vpn"
+          },
+          "d-staff-intra-files": {
+            "id": "d-staff-intra-files",
+            "connection": "intra-files",
+            "from": "d-staff-intranet",
+            "to": "d-staff-files"
+          },
+          "d-staff-office": {
+            "id": "d-staff-office",
+            "connection": "office",
+            "from": "d-staff-staff",
+            "to": "d-staff-intranet"
+          },
+          "d-staff-servers": {
+            "id": "d-staff-servers",
+            "connection": "servers",
+            "from": "d-staff-admin",
+            "to": "d-staff-jump"
+          },
+          "d-staff-to-db": {
+            "id": "d-staff-to-db",
+            "connection": "to-db",
+            "from": "d-staff-jump",
+            "to": "d-staff-db"
+          },
+          "d-staff-to-files": {
+            "id": "d-staff-to-files",
+            "connection": "to-files",
+            "from": "d-staff-jump",
+            "to": "d-staff-files"
+          },
+          "d-staff-to-intranet": {
+            "id": "d-staff-to-intranet",
+            "connection": "to-intranet",
+            "from": "d-staff-vpn",
+            "to": "d-staff-intranet"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-home": {
+        "id": "f-home",
+        "name": "A day at home",
+        "diagram": "d-staff",
+        "description": "For an employee and an administrator",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Signs in with a second factor",
+            "kind": "message",
+            "connection": "home",
+            "from": "staff",
+            "to": "vpn"
+          },
+          {
+            "id": "s2",
+            "title": "Books a room for tomorrow",
+            "kind": "message",
+            "connection": "to-intranet",
+            "from": "vpn",
+            "to": "intranet"
+          },
+          {
+            "id": "s3",
+            "title": "Opens a form",
+            "kind": "message",
+            "connection": "intra-files",
+            "from": "intranet",
+            "to": "files"
+          },
+          {
+            "id": "s4",
+            "title": "Something is slow. An administrator has a look",
+            "kind": "information"
+          },
+          {
+            "id": "s5",
+            "title": "Signs in with a card",
+            "kind": "message",
+            "connection": "servers",
+            "from": "admin",
+            "to": "jump"
+          },
+          {
+            "id": "s6",
+            "title": "Finds the query",
+            "kind": "message",
+            "connection": "to-db",
+            "from": "jump",
+            "to": "db"
+          },
+          {
+            "id": "s7",
+            "title": "Notes what was done",
+            "kind": "message",
+            "connection": "to-files",
+            "from": "jump",
+            "to": "files"
+          }
+        ]
+      },
+      "f-visit": {
+        "id": "f-visit",
+        "name": "Somebody opens the site",
+        "diagram": "d-networks",
+        "description": "The longest way through",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Comes with a request",
+            "kind": "message",
+            "connection": "enters",
+            "from": "provider",
+            "to": "firewall"
+          },
+          {
+            "id": "s2",
+            "title": "It is for the site",
+            "kind": "message",
+            "connection": "web-in",
+            "from": "firewall",
+            "to": "proxy"
+          },
+          {
+            "id": "s3",
+            "title": "Hands it on, without encryption",
+            "kind": "message",
+            "connection": "to-site",
+            "from": "proxy",
+            "to": "site"
+          },
+          {
+            "id": "s4",
+            "title": "Reads what is to be shown",
+            "kind": "message",
+            "connection": "site-db",
+            "from": "site",
+            "to": "db"
+          },
+          {
+            "id": "s5",
+            "title": "The page",
+            "kind": "message",
+            "connection": "to-site",
+            "from": "site",
+            "to": "proxy",
+            "response": true
+          },
+          {
+            "id": "s6",
+            "title": "No visitor got further than the outer network",
+            "kind": "conclusion"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-reach": {
+        "id": "g-reach",
+        "name": "Can be reached",
+        "icon": "lock"
+      }
+    },
+    "tags": {
+      "t-few": {
+        "id": "t-few",
+        "name": "By few only",
+        "group": "g-reach",
+        "color": "#ffec99",
+        "order": 2.0
+      },
+      "t-inside": {
+        "id": "t-inside",
+        "name": "From inside only",
+        "group": "g-reach",
+        "color": "#b2f2bb",
+        "order": 1.0
+      },
+      "t-public": {
+        "id": "t-public",
+        "name": "From the internet",
+        "group": "g-reach",
+        "color": "#ffc9c9"
+      }
+    },
+    "technologies": {
+      "tech-apache": {
+        "id": "tech-apache",
+        "name": "Apache HTTP Server",
+        "description": "A web server",
+        "url": "https://httpd.apache.org",
+        "icon": "apache"
+      },
+      "tech-dotnet": {
+        "id": "tech-dotnet",
+        "name": ".NET",
+        "description": "A platform for apps in C#, F# and others",
+        "url": "https://dotnet.microsoft.com",
+        "icon": "dotnet"
+      },
+      "tech-haproxy": {
+        "id": "tech-haproxy",
+        "name": "HAProxy",
+        "description": "Spreads requests over servers",
+        "url": "https://www.haproxy.org",
+        "icon": "haproxy"
+      },
+      "tech-http": {
+        "id": "tech-http",
+        "name": "HTTP",
+        "description": "Requests and answers of the web",
+        "url": "https://developer.mozilla.org/docs/Web/HTTP",
+        "icon": "http"
+      },
+      "tech-linux": {
+        "id": "tech-linux",
+        "name": "Linux",
+        "description": "An open operating system",
+        "url": "https://www.kernel.org",
+        "icon": "linux"
+      },
+      "tech-openid": {
+        "id": "tech-openid",
+        "name": "OpenID Connect",
+        "description": "Who somebody is, on top of OAuth",
+        "url": "https://openid.net",
+        "icon": "openid"
+      },
+      "tech-sftp": {
+        "id": "tech-sftp",
+        "name": "SFTP",
+        "description": "Files over a secured line",
+        "url": "https://www.openssh.com",
+        "icon": "sftp"
+      },
+      "tech-splunk": {
+        "id": "tech-splunk",
+        "name": "Splunk",
+        "description": "Search in logs and events",
+        "url": "https://www.splunk.com",
+        "icon": "splunk"
+      },
+      "tech-sqlserver": {
+        "id": "tech-sqlserver",
+        "name": "SQL Server",
+        "description": "The relational database of Microsoft",
+        "url": "https://www.microsoft.com/sql-server",
+        "icon": "sqlserver"
+      },
+      "tech-windows-server": {
+        "id": "tech-windows-server",
+        "name": "Windows Server",
+        "description": "The server system of Microsoft",
+        "url": "https://www.microsoft.com/windows-server",
+        "icon": "windows-server"
+      }
+    },
+    "teams": {
+      "team-apps": {
+        "id": "team-apps",
+        "name": "Applications",
+        "color": "#1971c2"
+      },
+      "team-net": {
+        "id": "team-net",
+        "name": "Network",
+        "color": "#087f5b"
+      }
+    }
+  }
+}

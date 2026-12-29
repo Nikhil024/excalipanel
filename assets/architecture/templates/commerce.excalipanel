@@ -1,0 +1,1432 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-commerce",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Online store",
+      "description": "Sells its own goods, and sends them from its own warehouse. Two domains, from the basket to the parcel.",
+      "defaultDomain": "selling"
+    },
+    "domains": {
+      "fulfilment": {
+        "id": "fulfilment",
+        "name": "Fulfilment",
+        "root": "r-fulfilment",
+        "description": "From a paid order to the parcel",
+        "order": 1.0
+      },
+      "selling": {
+        "id": "selling",
+        "name": "Selling",
+        "root": "r-selling",
+        "description": "What customers see, up to a paid order"
+      }
+    },
+    "objects": {
+      "buyer": {
+        "id": "buyer",
+        "name": "Range manager",
+        "kind": "actor",
+        "parent": "r-selling",
+        "domain": "selling",
+        "caption": "Decides what is sold"
+      },
+      "carrier": {
+        "id": "carrier",
+        "name": "Parcel carrier",
+        "kind": "system",
+        "parent": "r-fulfilment",
+        "domain": "fulfilment",
+        "external": true,
+        "caption": "Brings parcels to the door"
+      },
+      "catalogue": {
+        "id": "catalogue",
+        "name": "Catalogue service",
+        "kind": "app",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "Goods, texts and prices",
+        "technologies": [
+          "tech-kotlin"
+        ],
+        "teams": [
+          "team-store"
+        ]
+      },
+      "catalogue-db": {
+        "id": "catalogue-db",
+        "name": "Catalogue database",
+        "kind": "store",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "Goods and price lists",
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "teams": [
+          "team-store"
+        ]
+      },
+      "checkout": {
+        "id": "checkout",
+        "name": "Checkout",
+        "kind": "component",
+        "parent": "ordering",
+        "domain": "selling",
+        "caption": "Takes basket and address"
+      },
+      "customer": {
+        "id": "customer",
+        "name": "Customer",
+        "kind": "actor",
+        "parent": "r-selling",
+        "domain": "selling",
+        "caption": "Finds and buys things",
+        "tags": [
+          "t-personal"
+        ]
+      },
+      "desk": {
+        "id": "desk",
+        "name": "Range desk",
+        "kind": "app",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "Where goods get texts and prices",
+        "technologies": [
+          "tech-vue"
+        ],
+        "teams": [
+          "team-store"
+        ]
+      },
+      "events": {
+        "id": "events",
+        "name": "Order events",
+        "kind": "store",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "What happened to each order",
+        "technologies": [
+          "tech-kafka"
+        ]
+      },
+      "front": {
+        "id": "front",
+        "name": "Storefront",
+        "kind": "app",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "Pages, basket and checkout",
+        "technologies": [
+          "tech-nextjs"
+        ],
+        "teams": [
+          "team-store"
+        ]
+      },
+      "goods": {
+        "id": "goods",
+        "name": "Goods index",
+        "kind": "store",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "For finding things quickly",
+        "technologies": [
+          "tech-opensearch"
+        ]
+      },
+      "handheld": {
+        "id": "handheld",
+        "name": "Picking app",
+        "kind": "app",
+        "parent": "warehouse",
+        "domain": "fulfilment",
+        "caption": "Leads packers through the aisles",
+        "tags": [
+          "t-shifts"
+        ],
+        "technologies": [
+          "tech-android"
+        ],
+        "teams": [
+          "team-goods"
+        ]
+      },
+      "hold": {
+        "id": "hold",
+        "name": "Goods hold",
+        "kind": "component",
+        "parent": "ordering",
+        "domain": "selling",
+        "caption": "Keeps goods for a while"
+      },
+      "intake": {
+        "id": "intake",
+        "name": "Order intake",
+        "kind": "app",
+        "parent": "warehouse",
+        "domain": "fulfilment",
+        "caption": "Makes pick lists of orders",
+        "technologies": [
+          "tech-kotlin"
+        ],
+        "teams": [
+          "team-goods"
+        ]
+      },
+      "labels": {
+        "id": "labels",
+        "name": "Label printer",
+        "kind": "app",
+        "parent": "warehouse",
+        "domain": "fulfilment",
+        "caption": "Books parcels and prints labels",
+        "technologies": [
+          "tech-go"
+        ]
+      },
+      "order-db": {
+        "id": "order-db",
+        "name": "Order database",
+        "kind": "store",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "Orders and their payments",
+        "tags": [
+          "t-personal"
+        ],
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "teams": [
+          "team-orders"
+        ]
+      },
+      "ordering": {
+        "id": "ordering",
+        "name": "Order service",
+        "kind": "app",
+        "parent": "store",
+        "domain": "selling",
+        "caption": "Turns baskets into orders",
+        "description": "An order is only accepted once the payment is. Until then its goods are held for a quarter of an hour.",
+        "tags": [
+          "t-always"
+        ],
+        "technologies": [
+          "tech-kotlin"
+        ],
+        "teams": [
+          "team-orders"
+        ]
+      },
+      "outbox": {
+        "id": "outbox",
+        "name": "Outbox",
+        "kind": "component",
+        "parent": "ordering",
+        "domain": "selling",
+        "caption": "Sends events, and never twice"
+      },
+      "packer": {
+        "id": "packer",
+        "name": "Packer",
+        "kind": "actor",
+        "parent": "r-fulfilment",
+        "domain": "fulfilment",
+        "caption": "Picks goods and packs parcels"
+      },
+      "pay": {
+        "id": "pay",
+        "name": "Payment provider",
+        "kind": "system",
+        "parent": "r-selling",
+        "domain": "selling",
+        "external": true,
+        "caption": "Takes cards and transfers",
+        "tags": [
+          "t-payment"
+        ]
+      },
+      "payment": {
+        "id": "payment",
+        "name": "Payment client",
+        "kind": "component",
+        "parent": "ordering",
+        "domain": "selling",
+        "caption": "Talks to the provider",
+        "tags": [
+          "t-payment"
+        ]
+      },
+      "prices": {
+        "id": "prices",
+        "name": "Price check",
+        "kind": "component",
+        "parent": "ordering",
+        "domain": "selling",
+        "caption": "Works out discounts and tax"
+      },
+      "r-fulfilment": {
+        "id": "r-fulfilment",
+        "name": "",
+        "kind": "root",
+        "domain": "fulfilment"
+      },
+      "r-selling": {
+        "id": "r-selling",
+        "name": "",
+        "kind": "root",
+        "domain": "selling"
+      },
+      "stock": {
+        "id": "stock",
+        "name": "Stock service",
+        "kind": "app",
+        "parent": "warehouse",
+        "domain": "fulfilment",
+        "caption": "What lies where, and how many",
+        "technologies": [
+          "tech-kotlin"
+        ],
+        "teams": [
+          "team-goods"
+        ]
+      },
+      "stock-db": {
+        "id": "stock-db",
+        "name": "Stock database",
+        "kind": "store",
+        "parent": "warehouse",
+        "domain": "fulfilment",
+        "caption": "Shelves and quantities",
+        "technologies": [
+          "tech-postgresql"
+        ]
+      },
+      "store": {
+        "id": "store",
+        "name": "Store",
+        "kind": "system",
+        "parent": "r-selling",
+        "domain": "selling",
+        "caption": "Shows goods and takes orders",
+        "description": "The store is what customers see: goods, prices, baskets and orders. It hands over to the warehouse once an order is paid.",
+        "tags": [
+          "t-always"
+        ],
+        "teams": [
+          "team-store"
+        ]
+      },
+      "warehouse": {
+        "id": "warehouse",
+        "name": "Warehouse system",
+        "kind": "system",
+        "parent": "r-fulfilment",
+        "domain": "fulfilment",
+        "caption": "Knows where everything lies",
+        "tags": [
+          "t-shifts"
+        ],
+        "teams": [
+          "team-goods"
+        ]
+      }
+    },
+    "connections": {
+      "asks": {
+        "id": "asks",
+        "name": "Asks for details",
+        "from": "front",
+        "to": "catalogue",
+        "technologies": [
+          "tech-graphql"
+        ]
+      },
+      "books": {
+        "id": "books",
+        "name": "Books a pickup",
+        "from": "warehouse",
+        "to": "carrier",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "changes": {
+        "id": "changes",
+        "name": "Changes goods",
+        "from": "desk",
+        "to": "catalogue",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "charges": {
+        "id": "charges",
+        "name": "Has it paid",
+        "from": "store",
+        "to": "pay",
+        "tags": [
+          "t-payment"
+        ],
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "counts": {
+        "id": "counts",
+        "name": "Counts",
+        "from": "stock",
+        "to": "stock-db"
+      },
+      "done": {
+        "id": "done",
+        "name": "Asks for a label",
+        "from": "handheld",
+        "to": "labels"
+      },
+      "edits": {
+        "id": "edits",
+        "name": "Maintains goods",
+        "from": "buyer",
+        "to": "desk"
+      },
+      "fills": {
+        "id": "fills",
+        "name": "Keeps it up to date",
+        "from": "catalogue",
+        "to": "goods"
+      },
+      "finds": {
+        "id": "finds",
+        "name": "Finds goods",
+        "from": "front",
+        "to": "goods"
+      },
+      "hands": {
+        "id": "hands",
+        "name": "Hands over orders",
+        "from": "store",
+        "to": "warehouse",
+        "technologies": [
+          "tech-kafka"
+        ]
+      },
+      "holds": {
+        "id": "holds",
+        "name": "Holds the goods",
+        "from": "checkout",
+        "to": "hold"
+      },
+      "keeps-goods": {
+        "id": "keeps-goods",
+        "name": "Reads and writes",
+        "from": "catalogue",
+        "to": "catalogue-db"
+      },
+      "keeps-orders": {
+        "id": "keeps-orders",
+        "name": "Reads and writes",
+        "from": "ordering",
+        "to": "order-db"
+      },
+      "listens": {
+        "id": "listens",
+        "name": "Paid orders",
+        "from": "events",
+        "to": "intake"
+      },
+      "lists": {
+        "id": "lists",
+        "name": "Sends pick lists",
+        "from": "intake",
+        "to": "handheld"
+      },
+      "packs": {
+        "id": "packs",
+        "name": "Picks and packs",
+        "from": "packer",
+        "to": "warehouse"
+      },
+      "pays": {
+        "id": "pays",
+        "name": "Authorizes payment",
+        "from": "ordering",
+        "to": "pay",
+        "tags": [
+          "t-payment"
+        ],
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "pickup": {
+        "id": "pickup",
+        "name": "Books a pickup",
+        "from": "labels",
+        "to": "carrier",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "places": {
+        "id": "places",
+        "name": "Places orders",
+        "from": "front",
+        "to": "ordering",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "plans": {
+        "id": "plans",
+        "name": "Sets range and prices",
+        "from": "buyer",
+        "to": "store"
+      },
+      "provider": {
+        "id": "provider",
+        "name": "Authorizes",
+        "from": "payment",
+        "to": "pay",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "puts": {
+        "id": "puts",
+        "name": "Notes the order",
+        "from": "checkout",
+        "to": "outbox"
+      },
+      "reserves": {
+        "id": "reserves",
+        "name": "Reserves goods",
+        "from": "intake",
+        "to": "stock",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "scans": {
+        "id": "scans",
+        "name": "Scans goods",
+        "from": "packer",
+        "to": "handheld"
+      },
+      "sends": {
+        "id": "sends",
+        "name": "Sends it",
+        "from": "outbox",
+        "to": "events"
+      },
+      "settles": {
+        "id": "settles",
+        "name": "Has it paid",
+        "from": "checkout",
+        "to": "payment"
+      },
+      "shops": {
+        "id": "shops",
+        "name": "Shops",
+        "from": "customer",
+        "to": "store"
+      },
+      "starts": {
+        "id": "starts",
+        "name": "Sends the basket",
+        "from": "front",
+        "to": "checkout"
+      },
+      "tells": {
+        "id": "tells",
+        "name": "Tells of paid orders",
+        "from": "ordering",
+        "to": "events"
+      },
+      "visits": {
+        "id": "visits",
+        "name": "Looks and buys",
+        "from": "customer",
+        "to": "front"
+      },
+      "works": {
+        "id": "works",
+        "name": "Has it added up",
+        "from": "checkout",
+        "to": "prices"
+      }
+    },
+    "diagrams": {
+      "d-context": {
+        "id": "d-context",
+        "name": "Store and warehouse",
+        "description": "Both domains, and who works with them",
+        "level": "context",
+        "scope": "r-selling",
+        "placements": {
+          "d-context-buyer": {
+            "id": "d-context-buyer",
+            "object": "buyer",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-carrier": {
+            "id": "d-context-carrier",
+            "object": "carrier",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-context-customer": {
+            "id": "d-context-customer",
+            "object": "customer",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-packer": {
+            "id": "d-context-packer",
+            "object": "packer",
+            "x": 540.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-context-pay": {
+            "id": "d-context-pay",
+            "object": "pay",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-context-store": {
+            "id": "d-context-store",
+            "object": "store",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-context-warehouse": {
+            "id": "d-context-warehouse",
+            "object": "warehouse",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          }
+        },
+        "edges": {
+          "d-context-books": {
+            "id": "d-context-books",
+            "connection": "books",
+            "from": "d-context-warehouse",
+            "to": "d-context-carrier"
+          },
+          "d-context-charges": {
+            "id": "d-context-charges",
+            "connection": "charges",
+            "from": "d-context-store",
+            "to": "d-context-pay"
+          },
+          "d-context-hands": {
+            "id": "d-context-hands",
+            "connection": "hands",
+            "from": "d-context-store",
+            "to": "d-context-warehouse"
+          },
+          "d-context-packs": {
+            "id": "d-context-packs",
+            "connection": "packs",
+            "from": "d-context-packer",
+            "to": "d-context-warehouse"
+          },
+          "d-context-plans": {
+            "id": "d-context-plans",
+            "connection": "plans",
+            "from": "d-context-buyer",
+            "to": "d-context-store"
+          },
+          "d-context-shops": {
+            "id": "d-context-shops",
+            "connection": "shops",
+            "from": "d-context-customer",
+            "to": "d-context-store"
+          }
+        }
+      },
+      "d-order": {
+        "id": "d-order",
+        "name": "Inside the order service",
+        "description": "What has to be right before an order is accepted",
+        "level": "component",
+        "scope": "ordering",
+        "placements": {
+          "d-order-checkout": {
+            "id": "d-order-checkout",
+            "object": "checkout",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-order-events": {
+            "id": "d-order-events",
+            "object": "events",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-order-front": {
+            "id": "d-order-front",
+            "object": "front",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-order-hold": {
+            "id": "d-order-hold",
+            "object": "hold",
+            "x": 540.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-order-outbox": {
+            "id": "d-order-outbox",
+            "object": "outbox",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-order-pay": {
+            "id": "d-order-pay",
+            "object": "pay",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-order-payment": {
+            "id": "d-order-payment",
+            "object": "payment",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-order-prices": {
+            "id": "d-order-prices",
+            "object": "prices",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          }
+        },
+        "edges": {
+          "d-order-holds": {
+            "id": "d-order-holds",
+            "connection": "holds",
+            "from": "d-order-checkout",
+            "to": "d-order-hold"
+          },
+          "d-order-provider": {
+            "id": "d-order-provider",
+            "connection": "provider",
+            "from": "d-order-payment",
+            "to": "d-order-pay"
+          },
+          "d-order-puts": {
+            "id": "d-order-puts",
+            "connection": "puts",
+            "from": "d-order-checkout",
+            "to": "d-order-outbox"
+          },
+          "d-order-sends": {
+            "id": "d-order-sends",
+            "connection": "sends",
+            "from": "d-order-outbox",
+            "to": "d-order-events"
+          },
+          "d-order-settles": {
+            "id": "d-order-settles",
+            "connection": "settles",
+            "from": "d-order-checkout",
+            "to": "d-order-payment"
+          },
+          "d-order-starts": {
+            "id": "d-order-starts",
+            "connection": "starts",
+            "from": "d-order-front",
+            "to": "d-order-checkout"
+          },
+          "d-order-works": {
+            "id": "d-order-works",
+            "connection": "works",
+            "from": "d-order-checkout",
+            "to": "d-order-prices"
+          }
+        }
+      },
+      "d-store": {
+        "id": "d-store",
+        "name": "Inside the store",
+        "description": "From looking around to a paid order",
+        "level": "app",
+        "scope": "store",
+        "placements": {
+          "d-store-buyer": {
+            "id": "d-store-buyer",
+            "object": "buyer",
+            "x": 60.0,
+            "y": 1050.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-store-catalogue": {
+            "id": "d-store-catalogue",
+            "object": "catalogue",
+            "x": 540.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-store-catalogue-db": {
+            "id": "d-store-catalogue-db",
+            "object": "catalogue-db",
+            "x": 1020.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-store-customer": {
+            "id": "d-store-customer",
+            "object": "customer",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-store-desk": {
+            "id": "d-store-desk",
+            "object": "desk",
+            "x": 540.0,
+            "y": 1050.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 10.0
+          },
+          "d-store-events": {
+            "id": "d-store-events",
+            "object": "events",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-store-front": {
+            "id": "d-store-front",
+            "object": "front",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-store-goods": {
+            "id": "d-store-goods",
+            "object": "goods",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-store-order-db": {
+            "id": "d-store-order-db",
+            "object": "order-db",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-store-ordering": {
+            "id": "d-store-ordering",
+            "object": "ordering",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-store-pay": {
+            "id": "d-store-pay",
+            "object": "pay",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          }
+        },
+        "edges": {
+          "d-store-asks": {
+            "id": "d-store-asks",
+            "connection": "asks",
+            "from": "d-store-front",
+            "to": "d-store-catalogue",
+            "x": 670.0,
+            "y": 205.0,
+            "points": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                -442.0,
+                411.0
+              ],
+              [
+                0.0,
+                620.0
+              ]
+            ]
+          },
+          "d-store-changes": {
+            "id": "d-store-changes",
+            "connection": "changes",
+            "from": "d-store-desk",
+            "to": "d-store-catalogue"
+          },
+          "d-store-edits": {
+            "id": "d-store-edits",
+            "connection": "edits",
+            "from": "d-store-buyer",
+            "to": "d-store-desk"
+          },
+          "d-store-fills": {
+            "id": "d-store-fills",
+            "connection": "fills",
+            "from": "d-store-catalogue",
+            "to": "d-store-goods"
+          },
+          "d-store-finds": {
+            "id": "d-store-finds",
+            "connection": "finds",
+            "from": "d-store-front",
+            "to": "d-store-goods"
+          },
+          "d-store-keeps-goods": {
+            "id": "d-store-keeps-goods",
+            "connection": "keeps-goods",
+            "from": "d-store-catalogue",
+            "to": "d-store-catalogue-db"
+          },
+          "d-store-keeps-orders": {
+            "id": "d-store-keeps-orders",
+            "connection": "keeps-orders",
+            "from": "d-store-ordering",
+            "to": "d-store-order-db"
+          },
+          "d-store-pays": {
+            "id": "d-store-pays",
+            "connection": "pays",
+            "from": "d-store-ordering",
+            "to": "d-store-pay"
+          },
+          "d-store-places": {
+            "id": "d-store-places",
+            "connection": "places",
+            "from": "d-store-front",
+            "to": "d-store-ordering"
+          },
+          "d-store-tells": {
+            "id": "d-store-tells",
+            "connection": "tells",
+            "from": "d-store-ordering",
+            "to": "d-store-events"
+          },
+          "d-store-visits": {
+            "id": "d-store-visits",
+            "connection": "visits",
+            "from": "d-store-customer",
+            "to": "d-store-front"
+          }
+        }
+      },
+      "d-warehouse": {
+        "id": "d-warehouse",
+        "name": "Inside the warehouse",
+        "description": "From a paid order to the parcel",
+        "level": "app",
+        "scope": "warehouse",
+        "placements": {
+          "d-warehouse-carrier": {
+            "id": "d-warehouse-carrier",
+            "object": "carrier",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-warehouse-events": {
+            "id": "d-warehouse-events",
+            "object": "events",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-warehouse-handheld": {
+            "id": "d-warehouse-handheld",
+            "object": "handheld",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-warehouse-intake": {
+            "id": "d-warehouse-intake",
+            "object": "intake",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-warehouse-labels": {
+            "id": "d-warehouse-labels",
+            "object": "labels",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-warehouse-packer": {
+            "id": "d-warehouse-packer",
+            "object": "packer",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-warehouse-stock": {
+            "id": "d-warehouse-stock",
+            "object": "stock",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-warehouse-stock-db": {
+            "id": "d-warehouse-stock-db",
+            "object": "stock-db",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          }
+        },
+        "edges": {
+          "d-warehouse-counts": {
+            "id": "d-warehouse-counts",
+            "connection": "counts",
+            "from": "d-warehouse-stock",
+            "to": "d-warehouse-stock-db"
+          },
+          "d-warehouse-done": {
+            "id": "d-warehouse-done",
+            "connection": "done",
+            "from": "d-warehouse-handheld",
+            "to": "d-warehouse-labels"
+          },
+          "d-warehouse-listens": {
+            "id": "d-warehouse-listens",
+            "connection": "listens",
+            "from": "d-warehouse-events",
+            "to": "d-warehouse-intake"
+          },
+          "d-warehouse-lists": {
+            "id": "d-warehouse-lists",
+            "connection": "lists",
+            "from": "d-warehouse-intake",
+            "to": "d-warehouse-handheld"
+          },
+          "d-warehouse-pickup": {
+            "id": "d-warehouse-pickup",
+            "connection": "pickup",
+            "from": "d-warehouse-labels",
+            "to": "d-warehouse-carrier"
+          },
+          "d-warehouse-reserves": {
+            "id": "d-warehouse-reserves",
+            "connection": "reserves",
+            "from": "d-warehouse-intake",
+            "to": "d-warehouse-stock"
+          },
+          "d-warehouse-scans": {
+            "id": "d-warehouse-scans",
+            "connection": "scans",
+            "from": "d-warehouse-packer",
+            "to": "d-warehouse-handheld"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-buy": {
+        "id": "f-buy",
+        "name": "Buy something",
+        "diagram": "d-store",
+        "description": "From the first look to an accepted order",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "A customer needs a new lamp",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Types what it should look like",
+            "kind": "message",
+            "connection": "visits",
+            "from": "customer",
+            "to": "front"
+          },
+          {
+            "id": "s3",
+            "title": "Finds what fits",
+            "kind": "message",
+            "connection": "finds",
+            "from": "front",
+            "to": "goods"
+          },
+          {
+            "id": "s4",
+            "title": "Asks for texts and prices",
+            "kind": "message",
+            "connection": "asks",
+            "from": "front",
+            "to": "catalogue"
+          },
+          {
+            "id": "s5",
+            "title": "Sends basket and address",
+            "kind": "message",
+            "connection": "places",
+            "from": "front",
+            "to": "ordering"
+          },
+          {
+            "id": "s6",
+            "title": "Authorizes the amount",
+            "kind": "message",
+            "connection": "pays",
+            "from": "ordering",
+            "to": "pay"
+          },
+          {
+            "id": "s7",
+            "title": "Is it paid?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s8",
+                "name": "Paid",
+                "steps": [
+                  {
+                    "id": "s9",
+                    "title": "Stores the order",
+                    "kind": "message",
+                    "connection": "keeps-orders",
+                    "from": "ordering",
+                    "to": "order-db"
+                  },
+                  {
+                    "id": "s10",
+                    "title": "Tells of it",
+                    "kind": "message",
+                    "connection": "tells",
+                    "from": "ordering",
+                    "to": "events"
+                  },
+                  {
+                    "id": "s11",
+                    "title": "Shows the order number",
+                    "kind": "message",
+                    "connection": "places",
+                    "from": "ordering",
+                    "to": "front",
+                    "response": true
+                  }
+                ]
+              },
+              {
+                "id": "s12",
+                "name": "Refused",
+                "steps": [
+                  {
+                    "id": "s13",
+                    "title": "Says no",
+                    "kind": "message",
+                    "connection": "pays",
+                    "from": "pay",
+                    "to": "ordering",
+                    "response": true
+                  },
+                  {
+                    "id": "s14",
+                    "title": "Asks for another card",
+                    "kind": "message",
+                    "connection": "places",
+                    "from": "ordering",
+                    "to": "front",
+                    "response": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s15",
+            "title": "The rest is up to the warehouse",
+            "kind": "conclusion"
+          }
+        ]
+      },
+      "f-send": {
+        "id": "f-send",
+        "name": "Send a parcel",
+        "diagram": "d-warehouse",
+        "description": "What happens between two shifts of the carrier",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "There is a paid order",
+            "kind": "message",
+            "connection": "listens",
+            "from": "events",
+            "to": "intake"
+          },
+          {
+            "id": "s2",
+            "title": "Reserves the goods",
+            "kind": "message",
+            "connection": "reserves",
+            "from": "intake",
+            "to": "stock"
+          },
+          {
+            "id": "s3",
+            "title": "Adds it to a list",
+            "kind": "message",
+            "connection": "lists",
+            "from": "intake",
+            "to": "handheld"
+          },
+          {
+            "id": "s4",
+            "title": "Scans each thing",
+            "kind": "message",
+            "connection": "scans",
+            "from": "packer",
+            "to": "handheld"
+          },
+          {
+            "id": "s5",
+            "title": "Everything is in the box",
+            "kind": "message",
+            "connection": "done",
+            "from": "handheld",
+            "to": "labels"
+          },
+          {
+            "id": "s6",
+            "title": "Books the next pickup",
+            "kind": "message",
+            "connection": "pickup",
+            "from": "labels",
+            "to": "carrier"
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-data": {
+        "id": "g-data",
+        "name": "Data",
+        "icon": "shield"
+      },
+      "g-hours": {
+        "id": "g-hours",
+        "name": "Has to run",
+        "icon": "flag",
+        "order": 1.0
+      }
+    },
+    "tags": {
+      "t-always": {
+        "id": "t-always",
+        "name": "Around the clock",
+        "group": "g-hours",
+        "color": "#ffa8a8"
+      },
+      "t-payment": {
+        "id": "t-payment",
+        "name": "Payment data",
+        "group": "g-data",
+        "color": "#ffc9c9",
+        "order": 1.0
+      },
+      "t-personal": {
+        "id": "t-personal",
+        "name": "Personal data",
+        "group": "g-data",
+        "color": "#d0bfff"
+      },
+      "t-shifts": {
+        "id": "t-shifts",
+        "name": "During shifts",
+        "group": "g-hours",
+        "color": "#b2f2bb",
+        "order": 1.0
+      }
+    },
+    "technologies": {
+      "tech-android": {
+        "id": "tech-android",
+        "name": "Android app",
+        "description": "An app for Android phones",
+        "url": "https://developer.android.com",
+        "icon": "android"
+      },
+      "tech-go": {
+        "id": "tech-go",
+        "name": "Go",
+        "description": "A compiled language made for servers and tools",
+        "url": "https://go.dev",
+        "icon": "go"
+      },
+      "tech-graphql": {
+        "id": "tech-graphql",
+        "name": "GraphQL",
+        "description": "Clients ask for exactly the data they need",
+        "url": "https://graphql.org",
+        "icon": "graphql"
+      },
+      "tech-grpc": {
+        "id": "tech-grpc",
+        "name": "gRPC",
+        "description": "Typed calls between services",
+        "url": "https://grpc.io",
+        "icon": "grpc"
+      },
+      "tech-kafka": {
+        "id": "tech-kafka",
+        "name": "Apache Kafka",
+        "description": "A log of events that many can read",
+        "url": "https://kafka.apache.org",
+        "icon": "kafka"
+      },
+      "tech-kotlin": {
+        "id": "tech-kotlin",
+        "name": "Kotlin",
+        "description": "A concise language for the Java virtual machine and Android",
+        "url": "https://kotlinlang.org",
+        "icon": "kotlin"
+      },
+      "tech-nextjs": {
+        "id": "tech-nextjs",
+        "name": "Next.js",
+        "description": "React with pages made on the server",
+        "url": "https://nextjs.org",
+        "icon": "nextjs"
+      },
+      "tech-opensearch": {
+        "id": "tech-opensearch",
+        "name": "OpenSearch",
+        "description": "Open search in texts and logs",
+        "url": "https://opensearch.org",
+        "icon": "opensearch"
+      },
+      "tech-postgresql": {
+        "id": "tech-postgresql",
+        "name": "PostgreSQL",
+        "description": "An open relational database",
+        "url": "https://www.postgresql.org",
+        "icon": "postgresql"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      },
+      "tech-vue": {
+        "id": "tech-vue",
+        "name": "Vue.js",
+        "description": "A framework for web clients that can be added bit by bit",
+        "url": "https://vuejs.org",
+        "icon": "vue"
+      }
+    },
+    "teams": {
+      "team-goods": {
+        "id": "team-goods",
+        "name": "Warehouse",
+        "color": "#2f9e44"
+      },
+      "team-orders": {
+        "id": "team-orders",
+        "name": "Orders",
+        "color": "#e67700"
+      },
+      "team-store": {
+        "id": "team-store",
+        "name": "Storefront",
+        "color": "#1971c2"
+      }
+    }
+  }
+}

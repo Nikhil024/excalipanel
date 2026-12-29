@@ -1,0 +1,1130 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-event-driven",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Parcel tracking",
+      "description": "Event-driven: whoever knows something says it once, and whoever needs it listens.",
+      "defaultDomain": "logistics"
+    },
+    "domains": {
+      "logistics": {
+        "id": "logistics",
+        "name": "Logistics",
+        "root": "r-logistics",
+        "description": "Parcels, and where they are"
+      }
+    },
+    "objects": {
+      "collector": {
+        "id": "collector",
+        "name": "Scan collector",
+        "kind": "app",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "Makes events of scans",
+        "tags": [
+          "t-tells"
+        ],
+        "technologies": [
+          "tech-rust"
+        ],
+        "teams": [
+          "team-hub"
+        ]
+      },
+      "courier": {
+        "id": "courier",
+        "name": "Courier",
+        "kind": "actor",
+        "parent": "r-logistics",
+        "domain": "logistics",
+        "caption": "Brings parcels to the door"
+      },
+      "guess": {
+        "id": "guess",
+        "name": "Arrival estimate",
+        "kind": "app",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "When it will be there",
+        "tags": [
+          "t-listens",
+          "t-tells"
+        ],
+        "technologies": [
+          "tech-python"
+        ],
+        "teams": [
+          "team-info"
+        ]
+      },
+      "hubs": {
+        "id": "hubs",
+        "name": "Hub machines",
+        "kind": "system",
+        "parent": "r-logistics",
+        "domain": "logistics",
+        "external": true,
+        "caption": "Sort and scan at night"
+      },
+      "intake": {
+        "id": "intake",
+        "name": "Event intake",
+        "kind": "component",
+        "parent": "places",
+        "domain": "logistics",
+        "caption": "Goes on where it stopped"
+      },
+      "messages": {
+        "id": "messages",
+        "name": "Message gateway",
+        "kind": "system",
+        "parent": "r-logistics",
+        "domain": "logistics",
+        "external": true,
+        "caption": "Texts and mails"
+      },
+      "notes": {
+        "id": "notes",
+        "name": "Notifier",
+        "kind": "app",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "Tells receivers in time",
+        "tags": [
+          "t-listens"
+        ],
+        "technologies": [
+          "tech-java"
+        ],
+        "teams": [
+          "team-info"
+        ]
+      },
+      "now": {
+        "id": "now",
+        "name": "Position store",
+        "kind": "store",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "One line for each parcel",
+        "technologies": [
+          "tech-redis"
+        ]
+      },
+      "odd": {
+        "id": "odd",
+        "name": "Odd events",
+        "kind": "store",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "What nobody could read",
+        "technologies": [
+          "tech-kafka"
+        ]
+      },
+      "page": {
+        "id": "page",
+        "name": "Tracking page",
+        "kind": "app",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "What receivers see",
+        "technologies": [
+          "tech-nextjs"
+        ],
+        "teams": [
+          "team-info"
+        ]
+      },
+      "places": {
+        "id": "places",
+        "name": "Position keeper",
+        "kind": "app",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "Where each parcel is now",
+        "tags": [
+          "t-listens"
+        ],
+        "technologies": [
+          "tech-java",
+          "tech-flink"
+        ],
+        "teams": [
+          "team-info"
+        ]
+      },
+      "r-logistics": {
+        "id": "r-logistics",
+        "name": "",
+        "kind": "root",
+        "domain": "logistics"
+      },
+      "reader": {
+        "id": "reader",
+        "name": "Event reader",
+        "kind": "component",
+        "parent": "places",
+        "domain": "logistics",
+        "caption": "Knows all versions of events"
+      },
+      "receiver": {
+        "id": "receiver",
+        "name": "Receiver",
+        "kind": "actor",
+        "parent": "r-logistics",
+        "domain": "logistics",
+        "caption": "Waits for a parcel"
+      },
+      "rounds": {
+        "id": "rounds",
+        "name": "Round app",
+        "kind": "app",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "For couriers, works offline",
+        "tags": [
+          "t-tells"
+        ],
+        "technologies": [
+          "tech-android"
+        ],
+        "teams": [
+          "team-hub"
+        ]
+      },
+      "sorter": {
+        "id": "sorter",
+        "name": "Order check",
+        "kind": "component",
+        "parent": "places",
+        "domain": "logistics",
+        "caption": "Leaves out what is older"
+      },
+      "stream": {
+        "id": "stream",
+        "name": "Parcel events",
+        "kind": "store",
+        "parent": "tracking",
+        "domain": "logistics",
+        "caption": "All that happened, in order",
+        "description": "Kept for 90 days. Events of one parcel are always in order, those of two parcels need not be.",
+        "tags": [
+          "t-sorted"
+        ],
+        "technologies": [
+          "tech-kafka"
+        ]
+      },
+      "tracking": {
+        "id": "tracking",
+        "name": "Parcel tracking",
+        "kind": "system",
+        "parent": "r-logistics",
+        "domain": "logistics",
+        "caption": "Knows where each parcel is",
+        "description": "Built around one stream of events. A new listener can start from the first event and catch up.",
+        "teams": [
+          "team-info"
+        ]
+      },
+      "writer": {
+        "id": "writer",
+        "name": "Position writer",
+        "kind": "component",
+        "parent": "places",
+        "domain": "logistics",
+        "caption": "Writes in batches"
+      }
+    },
+    "connections": {
+      "aside": {
+        "id": "aside",
+        "name": "Can't be read",
+        "from": "reader",
+        "to": "odd"
+      },
+      "batch": {
+        "id": "batch",
+        "name": "Next events",
+        "from": "stream",
+        "to": "intake"
+      },
+      "decode": {
+        "id": "decode",
+        "name": "One by one",
+        "from": "intake",
+        "to": "reader"
+      },
+      "drops": {
+        "id": "drops",
+        "name": "Puts aside",
+        "from": "places",
+        "to": "odd"
+      },
+      "follows": {
+        "id": "follows",
+        "name": "Looks where it is",
+        "from": "receiver",
+        "to": "tracking"
+      },
+      "fresh": {
+        "id": "fresh",
+        "name": "An event",
+        "from": "reader",
+        "to": "sorter"
+      },
+      "from-guess": {
+        "id": "from-guess",
+        "name": "Arrival has changed",
+        "from": "guess",
+        "to": "stream"
+      },
+      "keeps": {
+        "id": "keeps",
+        "name": "Where it is now",
+        "from": "places",
+        "to": "now"
+      },
+      "looks": {
+        "id": "looks",
+        "name": "Looks it up",
+        "from": "receiver",
+        "to": "page"
+      },
+      "machine": {
+        "id": "machine",
+        "name": "Send scans",
+        "from": "hubs",
+        "to": "collector",
+        "technologies": [
+          "tech-mqtt"
+        ]
+      },
+      "newest": {
+        "id": "newest",
+        "name": "Only newer ones",
+        "from": "sorter",
+        "to": "writer"
+      },
+      "notifies": {
+        "id": "notifies",
+        "name": "Sends messages",
+        "from": "tracking",
+        "to": "messages",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "reaches": {
+        "id": "reaches",
+        "name": "It comes today",
+        "from": "messages",
+        "to": "receiver"
+      },
+      "round": {
+        "id": "round",
+        "name": "Scans at the door",
+        "from": "courier",
+        "to": "rounds"
+      },
+      "scans": {
+        "id": "scans",
+        "name": "Scans at the door",
+        "from": "courier",
+        "to": "tracking"
+      },
+      "sends": {
+        "id": "sends",
+        "name": "Sends messages",
+        "from": "notes",
+        "to": "messages",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "shows": {
+        "id": "shows",
+        "name": "Reads",
+        "from": "page",
+        "to": "now"
+      },
+      "sorts": {
+        "id": "sorts",
+        "name": "Tell of each scan",
+        "from": "hubs",
+        "to": "tracking",
+        "technologies": [
+          "tech-mqtt"
+        ]
+      },
+      "tell-door": {
+        "id": "tell-door",
+        "name": "Parcel was delivered",
+        "from": "rounds",
+        "to": "stream"
+      },
+      "tell-scan": {
+        "id": "tell-scan",
+        "name": "Parcel was scanned",
+        "from": "collector",
+        "to": "stream"
+      },
+      "to-guess": {
+        "id": "to-guess",
+        "name": "Every scan",
+        "from": "stream",
+        "to": "guess"
+      },
+      "to-notes": {
+        "id": "to-notes",
+        "name": "Changed arrivals",
+        "from": "stream",
+        "to": "notes"
+      },
+      "to-places": {
+        "id": "to-places",
+        "name": "Every event",
+        "from": "stream",
+        "to": "places"
+      },
+      "write": {
+        "id": "write",
+        "name": "A hundred at once",
+        "from": "writer",
+        "to": "now"
+      }
+    },
+    "diagrams": {
+      "d-context": {
+        "id": "d-context",
+        "name": "Parcels and people",
+        "description": "Who says something, and who wants to know",
+        "level": "context",
+        "scope": "r-logistics",
+        "placements": {
+          "d-context-courier": {
+            "id": "d-context-courier",
+            "object": "courier",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-hubs": {
+            "id": "d-context-hubs",
+            "object": "hubs",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-context-messages": {
+            "id": "d-context-messages",
+            "object": "messages",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-context-receiver": {
+            "id": "d-context-receiver",
+            "object": "receiver",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-tracking": {
+            "id": "d-context-tracking",
+            "object": "tracking",
+            "x": 540.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          }
+        },
+        "edges": {
+          "d-context-follows": {
+            "id": "d-context-follows",
+            "connection": "follows",
+            "from": "d-context-receiver",
+            "to": "d-context-tracking"
+          },
+          "d-context-notifies": {
+            "id": "d-context-notifies",
+            "connection": "notifies",
+            "from": "d-context-tracking",
+            "to": "d-context-messages"
+          },
+          "d-context-reaches": {
+            "id": "d-context-reaches",
+            "connection": "reaches",
+            "from": "d-context-messages",
+            "to": "d-context-receiver"
+          },
+          "d-context-scans": {
+            "id": "d-context-scans",
+            "connection": "scans",
+            "from": "d-context-courier",
+            "to": "d-context-tracking"
+          },
+          "d-context-sorts": {
+            "id": "d-context-sorts",
+            "connection": "sorts",
+            "from": "d-context-hubs",
+            "to": "d-context-tracking"
+          }
+        }
+      },
+      "d-events": {
+        "id": "d-events",
+        "name": "Events in the middle",
+        "description": "Those who tell are on the left, those who listen on the right",
+        "level": "app",
+        "scope": "tracking",
+        "placements": {
+          "d-events-collector": {
+            "id": "d-events-collector",
+            "object": "collector",
+            "x": 540.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-events-courier": {
+            "id": "d-events-courier",
+            "object": "courier",
+            "x": 60.0,
+            "y": 720.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-events-guess": {
+            "id": "d-events-guess",
+            "object": "guess",
+            "x": 1020.0,
+            "y": 937.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-events-hubs": {
+            "id": "d-events-hubs",
+            "object": "hubs",
+            "x": 60.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-events-messages": {
+            "id": "d-events-messages",
+            "object": "messages",
+            "x": 1980.0,
+            "y": 720.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 10.0
+          },
+          "d-events-notes": {
+            "id": "d-events-notes",
+            "object": "notes",
+            "x": 1500.0,
+            "y": 720.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-events-now": {
+            "id": "d-events-now",
+            "object": "now",
+            "x": 1980.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-events-odd": {
+            "id": "d-events-odd",
+            "object": "odd",
+            "x": 1500.0,
+            "y": 100.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-events-page": {
+            "id": "d-events-page",
+            "object": "page",
+            "x": 2460.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 11.0
+          },
+          "d-events-places": {
+            "id": "d-events-places",
+            "object": "places",
+            "x": 1500.0,
+            "y": 410.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-events-receiver": {
+            "id": "d-events-receiver",
+            "object": "receiver",
+            "x": 2460.0,
+            "y": 720.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 12.0
+          },
+          "d-events-rounds": {
+            "id": "d-events-rounds",
+            "object": "rounds",
+            "x": 540.0,
+            "y": 720.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-events-stream": {
+            "id": "d-events-stream",
+            "object": "stream",
+            "x": 1020.0,
+            "y": 565.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          }
+        },
+        "edges": {
+          "d-events-drops": {
+            "id": "d-events-drops",
+            "connection": "drops",
+            "from": "d-events-places",
+            "to": "d-events-odd"
+          },
+          "d-events-from-guess": {
+            "id": "d-events-from-guess",
+            "connection": "from-guess",
+            "from": "d-events-guess",
+            "to": "d-events-stream",
+            "x": 1150.0,
+            "y": 1022.0,
+            "points": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                90.79999999999995,
+                -185.75
+              ],
+              [
+                0.0,
+                -372.0
+              ]
+            ]
+          },
+          "d-events-keeps": {
+            "id": "d-events-keeps",
+            "connection": "keeps",
+            "from": "d-events-places",
+            "to": "d-events-now"
+          },
+          "d-events-looks": {
+            "id": "d-events-looks",
+            "connection": "looks",
+            "from": "d-events-receiver",
+            "to": "d-events-page"
+          },
+          "d-events-machine": {
+            "id": "d-events-machine",
+            "connection": "machine",
+            "from": "d-events-hubs",
+            "to": "d-events-collector"
+          },
+          "d-events-round": {
+            "id": "d-events-round",
+            "connection": "round",
+            "from": "d-events-courier",
+            "to": "d-events-rounds"
+          },
+          "d-events-sends": {
+            "id": "d-events-sends",
+            "connection": "sends",
+            "from": "d-events-notes",
+            "to": "d-events-messages"
+          },
+          "d-events-shows": {
+            "id": "d-events-shows",
+            "connection": "shows",
+            "from": "d-events-page",
+            "to": "d-events-now"
+          },
+          "d-events-tell-door": {
+            "id": "d-events-tell-door",
+            "connection": "tell-door",
+            "from": "d-events-rounds",
+            "to": "d-events-stream"
+          },
+          "d-events-tell-scan": {
+            "id": "d-events-tell-scan",
+            "connection": "tell-scan",
+            "from": "d-events-collector",
+            "to": "d-events-stream"
+          },
+          "d-events-to-guess": {
+            "id": "d-events-to-guess",
+            "connection": "to-guess",
+            "from": "d-events-stream",
+            "to": "d-events-guess",
+            "x": 1150.0,
+            "y": 650.0,
+            "points": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                -91.59999999999992,
+                186.25
+              ],
+              [
+                0.0,
+                372.0
+              ]
+            ]
+          },
+          "d-events-to-notes": {
+            "id": "d-events-to-notes",
+            "connection": "to-notes",
+            "from": "d-events-stream",
+            "to": "d-events-notes"
+          },
+          "d-events-to-places": {
+            "id": "d-events-to-places",
+            "connection": "to-places",
+            "from": "d-events-stream",
+            "to": "d-events-places"
+          }
+        }
+      },
+      "d-places": {
+        "id": "d-places",
+        "name": "Inside the position keeper",
+        "description": "Each event may come twice, or late",
+        "level": "component",
+        "scope": "places",
+        "placements": {
+          "d-places-intake": {
+            "id": "d-places-intake",
+            "object": "intake",
+            "x": 540.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-places-now": {
+            "id": "d-places-now",
+            "object": "now",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-places-odd": {
+            "id": "d-places-odd",
+            "object": "odd",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-places-reader": {
+            "id": "d-places-reader",
+            "object": "reader",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-places-sorter": {
+            "id": "d-places-sorter",
+            "object": "sorter",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-places-stream": {
+            "id": "d-places-stream",
+            "object": "stream",
+            "x": 60.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-places-writer": {
+            "id": "d-places-writer",
+            "object": "writer",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          }
+        },
+        "edges": {
+          "d-places-aside": {
+            "id": "d-places-aside",
+            "connection": "aside",
+            "from": "d-places-reader",
+            "to": "d-places-odd"
+          },
+          "d-places-batch": {
+            "id": "d-places-batch",
+            "connection": "batch",
+            "from": "d-places-stream",
+            "to": "d-places-intake"
+          },
+          "d-places-decode": {
+            "id": "d-places-decode",
+            "connection": "decode",
+            "from": "d-places-intake",
+            "to": "d-places-reader"
+          },
+          "d-places-fresh": {
+            "id": "d-places-fresh",
+            "connection": "fresh",
+            "from": "d-places-reader",
+            "to": "d-places-sorter"
+          },
+          "d-places-newest": {
+            "id": "d-places-newest",
+            "connection": "newest",
+            "from": "d-places-sorter",
+            "to": "d-places-writer"
+          },
+          "d-places-write": {
+            "id": "d-places-write",
+            "connection": "write",
+            "from": "d-places-writer",
+            "to": "d-places-now"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-door": {
+        "id": "f-door",
+        "name": "A parcel is delivered",
+        "diagram": "d-events",
+        "description": "One event, and everybody knows",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "The courier rings the bell",
+            "kind": "introduction"
+          },
+          {
+            "id": "s2",
+            "title": "Scans the parcel",
+            "kind": "message",
+            "connection": "round",
+            "from": "courier",
+            "to": "rounds"
+          },
+          {
+            "id": "s3",
+            "title": "Says it once",
+            "kind": "message",
+            "connection": "tell-door",
+            "from": "rounds",
+            "to": "stream"
+          },
+          {
+            "id": "s4",
+            "title": "Whoever listens",
+            "kind": "parallel",
+            "paths": [
+              {
+                "id": "s5",
+                "name": "Position",
+                "steps": [
+                  {
+                    "id": "s6",
+                    "title": "Hears of it",
+                    "kind": "message",
+                    "connection": "to-places",
+                    "from": "stream",
+                    "to": "places"
+                  },
+                  {
+                    "id": "s7",
+                    "title": "Notes: delivered",
+                    "kind": "message",
+                    "connection": "keeps",
+                    "from": "places",
+                    "to": "now"
+                  }
+                ]
+              },
+              {
+                "id": "s8",
+                "name": "Arrival",
+                "steps": [
+                  {
+                    "id": "s9",
+                    "title": "Hears of it",
+                    "kind": "message",
+                    "connection": "to-guess",
+                    "from": "stream",
+                    "to": "guess"
+                  },
+                  {
+                    "id": "s10",
+                    "title": "Learns how good the guess was",
+                    "kind": "information"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s11",
+            "title": "Sees that it is there",
+            "kind": "message",
+            "connection": "looks",
+            "from": "receiver",
+            "to": "page"
+          },
+          {
+            "id": "s12",
+            "title": "Reads the last position",
+            "kind": "message",
+            "connection": "shows",
+            "from": "page",
+            "to": "now"
+          }
+        ]
+      },
+      "f-odd": {
+        "id": "f-odd",
+        "name": "An event nobody understands",
+        "diagram": "d-places",
+        "description": "So that one bad event does not stop all others",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "The next hundred",
+            "kind": "message",
+            "connection": "batch",
+            "from": "stream",
+            "to": "intake"
+          },
+          {
+            "id": "s2",
+            "title": "One after the other",
+            "kind": "message",
+            "connection": "decode",
+            "from": "intake",
+            "to": "reader"
+          },
+          {
+            "id": "s3",
+            "title": "Can it be read?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s4",
+                "name": "Yes",
+                "steps": [
+                  {
+                    "id": "s5",
+                    "title": "Hands it on",
+                    "kind": "message",
+                    "connection": "fresh",
+                    "from": "reader",
+                    "to": "sorter"
+                  },
+                  {
+                    "id": "s6",
+                    "title": "Newer than what is known",
+                    "kind": "message",
+                    "connection": "newest",
+                    "from": "sorter",
+                    "to": "writer"
+                  },
+                  {
+                    "id": "s7",
+                    "title": "Writes it with others",
+                    "kind": "message",
+                    "connection": "write",
+                    "from": "writer",
+                    "to": "now"
+                  }
+                ]
+              },
+              {
+                "id": "s8",
+                "name": "No",
+                "steps": [
+                  {
+                    "id": "s9",
+                    "title": "Puts it aside, with the reason",
+                    "kind": "message",
+                    "connection": "aside",
+                    "from": "reader",
+                    "to": "odd"
+                  },
+                  {
+                    "id": "s10",
+                    "title": "Somebody looks at it in the morning",
+                    "kind": "information"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-order": {
+        "id": "g-order",
+        "name": "Order",
+        "icon": "magnet",
+        "order": 1.0
+      },
+      "g-role": {
+        "id": "g-role",
+        "name": "Role",
+        "icon": "star"
+      }
+    },
+    "tags": {
+      "t-listens": {
+        "id": "t-listens",
+        "name": "Listens",
+        "group": "g-role",
+        "color": "#a5d8ff",
+        "order": 1.0
+      },
+      "t-sorted": {
+        "id": "t-sorted",
+        "name": "In order for each parcel",
+        "group": "g-order",
+        "color": "#ffec99"
+      },
+      "t-tells": {
+        "id": "t-tells",
+        "name": "Tells",
+        "group": "g-role",
+        "color": "#b2f2bb"
+      }
+    },
+    "technologies": {
+      "tech-android": {
+        "id": "tech-android",
+        "name": "Android app",
+        "description": "An app for Android phones",
+        "url": "https://developer.android.com",
+        "icon": "android"
+      },
+      "tech-flink": {
+        "id": "tech-flink",
+        "name": "Apache Flink",
+        "description": "Works on streams of data",
+        "url": "https://flink.apache.org",
+        "icon": "flink"
+      },
+      "tech-java": {
+        "id": "tech-java",
+        "name": "Java",
+        "description": "A language that runs on the Java virtual machine",
+        "url": "https://dev.java",
+        "icon": "java"
+      },
+      "tech-kafka": {
+        "id": "tech-kafka",
+        "name": "Apache Kafka",
+        "description": "A log of events that many can read",
+        "url": "https://kafka.apache.org",
+        "icon": "kafka"
+      },
+      "tech-mqtt": {
+        "id": "tech-mqtt",
+        "name": "MQTT",
+        "description": "A light protocol for messages of devices",
+        "url": "https://mqtt.org",
+        "icon": "mqtt"
+      },
+      "tech-nextjs": {
+        "id": "tech-nextjs",
+        "name": "Next.js",
+        "description": "React with pages made on the server",
+        "url": "https://nextjs.org",
+        "icon": "nextjs"
+      },
+      "tech-python": {
+        "id": "tech-python",
+        "name": "Python",
+        "description": "A general language, much used for data and scripts",
+        "url": "https://www.python.org",
+        "icon": "python"
+      },
+      "tech-redis": {
+        "id": "tech-redis",
+        "name": "Redis",
+        "description": "Data in memory, for caches and queues",
+        "url": "https://redis.io",
+        "icon": "redis"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      },
+      "tech-rust": {
+        "id": "tech-rust",
+        "name": "Rust",
+        "description": "A compiled language with memory safety and no garbage collector",
+        "url": "https://www.rust-lang.org",
+        "icon": "rust"
+      }
+    },
+    "teams": {
+      "team-hub": {
+        "id": "team-hub",
+        "name": "Sorting hubs",
+        "color": "#e67700"
+      },
+      "team-info": {
+        "id": "team-info",
+        "name": "Information",
+        "color": "#1971c2"
+      }
+    }
+  }
+}
