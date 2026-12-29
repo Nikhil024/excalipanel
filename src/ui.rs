@@ -427,7 +427,7 @@ impl App {
             let panel = if at_left { left } else { 0.0 };
             let width = screen.width() - right - panel - 2.0 * (left - panel + 8.0).max(if properties || self.numbers.open { 232.0 } else { 8.0 });
             if width > 150.0 {
-                area("hint", Align2::CENTER_TOP, (panel - right) / 2.0, TOP + self.canvas.bar + 12.0).interactable(false).show(ctx, |ui| hint.show(ui, width));
+                area("hint", Align2::CENTER_TOP, (panel - right) / 2.0, TOP + self.canvas.bar + if self.arch.is_some() { 58.0 } else { 12.0 }).interactable(false).show(ctx, |ui| hint.show(ui, width));
             }
         }
         // these are at the toolbar's side
@@ -460,17 +460,30 @@ impl App {
                 }
                 height = below.top() - 12.0 - y - 26.0;
             }
+            // the way to a diagram is above it
+            if self.arch.is_some() && place != Toolbar::Left {
+                y += 46.0;
+                height -= 46.0;
+            }
             let height = height.max(120.0);
+            let part = self.selected_part().is_some() && self.canvas.editing.is_none();
+            let width = if part { 236.0 } else { 188.0 };
             area("properties", align, x, y).show(ctx, |ui| {
                 island(ui).inner_margin(12).show(ui, |ui| {
-                    ui.set_width(188.0);
+                    ui.set_width(width);
                     egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
-                        ui.set_width(180.0);
-                        self.properties(ui);
+                        ui.set_width(width - 8.0);
+                        if part {
+                            self.inspector(ui);
+                        }
+                        if !part || self.shows_look() {
+                            self.properties(ui);
+                        }
                     });
                 });
             });
         }
+        self.show_architecture(ctx, left, right);
         self.show_link_box(ctx);
         self.show_switcher(ctx);
         self.show_toast(ctx);
@@ -606,6 +619,20 @@ impl App {
         };
         if self.tool == Tool::Select && self.on_arrow_end() {
             return none("hints.toggleArrowhead", "Double-click to toggle the arrowhead");
+        }
+        if self.tool == Tool::Select && !self.canvas.busy() {
+            use crate::architecture::view::Part;
+            match self.selected_part() {
+                Some(Part::Node { .. }) if self.goes_somewhere() => {
+                    return one("arch.object_hint", "Double-click to go into it, or press {shortcut} to rename it", "Enter");
+                }
+                Some(Part::Node { .. }) => return one("arch.leaf_hint", "Double-click or press {shortcut} to rename it", "Enter"),
+                None if self.arch.is_some() && self.ed.selected.is_empty() && !self.ed.elements().is_empty() => {
+                    let en = "Double-click to add an object. Draw an arrow with {shortcut} to connect two.";
+                    return one("arch.canvas_hint", en, &self.keys(Action::Tool(Tool::Arrow)));
+                }
+                _ => {}
+            }
         }
         let edit_text = || one("hints.text_selected", "Double-click or press {{shortcut}} to edit text", "Enter");
         let edit_points = || one("hints.lineEditor_line_info", "Double-click or press {{shortcut}} to edit points", "Enter");
@@ -869,9 +896,12 @@ impl App {
 
     fn file_menu(&mut self, ui: &mut Ui, ctx: &Context) {
         use Action::*;
-        self.top_width(ui, &[New, Open, Save, SaveAs, Close, Export, Slides, Library, Present]);
+        self.top_width(ui, &[New, NewProject, Open, Save, SaveAs, Close, Export, Slides, Library, Present]);
         if top_item(ui, t("app.new", "New"), &self.keys(Action::New)) {
             self.new_tab();
+        }
+        if top_item(ui, Action::NewProject.name(), &self.keys(Action::NewProject)) {
+            self.ask_new_project();
         }
         if top_item(ui, t("buttons.load", "Open"), &self.keys(Action::Open)) {
             self.ask = Some(Ask::Open);
@@ -900,7 +930,7 @@ impl App {
             self.save(ctx);
         }
         if top_item(ui, t("buttons.saveAs", "Save as"), &self.keys(Action::SaveAs)) {
-            self.ask = Some(Ask::SaveAs);
+            self.ask_save_as();
         }
         if top_item(ui, t("buttons.close", "Close"), &self.keys(Action::Close)) {
             self.close_tab(ctx, self.front_tab());
@@ -927,12 +957,12 @@ impl App {
         use Action::*;
         self.top_width(ui, &[Undo, Redo, Find, ClearCanvas, Grid, Snap, Binding, Midpoints, Zen, View, Minimap, Numbers, Palette, Preferences]);
         let changes = !self.view;
-        ui.add_enabled_ui(self.ed.can_undo() && changes, |ui| {
+        ui.add_enabled_ui(self.can_undo() && changes, |ui| {
             if top_item(ui, t("buttons.undo", "Undo"), &self.keys(Action::Undo)) {
                 self.undo();
             }
         });
-        ui.add_enabled_ui(self.ed.can_redo() && changes, |ui| {
+        ui.add_enabled_ui(self.can_redo() && changes, |ui| {
             if top_item(ui, t("buttons.redo", "Redo"), &self.keys(Action::Redo)) {
                 self.redo();
             }
@@ -1056,11 +1086,11 @@ impl App {
             island(ui).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let undo = with_keys(t("buttons.undo", "Undo"), &self.keys(Action::Undo));
-                if icon_button(ui, icons::UNDO, &undo, false, self.ed.can_undo(), 30.0, "").clicked() {
+                if icon_button(ui, icons::UNDO, &undo, false, self.can_undo(), 30.0, "").clicked() {
                     self.undo();
                 }
                 let redo = with_keys(t("buttons.redo", "Redo"), &self.keys(Action::Redo));
-                if icon_button(ui, icons::REDO, &redo, false, self.ed.can_redo(), 30.0, "").clicked() {
+                if icon_button(ui, icons::REDO, &redo, false, self.can_redo(), 30.0, "").clicked() {
                     self.redo();
                 }
             });
@@ -1566,6 +1596,17 @@ impl App {
         if self.ed.selected.is_empty() {
             return self.canvas_menu(ui);
         }
+        use crate::architecture::{Kind as Records, view::Part};
+        let part = self.selected_part().filter(|_| !self.view);
+        if let Some((kind, id, part)) = part.and_then(|p| match p {
+            Part::Node { placement, object } => Some((Records::Object, object, placement)),
+            Part::Edge { edge, connection } => Some((Records::Connection, connection, edge)),
+            Part::Other => None,
+        }) {
+            ui.set_width(250.0);
+            self.part_entries(ui, kind, &id, &part);
+            ui.separator();
+        }
         let entries = self.selection_entries();
         if let Some(what) = self.show_entries(ui, &entries) {
             let ctx = ui.ctx().clone();
@@ -1846,7 +1887,7 @@ impl App {
             return;
         }
         egui::Area::new(egui::Id::unique("toast"))
-            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0))
+            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, if self.arch.is_some() { -68.0 } else { -24.0 }))
             .order(egui::Order::Tooltip)
             .interactable(false)
             .show(ctx, |ui| {
@@ -1869,7 +1910,7 @@ impl App {
                 Dialog::Unsaved(next) => {
                     ui.set_width(340.0);
                     ui.heading(t("app.save_title", "Save your changes?"));
-                    let name = self.document_name();
+                    let name = self.file_title();
                     wrapped(ui, &fill_plain("app.unsaved", "“{name}” has changes that aren't saved.", &[("name", &name)]), |t| t);
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
@@ -1994,6 +2035,7 @@ impl App {
                         }
                     });
                 }
+                Dialog::Architecture(d) => keep &= self.architecture_dialog(ui, d),
                 Dialog::Describe => keep &= self.describe(ui),
                 Dialog::Chart(p) => keep &= self.chart_dialog(ui, p),
                 Dialog::InsertChart => keep &= self.charts_window(ui),
@@ -2241,6 +2283,10 @@ pub struct Naming {
 impl Naming {
     pub fn new(id: String, text: String) -> Self {
         Naming { id, text, fresh: true }
+    }
+
+    pub fn typed(&self) -> &str {
+        self.text.trim()
     }
 
     /// Shows the field. Once that's over, gives the new name, or nothing if it was given up.

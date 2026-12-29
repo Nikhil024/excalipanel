@@ -1,0 +1,682 @@
+//! Architecture projects in the app: what's open, and the tabs that show diagrams of it.
+//!
+//! A project has one [`Session`], whatever number of tabs show it. A tab only has the elements that its diagram was
+//! last shown with. At each quiet moment [`App::sync`] makes commands of what was changed in them.
+
+mod canvas;
+mod choose;
+mod dialogs;
+mod inspector;
+mod navigator;
+
+pub(crate) use canvas::{kind_icon, kind_word};
+pub use choose::{Chooser, Goal};
+pub use dialogs::ArchitectureDialog;
+pub use inspector::Inspector;
+pub use navigator::Navigator;
+
+use crate::app::{App, Recovery};
+use crate::architecture::view::{self, Part, Wish};
+use crate::architecture::{Camera, Command, Diagram, Id, Model, Object, OpenError, Project, Session};
+use crate::editor::{Editor, Ids, same_elements};
+use crate::geom::*;
+use crate::lang::{fill, t, visual};
+use crate::model::{Element, Scene};
+use egui::Context;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+/// A project that at least one tab shows.
+pub struct Open {
+    pub key: u64,
+    pub session: Session,
+    pub(crate) recovery: Option<Recovery>,
+    /// The state that's in the recovery file.
+    kept: Option<u64>,
+}
+
+/// What a tab shows of a project.
+pub struct View {
+    pub project: u64,
+    /// Nothing if the one it showed was deleted.
+    pub diagram: Option<Id>,
+    /// The elements as they were made from the model.
+    shown: Scene,
+    /// The state of the project they're from.
+    state: Option<u64>,
+    /// The diagrams before this one, to go back to.
+    trail: Vec<Id>,
+    /// The state after what an AI app did last, to take it back.
+    pub(crate) agent: Option<u64>,
+    /// What was in view and selected on those that were left.
+    left: HashMap<Id, ((Pt, f64), Ids)>,
+}
+
+impl View {
+    /// Has it be made anew, whatever it shows.
+    pub(crate) fn forget(&mut self) {
+        self.state = None;
+    }
+}
+
+/// What's open on the screen for the project in front.
+#[derive(Default)]
+pub struct Panels {
+    pub navigator: Navigator,
+    pub inspector: Inspector,
+    pub chooser: Option<Chooser>,
+    /// Where the marks are that lead into objects, by the placement.
+    pub(crate) marks: Vec<(Id, egui::Rect)>,
+    /// What's dragged onto the canvas from a panel.
+    pub(crate) carried: Option<Carried>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Carried {
+    Kind(crate::architecture::ObjectKind),
+    Object(Id),
+}
+
+/// A map with the fields to change.
+pub(crate) fn fields(v: serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+    match v {
+        serde_json::Value::Object(m) => m,
+        _ => Default::default(),
+    }
+}
+
+/// What a connection is between.
+pub(crate) fn from_to(from: &str, to: &str) -> String {
+    fill("arch.from_to", "{from} to {to}", &[("from", from), ("to", to)])
+}
+
+/// The kinds of objects that can be on a diagram, those that belong there first.
+pub(crate) fn kinds_for(level: crate::architecture::Level) -> Vec<crate::architecture::ObjectKind> {
+    use crate::architecture::{Level, ObjectKind::*};
+    match level {
+        Level::Context => vec![Actor, System, Group],
+        Level::App => vec![App, Store, Actor, System, Group],
+        Level::Component => vec![Component, App, Store, Actor, System, Group],
+    }
+}
+
+/// What a new object of a kind is part of, when it's made on this diagram.
+pub(crate) fn parent_for(m: &Model, d: &Diagram, kind: crate::architecture::ObjectKind) -> Option<Id> {
+    let scope = m.objects.get(&d.scope)?;
+    std::iter::once(scope.clone()).chain(m.above(&d.scope)).find(|o| kind.fits_in(o.kind)).map(|o| o.id.clone())
+}
+
+impl App {
+    // -------------------------------------------------------------- projects
+
+    fn open_index(&self, key: u64) -> Option<usize> {
+        self.projects.iter().position(|p| p.key == key)
+    }
+
+    /// The project that the tab in front shows.
+    pub fn session(&self) -> Option<&Session> {
+        let key = self.arch.as_ref()?.project;
+        Some(&self.projects[self.open_index(key)?].session)
+    }
+
+    pub fn session_mut(&mut self) -> Option<&mut Session> {
+        let i = self.open_index(self.arch.as_ref()?.project)?;
+        Some(&mut self.projects[i].session)
+    }
+
+    /// The diagram in front.
+    pub fn diagram(&self) -> Option<Arc<Diagram>> {
+        self.session()?.model().diagrams.get(self.arch.as_ref()?.diagram.as_ref()?).cloned()
+    }
+
+    /// Starts on a new project with one context diagram.
+    pub fn new_project(&mut self, landscape: &str, domain: &str, diagram: &str) {
+        let project = Project::empty(landscape, domain);
+        let scope = project.model.domains.values().next().expect("there's one").root.clone();
+        let mut project = project;
+        let d = Diagram {
+            id: crate::model::new_id(),
+            name: diagram.into(),
+            scope,
+            created: crate::model::now_ms(),
+            updated: crate::model::now_ms(),
+            ..Default::default()
+        };
+        project.model.diagrams.insert(d.id.clone(), Arc::new(d));
+        self.show_project(Session::new(project));
+    }
+
+    /// Shows a project in a tab of its own.
+    pub(crate) fn show_project(&mut self, session: Session) {
+        let key = self.projects.iter().map(|p| p.key).max().unwrap_or(0) + 1;
+        let first = first_diagram(session.model());
+        let mut recovery = self.new_recovery();
+        if let Some(r) = &mut recovery {
+            r.file.set_extension(ENDING);
+        }
+        self.projects.push(Open { key, session, recovery, kept: None });
+        self.make_room();
+        self.become_view(key, first);
+        self.open_side(Some(crate::side::Side::Model));
+    }
+
+    /// The same for one that was left by a crash.
+    pub(crate) fn show_recovered(&mut self, session: Session, recovery: Recovery) {
+        self.show_project(session);
+        let p = self.projects.last_mut().expect("just added");
+        p.session.mark_unsaved();
+        p.kept = Some(p.session.state());
+        if let Some(r) = p.recovery.replace(recovery) {
+            r.end();
+        }
+    }
+
+    /// Has the tab in front show a diagram instead of a drawing.
+    fn become_view(&mut self, project: u64, diagram: Option<Id>) {
+        self.load(Editor::default(), None);
+        if let Some(r) = self.recovery.take() {
+            r.end();
+        }
+        self.arch = Some(View {
+            project,
+            diagram: None,
+            shown: Scene::default(),
+            state: None,
+            trail: vec![],
+            agent: None,
+            left: HashMap::new(),
+        });
+        if let Some(d) = diagram {
+            self.show_diagram(&d);
+        }
+    }
+
+    /// Shows a diagram of the project in front in one more tab.
+    pub fn show_diagram_in_tab(&mut self, id: &str) {
+        let Some(project) = self.arch.as_ref().map(|v| v.project) else { return };
+        self.settle();
+        // the front may have been left with nothing by then
+        self.push_tab();
+        self.become_view(project, Some(id.into()));
+    }
+
+    /// Ends the projects that no tab shows any more.
+    pub(crate) fn drop_projects(&mut self) {
+        let shown: Vec<u64> = (0..self.tabs_len()).filter_map(|i| self.tab_project(i)).collect();
+        let (keep, gone) = std::mem::take(&mut self.projects).into_iter().partition(|p| shown.contains(&p.key));
+        self.projects = keep;
+        let gone: Vec<Open> = gone;
+        for r in gone.into_iter().filter_map(|p| p.recovery) {
+            r.end();
+        }
+    }
+
+    /// The project a tab is about.
+    pub(crate) fn project_of_tab(&self, i: usize) -> Option<&Open> {
+        self.projects.get(self.open_index(self.tab_project(i)?)?)
+    }
+
+    /// Another program or project has its file now.
+    pub(crate) fn lose_file(&mut self, key: u64) {
+        if let Some(i) = self.open_index(key) {
+            self.projects[i].session.path = None;
+            self.projects[i].session.mark_unsaved();
+        }
+    }
+
+    /// Whether something was changed that the model doesn't have yet.
+    pub(crate) fn has_loose_changes(&self) -> bool {
+        self.arch.as_ref().is_some_and(|v| v.state.is_some() && !same_elements(self.ed.elements(), &v.shown.elements))
+    }
+
+    /// Reads a project's file. Whatever's wrong with it, it isn't touched.
+    pub(crate) fn open_project(&mut self, ctx: &Context, path: &Path, text: &str) {
+        let known = self.projects.iter().position(|p| p.session.path.as_deref().is_some_and(|p| crate::app::same_file(p, path)));
+        if let Some(k) = known {
+            let key = self.projects[k].key;
+            let tab = (0..self.tabs_len()).find(|i| self.tab_project(*i) == Some(key));
+            if let Some(i) = tab.filter(|_| self.arch.as_ref().is_none_or(|v| v.project != key)) {
+                self.show_tab(i);
+            }
+            self.settle();
+            // unless another program changed the file
+            let s = &self.projects[k].session;
+            if s.is_dirty() || s.text() == text {
+                return self.remember(path);
+            }
+        }
+        match Session::read(text) {
+            Ok(mut s) => {
+                s.saved_to(path);
+                match known {
+                    Some(k) => {
+                        self.projects[k].session = s;
+                        self.projects[k].kept = None;
+                        self.forget_views(self.projects[k].key);
+                        self.sync();
+                    }
+                    None => self.show_project(s),
+                }
+                self.remember(path);
+            }
+            Err(e) => {
+                let reason = match &e {
+                    OpenError::Read(e) => e.to_string(),
+                    e => e.to_string(),
+                };
+                self.say(ctx, crate::app::cant_open(&crate::app::file_name(path), &reason));
+            }
+        }
+    }
+
+    /// Writes the project to a file.
+    pub(crate) fn write_project(&mut self, path: &Path) -> std::io::Result<()> {
+        self.keep_camera();
+        let i = self.arch.as_ref().and_then(|v| self.open_index(v.project)).expect("only for projects");
+        let p = &mut self.projects[i];
+        let text = p.session.text();
+        crate::app::write_file_with(path, |f| {
+            std::io::Write::write_all(f, text.as_bytes())?;
+            // so that not even a power cut leaves half of it
+            f.sync_all()
+        })?;
+        p.session.saved_to(path);
+        p.kept = None;
+        if let Some(r) = &p.recovery {
+            let _ = std::fs::remove_file(&r.file);
+        }
+        Ok(())
+    }
+
+    /// Notes what's in view in the project, for the next time it's opened.
+    fn keep_camera(&mut self) {
+        let now = self.canvas.view();
+        let Some(v) = &self.arch else { return };
+        let mut all: Vec<(Id, (Pt, f64))> = v.left.iter().map(|(d, l)| (d.clone(), l.0)).collect();
+        // before anything was drawn there's no size, so it isn't anywhere yet
+        if let Some(d) = v.diagram.clone().filter(|_| self.canvas.rect.is_positive()) {
+            all.push((d, now));
+        }
+        if let Some(s) = self.session_mut() {
+            for (d, (at, zoom)) in all {
+                s.set_camera(&d, Camera { scroll: at, zoom, extra: Default::default() });
+            }
+        }
+    }
+
+    /// Keeps a copy of unsaved projects, for after a crash.
+    pub(crate) fn write_project_recovery(&mut self, now: f64) {
+        for p in &mut self.projects {
+            let Some(r) = &mut p.recovery else { continue };
+            if now - r.at < 3.0 || !p.session.is_dirty() || p.kept == Some(p.session.state()) {
+                continue;
+            }
+            r.at = if now.is_finite() { now } else { r.at };
+            p.kept = Some(p.session.state());
+            if let Err(e) = crate::app::write_file(&r.file, p.session.text().as_bytes()) {
+                eprintln!("couldn't write the recovery file: {e}");
+            }
+        }
+    }
+
+    // -------------------------------------------------------------- diagrams
+
+    /// Shows another diagram in this tab. It's as it was left, with what was selected.
+    pub fn show_diagram(&mut self, id: &str) {
+        self.settle();
+        let Some(v) = &mut self.arch else { return };
+        if v.diagram.as_deref() == Some(id) {
+            return;
+        }
+        if let Some(before) = v.diagram.take() {
+            v.left.insert(before.clone(), (self.canvas.view(), self.ed.selected.clone()));
+            v.trail.push(before);
+        }
+        self.enter(id);
+    }
+
+    fn enter(&mut self, id: &str) {
+        let camera = self.session().and_then(|s| s.model().diagrams.get(id)?.camera.clone());
+        let Some(v) = &mut self.arch else { return };
+        v.diagram = Some(id.into());
+        v.state = None;
+        let left = v.left.get(id).cloned();
+        self.ed.selected.clear();
+        self.canvas.reset();
+        self.sync();
+        self.tool = crate::app::Tool::Select;
+        self.architecture.chooser = None;
+        match (left, camera) {
+            (Some((view, selected)), _) => {
+                self.canvas.show_at(view);
+                self.ed.selected = selected.into_iter().filter(|i| self.ed.get(i).is_some()).collect();
+            }
+            (None, Some(c)) => self.canvas.show_at((c.scroll, c.zoom)),
+            _ => {}
+        }
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        self.arch.as_ref().is_some_and(|v| !v.trail.is_empty())
+    }
+
+    /// Goes to the diagram that was shown before this one.
+    pub fn go_back(&mut self) {
+        self.settle();
+        let Some(s) = self.session() else { return };
+        let there: Vec<Id> = s.model().diagrams.keys().cloned().collect();
+        let view = self.canvas.view();
+        let selected = self.ed.selected.clone();
+        let Some(v) = &mut self.arch else { return };
+        while let Some(id) = v.trail.pop() {
+            if there.contains(&id) {
+                if let Some(now) = v.diagram.take() {
+                    v.left.insert(now, (view, selected));
+                }
+                return self.enter(&id);
+            }
+        }
+    }
+
+    /// Goes to a diagram that this one was reached through, or else to it as to any other.
+    pub fn go_up_to(&mut self, id: &str) {
+        let at = self.arch.as_ref().and_then(|v| v.trail.iter().rposition(|d| d == id));
+        match at {
+            Some(i) => {
+                self.arch.as_mut().expect("has a trail").trail.truncate(i + 1);
+                self.go_back();
+            }
+            None => self.show_diagram(id),
+        }
+    }
+
+    /// Goes into an object: to the first diagram in it, or asks whether to make one.
+    pub fn go_into(&mut self, object: &str) {
+        self.settle();
+        let Some(s) = self.session() else { return };
+        let Some(o) = s.model().objects.get(object).cloned() else { return };
+        let Some(level) = o.kind.level_inside() else { return };
+        let chosen = self.diagram().and_then(|d| d.landings.get(object).cloned()).filter(|d| s.model().diagrams.contains_key(d));
+        let first = chosen.or_else(|| s.graph().diagrams(object).first().cloned());
+        match first {
+            Some(d) => self.show_diagram(&d),
+            None if self.view => self.tell(t("arch.nothing_inside", "There's no diagram inside this yet")),
+            None => self.ask_new_diagram(&o, level),
+        }
+    }
+
+    // ------------------------------------------------------- keeping in step
+
+    pub(crate) fn tell(&mut self, message: impl Into<String>) {
+        self.toast = Some((message.into(), self.canvas.time + 4.0));
+    }
+
+    /// Does something to the project in front as one step.
+    pub fn carry_out(&mut self, label: &str, commands: Vec<Command>) -> bool {
+        self.settle();
+        self.carry_out_now(label, commands)
+    }
+
+    fn carry_out_now(&mut self, label: &str, commands: Vec<Command>) -> bool {
+        let diagram = self.arch.as_ref().and_then(|v| v.diagram.clone());
+        let Some(s) = self.session_mut() else { return false };
+        let done = s.run(label, diagram.as_deref(), commands);
+        if let Err(e) = &done {
+            self.tell(visual(&e.message));
+        }
+        self.refresh_view();
+        done.is_ok()
+    }
+
+    /// Has the model keep what was changed on the diagram, and the diagram show what was changed in the model.
+    pub fn sync(&mut self) {
+        let Some(v) = &self.arch else { return };
+        let Some(d) = self.diagram() else {
+            if v.diagram.is_some() || !self.ed.elements().is_empty() {
+                // the diagram is gone, or this was meant for one
+                if v.diagram.is_none() {
+                    self.tell_nowhere();
+                }
+                self.sync_nothing();
+            }
+            return;
+        };
+        let background = |s: &Scene| s.background().to_string();
+        let touched = v.state.is_some()
+            && (!same_elements(self.ed.elements(), &v.shown.elements) || background(&self.ed.scene) != background(&v.shown));
+        if !touched {
+            if v.state != self.session().map(Session::state) {
+                self.refresh_view();
+            }
+            return;
+        }
+        let a = {
+            let s = self.session().expect("has a diagram");
+            view::absorb(s.model(), &d, &v.shown, &self.ed.scene)
+        };
+        let files = self.ed.scene.files.clone();
+        let placed: Vec<Id> = a
+            .commands
+            .iter()
+            .filter_map(|c| if let Command::Place { placement, .. } = c { Some(placement.id.clone()) } else { None })
+            .collect();
+        if let Some(s) = self.session_mut() {
+            s.add_files(&files);
+        }
+        if a.commands.is_empty() {
+            self.refresh_view();
+        } else if self.carry_out_now(&a.label, a.commands) && !placed.is_empty() {
+            self.ed.selected = placed.into_iter().collect();
+        }
+        if let Some(r) = a.refused {
+            self.tell(r);
+        }
+        if let Some(w) = a.wishes.into_iter().next() {
+            self.ask_connection(w);
+        }
+    }
+
+    /// Makes the elements anew from the model.
+    fn refresh_view(&mut self) {
+        let Some(d) = self.diagram() else { return self.sync_nothing() };
+        let Some(s) = self.session() else { return };
+        let scene = view::project(s.model(), &d, &s.project().files);
+        let state = s.state();
+        self.ed.replace(scene.clone());
+        let v = self.arch.as_mut().expect("has a diagram");
+        // it's what the editor has now, which it may have completed
+        v.shown = Scene { elements: self.ed.elements().to_vec(), ..scene };
+        v.state = Some(state);
+    }
+
+    /// Whether a project is in front, but none of its diagrams.
+    pub(crate) fn has_nowhere_to_draw(&self) -> bool {
+        self.arch.is_some() && self.diagram().is_none()
+    }
+
+    pub(crate) fn tell_nowhere(&mut self) {
+        self.tell(t("arch.nowhere", "Open a diagram first, or make one"));
+    }
+
+    /// What's wrong with what an AI app did to the elements, if the project can't keep all of it.
+    pub(crate) fn cant_keep(&self) -> Option<String> {
+        let v = self.arch.as_ref()?;
+        let (Some(s), Some(d)) = (self.session(), self.diagram()) else {
+            return Some("No diagram of the architecture project is open".into());
+        };
+        let a = view::absorb(s.model(), &d, &v.shown, &self.ed.scene);
+        if !a.wishes.is_empty() {
+            return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
+        }
+        let wrong = || crate::architecture::would(s.model(), &a.commands, crate::model::now_ms()).err().map(|e| e.message);
+        a.refused.or_else(wrong).map(|e| e.trim_end_matches('.').into())
+    }
+
+    /// Has what isn't of the project in front be only drawn.
+    pub(crate) fn loosen(&self, scene: &mut Scene) {
+        let m = self.session().map(Session::model);
+        loosen(scene, |p| match (p, m) {
+            (Part::Node { object, .. }, Some(m)) => m.objects.contains_key(object),
+            (Part::Edge { connection, .. }, Some(m)) => m.connections.contains_key(connection),
+            _ => false,
+        });
+    }
+
+    fn sync_nothing(&mut self) {
+        self.ed.replace(Scene::default());
+        if let Some(v) = &mut self.arch {
+            (v.diagram, v.shown, v.state) = (None, Scene::default(), None);
+        }
+    }
+
+    /// While an object is moved or sized, what's on it goes along.
+    pub(crate) fn dress_moving(&mut self) {
+        let Some(v) = &self.arch else { return };
+        if self.canvas.editing.is_some() || !self.canvas.busy() || same_elements(self.ed.elements(), &v.shown.elements) {
+            return;
+        }
+        let Some(s) = self.session() else { return };
+        self.ed.scene.elements = view::dress(s.model(), self.ed.elements());
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.session().map_or_else(|| self.ed.can_undo(), |s| s.can_undo().is_some())
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.session().map_or_else(|| self.ed.can_redo(), |s| s.can_redo().is_some())
+    }
+
+    /// Takes the last step in the project back, or does it again, whatever diagram it was on.
+    pub(crate) fn step_project(&mut self, back: bool) {
+        self.sync();
+        let Some(s) = self.session_mut() else { return };
+        let label = if back { s.can_undo() } else { s.can_redo() }.map(String::from);
+        let on = if back { s.undo() } else { s.redo() };
+        let (Some(label), Some(on)) = (label, on) else { return };
+        let name = on.as_ref().and_then(|d| Some(s.model().diagrams.get(d)?.name.clone()));
+        let here = self.arch.as_ref().and_then(|v| v.diagram.clone());
+        self.refresh_view();
+        if let Some(name) = name.filter(|_| on != here) {
+            let values = [("what", &*label), ("diagram", &*name)];
+            let text = if back {
+                fill("arch.undone_on", "Undone: {what} (on “{diagram}”)", &values)
+            } else {
+                fill("arch.redone_on", "Done again: {what} (on “{diagram}”)", &values)
+            };
+            self.tell(text);
+        }
+    }
+
+    // ------------------------------------------------------- what's selected
+
+    /// The only object or connection that's selected.
+    pub fn selected_part(&self) -> Option<Part> {
+        self.arch.as_ref()?;
+        match &self.ed.selection()[..] {
+            [e] => view::part(e).filter(|p| *p != Part::Other),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn part_of_element(&self, id: &str) -> Option<Part> {
+        self.arch.as_ref()?;
+        view::part(self.ed.get(id)?)
+    }
+
+    pub fn selected_object(&self) -> Option<Arc<Object>> {
+        match self.selected_part()? {
+            Part::Node { object, .. } => self.session()?.model().objects.get(&object).cloned(),
+            _ => None,
+        }
+    }
+
+    /// Whether the selected object can have something inside.
+    pub(crate) fn goes_somewhere(&self) -> bool {
+        self.selected_object().is_some_and(|o| o.kind.level_inside().is_some())
+    }
+
+    fn ask_connection(&mut self, w: Wish) {
+        if self.view {
+            return;
+        }
+        self.architecture.chooser = self.chooser_for(w);
+    }
+
+    /// Puts an object that's in the model on the diagram, or shows where it is.
+    pub fn place_object(&mut self, id: &str, at: Pt) {
+        self.settle();
+        let (Some(s), Some(d)) = (self.session(), self.diagram()) else { return };
+        if let Some(p) = d.placements.values().find(|p| p.object == id) {
+            let place = p.id.clone();
+            return self.point_out(&place);
+        }
+        let Some(o) = s.model().objects.get(id).cloned() else { return };
+        let (p, label) = (choose::placement(&d, &o, at), format!("Add {}", o.name));
+        let new = p.id.clone();
+        if self.carry_out_now(&label, vec![Command::Place { diagram: d.id.clone(), placement: p }]) {
+            self.ed.selected = [new].into();
+        }
+    }
+
+    /// Selects something on the diagram and has it be in view.
+    pub fn point_out(&mut self, element: &str) {
+        self.tool = crate::app::Tool::Select;
+        self.ed.selected = [element.to_string()].into();
+        if let Some(b) = self.ed.bounds_of(&self.ed.selected).filter(|b| !self.canvas.shows(b)) {
+            self.canvas.reveal(b);
+        }
+    }
+}
+
+/// Where a project starts: with the first context diagram of the domain that's shown first.
+fn first_diagram(m: &Model) -> Option<Id> {
+    let g = crate::architecture::Graph::new(m);
+    let first = m.landscape.default_domain.as_ref().and_then(|d| m.domains.get(d));
+    let root = first.and_then(|d| g.diagrams(&d.root).first().cloned());
+    root.or_else(|| m.diagrams.values().min_by_key(|d| d.level.depth()).map(|d| d.id.clone()))
+}
+
+/// How the names of the files end.
+pub const ENDING: &str = "excalipanel";
+
+/// Whether a text is a project rather than a drawing, whatever its file is called.
+pub fn is_project(text: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Head {
+        #[serde(rename = "type", default)]
+        kind: serde_json::Value,
+    }
+    serde_json::from_str::<Head>(text).is_ok_and(|h| h.kind == crate::architecture::TYPE)
+}
+
+/// What's copied from a diagram is only drawn elsewhere: its objects can be changed like any shapes, and stay together.
+/// Those to `keep` stay what they are.
+pub(crate) fn loosen(scene: &mut Scene, keep: impl Fn(&Part) -> bool) {
+    let kept: Ids = scene.elements.iter().filter(|e| view::part(e).is_some_and(|p| keep(&p))).map(|e| e.id.clone()).collect();
+    let group: HashMap<String, String> = scene
+        .elements
+        .iter()
+        .filter(|e| matches!(view::part(e), Some(Part::Node { .. })))
+        .map(|e| (e.id.clone(), crate::model::new_id()))
+        .collect();
+    for e in &mut scene.elements {
+        if e.custom(view::KEY).is_none() || view::part(e).is_none() {
+            continue;
+        }
+        let of = e.part_of().map(String::from).or_else(|| e.container_id.clone()).unwrap_or_else(|| e.id.clone());
+        if kept.contains(&of) {
+            continue;
+        }
+        let detail = e.part_of().is_some();
+        let e: &mut Element = Arc::make_mut(e);
+        if let Some(g) = group.get(&of) {
+            e.group_ids.insert(0, g.clone());
+        }
+        if detail {
+            e.locked = false;
+        }
+        e.forget_custom(view::KEY);
+    }
+}

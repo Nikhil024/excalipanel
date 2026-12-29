@@ -1,0 +1,107 @@
+{
+ "type": "excalidraw",
+ "version": 2,
+ "source": "https://excalidraw.com",
+ "elements": [
+  {
+   "id": "photo",
+   "type": "image",
+   "x": 300,
+   "y": 250,
+   "width": 320,
+   "height": 160,
+   "angle": 0,
+   "strokeColor": "transparent",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a1",
+   "roundness": null,
+   "seed": 1001,
+   "version": 11,
+   "versionNonce": 2001,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000001,
+   "link": null,
+   "locked": false,
+   "fileId": "used",
+   "status": "saved",
+   "scale": [
+    1,
+    1
+   ],
+   "crop": null
+  },
+  {
+   "id": "mirrored",
+   "type": "image",
+   "x": 700,
+   "y": 250,
+   "width": 160,
+   "height": 160,
+   "angle": 0,
+   "strokeColor": "transparent",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a2",
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1002,
+   "version": 12,
+   "versionNonce": 2002,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000002,
+   "link": null,
+   "locked": false,
+   "fileId": "used",
+   "status": "saved",
+   "scale": [
+    -1,
+    1
+   ],
+   "crop": {
+    "x": 2,
+    "y": 0,
+    "width": 4,
+    "height": 4,
+    "naturalWidth": 8,
+    "naturalHeight": 4
+   }
+  }
+ ],
+ "appState": {
+  "viewBackgroundColor": "#ffffff",
+  "gridSize": 20,
+  "gridStep": 5,
+  "gridModeEnabled": false
+ },
+ "files": {
+  "used": {
+   "mimeType": "image/png",
+   "id": "used",
+   "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFUlEQVR42mN4YGgIR5KFh+CIgXoSAPktKOH1iWlTAAAAAElFTkSuQmCC",
+   "created": 1700000000000,
+   "lastRetrieved": 1700000000001
+  },
+  "unused": {
+   "mimeType": "image/png",
+   "id": "unused",
+   "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mPQn+cCRAwQCgAdlgRFZxpvvAAAAABJRU5ErkJggg==",
+   "created": 1700000000000
+  }
+ }
+}

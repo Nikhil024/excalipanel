@@ -988,7 +988,8 @@ impl App {
             return;
         }
         let (elements, files) = arrange(&items.iter().collect::<Vec<_>>(), &self.ed.scene.files);
-        let scene = Scene { elements, files, ..Default::default() };
+        let mut scene = Scene { elements, files, ..Default::default() };
+        self.loosen(&mut scene);
         self.ed.paste(&scene, at);
         let new = self.ed.selected.clone();
         self.ed.update_frames(&new, at);

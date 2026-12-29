@@ -343,6 +343,18 @@ impl Editor {
         lost.into_iter().for_each(|id| drop(self.scene.files.remove(id)));
     }
 
+    /// Shows another scene from here on, with no steps to undo. What was selected still is, if it's there.
+    pub fn replace(&mut self, scene: Scene) {
+        self.scene = scene;
+        self.grown.clear();
+        self.wrapped = None;
+        self.undo.clear();
+        self.redo.clear();
+        self.prune_selection();
+        self.base = self.state();
+        self.mark_saved();
+    }
+
     /// Records changes since the last commit as one undo step.
     pub fn commit(&mut self) {
         let now = self.state();
@@ -440,11 +452,11 @@ impl Editor {
     pub fn elements_of(&self, ids: &Ids) -> Vec<Arc<Element>> {
         self.scene.elements.iter().filter(|e| ids.contains(&e.id)).cloned().collect()
     }
-    /// Adds the labels of containers.
+    /// Adds the labels of containers, and what an architecture diagram shows on its objects.
     pub fn with_labels(&self, ids: &Ids) -> Ids {
         let mut out = ids.clone();
         for e in &self.scene.elements {
-            if e.container_id.as_ref().is_some_and(|c| ids.contains(c)) {
+            if e.container_id.as_ref().is_some_and(|c| ids.contains(c)) || e.part_of().is_some_and(|o| ids.contains(o)) {
                 out.insert(e.id.clone());
             }
         }
@@ -1612,6 +1624,9 @@ impl Editor {
                 map(&f).or_else(|| self.scene.elements[..old].iter().any(|e| e.id == f).then_some(f))
             });
             n.container_id = n.container_id.as_ref().and_then(map);
+            if let Some(of) = n.part_of().and_then(|o| ids.get(o)).cloned() {
+                n.set_part_of(&of);
+            }
             for b in [&mut n.start_binding, &mut n.end_binding] {
                 *b = b.take().and_then(|b| Some(Binding { element_id: map(&b.element_id)?, ..b }));
             }
@@ -1690,6 +1705,10 @@ impl Editor {
         let ids = self.with_dependents(&self.selected);
         let els = &mut self.scene.elements;
         let is = |e: &Arc<Element>| ids.contains(&e.id);
+        // what goes with another element is no step on the way
+        let owner = |e: &Element| e.container_id.clone().or_else(|| e.part_of().map(String::from));
+        let (with_others, free): (Vec<_>, Vec<_>) = els.drain(..).partition(|e| owner(e).is_some());
+        *els = free;
         match order {
             Order::Front | Order::Back => {
                 let (sel, rest): (Vec<_>, Vec<_>) = els.drain(..).partition(is);
@@ -1713,10 +1732,9 @@ impl Editor {
             }
         }
         // labels go right above their containers
-        let labels: Vec<_> = els.iter().filter(|e| e.container_id.is_some()).cloned().collect();
-        els.retain(|e| e.container_id.is_none());
-        for l in labels {
-            let at = els.iter().position(|e| Some(&e.id) == l.container_id.as_ref());
+        for l in with_others.into_iter().rev() {
+            let of = owner(&l);
+            let at = els.iter().position(|e| Some(&e.id) == of.as_ref());
             els.insert(at.map_or(els.len(), |i| i + 1), l);
         }
     }

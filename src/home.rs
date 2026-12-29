@@ -212,6 +212,10 @@ impl App {
         if large_button(ui, icons::PLUS, t("app.new_drawing", "New drawing"), &self.keys(Action::New), true) {
             self.new_tab();
         }
+        let project = t("arch.new_project", "New architecture project");
+        if large_button(ui, icons::DIAGRAM, project, &self.keys(Action::NewProject), false) {
+            self.ask_new_project();
+        }
         if large_button(ui, icons::FOLDER, t("app.open_file", "Open a file..."), &self.keys(Action::Open), false) {
             self.ask = Some(Ask::Open);
         }

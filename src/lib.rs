@@ -9,6 +9,8 @@ pub mod app;
 #[cfg(not(windows))]
 #[path = "linux/appimage.rs"]
 pub mod appimage;
+pub mod architecture;
+pub mod architecture_ui;
 pub mod browse;
 pub mod canvas;
 pub mod chart;

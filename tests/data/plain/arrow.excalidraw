@@ -1,0 +1,265 @@
+{
+ "type": "excalidraw",
+ "version": 2,
+ "source": "https://excalidraw.com",
+ "elements": [
+  {
+   "id": "shop",
+   "type": "rectangle",
+   "x": 300,
+   "y": 300,
+   "width": 180,
+   "height": 90,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#a5d8ff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a3",
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1003,
+   "version": 13,
+   "versionNonce": 2003,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "id": "shop-label",
+     "type": "text"
+    },
+    {
+     "id": "pays",
+     "type": "arrow"
+    }
+   ],
+   "updated": 1700000000003,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "shop-label",
+   "type": "text",
+   "x": 364,
+   "y": 332.5,
+   "width": 52,
+   "height": 25,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a4",
+   "roundness": null,
+   "seed": 1004,
+   "version": 14,
+   "versionNonce": 2004,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000004,
+   "link": null,
+   "locked": false,
+   "text": "Shop",
+   "originalText": "Shop",
+   "fontSize": 20,
+   "fontFamily": 6,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "shop",
+   "autoResize": true,
+   "lineHeight": 1.25
+  },
+  {
+   "id": "bank",
+   "type": "ellipse",
+   "x": 900,
+   "y": 300,
+   "width": 180,
+   "height": 90,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#b2f2bb",
+   "fillStyle": "hachure",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a5",
+   "roundness": null,
+   "seed": 1005,
+   "version": 15,
+   "versionNonce": 2005,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "id": "pays",
+     "type": "arrow"
+    },
+    {
+     "id": "bank-label",
+     "type": "text"
+    }
+   ],
+   "updated": 1700000000005,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "bank-label",
+   "type": "text",
+   "x": 965,
+   "y": 332.5,
+   "width": 50,
+   "height": 25,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a6",
+   "roundness": null,
+   "seed": 1006,
+   "version": 16,
+   "versionNonce": 2006,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000006,
+   "link": null,
+   "locked": false,
+   "text": "Bank",
+   "originalText": "Bank",
+   "fontSize": 20,
+   "fontFamily": 6,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "bank",
+   "autoResize": true,
+   "lineHeight": 1.25
+  },
+  {
+   "id": "pays",
+   "type": "arrow",
+   "x": 485,
+   "y": 345,
+   "width": 410,
+   "height": 0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a7",
+   "roundness": {
+    "type": 2
+   },
+   "seed": 1007,
+   "version": 17,
+   "versionNonce": 2007,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "id": "pays-label",
+     "type": "text"
+    }
+   ],
+   "updated": 1700000000007,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     410,
+     0
+    ]
+   ],
+   "startBinding": {
+    "elementId": "shop",
+    "fixedPoint": [
+     1,
+     0.5001
+    ],
+    "mode": "orbit"
+   },
+   "endBinding": {
+    "elementId": "bank",
+    "fixedPoint": [
+     0,
+     0.5001
+    ],
+    "mode": "orbit"
+   },
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false
+  },
+  {
+   "id": "pays-label",
+   "type": "text",
+   "x": 600,
+   "y": 332.5,
+   "width": 180,
+   "height": 25,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "index": "a8",
+   "roundness": null,
+   "seed": 1008,
+   "version": 18,
+   "versionNonce": 2008,
+   "isDeleted": false,
+   "boundElements": null,
+   "updated": 1700000000008,
+   "link": null,
+   "locked": false,
+   "text": "Authorizes payment",
+   "originalText": "Authorizes payment",
+   "fontSize": 20,
+   "fontFamily": 6,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "pays",
+   "autoResize": true,
+   "lineHeight": 1.25
+  }
+ ],
+ "appState": {
+  "viewBackgroundColor": "#ffffff",
+  "gridSize": 20,
+  "gridStep": 5,
+  "gridModeEnabled": false
+ },
+ "files": {}
+}

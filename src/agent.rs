@@ -3,6 +3,7 @@
 use crate::keys::Action;
 use crate::lang::{fill, fill_plain, plain, visual};
 use crate::app::{App, Dialog};
+use crate::architecture_ui;
 use crate::canvas::Gesture;
 use crate::color;
 use crate::editor::*;
@@ -841,7 +842,8 @@ impl App {
             let busy = !matches!(self.canvas.gesture, Gesture::None)
                 || self.canvas.editing.is_some()
                 || self.is_asking()
-                || matches!(self.dialog, Some(Dialog::Unsaved(_) | Dialog::Address { .. }))
+                || matches!(self.dialog, Some(Dialog::Unsaved(_) | Dialog::Address { .. } | Dialog::Architecture(_)))
+                || self.architecture.chooser.is_some()
                 || ctx.input(|i| i.pointer.any_down());
             if self.presented().is_some() && !reads {
                 let _ = r.reply.send(Err("The user is giving a presentation. Try again when it's over.".into()));
@@ -876,7 +878,7 @@ impl App {
             "get_drawing" => self.describe_drawing(args),
             "view_drawing" => self.picture(args),
             "create_diagram" | "add_elements" | "update_elements" | "delete_elements" => {
-                self.ed.commit();
+                self.keep_changes();
                 let before = (self.ed.scene.elements.clone(), self.ed.selected.clone(), self.ed.scene.files.clone());
                 // not in whatever colours the user has at the moment
                 let style = std::mem::take(&mut self.ed.style);
@@ -895,6 +897,7 @@ impl App {
                 };
                 self.ed.style = style;
                 self.ed.open_group = group;
+                let done = done.and_then(|d| self.cant_keep().map_or(Ok(d), Err));
                 let (ids, answer) = match done {
                     Ok(d) => d,
                     Err(e) => {
@@ -904,7 +907,11 @@ impl App {
                     }
                 };
                 self.ed.selected = before.1.into_iter().filter(|i| self.ed.get(i).is_some()).collect();
-                self.ed.commit();
+                self.keep_changes();
+                let state = self.session().map(|s| s.state());
+                if let Some(v) = &mut self.arch {
+                    v.agent = state;
+                }
                 self.home.open &= self.ed.elements().is_empty();
                 self.agent_left = Some(self.ed.scene.elements.clone());
                 let ids: Ids = ids.into_iter().collect();
@@ -920,12 +927,20 @@ impl App {
                 Ok(answer)
             }
             "undo" => {
-                self.ed.commit();
-                let same = self.agent_left.take().is_some_and(|l| same_elements(&l, &self.ed.scene.elements));
+                self.keep_changes();
+                let left = self.agent_left.take();
+                let same = match &mut self.arch {
+                    // someone may have changed another part of the project
+                    Some(v) => {
+                        let left = v.agent.take();
+                        left.is_some() && left == self.session().map(|s| s.state())
+                    }
+                    None => left.is_some_and(|l| same_elements(&l, &self.ed.scene.elements)),
+                };
                 if !same {
                     return Err("There's nothing of yours to take back, or the user changed the drawing since".into());
                 }
-                self.ed.undo();
+                self.undo();
                 self.say(ctx, fill("app.ai_undid", "{who} took back its last change", &[("who", &who)]));
                 Ok(json!({ "undone": true }))
             }
@@ -934,21 +949,23 @@ impl App {
                 Ok(json!({ "document": self.document_name() }))
             }
             "open_drawing" => {
-                let path = drawing_path(args)?.ok_or("path is missing")?;
+                let path = drawing_path(args, &["excalidraw", architecture_ui::ENDING])?.ok_or("path is missing")?;
                 if !path.is_file() {
                     return Err(format!("There's no file {}", path.display()));
                 }
                 self.toast = None;
                 self.open_path(ctx, &path);
-                if self.path.is_none() || self.toast.is_some() {
+                if self.file().is_none() || self.toast.is_some() {
                     return Err(self.toast.as_ref().map_or("It couldn't be opened".into(), |t| t.0.clone()));
                 }
                 self.describe_drawing(&json!({}))
             }
             "save_drawing" => {
-                let given = drawing_path(args)?;
-                let path = given.or(self.path.clone()).ok_or("The drawing has no file yet, so path is needed")?;
-                if self.path.as_ref() != Some(&path) && path.exists() && args["overwrite"] != true {
+                // a project isn't a drawing, whatever the file is called
+                let ending = if self.arch.is_some() { architecture_ui::ENDING } else { "excalidraw" };
+                let given = drawing_path(args, &[ending])?;
+                let path = given.or(self.file()).ok_or("The drawing has no file yet, so path is needed")?;
+                if self.file().as_ref() != Some(&path) && path.exists() && args["overwrite"] != true {
                     return Err(format!("{} exists already. Ask the user before replacing it", path.display()));
                 }
                 self.ed.commit();
@@ -972,8 +989,8 @@ impl App {
             .collect();
         let mut v = json!({
             "document": self.document_name(),
-            "file": self.path,
-            "unsaved_changes": self.ed.is_dirty(),
+            "file": self.file(),
+            "unsaved_changes": self.tab_is_dirty(self.front_tab()),
             "background": self.ed.scene.background(),
             "selected": self.ed.selected,
             "elements": all.iter().take(MANY).map(|e| describe(&self.ed, e)).collect::<Vec<_>>(),
@@ -1151,11 +1168,11 @@ fn export_path(args: &Value) -> Result<(PathBuf, ExportFormat), String> {
     Ok((path, format))
 }
 
-fn drawing_path(args: &Value) -> Result<Option<PathBuf>, String> {
+fn drawing_path(args: &Value, endings: &[&str]) -> Result<Option<PathBuf>, String> {
     let Some(p) = string(args, "path")? else { return Ok(None) };
     let path = local_path(p)?;
-    if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case("excalidraw")) {
-        return Err("Only .excalidraw files can be used".into());
+    if path.extension().is_none_or(|e| !endings.iter().any(|w| e.eq_ignore_ascii_case(w))) {
+        return Err(format!("Only .{} files can be used for this", endings.join(" and .")));
     }
     Ok(Some(path))
 }

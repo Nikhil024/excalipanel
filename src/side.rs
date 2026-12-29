@@ -12,11 +12,13 @@ use egui::{Color32, Context, Order, PointerButton, Sense, Ui, vec2};
 /// How wide it is.
 pub const PANEL: f32 = 264.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Library,
     Slides,
     Find,
+    /// The architecture project.
+    Model,
 }
 
 impl App {
@@ -25,14 +27,15 @@ impl App {
         let open = match () {
             _ if self.library.open => Some(Side::Library),
             _ if self.slides.open => Some(Side::Slides),
-            _ => self.find.open.then_some(Side::Find),
+            _ if self.find.open => Some(Side::Find),
+            _ => (self.architecture.navigator.open && self.arch.is_some()).then_some(Side::Model),
         };
         open.filter(|_| !self.prefs.zen && !self.view)
     }
 
     /// Whether it's there until there's a click somewhere else.
     pub fn side_is_loose(&self) -> bool {
-        self.shown_side().is_some() && !self.prefs.side_pinned
+        self.shown_side().is_some_and(|s| s != Side::Model) && !self.prefs.side_pinned
     }
 
     pub fn open_side(&mut self, side: Option<Side>) {
@@ -42,6 +45,7 @@ impl App {
         self.library.open = side == Some(Side::Library);
         self.slides.open = side == Some(Side::Slides);
         self.find.open = side == Some(Side::Find);
+        self.architecture.navigator.open = side == Some(Side::Model);
         self.library.stop_naming();
         self.slides.stop_naming();
     }
@@ -51,6 +55,7 @@ impl App {
         match self.last_side {
             _ if self.shown_side().is_some() => self.open_side(None),
             Side::Slides => self.toggle_slides(),
+            Side::Model if self.arch.is_some() => self.open_side(Some(Side::Model)),
             _ => self.toggle_library(),
         }
     }
@@ -88,7 +93,7 @@ impl App {
         ui.set_height(r.height());
         // or clicks would go to the canvas
         ui.interact(r, ui.scope_id().with("panel"), Sense::click_and_drag());
-        if !self.prefs.side_pinned {
+        if self.side_is_loose() {
             let shadow = egui::Shadow { offset: [if at_left { 2 } else { -2 }, 0], blur: 16, spread: 0, color: Color32::from_black_alpha(40) };
             ui.painter().add(shadow.as_shape(r, 0.0));
         }
@@ -99,11 +104,13 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             let all = [
+                (Side::Model, icons::DIAGRAM, Action::Model),
                 (Side::Library, icons::LIBRARY, Action::Library),
                 (Side::Slides, icons::SLIDES, Action::Slides),
                 (Side::Find, icons::SEARCH, Action::Find),
             ];
-            for (s, icon, a) in all {
+            let projects = self.arch.is_some();
+            for (s, icon, a) in all.into_iter().filter(|a| a.0 != Side::Model || projects) {
                 if icon_button(ui, icon, a.name(), s == side, true, 28.0, "").clicked() && s != side {
                     if s == Side::Find { self.open_find() } else { self.open_side(Some(s)) }
                 }
@@ -113,7 +120,7 @@ impl App {
                     self.open_side(None);
                 }
                 let pinned = self.prefs.side_pinned;
-                if icon_button(ui, icons::PIN, t("labels.sidebarLock", "Keep sidebar open"), pinned, true, 28.0, "").clicked() {
+                if side != Side::Model && icon_button(ui, icons::PIN, t("labels.sidebarLock", "Keep sidebar open"), pinned, true, 28.0, "").clicked() {
                     self.prefs.side_pinned = !pinned;
                     self.save_preferences();
                 }
@@ -124,6 +131,7 @@ impl App {
             Side::Library => ui.push_id("library", |ui| self.library_panel(ui)),
             Side::Slides => ui.push_id("slides", |ui| self.slides_panel(ui)),
             Side::Find => ui.push_id("find", |ui| self.find_panel(ui)),
+            Side::Model => ui.push_id("model", |ui| self.navigator_panel(ui)),
         };
     }
 }

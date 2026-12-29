@@ -1,0 +1,233 @@
+//! What's asked for in a window of its own.
+
+use super::kind_word;
+use crate::app::{App, Dialog};
+use crate::architecture::{Command, Diagram, Id, Kind, Level, Object, Record, domain_records, would};
+use crate::lang::{fill, fill_plain, t, visual};
+use crate::model::{new_id, now_ms};
+use crate::ui::{BAD, first_button, wrapped};
+use egui::{Key, RichText, Ui, vec2};
+use std::sync::Arc;
+
+pub enum ArchitectureDialog {
+    NewProject { landscape: String, domain: String, diagram: String, fresh: bool },
+    NewDiagram { scope: Id, inside: String, level: Level, name: String, fresh: bool, problem: Option<String> },
+    NewDomain { name: String, fresh: bool, problem: Option<String> },
+    /// Asks before something is gone from the model, and tells what goes with it.
+    Delete { kind: Kind, id: Id, name: String, gone: Vec<(String, Vec<String>)>, problem: Option<String> },
+}
+
+pub fn level_word(l: Level) -> &'static str {
+    match l {
+        Level::Context => t("arch.context_diagram", "Context diagram"),
+        Level::App => t("arch.app_diagram", "App diagram"),
+        Level::Component => t("arch.component_diagram", "Component diagram"),
+    }
+}
+
+/// A field with its name above. The first one gets the keyboard.
+fn field(ui: &mut Ui, label: &str, text: &mut String, fresh: Option<&mut bool>) -> egui::Response {
+    ui.label(RichText::new(label).size(12.0));
+    let edit = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 5)));
+    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
+    if fresh.is_some_and(std::mem::take) {
+        edit.request_focus();
+    }
+    edit
+}
+
+fn entered(ui: &Ui, e: &egui::Response) -> bool {
+    e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
+}
+
+impl App {
+    pub fn ask_new_project(&mut self) {
+        self.settle();
+        let landscape = t("arch.my_landscape", "My landscape").to_string();
+        let domain = t("arch.default_domain", "Main").to_string();
+        let diagram = t("arch.context", "Context").to_string();
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::NewProject { landscape, domain, diagram, fresh: true }));
+    }
+
+    /// Asks what a new diagram in an object is called. It's only made once that's answered.
+    pub fn ask_new_diagram(&mut self, scope: &Object, level: Level) {
+        let domain = self.session().and_then(|s| s.model().domains.values().find(|d| d.root == scope.id).map(|d| d.name.clone()));
+        let inside = domain.unwrap_or_else(|| scope.name.clone());
+        let d = ArchitectureDialog::NewDiagram { scope: scope.id.clone(), name: inside.clone(), inside, level, fresh: true, problem: None };
+        self.dialog = Some(Dialog::Architecture(d));
+    }
+
+    pub fn ask_new_domain(&mut self) {
+        self.settle();
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::NewDomain { name: String::new(), fresh: true, problem: None }));
+    }
+
+    /// Asks before something is deleted from the model, everywhere.
+    pub fn ask_delete(&mut self, kind: Kind, id: &str) {
+        self.settle();
+        let Some(s) = self.session() else { return };
+        let m = s.model();
+        let name = m.name_of(kind, id);
+        let mut gone: Vec<(String, Vec<String>)> = vec![];
+        let mut note = |what: String, name: String| match gone.iter_mut().find(|g| g.0 == what) {
+            Some(g) => g.1.push(name),
+            None => gone.push((what, vec![name])),
+        };
+        let problem = match would(m, &[Command::Delete { kind, id: id.into() }], now_ms()) {
+            Err(e) => Some(e.message),
+            Ok(set) => {
+                for c in &set.changes {
+                    if c.id == id && c.kind == kind {
+                        continue;
+                    }
+                    match (&c.before, &c.after) {
+                        (Some(Record::Object(o)), None) if o.kind != crate::architecture::ObjectKind::Root => {
+                            note(t("arch.goes_objects", "Objects inside it").into(), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
+                        }
+                        (Some(Record::Connection(k)), None) => {
+                            let ends = super::from_to(&m.name_of(Kind::Object, &k.from), &m.name_of(Kind::Object, &k.to));
+                            let name = if k.name.is_empty() { ends } else { format!("{} ({ends})", k.name) };
+                            note(t("arch.goes_connections", "Connections").into(), name);
+                        }
+                        (Some(Record::Diagram(d)), None) => note(t("arch.goes_diagrams", "Diagrams inside it").into(), d.name.clone()),
+                        (Some(Record::Diagram(d)), Some(_)) => note(t("arch.goes_from", "It disappears from").into(), d.name.clone()),
+                        (Some(r), None) if c.kind != Kind::Object => note(t("arch.goes_rest", "Also deleted").into(), m.title(r)),
+                        (Some(r), Some(_)) => note(t("arch.goes_changed", "Also changed").into(), m.title(r)),
+                        _ => {}
+                    }
+                }
+                None
+            }
+        };
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Delete { kind, id: id.into(), name, gone, problem }));
+    }
+
+    /// Returns whether it stays open.
+    pub(crate) fn architecture_dialog(&mut self, ui: &mut Ui, d: &mut ArchitectureDialog) -> bool {
+        let cancel = |ui: &mut Ui| ui.button(t("buttons.cancel", "Cancel")).clicked();
+        match d {
+            ArchitectureDialog::NewProject { landscape, domain, diagram, fresh } => {
+                ui.set_width(360.0);
+                ui.heading(t("arch.new_project", "New architecture project"));
+                let about = "A model of your software with diagrams that share it. Change a name on one, and it changes on all.";
+                wrapped(ui, &fill_plain("arch.new_project_about", about, &[]), |t| t.weak());
+                ui.add_space(2.0);
+                let a = field(ui, t("arch.landscape", "Landscape"), landscape, Some(fresh));
+                let b = field(ui, t("arch.first_domain", "First domain"), domain, None);
+                let c = field(ui, t("arch.first_diagram", "First context diagram"), diagram, None);
+                let ready = ![&*landscape, domain, diagram].iter().any(|s| s.trim().is_empty());
+                let enter = [a, b, c].iter().any(|e| entered(ui, e));
+                ui.add_space(6.0);
+                let mut keep = true;
+                ui.horizontal(|ui| {
+                    let ok = ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked()).inner;
+                    if (ok || enter) && ready {
+                        self.new_project(landscape.trim(), domain.trim(), diagram.trim());
+                        keep = false;
+                    }
+                    keep &= !cancel(ui);
+                });
+                keep
+            }
+            ArchitectureDialog::NewDiagram { scope, inside, level, name, fresh, problem } => {
+                ui.set_width(360.0);
+                ui.heading(fill("arch.new_diagram_in", "New diagram of {name}", &[("name", inside)]));
+                ui.label(RichText::new(level_word(*level)).weak());
+                let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
+                if let Some(p) = problem {
+                    ui.colored_label(BAD, visual(p));
+                }
+                let enter = entered(ui, &edit);
+                ui.add_space(6.0);
+                let mut keep = true;
+                ui.horizontal(|ui| {
+                    if first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
+                        let (id, time) = (new_id(), now_ms());
+                        let order = self.session().map_or(0.0, |s| {
+                            let of = s.graph().diagrams(scope).iter().map(|d| s.model().diagrams[d].order + 1.0);
+                            of.fold(0.0, f64::max)
+                        });
+                        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                        let label = format!("Add diagram {name}");
+                        let d = Diagram { id: id.clone(), name, level: *level, scope: scope.clone(), order, created: time, updated: time, ..Default::default() };
+                        let commands = vec![Command::Put { record: Record::Diagram(Arc::new(d)) }];
+                        match self.session().and_then(|s| would(s.model(), &commands, time).err()) {
+                            Some(e) => (*problem, *fresh) = (Some(e.message), true),
+                            None => {
+                                keep = false;
+                                if self.carry_out(&label, commands) {
+                                    self.show_diagram(&id);
+                                }
+                            }
+                        }
+                    }
+                    keep &= !cancel(ui);
+                });
+                keep
+            }
+            ArchitectureDialog::NewDomain { name, fresh, problem } => {
+                ui.set_width(340.0);
+                ui.heading(t("arch.new_domain", "New domain"));
+                let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
+                if let Some(p) = problem {
+                    ui.colored_label(BAD, visual(p));
+                }
+                let enter = entered(ui, &edit);
+                ui.add_space(6.0);
+                let mut keep = true;
+                ui.horizontal(|ui| {
+                    if first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
+                        let order = self.session().map_or(0.0, |s| s.model().domains.values().map(|d| d.order + 1.0).fold(0.0, f64::max));
+                        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                        let commands: Vec<_> = domain_records(&new_id(), &new_id(), &name, order).map(|record| Command::Put { record }).into();
+                        match self.session().and_then(|s| would(s.model(), &commands, now_ms()).err()) {
+                            Some(e) => (*problem, *fresh) = (Some(e.message), true),
+                            None => {
+                                keep = false;
+                                self.carry_out(&format!("Add domain {name}"), commands);
+                            }
+                        }
+                    }
+                    keep &= !cancel(ui);
+                });
+                keep
+            }
+            ArchitectureDialog::Delete { kind, id, name, gone, problem } => {
+                ui.set_width(400.0);
+                ui.heading(t("arch.delete_for_good", "Delete from the model?"));
+                match problem {
+                    Some(p) => {
+                        wrapped(ui, &fill_plain("arch.cant_delete", "“{name}” can't be deleted.", &[("name", name)]), |t| t);
+                        ui.colored_label(BAD, visual(p));
+                    }
+                    None => {
+                        let en = "“{name}” is deleted from every diagram. To only take it off this one, use Remove from diagram.";
+                        wrapped(ui, &fill_plain("arch.delete_about", en, &[("name", name)]), |t| t);
+                        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                            for (what, names) in gone.iter() {
+                                ui.add_space(2.0);
+                                ui.label(RichText::new(format!("{what} ({})", names.len())).strong().size(13.0));
+                                for n in names {
+                                    ui.label(RichText::new(format!("·  {}", visual(n))).size(13.0));
+                                }
+                            }
+                        });
+                    }
+                }
+                ui.add_space(6.0);
+                let mut keep = true;
+                ui.horizontal(|ui| {
+                    if problem.is_none() {
+                        let b = egui::Button::new(RichText::new(t("arch.delete_everywhere", "Delete everywhere")).color(egui::Color32::WHITE)).fill(BAD);
+                        if ui.add(b).clicked() {
+                            keep = false;
+                            self.carry_out(&format!("Delete {name}"), vec![Command::Delete { kind: *kind, id: id.clone() }]);
+                        }
+                    }
+                    keep &= !cancel(ui);
+                });
+                keep
+            }
+        }
+    }
+}

@@ -351,6 +351,11 @@ impl Canvas {
     pub fn set_view(&mut self, (scroll, zoom): (Pt, f64)) {
         (self.scroll, self.zoom) = (scroll, zoom);
     }
+    /// The same for one that has just come, in place of fitting it in.
+    pub fn show_at(&mut self, view: (Pt, f64)) {
+        self.pending_fit = false;
+        self.set_view(view);
+    }
     /// Shows this as large as it can be, in the middle of the window.
     fn fill_with(&mut self, b: Bounds) {
         let (w, h) = (self.rect.width() as f64, self.rect.height() as f64);
@@ -1204,6 +1209,9 @@ impl App {
     }
 
     fn double_click(&mut self, pos: Pos2, m: egui::Modifiers) {
+        if !m.command && !m.alt && self.double_click_diagram(pos) {
+            return;
+        }
         if self.view {
             let ids = self.ed.hit_all(self.canvas.to_scene(pos), self.canvas.px(2.0));
             if let Some(e) = ids.first().and_then(|id| self.ed.get(id)).filter(|e| e.is_embed()).cloned() {
@@ -1777,7 +1785,7 @@ impl App {
                 }
                 egui::Event::PointerGone if !touch => self.canvas.pointer = None,
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers } if over => {
-                    if self.in_text(pos) {
+                    if self.in_text(pos) || self.on_mark(pos) {
                         continue;
                     }
                     // clicking the canvas ends typing in a panel
@@ -1857,10 +1865,12 @@ impl App {
         if !self.canvas.busy() {
             response.context_menu(|ui| self.context_menu(ui));
         }
+        self.dress_moving();
 
         let painter = ui.painter_at(rect);
         self.paint_scene(&ctx, &painter, None);
         self.paint_links(&painter);
+        self.show_marks(ui);
         self.paint_overlays(&painter);
         self.paint_sample(&painter);
         self.paint_beams(&painter);
@@ -2575,16 +2585,24 @@ impl App {
             _ => {}
         }
 
-        if self.ed.elements().is_empty() && !self.canvas.busy() && !self.prefs.zen && !self.view {
+        let shown = self.arch.is_none() || self.diagram().is_some() && self.architecture.chooser.is_none();
+        if self.ed.elements().is_empty() && shown && !self.canvas.busy() && !self.prefs.zen && !self.view {
             let c = self.canvas.rect.center();
             let grey = Color32::from_gray(if self.prefs.dark { 110 } else { 160 });
             let big = egui::FontId::new(28.0, egui::FontFamily::Name("5".into()));
             let small = egui::FontId::new(18.0, egui::FontFamily::Name("5".into()));
-            painter.text(c - vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, t("welcomeScreen.defaults.toolbarHint", "Pick a tool & Start drawing!"), big, grey);
+            let (first, second) = match self.arch {
+                Some(_) => (t("arch.empty", "Double-click to add an object"), t("arch.empty_about", "Or drag one here from below or from the model")),
+                None => (
+                    t("welcomeScreen.defaults.toolbarHint", "Pick a tool & Start drawing!"),
+                    t("app.drop_hint", "Or drop an .excalidraw file or an image here"),
+                ),
+            };
+            painter.text(c - vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, first, big, grey);
             painter.text(
                 c + vec2(0.0, 16.0),
                 egui::Align2::CENTER_CENTER,
-                t("app.drop_hint", "Or drop an .excalidraw file or an image here"),
+                second,
                 small,
                 grey,
             );

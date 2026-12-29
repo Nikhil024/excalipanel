@@ -610,3 +610,22 @@ fn what_the_eraser_crosses_is_touched() {
         }
     }
 }
+
+/// A shape's text is no step on the way behind it.
+#[test]
+fn one_step_back_is_behind_a_shape_and_its_text() {
+    let mut ed = Editor::default();
+    let a = ed.new_element(Kind::Rectangle, [0.0, 0.0]);
+    let below = ed.add(Element { width: 200.0, height: 100.0, ..a });
+    let text = ed.ensure_label(&below).unwrap();
+    ed.set_text(&text, "Below");
+    let b = ed.new_element(Kind::Rectangle, [50.0, 50.0]);
+    let above = ed.add(Element { width: 200.0, height: 100.0, ..b });
+    ed.selected = [above.clone()].into();
+    ed.reorder(Order::Backward);
+    let ids: Vec<&String> = ed.elements().iter().map(|e| &e.id).collect();
+    assert_eq!(ids, [&above, &below, &text]);
+    ed.reorder(Order::Forward);
+    let ids: Vec<&String> = ed.elements().iter().map(|e| &e.id).collect();
+    assert_eq!(ids, [&below, &text, &above]);
+}
