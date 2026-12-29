@@ -809,3 +809,110 @@ fn there_is_an_example_of_each() {
     }
     assert!(!write, "written");
 }
+
+// ------------------------------------------------------------- what others make of it
+
+/// A program that's stopped along with the test.
+struct Running(std::process::Child, std::sync::mpsc::Receiver<String>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = (self.0.kill(), self.0.wait());
+    }
+}
+
+impl Running {
+    #[track_caller]
+    fn says(&self, what: &str) -> String {
+        let l = self.1.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| panic!("it says nothing of {what}"));
+        assert!(l.contains(what), "{l} instead of {what}");
+        l
+    }
+}
+
+fn run(dir: &std::path::Path, line: &str) -> std::process::Command {
+    let mut c = std::process::Command::new("sh");
+    c.current_dir(dir).args(["-c", line]);
+    c
+}
+
+/// The other part of the acceptance test of I15: the examples in `examples/webhooks` take real events and check them with the libraries of
+/// Standard Webhooks. It gets these libraries first, so it only runs when asked:
+///
+///     cargo test -p excalipanel-service --test v1_hooks -- --ignored
+#[test]
+#[ignore = "needs python3, node and a JDK with Maven, and gets packages"]
+fn libraries_can_tell() {
+    let at = folder("hooks-examples");
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/webhooks");
+    assert!(run(&at, &format!("cp -r '{}'/. .", from.display())).status().unwrap().success());
+    let all = [
+        ("python", "python3 -m venv venv && venv/bin/pip -q install -r requirements.txt", "exec venv/bin/python receiver.py"),
+        ("node", "npm install --silent --no-audit --no-fund", "exec node receiver.js"),
+        ("java", "mvn -q compile dependency:build-classpath -Dmdep.outputFile=target/classpath", "exec java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp target/classes:$(cat target/classpath) Receiver"),
+    ];
+    let ports: Vec<u16> = all.iter().map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap()).collect::<Vec<_>>().iter().map(|l| l.local_addr().unwrap().port()).collect();
+    let (r, book) = (Receiver::start(), Arc::new(Book::default()));
+    let mut inside: Vec<String> = ports.iter().map(|p| format!("http://127.0.0.1:{p}")).collect();
+    inside.push(r.origin.clone());
+    let mut c = company_with("hooks-libraries", |c| sending(c, &inside.iter().map(String::as_str).collect::<Vec<_>>(), &book));
+    // the libraries look at the clock
+    let real = excalidraw_rs::model::now_ms();
+    c.s.time.store(real, Ordering::SeqCst);
+    c.l = landscape(&c.ann, &c.o);
+    let k = c.ann.program(&c.o, "Admin", "admin", &[]);
+    let a = Place { c, r, book, k };
+    for ((name, prepare, start), port) in all.iter().zip(&ports) {
+        let dir = at.join(name);
+        assert!(run(&dir, prepare).status().unwrap().success(), "{name} can't be prepared");
+        // some are caught first, to be sent as somebody else would
+        let (id, secret) = a.hook("/", &["object"], None);
+        a.rename(&format!("Caught by {name}"));
+        let caught = a.got().remove(0);
+        a.c.s.time.store(real - 10 * MINUTE, Ordering::SeqCst);
+        a.rename(&format!("Stale by {name}"));
+        let stale = a.got().remove(0);
+        a.c.s.time.store(real, Ordering::SeqCst);
+        let mut child = run(&dir, &format!("{start} {port}")).env("WEBHOOK_SECRET", &secret).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let (out, (send, get)) = (child.stdout.take().unwrap(), std::sync::mpsc::channel());
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            std::io::BufReader::new(out).lines().map_while(Result::ok).for_each(|l| drop(send.send(l)));
+        });
+        let it = Running(child, get);
+        it.says(&format!("listening on {port}"));
+        // the server sends it, and once more by hand
+        let to = format!("http://127.0.0.1:{port}");
+        a.change(&id, json!({ "url": to })).ok();
+        a.rename(&format!("Told to {name}, “ß”"));
+        assert_eq!(a.send(), 1);
+        let e = a.events("?limit=1").remove(0);
+        assert_eq!((e["state"].as_str(), e["status"].as_i64()), (Some("delivered"), Some(204)), "{name}: {e}");
+        assert!(it.says("object.changed").contains(&format!("Told to {name}, “ß”")));
+        assert_eq!(a.k.send("POST", &format!("/webhooks/{id}/events/{}/resend", text(&e["id"])), None).status, 204);
+        assert_eq!(a.send(), 1);
+        it.says(&format!("again {}", text(&e["id"])));
+        // with the next secret along, whoever has the one before can still tell
+        a.k.send("POST", &format!("/webhooks/{id}/secret"), Some(json!({ "hours": 1 }))).ok();
+        a.rename(&format!("Both for {name}"));
+        assert_eq!(a.send(), 1);
+        it.says("object.changed");
+        // what isn't from here, isn't as it was, or is too old
+        let post = |g: &Got, id: &str, signature: &str, body: &str| {
+            let time = g.timestamp.to_string();
+            http("POST", &to, &[("webhook-id", id), ("webhook-timestamp", &time), ("webhook-signature", signature)], Some(("application/json", body.as_bytes()))).status
+        };
+        assert_eq!(post(&caught, &caught.id, &caught.signature, &caught.body), 204, "{name}");
+        it.says("object.changed");
+        for (g, id, signature, body) in [
+            (&caught, caught.id.as_str(), caught.signature.as_str(), caught.body.replace("Caught", "Forged")), (&caught, "evt_other", &caught.signature, caught.body.clone()),
+            (&caught, &caught.id, "v1,AAAA", caught.body.clone()), (&stale, &stale.id, &stale.signature, stale.body.clone()),
+        ] {
+            assert_eq!(post(g, id, signature, &body), 400, "{name}");
+            it.says("refused");
+        }
+        a.k.send("DELETE", &format!("/webhooks/{id}"), None);
+        println!("{name}: verified, forged and stale ones refused, and a second one told from the first");
+    }
+    let _ = std::fs::remove_dir_all(&at);
+}

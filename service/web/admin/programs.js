@@ -10,7 +10,7 @@ function showOnce(title, secret, what) {
 
 async function programsPage({ o, to }) {
   const keysOn = o.settings.integrations;
-  const [keys, landscapes, usage] = await Promise.all([get(to + '/keys'), get(to + '/landscapes'), get(to + '/usage?days=30')]);
+  const [keys, landscapes, usage, hooks, sent] = await Promise.all([get(to + '/keys'), get(to + '/landscapes'), get(to + '/usage?days=30'), get(to + '/webhooks'), get(to + '/webhook-events')]);
   const nameOf = id => (landscapes.find(l => l.id === id) || { name: 'A landscape that’s gone' }).name;
   const alive = k => !k.revoked && !(k.ends && k.ends < Date.now());
 
@@ -55,6 +55,7 @@ async function programsPage({ o, to }) {
       !keysOn && h('p', { class: 'nothing' }, 'Keys don’t work, as other programs aren’t let in. That’s in the settings.'),
       keys.length === 0 ? nothing('No keys yet.') : h('ul', { class: 'list' }, keys.map(row))),
     usagePart(usage, keys),
+    ...webhooksPart({ to, keysOn, landscapes, nameOf, ...hooks, sent }),
   ];
 }
 
@@ -71,3 +72,122 @@ function usagePart({ days, limits }, keys) {
     h('tbody', {}, [...by].map(([id, u]) => h('tr', {}, h('th', { scope: 'row' }, name(id)), kinds.map(k => h('td', { class: 'number' }, String(u.all[k[0]] || 0))), h('td', { class: 'number' }, String(u.refused)))))),
   h('p', { class: 'weak' }, `All keys together can look ${limits.read} times in a minute, change something ${limits.write} times, import ${limits.import} times and export ${limits.export} times. What’s more than that is refused.`));
 }
+
+const FAMILIES = {
+  object: 'Objects', connection: 'Connections', domain: 'Domains', diagram: 'Diagrams', 'diagram-group': 'Groups of diagrams', flow: 'Flows', tag: 'Tags', 'tag-group': 'Groups of tags',
+  technology: 'Technologies', version: 'Versions',
+};
+const HOW = { created: 'new', changed: 'changed', deleted: 'deleted' };
+/** What's chosen of a kind if it isn't all of it, such as `object.created`. */
+const someOf = (w, f) => w.events.filter(e => e.startsWith(f + '.'));
+const howOf = some => some.map(e => HOW[e.split('.')[1]]).join(' and ') + ' ones';
+const eventsOf = w => Object.keys(FAMILIES).filter(f => w.events.includes(f) || someOf(w, f).length).map(f => FAMILIES[f] + (w.events.includes(f) ? '' : ` (${howOf(someOf(w, f))})`)).join(', ');
+const WHY = { answered: 'it answered with an error', 'no-address': 'its address isn’t found, or isn’t one on the internet', 'no-connection': 'nobody answers there', 'too-slow': 'it takes too long to answer' };
+const OFF = { failing: 'nothing got through for hours', gone: 'it answered that nothing more is wanted', 'secret-gone': 'the server can’t make its secret any more. Change the secret, and turn it on again' };
+const SENT = { waiting: ['Waits', ''], delivered: ['Arrived', 'good'], failed: ['Given up', 'bad'], stopped: ['Not sent', ''] };
+
+function webhooksPart({ to, keysOn, landscapes, nameOf, webhooks, families, sent }) {
+  /** Asks for all of a webhook. `w` is how it is, or nothing for a new one. */
+  const edit = (w, done) => {
+    const name = h('input', { required: true, maxLength: 120, value: w ? w.name : '', placeholder: 'Such as Service catalog' });
+    const url = h('input', { required: true, type: 'url', maxLength: 2000, value: w ? w.url : '', placeholder: 'https:' + '//' });
+    const kinds = families.map(f => {
+      const some = w ? someOf(w, f) : [];
+      const c = check(FAMILIES[f], w ? w.events.includes(f) || some.length > 0 : ['object', 'connection'].includes(f), some.length > 0 && `Only ${howOf(some)}`);
+      // what a program chose finer than this page can isn't lost
+      c.read = () => c.input.checked ? some.length ? some : [f] : [];
+      return c;
+    });
+    const where = pick([['all', 'All, also new ones'], ['some', 'Only these']], w && w.landscapes ? 'some' : 'all');
+    const which = landscapes.map(l => Object.assign(check(l.name, !!(w && w.landscapes && w.landscapes.includes(l.id))), { landscape: l.id }));
+    const list = h('div', { class: 'card', role: 'group', 'aria-label': 'Landscapes' }, which);
+    const fit = () => { list.hidden = where.value === 'all'; };
+    where.onchange = fit;
+    fit();
+    ask(w ? `Change ${w.name}` : 'New webhook', [
+      field('What it’s for', name), field('Where it’s sent', url, 'It has to begin with https, and be reachable from the internet.'),
+      h('fieldset', {}, h('legend', {}, 'What it’s told of'), h('div', { class: 'choices' }, kinds)), field('In which landscapes', where), list,
+      h('p', { class: 'weak' }, 'Whoever is there gets to know what these are called and what’s written about them.'),
+    ], w ? 'Change it' : 'Make it', async () => {
+      const [events, chosen] = [kinds.flatMap(k => k.read()), which.filter(c => c.input.checked).map(c => c.landscape)];
+      if (!events.length) throw new Error('Choose what it’s told of.');
+      if (where.value === 'some' && !chosen.length) throw new Error('Choose a landscape, or all of them.');
+      await done({ name: name.value, url: url.value, events, landscapes: where.value === 'all' ? null : chosen });
+    });
+  };
+
+  const add = act('New webhook…', { disabled: !keysOn }, () => edit(null, async v => {
+    const n = await api('POST', to + '/webhooks', v);
+    await render();
+    setTimeout(() => showOnce(`${v.name} is ready`, n.secret, 'the secret'));
+  }));
+
+  const row = w => {
+    const at = `${to}/webhooks/${w.id}`;
+    const change = async v => { await api('PATCH', at, v); await render(); };
+    const state = !w.active ? mark('Off', w.offWhy && 'bad') : w.failing ? mark('Failing', 'bad') : null;
+    const told = !w.active ? w.offWhy && `The server turned it off, as ${OFF[w.offWhy]}.` : w.failing && `Nothing gets through, as ${WHY[w.why]}. The first time was ${within(when(w.failing))}. It’s tried again for hours, and then turned off.`;
+    const times = [`Made by ${w.madeBy || 'somebody'} ${within(when(w.created))}`, w.worked ? `got through ${within(when(w.worked))}` : 'nothing got through yet', w.waiting > 0 && many(w.waiting, 'event') + ' to send', w.oldEnds > Date.now() && `signed with both secrets until ${day(w.oldEnds)}`].filter(Boolean).join(', ');
+    return h('li', {}, h('div', { class: 'what' }, h('span', {}, w.name), h('p', {}, h('code', {}, w.url)), h('p', { class: 'weak' }, `${eventsOf(w)} in ${w.landscapes ? w.landscapes.map(nameOf).join(', ') || 'no landscape any more' : 'all landscapes'}`),
+      h('p', { class: 'weak' }, times), told && h('p', { class: 'bad' }, told)), state,
+    act(w.active ? 'Turn off' : 'Turn on', { 'aria-label': `Turn ${w.name} ${w.active ? 'off' : 'on'}` }, () => w.active
+      ? ask(`Turn ${w.name} off?`, h('p', {}, 'What isn’t sent yet isn’t sent any more, and it’s never told what happens until it’s on again.'), 'Turn off', () => change({ active: false }))
+      : change({ active: true })),
+    act('Change…', { 'aria-label': `Change ${w.name}` }, () => edit(w, change)),
+    act('Change the secret…', { 'aria-label': `Change the secret of ${w.name}` }, () => {
+      const hours = pick([['0', 'Nothing is signed with it any more'], ['24', 'It’s also signed with it for another day'], ['168', 'It’s also signed with it for another week']], '24');
+      ask(`Change the secret of ${w.name}?`, [h('p', {}, 'Whoever gets the events needs the new one to check them.'), field('What happens to the one before', hours)], 'Change it', async () => {
+        const n = await api('POST', at + '/secret', { hours: Number(hours.value) });
+        await render();
+        setTimeout(() => showOnce(`${w.name} has a new secret`, n.secret, 'the secret'));
+      });
+    }),
+    act('Delete…', { class: 'danger', 'aria-label': `Delete ${w.name}` }, () => ask(`Delete ${w.name}?`, h('p', {}, 'Nothing is sent there any more, and what was sent isn’t listed any more.'), 'Delete', async () => { await api('DELETE', at); await render(); }, true)));
+  };
+
+  return [
+    section('Webhooks', h('div', { class: 'head' }, h('p', { class: 'weak' }, 'With a webhook another program is told as soon as something is changed.'), add),
+      !keysOn && h('p', { class: 'nothing' }, 'Nothing is sent, as other programs aren’t let in. That’s in the settings.'),
+      webhooks.length === 0 ? nothing('No webhooks yet.') : h('ul', { class: 'list' }, webhooks.map(row))),
+    webhooks.length > 0 && sentPart({ to, nameOf, webhooks, sent }),
+  ];
+}
+
+/** What was sent in the last 30 days. It's loaded piece by piece, for all of them or for some. */
+function sentPart({ to, nameOf, webhooks, sent }) {
+  const hookOf = id => webhooks.find(w => w.id === id) || { name: 'A webhook that’s gone' };
+  const hook = pick([['', 'All webhooks'], ...webhooks.map(w => [w.id, w.name])], '', { 'aria-label': 'Webhook' });
+  const state = pick([['', 'All events'], ...Object.entries(SENT).map(([k, v]) => [k, v[0]])], '', { 'aria-label': 'What became of it' });
+  const body = h('tbody', {});
+  const table = h('table', {}, h('thead', {}, h('tr', {}, ['Event', 'About', 'Webhook', 'When', 'What became of it', ''].map(t => h('th', {}, t)))), body);
+  const none = nothing('Nothing was sent.');
+  const more = act('Show more', {}, () => load(more.next));
+  const row = e => {
+    const w = hookOf(e.webhook);
+    const about = [e.status ? `Answer ${e.status}` : WHY[e.why], e.tries > 1 && `tried ${e.tries} times`, e.state === 'waiting' && e.next && e.next > Date.now() && `again ${clock(e.next)}`].filter(Boolean).join(', ');
+    return h('tr', {}, h('td', {}, h('code', {}, e.type)), h('td', { 'data-of': 'About' }, h('div', {}, h('div', {}, e.name || e.record), h('p', { class: 'weak' }, nameOf(e.landscape)))), h('td', { 'data-of': 'Webhook' }, w.name),
+      h('td', { 'data-of': 'When' }, h('span', { title: new Date(e.time).toLocaleString('en') }, when(e.time))), h('td', { 'data-of': 'What became of it' }, h('div', {}, mark(...SENT[e.state]), about && h('p', { class: 'weak' }, about[0].toUpperCase() + about.slice(1)))),
+      h('td', { class: 'end' }, e.state !== 'waiting' && w.active && act('Send again', { 'aria-label': `Send ${e.type} of ${e.name || e.record} again` }, async () => {
+        await api('POST', `${to}/webhooks/${e.webhook}/events/${e.id}/resend`);
+        await load();
+        say('It’s sent again, as the same event');
+      })));
+  };
+  const show = (v, after) => {
+    if (!after) body.replaceChildren();
+    body.append(...v.events.map(row));
+    more.next = v.next;
+    more.hidden = !v.next;
+    table.hidden = body.children.length === 0;
+    none.hidden = !table.hidden;
+  };
+  const load = async after => {
+    const q = new URLSearchParams(Object.entries({ webhook: hook.value, state: state.value, before: after }).filter(x => x[1]));
+    show(await get(`${to}/webhook-events?${q}`), after);
+  };
+  hook.onchange = state.onchange = () => load().catch(failed);
+  show(sent);
+  return section('Sent in the last 30 days', h('div', { class: 'row' }, hook, state, act('Look again', {}, () => load())), table, none, h('div', {}, more));
+}
+
+const clock = t => new Date(t).toLocaleString('en', { weekday: 'short', hour: 'numeric', minute: '2-digit' });

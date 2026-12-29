@@ -129,3 +129,8 @@ th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--
 thead th { color: var(--weak); font-size: .9rem; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 code { font-family: ui-monospace, monospace; font-size: .9em; color: var(--weak); overflow-wrap: anywhere; }
+
+/* ---- webhooks ---- */
+.choices { display: grid; gap: .45rem 1rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+td code, td.end button { white-space: nowrap; }
+[hidden] { display: none !important; }
