@@ -112,20 +112,20 @@ impl App {
                 job.wrap = egui::text::TextWrapping::truncate_at_width(r.width());
                 let text = ui.painter().layout_job(job);
                 ui.painter().galley(pos2(r.left(), r.center().y - text.size().y / 2.0), text, ui.visuals().text_color());
-                if resp.on_hover_text(t("app.double_click_rename", "Double-click to rename")).double_clicked() && !self.view {
+                if resp.on_hover_text(t("arch.double_click_rename", "Double-click to rename")).double_clicked() && !self.view {
                     self.rename_in_tree(Kind::Landscape, &landscape.id, &landscape.name);
                 }
             }
             if !self.view {
-                if icon_button(ui, icons::PENCIL, t("app.rename_landscape", "Rename landscape"), false, true, 28.0, "").clicked() {
+                if icon_button(ui, icons::PENCIL, t("arch.rename_landscape", "Rename landscape"), false, true, 28.0, "").clicked() {
                     self.rename_in_tree(Kind::Landscape, &landscape.id, &landscape.name);
                 }
-                if icon_button(ui, icons::PLUS, t("app.new_domain", "New domain"), false, true, 28.0, "").clicked() {
+                if icon_button(ui, icons::PLUS, t("arch.new_domain", "New domain"), false, true, 28.0, "").clicked() {
                     self.ask_new_domain();
                 }
             }
         });
-        search_box(ui, &mut self.architecture.navigator.search, t("app.search_model", "Search the model..."), width);
+        search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
         let lines = self.tree();
         let here = self.arch.as_ref().and_then(|v| v.diagram.clone());
         let on: HashSet<Id> = self.diagram().map(|d| d.placements.values().map(|p| p.object.clone()).collect()).unwrap_or_default();
@@ -223,10 +223,10 @@ impl App {
         let mut out = None;
         let edit = !self.view;
         if l.kind == Kind::Diagram {
-            if item(ui, t("app.open", "Open"), "") {
+            if item(ui, t("arch.open", "Open"), "") {
                 out = Some(Wanted::Open(l.id.clone()));
             }
-            if item(ui, t("app.open_in_tab", "Open in a new tab"), "") {
+            if item(ui, t("arch.open_in_tab", "Open in a new tab"), "") {
                 out = Some(Wanted::OpenInTab(l.id.clone()));
             }
         }
@@ -236,17 +236,17 @@ impl App {
             _ => None,
         };
         if let Some(s) = scope.filter(|_| edit)
-            && item(ui, t("app.new_diagram", "New diagram…"), "")
+            && item(ui, t("arch.new_diagram", "New diagram…"), "")
         {
             out = Some(Wanted::NewDiagram(s));
         }
-        if edit && l.kind == Kind::Object && item(ui, t("app.add_to_diagram", "Add to this diagram"), "") {
+        if edit && l.kind == Kind::Object && item(ui, t("arch.add_to_diagram", "Add to this diagram"), "") {
             self.put_down(Carried::Object(l.id.clone()), self.canvas.view_center());
         }
-        if edit && item(ui, t("app.rename", "Rename"), "") {
+        if edit && item(ui, t("arch.rename", "Rename"), "") {
             out = Some(Wanted::Rename(l.kind, l.id.clone(), l.name.clone()));
         }
-        if edit && danger_item(ui, t("app.delete_from_model", "Delete from the model…")) {
+        if edit && danger_item(ui, t("arch.delete_from_model", "Delete from the model…")) {
             out = Some(Wanted::Delete(l.kind, l.id.clone()));
         }
         out

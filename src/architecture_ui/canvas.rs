@@ -33,13 +33,13 @@ pub fn kind_icon(k: ObjectKind) -> &'static str {
 
 pub fn kind_word(k: ObjectKind) -> &'static str {
     match k {
-        ObjectKind::Actor => t("app.actor", "Actor"),
-        ObjectKind::System => t("app.system", "System"),
-        ObjectKind::App => t("app.app", "App"),
-        ObjectKind::Store => t("app.store", "Store"),
-        ObjectKind::Component => t("app.component", "Component"),
-        ObjectKind::Group => t("app.group", "Group"),
-        ObjectKind::Root => t("app.domain", "Domain"),
+        ObjectKind::Actor => t("arch.actor", "Actor"),
+        ObjectKind::System => t("arch.system", "System"),
+        ObjectKind::App => t("arch.app", "App"),
+        ObjectKind::Store => t("arch.store", "Store"),
+        ObjectKind::Component => t("arch.component", "Component"),
+        ObjectKind::Group => t("arch.group", "Group"),
+        ObjectKind::Root => t("arch.domain", "Domain"),
     }
 }
 
@@ -91,8 +91,8 @@ impl App {
             island(ui).inner_margin(20).show(ui, |ui| {
                 ui.set_width(300.0);
                 ui.vertical_centered(|ui| {
-                    ui.label(RichText::new(t("app.no_diagram", "No diagram is open")).size(18.0));
-                    ui.label(RichText::new(t("app.no_diagram_about", "Choose one in the panel at the side, or make a new one.")).weak());
+                    ui.label(RichText::new(t("arch.no_diagram", "No diagram is open")).size(18.0));
+                    ui.label(RichText::new(t("arch.no_diagram_about", "Choose one in the panel at the side, or make a new one.")).weak());
                     ui.add_space(6.0);
                     let domain = self.session().and_then(|s| {
                         let m = s.model();
@@ -101,7 +101,7 @@ impl App {
                     });
                     if let Some(o) = domain
                         && !self.view
-                        && crate::ui::first_button(ui, t("app.new_context", "New context diagram"), vec2(200.0, 32.0)).clicked()
+                        && crate::ui::first_button(ui, t("arch.new_context", "New context diagram"), vec2(200.0, 32.0)).clicked()
                     {
                         self.ask_new_diagram(&o, crate::architecture::Level::Context);
                     }
@@ -115,7 +115,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let back = self.can_go_back();
-            if icon_button(ui, icons::ARROW_BACK, t("app.back", "Back"), false, back, 28.0, "").clicked() {
+            if icon_button(ui, icons::ARROW_BACK, t("arch.back", "Back"), false, back, 28.0, "").clicked() {
                 self.go_back();
             }
             let (Some(s), Some(d)) = (self.session(), self.diagram()) else {
@@ -160,7 +160,7 @@ impl App {
                 }
                 if !self.view {
                     ui.separator();
-                    if crate::ui::item(ui, t("app.new_diagram", "New diagram…"), "") {
+                    if crate::ui::item(ui, t("arch.new_diagram", "New diagram…"), "") {
                         let scope = self.session().and_then(|s| s.model().objects.get(&d.scope).cloned());
                         if let Some(o) = scope {
                             self.ask_new_diagram(&o, d.level);
@@ -179,7 +179,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             for k in kinds_for(d.level) {
-                let about = t("app.click_or_drag", "Click to add one, or drag it to its place");
+                let about = t("arch.click_or_drag", "Click to add one, or drag it to its place");
                 let b = word_button(ui, kind_icon(k), kind_word(k), Sense::click_and_drag()).on_hover_text(about);
                 if b.drag_started() {
                     self.architecture.carried = Some(Carried::Kind(k));
@@ -188,7 +188,7 @@ impl App {
                 }
             }
             ui.separator();
-            let find = with_keys(t("app.find_object", "Find or add"), &self.keys(Action::AddObject));
+            let find = with_keys(t("arch.find_object", "Find or add"), &self.keys(Action::AddObject));
             if icon_button(ui, icons::SEARCH, &find, false, true, 30.0, "").clicked() {
                 self.ask_object(None, None);
             }
@@ -254,7 +254,7 @@ impl App {
             let width = 24.0 + if count > 0 { text.size().x + 5.0 } else { 0.0 };
             let r = Rect::from_min_size(corner - vec2(width + 5.0, 27.0), vec2(width, 22.0));
             let resp = ui.interact(r, egui::Id::unique(("into", &placement)), Sense::click());
-            let label = fill("app.go_into", "Go into {name}", &[("name", &name)]);
+            let label = fill("arch.go_into", "Go into {name}", &[("name", &name)]);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
             let v = ui.visuals();
             let line = egui::Stroke::new(1.0, if resp.hovered() { accent(v.dark_mode) } else { Color32::from_gray(150) });

@@ -32,10 +32,10 @@ pub struct Inspector {
 
 pub fn status_word(s: Status) -> &'static str {
     match s {
-        Status::Live => t("app.live", "Live"),
-        Status::Future => t("app.future", "Future"),
-        Status::Deprecated => t("app.deprecated", "Deprecated"),
-        Status::Removed => t("app.removed", "Removed"),
+        Status::Live => t("arch.live", "Live"),
+        Status::Future => t("arch.future", "Future"),
+        Status::Deprecated => t("arch.deprecated", "Deprecated"),
+        Status::Removed => t("arch.removed", "Removed"),
     }
 }
 
@@ -151,7 +151,7 @@ impl App {
         ui.add_space(4.0);
         ui.separator();
         let open = self.architecture.inspector.look;
-        let label = t("app.look_here", "Look on this diagram");
+        let label = t("arch.look_here", "Look on this diagram");
         let b = egui::Button::new(RichText::new(label).size(13.0)).frame(false).right_text(RichText::new(if open { "–" } else { "+" }).weak());
         if ui.add_sized(vec2(ui.available_width(), 24.0), b).clicked() {
             self.architecture.inspector.look = !open;
@@ -179,20 +179,20 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Object, id, placement));
         });
         let of = (Kind::Object, id);
-        self.text_field(ui, of, "name", &o.name, t("app.name", "Name"), 1);
+        self.text_field(ui, of, "name", &o.name, t("arch.name", "Name"), 1);
         if o.kind != ObjectKind::Group {
-            self.text_field(ui, of, "caption", &o.caption, t("app.caption", "Caption"), 2);
+            self.text_field(ui, of, "caption", &o.caption, t("arch.caption", "Caption"), 2);
         }
         if o.kind != ObjectKind::Group {
             let parent = o.parent.as_ref().and_then(|p| m.objects.get(p));
             let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component];
             let kinds: Vec<_> = kinds.into_iter().filter(|k| parent.is_some_and(|p| k.fits_in(p.kind))).map(|k| (k, kind_word(k).to_string())).collect();
-            head(ui, t("app.type", "Type"));
-            if let Some(k) = pick(ui, "type", t("app.type", "Type"), &o.kind, &kinds) {
+            head(ui, t("arch.type", "Type"));
+            if let Some(k) = pick(ui, "type", t("arch.type", "Type"), &o.kind, &kinds) {
                 self.patch(&format!("Change type of {}", o.name), Kind::Object, id, json!({ "kind": k }));
             }
         }
-        head(ui, t("app.parent", "Part of"));
+        head(ui, t("arch.parent", "Part of"));
         if let Some(now) = &o.parent {
             let mut parents: Vec<(Id, String)> = m
                 .objects
@@ -201,24 +201,24 @@ impl App {
                 .map(|p| (p.id.clone(), parent_name(&m, p)))
                 .collect();
             parents.sort_by(|a, b| a.1.cmp(&b.1));
-            if let Some(p) = pick(ui, "parent", t("app.parent", "Part of"), now, &parents) {
+            if let Some(p) = pick(ui, "parent", t("arch.parent", "Part of"), now, &parents) {
                 self.carry_out(&format!("Move {}", o.name), vec![Command::Move { object: id.into(), parent: p }]);
             }
         }
         if o.kind != ObjectKind::Group {
-            head(ui, t("app.status", "Status"));
-            if let Some(v) = pick(ui, "status", t("app.status", "Status"), &o.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
+            head(ui, t("arch.status", "Status"));
+            if let Some(v) = pick(ui, "status", t("arch.status", "Status"), &o.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
                 self.patch(&format!("Change status of {}", o.name), Kind::Object, id, json!({ "status": v }));
             }
             let mut external = o.external;
             ui.add_space(3.0);
-            if ui.checkbox(&mut external, t("app.external", "External")).on_hover_text(t("app.external_about", "It isn't yours: others build or run it")).changed() {
+            if ui.checkbox(&mut external, t("arch.external", "External")).on_hover_text(t("arch.external_about", "It isn't yours: others build or run it")).changed() {
                 self.patch(&format!("Edit {}", o.name), Kind::Object, id, json!({ "external": external }));
             }
         }
-        self.text_field(ui, of, "description", &o.description, t("app.description", "Description"), 3);
+        self.text_field(ui, of, "description", &o.description, t("arch.description", "Description"), 3);
         ui.add_space(4.0);
-        let on = if shown == 1 { t("app.on_one", "On this diagram only").into() } else { crate::lang::fill("app.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
+        let on = if shown == 1 { t("arch.on_one", "On this diagram only").into() } else { crate::lang::fill("arch.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
         ui.label(RichText::new(on).size(12.0).weak());
     }
 
@@ -230,17 +230,17 @@ impl App {
         let ends = [&c.from, &c.to].map(|o| s.model().objects.get(o).map(|o| o.name.clone()).unwrap_or_default());
         let shown = s.graph().drawn_in(id).len();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(t("app.connection", "Connection")).strong());
+            ui.label(RichText::new(t("arch.connection", "Connection")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Connection, id, edge));
         });
         ui.add(egui::Label::new(RichText::new(super::from_to(&ends[0], &ends[1])).size(12.0).weak()).truncate());
-        self.text_field(ui, (Kind::Connection, id), "name", &c.name, t("app.name", "Name"), 1);
-        head(ui, t("app.direction", "Direction"));
+        self.text_field(ui, (Kind::Connection, id), "name", &c.name, t("arch.name", "Name"), 1);
+        head(ui, t("arch.direction", "Direction"));
         ui.horizontal(|ui| {
             let all = [
-                (Direction::Outgoing, icons::ARROW, t("app.one_way", "One way")),
-                (Direction::Both, "M3 10 L17 10 M7 5.5 L3 10 L7 14.5 M13 5.5 L17 10 L13 14.5", t("app.both_ways", "Both ways")),
-                (Direction::None, icons::LINE, t("app.no_direction", "No direction")),
+                (Direction::Outgoing, icons::ARROW, t("arch.one_way", "One way")),
+                (Direction::Both, "M3 10 L17 10 M7 5.5 L3 10 L7 14.5 M13 5.5 L17 10 L13 14.5", t("arch.both_ways", "Both ways")),
+                (Direction::None, icons::LINE, t("arch.no_direction", "No direction")),
             ];
             for (v, icon, label) in all {
                 if icon_button(ui, icon, label, c.direction == v, true, 30.0, "").clicked() && c.direction != v {
@@ -248,26 +248,26 @@ impl App {
                 }
             }
             ui.separator();
-            if icon_button(ui, icons::FLIP_X, t("app.turn_around", "Turn around"), false, true, 30.0, "").clicked() {
+            if icon_button(ui, icons::FLIP_X, t("arch.turn_around", "Turn around"), false, true, 30.0, "").clicked() {
                 self.turn_around(id);
             }
         });
-        head(ui, t("app.status", "Status"));
-        if let Some(v) = pick(ui, "status", t("app.status", "Status"), &c.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
+        head(ui, t("arch.status", "Status"));
+        if let Some(v) = pick(ui, "status", t("arch.status", "Status"), &c.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
             self.patch("Change status of a connection", Kind::Connection, id, json!({ "status": v }));
         }
-        self.text_field(ui, (Kind::Connection, id), "description", &c.description, t("app.description", "Description"), 3);
+        self.text_field(ui, (Kind::Connection, id), "description", &c.description, t("arch.description", "Description"), 3);
         ui.add_space(4.0);
         ui.separator();
-        ui.label(RichText::new(t("app.only_here", "Only on this diagram")).size(12.0).weak());
-        head(ui, t("app.route", "Route"));
+        ui.label(RichText::new(t("arch.only_here", "Only on this diagram")).size(12.0).weak());
+        head(ui, t("arch.route", "Route"));
         let change = |label: &str, f: Value| (label.to_string(), json!({ "edges": { edge: f } }));
         let mut wanted = None;
         ui.horizontal(|ui| {
             let all = [
-                (Route::Curved, icons::ARROW_ROUND, t("app.curved", "Curved")),
-                (Route::Straight, icons::ARROW_SHARP, t("app.straight", "Straight")),
-                (Route::Orthogonal, icons::ARROW_ELBOW, t("app.orthogonal", "Orthogonal")),
+                (Route::Curved, icons::ARROW_ROUND, t("arch.curved", "Curved")),
+                (Route::Straight, icons::ARROW_SHARP, t("arch.straight", "Straight")),
+                (Route::Orthogonal, icons::ARROW_ELBOW, t("arch.orthogonal", "Orthogonal")),
             ];
             for (r, icon, label) in all {
                 if icon_button(ui, icon, label, v.route == r, true, 30.0, "").clicked() && v.route != r {
@@ -276,17 +276,17 @@ impl App {
             }
             ui.separator();
             let bent = !v.points.is_empty() || v.start.is_some() || v.end.is_some();
-            if icon_button(ui, icons::UNDO, t("app.reset_route", "Reset the line"), false, bent, 30.0, "").clicked() {
+            if icon_button(ui, icons::UNDO, t("arch.reset_route", "Reset the line"), false, bent, 30.0, "").clicked() {
                 wanted = Some(change("Reset line", json!({ "points": null, "x": null, "y": null, "start": null, "end": null })));
             }
         });
         if !c.name.is_empty() {
-            head(ui, t("app.label_position", "Place of the name"));
+            head(ui, t("arch.label_position", "Place of the name"));
             let key = egui::Id::unique(("label at", edge));
             let mut at = ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(v.label_at);
             ui.spacing_mut().slider_width = ui.available_width() - 12.0;
             let slider = ui.add(egui::Slider::new(&mut at, 0.0..=1.0).show_value(false).step_by(0.05));
-            slider.widget_info(|| egui::WidgetInfo::slider(true, at, t("app.label_position", "Place of the name")));
+            slider.widget_info(|| egui::WidgetInfo::slider(true, at, t("arch.label_position", "Place of the name")));
             // one step for all of it, once it's let go
             if slider.dragged() {
                 ui.data_mut(|d| d.insert_temp(key, at));
@@ -300,12 +300,12 @@ impl App {
         if let Some((label, f)) = wanted {
             self.patch(&label, Kind::Diagram, &d.id, f);
         }
-        let on = if shown == 1 { t("app.on_one", "On this diagram only").into() } else { crate::lang::fill("app.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
+        let on = if shown == 1 { t("arch.on_one", "On this diagram only").into() } else { crate::lang::fill("arch.on_many", "On {count} diagrams", &[("count", &shown.to_string())]) };
         ui.label(RichText::new(on).size(12.0).weak());
     }
 
     fn part_menu(&mut self, ui: &mut Ui, kind: Kind, id: &str, part: &str) {
-        let name = t("app.more", "More");
+        let name = t("arch.more", "More");
         let b = icon_button(ui, icons::MORE, name, false, true, 26.0, "");
         egui::Popup::menu(&b).show(|ui| {
             ui.set_width(200.0);
@@ -319,25 +319,25 @@ impl App {
         if kind == Kind::Object {
             let o = self.session().and_then(|s| s.model().objects.get(id).cloned());
             if let Some(o) = o.filter(|o| o.kind.level_inside().is_some())
-                && item(ui, t("app.open_inside", "Go into it"), "")
+                && item(ui, t("arch.open_inside", "Go into it"), "")
             {
                 return self.go_into(&o.id);
             }
-            if item(ui, t("app.rename", "Rename"), "Enter") {
+            if item(ui, t("arch.rename", "Rename"), "Enter") {
                 self.settle();
                 return self.canvas.edit_text(&mut self.ed, &name_id(part));
             }
-            if item(ui, t("app.reset_size", "Reset size"), "") {
+            if item(ui, t("arch.reset_size", "Reset size"), "") {
                 self.reset_size(part);
             }
-        } else if item(ui, t("app.turn_around", "Turn around"), "") {
+        } else if item(ui, t("arch.turn_around", "Turn around"), "") {
             self.turn_around(id);
         }
-        if item(ui, t("app.remove_from_diagram", "Remove from diagram"), "Del") {
+        if item(ui, t("arch.remove_from_diagram", "Remove from diagram"), "Del") {
             self.settle();
             self.ed.delete(&[part.to_string()].into());
         }
-        if danger_item(ui, t("app.delete_from_model", "Delete from the model…")) {
+        if danger_item(ui, t("arch.delete_from_model", "Delete from the model…")) {
             self.ask_delete(kind, id);
         }
     }

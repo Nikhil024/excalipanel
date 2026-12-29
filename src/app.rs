@@ -184,7 +184,7 @@ impl Ask {
         match self {
             Ask::Open => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "excalipanel", "json", "excalidrawlib", "png", "svg"]),
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
-            Ask::SaveProjectAs => (plain("app.project", "Architecture project"), &[architecture_ui::ENDING]),
+            Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
             Ask::SaveLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib"]),
             Ask::Image => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
@@ -1612,7 +1612,8 @@ impl App {
         // these are always the same
         let shift = m.shift;
         if let Some(way) = way.filter(|_| !shift && self.canvas.flow.is_some() == self.canvas.busy()) {
-            if m.command && !m.alt {
+            // what's connected to an object is an object as well
+            if m.command && !m.alt && self.selected_part().is_none() {
                 return self.grow_flowchart(way);
             }
             if m.alt && !m.command && self.walk_flowchart(way) {

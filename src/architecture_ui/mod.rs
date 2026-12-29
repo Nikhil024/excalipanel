@@ -86,7 +86,7 @@ pub(crate) fn fields(v: serde_json::Value) -> serde_json::Map<String, serde_json
 
 /// What a connection is between.
 pub(crate) fn from_to(from: &str, to: &str) -> String {
-    fill("app.from_to", "{from} to {to}", &[("from", from), ("to", to)])
+    fill("arch.from_to", "{from} to {to}", &[("from", from), ("to", to)])
 }
 
 /// The kinds of objects that can be on a diagram, those that belong there first.
@@ -398,7 +398,7 @@ impl App {
         let first = chosen.or_else(|| s.graph().diagrams(object).first().cloned());
         match first {
             Some(d) => self.show_diagram(&d),
-            None if self.view => self.tell(t("app.nothing_inside", "There's no diagram inside this yet")),
+            None if self.view => self.tell(t("arch.nothing_inside", "There's no diagram inside this yet")),
             None => self.ask_new_diagram(&o, level),
         }
     }
@@ -523,9 +523,9 @@ impl App {
         if let Some(name) = name.filter(|_| on != here) {
             let values = [("what", &*label), ("diagram", &*name)];
             let text = if back {
-                fill("app.undone_on", "Undone: {what} (on “{diagram}”)", &values)
+                fill("arch.undone_on", "Undone: {what} (on “{diagram}”)", &values)
             } else {
-                fill("app.redone_on", "Done again: {what} (on “{diagram}”)", &values)
+                fill("arch.redone_on", "Done again: {what} (on “{diagram}”)", &values)
             };
             self.tell(text);
         }
@@ -552,6 +552,11 @@ impl App {
             Part::Node { object, .. } => self.session()?.model().objects.get(&object).cloned(),
             _ => None,
         }
+    }
+
+    /// Whether the selected object can have something inside.
+    pub(crate) fn goes_somewhere(&self) -> bool {
+        self.selected_object().is_some_and(|o| o.kind.level_inside().is_some())
     }
 
     fn ask_connection(&mut self, w: Wish) {

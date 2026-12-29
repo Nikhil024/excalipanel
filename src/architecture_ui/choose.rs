@@ -153,7 +153,7 @@ impl App {
                 let level = self.diagram().map(|d| (d.level.depth(), d.scope.clone()));
                 match (depth, level) {
                     (Some(o), Some((d, scope))) if o > d || scope == id => {
-                        self.tell(t("app.wrong_level", "That belongs on a diagram further down"))
+                        self.tell(t("arch.wrong_level", "That belongs on a diagram further down"))
                     }
                     (Some(_), Some(_)) => self.place_object(&id, at),
                     _ => {}
@@ -247,9 +247,9 @@ impl App {
         ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
         let connection = matches!(c.goal, Goal::Connection { .. });
         let title = match &c.goal {
-            Goal::Object { .. } => t("app.add_object", "Add an object").to_string(),
-            Goal::Other { to_it: false, .. } => t("app.connect_to", "Connect to…").into(),
-            Goal::Other { .. } => t("app.connect_from", "Connect from…").into(),
+            Goal::Object { .. } => t("arch.add_object", "Add an object").to_string(),
+            Goal::Other { to_it: false, .. } => t("arch.connect_to", "Connect to…").into(),
+            Goal::Other { .. } => t("arch.connect_from", "Connect from…").into(),
             Goal::Connection { from, to, first, .. } => {
                 let name = |e: &End| {
                     let new = first.iter().find_map(|c| match c {
@@ -267,7 +267,7 @@ impl App {
             step += i.consume_key(Modifiers::NONE, Key::ArrowDown) as i32;
             step -= i.consume_key(Modifiers::NONE, Key::ArrowUp) as i32;
         });
-        let hint = if connection { t("app.connection_name", "What does it do? For example: reads orders") } else { t("app.find_or_name", "Find one, or name a new one") };
+        let hint = if connection { t("arch.connection_name", "What does it do? For example: reads orders") } else { t("arch.find_or_name", "Find one, or name a new one") };
         let edit = crate::ui::search_box(ui, &mut c.text, hint, 300.0);
         let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         if !edit.has_focus() {
@@ -289,7 +289,7 @@ impl App {
                         c.at = 0;
                     }
                 }
-                ui.checkbox(&mut c.external, RichText::new(t("app.external", "External")).size(12.0));
+                ui.checkbox(&mut c.external, RichText::new(t("arch.external", "External")).size(12.0));
             });
         }
         let rows = self.rows(c, d);
@@ -312,11 +312,11 @@ impl App {
             }
         });
         if n == 0 {
-            let none = t("app.nothing_to_add", "Nothing here yet. Type a name to make something new.");
+            let none = t("arch.nothing_to_add", "Nothing here yet. Type a name to make something new.");
             ui.label(RichText::new(none).size(12.0).weak());
         }
         if matches!(&c.goal, Goal::Connection { instead_of: Some(_), .. }) {
-            let about = t("app.moved_line", "Other diagrams keep the connection as it was.");
+            let about = t("arch.moved_line", "Other diagrams keep the connection as it was.");
             ui.label(RichText::new(about).size(12.0).weak());
         }
         if let Some(p) = &c.problem {
@@ -463,7 +463,7 @@ impl App {
 
 fn row_in(ui: &mut Ui, m: &Model, row: &Row, c: &Chooser, lit: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-    let here = t("app.on_this_diagram", "On this diagram");
+    let here = t("arch.on_this_diagram", "On this diagram");
     let name = c.text.split_whitespace().collect::<Vec<_>>().join(" ");
     let (icon, title, about): (&str, String, String) = match row {
         Row::Object(o, there) => {
@@ -474,20 +474,20 @@ fn row_in(ui: &mut Ui, m: &Model, row: &Row, c: &Chooser, lit: bool) -> egui::Re
         }
         Row::NewObject(k) => {
             let word = super::kind_word(*k).to_lowercase();
-            let about = if c.external { t("app.new_external", "New, external") } else { t("app.new_in_model", "New in the model") };
-            (icons::PLUS, fill("app.create_named", "Create {kind} “{name}”", &[("kind", &word), ("name", &name)]), about.into())
+            let about = if c.external { t("arch.new_external", "New, external") } else { t("arch.new_in_model", "New in the model") };
+            (icons::PLUS, fill("arch.create_named", "Create {kind} “{name}”", &[("kind", &word), ("name", &name)]), about.into())
         }
         Row::Connection(k, back, there) => {
-            let title = if k.name.is_empty() { t("app.unnamed", "Without a name").into() } else { k.name.clone() };
-            let way = if *back { t("app.other_way", "Goes the other way") } else { t("app.in_the_model", "In the model already") };
+            let title = if k.name.is_empty() { t("arch.unnamed", "Without a name").into() } else { k.name.clone() };
+            let way = if *back { t("arch.other_way", "Goes the other way") } else { t("arch.in_the_model", "In the model already") };
             (if *back { icons::ARROW_BACK } else { icons::ARROW }, title, if there.is_some() { here.into() } else { way.into() })
         }
         Row::NewConnection => {
             let title = match name.is_empty() {
-                true => t("app.new_unnamed", "New connection without a name").to_string(),
-                false => fill("app.new_connection", "New connection “{name}”", &[("name", &name)]),
+                true => t("arch.new_unnamed", "New connection without a name").to_string(),
+                false => fill("arch.new_connection", "New connection “{name}”", &[("name", &name)]),
             };
-            (icons::PLUS, title, t("app.new_in_model", "New in the model").into())
+            (icons::PLUS, title, t("arch.new_in_model", "New in the model").into())
         }
     };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &title));

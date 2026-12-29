@@ -19,9 +19,9 @@ pub enum ArchitectureDialog {
 
 pub fn level_word(l: Level) -> &'static str {
     match l {
-        Level::Context => t("app.context_diagram", "Context diagram"),
-        Level::App => t("app.app_diagram", "App diagram"),
-        Level::Component => t("app.component_diagram", "Component diagram"),
+        Level::Context => t("arch.context_diagram", "Context diagram"),
+        Level::App => t("arch.app_diagram", "App diagram"),
+        Level::Component => t("arch.component_diagram", "Component diagram"),
     }
 }
 
@@ -43,9 +43,9 @@ fn entered(ui: &Ui, e: &egui::Response) -> bool {
 impl App {
     pub fn ask_new_project(&mut self) {
         self.settle();
-        let landscape = t("app.my_landscape", "My landscape").to_string();
-        let domain = t("app.default_domain", "Main").to_string();
-        let diagram = t("app.context", "Context").to_string();
+        let landscape = t("arch.my_landscape", "My landscape").to_string();
+        let domain = t("arch.default_domain", "Main").to_string();
+        let diagram = t("arch.context", "Context").to_string();
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::NewProject { landscape, domain, diagram, fresh: true }));
     }
 
@@ -82,17 +82,17 @@ impl App {
                     }
                     match (&c.before, &c.after) {
                         (Some(Record::Object(o)), None) if o.kind != crate::architecture::ObjectKind::Root => {
-                            note(t("app.goes_objects", "Objects inside it").into(), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
+                            note(t("arch.goes_objects", "Objects inside it").into(), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
                         }
                         (Some(Record::Connection(k)), None) => {
                             let ends = super::from_to(&m.name_of(Kind::Object, &k.from), &m.name_of(Kind::Object, &k.to));
                             let name = if k.name.is_empty() { ends } else { format!("{} ({ends})", k.name) };
-                            note(t("app.goes_connections", "Connections").into(), name);
+                            note(t("arch.goes_connections", "Connections").into(), name);
                         }
-                        (Some(Record::Diagram(d)), None) => note(t("app.goes_diagrams", "Diagrams inside it").into(), d.name.clone()),
-                        (Some(Record::Diagram(d)), Some(_)) => note(t("app.goes_from", "It disappears from").into(), d.name.clone()),
-                        (Some(r), None) if c.kind != Kind::Object => note(t("app.goes_rest", "Also deleted").into(), m.title(r)),
-                        (Some(r), Some(_)) => note(t("app.goes_changed", "Also changed").into(), m.title(r)),
+                        (Some(Record::Diagram(d)), None) => note(t("arch.goes_diagrams", "Diagrams inside it").into(), d.name.clone()),
+                        (Some(Record::Diagram(d)), Some(_)) => note(t("arch.goes_from", "It disappears from").into(), d.name.clone()),
+                        (Some(r), None) if c.kind != Kind::Object => note(t("arch.goes_rest", "Also deleted").into(), m.title(r)),
+                        (Some(r), Some(_)) => note(t("arch.goes_changed", "Also changed").into(), m.title(r)),
                         _ => {}
                     }
                 }
@@ -108,19 +108,19 @@ impl App {
         match d {
             ArchitectureDialog::NewProject { landscape, domain, diagram, fresh } => {
                 ui.set_width(360.0);
-                ui.heading(t("app.new_project", "New architecture project"));
+                ui.heading(t("arch.new_project", "New architecture project"));
                 let about = "A model of your software with diagrams that share it. Change a name on one, and it changes on all.";
-                wrapped(ui, &fill_plain("app.new_project_about", about, &[]), |t| t.weak());
+                wrapped(ui, &fill_plain("arch.new_project_about", about, &[]), |t| t.weak());
                 ui.add_space(2.0);
-                let a = field(ui, t("app.landscape", "Landscape"), landscape, Some(fresh));
-                let b = field(ui, t("app.first_domain", "First domain"), domain, None);
-                let c = field(ui, t("app.first_diagram", "First context diagram"), diagram, None);
+                let a = field(ui, t("arch.landscape", "Landscape"), landscape, Some(fresh));
+                let b = field(ui, t("arch.first_domain", "First domain"), domain, None);
+                let c = field(ui, t("arch.first_diagram", "First context diagram"), diagram, None);
                 let ready = ![&*landscape, domain, diagram].iter().any(|s| s.trim().is_empty());
                 let enter = [a, b, c].iter().any(|e| entered(ui, e));
                 ui.add_space(6.0);
                 let mut keep = true;
                 ui.horizontal(|ui| {
-                    let ok = ui.add_enabled_ui(ready, |ui| first_button(ui, t("app.create", "Create"), vec2(90.0, 28.0)).clicked()).inner;
+                    let ok = ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked()).inner;
                     if (ok || enter) && ready {
                         self.new_project(landscape.trim(), domain.trim(), diagram.trim());
                         keep = false;
@@ -131,9 +131,9 @@ impl App {
             }
             ArchitectureDialog::NewDiagram { scope, inside, level, name, fresh, problem } => {
                 ui.set_width(360.0);
-                ui.heading(fill("app.new_diagram_in", "New diagram of {name}", &[("name", inside)]));
+                ui.heading(fill("arch.new_diagram_in", "New diagram of {name}", &[("name", inside)]));
                 ui.label(RichText::new(level_word(*level)).weak());
-                let edit = field(ui, t("app.name", "Name"), name, Some(fresh));
+                let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 if let Some(p) = problem {
                     ui.colored_label(BAD, visual(p));
                 }
@@ -141,7 +141,7 @@ impl App {
                 ui.add_space(6.0);
                 let mut keep = true;
                 ui.horizontal(|ui| {
-                    if first_button(ui, t("app.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
+                    if first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
                         let (id, time) = (new_id(), now_ms());
                         let order = self.session().map_or(0.0, |s| {
                             let of = s.graph().diagrams(scope).iter().map(|d| s.model().diagrams[d].order + 1.0);
@@ -167,8 +167,8 @@ impl App {
             }
             ArchitectureDialog::NewDomain { name, fresh, problem } => {
                 ui.set_width(340.0);
-                ui.heading(t("app.new_domain", "New domain"));
-                let edit = field(ui, t("app.name", "Name"), name, Some(fresh));
+                ui.heading(t("arch.new_domain", "New domain"));
+                let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 if let Some(p) = problem {
                     ui.colored_label(BAD, visual(p));
                 }
@@ -176,7 +176,7 @@ impl App {
                 ui.add_space(6.0);
                 let mut keep = true;
                 ui.horizontal(|ui| {
-                    if first_button(ui, t("app.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
+                    if first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
                         let order = self.session().map_or(0.0, |s| s.model().domains.values().map(|d| d.order + 1.0).fold(0.0, f64::max));
                         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
                         let commands: Vec<_> = domain_records(&new_id(), &new_id(), &name, order).map(|record| Command::Put { record }).into();
@@ -194,15 +194,15 @@ impl App {
             }
             ArchitectureDialog::Delete { kind, id, name, gone, problem } => {
                 ui.set_width(400.0);
-                ui.heading(t("app.delete_for_good", "Delete from the model?"));
+                ui.heading(t("arch.delete_for_good", "Delete from the model?"));
                 match problem {
                     Some(p) => {
-                        wrapped(ui, &fill_plain("app.cant_delete", "“{name}” can't be deleted.", &[("name", name)]), |t| t);
+                        wrapped(ui, &fill_plain("arch.cant_delete", "“{name}” can't be deleted.", &[("name", name)]), |t| t);
                         ui.colored_label(BAD, visual(p));
                     }
                     None => {
                         let en = "“{name}” is deleted from every diagram. To only take it off this one, use Remove from diagram.";
-                        wrapped(ui, &fill_plain("app.delete_about", en, &[("name", name)]), |t| t);
+                        wrapped(ui, &fill_plain("arch.delete_about", en, &[("name", name)]), |t| t);
                         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                             for (what, names) in gone.iter() {
                                 ui.add_space(2.0);
@@ -218,7 +218,7 @@ impl App {
                 let mut keep = true;
                 ui.horizontal(|ui| {
                     if problem.is_none() {
-                        let b = egui::Button::new(RichText::new(t("app.delete_everywhere", "Delete everywhere")).color(egui::Color32::WHITE)).fill(BAD);
+                        let b = egui::Button::new(RichText::new(t("arch.delete_everywhere", "Delete everywhere")).color(egui::Color32::WHITE)).fill(BAD);
                         if ui.add(b).clicked() {
                             keep = false;
                             self.carry_out(&format!("Delete {name}"), vec![Command::Delete { kind: *kind, id: id.clone() }]);

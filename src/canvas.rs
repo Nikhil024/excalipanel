@@ -2585,16 +2585,24 @@ impl App {
             _ => {}
         }
 
-        if self.ed.elements().is_empty() && !self.canvas.busy() && !self.prefs.zen && !self.view {
+        let shown = self.arch.is_none() || self.diagram().is_some() && self.architecture.chooser.is_none();
+        if self.ed.elements().is_empty() && shown && !self.canvas.busy() && !self.prefs.zen && !self.view {
             let c = self.canvas.rect.center();
             let grey = Color32::from_gray(if self.prefs.dark { 110 } else { 160 });
             let big = egui::FontId::new(28.0, egui::FontFamily::Name("5".into()));
             let small = egui::FontId::new(18.0, egui::FontFamily::Name("5".into()));
-            painter.text(c - vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, t("welcomeScreen.defaults.toolbarHint", "Pick a tool & Start drawing!"), big, grey);
+            let (first, second) = match self.arch {
+                Some(_) => (t("arch.empty", "Double-click to add an object"), t("arch.empty_about", "Or drag one here from below or from the model")),
+                None => (
+                    t("welcomeScreen.defaults.toolbarHint", "Pick a tool & Start drawing!"),
+                    t("app.drop_hint", "Or drop an .excalidraw file or an image here"),
+                ),
+            };
+            painter.text(c - vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, first, big, grey);
             painter.text(
                 c + vec2(0.0, 16.0),
                 egui::Align2::CENTER_CENTER,
-                t("app.drop_hint", "Or drop an .excalidraw file or an image here"),
+                second,
                 small,
                 grey,
             );

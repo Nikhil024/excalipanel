@@ -620,6 +620,20 @@ impl App {
         if self.tool == Tool::Select && self.on_arrow_end() {
             return none("hints.toggleArrowhead", "Double-click to toggle the arrowhead");
         }
+        if self.tool == Tool::Select && !self.canvas.busy() {
+            use crate::architecture::view::Part;
+            match self.selected_part() {
+                Some(Part::Node { .. }) if self.goes_somewhere() => {
+                    return one("arch.object_hint", "Double-click to go into it, or press {shortcut} to rename it", "Enter");
+                }
+                Some(Part::Node { .. }) => return one("arch.leaf_hint", "Double-click or press {shortcut} to rename it", "Enter"),
+                None if self.arch.is_some() && self.ed.selected.is_empty() && !self.ed.elements().is_empty() => {
+                    let en = "Double-click to add an object. Draw an arrow with {shortcut} to connect two.";
+                    return one("arch.canvas_hint", en, &self.keys(Action::Tool(Tool::Arrow)));
+                }
+                _ => {}
+            }
+        }
         let edit_text = || one("hints.text_selected", "Double-click or press {{shortcut}} to edit text", "Enter");
         let edit_points = || one("hints.lineEditor_line_info", "Double-click or press {{shortcut}} to edit points", "Enter");
         match self.tool {
@@ -1873,7 +1887,7 @@ impl App {
             return;
         }
         egui::Area::new(egui::Id::unique("toast"))
-            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0))
+            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, if self.arch.is_some() { -68.0 } else { -24.0 }))
             .order(egui::Order::Tooltip)
             .interactable(false)
             .show(ctx, |ui| {
