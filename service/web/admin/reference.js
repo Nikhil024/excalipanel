@@ -62,8 +62,11 @@ async function reference() {
     e.group = o.tags[0];
     return e;
   });
-  const types = Object.entries(all).filter(([, s]) => s.properties).map(([name, s]) => h('details', { id: 'type-' + name, class: 'operation' }, h('summary', {}, h('code', {}, name), ' ', h('span', {}, s.description || '')),
-    h('div', { class: 'inside' }, fieldTable(fieldsOf(s), all))));
+  const types = Object.entries(all).filter(([, s]) => !wordsOf(s)).map(([name, s]) => h('details', { id: 'type-' + name, class: 'operation' }, h('summary', {}, h('code', {}, name), ' ', h('span', {}, s.description || '')),
+    h('div', { class: 'inside' }, s.properties && fieldTable(fieldsOf(s), all),
+      // one of several, such as the kinds of steps of a flow
+      (s.oneOf || s.anyOf || []).map((x, i) => [h('p', { class: 'weak' }, x.description || (i ? 'Or' : s.properties ? 'And one of these' : 'One of these')), x.properties ? fieldTable(fieldsOf(x), all) : h('p', {}, typeOf(x, all))]),
+      !s.properties && !s.oneOf && !s.anyOf && h('p', {}, typeOf(s, all)))));
   const parts = groups.map(g => h('section', { 'aria-label': spoken(g) }, h('h2', {}, spoken(g)), rows.filter(e => e.group === g)));
   const none = nothing('Nothing fits.');
   none.hidden = true;

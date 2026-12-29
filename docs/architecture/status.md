@@ -138,6 +138,12 @@ runs anywhere, and signing in goes by OpenID Connect, which nearly all providers
 
 C22, editing in a browser, is left out: the backlog has it as something to decide on.
 
+## Phase 4
+
+| Tickets | Where |
+|---|---|
+| I01 to I18: the API, clients, pipelines, webhooks, assistants | [Table](status-api.md), [for other programs](api.md), [assistants](assistants.md) |
+
 ## Later phases
 
-Nothing of phases 4 and 5 is done.
+Nothing of phase 5 is done.

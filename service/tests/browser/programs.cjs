@@ -114,6 +114,28 @@ const fs = require('fs'), path = require('path');
     await said(ben, 'You haven’t let any in');
   }
 
+  // what can be asked for, which anybody can read
+  const page = await (await b.newContext({ viewport: { width: 1180, height: 900 }, deviceScaleFactor: 2 })).newPage();
+  page.on('pageerror', e => wrong.push(e.message));
+  await page.goto(v.address + '/reference');
+  await said(page, 'What programs can ask for');
+  const all = Object.values((await (await fetch(v.address + '/api/v1/openapi.json')).json()).paths).flatMap(Object.keys).length;
+  assert.equal(await page.locator('details.operation:not([id^=type-])').count(), all);
+  await shot(page, '411-all-operations');
+  await page.getByLabel('Find an operation').fill('connections create');
+  await page.locator('[id="connections.create"] summary').click();
+  await said(page, 'What’s sent');
+  assert.equal(await page.locator('details.operation:not([hidden]):not([id^=type-])').count(), 1);
+  await page.evaluate(() => scrollTo(0, 0));
+  await shot(page, '412-one-operation', true);
+  // each of them opens, and what it leads to is there
+  await page.getByLabel('Find an operation').fill('');
+  const broken = await page.evaluate(() => {
+    document.querySelectorAll('details.operation').forEach(e => { e.open = true; });
+    return new Promise(r => setTimeout(() => r([...document.querySelectorAll('a[href^="#type-"]')].map(a => a.getAttribute('href').slice(1)).filter(i => !document.getElementById(i))), 800));
+  });
+  assert.deepEqual([...new Set(broken)], []);
+
   // the end of a key
   await ann.getByRole('button', { name: 'Revoke Nightly sync' }).click();
   await ann.getByRole('button', { name: 'Revoke', exact: true }).click();

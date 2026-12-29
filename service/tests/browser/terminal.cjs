@@ -33,13 +33,18 @@ const own = async (method, at, body) => {
     for (const [from, to] of [[keys.KEY, 'exk_…'], [keys.READ_KEY, 'exk_…'], [v.address, 'https://diagrams.example.com'], [work, '~']]) out = out.replaceAll(from, to);
     return out.split('\n').filter(l => !/^Picked up /.test(l)).join('\n').trimEnd() + (r.status ? `\n(exit ${r.status})` : '');
   };
+  const first = q => run(`api GET "$l/${q}" | jq -r '.items[0].id'`);
+  Object.assign(env, { SHOP: first('objects?text=Shop&type=system'), DIAGRAM: first('diagrams?text=Business'), FLOW: first('flows') });
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1180, height: 400 }, deviceScaleFactor: 2 });
   /** Runs each and makes one picture. A command can be shown shorter than it is, as [shown, run]. */
   const picture = async (name, title, all, dir) => {
+    // what's shown is what was meant, and not the lack of something that isn't called that
     const parts = all.map(c => {
       const [shown, real] = Array.isArray(c) ? c : [c, c];
-      return { shown, out: run(real, dir) };
+      const out = run(real, dir);
+      assert(!/^null$|:null[,}]/m.test(out), `${shown}\n${out}`);
+      return { shown, out };
     });
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>
       body{margin:0;padding:22px;background:#e9e9f1;font:15px/1.5 "DejaVu Sans Mono",monospace}
@@ -62,35 +67,35 @@ const own = async (method, at, body) => {
   };
   const compact = '-c';
   await picture('417-people-by-a-program', 'I03: people and landscapes', [
-    `api POST $api/organizations/$O/invitations -d '{"emails": ["fay@example.com"], "role": "editor", "everywhere": "view"}' | jq ${compact} '.invited'`,
+    `api POST $api/organizations/$O/invitations -d '{"emails": ["fay@example.com"], "role": "editor", "everywhere": "view"}' | jq ${compact} '.items[] | {email, outcome}'`,
     `api GET $api/organizations/$O/members | jq ${compact} '.items[] | {name, role, everywhere}'`,
     `api POST $l/duplicate -d '{"name": "Checkout, next year"}' | jq ${compact} '{name, organization}'`,
-    `api GET $api/landscapes | jq ${compact} '.items[] | {name, access}'`,
-    `api PATCH $api/organizations/$O/members/$(api GET $api/organizations/$O/members | jq -r '.items[] | select(.name=="Ann").id') -d '{"role": "viewer"}' | jq .message`,
+    `api GET $api/landscapes | jq ${compact} '.items[] | {name, revision}'`,
+    `api PATCH $api/organizations/$O/members/$(api GET $api/organizations/$O/members | jq -r '.items[] | select(.name=="Ann").user') -d '{"role": "viewer"}' | jq .message`,
   ]);
   await picture('418-the-model-by-hand', 'I04: the model', [
     `api POST $l/objects -d '{"id": "books", "name": "Books", "kind": "system"}' | jq ${compact} .`,
     `api POST $l/objects -d '{"id": "ledger", "name": "Ledger", "kind": "store", "parent": "books"}' | jq ${compact} '{id, kind, parent}'`,
     `api POST $l/objects -d '{"id": "queue", "name": "Orders queue", "kind": "store", "parent": "books"}' | jq ${compact} '{id, kind, parent}'`,
-    `api POST $l/connections -d '{"id": "sends", "name": "Sends orders", "from": "shop", "to": "ledger", "via": "queue"}' | jq ${compact} '{id, from, to, via}'`,
-    `api GET "$l/objects/ledger/dependencies?direction=incoming" | jq ${compact} '.items[] | {direction, object, connection}'`,
+    `api POST $l/connections -d '{"id": "sends", "name": "Sends orders", "from": "'$SHOP'", "to": "ledger", "via": "queue"}' | jq ${compact} '{id, from, to, via}'`,
+    `api GET "$l/objects/ledger/dependencies?direction=incoming" | jq ${compact} '.items[] | {name, incoming, outgoing}'`,
     `api PATCH $l/objects/ledger -d '{"parent": "ledger"}' | jq ${compact} '{error, message}'`,
     `api GET $l/objects.csv | head -4`,
   ]);
   await picture('419-history-and-numbers', 'I09: history, numbers and search', [
-    `api GET "$l/history?limit=3" | jq ${compact} '.items[] | {by: .by.name, label, changes}'`,
+    `api GET "$l/history?limit=3" | jq ${compact} '.items[] | {name, program, label, records}'`,
     `api GET "$l/statistics/by-type" | jq ${compact} '.'`,
     `api GET "$api/search?text=ledger" | jq ${compact} '.items[] | {kind, name}'`,
   ]);
   // a picture is fetched as somebody does it
-  const got = run(`j=$(api POST $l/diagrams/business/pictures -d '{"format": "png", "theme": "dark", "width": 1600, "flow": "flow-pay"}' | jq -r .id); for i in 1 2 3 4 5 6 7 8 9 10; do s=$(api GET $l/jobs/$j | jq -r .state); [ $s = done ] && break; sleep 0.3; done; api GET $l/jobs/$j/result -o picture.png; echo $s`);
+  const got = run(`j=$(api POST $l/diagrams/$DIAGRAM/pictures -d '{"format": "png", "theme": "dark", "width": 1600, "flow": "'$FLOW'"}' | jq -r .id); for i in 1 2 3 4 5 6 7 8 9 10; do s=$(api GET $l/jobs/$j | jq -r .state); [ $s = done ] && break; sleep 0.3; done; api GET $l/jobs/$j/result -o picture.png; echo $s`);
   assert(/done/.test(got), got);
   fs.copyFileSync(path.join(work, 'picture.png'), path.join(shots, '420-a-picture-from-a-job.png'));
   if (programs) {
     fs.copyFileSync(path.join(examples, 'ci/landscape.yaml'), path.join(work, 'landscape.yaml'));
     await picture('421-in-a-pipeline', 'I11: a landscape that\u2019s kept in step with a file', [
       'excalipanel-sync diff landscape.yaml', 'excalipanel-sync import landscape.yaml', 'excalipanel-sync import landscape.yaml',
-      `sed 's/kind: system/kind: house/' landscape.yaml > wrong.yaml; excalipanel-sync check wrong.yaml`, 'EXCALIPANEL_KEY= excalipanel-sync diff landscape.yaml',
+      `sed 's/type: system/type: house/' landscape.yaml > wrong.yaml; excalipanel-sync check wrong.yaml`, 'EXCALIPANEL_KEY= excalipanel-sync diff landscape.yaml',
     ]);
   }
   const out = await picture('422-both-clients', 'I12 and I13: the same tour with both clients', [
@@ -104,7 +109,7 @@ const own = async (method, at, body) => {
   ]);
   await picture('424-for-an-assessment', 'I18: what an assessment is given', [
     ['python3 assessment.py make landscape.json > context.json', `python3 ${examples}/assessment/assessment.py make ${examples}/assessment/landscape.json > context.json`],
-    [`jq '.objects[0], .connections[0]' context.json`, `jq ${compact} '.objects[0], .connections[0]' context.json`],
+    [`jq '.parts[0], .connections[0]' context.json`, `jq ${compact} '.parts[0], .connections[0]' context.json`],
     ['python3 assessment.py read context.json', `python3 ${examples}/assessment/assessment.py read context.json`],
   ]);
   await b.close();

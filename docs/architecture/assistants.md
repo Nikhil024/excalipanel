@@ -9,6 +9,8 @@ What an assistant reads goes to the service behind it, with all names and descri
 2. **A member** adds the address in the assistant. A page of the server opens, says which program asks and where the answer goes, and asks which landscapes it's for, and for how long.
    Changing things is off until it's ticked
 
+![Letting an assistant in](screenshots/404-letting-an-assistant-in.png)
+
 ## Connect
 
 | | |
