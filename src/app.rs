@@ -718,6 +718,7 @@ impl App {
             return;
         }
         self.stop_presenting();
+        self.stop_flow(true);
         self.settle();
         self.write_recovery(f64::INFINITY);
         let before = self.front;
@@ -1887,6 +1888,9 @@ impl App {
                         None => {}
                     }
                 }
+                continue;
+            }
+            if self.flow_key(&e) {
                 continue;
             }
             match e {

@@ -153,6 +153,7 @@ impl App {
 
     /// Keeps what's typed in a field, unless it can't be. Then what was there stays.
     pub(crate) fn finish_typing(&mut self) {
+        self.finish_flow_typing();
         let Some(t) = self.architecture.inspector.typing.take() else { return };
         self.keep_typed(t);
     }

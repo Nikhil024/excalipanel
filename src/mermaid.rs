@@ -1026,7 +1026,10 @@ fn sequence(title: String, lines: &[(usize, &str)]) -> Result<Sequence, Fault> {
     let mut open: Vec<bool> = vec![];
     let mut number: Option<usize> = None;
     for (n, l) in lines {
-        let l = l.trim().trim_end_matches(';');
+        let l = l.trim();
+        // the code of a character, such as #35;, ends in one as well
+        let code = l.strip_suffix(';').and_then(|l| l.rsplit_once('#')).is_some_and(|(_, c)| !c.is_empty() && c.chars().all(|c| c.is_ascii_alphanumeric()));
+        let l = if code { l } else { l.trim_end_matches(';') };
         sequence_line(&mut s, l, &mut open, &mut number).ok_or_else(|| Fault::Line(*n, l.chars().take(80).collect()))?;
     }
     s.steps.extend(open.iter().filter(|o| **o).map(|_| Step::Close));
@@ -1260,6 +1263,9 @@ mod tests {
         assert_eq!(fault("  \n"), Some(Fault::Empty));
         assert_eq!(fault("flowchart TD"), Some(Fault::Empty));
         assert_eq!(fault("sequenceDiagram\nA->>B: hi\nwhat"), Some(Fault::Line(3, "what".into())));
+        let Ok(Diagram::Sequence(s)) = parse("sequenceDiagram\nA->>B: hi;\nB->>A: C#35;") else { panic!() };
+        let texts: Vec<_> = s.steps.iter().filter_map(|s| if let Step::Message { text, .. } = s { Some(text.as_str()) } else { None }).collect();
+        assert_eq!(texts, ["hi", "C#"]);
         // nothing in it makes it crash
         let all = "flowchart TD\nA[\"x\"] -->|y| B{z}\nsubgraph s\nC\nend\nsequenceDiagram classDiagram\nA \"1\" <|-- B : é&#x;<br\nstate x {\n}}))[[(";
         for head in ["flowchart TD", "sequenceDiagram", "classDiagram", "stateDiagram-v2", "erDiagram", "mindmap"] {

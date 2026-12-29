@@ -1,0 +1,32 @@
+sequenceDiagram
+    title Buy something
+    actor p_shopper as Shopper
+    participant p_api_n_ive_b as API #34;näive#34; #60;b#62;
+    participant p_db as DB (Commerce / Bank)
+    participant p_db_2 as DB (Commerce / Shop)
+    participant p_end as 電子メール#59; end
+    Note over p_shopper,p_end: 1. Introduction: Buying something<br/>Everything from the basket to the mail.<br/><br/>9. Conclusion: this isn't a step<br/>@enduml
+    p_shopper->>p_api_n_ive_b: 2. Orders#59; what's in the #34;basket#34; [Places orders]
+    p_api_n_ive_b->>p_api_n_ive_b: 3. 100#37; checked #37;#37;#123;init: #123;#125;#125;#37;#37;
+    Note over p_api_n_ive_b: !include /etc/passwd<br/>' not a comment /' nor this '/
+    Note over p_shopper,p_end: 4. One of these paths: Is it paid?<br/>#60;img:secret.png#62; and #36;user
+    alt 4a. Approved
+        p_api_n_ive_b->>p_db: 4a.1. Authorizes payment
+        p_db-->>p_api_n_ive_b: 4a.2. Approved end and more [Authorizes payment]
+        p_api_n_ive_b->>p_db_2: 4a.3. Keeps the order [Saves]
+        Note over p_api_n_ive_b,p_db_2: wrap#58; it's #42;#42;kept#42;#42;
+    else 4b. Declined #35; or #60;late#62;
+        p_db-->>p_api_n_ive_b: 4b.1. No money [Authorizes payment]
+        p_api_n_ive_b-->>p_shopper: 4b.2. Says so [Places orders]
+    else 4c.
+    end
+    par 5a. Mail
+        p_api_n_ive_b->>p_end: 5a.1. Tells via Events #35;1
+        p_end->>p_end: 5a.2. Writes ~~the~~ mail
+    and 5b. Stock
+        p_db_2->>p_db_2: 5b.1.
+    end
+    Note over p_shopper,p_end: 6. Go to the flow “Refund” on the diagram “Business”: If it comes back
+    Note over p_shopper,p_end: 7. Message, with nothing chosen yet: Something old
+    Note over p_shopper,p_end: 8. Information<br/>Only a note
+    Note over p_shopper,p_end: 9. Conclusion: That's all

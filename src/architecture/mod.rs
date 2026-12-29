@@ -5,6 +5,8 @@
 mod command;
 mod data;
 mod file;
+pub mod flow_text;
+pub mod flows;
 mod graph;
 mod run;
 mod scene;

@@ -6,14 +6,17 @@
 mod canvas;
 mod choose;
 mod dialogs;
+mod flows;
 mod inspector;
 mod knowledge;
 mod navigator;
 mod pages;
+mod playback;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
+pub use flows::{Chosen, Flows};
 pub use inspector::Inspector;
 pub use navigator::Navigator;
 pub use pages::Page;
@@ -71,6 +74,7 @@ pub struct Panels {
     pub navigator: Navigator,
     pub inspector: Inspector,
     pub chooser: Option<Chooser>,
+    pub flows: Flows,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
     /// What's dragged onto the canvas from a panel.
