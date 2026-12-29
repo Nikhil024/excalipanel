@@ -1,7 +1,7 @@
 //! Copies a landscape, on its own or into another one. Nothing in the copy leads back to where it's from.
 //!
-//! What isn't copied: versions, drafts, the history, decisions, and whatever this app doesn't know, as that could be
-//! comments or somebody's access.
+//! Decisions go along, as they say why things are as they are. What isn't copied: versions, drafts, the history, and whatever
+//! this app doesn't know, as that could be comments or somebody's access.
 
 use super::{Command, Domain, EdgeView, Id, Landscape, Link, Model, Object, Placement, Project, Record, Step, Style, plain_name, remap, tried, view};
 use crate::model::Files;
@@ -47,6 +47,11 @@ fn forget_unknown(r: &mut Record) {
         Record::Object(o) if !o.links.is_empty() => links(&mut Arc::make_mut(o).links),
         Record::Connection(c) if !c.links.is_empty() => links(&mut Arc::make_mut(c).links),
         Record::Flow(f) => steps(&mut Arc::make_mut(f).steps),
+        Record::Decision(d) => {
+            let d = Arc::make_mut(d);
+            links(&mut d.links);
+            d.transitions.iter_mut().for_each(|t| t.extra.clear());
+        }
         Record::Diagram(d) => {
             let d = Arc::make_mut(d);
             places(&mut d.placements);
@@ -106,7 +111,7 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
         };
     }
     all!(TagGroup tag_groups, Tag tags, Technology technologies, Team teams, Domain domains, Object objects, Connection connections);
-    all!(DiagramGroup diagram_groups, Diagram diagrams, Flow flows);
+    all!(DiagramGroup diagram_groups, Diagram diagrams, Flow flows, Decision decisions);
     for d in source.diagrams.values() {
         let inside = d.placements.values().filter_map(|p| p.inside.as_ref());
         let folded = inside.flat_map(|i| i.placements.keys().chain(i.edges.keys()));
@@ -120,6 +125,11 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
     for r in records {
         let mut r = r;
         remap(&mut r, &ids);
+        if let Record::Decision(d) = &mut r {
+            // they go on counting where the others are
+            let before = source.decisions.values().filter(|s| (s.number, &s.id) < (d.number, &d.id) && ids.get(&s.id) != Some(&d.id)).count() as u32;
+            Arc::make_mut(d).number = target.decisions.values().map(|d| d.number).max().unwrap_or(0) + 1 + before;
+        }
         if let Record::Domain(d) = &mut r {
             let d: &mut Domain = Arc::make_mut(d);
             if taken.contains(&plain_name(&d.name)) {
@@ -159,7 +169,7 @@ impl Project {
         let model = Model { landscape: Arc::new(landscape), ..empty };
         let model = tried(&model, &commands, time).expect("the ids are new");
         let files = files_of(&model, &self.files);
-        Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], extra: Map::new() }
+        Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, extra: Map::new() }
     }
 }
 
