@@ -43,8 +43,8 @@ their owner too, and what was decided about a list survives closing it. The list
 - **No real AI was asked, and no AI app was connected.** How good explanations, suggestions and readings of pictures are isn't known. The
   answers in the tests are made up, and so is what the agent of A06 finds: a list in `tests/data/architecture/code/proposal.json`, written by hand
   for the folder next to it. The test checks that all of its evidence is really in those files
-- **A01:** saving a key and losing the keyring weren't tried, as there's no keyring where the tests run. Instead a key that can't be read
-  is in the settings. That no proxy is used for this computer isn't tested either
+- **A01:** saving a key was tried with gnome-keyring, by `keys_are_kept_apart_and_only_sent_safely`. Losing the keyring wasn't: instead a
+  key that can't be read is in the settings. That no proxy is used for this computer isn't tested either
 - **A03:** the app checks what a statement refers to, not whether it's true
 - **A04, A05:** no tool for models can read or change a version or a proposal, not even one that's named by its id. Those for drawings are
   about the tab in front, so they can change a proposal that's shown there
@@ -54,5 +54,5 @@ their owner too, and what was decided about a list survives closing it. The list
   evidence aren't compared with the files
 - **A07:** context maps with relations between domains that have no system in them get a system for each, as only objects can be connected
 - **A08:** C4Dynamic and C4Deployment aren't read, nor are sprites, tags, and all that's about looks. It was checked with code written by hand
-  from the documentation of Mermaid, and not with the real Mermaid. A connection whose words change is another one the next time
+  from the documentation. The real Mermaid 13.0.0 draws the three files in `tests/data/architecture/c4` too. A connection whose words change is another one the next time
 - **Windows**, as in the other phases: nothing of this was tried there

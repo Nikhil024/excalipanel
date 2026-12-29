@@ -109,7 +109,7 @@ that change a project while a window waits for an answer.
 
 - **Windows**, as in phase 0: nothing of this was tried there
 - **X11:** no real export of IcePanel was at hand. The app says so when it reads one. What it doesn't know is counted and told
-- **W13, W14:** the texts were never read by the real Mermaid and PlantUML
+- **W13, W14:** the real Mermaid and PlantUML were only tried in phase 2, by hand: [what was checked](flows.md#what-was-checked)
 - **T05:** clouds have letters on a colour, not the logos of the vendors
 - **T10:** "no authored diagram" is taken as "on no diagram"
 - **X10:** the tests that read the PDFs again pass over that if `pdftotext` isn't installed

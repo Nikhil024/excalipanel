@@ -57,7 +57,7 @@ All are mended, or said to be meant. The tests are in `architecture_history_revi
 
 - **No real AI service and no AI app was tried.** What leaves the app, and what's done with answers, was only tried with services of
   the tests. How good the answers are isn't known
-- **Real files of IcePanel, and the real Mermaid and PlantUML**, weren't at hand
+- **Real files of IcePanel** weren't at hand. The texts for Mermaid and PlantUML were read by the real ones, by hand
 - **Files grow with each version**, as each has the whole model. With 10,000 objects, 6 versions and a proposal it's 75 MB instead of
   7. With 1,000 objects a version takes a little less than 1 MB
 - **Slower than 60 frames a second with 10,000 objects:** the pages with dependencies and diagrams, the model viewer, and filters
