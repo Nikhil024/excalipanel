@@ -3,6 +3,8 @@
 Excalipanel works without one. With one, several people work on the same landscape at the same time.
 [What it promises, and how it's built](../docs/architecture/sharing.md).
 
+To try it first, without setting up anything: `cargo run --release -p excalipanel-demo`, on your own computer only.
+
 ## What it needs
 
 - A computer that's always on, with a folder for its data. One program does all of it; there's no other database to set up

@@ -70,6 +70,14 @@ The program is `target/release/excalipanel`.
 
 `installer\build.ps1` makes the Windows downloads, and `linux\build.ps1` the AppImage, in Docker. `cargo test` runs the tests.
 
+To look at an example, open the one that's here:
+
+    cargo run --release -- assets/architecture/checkout.excalipanel
+
+To try working together, links, the API and assistants as well, start a server on your own computer that has the example, three people to be, and a sign-in of its own. It says what to open, and forgets everything when it's stopped:
+
+    cargo run --release -p excalipanel-demo
+
 The server is a program of its own: `cargo build --release -p excalipanel-service`, and `cargo test --workspace` tests both.
 
 ## License

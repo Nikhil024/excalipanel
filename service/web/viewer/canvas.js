@@ -90,7 +90,7 @@ export class Canvas {
       (p.frame ? this.frames : this.nodes).append(r);
       this.boxes.set(p.id, { x: p.x, y: p.y, width: p.width, height: p.height, hit: r });
       if (p.into) {
-        const g = svg('g', { class: 'into', transform: `translate(${p.x + p.width - 23} ${p.y + p.height - 21})`, 'data-into': p.id, tabindex: 0, role: 'button', 'aria-label': 'Go into ' + nameOf(p) });
+        const g = svg('g', { class: 'into', transform: `translate(${p.x + p.width - 26} ${p.y + p.height - 21})`, 'data-into': p.id, tabindex: 0, role: 'button', 'aria-label': 'Go into ' + nameOf(p) });
         g.append(svg('circle', { r: 13 }), svg('path', { d: 'M-5 0h10M1 -4.500l4.500 4.500l-4.500 4.500' }));
         this.nodes.append(g);
       }
