@@ -8,7 +8,7 @@ pub use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 pub use egui_kittest::{Harness, kittest::Queryable};
 pub use excalidraw_rs::app::{App, Dialog, Next, Tool};
 pub use excalidraw_rs::architecture::*;
-pub use excalidraw_rs::architecture_ui::{ArchitectureDialog, Page};
+pub use excalidraw_rs::architecture_ui::{ArchitectureDialog, Page, layout, lines};
 pub use excalidraw_rs::side::Side;
 pub use std::path::{Path, PathBuf};
 pub use std::sync::Arc;

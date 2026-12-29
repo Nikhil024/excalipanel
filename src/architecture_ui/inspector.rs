@@ -481,6 +481,9 @@ impl App {
                     return self.toggle_open(part);
                 }
             }
+            if item(ui, t("arch.dependencies", "Dependencies"), "") {
+                return self.show_dependencies(id);
+            }
             if item(ui, t("arch.duplicate", "Duplicate"), "Ctrl+D") {
                 return self.duplicate_selected();
             }

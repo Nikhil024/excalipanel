@@ -1,10 +1,11 @@
 //! Changes that touch more than what they're about, with what comes of them, to be looked at before they're made.
 
 use super::{
-    Command, Connection, Diagram, Error, Id, Kind, Model, Object, ObjectKind, Placement, Record, plain_name, reattach, tried,
+    Command, Connection, Diagram, EdgeView, Error, Id, Kind, Model, Object, ObjectKind, Placement, Record, Step, StepKind,
+    plain_name, reattach, tried,
 };
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// What a change does besides what was asked for. Each has the name of what it's about.
@@ -132,13 +133,114 @@ pub fn move_diagram(m: &Model, diagram: &str, scope: &str, time: i64) -> Plan {
     Plan { commands, effects, blocked }
 }
 
-/// Puts other ids in place of those in the map, wherever they are.
-pub fn remapped(v: &Value, ids: &HashMap<Id, Id>) -> Value {
-    match v {
-        Value::String(s) => Value::String(ids.get(s).unwrap_or(s).clone()),
-        Value::Array(l) => l.iter().map(|v| remapped(v, ids)).collect(),
-        Value::Object(o) => Value::Object(o.iter().map(|(k, v)| (ids.get(k).unwrap_or(k).clone(), remapped(v, ids))).collect()),
-        v => v.clone(),
+/// Puts other ids in place of those in the map, wherever a record refers to something. Texts that look the same stay.
+pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
+    let one = |id: &mut Id| {
+        if let Some(n) = ids.get(id) {
+            *id = n.clone();
+        }
+    };
+    let some = |id: &mut Option<Id>| id.iter_mut().for_each(one);
+    let all = |l: &mut Vec<Id>| l.iter_mut().for_each(one);
+    match r {
+        Record::Landscape(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            some(&mut r.default_domain);
+        }
+        Record::Domain(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            one(&mut r.root);
+        }
+        Record::Object(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            one(&mut r.domain);
+            [&mut r.parent, &mut r.icon, &mut r.group_parent].into_iter().for_each(some);
+            [&mut r.tags, &mut r.technologies, &mut r.teams, &mut r.groups].into_iter().for_each(all);
+        }
+        Record::Connection(r) => {
+            let r = Arc::make_mut(r);
+            [&mut r.id, &mut r.from, &mut r.to].into_iter().for_each(one);
+            some(&mut r.via);
+            [&mut r.tags, &mut r.technologies].into_iter().for_each(all);
+        }
+        Record::Diagram(r) => {
+            let r = Arc::make_mut(r);
+            [&mut r.id, &mut r.scope].into_iter().for_each(one);
+            some(&mut r.group);
+            remap_places(&mut r.placements, ids);
+            remap_lines(&mut r.edges, ids);
+            r.landings = std::mem::take(&mut r.landings).into_iter().map(|(mut o, mut d)| {
+                one(&mut o);
+                one(&mut d);
+                (o, d)
+            }).collect();
+            // what's drawn can be tied to an object
+            for e in r.drawing.iter_mut().chain(&mut r.under) {
+                [&mut e.start_binding, &mut e.end_binding].into_iter().flatten().for_each(|b| one(&mut b.element_id));
+                e.bound_elements.iter_mut().flatten().for_each(|b| one(&mut b.id));
+            }
+        }
+        Record::DiagramGroup(r) => {
+            let r = Arc::make_mut(r);
+            [&mut r.id, &mut r.scope].into_iter().for_each(one);
+        }
+        Record::Flow(r) => {
+            let r = Arc::make_mut(r);
+            [&mut r.id, &mut r.diagram].into_iter().for_each(one);
+            remap_steps(&mut r.steps, ids);
+        }
+        Record::TagGroup(r) => one(&mut Arc::make_mut(r).id),
+        Record::Tag(r) => {
+            let r = Arc::make_mut(r);
+            [&mut r.id, &mut r.group].into_iter().for_each(one);
+        }
+        Record::Technology(r) => one(&mut Arc::make_mut(r).id),
+        Record::Team(r) => one(&mut Arc::make_mut(r).id),
+        Record::Decision(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            [&mut r.objects, &mut r.diagrams, &mut r.decisions].into_iter().for_each(all);
+        }
+    }
+}
+
+fn remap_places(l: &mut BTreeMap<Id, Placement>, ids: &HashMap<Id, Id>) {
+    let other = |id: &Id| ids.get(id).unwrap_or(id).clone();
+    *l = std::mem::take(l).into_values().map(|mut p| {
+        (p.id, p.object) = (other(&p.id), other(&p.object));
+        if let Some(i) = &mut p.inside {
+            remap_places(&mut i.placements, ids);
+            remap_lines(&mut i.edges, ids);
+        }
+        (p.id.clone(), p)
+    }).collect();
+}
+
+fn remap_lines(l: &mut BTreeMap<Id, EdgeView>, ids: &HashMap<Id, Id>) {
+    let other = |id: &Id| ids.get(id).unwrap_or(id).clone();
+    *l = std::mem::take(l).into_values().map(|mut e| {
+        (e.id, e.connection, e.from, e.to) = (other(&e.id), other(&e.connection), other(&e.from), other(&e.to));
+        (e.id.clone(), e)
+    }).collect();
+}
+
+fn remap_steps(l: &mut [Step], ids: &HashMap<Id, Id>) {
+    let some = |id: &mut Option<Id>| {
+        if let Some(n) = id.as_ref().and_then(|i| ids.get(i)) {
+            *id = Some(n.clone());
+        }
+    };
+    for s in l {
+        match &mut s.kind {
+            StepKind::Process { object } => some(object),
+            StepKind::Message { connection, from, to, .. } => [connection, from, to].into_iter().for_each(some),
+            StepKind::Subflow { flow } => some(flow),
+            StepKind::Alternate { paths } | StepKind::Parallel { paths } => paths.iter_mut().for_each(|p| remap_steps(&mut p.steps, ids)),
+            StepKind::Introduction | StepKind::Information | StepKind::Conclusion => {}
+        }
     }
 }
 
@@ -161,8 +263,10 @@ pub fn copy_of(m: &Model, d: &Diagram, new_id: &mut dyn FnMut() -> Id) -> Diagra
     for id in d.placements.keys().chain(d.edges.keys()).chain(folded) {
         ids.entry(id.clone()).or_insert_with(&mut *new_id);
     }
-    let v = remapped(&serde_json::to_value(d).expect("plain data"), &ids);
-    let mut n: Diagram = serde_json::from_value(v).expect("only the ids are others");
+    let mut r = Record::Diagram(Arc::new(d.clone()));
+    remap(&mut r, &ids);
+    let Record::Diagram(n) = r else { unreachable!("it's still a diagram") };
+    let mut n = Diagram::clone(&n);
     let beside = |name: &str| m.diagrams.values().any(|o| o.scope == d.scope && plain_name(&o.name) == name);
     n.name = free_name(&d.name, beside);
     (n.created, n.updated) = (0, 0);

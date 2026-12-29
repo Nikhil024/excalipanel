@@ -4,8 +4,10 @@
 
 mod boundary;
 mod change;
+mod combine;
 mod command;
 mod data;
+mod dependencies;
 mod file;
 mod graph;
 mod lower;
@@ -15,8 +17,10 @@ mod session;
 
 pub use boundary::*;
 pub use change::*;
+pub use combine::*;
 pub use command::*;
 pub use data::*;
+pub use dependencies::*;
 pub use file::*;
 pub use graph::*;
 pub use lower::*;

@@ -56,7 +56,8 @@ impl App {
         let n = &self.architecture.navigator;
         let wanted = plain_name(&n.search);
         let mut out = vec![];
-        let mut domains: Vec<_> = m.domains.values().collect();
+        let only = self.chosen_domain();
+        let mut domains: Vec<_> = m.domains.values().filter(|d| only.as_ref().is_none_or(|o| *o == d.id)).collect();
         domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
         for d in domains {
             let some = !g.children(&d.root).is_empty() || !g.diagrams(&d.root).is_empty();
@@ -113,7 +114,7 @@ impl App {
         let renaming = |n: &Navigator, id: &str| n.naming.as_ref().is_some_and(|n| n.1.id == id);
         let mut named = None;
         ui.horizontal(|ui| {
-            let (r, resp) = ui.allocate_exact_size(vec2(width - 66.0, 28.0), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(width - 98.0, 28.0), Sense::click());
             if renaming(&self.architecture.navigator, &landscape.id) {
                 named = self.architecture.navigator.naming.as_mut().and_then(|n| n.1.show(ui, r, 15.0));
             } else {
@@ -134,12 +135,14 @@ impl App {
                     self.ask_new_domain();
                 }
             }
+            self.landscape_menu(ui);
         });
         self.page_list(ui);
         let search = search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
         if std::mem::take(&mut self.architecture.navigator.focus) {
             search.request_focus();
         }
+        self.domain_pick(ui, "domain of the tree");
         let lines = self.tree();
         // the first that fits is shown with Enter
         if search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -303,6 +306,18 @@ impl App {
         }
         if edit && l.kind == Kind::Object && item(ui, t("arch.add_to_diagram", "Add to this diagram"), "") {
             self.put_down(Carried::Object(l.id.clone()), self.canvas.view_center());
+        }
+        if l.kind == Kind::Domain {
+            if item(ui, t("arch.its_diagrams", "Its diagrams"), "") {
+                self.diagrams_of_domain(&l.id);
+            }
+            let first = self.session().is_some_and(|s| s.model().landscape.default_domain.as_ref() == Some(&l.id));
+            if edit && !first && item(ui, t("arch.make_first", "Show this one first"), "") {
+                self.make_default_domain(&l.id);
+            }
+        }
+        if edit && matches!(l.kind, Kind::Domain | Kind::Diagram) && item(ui, t("arch.name_and_description", "Name and description…"), "") {
+            self.ask_details(l.kind, &l.id);
         }
         if edit && item(ui, t("arch.rename", "Rename"), "") {
             out = Some(Wanted::Rename(l.kind, l.id.clone(), l.name.clone()));

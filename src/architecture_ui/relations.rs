@@ -163,7 +163,7 @@ impl App {
             ]
             .map(|(k, n)| (k, n.to_string()));
             let values: Vec<(&str, &str)> = count.iter().map(|(k, n)| (*k, n.as_str())).collect();
-            let en = "Moves {objects} objects and the {diagrams} diagrams inside them. They keep their {connections} connections, and stay on the {shown} diagrams they're on.";
+            let en = "What moves: objects ({objects}), and the diagrams inside them ({diagrams}). What stays as it is: their connections ({connections}), and where they're shown (diagrams: {shown}).";
             facts.push(fill("arch.move_counts", en, &values));
         }
         let title = fill("arch.move_to", "Move {name} to {place}?", &[("name", &o.name), ("place", &parent_name(&m, p))]);

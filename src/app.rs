@@ -784,7 +784,7 @@ impl App {
         }
     }
 
-    fn drop_tab(&mut self, i: usize) {
+    pub(crate) fn drop_tab(&mut self, i: usize) {
         if self.tabs.len() == 1 {
             // there's always one, though the page for starting is there instead
             let tool = self.tool;

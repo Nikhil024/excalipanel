@@ -17,6 +17,8 @@ pub enum ArchitectureDialog {
     NewGroup { scope: Id, with: Option<Id>, name: String, fresh: bool, problem: Option<String> },
     /// The name of something, and its description if it has one.
     Details { kind: Kind, id: Id, name: String, description: Option<String>, fresh: bool, problem: Option<String> },
+    /// Asks before the file of a landscape is deleted.
+    DeleteLandscape { problem: Option<String> },
     /// Asks before a change that comes with others, or tells why it can't be made.
     Plan(super::relations::Asked),
     /// Asks before something is gone from the model, and tells what goes with it.
@@ -131,6 +133,7 @@ impl App {
         let cancel = |ui: &mut Ui| ui.button(t("buttons.cancel", "Cancel")).clicked();
         match d {
             ArchitectureDialog::Plan(a) => self.plan_dialog(ui, a),
+            ArchitectureDialog::DeleteLandscape { problem } => self.delete_landscape_dialog(ui, problem),
             ArchitectureDialog::NewGroup { scope, with, name, fresh, problem } => {
                 ui.set_width(340.0);
                 ui.heading(t("arch.new_group", "New group"));
@@ -293,6 +296,10 @@ impl App {
                     Some(p) => {
                         wrapped(ui, &fill_plain("arch.cant_delete", "“{name}” can't be deleted.", &[("name", name)]), |t| t);
                         ui.colored_label(BAD, visual(p));
+                    }
+                    None if *kind == Kind::Domain => {
+                        wrapped(ui, &fill_plain("arch.delete_domain", "The domain “{name}” is deleted with all that's in it.", &[("name", name)]), |t| t);
+                        gone_list(ui, gone);
                     }
                     None if *kind == Kind::DiagramGroup || *kind == Kind::Diagram => {
                         wrapped(ui, &fill_plain("arch.delete_this", "“{name}” is deleted. The objects on it stay in the model.", &[("name", name)]), |t| t);

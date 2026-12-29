@@ -29,8 +29,6 @@ enum Sort {
 pub struct Diagrams {
     search: String,
     sort: Sort,
-    /// Only those of this domain.
-    domain: Option<Id>,
     pictures: HashMap<Id, ((u64, u64, bool), Option<egui::TextureHandle>)>,
     /// The card that's dragged to another place.
     held: Option<Id>,
@@ -80,21 +78,15 @@ impl App {
                     self.architecture.diagrams.sort = v;
                 }
             });
-            if m.domains.len() > 1 {
-                let mut all: Vec<(Option<Id>, String)> = m.domains.values().map(|d| (Some(d.id.clone()), visual(&d.name))).collect();
-                all.insert(0, (None, t("arch.all_domains", "All domains").into()));
-                ui.scope(|ui| {
-                    ui.set_max_width(190.0);
-                    if let Some(v) = pick(ui, "domain", t("arch.domain", "Domain"), &self.architecture.diagrams.domain.clone(), &all) {
-                        self.architecture.diagrams.domain = v;
-                    }
-                });
-            }
+            ui.scope(|ui| {
+                ui.set_max_width(190.0);
+                self.domain_pick(ui, "domain of diagrams");
+            });
         });
         ui.add_space(8.0);
         let (words, only, sort) = {
             let st = &self.architecture.diagrams;
-            (plain_name(&st.search), st.domain.clone(), st.sort)
+            (plain_name(&st.search), self.chosen_domain(), st.sort)
         };
         let fits = |d: &Diagram| {
             let domain = m.objects.get(&d.scope).map(|o| &o.domain);

@@ -5,20 +5,25 @@
 
 mod canvas;
 mod choose;
+mod dependencies;
 mod diagrams;
 mod dialogs;
 mod inspector;
 mod knowledge;
+mod landscapes;
 mod navigator;
 mod pages;
 mod relations;
+mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
 pub use inspector::Inspector;
+pub use landscapes::Other;
 pub use navigator::Navigator;
 pub use pages::Page;
+pub use viewer::{Layout, layout, lines};
 
 use crate::app::{App, Recovery};
 use crate::architecture::view::{self, Part, Wish};
@@ -73,6 +78,10 @@ pub struct Panels {
     pub navigator: Navigator,
     pub inspector: Inspector,
     pub(crate) diagrams: diagrams::Diagrams,
+    pub(crate) dependencies: dependencies::Dependencies,
+    pub(crate) viewer: viewer::Viewer,
+    /// The domain that lists are about. All of them if there's none.
+    pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
