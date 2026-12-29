@@ -166,6 +166,8 @@ pub enum Ask {
     /// The same for an architecture project.
     SaveProjectAs,
     Image,
+    /// For the icon of a technology.
+    Picture,
     ExportPng,
     ExportSvg,
     ExportPdf,
@@ -176,7 +178,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -187,7 +189,7 @@ impl Ask {
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
             Ask::SaveLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib"]),
-            Ask::Image => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
+            Ask::Image | Ask::Picture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]),
             Ask::ExportPng => ("PNG", &["png"]),
             Ask::ExportSvg => ("SVG", &["svg"]),
             Ask::ExportPdf => ("PDF", &["pdf"]),
@@ -693,6 +695,7 @@ impl App {
         self.keep_changes();
         self.finish_typing();
         self.finish_naming();
+        self.finish_writing();
     }
 
     /// Whatever changed since the last quiet moment is one step to undo.
@@ -1138,6 +1141,7 @@ impl App {
                     let at = self.canvas.view_center();
                     self.insert_image_file(ctx, &p, at);
                 }
+                Ask::Picture => self.take_picture(&p),
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);
@@ -1842,8 +1846,8 @@ impl App {
 
     fn keyboard(&mut self, ctx: &Context) {
         let events = ctx.input(|i| i.events.clone());
-        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some() || self.slides.busy() || self.library.busy() || self.writes_link();
-        if typing && self.recording.action.is_none() {
+        let typing = ctx.egui_wants_keyboard_input() || self.canvas.editing.is_some() || self.slides.busy() || self.library.busy() || self.writes_link() || self.architecture.writing.is_some();
+        if typing && self.recording.action.is_none() && self.architecture.writing.is_none() {
             // it's for links, and in a text it'd delete the rest of the line
             let k = |e: &egui::Event| matches!(e, egui::Event::Key { key: Key::K, modifiers: m, .. } if m.command);
             ctx.input_mut(|i| i.events.retain(|e| !k(e)));
@@ -1883,7 +1887,7 @@ impl App {
                 if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = e {
                     match self.prefs.keys.find(key, physical_key, m).filter(|a| a.works_on_a_page()) {
                         Some(a) => self.act(ctx, a),
-                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) => self.turn_to(architecture_ui::Page::Diagram),
+                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) && !self.architecture.typed => self.turn_to(architecture_ui::Page::Diagram),
                         None => {}
                     }
                 }

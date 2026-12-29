@@ -5,16 +5,26 @@
 
 mod canvas;
 mod choose;
+mod connections;
 mod dialogs;
+mod docs;
 mod inspector;
 mod knowledge;
+mod links;
 mod navigator;
+mod objects;
 mod pages;
+mod table;
+mod tags;
+mod teams;
+mod technologies;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
 pub use dialogs::ArchitectureDialog;
 pub use inspector::Inspector;
+use inspector::connection_name;
+pub use knowledge::KnowledgeDialog;
 pub use navigator::Navigator;
 pub use pages::Page;
 
@@ -73,9 +83,30 @@ pub struct Panels {
     pub chooser: Option<Chooser>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
+    pub objects: objects::Objects,
+    pub connections: connections::Connections,
+    pub tags: tags::Tags,
+    pub technologies: technologies::Technologies,
+    pub teams: teams::Teams,
+    /// The documentation that's being written.
+    pub writing: Option<docs::Writing>,
+    /// The domain that the pages are about, or `Some(None)` for all of them. Until one is chosen it's that of the diagram.
+    pub(crate) domain: Option<Option<Id>>,
+    /// Whether the row that's chosen is to be in view next.
+    pub(crate) jump_to_chosen: bool,
+    /// Whether something was typed in on a page in the last frame. Escape only leaves that field then.
+    pub(crate) typed: bool,
+    /// The project that the pages were last shown for.
+    pub(crate) paged: Option<u64>,
+    /// The pictures of technologies, by their files.
+    pub(crate) pictures: std::cell::RefCell<HashMap<Id, egui::TextureHandle>>,
+    /// How much tags and the like are used, for which model and which domain.
+    pub(crate) uses: std::cell::RefCell<Option<Counted>>,
     /// What's dragged onto the canvas from a panel.
     pub(crate) carried: Option<Carried>,
 }
+
+type Counted = (Arc<crate::architecture::Graph>, Option<Id>, Arc<HashMap<Id, crate::architecture::inventory::Uses>>);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Carried {

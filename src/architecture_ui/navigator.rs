@@ -263,6 +263,9 @@ impl App {
                 out = Some(Wanted::OpenInTab(l.id.clone()));
             }
         }
+        if matches!(l.kind, Kind::Diagram | Kind::Object) && item(ui, t("arch.documentation", "Documentation…"), "") {
+            self.write_about(l.kind, &l.id);
+        }
         let scope = match l.kind {
             Kind::Domain => self.session().and_then(|s| Some(s.model().domains.get(&l.id)?.root.clone())),
             Kind::Object if l.object.is_some_and(|k| k.level_inside().is_some()) => Some(l.id.clone()),

@@ -63,9 +63,11 @@ impl App {
     pub(crate) fn show_architecture(&mut self, ctx: &Context, left: f32, right: f32) {
         if self.arch.is_none() {
             self.architecture.chooser = None;
+            self.architecture.writing = None;
             return;
         }
         self.look_after_inspector();
+        self.show_writing(ctx);
         if let Some(p) = self.page() {
             self.show_page(ctx, p, left, right);
             return;
@@ -172,6 +174,10 @@ impl App {
                     }
                 }
             });
+            let about = t("arch.about_diagram", "Documentation of this diagram");
+            if icon_button(ui, super::links::FILE, about, !d.description.is_empty(), true, 28.0, "").clicked() {
+                self.write_about(crate::architecture::Kind::Diagram, &d.id);
+            }
             if let Some(id) = go {
                 self.go_up_to(&id);
             }

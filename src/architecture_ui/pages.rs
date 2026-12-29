@@ -23,7 +23,7 @@ pub enum Page {
 
 impl Page {
     /// Those there are, in the order they're listed at the side.
-    pub const ALL: &[Page] = &[];
+    pub const ALL: &[Page] = &[Page::Objects, Page::Connections, Page::Tags, Page::Technologies, Page::Teams];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -96,12 +96,19 @@ impl App {
             ui.add_space(8.0);
             ui.push_id(page, |ui| self.page_body(ui, page));
         });
+        self.architecture.typed = ctx.egui_wants_keyboard_input();
     }
 
-    fn page_body(&mut self, _ui: &mut Ui, page: Page) {
+    fn page_body(&mut self, ui: &mut Ui, page: Page) {
+        self.fresh_pages();
         // one line for each
         match page {
             Page::Diagram => {}
+            Page::Objects => self.objects_page(ui),
+            Page::Connections => self.connections_page(ui),
+            Page::Tags => self.tags_page(ui),
+            Page::Technologies => self.technologies_page(ui),
+            Page::Teams => self.teams_page(ui),
             _ => {}
         }
     }

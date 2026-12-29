@@ -2,7 +2,7 @@
 
 use super::kind_word;
 use crate::app::{App, Dialog};
-use crate::architecture::{Command, Diagram, Id, Kind, Level, Object, Record, domain_records, would};
+use crate::architecture::{ChangeSet, Command, Diagram, Id, Kind, Level, Model, Object, Record, domain_records, would};
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
 use crate::ui::{BAD, first_button, wrapped};
@@ -15,6 +15,7 @@ pub enum ArchitectureDialog {
     NewDomain { name: String, fresh: bool, problem: Option<String> },
     /// Asks before something is gone from the model, and tells what goes with it.
     Delete { kind: Kind, id: Id, name: String, gone: Vec<(String, Vec<String>)>, problem: Option<String> },
+    Knowledge(super::KnowledgeDialog),
 }
 
 pub fn level_word(l: Level) -> &'static str {
@@ -26,7 +27,7 @@ pub fn level_word(l: Level) -> &'static str {
 }
 
 /// A field with its name above. The first one gets the keyboard.
-fn field(ui: &mut Ui, label: &str, text: &mut String, fresh: Option<&mut bool>) -> egui::Response {
+pub(super) fn field(ui: &mut Ui, label: &str, text: &mut String, fresh: Option<&mut bool>) -> egui::Response {
     ui.label(RichText::new(label).size(12.0));
     let edit = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 5)));
     edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
@@ -34,6 +35,51 @@ fn field(ui: &mut Ui, label: &str, text: &mut String, fresh: Option<&mut bool>) 
         edit.request_focus();
     }
     edit
+}
+
+/// What a change does besides what it's for, in groups with a title. `asked` are those that it's for, and `changed` is
+/// the title for others that only lose something.
+pub(super) fn consequences(m: &Model, set: &ChangeSet, asked: &[Id], changed: &str) -> Vec<(String, Vec<String>)> {
+    let mut gone: Vec<(String, Vec<String>)> = vec![];
+    let mut note = |what: &str, name: String| match gone.iter_mut().find(|g| g.0 == what) {
+        Some(g) => g.1.push(name),
+        None => gone.push((what.into(), vec![name])),
+    };
+    for c in set.changes.iter().filter(|c| !asked.contains(&c.id)) {
+        match (&c.before, &c.after) {
+            (Some(Record::Object(o)), None) if o.kind != crate::architecture::ObjectKind::Root => {
+                note(t("arch.goes_objects", "Objects inside it"), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
+            }
+            (Some(Record::Connection(k)), None) => note(t("arch.goes_connections", "Connections"), super::connection_name(m, &k.id)),
+            (Some(Record::Diagram(d)), None) => note(t("arch.goes_diagrams", "Diagrams inside it"), d.name.clone()),
+            (Some(Record::Diagram(d)), Some(_)) => note(t("arch.goes_from", "It disappears from"), d.name.clone()),
+            (Some(r), None) if c.kind != Kind::Object => note(t("arch.goes_rest", "Also deleted"), m.title(r)),
+            (Some(r @ Record::Connection(k)), Some(_)) if k.via.as_ref().is_some_and(|v| asked.contains(v)) => {
+                note(t("arch.goes_via", "No longer goes through it"), m.title(r))
+            }
+            (Some(Record::Connection(k)), Some(_)) => note(changed, super::connection_name(m, &k.id)),
+            (Some(r), Some(_)) => note(changed, m.title(r)),
+            _ => {}
+        }
+    }
+    gone
+}
+
+pub(super) fn consequence_list(ui: &mut Ui, gone: &[(String, Vec<String>)]) {
+    /// More than this nobody reads.
+    const MOST: usize = 100;
+    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+        for (what, names) in gone {
+            ui.add_space(2.0);
+            ui.label(RichText::new(format!("{what} ({})", names.len())).strong().size(13.0));
+            for n in names.iter().take(MOST) {
+                ui.label(RichText::new(format!("·  {}", visual(n))).size(13.0));
+            }
+            if names.len() > MOST {
+                ui.label(RichText::new(fill("arch.and_more", ", and {count} more", &[("count", &(names.len() - MOST).to_string())]).trim_start_matches(", ")).size(13.0));
+            }
+        }
+    });
 }
 
 fn entered(ui: &Ui, e: &egui::Response) -> bool {
@@ -68,39 +114,9 @@ impl App {
         let Some(s) = self.session() else { return };
         let m = s.model();
         let name = m.name_of(kind, id);
-        let mut gone: Vec<(String, Vec<String>)> = vec![];
-        let mut note = |what: String, name: String| match gone.iter_mut().find(|g| g.0 == what) {
-            Some(g) => g.1.push(name),
-            None => gone.push((what, vec![name])),
-        };
-        let problem = match would(m, &[Command::Delete { kind, id: id.into() }], now_ms()) {
-            Err(e) => Some(e.message),
-            Ok(set) => {
-                for c in &set.changes {
-                    if c.id == id && c.kind == kind {
-                        continue;
-                    }
-                    match (&c.before, &c.after) {
-                        (Some(Record::Object(o)), None) if o.kind != crate::architecture::ObjectKind::Root => {
-                            note(t("arch.goes_objects", "Objects inside it").into(), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
-                        }
-                        (Some(Record::Connection(k)), None) => {
-                            let ends = super::from_to(&m.name_of(Kind::Object, &k.from), &m.name_of(Kind::Object, &k.to));
-                            let name = if k.name.is_empty() { ends } else { format!("{} ({ends})", k.name) };
-                            note(t("arch.goes_connections", "Connections").into(), name);
-                        }
-                        (Some(Record::Diagram(d)), None) => note(t("arch.goes_diagrams", "Diagrams inside it").into(), d.name.clone()),
-                        (Some(Record::Diagram(d)), Some(_)) => note(t("arch.goes_from", "It disappears from").into(), d.name.clone()),
-                        (Some(r), None) if c.kind != Kind::Object => note(t("arch.goes_rest", "Also deleted").into(), m.title(r)),
-                        (Some(r @ Record::Connection(k)), Some(_)) if k.via.as_deref() == Some(id) => {
-                            note(t("arch.goes_via", "No longer goes through it").into(), m.title(r))
-                        }
-                        (Some(r), Some(_)) => note(t("arch.goes_changed", "Also changed").into(), m.title(r)),
-                        _ => {}
-                    }
-                }
-                None
-            }
+        let (gone, problem) = match would(m, &[Command::Delete { kind, id: id.into() }], now_ms()) {
+            Err(e) => (vec![], Some(e.message)),
+            Ok(set) => (consequences(m, &set, &[id.into()], t("arch.goes_changed", "Also changed")), None),
         };
         self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Delete { kind, id: id.into(), name, gone, problem }));
     }
@@ -109,6 +125,7 @@ impl App {
     pub(crate) fn architecture_dialog(&mut self, ui: &mut Ui, d: &mut ArchitectureDialog) -> bool {
         let cancel = |ui: &mut Ui| ui.button(t("buttons.cancel", "Cancel")).clicked();
         match d {
+            ArchitectureDialog::Knowledge(d) => self.knowledge_dialog(ui, d),
             ArchitectureDialog::NewProject { landscape, domain, diagram, fresh } => {
                 ui.set_width(360.0);
                 ui.heading(t("arch.new_project", "New architecture project"));
@@ -206,15 +223,7 @@ impl App {
                     None => {
                         let en = "“{name}” is deleted from every diagram. To only take it off this one, use Remove from diagram.";
                         wrapped(ui, &fill_plain("arch.delete_about", en, &[("name", name)]), |t| t);
-                        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                            for (what, names) in gone.iter() {
-                                ui.add_space(2.0);
-                                ui.label(RichText::new(format!("{what} ({})", names.len())).strong().size(13.0));
-                                for n in names {
-                                    ui.label(RichText::new(format!("·  {}", visual(n))).size(13.0));
-                                }
-                            }
-                        });
+                        consequence_list(ui, gone);
                     }
                 }
                 ui.add_space(6.0);
