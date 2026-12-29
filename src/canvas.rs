@@ -1747,7 +1747,9 @@ impl App {
         self.canvas.rect = rect;
         self.canvas.frame += 1;
         self.canvas.time = ctx.input(|i| i.time);
-        if std::mem::take(&mut self.canvas.pending_fit) {
+        if self.canvas.pending_fit {
+            // how wide the sides are is only known after the first frame of the app, and with the model there's always one
+            self.canvas.pending_fit = self.arch.is_some() && self.canvas.left == 0.0;
             self.fit(false);
         }
         let response = ui.interact(rect, ui.scope_id().with("canvas"), Sense::click_and_drag());
