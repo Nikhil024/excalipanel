@@ -45,34 +45,96 @@ pub struct Project {
     pub extra: Map<String, Value>,
 }
 
-/// Everything that a version or a draft has its own copy of. Copying it is cheap, as the records are shared.
+/// The records of one kind by their ids. Copies share the whole of it until one of them changes, as the interface has a copy
+/// for each frame and every transaction works on one. It's used like the map that's in it.
+#[derive(Debug)]
+pub struct Shared<T>(Arc<BTreeMap<Id, Arc<T>>>);
+
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Shared(self.0.clone())
+    }
+}
+
+impl<T> Default for Shared<T> {
+    fn default() -> Self {
+        Shared(Arc::default())
+    }
+}
+
+impl<T: PartialEq> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        // most records of two models are the very same, so they aren't looked into
+        self.same(other) || self.len() == other.len() && self.iter().zip(other.iter()).all(|(a, b)| a.0 == b.0 && (Arc::ptr_eq(a.1, b.1) || a.1 == b.1))
+    }
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = BTreeMap<Id, Arc<T>>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<T> std::ops::DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<T> From<BTreeMap<Id, Arc<T>>> for Shared<T> {
+    fn from(m: BTreeMap<Id, Arc<T>>) -> Self {
+        Shared(Arc::new(m))
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Shared<T> {
+    type Item = (&'a Id, &'a Arc<T>);
+    type IntoIter = std::collections::btree_map::Iter<'a, Id, Arc<T>>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<T> Shared<T> {
+    /// Whether nothing in it can differ, without looking.
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+fn no_records<T>(s: &Shared<T>) -> bool {
+    s.is_empty()
+}
+
+/// Everything that a version or a draft has its own copy of. Copying it is cheap, as all that's in it is shared.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Model {
     #[serde(with = "arc")]
     pub landscape: Arc<Landscape>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub domains: BTreeMap<Id, Arc<Domain>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub objects: BTreeMap<Id, Arc<Object>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub connections: BTreeMap<Id, Arc<Connection>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub diagrams: BTreeMap<Id, Arc<Diagram>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub diagram_groups: BTreeMap<Id, Arc<DiagramGroup>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub flows: BTreeMap<Id, Arc<Flow>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub tag_groups: BTreeMap<Id, Arc<TagGroup>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub tags: BTreeMap<Id, Arc<Tag>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub technologies: BTreeMap<Id, Arc<Technology>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub teams: BTreeMap<Id, Arc<Team>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
-    pub decisions: BTreeMap<Id, Arc<Decision>>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub domains: Shared<Domain>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub objects: Shared<Object>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub connections: Shared<Connection>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub diagrams: Shared<Diagram>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub diagram_groups: Shared<DiagramGroup>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub flows: Shared<Flow>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub tag_groups: Shared<TagGroup>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub tags: Shared<Tag>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub technologies: Shared<Technology>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub teams: Shared<Team>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub decisions: Shared<Decision>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -890,20 +952,21 @@ macro_rules! records {
                 }
                 $({
                     let (a, b) = (&self.$collection, &to.$collection);
+                    let same = a.same(b);
                     let change = |id: &Id, x: Option<&Arc<$kind>>, y: Option<&Arc<$kind>>| super::Change {
                         kind: Kind::$kind,
                         id: id.clone(),
                         before: x.cloned().map(Record::$kind),
                         after: y.cloned().map(Record::$kind),
                     };
-                    for (id, x) in a {
+                    for (id, x) in a.iter().filter(|_| !same) {
                         // most are the very same, so they aren't looked into
                         match b.get(id) {
                             Some(y) if Arc::ptr_eq(x, y) || x == y => {}
                             y => out.push(change(id, Some(x), y)),
                         }
                     }
-                    out.extend(b.iter().filter(|(id, _)| !a.contains_key(*id)).map(|(id, y)| change(id, None, Some(y))));
+                    out.extend(b.iter().filter(|(id, _)| !same && !a.contains_key(*id)).map(|(id, y)| change(id, None, Some(y))));
                 })*
                 out
             }
@@ -1003,17 +1066,16 @@ mod by_id {
 
 /// The same for records that are shared.
 mod shared {
-    use super::{Arc, BTreeMap, Id, Keyed, by_id};
+    use super::{Arc, Id, Keyed, Shared, by_id};
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub fn serialize<T: Serialize, S: Serializer>(map: &BTreeMap<Id, Arc<T>>, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_map(map.iter().map(|(id, v)| (id, &**v)))
+    pub fn serialize<T: Serialize, S: Serializer>(all: &Shared<T>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(all.iter().map(|(id, v)| (id, &**v)))
     }
 
-    pub fn deserialize<'de, T: Keyed + Deserialize<'de>, D: Deserializer<'de>>(
-        d: D,
-    ) -> Result<BTreeMap<Id, Arc<T>>, D::Error> {
-        Ok(by_id::deserialize(d)?.into_iter().map(|(id, v)| (id, Arc::new(v))).collect())
+    pub fn deserialize<'de, T: Keyed + Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Shared<T>, D::Error> {
+        let all = by_id::deserialize(d)?;
+        Ok(all.into_iter().map(|(id, v): (Id, T)| (id, Arc::new(v))).collect::<std::collections::BTreeMap<_, _>>().into())
     }
 }
 
