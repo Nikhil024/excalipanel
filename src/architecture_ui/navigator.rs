@@ -166,9 +166,9 @@ impl App {
         // the first steps are below it
         let below = if self.prefs.skip_first_steps { 0.0 } else { 152.0 };
         let height = (ui.available_height() - below).max(120.0);
-        egui::ScrollArea::vertical().auto_shrink(false).max_height(height).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            for l in &lines {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        egui::ScrollArea::vertical().auto_shrink(false).max_height(height).show_rows(ui, 26.0, lines.len(), |ui, seen| {
+            for l in &lines[seen] {
                 let width = ui.available_width();
                 let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click_and_drag());
                 let x = r.left() + l.depth as f32 * 14.0;
@@ -231,6 +231,7 @@ impl App {
                 ui.label(RichText::new(t("search.noMatch", "No matches found...")).weak());
             }
         });
+        ui.spacing_mut().item_spacing.y = 6.0;
         self.first_steps(ui);
         if let Some(name) = named {
             let n = self.architecture.navigator.naming.take();
@@ -297,6 +298,9 @@ impl App {
             if item(ui, t("arch.open_in_tab", "Open in a new tab"), "") {
                 out = Some(Wanted::OpenInTab(l.id.clone()));
             }
+        }
+        if matches!(l.kind, Kind::Diagram | Kind::Object) && item(ui, t("arch.documentation", "Documentation…"), "") {
+            self.write_about(l.kind, &l.id);
         }
         let scope = match l.kind {
             Kind::Domain => self.session().and_then(|s| Some(s.model().domains.get(&l.id)?.root.clone())),

@@ -126,7 +126,7 @@ impl App {
 
     /// Labels are where what they're on is.
     fn on_map(&self) -> impl Iterator<Item = &Element> {
-        self.ed.elements().iter().map(|e| &**e).filter(|e| e.container_id.is_none())
+        self.ed.elements().iter().map(|e| &**e).filter(|e| e.container_id.is_none() && !self.ed.is_veiled(e))
     }
 
     pub fn show_minimap(&mut self, ui: &mut Ui) {

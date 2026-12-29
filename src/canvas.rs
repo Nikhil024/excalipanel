@@ -2041,6 +2041,10 @@ impl App {
             _ => self.canvas.flow.iter().flat_map(|f| f.new.iter().cloned()).collect(),
         };
         for e in &elements {
+            let seen_as = self.ed.veil.get(&e.id).copied().unwrap_or(1.0);
+            if seen_as == 0.0 {
+                continue;
+            }
             if e.kind == Kind::Frame {
                 self.paint_frame(painter, e, if erasing.contains(&e.id) { 0.2 } else { 1.0 });
                 continue;
@@ -2160,7 +2164,7 @@ impl App {
                 (snap(origin.y) + (r.y as f64 * k) as f32) / ppp,
             );
             let size = vec2((r.w as f64 * k) as f32, (r.h as f64 * k) as f32) / ppp;
-            let mut alpha = (e.opacity / 100.0).clamp(0.0, 1.0);
+            let mut alpha = (e.opacity / 100.0).clamp(0.0, 1.0) * seen_as;
             if erasing.contains(&e.id) {
                 alpha *= 0.2;
             }

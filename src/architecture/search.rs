@@ -1,0 +1,114 @@
+//! Finds things all over a model by their names and by what they're in.
+
+use super::{Diagram, Graph, Id, Kind, Model, ObjectKind, Project, flows, plain_name};
+
+/// Where something that was found is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Target {
+    Domain(Id),
+    Object(Id),
+    Connection(Id),
+    Diagram(Id),
+    Flow(Id),
+    Step { flow: Id, step: Id },
+    /// A diagram of a draft. What's in drafts has the same ids as in the project itself.
+    Draft { draft: Id, diagram: Id },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub target: Target,
+    pub name: String,
+    /// What it's in, from the domain down.
+    pub place: String,
+    /// The fewer the better.
+    rank: (usize, usize),
+}
+
+/// The domain and all the objects that something is in, and the object itself.
+fn place_of(m: &Model, object: &str) -> String {
+    let Some(o) = m.objects.get(object) else { return String::new() };
+    let domain = m.domains.get(&o.domain).map(|d| d.name.clone()).unwrap_or_default();
+    if o.kind == ObjectKind::Root { domain } else { format!("{domain} / {}", m.path_of(object)) }
+}
+
+/// What fits all the words, wherever in a name and its place they are, the best first. `on` leaves out what isn't on that
+/// diagram.
+pub fn search(p: &Project, g: &Graph, text: &str, on: Option<&Diagram>) -> Vec<Hit> {
+    let m = &p.model;
+    let wanted = plain_name(text);
+    let words: Vec<&str> = wanted.split_whitespace().collect();
+    if words.is_empty() {
+        return vec![];
+    }
+    let mut out: Vec<Hit> = vec![];
+    // an earlier kind comes first among those that fit as well
+    let mut add = |order: usize, target: Target, name: String, place: String| {
+        let plain = plain_name(&name);
+        let whole = format!("{plain} {}", plain_name(&place));
+        // something of its own name has to fit, or all that's in a system would be found by the name of that
+        if !words.iter().all(|w| whole.contains(w)) || !words.iter().any(|w| plain.contains(w)) {
+            return;
+        }
+        let rank = match () {
+            _ if plain == wanted => 0,
+            _ if plain.starts_with(&wanted) => 1,
+            _ if plain.contains(&wanted) => 2,
+            _ if words.iter().all(|w| plain.contains(w)) => 3,
+            _ => 4,
+        };
+        out.push(Hit { target, name, place, rank: (rank, order) });
+    };
+    let objects: Vec<&Id> = on.map(|d| d.placements.values().map(|p| &p.object).collect()).unwrap_or_else(|| m.objects.keys().collect());
+    for o in objects.into_iter().filter_map(|o| m.objects.get(o)).filter(|o| o.kind != ObjectKind::Root) {
+        let above = o.parent.as_ref().map(|p| place_of(m, p)).unwrap_or_default();
+        add(0, Target::Object(o.id.clone()), o.name.clone(), above);
+    }
+    let connections: Vec<&Id> = on.map(|d| d.edges.values().map(|e| &e.connection).collect()).unwrap_or_else(|| m.connections.keys().collect());
+    for c in connections.into_iter().filter_map(|c| m.connections.get(c)) {
+        let ends = [&c.from, &c.to].map(|o| m.name_of(Kind::Object, o));
+        let name = if c.name.trim().is_empty() { format!("{} to {}", ends[0], ends[1]) } else { c.name.clone() };
+        add(2, Target::Connection(c.id.clone()), name, format!("{} to {}", ends[0], ends[1]));
+    }
+    for f in m.flows.values().filter(|f| on.is_none_or(|d| f.diagram == d.id)) {
+        let place = m.diagrams.get(&f.diagram).map(|d| format!("{} / {}", place_of(m, &d.scope), d.name)).unwrap_or_default();
+        let numbers = flows::numbers(&f.steps);
+        for s in flows::all(&f.steps).into_iter().filter(|s| !s.title.trim().is_empty()) {
+            let place = format!("{place} / {} / {}", f.name, numbers[&s.id]);
+            add(4, Target::Step { flow: f.id.clone(), step: s.id.clone() }, s.title.clone(), place);
+        }
+        add(3, Target::Flow(f.id.clone()), f.name.clone(), place);
+    }
+    if on.is_none() {
+        for d in m.domains.values() {
+            add(5, Target::Domain(d.id.clone()), d.name.clone(), String::new());
+        }
+        for d in m.diagrams.values() {
+            add(1, Target::Diagram(d.id.clone()), d.name.clone(), place_of(m, &d.scope));
+        }
+        for x in &p.drafts {
+            // those that are the same as in the project are found there
+            for d in x.model.diagrams.values().filter(|d| m.diagrams.get(&d.id) != Some(d)) {
+                add(6, Target::Draft { draft: x.id.clone(), diagram: d.id.clone() }, d.name.clone(), format!("{} / {}", x.name, place_of(&x.model, &d.scope)));
+            }
+        }
+    }
+    // those that are drawn before those that aren't
+    let nowhere = |t: &Target| matches!(t, Target::Object(o) if g.shown_in(o).is_empty()) || matches!(t, Target::Connection(c) if g.drawn_in(c).is_empty());
+    out.sort_by_cached_key(|h| (h.rank, nowhere(&h.target), plain_name(&h.name), plain_name(&h.place)));
+    out.dedup_by(|a, b| a.target == b.target);
+    out
+}
+
+impl Hit {
+    /// The kind of record it is, with its id.
+    pub fn record(&self) -> (Kind, &Id) {
+        match &self.target {
+            Target::Domain(id) => (Kind::Domain, id),
+            Target::Object(id) => (Kind::Object, id),
+            Target::Connection(id) => (Kind::Connection, id),
+            Target::Diagram(id) | Target::Draft { diagram: id, .. } => (Kind::Diagram, id),
+            Target::Flow(id) | Target::Step { flow: id, .. } => (Kind::Flow, id),
+        }
+    }
+}

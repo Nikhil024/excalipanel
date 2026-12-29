@@ -74,6 +74,11 @@ project from a newer version of the app isn't opened, and isn't changed. What th
 
 What you copy from a diagram to a drawing is only shapes there.
 
+## More
+
+- [Tables of all objects and connections](inventory.md), to find, change and tidy up many at once
+- [Documentation, links, tags, technologies and teams](knowledge.md)
+
 ## Not there yet
 
 - These texts are only in English. The rest of the app still is in 30 languages

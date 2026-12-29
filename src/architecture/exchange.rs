@@ -289,7 +289,7 @@ impl Left {
 pub fn is_local(url: &str) -> bool {
     let u = url.trim();
     let drive = u.len() > 2 && u.as_bytes()[0].is_ascii_alphabetic() && u.as_bytes()[1] == b':' && matches!(u.as_bytes()[2], b'\\' | b'/');
-    drive || u.starts_with(['/', '\\', '~', '.']) || u.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:"))
+    super::links::is_local(u) || drive || u.starts_with(['/', '\\', '~', '.']) || u.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:"))
 }
 
 /// Whether something in an address is meant to be secret.

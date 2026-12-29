@@ -3,6 +3,7 @@
 use super::flows::{Chosen, about, along, badge_width, paint_badge, step_icon, step_name, step_word, trouble_text};
 use crate::app::{App, Tool};
 use crate::architecture::flows::{self, Along, Closed, Lit, Player};
+use crate::architecture::overlay::Overlay;
 use crate::architecture::{Flow, Id, Kind, Model, Step, StepKind};
 use crate::editor::Ids;
 use crate::geom::{Bounds, Pt, add};
@@ -23,6 +24,7 @@ struct Before {
     trail: Vec<Id>,
     left: HashMap<Id, ((Pt, f64), Ids)>,
     only_looks: bool,
+    overlay: Overlay,
 }
 
 /// A flow that's being told.
@@ -62,6 +64,7 @@ impl App {
             trail: v.trail.clone(),
             left: v.left.clone(),
             only_looks: self.view,
+            overlay: self.architecture.filters.overlay.clone(),
         };
         let project = v.project;
         self.architecture.chooser = None;
@@ -87,6 +90,7 @@ impl App {
     pub fn stop_flow(&mut self, back: bool) {
         let Some(p) = self.architecture.flows.playing.take() else { return };
         self.view = p.before.only_looks;
+        self.architecture.filters.reveal = false;
         if self.architecture.flows.editing.as_deref() == Some(p.player.flow()) {
             self.architecture.flows.chosen = Some(Chosen::Step(p.player.at().into()));
         }
@@ -97,6 +101,8 @@ impl App {
         if !there {
             return;
         }
+        // what was filtered before is again, whatever was done meanwhile
+        self.architecture.filters.restore(p.before.overlay, p.project, &p.before.diagram);
         if self.arch.as_ref().and_then(|v| v.diagram.as_ref()) != Some(&p.before.diagram) {
             self.enter(&p.before.diagram);
         }
@@ -238,6 +244,7 @@ impl App {
         if let Some(x) = flows::trouble(m, f, s) {
             ui.colored_label(BAD, RichText::new(trouble_text(&s.kind, x)).size(12.5));
         }
+        self.warn_of_filters(ui, m);
         if details && !s.detail.is_empty() {
             egui::ScrollArea::vertical().id_salt(&s.id).max_height(130.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -245,6 +252,33 @@ impl App {
             });
         }
         self.ways_on(ui, m, f, s, &numbers);
+    }
+
+    /// The placements and edges that the step that's told is about.
+    pub(super) fn parts_of_step(&self) -> Vec<Id> {
+        let (Some(p), Some(s)) = (&self.architecture.flows.playing, self.session()) else { return vec![] };
+        let m = s.model();
+        let Some((f, s)) = m.flows.get(p.player.flow()).zip(p.player.step(m)) else { return vec![] };
+        let lit = flows::lit(m, f, s);
+        lit.placements.into_iter().chain(lit.edges.into_keys()).collect()
+    }
+
+    /// Tells if what the step is about can't be seen, and offers to show it for as long as the flow is told.
+    fn warn_of_filters(&mut self, ui: &mut Ui, m: &Model) {
+        let hidden = self.hidden_parts_of_step();
+        let (Some(d), false) = (self.diagram(), hidden.is_empty()) else { return };
+        let mut names: Vec<String> = hidden.iter().filter_map(|p| Some(m.name_of(Kind::Object, &d.placements.get(p)?.object))).collect();
+        if names.is_empty() {
+            names = hidden.iter().filter_map(|e| Some(super::connection_name(m, &d.edges.get(e)?.connection))).collect();
+        }
+        ui.horizontal(|ui| {
+            let mut on = self.architecture.filters.reveal;
+            if ui.checkbox(&mut on, t("arch.reveal", "Show what steps need")).on_hover_text(t("arch.reveal_about", "Only while the flow is told. The filters stay as they are.")).changed() {
+                self.architecture.filters.reveal = on;
+            }
+            let text = fill("arch.step_hidden", "Filters hide {names}", &[("names", &names.join(", "))]);
+            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(BAD)).truncate());
+        });
     }
 
     /// The kind of step, and who has to do with it.
@@ -377,7 +411,11 @@ impl App {
             _ => None,
         };
         let step = now.as_deref().and_then(|id| flows::step(&f.steps, id));
-        let lit = step.map(|s| flows::lit(&m, &f, s)).unwrap_or_default();
+        let mut lit = step.map(|s| flows::lit(&m, &f, s)).unwrap_or_default();
+        if !self.architecture.filters.reveal {
+            lit.placements.retain(|p| !self.is_veiled(p));
+            lit.edges.retain(|e, _| !self.is_veiled(e));
+        }
         if self.architecture.flows.playing.as_ref().is_some_and(|p| p.look) {
             self.bring_in_view(ui, &lit);
         }
@@ -488,7 +526,7 @@ impl App {
         let numbers = flows::numbers(&f.steps);
         let mut clicked = None;
         for (at, steps) in flows::on_canvas(m, f) {
-            let Some(e) = self.ed.get(&at).cloned() else { continue };
+            let Some(e) = self.ed.get(&at).filter(|e| !self.ed.is_veiled(e)).cloned() else { continue };
             let widths: Vec<f32> = steps.iter().map(|s| badge_width(ui, &numbers[s])).collect();
             // in rows of a few
             let rows: Vec<Vec<usize>> = (0..steps.len()).collect::<Vec<_>>().chunks(5).map(<[usize]>::to_vec).collect();

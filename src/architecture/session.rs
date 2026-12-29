@@ -1,5 +1,6 @@
 //! A project while it's open: one model for all tabs that show it, with its history and its file.
 
+use super::files_of;
 use super::{
     Camera, ChangeSet, Command, Domain, Error, Graph, Id, Landscape, Model, Object, ObjectKind, Project, ReadError, Record,
     Transaction, refit, run, swap, tried,
@@ -113,9 +114,13 @@ impl Session {
         self.saved = Some(self.state);
     }
 
-    /// What goes into the file.
+    /// What goes into the file. Images that nothing shows any more are left out, but are still here to be brought back.
     pub fn text(&self) -> String {
-        self.project.to_file()
+        let p = &self.project;
+        let models = [&p.model].into_iter().chain(p.versions.iter().map(|v| &*v.model)).chain(p.drafts.iter().flat_map(|d| [&*d.base, &d.model]));
+        let mut used = Files::default();
+        models.for_each(|m| used.extend(files_of(m, &p.files)));
+        if used.len() == p.files.len() { p.to_file() } else { Project { files: used, ..p.clone() }.to_file() }
     }
 
     pub fn project(&self) -> &Project {

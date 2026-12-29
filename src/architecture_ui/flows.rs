@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 pub(super) const WIDTH: f32 = 300.0;
 const ROW: f32 = 28.0;
-const FLOWS: &str = "O4.5 5 2 2 O15.5 15 2 2 M6.5 5 L12.5 5 C17.5 5 17.5 10 12.5 10 L7.5 10 C2.5 10 2.5 15 7.5 15 L13.5 15";
+pub(super) const FLOWS: &str = "O4.5 5 2 2 O15.5 15 2 2 M6.5 5 L12.5 5 C17.5 5 17.5 10 12.5 10 L7.5 10 C2.5 10 2.5 15 7.5 15 L13.5 15";
 const CHOICE: &str = "M2.5 10 L6 10 M6 10 C10 10 9 4.5 13 4.5 L17.5 4.5 M6 10 C10 10 9 15.5 13 15.5 L17.5 15.5";
 const PARALLEL: &str = "M2.5 10 L7 10 M7 4 L7 16 M7 5 L17.5 5 M7 15 L17.5 15";
 const GRIP: &str = "F O7.5 5 1.2 1.2 O12.5 5 1.2 1.2 O7.5 10 1.2 1.2 O12.5 10 1.2 1.2 O7.5 15 1.2 1.2 O12.5 15 1.2 1.2";
@@ -259,9 +259,14 @@ impl App {
         self.settle();
         let f = &mut self.architecture.flows;
         (f.open, f.editing, f.chosen) = (true, Some(id.into()), None);
+        self.note_opened(id);
     }
 
-    fn duplicate_flow(&mut self, id: &str) {
+    pub(super) fn choose_step(&mut self, id: &str) {
+        self.architecture.flows.chosen = Some(Chosen::Step(id.into()));
+    }
+
+    pub(super) fn duplicate_flow(&mut self, id: &str) {
         self.settle();
         let Some(m) = self.session().map(|s| s.model().clone()) else { return };
         let Some(f) = m.flows.get(id) else { return };
@@ -286,10 +291,10 @@ impl App {
         self.carry_out(&label, all.iter().enumerate().filter(|(i, f)| f.order != *i as f64).map(patch).collect());
     }
 
-    fn delete_flow(&mut self, id: &str) {
+    pub(super) fn delete_flow(&mut self, id: &str) {
         self.settle();
         let Some(name) = self.session().and_then(|s| Some(s.model().flows.get(id)?.name.clone())) else { return };
-        if self.carry_out(&format!("Delete flow {name}"), vec![Command::Delete { kind: Kind::Flow, id: id.into() }]) {
+        if self.carry_out_asking(&format!("Delete flow {name}"), vec![Command::Delete { kind: Kind::Flow, id: id.into() }]) {
             self.tell(fill("arch.flow_deleted", "Deleted the flow “{name}”. Undo brings it back.", &[("name", &name)]));
         }
     }

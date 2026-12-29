@@ -5,7 +5,7 @@
 
 use super::{
     Command, Connection, Diagram, Direction, EdgeView, Id, Kind as Records, Model, Object, ObjectKind, Placement, Route,
-    Status, Style, depth_of_frame, fitted, members,
+    Status, Style, depth_of_frame, fitted, members, technologies,
 };
 use crate::editor::{ArrowType, Editor, arrow_type, global_points, set_arrow_type, set_global_points};
 use crate::geom::*;
@@ -21,6 +21,8 @@ pub const KEY: &str = "excalipanel";
 /// How large an object is at first.
 pub const SIZE: [f64; 2] = [240.0, 150.0];
 const GROUP_SIZE: [f64; 2] = [560.0, 380.0];
+/// The side of the icon of a technology.
+const ICON: f64 = 24.0;
 const FONT: i64 = 5;
 const INK: &str = "#1e1e1e";
 const FAINT: &str = "#495057";
@@ -75,6 +77,12 @@ pub fn status_mark(s: Status) -> Option<(&'static str, &'static str, &'static st
     }
 }
 
+/// What can be read on a colour.
+pub fn ink_on(color: &str) -> &'static str {
+    let light = |c: crate::color::Rgba| c.3 < 128 || 0.299 * c.0 as f64 + 0.587 * c.1 as f64 + 0.114 * c.2 as f64 > 140.0;
+    if crate::color::parse(color).is_none_or(light) { INK } else { "#ffffff" }
+}
+
 /// The id of the text with an object's or a connection's name.
 pub fn name_id(id: &str) -> Id {
     format!("{id}-name")
@@ -105,6 +113,13 @@ pub fn part(e: &Element) -> Option<Part> {
         return Some(Part::Edge { edge: get("edge")?, connection });
     }
     get("role").map(|_| Part::Other)
+}
+
+/// The placement or the edge that an element is shown for, also if it's only a part of it. Nothing for the user's own.
+pub fn stands_with(e: &Element) -> Option<Id> {
+    let m = mark(e)?;
+    let own = ["placement", "edge", "of"].iter().find_map(|k| m.get(*k)?.as_str());
+    own.map(Into::into).or_else(|| e.container_id.clone())
 }
 
 /// Elements of a drawing whose mark isn't one of this app's. They stay as they are.
@@ -253,6 +268,36 @@ fn pill(out: &mut Vec<Element>, of: &str, role: &str, s: &str, (ink, fill): (&st
     w + 12.0
 }
 
+/// The icon of a technology, in place of that of the kind.
+fn technology(icon: &technologies::Icon, of: &str, at: Pt) -> Vec<Element> {
+    let new = |kind: Kind, role: &str| {
+        let mut e = element(kind, format!("{of}-{role}"), json!({ "of": of, "role": role }));
+        ([e.x, e.y], e.width, e.height) = (at, ICON, ICON);
+        (e.stroke_width, e.roughness) = (1.0, 0.0);
+        e
+    };
+    match icon {
+        technologies::Icon::Picture(file) => {
+            let mut e = new(Kind::Image, "icon");
+            (e.file_id, e.scale) = (Some(file.clone()), Some([1.0, 1.0]));
+            e.stroke_color = "transparent".into();
+            e.extra.insert("status".into(), json!("saved"));
+            vec![e]
+        }
+        technologies::Icon::Badge(letters, color) => {
+            let mut b = new(Kind::Rectangle, "icon");
+            (b.stroke_color, b.background_color, b.fill_style) = (color.to_string(), color.to_string(), "solid".into());
+            b.roundness = Some(Roundness { kind: 3, value: None });
+            let size = if letters.chars().count() > 2 { 9.5 } else { 13.0 };
+            let mut t = label(format!("{of}-letters"), letters, size, json!({ "of": of, "role": "letters" }));
+            (t.width, t.height) = text::measure(FONT, size, 1.25, letters);
+            [t.x, t.y] = [at[0] + (ICON - t.width) / 2.0, at[1] + (ICON - t.height) / 2.0];
+            t.stroke_color = "#ffffff".into();
+            vec![b, t]
+        }
+    }
+}
+
 /// What's shown on a connection besides its name: what it goes through, its technologies and its tags, in rows below.
 fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) -> Vec<Element> {
     let mut rows: Vec<Vec<(String, String, String, String)>> = vec![];
@@ -270,7 +315,7 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
     }
     let tag = |(i, t): (usize, &Arc<super::Tag>)| {
         let color = if t.color.is_empty() { "#e9ecef" } else { &t.color };
-        (format!("tag{i}"), t.name.clone(), INK.to_string(), color.to_string())
+        (format!("tag{i}"), t.name.clone(), ink_on(color).to_string(), color.to_string())
     };
     let tags: Vec<_> = c.tags.iter().filter_map(|t| m.tags.get(t)).enumerate().map(tag).collect();
     rows.extend((!tags.is_empty()).then_some(tags));
@@ -300,7 +345,7 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
 }
 
 /// What's shown on an object besides its name. Can't be selected, and follows it.
-fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
+fn details(m: &Model, files: &Files, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
     let mut out: Vec<Element> = vec![];
     let id = |role: &str| format!("{}-{role}", r.id);
     let mark = |role: &str| json!({ "of": r.id, "role": role });
@@ -347,8 +392,10 @@ fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
             out.push(text_at("caption", &s, 14.0, INK, &|w, _| [mid - w / 2.0, y]));
         }
     }
-    let (lines, rounds) = glyph(o.kind);
     let at = [r.x + 10.0, r.y + 10.0];
+    let icon = technologies::shown_on(m, o).filter(|_| o.kind != ObjectKind::Group).and_then(|t| technologies::icon(t, files));
+    out.extend(icon.iter().flat_map(|i| technology(i, &r.id, at)));
+    let (lines, rounds) = if icon.is_none() { glyph(o.kind) } else { (&[][..], &[][..]) };
     let k = 0.9;
     let thin = |e: &mut Element| {
         (e.stroke_width, e.roughness) = (1.5, 0.0);
@@ -372,23 +419,31 @@ fn details(m: &Model, o: &Object, r: &Element, name: &Element) -> Vec<Element> {
     if let Some((s, ink, fill)) = status_mark(o.status) {
         pill(&mut out, &r.id, "status", s, (ink, fill), [r.x + r.width - 8.0, r.y + 9.0], true);
     }
-    let mut x = r.x + 10.0;
-    let mut end = r.x + r.width - 10.0;
-    for (i, t) in o.teams.iter().filter_map(|t| m.teams.get(t)).enumerate() {
-        let color = if t.color.is_empty() { FAINT } else { &t.color };
-        let w = text::measure(FONT, 12.0, 1.25, &t.name).0 + 12.0;
-        if end - w < x {
-            break;
-        }
-        end -= pill(&mut out, &r.id, &format!("team{i}"), &t.name, (color, "#ffffff"), [end, bottom - 27.0], true) + 6.0;
-    }
-    for (i, t) in o.tags.iter().filter_map(|t| m.tags.get(t)).enumerate() {
-        let w = text::measure(FONT, 12.0, 1.25, &t.name).0 + 12.0;
-        if x + w > end {
-            break;
-        }
+    // tags from the left and teams from the right, and how many there's no room for. The way into it is at the right of these
+    let (mut x, mut end) = (r.x + 10.0, r.x + r.width - if o.kind.level_inside().is_some() { 46.0 } else { 10.0 });
+    let (tags, teams): (Vec<_>, Vec<_>) = (o.tags.iter().filter_map(|t| m.tags.get(t)).collect(), o.teams.iter().filter_map(|t| m.teams.get(t)).collect());
+    let width = |s: &str| text::measure(FONT, 12.0, 1.25, s).0 + 18.0;
+    let all: f64 = tags.iter().map(|t| width(&t.name)).chain(teams.iter().map(|t| width(&t.name))).sum();
+    let mut room = end - x + 6.0 - if all > end - x + 6.0 { width("+9") } else { 0.0 };
+    let mut fits = |s: &str| {
+        let w = width(s);
+        let fits = w <= room;
+        room -= if fits { w } else { 0.0 };
+        fits
+    };
+    let shown_tags = tags.iter().take_while(|t| fits(&t.name)).count();
+    let shown_teams = teams.iter().take_while(|t| fits(&t.name)).count();
+    for (i, t) in tags[..shown_tags].iter().enumerate() {
         let color = if t.color.is_empty() { "#e9ecef" } else { &t.color };
-        x += pill(&mut out, &r.id, &format!("tag{i}"), &t.name, (INK, color), [x, bottom - 27.0], false) + 6.0;
+        x += pill(&mut out, &r.id, &format!("tag{i}"), &t.name, (ink_on(color), color), [x, bottom - 27.0], false) + 6.0;
+    }
+    let left = tags.len() + teams.len() - shown_tags - shown_teams;
+    if left > 0 {
+        pill(&mut out, &r.id, "rest", &format!("+{left}"), (FAINT, "#ffffff"), [x, bottom - 27.0], false);
+    }
+    for (i, t) in teams[..shown_teams].iter().enumerate() {
+        let color = if t.color.is_empty() { FAINT } else { &t.color };
+        end -= pill(&mut out, &r.id, &format!("team{i}"), &t.name, (color, "#ffffff"), [end, bottom - 27.0], true) + 6.0;
     }
     out.into_iter().map(finish).collect()
 }
@@ -555,7 +610,8 @@ pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
     let mut app_state = Map::new();
     app_state.insert("viewBackgroundColor".into(), json!(d.background.as_deref().unwrap_or("#ffffff")));
     let files: Files = {
-        let used: HashSet<&str> = all.iter().filter_map(|e| e.file_id.as_deref()).collect();
+        let mut used: HashSet<&str> = all.iter().filter_map(|e| e.file_id.as_deref()).collect();
+        used.extend(technologies::pictures(m).map(String::as_str));
         files.iter().filter(|(id, _)| used.contains(id.as_str())).map(|(id, f)| (id.clone(), f.clone())).collect()
     };
     let mut scene = Scene { elements: all.into_iter().map(Arc::new).collect(), files, app_state };
@@ -570,7 +626,7 @@ pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
         let t = Arc::make_mut(t);
         [t.x, t.y] = add([t.x, t.y], [11.0, 5.0]);
     }
-    scene.elements = dress(m, &laid_out);
+    scene.elements = dress(m, &scene.files, &laid_out);
     for e in &mut scene.elements {
         if part(e).is_some() {
             let e = Arc::make_mut(e);
@@ -581,7 +637,7 @@ pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
 }
 
 /// Gives the objects their details, in place of those they have.
-pub fn dress(m: &Model, all: &[Arc<Element>]) -> Vec<Arc<Element>> {
+pub fn dress(m: &Model, files: &Files, all: &[Arc<Element>]) -> Vec<Arc<Element>> {
     let names: HashMap<&str, &Arc<Element>> =
         all.iter().filter_map(|e| Some((e.container_id.as_deref()?, e))).collect();
     let mut out = Vec::with_capacity(all.len() + 16);
@@ -599,7 +655,7 @@ pub fn dress(m: &Model, all: &[Arc<Element>]) -> Vec<Arc<Element>> {
         if let Some(Part::Node { object, .. }) = part(e)
             && let (Some(o), Some(name)) = (m.objects.get(&object), names.get(e.id.as_str()))
         {
-            waiting = details(m, o, e, name).into_iter().map(Arc::new).collect();
+            waiting = details(m, files, o, e, name).into_iter().map(Arc::new).collect();
         }
         if let Some(Part::Edge { connection, .. }) = part(e)
             && let Some(c) = m.connections.get(&connection)

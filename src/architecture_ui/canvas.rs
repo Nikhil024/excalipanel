@@ -64,9 +64,12 @@ impl App {
         self.look_after_flows();
         if self.arch.is_none() {
             self.architecture.chooser = None;
+            self.architecture.writing = None;
             return;
         }
         self.look_after_inspector();
+        self.look_after_filters();
+        self.show_writing(ctx);
         if let Some(p) = self.page() {
             self.show_page(ctx, p, left, right);
             return;
@@ -81,6 +84,7 @@ impl App {
         if self.diagram().is_none() {
             return self.show_no_diagram(ctx, left, right);
         }
+        self.show_filters(ctx, pos2(left + 12.0, top + 46.0), 76.0, None);
         if !self.view {
             let width = ctx.content_rect().width() - left - right;
             // not over what's at the bottom left
@@ -183,8 +187,13 @@ impl App {
                     }
                 }
             });
+            let about = t("arch.about_diagram", "Documentation of this diagram");
+            if icon_button(ui, super::links::FILE, about, !d.description.is_empty(), true, 28.0, "").clicked() {
+                self.write_about(crate::architecture::Kind::Diagram, &d.id);
+            }
             self.connections_button(ui);
             self.flows_button(ui);
+            self.filters_button(ui);
             if let Some(id) = go {
                 self.go_up_to(&id);
             }
@@ -252,7 +261,7 @@ impl App {
         let Some(s) = self.session() else { return };
         let mut all = vec![];
         for e in self.ed.elements() {
-            let Some(Part::Node { placement, object }) = crate::architecture::view::part(e) else { continue };
+            let Some(Part::Node { placement, object }) = crate::architecture::view::part(e).filter(|_| !self.ed.is_veiled(e)) else { continue };
             let Some(o) = s.model().objects.get(&object) else { continue };
             if o.kind.level_inside().is_none() {
                 continue;
@@ -269,7 +278,7 @@ impl App {
         }
         // what lines go through is a button too
         let mut via = vec![];
-        for e in self.ed.elements().iter().filter(|e| e.id.ends_with("-via-back")) {
+        for e in self.ed.elements().iter().filter(|e| e.id.ends_with("-via-back") && !self.ed.is_veiled(e)) {
             let Some(edge) = e.part_of() else { continue };
             let connection = self.diagram().and_then(|d| Some(d.edges.get(edge)?.connection.clone()));
             let o = connection.and_then(|c| s.model().objects.get(s.model().connections.get(&c)?.via.as_ref()?).cloned());

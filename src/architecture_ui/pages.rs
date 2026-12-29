@@ -17,6 +17,7 @@ pub enum Page {
     Connections,
     Dependencies,
     Viewer,
+    Flows,
     Tags,
     Technologies,
     Teams,
@@ -26,7 +27,18 @@ pub enum Page {
 
 impl Page {
     /// Those there are, in the order they're listed at the side.
-    pub const ALL: &[Page] = &[Page::Overview, Page::Diagrams, Page::Dependencies, Page::Viewer];
+    pub const ALL: &[Page] = &[
+        Page::Overview,
+        Page::Diagrams,
+        Page::Objects,
+        Page::Connections,
+        Page::Flows,
+        Page::Dependencies,
+        Page::Viewer,
+        Page::Tags,
+        Page::Technologies,
+        Page::Teams,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -37,6 +49,7 @@ impl Page {
             Page::Connections => t("arch.connections", "Connections"),
             Page::Dependencies => t("arch.dependencies", "Dependencies"),
             Page::Viewer => t("arch.viewer", "Model viewer"),
+            Page::Flows => t("arch.flows", "Flows"),
             Page::Tags => t("arch.tags", "Tags"),
             Page::Technologies => t("arch.technologies", "Technologies"),
             Page::Teams => t("arch.teams", "Teams"),
@@ -53,6 +66,7 @@ impl Page {
             Page::Connections => "M3 6 L17 6 M13.5 2.5 L17 6 L13.5 9.5 M17 14 L3 14 M6.5 10.5 L3 14 L6.5 17.5",
             Page::Dependencies => "O10 10 2.5 2.5 O3.5 4 1.5 1.5 O16.5 4 1.5 1.5 O10 17.5 1.5 1.5 M4.7 5 L8 8.2 M15.3 5 L12 8.2 M10 12.5 L10 16",
             Page::Viewer => icons::GRID,
+            Page::Flows => super::flows::FLOWS,
             Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
             Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
             Page::Import => "M10 3 L10 13 M6 9 L10 13 L14 9 M4 16.5 L16 16.5",
@@ -69,6 +83,7 @@ impl App {
 
     pub fn turn_to(&mut self, page: Page) {
         self.settle();
+        self.fresh_pages();
         self.ed.selected.clear();
         self.architecture.chooser = None;
         if let Some(v) = &mut self.arch {
@@ -103,9 +118,11 @@ impl App {
             ui.add_space(8.0);
             ui.push_id(page, |ui| self.page_body(ui, page));
         });
+        self.architecture.typed = ctx.egui_wants_keyboard_input();
     }
 
     fn page_body(&mut self, ui: &mut Ui, page: Page) {
+        self.fresh_pages();
         // one line for each
         match page {
             Page::Diagram => {}
@@ -114,7 +131,12 @@ impl App {
             Page::Dependencies => self.dependencies_page(ui),
             Page::Viewer => self.viewer_page(ui),
             Page::Import => self.import_page(ui),
-            _ => {}
+            Page::Objects => self.objects_page(ui),
+            Page::Connections => self.connections_page(ui),
+            Page::Flows => self.flows_page(ui),
+            Page::Tags => self.tags_page(ui),
+            Page::Technologies => self.technologies_page(ui),
+            Page::Teams => self.teams_page(ui),
         }
     }
 }

@@ -15,12 +15,18 @@ pub mod flows;
 mod graph;
 mod icepanel;
 mod import;
+pub mod inventory;
+pub mod links;
 mod lower;
+pub mod markdown;
+pub mod overlay;
 mod run;
 mod scene;
+pub mod search;
 mod session;
 mod sketch;
 mod tables;
+pub mod technologies;
 mod usage;
 
 pub use boundary::*;

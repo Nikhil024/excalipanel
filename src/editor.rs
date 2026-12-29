@@ -191,6 +191,8 @@ pub struct Editor {
     /// The group whose elements are selected one by one.
     pub open_group: Option<String>,
     pub style: Style,
+    /// How much of elements is seen, for those that aren't seen as always. Nothing can be done with what's hidden.
+    pub veil: HashMap<String, f64>,
     /// The height of shapes that grew with their text: before, and since.
     grown: HashMap<String, (f64, f64)>,
     /// What was last put in shapes, or taken out of them, by the same key.
@@ -270,6 +272,7 @@ impl Editor {
             selected: Ids::new(),
             open_group: None,
             style: Style::default(),
+            veil: HashMap::new(),
             grown: HashMap::new(),
             wrapped: None,
             undo: vec![],
@@ -549,7 +552,7 @@ impl Editor {
             .scene
             .elements
             .iter()
-            .filter(|e| !e.locked && e.container_id.is_none())
+            .filter(|e| !e.locked && e.container_id.is_none() && !self.is_veiled(e))
             .map(|e| e.id.clone())
             .collect();
     }
@@ -567,7 +570,7 @@ impl Editor {
             touched && self.edges(e).chain(label.into_iter().flat_map(|l| self.edges(l))).any(|s| clipped(s, &b).is_some())
         };
         if deep {
-            let free = |e: &&Arc<Element>| !e.locked && e.container_id.is_none() && holds(e);
+            let free = |e: &&Arc<Element>| !e.locked && e.container_id.is_none() && !self.is_veiled(e) && holds(e);
             return self.scene.elements.iter().filter(free).map(|e| e.id.clone()).collect();
         }
         self.whole_groups(|e| holds(e), touched)
@@ -617,7 +620,7 @@ impl Editor {
 
     /// Those that can be selected and are wanted: groups if any of theirs is, or if all are.
     fn whole_groups(&self, wanted: impl Fn(&Element) -> bool, any: bool) -> Ids {
-        let free = |e: &Element| !e.locked && e.container_id.is_none();
+        let free = |e: &Element| !e.locked && e.container_id.is_none() && !self.is_veiled(e);
         let found: Ids = self.scene.elements.iter().filter(|e| free(e) && wanted(e)).map(|e| e.id.clone()).collect();
         let mut out = Ids::new();
         for id in &found {
@@ -715,8 +718,13 @@ impl Editor {
         self.scene.elements.iter().filter(|e| !e.locked && touches(e)).map(|e| e.id.clone()).collect()
     }
 
+    /// Whether it's there, but hidden for now.
+    pub fn is_veiled(&self, e: &Element) -> bool {
+        !self.veil.is_empty() && self.veil.get(&e.id) == Some(&0.0)
+    }
+
     pub fn visible_in_frame(&self, e: &Element, p: Pt) -> bool {
-        e.frame_id
+        !self.is_veiled(e) && e.frame_id
             .as_ref()
             .and_then(|f| self.get(f))
             .is_none_or(|f| shape::unrotated_bounds(f).contains(p))

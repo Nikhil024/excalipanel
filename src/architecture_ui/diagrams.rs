@@ -120,9 +120,9 @@ impl App {
                 }
                 some = true;
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(parent_name(&m, scope)).size(15.0).strong());
+                    ui.label(RichText::new(visual(&parent_name(&m, scope))).size(15.0).strong());
                     if !self.view {
-                        let of = |s: &str| format!("{s} ({})", parent_name(&m, scope));
+                        let of = |s: &str| format!("{s} ({})", visual(&parent_name(&m, scope)));
                         if icon_button(ui, icons::PLUS, &of(t("arch.new_diagram", "New diagram…")), false, true, 24.0, "").clicked() {
                             wanted = Some(Wanted::New(scope.id.clone()));
                         }

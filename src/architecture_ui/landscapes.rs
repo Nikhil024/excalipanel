@@ -39,9 +39,14 @@ impl App {
         domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
         let mut all: Vec<(Option<Id>, String)> = domains.iter().map(|d| (Some(d.id.clone()), visual(&d.name))).collect();
         all.insert(0, (None, t("arch.all_domains", "All domains").into()));
-        if let Some(v) = super::inspector::pick(ui, salt, t("arch.domain", "Domain"), &self.chosen_domain(), &all) {
-            self.architecture.domain = v;
-        }
+        let width = ui.available_width();
+        ui.scope(|ui| {
+            // it fills a panel, but not a page
+            ui.set_max_width(if width > 320.0 { 180.0 } else { width });
+            if let Some(v) = super::inspector::pick(ui, salt, t("arch.domain", "Domain"), &self.chosen_domain(), &all) {
+                self.architecture.domain = v;
+            }
+        });
     }
 
     /// The other landscapes there are to go to, with their names.

@@ -2,7 +2,8 @@
 
 use super::inspector::parent_name;
 use super::{App, Page};
-use crate::architecture::{Graph, Id, Kind, Model, ObjectKind, view};
+use crate::architecture::overlay::Overlay;
+use crate::architecture::{Connection, Graph, Id, Kind, Model, ObjectKind, view};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{accent, icon_button, search_box};
@@ -22,6 +23,11 @@ pub struct Viewer {
 }
 
 impl Viewer {
+    /// Has all of it be in view, as there's more or less room now.
+    pub(super) fn see_all(&mut self) {
+        self.fit = true;
+    }
+
     /// Shows what's in these.
     pub(super) fn open_all(&mut self, ids: impl IntoIterator<Item = Id>) {
         self.open.extend(ids);
@@ -112,9 +118,14 @@ pub fn layout(m: &Model, g: &Graph, domain: Option<&str>, open: &HashSet<Id>) ->
 
 /// The lines between what's shown: which connections each stands for, and whether they're all of things inside.
 pub fn lines(m: &Model, l: &Layout) -> Vec<(Id, Id, Vec<Id>, bool)> {
+    lines_of(m, l, &|_| true)
+}
+
+/// The same, only for some connections.
+fn lines_of(m: &Model, l: &Layout, wanted: &dyn Fn(&Connection) -> bool) -> Vec<(Id, Id, Vec<Id>, bool)> {
     let mut all: Vec<(Id, Id, Vec<Id>, bool)> = vec![];
     let mut known: HashMap<(&Id, &Id), usize> = HashMap::new();
-    for c in m.connections.values() {
+    for c in m.connections.values().filter(|c| wanted(c)) {
         let (Some(a), Some(b)) = (l.holder.get(&c.from), l.holder.get(&c.to)) else { continue };
         if a == b || m.is_within(a, b) || m.is_within(b, a) {
             continue;
@@ -135,10 +146,38 @@ pub fn lines(m: &Model, l: &Layout) -> Vec<(Id, Id, Vec<Id>, bool)> {
     all
 }
 
+/// What filters leave of a model.
+struct Look {
+    overlay: Overlay,
+    hidden: HashSet<Id>,
+    fits: HashSet<Id>,
+}
+
+impl Look {
+    fn new(m: &Model, overlay: Overlay) -> Look {
+        let hidden = overlay.hidden(m);
+        let fits = if overlay.focus.is_empty() { HashSet::new() } else { m.objects.values().filter(|o| overlay.fits_object(o)).map(|o| o.id.clone()).collect() };
+        Look { overlay, hidden, fits }
+    }
+
+    fn fits(&self, id: &str) -> bool {
+        self.overlay.focus.is_empty() || self.fits.contains(id)
+    }
+
+    /// No line is left whose ends aren't there.
+    fn shows(&self, c: &Connection) -> bool {
+        !self.overlay.hides_connection(c) && !self.hidden.contains(&c.from) && !self.hidden.contains(&c.to)
+    }
+}
+
 impl App {
     /// Shows an object in the viewer, with all that it's in opened.
     pub fn show_in_viewer(&mut self, id: &str) {
         self.turn_to(Page::Viewer);
+        let hidden = self.session().is_some_and(|s| self.overlay().hidden(s.model()).contains(id));
+        if hidden {
+            self.tell(t("arch.filters_hide_it", "It's here, but the filters hide it"));
+        }
         let above = self.session().map(|s| s.model().above(id)).unwrap_or_default();
         let v = &mut self.architecture.viewer;
         v.open.extend(above.iter().map(|o| o.id.clone()));
@@ -171,6 +210,7 @@ impl App {
                 ui.set_max_width(180.0);
                 self.domain_pick(ui, "domain of the viewer");
             });
+            self.filters_button(ui);
             let v = &mut self.architecture.viewer;
             if ui.button(t("arch.open_all", "Open all")).clicked() {
                 v.open = m.objects.values().filter(|o| !g.children(&o.id).is_empty()).map(|o| o.id.clone()).collect();
@@ -185,23 +225,38 @@ impl App {
             }
         });
         ui.add_space(8.0);
+        // all of it, so that what's hidden leaves its place free, and is there again afterwards
         let l = layout(&m, &g, domain.as_deref(), &self.architecture.viewer.open);
+        let look = Look::new(&m, self.overlay());
+        let v = &mut self.architecture.viewer;
+        v.selected = v.selected.take().filter(|o| !look.hidden.contains(o));
+        v.connection = v.connection.take().filter(|c| look.shows(&m.connections[c]));
         let whole = ui.available_rect_before_wrap();
         let v = &self.architecture.viewer;
         let about = v.selected.is_some() || v.connection.is_some();
-        let area = whole.with_max_x(whole.right() - if about { 290.0 } else { 0.0 });
+        let mut area = whole.with_max_x(whole.right() - if about { 290.0 } else { 0.0 });
+        let at = area.min;
+        if self.architecture.filters.open {
+            area.min.x += super::filters::WIDTH + 12.0;
+        } else if !self.architecture.filters.overlay.is_empty() {
+            area.min.y += 44.0;
+        }
         if m.objects.values().all(|o| matches!(o.kind, ObjectKind::Root | ObjectKind::Group)) {
             ui.label(RichText::new(t("arch.no_objects", "There's nothing in the model yet.")).weak());
         }
-        self.viewer_canvas(ui, &m, &g, &l, area, fit);
+        self.viewer_canvas(ui, (&m, &g), &l, &look, area, fit);
+        let here = |id: &Id| domain.as_ref().is_none_or(|d| m.objects.get(id).is_some_and(|o| o.domain == *d));
+        let objects = m.objects.values().filter(|o| !matches!(o.kind, ObjectKind::Root | ObjectKind::Group) && here(&o.id)).map(|o| o.id.clone()).collect();
+        let connections = m.connections.values().filter(|c| here(&c.from) || here(&c.to)).map(|c| c.id.clone()).collect();
+        self.show_filters(ui.ctx(), at, 24.0, Some((objects, connections)));
         if about {
             let r = Rect::from_min_max(pos2(area.right() + 10.0, whole.top()), whole.max);
             let mut ui = ui.new_child(UiBuilder::new().max_rect(r).id_salt("about"));
-            self.viewer_facts(&mut ui, &m, &g);
+            self.viewer_facts(&mut ui, &m, &g, &look);
         }
     }
 
-    fn viewer_canvas(&mut self, ui: &mut Ui, m: &Model, g: &Graph, l: &Layout, area: Rect, fit: bool) {
+    fn viewer_canvas(&mut self, ui: &mut Ui, (m, g): (&Model, &Graph), l: &Layout, look: &Look, area: Rect, fit: bool) {
         let resp = ui.interact(area, ui.scope_id().with("viewer canvas"), Sense::click_and_drag());
         let dark = self.prefs.dark;
         let v = &mut self.architecture.viewer;
@@ -231,7 +286,7 @@ impl App {
         let (offset, zoom) = (v.offset, v.zoom);
         let to_screen = |r: Rect| Rect::from_min_max(area.min + offset + r.min.to_vec2() * zoom, area.min + offset + r.max.to_vec2() * zoom);
         let pointer = ui.input(|i| i.pointer.hover_pos()).filter(|p| area.contains(*p) && resp.contains_pointer());
-        let below = pointer.and_then(|p| l.boxes.iter().rev().find(|b| to_screen(b.1).contains(p) && m.objects[&b.0].kind != ObjectKind::Root)).map(|b| b.0.clone());
+        let below = pointer.and_then(|p| l.boxes.iter().rev().find(|b| to_screen(b.1).contains(p) && m.objects[&b.0].kind != ObjectKind::Root && !look.hidden.contains(&b.0))).map(|b| b.0.clone());
         let selected = v.selected.clone().and_then(|s| l.holder.get(&s).cloned());
         let (lit, connection) = (below.clone().or(selected.clone()), v.connection.clone());
         let p = ui.painter_at(area);
@@ -241,13 +296,13 @@ impl App {
             let c = crate::color::resolve(s, dark);
             Color32::from_rgb(c.0, c.1, c.2)
         };
-        let lines = lines(m, l);
+        let lines = lines_of(m, l, &|c| look.shows(c));
         let near: HashSet<&Id> = lines.iter().filter(|x| lit.as_ref().is_some_and(|l| x.0 == *l || x.1 == *l)).flat_map(|x| [&x.0, &x.1]).collect();
         let mut out = None;
         for (id, r) in &l.boxes {
             let o = &m.objects[id];
             let r = to_screen(*r);
-            if !area.intersects(r) {
+            if !area.intersects(r) || look.hidden.contains(id) {
                 continue;
             }
             let title = m.name_of(Kind::Object, id);
@@ -260,7 +315,9 @@ impl App {
             let (stroke, fill_color) = view::colors(o);
             let open = self.architecture.viewer.open.contains(id) && !g.children(id).is_empty();
             let dim = lit.is_some() && lit.as_ref() != Some(id) && !near.contains(id) && !open;
-            let a = if dim { 0.35 } else { 1.0 };
+            // what's closed stands for all that's in it
+            let fits = look.fits(id) || !open && g.with_inside(id).iter().any(|i| look.fits(i) && !look.hidden.contains(i));
+            let a = if dim { 0.35 } else { 1.0 } * super::filters::strength(Color32::WHITE, fits).a() as f32 / 255.0;
             let back = if open { rgb(fill_color).gamma_multiply(0.25) } else { rgb(fill_color).gamma_multiply(a) };
             let on = selected.as_ref() == Some(id);
             let line = if on { Stroke::new(3.0, accent(dark)) } else { Stroke::new(1.5, rgb(stroke).gamma_multiply(a)) };
@@ -271,7 +328,7 @@ impl App {
                 job.wrap = egui::text::TextWrapping::truncate_at_width(width * zoom);
                 p.layout_job(job)
             };
-            let inside = g.children(id).len();
+            let inside = g.children(id).iter().filter(|c| !look.hidden.contains(*c)).count();
             let width = r.width() / zoom - if inside > 0 { 52.0 } else { 20.0 };
             p.galley(r.min + vec2(10.0, 9.0) * zoom, text(visual(&title), 14.0, width), ink);
             if !open {
@@ -299,7 +356,8 @@ impl App {
             let (Some(ra), Some(rb)) = (l.rect(a), l.rect(b)) else { continue };
             let (ra, rb) = (to_screen(ra), to_screen(rb));
             let (s, e) = (edge_of(ra, rb.center()), edge_of(rb, ra.center()));
-            let color = accent(dark);
+            let fits = connections.iter().any(|c| look.overlay.fits_connection(&m.connections[c])) || look.fits(a) && look.fits(b);
+            let color = super::filters::strength(accent(dark), fits);
             let line = Stroke::new(if chosen { 3.0 } else { 2.0 }, color);
             if *lower {
                 p.extend(egui::Shape::dashed_line(&[s, e], line, 6.0, 4.0));
@@ -343,7 +401,7 @@ impl App {
     }
 
     /// What's selected, with its connections and where it's drawn.
-    fn viewer_facts(&mut self, ui: &mut Ui, m: &Model, g: &Graph) {
+    fn viewer_facts(&mut self, ui: &mut Ui, m: &Model, g: &Graph, look: &Look) {
         let (selected, connection) = (self.architecture.viewer.selected.clone(), self.architecture.viewer.connection.clone());
         let mut to = None;
         if let Some(c) = &connection {
@@ -375,7 +433,8 @@ impl App {
                 }
             });
             ui.add_space(6.0);
-            let all = crate::architecture::dependencies(m, g, &o.id);
+            let mut all = crate::architecture::dependencies(m, g, &o.id);
+            all.retain(|d| look.shows(&d.connection));
             ui.label(RichText::new(format!("{} ({})", t("arch.connections", "Connections"), all.len())).strong());
             egui::ScrollArea::vertical().auto_shrink(false).id_salt("list").show(ui, |ui| {
                 for d in &all {

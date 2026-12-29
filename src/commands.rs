@@ -15,6 +15,8 @@ enum Does {
     Choose(Do),
     Page(Page),
     Toolbar(Toolbar),
+    /// A page of an architecture project.
+    Look(crate::architecture_ui::Page),
     Run(fn(&mut App, &egui::Context)),
     /// Something of the library.
     Item(String),
@@ -99,6 +101,7 @@ fn makes_sense(a: Action, app: &App) -> bool {
         Action::GoInto => app.goes_somewhere(),
         Action::Connect => app.selected_object().is_some(),
         Action::AddKind(k) => app.diagram().is_some_and(|d| k.depth() <= d.level.depth()),
+        Action::Flows | Action::Filters | Action::WriteDocs => app.diagram().is_some() && app.page().is_none(),
         a if a.is_for_projects() => app.arch.is_some(),
         Action::Undo => app.can_undo(),
         Action::Redo => app.can_redo(),
@@ -143,6 +146,14 @@ impl App {
                 if !matches!(e.what, Do::Act(_) | Do::Arrange) {
                     add(&e.label, t("element.selection", "Selection"), Does::Choose(e.what), false);
                 }
+            }
+            if self.arch.is_some() {
+                let group = t("arch.project", "Architecture project");
+                for p in crate::architecture_ui::Page::ALL {
+                    add(p.name(), group, Does::Look(*p), self.page() == Some(*p));
+                }
+                add(t("arch.export_menu", "Export…"), group, Does::Run(|a, _| a.ask_give(None, None)), false);
+                add(t("arch.import", "Import"), group, Does::Look(crate::architecture_ui::Page::Import), false);
             }
             let bar = t("app.toolbar", "Toolbar");
             for (side, name) in [
@@ -268,6 +279,7 @@ impl App {
             Does::Act(a) => self.act(ctx, a),
             Does::Choose(d) => self.choose(ctx, d),
             Does::Page(p) => self.open_preferences(ctx, p),
+            Does::Look(p) => self.turn_to(p),
             Does::Toolbar(side) => {
                 self.prefs.toolbar = side;
                 self.save_preferences();

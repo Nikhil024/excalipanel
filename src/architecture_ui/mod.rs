@@ -5,24 +5,35 @@
 
 mod canvas;
 mod choose;
+mod connections;
 mod dependencies;
 mod diagrams;
 mod dialogs;
-mod guide;
+mod docs;
+mod filters;
+mod flow_index;
 mod flows;
 mod give;
+mod guide;
 mod import;
 mod inspector;
 mod knowledge;
 mod landscapes;
+mod links;
 mod mend;
 mod navigator;
+mod objects;
 mod overview;
 mod pages;
-mod relations;
-mod shapes;
-mod viewer;
 mod playback;
+mod relations;
+mod search;
+mod shapes;
+mod table;
+mod tags;
+mod teams;
+mod technologies;
+mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use choose::{Chooser, Goal};
@@ -32,9 +43,13 @@ pub use guide::example;
 pub use import::{Importing, SAMPLE, SCHEMA};
 pub use flows::{Chosen, Flows};
 pub use inspector::Inspector;
+use inspector::connection_name;
+pub use knowledge::KnowledgeDialog;
 pub use landscapes::Other;
 pub use navigator::Navigator;
 pub use overview::{Local, today};
+pub use search::Search;
+pub use flow_index::{FlowIndex, Used};
 pub use pages::Page;
 pub use viewer::{Layout, layout, lines};
 
@@ -98,14 +113,35 @@ pub struct Panels {
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,
     pub chooser: Option<Chooser>,
+    pub filters: filters::Filters,
     pub flows: Flows,
+    pub flow_index: FlowIndex,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
     /// Whether the copies that turn up on the diagram are to be objects of their own.
     pub(crate) cloning: bool,
+    pub objects: objects::Objects,
+    pub connections: connections::Connections,
+    pub tags: tags::Tags,
+    pub technologies: technologies::Technologies,
+    pub teams: teams::Teams,
+    /// The documentation that's being written.
+    pub writing: Option<docs::Writing>,
+    /// Whether the row that's chosen is to be in view next.
+    pub(crate) jump_to_chosen: bool,
+    /// Whether something was typed in on a page in the last frame. Escape only leaves that field then.
+    pub(crate) typed: bool,
+    /// The project that the pages were last shown for.
+    pub(crate) paged: Option<u64>,
+    /// The pictures of technologies, by their files.
+    pub(crate) pictures: std::cell::RefCell<HashMap<Id, egui::TextureHandle>>,
+    /// How much tags and the like are used, for which model and which domain.
+    pub(crate) uses: std::cell::RefCell<Option<Counted>>,
     /// What's dragged onto the canvas from a panel.
     pub(crate) carried: Option<Carried>,
 }
+
+type Counted = (Arc<crate::architecture::Graph>, Option<Id>, Arc<HashMap<Id, crate::architecture::inventory::Uses>>);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Carried {
@@ -467,7 +503,8 @@ impl App {
         let done = s.run(label, diagram.as_deref(), commands);
         match &done {
             Ok(set) => {
-                let diagrams = set.changes.iter().filter(|c| c.kind == crate::architecture::Kind::Diagram && c.after.is_some());
+                let shown = |k| matches!(k, crate::architecture::Kind::Diagram | crate::architecture::Kind::Flow);
+                let diagrams = set.changes.iter().filter(|c| shown(c.kind) && c.after.is_some());
                 let ids: Vec<Id> = diagrams.map(|c| c.id.clone()).collect();
                 self.note_changed(&ids);
             }
@@ -593,7 +630,7 @@ impl App {
         if let Some(d) = self.diagram() {
             view::fit_frames(s.model(), &d, &mut all);
         }
-        self.ed.scene.elements = view::dress(s.model(), &all);
+        self.ed.scene.elements = view::dress(s.model(), &self.ed.scene.files, &all);
     }
 
     pub fn can_undo(&self) -> bool {
@@ -715,6 +752,10 @@ impl App {
     /// Selects something on the diagram and has it be in view.
     pub fn point_out(&mut self, element: &str) {
         self.tool = crate::app::Tool::Select;
+        self.look_after_filters();
+        if self.is_veiled(element) {
+            return self.tell(t("arch.filters_hide_it", "It's here, but the filters hide it"));
+        }
         self.ed.selected = [element.to_string()].into();
         if let Some(b) = self.ed.bounds_of(&self.ed.selected).filter(|b| !self.canvas.shows(b)) {
             self.canvas.reveal(b);

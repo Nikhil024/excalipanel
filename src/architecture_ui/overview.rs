@@ -3,7 +3,7 @@
 use super::diagrams::Wanted;
 use super::inspector::{parent_name, pick};
 use super::{App, Page};
-use crate::architecture::{Day, Diagram, Id, Model, Range, Tally, Usage, amounts};
+use crate::architecture::{Day, Diagram, Id, Range, Tally, Usage, amounts};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{accent, icon_button};
@@ -43,7 +43,7 @@ impl Local {
 }
 
 impl App {
-    fn usage(&self) -> Usage {
+    pub(super) fn usage(&self) -> Usage {
         let id = self.session().map(|s| s.project().id.clone()).unwrap_or_default();
         self.architecture.local.projects.get(&id).cloned().unwrap_or_default()
     }
@@ -83,6 +83,16 @@ impl App {
         let g = self.session().map(|s| s.graph().clone()).unwrap_or_default();
         let domain = self.chosen_domain();
         let fits = |d: &Diagram| domain.as_ref().is_none_or(|w| m.objects.get(&d.scope).is_some_and(|o| o.domain == *w));
+        // flows are where their diagram is
+        let find = |id: &Id| {
+            let f = m.flows.get(id);
+            let d = m.diagrams.get(f.map_or(id, |f| &f.diagram)).filter(|d| fits(d))?;
+            let place = m.objects.get(&d.scope).map(|o| parent_name(&m, o)).unwrap_or_default();
+            Some(match f {
+                Some(f) => Item { id: id.clone(), name: f.name.clone(), place: format!("{place} / {}", d.name), flow: true },
+                None => Item { id: id.clone(), name: d.name.clone(), place, flow: false },
+            })
+        };
         let u = self.usage();
         let started = Instant::now();
         let mut wanted = None;
@@ -105,8 +115,8 @@ impl App {
             ui.add_space(8.0);
             ui.label(RichText::new(t("arch.pinned", "Pinned")).size(15.0).strong());
             let pins: Vec<Arc<Diagram>> = u.pins.iter().filter_map(|p| m.diagrams.get(p)).filter(|d| fits(d)).cloned().collect();
-            if pins.is_empty() {
-                let about = t("arch.no_pins", "Pin the diagrams you often need, with the star on their card.");
+            if pins.is_empty() && !u.pins.iter().any(|p| m.flows.contains_key(p)) {
+                let about = t("arch.no_pins", "Pin the diagrams you often need with the star on their card, and flows in their list.");
                 ui.label(RichText::new(about).size(13.0).weak());
             }
             ui.horizontal_wrapped(|ui| {
@@ -117,33 +127,30 @@ impl App {
                     }
                 }
             });
+            let flows: Vec<(Item, String)> = u.pins.iter().filter(|p| m.flows.contains_key(*p)).filter_map(|p| Some((find(p)?, steps_text(&m.flows[p])))).collect();
+            if !flows.is_empty() {
+                ui.add_space(4.0);
+                self.lines_of(ui, t("arch.pinned", "Pinned"), &flows, &mut open);
+            }
             ui.add_space(10.0);
             let width = (ui.available_width() - 20.0) / 2.0;
-            let find = |id: &Id| m.diagrams.get(id).filter(|d| fits(d));
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 20.0;
                 for (title, tally) in [(t("arch.last_opened", "Opened last"), &u.opened), (t("arch.last_changed", "Changed last"), &u.changed)] {
                     ui.vertical(|ui| {
                         ui.set_width(width);
                         ui.label(RichText::new(title).size(15.0).strong());
-                        let l: Vec<(&Arc<Diagram>, String)> = tally.last().iter().filter_map(|(id, at)| Some((find(id)?, ago(*at)))).take(6).collect();
-                        self.lines_of(ui, &m, title, &l, &mut open);
+                        let l: Vec<(Item, String)> = tally.last().iter().filter_map(|(id, at)| Some((find(id)?, ago(*at)))).take(6).collect();
+                        self.lines_of(ui, title, &l, &mut open);
                     });
                 }
             });
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(t("arch.most_used", "Used most")).size(15.0).strong());
-                let all = [
-                    (Range::Today, t("arch.today", "Today").to_string()),
-                    (Range::Yesterday, t("arch.yesterday", "Yesterday").into()),
-                    (Range::Week, t("arch.week", "The last 7 days").into()),
-                    (Range::Month, t("arch.month", "The last 30 days").into()),
-                    (Range::All, t("arch.all_time", "All the time").into()),
-                ];
                 ui.scope(|ui| {
                     ui.set_max_width(170.0);
-                    if let Some(r) = pick(ui, "range", t("arch.time", "Time"), &self.architecture.local.range.clone(), &all) {
+                    if let Some(r) = pick(ui, "range", t("arch.time", "Time"), &self.architecture.local.range.clone(), &ranges()) {
                         self.architecture.local.range = r;
                     }
                 });
@@ -151,7 +158,7 @@ impl App {
             let (range, now) = (self.architecture.local.range, today());
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 20.0;
-                let top = |tally: &Tally, one: &'static str, key: &'static str| -> Vec<(&Arc<Diagram>, String)> {
+                let top = |tally: &Tally, one: &'static str, key: &'static str| -> Vec<(Item, String)> {
                     let l = tally.top(range, now).into_iter().filter_map(|(id, n)| Some((find(&id)?, fill(key, one, &[("count", &n.to_string())]))));
                     l.take(6).collect()
                 };
@@ -162,7 +169,7 @@ impl App {
                     ui.vertical(|ui| {
                         ui.set_width(width);
                         ui.label(RichText::new(title).size(13.0));
-                        self.lines_of(ui, &m, title, &l, &mut open);
+                        self.lines_of(ui, title, &l, &mut open);
                     });
                 }
             });
@@ -180,12 +187,13 @@ impl App {
                 }
             }),
             (Some(w), _) => self.do_with_diagrams(&m, &g, w),
+            (None, Some(id)) if m.flows.contains_key(&id) => self.show_flow(&id, None),
             (None, Some(d)) => self.show_diagram(&d),
             _ => {}
         }
     }
 
-    fn lines_of(&mut self, ui: &mut Ui, m: &Model, list: &str, all: &[(&Arc<Diagram>, String)], open: &mut Option<Id>) {
+    fn lines_of(&mut self, ui: &mut Ui, list: &str, all: &[(Item, String)], open: &mut Option<Id>) {
         if all.is_empty() {
             ui.label(RichText::new(t("arch.nothing_yet", "Nothing yet")).size(13.0).weak());
         }
@@ -197,16 +205,15 @@ impl App {
             if resp.hovered() {
                 ui.painter().rect_filled(r, 6.0, v.widgets.inactive.bg_fill);
             }
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(r.left() + 16.0, r.center().y), vec2(16.0, 16.0)), icons::DIAGRAM, accent(v.dark_mode), 1.2);
+            icons::paint(ui.painter(), Rect::from_center_size(pos2(r.left() + 16.0, r.center().y), vec2(16.0, 16.0)), if d.flow { super::flows::FLOWS } else { icons::DIAGRAM }, accent(v.dark_mode), 1.2);
             let line = |s: String, size: f32, color: Color32, width: f32| {
                 let mut job = egui::text::LayoutJob::simple_singleline(s, FontId::proportional(size), color);
                 job.wrap = egui::text::TextWrapping::truncate_at_width(width);
                 ui.painter().layout_job(job)
             };
-            let place = m.objects.get(&d.scope).map(|o| parent_name(m, o)).unwrap_or_default();
             ui.painter().galley(pos2(r.left() + 32.0, r.top() + 3.0), line(visual(&d.name), 13.0, v.text_color(), r.width() - 190.0), v.text_color());
             let weak = v.weak_text_color();
-            ui.painter().galley(pos2(r.left() + 32.0, r.top() + 20.0), line(visual(&place), 11.0, weak, r.width() - 190.0), weak);
+            ui.painter().galley(pos2(r.left() + 32.0, r.top() + 20.0), line(visual(&d.place), 11.0, weak, r.width() - 190.0), weak);
             let g = line(about.clone(), 12.0, weak, 140.0);
             ui.painter().galley(pos2(r.right() - 10.0 - g.size().x, r.center().y - g.size().y / 2.0), g, weak);
             if resp.clicked() {
@@ -230,7 +237,32 @@ impl App {
     }
 }
 
-fn ago(at: i64) -> String {
+/// A diagram or a flow in a list.
+struct Item {
+    id: Id,
+    name: String,
+    place: String,
+    flow: bool,
+}
+
+fn steps_text(f: &crate::architecture::Flow) -> String {
+    match crate::architecture::flows::all(&f.steps).len() {
+        1 => t("arch.one_step", "1 step").into(),
+        n => fill("arch.n_steps", "{n} steps", &[("n", &n.to_string())]),
+    }
+}
+
+pub(super) fn ranges() -> [(Range, String); 5] {
+    [
+        (Range::Today, t("arch.today", "Today").into()),
+        (Range::Yesterday, t("arch.yesterday", "Yesterday").into()),
+        (Range::Week, t("arch.week", "The last 7 days").into()),
+        (Range::Month, t("arch.month", "The last 30 days").into()),
+        (Range::All, t("arch.all_time", "All the time").into()),
+    ]
+}
+
+pub(super) fn ago(at: i64) -> String {
     let then = std::time::UNIX_EPOCH + std::time::Duration::from_millis(at.max(0) as u64);
     crate::home::day(then)
 }

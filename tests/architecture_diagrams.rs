@@ -421,8 +421,12 @@ fn groups_go_around_their_members() {
     // the last one leaves, and the frame stays as it was
     let frame = placed(&h, "Business", "Region").unwrap();
     select(&mut h, "Bank");
+    // the side is long
+    h.set_size(vec2(1280.0, 1600.0));
+    h.run_steps(2);
     push(&mut h, "Take out of Region");
     let left = placed(&h, "Business", "Region").unwrap();
+    assert!(!object(&h, "Bank").groups.contains(&region));
     assert_eq!((left.x, left.y, left.width, left.height), (frame.x, frame.y, frame.width, frame.height));
     // and can be sized by hand now
     let id = left.id.clone();

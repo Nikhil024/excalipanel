@@ -82,6 +82,11 @@ pub enum Action {
     GoBack,
     /// The page with all diagrams.
     Diagrams,
+    /// The flows of the diagram, and what's focused and hidden on it.
+    Flows,
+    Filters,
+    /// The documentation of what's selected, or of the diagram.
+    WriteDocs,
     /// Finds texts on the canvas.
     Find,
     /// A colour from the canvas: for the stroke, or else the background.
@@ -126,7 +131,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 104] = {
+pub const SHORTCUTS: [Shortcut; 107] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -198,6 +203,9 @@ pub const SHORTCUTS: [Shortcut; 104] = {
         view(A::Model, "model", "arch.model", "Architecture model", ""),
         view(A::SearchModel, "search_model", "arch.search_model_action", "Search the architecture model", "Ctrl+Shift+F"),
         view(A::Diagrams, "diagrams", "arch.all_diagrams", "All diagrams", "Alt+D"),
+        view(A::Flows, "flows", "arch.flows_here", "Flows of this diagram", "Alt+F"),
+        view(A::Filters, "filters", "arch.filters_here", "Filters of this diagram", "Alt+Shift+F"),
+        view(A::WriteDocs, "write_docs", "arch.write_docs", "Documentation of what's selected", "Ctrl+Alt+D"),
         view(A::GoInto, "go_into", "arch.go_into_selected", "Go into the selected object", "Ctrl+Alt+Down"),
         view(A::GoBack, "go_back", "arch.back", "Back", "Ctrl+Alt+Up"),
         view(A::Page(0, -1), "page_up", "app.page_up", "One screen up", "PageUp"),
@@ -323,7 +331,7 @@ impl Action {
     /// These are only of use in an architecture project.
     pub fn is_for_projects(self) -> bool {
         use Action::*;
-        matches!(self, Model | AddObject | AddKind(_) | SearchModel | Connect | GoInto | GoBack | Diagrams)
+        matches!(self, Model | AddObject | AddKind(_) | SearchModel | Connect | GoInto | GoBack | Diagrams | Flows | Filters | WriteDocs)
     }
 
     /// Other words that people know these by.
@@ -347,7 +355,7 @@ impl Action {
     pub fn works_in_view_mode(self) -> bool {
         use Action::*;
         let tool = matches!(self, Tool(crate::app::Tool::Hand | crate::app::Tool::Laser));
-        let view = matches!(self, Model | SearchModel | Diagrams | GoInto | GoBack | ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
+        let view = matches!(self, Model | SearchModel | Diagrams | Flows | Filters | WriteDocs | GoInto | GoBack | ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
         let file = matches!(self, Save | SaveAs | Close | NextTab | PreviousTab | Export | CopyPng | CopySvg);
         tool || view || file || self.works_without_drawing()
     }

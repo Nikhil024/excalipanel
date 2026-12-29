@@ -55,7 +55,7 @@ fn steps_go_along_with_their_connection() {
     };
     move_end(&mut h);
     assert_eq!(asked(&h), ["buy 2a.1a.1", "buy 2a.1a.2", "help 1"], "on Support it has nowhere to go");
-    shot(&mut h, "131-flows-need-this");
+    shot(&mut h, "137-flows-need-this");
     push(&mut h, "Cancel");
     assert_eq!(model(&h), was);
     move_end(&mut h);

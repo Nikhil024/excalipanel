@@ -2,7 +2,7 @@
 //!
 //! The ids in a file are only handles. They're kept as `externalId`, so that the same file can be read again.
 
-use super::exchange::{FORMAT, FORMAT_VERSION, XConnection, XDomain, XObject, XTagGroup, XTeam, XTechnology, is_local};
+use super::exchange::{FORMAT, FORMAT_VERSION, XConnection, XDomain, XObject, XTagGroup, XTeam, XTechnology};
 use super::{
     Command, Connection, Domain, Id, Kind, Link, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name, tried,
 };
@@ -687,9 +687,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
 
 /// Whether an address is one that people open: a page, a mail or a file.
 pub fn is_plain_link(url: &str) -> bool {
-    let u = url.trim();
-    let scheme = u.split_once(':').map(|s| s.0.to_lowercase());
-    is_local(u) || matches!(scheme.as_deref(), Some("http" | "https" | "mailto")) && !u.chars().any(char::is_control)
+    super::links::target(url) != super::links::Target::Refused
 }
 
 /// What a field has when it isn't written.
