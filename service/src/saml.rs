@@ -120,8 +120,59 @@ pub fn print(kept: &str) -> String {
 // ----------------------------------------------------------------------- metadata
 
 fn read(xml: &str) -> Result<Document<'_>, String> {
+    if !is_modest(xml) {
+        return Err("This XML is larger or more tangled than anything that's needed for signing in.".into());
+    }
     // nothing in it is ever looked up elsewhere, nor made of other parts of it
     Document::parse_with_options(xml, ParsingOptions { allow_dtd: false, nodes_limit: 100_000, ..Default::default() }).map_err(|_| "This isn't XML that can be read.".into())
+}
+
+/// Whether an XML is of a kind that's no trouble to read. A small one can be made that takes gigabytes, as each element has all the namespaces of
+/// those around it. This only counts, and goes through it once.
+fn is_modest(xml: &str) -> bool {
+    const TAGS: usize = 20_000;
+    const DEEP: usize = 60;
+    const ATTRIBUTES: usize = 100;
+    const NAMESPACES: usize = 20;
+    let b = xml.as_bytes();
+    let (mut i, mut tags, mut deep) = (0, 0, 0usize);
+    while let Some(at) = b[i..].iter().position(|c| *c == b'<') {
+        i += at + 1;
+        let (closes, says) = (b.get(i) == Some(&b'/'), matches!(b.get(i), Some(b'!' | b'?')));
+        let (mut quote, mut attributes, mut namespaces) = (0u8, 0, 0);
+        let begun = i;
+        while i < b.len() {
+            match b[i] {
+                q if quote != 0 => if q == quote { quote = 0 },
+                b'>' => break,
+                // what's in a comment has no quotes that matter
+                q @ (b'"' | b'\'') if !says => quote = q,
+                b'=' => {
+                    attributes += 1;
+                    let name = b[begun..i].rsplit(|c| c.is_ascii_whitespace()).find(|w| !w.is_empty()).unwrap_or_default();
+                    namespaces += usize::from(name.starts_with(b"xmlns"));
+                }
+                _ => {}
+            }
+            i += 1;
+            if attributes > ATTRIBUTES && !says || namespaces > NAMESPACES {
+                return false;
+            }
+        }
+        if says {
+            continue;
+        }
+        tags += 1;
+        if closes {
+            deep = deep.saturating_sub(1);
+        } else if i > begun && b.get(i - 1) != Some(&b'/') {
+            deep += 1;
+        }
+        if tags > TAGS || deep > DEEP {
+            return false;
+        }
+    }
+    true
 }
 
 fn is(n: &Node, ns: &str, name: &str) -> bool {
@@ -243,9 +294,14 @@ pub fn unpacked(form: &str) -> Result<String, String> {
 }
 
 /// What an answer says it's an answer to. Whoever made it up can say anything, so this only tells what to say if it's of no use.
-pub fn answers_to(xml: &str) -> Option<String> {
-    Some(read(xml).ok()?.root_element().attribute("InResponseTo")?.to_string())
+/// It isn't read for that, as this is asked before it's known that anybody wanted an answer.
+pub fn answers_something(xml: &str) -> bool {
+    let first = xml.match_indices('<').map(|(i, _)| &xml[i + 1..]).find(|r| !r.starts_with(['?', '!'])).unwrap_or_default();
+    first[..first.find('>').unwrap_or(first.len())].contains("InResponseTo")
 }
+
+/// How what's told begins if a provider says no. What comes after it isn't signed, so it's of no use to anybody but whoever was refused.
+pub const REFUSED: &str = "The identity provider didn't sign you in: ";
 
 fn when(s: Option<&str>) -> Option<i64> {
     chrono::DateTime::parse_from_rfc3339(s?.trim()).ok().map(|t| t.timestamp_millis())
@@ -273,7 +329,7 @@ pub fn answer(xml: &str, here: &Here, p: &Provider, asked: &str, now: i64) -> Re
     }
     // a refusal often isn't signed. It lets nobody in, so it can be believed
     if let Some(why) = refused(r) {
-        return Err(format!("The identity provider didn't sign you in: {why}"));
+        return Err(format!("{REFUSED}{why}"));
     }
     let certificates: Vec<Certificate> = p.certificates.iter().map(|c| certificate(c)).collect::<Result<_, _>>()?;
     let policy = SignaturePolicy::default().with_max_xml_bytes(LONGEST).with_max_signatures(2);
@@ -343,7 +399,8 @@ pub fn answer(xml: &str, here: &Here, p: &Provider, asked: &str, now: i64) -> Re
         }
     };
     let one = |l: Vec<String>| l.into_iter().next();
-    let of_id = Some(subject.clone()).filter(|_| p.email.is_none() && (format == MAIL_ID || !format.ends_with(":persistent") && subject.contains('@')));
+    let is_address = p.email.is_none() && (format == MAIL_ID || !format.ends_with(":persistent") && subject.contains('@'));
+    let of_id = is_address.then(|| subject.clone());
     let email = one(find(&p.email, &EMAILS)).or(of_id).map(|e| e.trim().to_lowercase()).unwrap_or_default();
     let is_mail = email.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.contains('@')) && email.len() <= 254 && !email.chars().any(|c| c.is_whitespace() || c.is_control());
     if !is_mail {

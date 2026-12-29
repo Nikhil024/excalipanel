@@ -280,12 +280,14 @@ impl Service {
         Ok(())
     }
 
-    /// Looks again at domains that were proven a while ago, as they can become somebody else's. Gives how many it looked at.
+    /// Looks again at domains that were proven a while ago, as they can become somebody else's. Gives how many it looked at. One that
+    /// people come in by goes on being looked for once it's lost, as there may be nobody left who could ask for that.
     pub fn look_at_domains(&self) -> Result<usize> {
         let now = self.now();
         let due: Vec<Domain> = {
             let db = self.store.db();
-            let mut q = db.prepare_cached(&format!("{DOMAIN} WHERE proven IS NOT NULL AND checked < ?1 - CASE WHEN missing IS NULL THEN ?2 ELSE ?3 END LIMIT 20"))?;
+            let mut q = db.prepare_cached(&format!("{DOMAIN} WHERE proven IS NOT NULL AND checked < ?1 - CASE WHEN missing IS NULL THEN ?2 ELSE ?3 END
+                OR proven IS NULL AND checked < ?1 - ?3 AND EXISTS (SELECT 1 FROM sso s WHERE s.organization = domains.organization AND s.active) LIMIT 20"))?;
             q.query_map(params![now, LOOK, DAY], read_domain)?.collect::<rusqlite::Result<_>>()?
         };
         for d in &due {
@@ -374,6 +376,10 @@ impl Service {
 
     /// Takes back that one asked. It's kept that they did, so that asking again isn't a way to have admins told again.
     pub fn dont_join(&self, me: &Me, organization: &str) -> Result<()> {
+        if me.alone {
+            return Err(Error::NotFound);
+        }
+        request::note(|n| n.organization = Some(organization.into()));
         let n = self.store.db().execute("UPDATE join_requests SET settled = ?, outcome = 'withdrawn' WHERE organization = ? AND user = ? AND settled IS NULL", params![self.now(), organization, me.user])?;
         if n > 0 { Ok(()) } else { Err(Error::NotFound) }
     }
@@ -464,6 +470,7 @@ impl Service {
     /// What somebody new does first, and whether they did. Nothing once it's all done, or they don't want to see it.
     pub fn first_steps(&self, organization: &str, user: &str) -> Result<Vec<Value>> {
         let db = self.store.db();
+        crate::orgs::member_role(&db, organization, user)?;
         let q = "SELECT role, steps_hidden FROM members WHERE organization = ? AND user = ?";
         let (role, hidden) = db.query_row(q, params![organization, user], |r| Ok((read::<Role>(r.get(0)?)?, r.get::<_, bool>(1)?))).optional()?.ok_or(Error::NotFound)?;
         // the app tells of what's opened, so that's how it's known that there is one
@@ -482,6 +489,7 @@ impl Service {
     }
 
     pub fn hide_first_steps(&self, organization: &str, user: &str) -> Result<()> {
+        crate::orgs::member_role(&self.store.db(), organization, user)?;
         let n = self.store.db().execute("UPDATE members SET steps_hidden = 1 WHERE organization = ? AND user = ?", params![organization, user])?;
         if n > 0 { Ok(()) } else { Err(Error::NotFound) }
     }

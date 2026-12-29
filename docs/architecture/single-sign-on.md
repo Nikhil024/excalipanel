@@ -27,7 +27,8 @@ runs the server.
 
 ![It works](screenshots/431-it-works.png)
 
-What's changed later is prepared and tried the same way, while the one before goes on.
+What's changed later is prepared and tried the same way, while the one before goes on. If it's another provider, what the one before said isn't worth anything any more, so everybody signs in again. If people are called something else
+from then on, the trial says so, and they're found by their address once more.
 
 | | |
 |---|---|
@@ -75,7 +76,8 @@ As long as people can also sign in the other way, somebody who left could still 
 - You choose **an admin who still gets in the other way**. They stay an admin until you've chosen somebody else. That they came in without it is in the [log](audit-log.md)
 - A certificate that ran out still counts. Many providers go on with it, and nobody would get in from one moment to the next
 - The certificate that the provider signed with last can't be removed, nor the last proven domain
-- If all of that fails, whoever runs the server can let everybody in without it: `excalipanel-server without-sso <organization>`. The id is in the address of the page. The server can run meanwhile
+- An organization that has single sign-on always has an admin who can also sign in without it. The last one can't leave, or be made something else
+- If all of that fails, whoever runs the server can let everybody in without it: `excalipanel-server without-sso <organization>`, and name an admin: `excalipanel-server make-admin <organization> <address>`. The id is in the address of the page. The server can run meanwhile
 
 ### A new certificate
 
@@ -86,7 +88,7 @@ By hand: **add the new one first**, then have the provider use it, then remove t
 
 ## Turning it off
 
-People sign in the other way again. Whoever only ever came in by single sign-on is known again by the same confirmed address, if it's at a domain of yours.
+People sign in the other way again. Whoever only ever came in by single sign-on is known again by the same confirmed address, if it's at a domain of yours, also if they've had an account of their own here.
 
 ## How it's checked
 
@@ -95,7 +97,8 @@ An answer comes by way of the browser of whoever wants in, so all of it can be m
 - Only the very text that was signed is read, as it was signed, and not the document that it came in. So nothing that somebody wraps around a real answer is ever looked at
 - It has to be from this provider, for this organization, sent to its address, an answer to a question that this server asked in the last ten minutes, and within its time. Clocks can be three minutes apart
 - Each question is answered once, and only in the browser that it began in
-- A text with a DTD is refused, and so is one that's too long. Where browsers and the server are sent is checked like a [webhook](api-events.md): nothing inside of the network is asked for metadata, unless whoever runs the server allows it
+- A text with a DTD is refused, and so is one that's too long, or made so that reading it takes all memory. Nothing is read at all that isn't an answer to a question from here. Whoever asks again and again only pushes out
+  their own questions. Where browsers and the server are sent is checked like a [webhook](api-events.md): nothing inside of the network is asked for metadata, unless whoever runs the server allows it
 
 The signature is checked by [samael-crypto](https://crates.io/crates/samael-crypto). The answers in the tests are signed by another implementation, so that a mistake would have to be in both.
 To try it with a Keycloak on your own computer at port 8181: `cargo run --release -p excalipanel-demo`, where `example.com` is proven already.

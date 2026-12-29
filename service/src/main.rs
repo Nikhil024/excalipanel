@@ -16,6 +16,8 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
   excalipanel-server without-sso <organization>
                                               lets the people of an organization in again without its single sign-on, if
                                               that fails and nobody there can. Its id is in the address of its page
+  excalipanel-server make-admin <organization> <address>
+                                              makes a member an admin, if there's none left who gets in
 
 What's set is in service/README.md.";
 
@@ -66,6 +68,11 @@ fn run(args: &[&str]) -> Result<(), String> {
             let s = Service::open(config()?, real_clock()).map_err(said)?;
             s.lift_sso(organization).map_err(said)?;
             println!("People get in without single sign-on again. It can still be used, and an admin can have it be needed once more.");
+            Ok(())
+        }
+        ["make-admin", organization, email] => {
+            Service::open(config()?, real_clock()).map_err(said)?.make_admin(organization, email).map_err(said)?;
+            println!("{email} is an admin now.");
             Ok(())
         }
         _ => {

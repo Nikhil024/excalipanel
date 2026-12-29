@@ -23,8 +23,9 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | `audit` | Who read or exported this log, and where it's sent |
 
 - **A change of a landscape** is written together with the change. Either both are kept or neither is, and it has the revision that the landscape got. What it was exactly is in the history of the landscape
-- Everything else is written right after it was done, before whoever asked for it gets an answer. If the server ends just then, it can be missing
-- **Looking** at the same again within ten minutes is noted once. So is trying the same in vain
+- Everything else is written right after it was done, before whoever asked for it gets an answer, and also if they hang up. If the server ends just then, it can be missing
+- **Looking** at the same again within ten minutes is noted once. So is trying the same in vain, so that nobody fills the log
+- Of what somebody from outside sends, nothing is written down: they'd have words of their choice in your log
 - It's told by whom as well as it's known: a person, a program with a key, an assistant with whose it is, a guest with a link, or the server. Somebody who isn't in the organization is only
   called that: who it is isn't told, but that they tried is
 - **From where** is the address that the proxy says. Of IPv6 only the half that says whose line it is
@@ -60,7 +61,7 @@ The log can go to where your company collects such things, as soon as something 
 
 - It has nothing to do with [webhooks](api-events.md): there's one place for each organization, only a person chooses it, and it's told of everything here and not of what's in a landscape. It's **signed the same
   way**, as [Standard Webhooks](https://www.standardwebhooks.com) has it, with a secret of its own that's shown once
-- **In order, and nothing is left out.** Up to 100 come at once, the oldest first. How far it got is only noted once you answered with a status from 200 to 299. If you don't, the same comes again: after 10 seconds, a minute,
+- **In order, and nothing is left out.** Up to 100 come at once, or about half a megabyte, the oldest first. How far it got is only noted once you answered with a status from 200 to 299. If you don't, the same comes again: after 10 seconds, a minute,
   5 and 30 minutes, and then each hour, for as long as it takes. It's never turned off by itself. After 6 hours admins get a mail
 - **Something can come twice**, with the same `id`. Leave out what you have. `number` goes up by one for each entry of the organization, so if you have all of it sent, a number that's missing is an entry that's missing
 - What wasn't sent yet is kept for 30 days longer than the rest. If something is forgotten before that, the page says how many

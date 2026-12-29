@@ -127,8 +127,11 @@ impl Identity {
         let (url, state, nonce) = ask.url();
         let mut begun = self.begun.lock().unwrap_or_else(|e| e.into_inner());
         begun.retain(|_, b| now - b.time < PATIENCE);
-        if begun.len() > 10_000 {
-            return Err(Error::TooMany);
+        if begun.len() >= 20_000
+            && let Some(oldest) = begun.iter().min_by_key(|(_, b)| b.time).map(|(k, _)| k.clone())
+        {
+            // whoever comes in large numbers doesn't keep all others out
+            begun.remove(&oldest);
         }
         begun.insert(state.secret().clone(), Begun { nonce, verifier, next: only_here(next).into(), app, time: now });
         Ok((url.to_string(), state.secret().clone()))
@@ -209,15 +212,25 @@ impl Service {
         let now = self.now();
         self.store.all(|t| {
             let known: Option<String> = t.query_row("SELECT id FROM users WHERE issuer = ? AND subject = ?", params![issuer, subject], |r| r.get(0)).optional()?;
-            if let Some(id) = known {
-                t.execute("UPDATE users SET email = ? WHERE id = ?", params![email, id])?;
-                return Ok(id);
-            }
             // they were only known by the single sign-on of an organization, which doesn't use that any more. Else they'd be strangers to it now
             let q = "SELECT u.id FROM users u JOIN members m ON m.user = u.id JOIN domains d ON d.organization = m.organization AND d.proven IS NOT NULL
                 WHERE u.email = ?1 COLLATE NOCASE AND u.issuer = 'saml:' || m.organization AND d.domain = ?2
                 AND NOT EXISTS (SELECT 1 FROM sso s WHERE s.organization = m.organization AND s.active)";
             let left: Vec<Id> = t.prepare_cached(q)?.query_map([email, crate::mail::domain_of(email)], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            if let Some(id) = known {
+                t.execute("UPDATE users SET email = ? WHERE id = ?", params![email, id])?;
+                // they're in there as somebody else, whom nobody can be any more. What they may do goes over to who they are now
+                for other in left {
+                    let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND NOT EXISTS (SELECT 1 FROM members x WHERE x.organization = m.organization AND x.user = ?2)";
+                    let all: Vec<Id> = t.prepare_cached(q)?.query_map([&other, &id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                    for o in all {
+                        t.execute("UPDATE OR IGNORE team_members SET user = ?1 WHERE user = ?2 AND team IN (SELECT id FROM teams WHERE organization = ?3)", params![id, other, o])?;
+                        t.execute("UPDATE OR IGNORE grants SET user = ?1 WHERE user = ?2 AND landscape IN (SELECT id FROM landscapes WHERE organization = ?3)", params![id, other, o])?;
+                        t.execute("UPDATE members SET user = ?1 WHERE user = ?2 AND organization = ?3", params![id, other, o])?;
+                    }
+                }
+                return Ok(id);
+            }
             if let [id] = &left[..] {
                 t.execute("UPDATE users SET issuer = ?, subject = ?, email = ? WHERE id = ?", params![issuer, subject, email, id])?;
                 return Ok(id.clone());

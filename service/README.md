@@ -23,7 +23,7 @@ To try it first, without setting up anything: `cargo run --release -p excalipane
     target/release/excalipanel-server
 
 Besides this one, each organization can have a [single sign-on](../docs/architecture/single-sign-on.md) of its own, by SAML. This one is still needed: for whoever makes an organization, and for getting in if the other fails.
-If that happens and nobody in the organization can help, `excalipanel-server without-sso <organization>` lets its people in without it again.
+If that happens and nobody in the organization can help, `excalipanel-server without-sso <organization>` lets its people in without it again, and `excalipanel-server make-admin <organization> <address>` names an admin.
 
 At the provider, add a client for a web application, with `https://diagrams.example.com/sign-in/back` as the address to come back to.
 

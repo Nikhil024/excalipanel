@@ -436,8 +436,11 @@ impl Service {
 
     /// `thread` has all of one be seen, and nothing has all there is be.
     pub fn seen(&self, user: &str, thread: Option<&str>) -> Result<()> {
-        let q = "UPDATE notices SET seen = ?1 WHERE user = ?2 AND seen IS NULL AND (?3 IS NULL OR thread = ?3)";
-        self.store.db().execute(q, params![self.now(), user, thread])?;
+        // only what they were shown. Whoever came by the single sign-on of an organization wasn't shown anything of others
+        let only = crate::request::now().and_then(|r| r.me.get().filter(|m| m.alone).map(|m| m.session.clone()));
+        let q = "UPDATE notices SET seen = ?1 WHERE user = ?2 AND seen IS NULL AND (?3 IS NULL OR thread = ?3)
+            AND (?4 IS NULL OR landscape IN (SELECT l.id FROM landscapes l JOIN proofs p ON p.organization = l.organization WHERE p.session = ?4))";
+        self.store.db().execute(q, params![self.now(), user, thread, only])?;
         Ok(())
     }
 

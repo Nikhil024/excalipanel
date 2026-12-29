@@ -271,6 +271,7 @@ impl Service {
             if ["integrations", "assistants", "links", "ai", "aiModels", "linksSso", "guestDomains", "auditDays"].iter().any(|k| settings.get(*k).is_some_and(|v| now.get(*k) != Some(v))) {
                 people_only(t, user, "Only a person decides whether there are links and who they are for, whether programs, assistants and AI are let in, and how long the log is kept.")?;
             }
+            let was = now.clone();
             let usual = serde_json::to_value(Settings::default())?;
             for (k, v) in settings {
                 // null is how it is if nobody decided anything
@@ -295,6 +296,9 @@ impl Service {
             if !matches!(s.assistants.as_str(), "off" | "read" | "write") {
                 return Err(Error::Bad("Assistants are off, or they read or write.".into()));
             }
+            let is = serde_json::to_value(&s)?;
+            let different: serde_json::Map<_, _> = is.as_object().into_iter().flatten().filter(|(k, v)| was.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), v.clone())).collect();
+            request::detail("settings", serde_json::Value::Object(different));
             t.execute("UPDATE organizations SET settings = ? WHERE id = ?", params![serde_json::to_string(&s)?, id])?;
             Ok(())
         })?;
@@ -341,13 +345,20 @@ impl Service {
                 people_only(t, by, ABOUT_ADMINS)?;
             }
             let could = given(t, organization, user)?;
-            if let Some(r) = new_role {
-                if was == Role::Admin && r != Role::Admin {
-                    another_admin(t, organization, user)?;
-                    crate::sso::can_go(t, organization, user)?;
-                }
+            if was == Role::Admin && new_role.is_some_and(|r| r != Role::Admin) {
+                another_admin(t, organization, user)?;
+                crate::sso::can_go(t, organization, user)?;
             }
             set(t, organization, user, new_role, everywhere)?;
+            // whatever else was sent, this is what was done
+            for (k, v) in [("role", new_role.map(word)), ("everywhere", everywhere.map(word))] {
+                if let Some(v) = v {
+                    request::detail(k, v);
+                }
+            }
+            if !grants.is_empty() {
+                request::detail("grants", grants.iter().map(|(l, a)| (l.clone(), serde_json::json!(a.map(word)))).collect::<serde_json::Map<_, _>>());
+            }
             for (l, a) in grants {
                 let here: Option<String> = t.query_row("SELECT organization FROM landscapes WHERE id = ? AND deleted IS NULL", [l], |r| r.get(0)).optional()?;
                 if here.as_deref() != Some(organization) {

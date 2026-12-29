@@ -414,6 +414,9 @@ async fn assistants(State(s): State<App>, method: Method, headers: HeaderMap) ->
         let mut all = vec![];
         for k in s.assistants(&me.user)?.into_iter().filter(|k| k.revoked.is_none() && k.ends.is_none_or(|e| e > s.now())) {
             let o: Id = s.store.db().query_row("SELECT organization FROM keys WHERE id = ?", [&k.id], |r| r.get(0))?;
+            if me.alone && !names.contains_key(&o) {
+                continue;
+            }
             let mut v = json!(k);
             v["organization"] = json!(names.get(&o));
             all.push(v);

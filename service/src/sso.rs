@@ -100,6 +100,9 @@ pub struct Tried {
     by: Id,
     problem: Option<String>,
     said: Option<Value>,
+    /// Whether it calls people something else than the one in use, so that they have to be found by their address once more.
+    #[serde(default)]
+    anew: bool,
 }
 
 /// All that's set for an organization.
@@ -186,8 +189,13 @@ fn is_recovery(db: &Connection, organization: &str, user: &str) -> Result<bool> 
     Ok(db.prepare_cached(q)?.query_row([organization, user], |_| Ok(())).optional()?.is_some())
 }
 
-/// Fails if somebody can't stop to be an admin, as nobody could get in any more if the provider fails.
+/// Fails if somebody can't stop to be an admin, as nobody could get in any more if the provider fails, or isn't wanted any more.
 pub(crate) fn can_go(t: &Connection, organization: &str, user: &str) -> Result<()> {
+    let q = "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?2 AND issuer LIKE 'saml:%') OR EXISTS (SELECT 1 FROM members m JOIN users u ON u.id = m.user
+        WHERE m.organization = ?1 AND m.role = 'admin' AND m.user <> ?2 AND u.issuer NOT LIKE 'saml:%')";
+    if row(t, organization)?.is_some_and(|x| x.now.is_some()) && !t.query_row(q, [organization, user], |r| r.get::<_, bool>(0))? {
+        return Err(Error::Conflict("They're the last admin who can also sign in without single sign-on. Make somebody else one first who can, or nobody could get in if it fails.".into()));
+    }
     let Some(x) = row(t, organization)?.filter(|x| x.required && x.recovery.iter().any(|r| r == user)) else { return Ok(()) };
     for other in x.recovery.iter().filter(|r| *r != user) {
         if is_recovery(t, organization, other)? {
@@ -230,8 +238,11 @@ struct Begun {
     organization: Id,
     /// What the provider has to answer to.
     id: String,
-    provider: Provider,
+    /// The print of the provider that was asked. It's looked up again when it answers.
+    provider: String,
     goal: Goal,
+    /// From where, so that nobody takes the places of all others.
+    from: String,
     time: i64,
 }
 
@@ -242,6 +253,10 @@ struct Arrived {
     said: Heard,
     time: i64,
 }
+
+/// How many can be on the way: all in all, and from one address.
+const MOST: usize = 20_000;
+const MOST_FROM_ONE: usize = 200;
 
 /// What a provider said, or what's wrong with it.
 type Heard = std::result::Result<Said, String>;
@@ -280,12 +295,17 @@ impl Service {
         // it has to begin with a letter
         let id = format!("_{}", secret());
         let to = saml::ask(&self.here(organization), &provider, &id, &relay, now, anew).map_err(Error::Broken)?;
+        let from = request::now().map(|r| r.address.clone()).unwrap_or_default();
         let mut all = held(&self.flows.begun);
         all.retain(|_, b| now - b.time < PATIENCE);
-        if all.len() > 10_000 {
-            return Err(Error::TooMany);
+        // whoever comes too often only pushes out themselves. Without knowing where they come from all would be one
+        let mine = all.values().filter(|b| b.from == from).count();
+        let full = |b: &Begun| all.len() >= MOST || from != "unknown" && mine >= MOST_FROM_ONE && b.from == from;
+        let oldest = all.iter().filter(|(_, b)| full(b)).min_by_key(|(_, b)| b.time).map(|(k, _)| k.clone());
+        if let Some(k) = oldest {
+            all.remove(&k);
         }
-        all.insert(relay.clone(), Begun { organization: organization.into(), id, provider, goal, time: now });
+        all.insert(relay.clone(), Begun { organization: organization.into(), id, provider: print_of_provider(&provider), goal, from, time: now });
         Ok((to, relay))
     }
 
@@ -300,15 +320,21 @@ impl Service {
         };
         let Some(begun) = begun.filter(|b| now - b.time < PATIENCE) else {
             // somebody clicked on it at their provider. What it sent isn't used, as anybody could have, but it's a reason to ask it
-            if saml::answers_to(&xml).is_none() && in_use(&self.store.db(), organization)?.is_some() {
+            if !saml::answers_something(&xml) && in_use(&self.store.db(), organization)?.is_some() {
                 return Ok(format!("/sign-in/saml/{organization}"));
             }
             return Err(too_late());
         };
-        let said = saml::answer(&xml, &self.here(organization), &begun.provider, &begun.id, now);
+        // the one that was asked. If there's another one by now, it's begun anew
+        let asked = row(&self.store.db(), organization)?.and_then(|x| if matches!(begun.goal, Goal::Try { .. }) { x.next } else { x.now.filter(|_| x.active) });
+        let provider = asked.filter(|p| print_of_provider(p) == begun.provider).ok_or_else(too_late)?;
+        let said = saml::answer(&xml, &self.here(organization), &provider, &begun.id, now);
         let code = secret();
         let mut all = held(&self.flows.arrived);
         all.retain(|_, a| now - a.time < GOING_ON);
+        if all.len() >= MOST {
+            return Err(Error::TooMany);
+        }
         all.insert(print_of(&code), Arrived { state: relay.into(), begun, said, time: now });
         Ok(format!("/sign-in/saml/back?code={code}"))
     }
@@ -332,7 +358,7 @@ impl Service {
                 self.let_in(t, organization, &name, &user, said, &x.rules, given, now)?;
             } else if let Some((role, everywhere)) = given.filter(|g| Some(*g) != was) {
                 // nobody is locked out by a group that somebody forgot
-                let must_stay = another_admin(t, organization, &user).is_err() || is_recovery(t, organization, &user)?;
+                let must_stay = another_admin(t, organization, &user).is_err() || can_go(t, organization, &user).is_err();
                 if !(was.is_some_and(|w| w.0 == Role::Admin) && must_stay) {
                     crate::orgs::set_role(t, organization, &user, Some(role), Some(everywhere), now)?;
                     audit::by_provider(t, organization, &user, was, (role, everywhere), now)?;
@@ -366,6 +392,14 @@ impl Service {
         let same: Vec<(Id, bool)> = q.query_map([organization, &said.email], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         let id = match &same[..] {
             [] => {
+                // somebody who was here before, and whose way in was forgotten since
+                let q = "SELECT id FROM users WHERE issuer = ? AND subject = ?";
+                let before: Option<Id> = t.query_row(q, [issuer(organization), said.subject.clone()], |r| r.get(0)).optional()?;
+                if let Some(id) = before {
+                    t.execute("UPDATE users SET email = ? WHERE id = ?", params![said.email, id])?;
+                    t.execute("INSERT INTO sso_people (organization, subject, user, last) VALUES (?, ?, ?, ?)", params![organization, said.subject, id, now])?;
+                    return Ok(id);
+                }
                 let id = new_id();
                 let name = said.name.clone().unwrap_or_else(|| said.email.split('@').next().unwrap_or_default().into());
                 let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
@@ -391,21 +425,30 @@ impl Service {
         {
             return Err(Error::NotAllowed(format!("An admin took you out of {name}. Ask them for an invitation if you should be back.")));
         }
-        let (role, everywhere, grants) = match self.invited(t, organization, &said.email, now)? {
-            Some((role, everywhere, grants)) => given.map_or((role, everywhere, grants.clone()), |g| (g.0, g.1, grants)),
+        let invited = self.invited(t, organization, &said.email, now)?;
+        let used = invited.as_ref().map(|i| i.3.clone());
+        let (role, everywhere, grants) = match invited {
+            Some((role, everywhere, grants, _)) => given.map_or((role, everywhere, grants.clone()), |g| (g.0, g.1, grants)),
             None if rules.join => {
                 let g = given.unwrap_or((rules.role, rules.everywhere));
                 (g.0, g.1, Grants::new())
             }
             None => return Err(Error::NotAllowed(format!("You aren't in {name} yet. Ask an admin there to invite {}.", said.email))),
         };
-        enter(t, organization, user, &Given { role, everywhere, grants: &grants }, None, now)
+        enter(t, organization, user, &Given { role, everywhere, grants: &grants }, None, now)?;
+        if let Some(i) = used {
+            // it was for the address that the provider tells, which can be another one than they have here
+            t.execute("UPDATE invitations SET used = ?, used_by = ? WHERE id = ? AND used IS NULL", params![now, user, i])?;
+            mail::take_back(t, &format!("invitation/{i}/"))?;
+        }
+        Ok(())
     }
 
-    fn invited(&self, t: &Connection, organization: &str, email: &str, now: i64) -> Result<Option<(Role, Access, Grants)>> {
-        let q = "SELECT role, everywhere, grants FROM invitations WHERE organization = ? AND email = ? AND used IS NULL AND revoked IS NULL AND ends > ?";
-        let found = t.query_row(q, params![organization, email, now], |r| Ok((read(r.get(0)?)?, read(r.get(1)?)?, r.get::<_, String>(2)?))).optional()?;
-        found.map(|(r, e, g)| Ok((r, e, serde_json::from_str(&g)?))).transpose()
+    /// What somebody was invited to, with the id of the invitation.
+    fn invited(&self, t: &Connection, organization: &str, email: &str, now: i64) -> Result<Option<(Role, Access, Grants, Id)>> {
+        let q = "SELECT role, everywhere, grants, id FROM invitations WHERE organization = ? AND email = ? AND used IS NULL AND revoked IS NULL AND ends > ?";
+        let found = t.query_row(q, params![organization, email, now], |r| Ok((read(r.get(0)?)?, read(r.get(1)?)?, r.get::<_, String>(2)?, r.get(3)?))).optional()?;
+        found.map(|(r, e, g, i)| Ok((r, e, serde_json::from_str(&g)?, i))).transpose()
     }
 
     /// Notes what came of a trial. Whoever tried has to be there still, as an admin, in the same browser.
@@ -418,7 +461,14 @@ impl Service {
             {
                 problem = Some(format!("It works, but {} isn't an address at a domain of yours. Only people at your own domains get in, so show that the domain is yours first, in the settings.", s.email));
             }
-            let tried = Tried { print: print.into(), time: self.now(), by: user.into(), said: said.as_ref().ok().map(|s| json!(s)), problem };
+            // whoever tries is a sample of how everybody is called
+            let q = "SELECT subject FROM sso_people WHERE organization = ?1 AND user = COALESCE((SELECT m.user FROM members m JOIN users u ON u.id = m.user WHERE m.organization = ?1 AND u.email = ?2 COLLATE NOCASE LIMIT 1), ?3)";
+            let called: Option<String> = match said {
+                Ok(s) => t.query_row(q, params![organization, s.email, user], |r| r.get(0)).optional()?,
+                Err(_) => None,
+            };
+            let anew = said.as_ref().is_ok_and(|s| called.is_some_and(|c| c != s.subject));
+            let tried = Tried { anew, print: print.into(), time: self.now(), by: user.into(), said: said.as_ref().ok().map(|s| json!(s)), problem };
             request::note(|n| {
                 (n.organization, n.action) = (Some(organization.into()), Some("sso.tried"));
                 n.details.insert("worked".into(), json!(tried.problem.is_none()));
@@ -499,16 +549,22 @@ impl Service {
     }
 
     /// Uses what was prepared from now on, once it was shown to work.
-    pub fn use_prepared(&self, organization: &str, user: &str) -> Result<()> {
-        self.change_sso(organization, user, |t, x| {
+    pub fn use_prepared(&self, organization: &str, me: &Me) -> Result<()> {
+        self.change_sso(organization, &me.user, |t, x| {
             let next = x.next.ok_or_else(|| Error::Conflict("Nothing is prepared.".into()))?;
+            let anew = x.tried.as_ref().is_some_and(|t| t.anew);
             let fine = x.tried.is_some_and(|t| t.problem.is_none() && t.print == print_of_provider(&next) && self.now() - t.time < TRIED);
             if !fine {
                 return Err(Error::Conflict("Try it first. It's only used once somebody got through with it, so that nobody is locked out.".into()));
             }
-            if x.now.as_ref().is_some_and(|n| n.entity != next.entity) {
-                // another provider calls people something else
+            let another = x.now.as_ref().is_some_and(|n| n.entity != next.entity);
+            if another || anew {
+                // it calls people something else, so they're found by their address once more
                 t.execute("DELETE FROM sso_people WHERE organization = ?", [organization])?;
+            }
+            if another {
+                // what the one before said isn't worth anything any more. Whoever does this got through with the new one just now
+                t.execute("DELETE FROM proofs WHERE organization = ? AND session <> ?", params![organization, me.session])?;
             }
             request::detail("provider", next.entity.clone());
             t.execute("UPDATE sso SET now = next, next = NULL, tried = NULL, active = 1, certificate = NULL, looked = ?, look_failed = NULL WHERE organization = ?", params![self.now(), organization])?;
@@ -562,7 +618,16 @@ impl Service {
             if !active && settings_of(t, organization)?.links_sso {
                 return Err(Error::Conflict("Links need it at the moment. Change that first, in the settings.".into()));
             }
+            for (k, was, is) in [("active", x.active, active), ("required", x.required, required)] {
+                if was != is {
+                    request::detail(k, is);
+                }
+            }
+            if let Some(r) = c.rules.as_ref().filter(|r| **r != x.rules) {
+                request::detail("rules", json!(r));
+            }
             if let Some(l) = &c.recovery {
+                request::detail("recovery", json!(l));
                 t.execute("UPDATE sso SET recovery = ? WHERE organization = ?", params![serde_json::to_string(l)?, organization])?;
             }
             t.execute("UPDATE sso SET active = ?, required = ? WHERE organization = ?", params![active, required, organization])?;
@@ -583,6 +648,10 @@ impl Service {
                 t.query_row(q, params![me.session, organization, self.now()], |_| Ok(())).optional()?.ok_or_else(|| Error::Conflict("Sign in with single sign-on yourself first. Then it's sure that it works.".into()))?;
             }
             if !active && x.active {
+                let q = "SELECT EXISTS (SELECT 1 FROM members m JOIN users u ON u.id = m.user WHERE m.organization = ? AND m.role = 'admin' AND u.issuer NOT LIKE 'saml:%')";
+                if !t.query_row(q, [organization], |r| r.get::<_, bool>(0))? {
+                    return Err(Error::Conflict("No admin could get in after that. Make somebody one first who can also sign in without it.".into()));
+                }
                 t.execute("DELETE FROM proofs WHERE organization = ?", [organization])?;
             }
             Ok(())
@@ -608,6 +677,18 @@ impl Service {
                 return Err(Error::Conflict("Single sign-on isn't needed to get into this organization, or there's no such organization.".into()));
             }
             audit::by_server(t, organization, "sso.requirement-lifted", json!({}), self.now())
+        })
+    }
+
+    /// Makes somebody an admin who's in an organization already, for whoever runs the server, if there's none who gets in.
+    pub fn make_admin(&self, organization: &str, email: &str) -> Result<()> {
+        self.store.all(|t| {
+            let q = "UPDATE members SET role = 'admin' WHERE organization = ?1 AND user IN (SELECT id FROM users WHERE email = ?2 COLLATE NOCASE) RETURNING user";
+            let all: Vec<Id> = t.prepare(q)?.query_map([organization, email], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            if all.is_empty() {
+                return Err(Error::Conflict(format!("Nobody with the address {email} is in this organization, or there's no such organization.")));
+            }
+            audit::by_server(t, organization, "member.changed", json!({ "role": "admin", "people": all }), self.now())
         })
     }
 
@@ -798,7 +879,7 @@ async fn forget(State(s): State<App>, Who(me): Who, Path(o): Path<String>) -> Re
 async fn use_it(State(s): State<App>, Who(me): Who, Path(o): Path<String>) -> Result<Json<Value>> {
     let o = checked(&o)?;
     apart(move || {
-        s.use_prepared(&o, &me.user)?;
+        s.use_prepared(&o, &me)?;
         Ok(Json(s.sso(&o, &me)?))
     }).await
 }

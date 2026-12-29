@@ -44,6 +44,8 @@ const AGAIN: [i64; 5] = [10 * SECOND, MINUTE, 5 * MINUTE, 30 * MINUTE, HOUR];
 const SENDING: i64 = MINUTE;
 /// How many are sent at once.
 const MOST: usize = 100;
+/// And about how much that is at most.
+const LONGEST: usize = 512 * 1024;
 /// Admins are told if nothing gets through for this long.
 const QUIET: i64 = 6 * HOUR;
 
@@ -210,7 +212,13 @@ impl Service {
             let mut out = vec![];
             for (organization, id, edited, url, actions, at) in due {
                 let actions: Vec<String> = serde_json::from_str(&actions)?;
-                let all = after(t, &organization, at, MOST)?;
+                let mut all = after(t, &organization, at, MOST)?;
+                let mut size = 0;
+                let fit = all.iter().take_while(|e| {
+                    size += e.details.values().map(|v| v.to_string().len()).sum::<usize>() + 1000;
+                    size <= LONGEST
+                }).count();
+                all.truncate(fit.max(1));
                 let last: i64 = match all.last() {
                     Some(e) => e.number,
                     None => t.query_row("SELECT audited FROM organizations WHERE id = ?", [&organization], |r| r.get(0))?,
@@ -218,7 +226,7 @@ impl Service {
                 // what was forgotten while nothing got through
                 let gap = all.first().map_or(last, |e| e.number - 1) - at;
                 if gap > 0 {
-                    t.execute("UPDATE audit_streams SET lost = lost + ? WHERE organization = ?", params![gap, organization])?;
+                    t.execute("UPDATE audit_streams SET lost = lost + ?1, at = at + ?1 WHERE organization = ?2", params![gap, organization])?;
                 }
                 let entries: Vec<Entry> = all.into_iter().filter(|e| wants(&actions, &e.action)).collect();
                 if entries.is_empty() {

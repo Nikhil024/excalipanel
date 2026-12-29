@@ -100,6 +100,7 @@ function trialPart(v, o, at) {
       fine && act('Use it from now on', { class: 'main' }, async () => { await api('POST', at + '/use'); await render(); say('Single sign-on is on'); }),
       act('Discard', { class: 'plain' }, async () => { await api('DELETE', at + '/next'); await render(); })),
     t && h('div', { role: 'status' }, fine ? h('p', {}, mark('It works', 'good'), ` ${within(when(t.time))}`) : h('p', { class: 'bad' }, t.problem),
+      t.anew && h('p', {}, 'It calls people something else than before. Once it’s used, everybody is found by their mail address once more.'),
       said && h('table', {}, h('tbody', {}, [['Address', said.email], ['Name', said.name || 'It isn’t told'], ['Groups', said.groups.join(', ') || 'None'], ['Known as', said.subject], ...Object.entries(said.attributes).map(([k, l]) => [k, l.join(', ')])]
         .map(([k, x]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, x)))))),
     !v.now && h('details', { open: !t || !!t.problem }, h('summary', {}, 'What your provider has to know'), hereFields(v))));

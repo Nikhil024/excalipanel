@@ -43,6 +43,8 @@ const MINUTE: i64 = 60 * 1000;
 const DAY: i64 = 24 * 60 * MINUTE;
 /// Looking at the same again within this time is noted once.
 const SAME: i64 = 10 * MINUTE;
+/// How long details are at most.
+const MOST: usize = 8 * 1024;
 /// For so many days it's kept at least, so that nobody gets rid of what they did.
 pub const SHORTEST: i64 = 30;
 pub const LONGEST: i64 = 3650;
@@ -120,7 +122,8 @@ pub fn rule(method: &Method, path: &str) -> Rule {
     let api = path.starts_with("/api/v1/");
     let Some(p) = path.strip_prefix("/api/v1").or(path.strip_prefix("/api")) else {
         return match path {
-            "/view/{token}/model" => Look("link.opened"),
+            // in the page of somebody else there's only the picture at first
+            "/view/{token}/model" | "/view/{token}/about" | "/view/{token}/diagrams/{d}" => Look("link.opened"),
             "/view/{token}/password" | "/view/{token}/sso" => Look("link.unlocked"),
             // what a tool looks at is noted by it, and the rest isn't about anything
             "/mcp" => Look(""),
@@ -148,7 +151,8 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("PATCH", ["organizations", "*", "members", "*"]) => Do("member.changed"),
         ("DELETE", ["organizations", "*", "members", "*"]) => Do("member.removed"),
         ("POST", ["organizations", "*", "landscapes"]) | ("POST", ["landscapes"]) => Do("landscape.created"),
-        ("GET", ["organizations", "*", "search"]) | ("GET", ["search"]) => Look("organization.searched"),
+        ("GET", ["organizations", "*", "search" | "owners"]) | ("GET", ["search"]) => Look("organization.searched"),
+        ("GET", ["organizations", "*", "news" | "activity" | "removal"]) | ("GET", ["organizations", "*", "teams", "*", "owns"]) => Look("organization.read"),
         ("GET", ["organizations", "*", "history", ..]) => Look("landscape.read"),
 
         ("POST", ["organizations", "*", "teams"]) => Do("team.created"),
@@ -196,7 +200,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "audit", "stream", "test"]) => Do("audit.stream-tested"),
 
         ("DELETE", ["landscapes", "*"]) => Do("landscape.deleted"),
-        ("GET", ["landscapes", "*", "project"]) => Look("landscape.opened"),
+        ("GET", ["landscapes", "*", "project" | "events"]) => Look("landscape.opened"),
         ("GET", ["landscapes", "*", "export" | "file" | "objects.csv" | "connections.csv" | "dependencies.json"]) => Do("landscape.exported"),
         ("POST", ["landscapes", "*", "exports"]) | ("POST", ["landscapes", "*", "diagrams", "*", "pictures"]) => Do("landscape.exported"),
         ("GET", ["landscapes", "*", "jobs", "*", "result"]) => Look("landscape.exported"),
@@ -250,7 +254,10 @@ fn write(t: &Connection, organization: &str, n: New, time: i64) -> Result<()> {
     let Some(seq) = seq else { return Ok(()) };
     let (landscape, landscape_name) = n.landscape.map(|l| (l.0, tidy(&l.1))).unzip();
     let (about, target, target_name) = n.target.map_or((None, None, None), |t| (Some(t.0), Some(t.1), Some(tidy(&t.2))));
-    let details = serde_json::to_string(&clean(Value::Object(n.details)))?;
+    let mut details = serde_json::to_string(&clean(Value::Object(n.details)))?;
+    if details.len() > MOST {
+        details = json!({ "tooLong": true }).to_string();
+    }
     t.prepare_cached("INSERT INTO audit (organization, seq, id, time, kind, actor, name, email, address, how, action, landscape, landscape_name, about, target, target_name, outcome, details)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")?.execute(params![
         organization, seq, format!("aud_{}", new_id()), time, n.kind, n.actor, tidy(&n.name), n.email, n.address, n.how, n.action, landscape, landscape_name, about, target, target_name, n.outcome, details
@@ -391,6 +398,22 @@ pub(crate) fn by_server(t: &Connection, organization: &str, action: &str, detail
     write(t, organization, n, now)
 }
 
+/// A copy from another organization is here from now on. Where it's from isn't told, as that can be somebody else's business.
+pub(crate) fn arrived(t: &Connection, organization: &str, user: &str, landscape: &str, now: i64) -> Result<()> {
+    let r = request::now();
+    let none = Request::default();
+    let mut n = who(t, r.as_deref().unwrap_or(&none), organization)?;
+    let (name, email): (String, Option<String>) = t.query_row("SELECT name, NULLIF(email, '') FROM users WHERE id = ?", [user], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    if n.kind == "outsider" {
+        // it was done with the key of the one, and with that of the other
+        (n.kind, n.actor, n.name, n.email) = ("program", Some(user.into()), name, email);
+    }
+    let name: String = t.query_row("SELECT name FROM landscapes WHERE id = ?", [landscape], |r| r.get(0))?;
+    (n.action, n.landscape) = ("landscape.created", Some((landscape.into(), name)));
+    n.details.insert("copied".into(), json!(true));
+    write(t, organization, n, now)
+}
+
 /// Somebody signed in. It's told to all organizations that they get into with it.
 pub(crate) fn signed_in(t: &Connection, user: &str, only: Option<&str>, device: &str, now: i64) -> Result<()> {
     let r = request::now();
@@ -416,11 +439,14 @@ pub(crate) fn signed_in(t: &Connection, user: &str, only: Option<&str>, device: 
 pub(crate) fn refused(s: &Service, organization: &str, email: &str, e: Error) -> Error {
     let address = request::now().map(|r| r.address.clone()).unwrap_or_default();
     let mail = Some(email.to_string()).filter(|e| !e.is_empty());
+    // what a provider writes to whoever it refuses isn't signed, so anybody could have written it
+    let told = e.to_string();
+    let why = if told.starts_with(crate::saml::REFUSED) { "The identity provider said no.".to_string() } else { told };
     let n = New {
         kind: "outsider", actor: None, name: mail.clone().unwrap_or("Somebody".into()), email: mail, address: &address, how: "browser", action: "session.refused", landscape: None, target: None,
-        outcome: "denied", details: Map::from_iter([("why".to_string(), json!(e.to_string()))]),
+        outcome: "denied", details: Map::from_iter([("why".to_string(), json!(why))]),
     };
-    if s.audited.is_new(format!("{organization} refused {address} {email} {e}"), s.now())
+    if s.audited.is_new(format!("{organization} refused {address} {email}"), s.now())
         && let Err(e) = s.store.all(|t| write(t, organization, n, s.now()))
     {
         eprintln!("the log: {e}");
@@ -513,7 +539,12 @@ pub async fn kept(State(s): State<App>, mut asked: Asked, next: Next) -> Respons
     }
     let parts = parts(&pattern, asked.uri().path());
     let mut about = Map::new();
-    let small = asked.headers().get(header::CONTENT_LENGTH).and_then(|l| l.to_str().ok()?.parse::<usize>().ok()).is_some_and(|l| l > 0 && l <= 64 << 10);
+    let length = asked.headers().get(header::CONTENT_LENGTH).and_then(|l| l.to_str().ok()?.parse::<usize>().ok());
+    let small = length.is_some_and(|l| l > 0 && l <= 64 << 10);
+    if matches!(rule, Rule::Do(_)) && !small && (length.is_some_and(|l| l > 0) || asked.headers().contains_key(header::TRANSFER_ENCODING)) {
+        // a file for example. What matters most is noted where it's done, whatever was sent
+        about.insert("large".into(), json!(true));
+    }
     if small && matches!(rule, Rule::Do(_)) {
         let (head, body) = asked.into_parts();
         // it isn't more than it says, or it's broken anyway
@@ -527,8 +558,17 @@ pub async fn kept(State(s): State<App>, mut asked: Asked, next: Next) -> Respons
         Rule::Do(_) => apart(move || before(&t.store.db(), &p)).await.unwrap_or_default(),
         _ => Before::default(),
     };
-    let mut a = request::within(r.clone(), next.run(asked)).await;
-    let mut parts = parts;
+    // it goes on and is noted also if whoever asked doesn't wait for the answer
+    let done = tokio::spawn(async move {
+        let a = request::within(r.clone(), next.run(asked)).await;
+        written(s, rule, pattern, parts, r, before, about, a).await
+    });
+    done.await.unwrap_or_else(|e| Error::Broken(format!("a task: {e}")).into_response())
+}
+
+/// Writes down what became of a request.
+#[allow(clippy::too_many_arguments)]
+async fn written(s: App, rule: Rule, pattern: String, mut parts: Vec<(String, String)>, r: Arc<Request>, before: Before, about: Map<String, Value>, mut a: Response) -> Response {
     if a.status() == StatusCode::CREATED && matches!(rule, Rule::Do(_)) {
         // what's new has an id only now. Nothing else of the answer is looked at, as there can be a secret in it
         let (head, body) = a.into_parts();
@@ -538,9 +578,9 @@ pub async fn kept(State(s): State<App>, mut asked: Asked, next: Next) -> Respons
         parts.extend(pattern.rsplit('/').find(|p| !p.starts_with('{')).zip(id).map(|(p, i)| (p.to_string(), i.to_string())));
         a = Response::from_parts(head, Body::from(b));
     }
-    let (status, t) = (a.status(), s.clone());
+    let status = a.status();
     let done = apart(move || {
-        if let Err(e) = note(&t, &rule, &r, &parts, before, about, status) {
+        if let Err(e) = note(&s, &rule, &r, &parts, before, about, status) {
             eprintln!("the log: {e}");
         }
         Ok(())
@@ -655,7 +695,13 @@ fn note(s: &Service, rule: &Rule, r: &Request, parts: &[(String, String)], mut b
         let Some(organization) = organization else { return Ok(()) };
         let mut n = who(t, r, &organization)?;
         let target = notes.target.clone().or(b.target);
-        if looks || outcome == "denied" {
+        if n.kind == "outsider" {
+            // nobody puts words into the log of others
+            details.clear();
+        } else {
+            details.extend(notes.details.clone());
+        }
+        if looks || outcome != "done" {
             let place = b.landscape.as_ref().map_or("", |l| l.0.as_str());
             let whom = n.actor.clone().or(n.email.clone()).unwrap_or(r.address.clone());
             let what = format!("{organization} {} {whom} {action} {place} {} {outcome}", n.kind, target.as_ref().map_or("", |t| t.1.as_str()));
@@ -663,7 +709,6 @@ fn note(s: &Service, rule: &Rule, r: &Request, parts: &[(String, String)], mut b
                 return Ok(());
             }
         }
-        details.extend(notes.details.clone());
         if let Some(w) = b.was.filter(|w| *w != Value::Null && action == "member.changed") {
             details.insert("was".into(), w);
         }
