@@ -50,8 +50,25 @@ impl Chooser {
     }
 }
 
+/// The kind that a name says it is, such as "Orders database".
+pub(crate) fn known_as(name: &str) -> Option<ObjectKind> {
+    let words = plain_name(name);
+    let last = words.split(' ').next_back()?;
+    Some(match last {
+        "actor" | "person" | "user" | "customer" | "role" => ObjectKind::Actor,
+        "system" | "platform" => ObjectKind::System,
+        "app" | "application" | "container" | "service" | "microservice" | "website" | "frontend" | "backend" | "api" | "gateway" | "worker" | "function" | "job" => {
+            ObjectKind::App
+        }
+        "store" | "database" | "db" | "queue" | "topic" | "bucket" | "cache" | "storage" | "table" => ObjectKind::Store,
+        "component" | "module" | "class" | "package" | "library" => ObjectKind::Component,
+        "group" | "region" | "cluster" | "zone" | "boundary" => ObjectKind::Group,
+        _ => return None,
+    })
+}
+
 /// How well a name fits what's looked for. Lower is better.
-fn rank(name: &str, wanted: &str) -> Option<usize> {
+pub(super) fn rank(name: &str, wanted: &str) -> Option<usize> {
     let at = name.find(wanted)?;
     Some(if name == wanted { 0 } else if at == 0 { 1 } else { 2 })
 }
@@ -146,6 +163,27 @@ impl App {
         self.architecture.chooser = Some(Chooser::new(Goal::Object { at }, kind));
     }
 
+    /// The same for a kind, unless it belongs on another diagram.
+    pub fn ask_kind(&mut self, kind: ObjectKind) {
+        match self.diagram() {
+            Some(d) if kinds_for(d.level).contains(&kind) => self.ask_object(Some(kind), None),
+            Some(_) => self.tell(t("arch.wrong_level", "That belongs on a diagram further down")),
+            None => self.tell_nowhere(),
+        }
+    }
+
+    /// Asks what the selected object is to be connected to.
+    pub fn ask_other_end(&mut self) {
+        self.settle();
+        let (Some(d), Some(crate::architecture::view::Part::Node { placement, object })) = (self.diagram(), self.selected_part()) else {
+            return self.tell(t("arch.select_first", "Select an object first"));
+        };
+        if !self.view {
+            let at = free_place(&d, self.canvas.view_center());
+            self.architecture.chooser = Some(Chooser::new(Goal::Other { from: End { placement, object }, at, to_it: false }, None));
+        }
+    }
+
     /// Puts what was dragged onto the canvas there.
     pub(super) fn put_down(&mut self, what: Carried, at: Pt) {
         match what {
@@ -175,9 +213,10 @@ impl App {
                 .map(|(o, there)| Row::Object(o, there))
                 .collect();
             if !c.text.trim().is_empty() {
-                let kind = c.kind.unwrap_or(kinds_for(d.level)[0]);
-                let kind = if c.kind.is_none() && d.level == crate::architecture::Level::Context { ObjectKind::System } else { kind };
-                l.push(Row::NewObject(kind));
+                // a word people use for one of the kinds tells which is meant
+                let said = known_as(&c.text).filter(|k| kinds_for(d.level).contains(k));
+                let usual = if d.level == crate::architecture::Level::Context { ObjectKind::System } else { kinds_for(d.level)[0] };
+                l.push(Row::NewObject(c.kind.or(said).unwrap_or(usual)));
             }
             return l;
         };

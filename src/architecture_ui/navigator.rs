@@ -13,6 +13,8 @@ use std::collections::HashSet;
 pub struct Navigator {
     pub open: bool,
     search: String,
+    /// Whether the search gets the keyboard next.
+    focus: bool,
     /// What's folded. The others show what's in them.
     folded: HashSet<Id>,
     naming: Option<(Kind, Naming)>,
@@ -40,6 +42,14 @@ enum Wanted {
 }
 
 impl App {
+    /// Opens the panel with the keyboard in its search.
+    pub fn search_model(&mut self) {
+        self.open_side(Some(crate::side::Side::Model));
+        let n = &mut self.architecture.navigator;
+        n.search.clear();
+        n.focus = true;
+    }
+
     fn tree(&self) -> Vec<Line> {
         let Some(s) = self.session() else { return vec![] };
         let (m, g) = (s.model(), s.graph());
@@ -126,8 +136,26 @@ impl App {
             }
         });
         self.page_list(ui);
-        search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
+        let search = search_box(ui, &mut self.architecture.navigator.search, t("arch.search_model", "Search the model..."), width);
+        if std::mem::take(&mut self.architecture.navigator.focus) {
+            search.request_focus();
+        }
         let lines = self.tree();
+        // the first that fits is shown with Enter
+        if search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            let wanted = plain_name(&self.architecture.navigator.search);
+            let fits = lines.iter().filter(|l| l.kind != Kind::Domain && !wanted.is_empty());
+            let hit = fits.filter_map(|l| Some((super::choose::rank(&plain_name(&l.name), &wanted)?, l))).min_by_key(|l| l.0).map(|l| l.1);
+            match hit.map(|l| (l.kind, l.id.clone())) {
+                Some((Kind::Object, id)) => {
+                    if !self.show_where(Kind::Object, &id, None) {
+                        self.tell(t("arch.on_none", "That isn't on any diagram"));
+                    }
+                }
+                Some((_, id)) => self.show_diagram(&id),
+                None => {}
+            }
+        }
         let here = self.arch.as_ref().and_then(|v| v.diagram.clone());
         let on: HashSet<Id> = self.diagram().map(|d| d.placements.values().map(|p| p.object.clone()).collect()).unwrap_or_default();
         let chosen = self.selected_object().map(|o| o.id.clone());

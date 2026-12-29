@@ -580,3 +580,107 @@ fn going_into_something_leads_where_its_wanted() {
     assert!(diagram(&h, "Business").landings.is_empty());
     assert_eq!(leads(&mut h, "Business"), "Inside");
 }
+
+fn finds(h: &mut H, words: &str) -> String {
+    key(h, Key::Slash, CTRL);
+    write(h, words);
+    press(h, Key::Enter);
+    h.state().architecture.chooser.is_some().to_string()
+}
+
+/// D12: all of it with the keyboard, with keys that can be changed and don't get in the way of drawing.
+#[test]
+fn diagrams_are_made_with_the_keyboard() {
+    let mut h = start_in(None, None);
+    h.state_mut().new_project("Acme", "Commerce", "Business");
+    h.run_steps(3);
+    let alt = Modifiers::ALT;
+    for (k, name) in [(Key::Num1, "Shopper"), (Key::Num2, "Shop")] {
+        key(&mut h, k, alt);
+        write(&mut h, name);
+        press(&mut h, Key::Enter);
+    }
+    assert_eq!((object(&h, "Shopper").kind, object(&h, "Shop").kind), (ObjectKind::Actor, ObjectKind::System));
+    // there's no place for an app here
+    h.state_mut().toast = None;
+    key(&mut h, Key::Num3, alt);
+    assert!(h.state().architecture.chooser.is_none() && h.state().toast.is_some());
+    // Shop is still selected
+    press(&mut h, Key::C);
+    write(&mut h, "Shopper");
+    press(&mut h, Key::Enter);
+    write(&mut h, "Sends receipts");
+    press(&mut h, Key::Enter);
+    let c = model(&h).connections.values().next().unwrap().clone();
+    assert_eq!((c.name.as_str(), &c.from, &c.to), ("Sends receipts", &object(&h, "Shop").id, &object(&h, "Shopper").id));
+    // found in the model, and gone into
+    let deep = Modifiers::COMMAND | Modifiers::ALT;
+    key(&mut h, Key::F, Modifiers::COMMAND | Modifiers::SHIFT);
+    write(&mut h, "shop");
+    press(&mut h, Key::Enter);
+    h.run_steps(2);
+    assert_eq!(h.state().selected_object().unwrap().name, "Shop");
+    key(&mut h, Key::ArrowDown, deep);
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state().diagram().unwrap().level, Level::App);
+    // words others use
+    assert_eq!(finds(&mut h, "microservice"), "true");
+    write(&mut h, "Web");
+    press(&mut h, Key::Enter);
+    assert_eq!(object(&h, "Web").kind, ObjectKind::App);
+    key(&mut h, Key::A, Modifiers::SHIFT);
+    write(&mut h, "Orders database");
+    h.state_mut().toast = None;
+    shot(&mut h, "57-kind-by-name");
+    press(&mut h, Key::Enter);
+    assert_eq!(object(&h, "Orders database").kind, ObjectKind::Store);
+    key(&mut h, Key::ArrowUp, deep);
+    assert_eq!(h.state().diagram().unwrap().name, "Business");
+    assert_eq!(h.state().selected_object().unwrap().name, "Shop");
+    // typed in a text, they're letters
+    press(&mut h, Key::Enter);
+    write(&mut h, "C");
+    press(&mut h, Key::C);
+    assert!(h.state().architecture.chooser.is_none());
+    press(&mut h, Key::Escape);
+    // and they can be changed
+    h.state_mut().prefs.keys = serde_json::from_str(r#"{"add_actor":"Alt+9"}"#).unwrap();
+    key(&mut h, Key::Num1, alt);
+    assert!(h.state().architecture.chooser.is_none());
+    key(&mut h, Key::Num9, alt);
+    assert!(h.state().architecture.chooser.is_some());
+    press(&mut h, Key::Escape);
+    // a drawing doesn't know any of these
+    h.state_mut().new_tab();
+    h.run_steps(3);
+    for (k, m) in [(Key::Num2, alt), (Key::C, NONE), (Key::A, Modifiers::SHIFT), (Key::D, alt), (Key::ArrowDown, deep)] {
+        key(&mut h, k, m);
+    }
+    assert!(h.state().architecture.chooser.is_none() && h.state().ed.elements().is_empty() && h.state().page().is_none());
+}
+
+/// D12: dark, as the computer has it, and with texts from right to left.
+#[test]
+fn diagrams_are_readable_in_the_dark() {
+    let mut h = two_views(None);
+    h.ctx.add_font_provider(Arc::new(egui_system_font_provider::SystemFontProvider::new()));
+    let shop = object(&h, "Shop").id.clone();
+    let f = |v: serde_json::Value| v.as_object().unwrap().clone();
+    let patch = |id: &str, v| Command::Patch { kind: Kind::Object, id: id.into(), fields: f(v) };
+    let bank = object(&h, "Bank").id.clone();
+    let c = vec![patch(&shop, serde_json::json!({ "caption": "مرحبا بكم في المتجر" })), patch(&bank, serde_json::json!({ "status": "removed" }))];
+    assert!(h.state_mut().carry_out("Describe", c));
+    h.state_mut().toggle_dark();
+    h.run_steps(3);
+    assert!(h.state().prefs.dark && !h.state().prefs.system_theme);
+    select(&mut h, "Shop");
+    shot(&mut h, "58-dark");
+    h.state_mut().prefs.system_theme = true;
+    h.run_steps(2);
+    h.input_mut().system_theme = Some(egui::Theme::Light);
+    h.run_steps(3);
+    assert!(!h.state().prefs.dark, "as the computer has it");
+    h.input_mut().system_theme = Some(egui::Theme::Dark);
+    h.run_steps(3);
+    assert!(h.state().prefs.dark);
+}

@@ -240,17 +240,6 @@ fn full_model() -> Model {
         updated: 2,
         extra: extra.clone(),
     };
-    let placement = Placement {
-        id: s("p"),
-        object: s("shop"),
-        x: 1.5,
-        y: -2.0,
-        width: 3.0,
-        height: 4.0,
-        z: 5.0,
-        style: style(),
-        extra: extra.clone(),
-    };
     let edge = EdgeView {
         id: s("e"),
         connection: s("c"),
@@ -265,6 +254,27 @@ fn full_model() -> Model {
         label_at: 0.25,
         lower: true,
         style: style(),
+        extra: extra.clone(),
+    };
+    let inner = Placement { id: s("q"), object: s("web"), width: 1.0, height: 1.0, ..Default::default() };
+    let inside = Inside {
+        open: true,
+        width: 5.0,
+        height: 6.0,
+        placements: map([(s("q"), inner)]),
+        edges: map([(s("e"), edge.clone())]),
+        extra: extra.clone(),
+    };
+    let placement = Placement {
+        id: s("p"),
+        object: s("shop"),
+        x: 1.5,
+        y: -2.0,
+        width: 3.0,
+        height: 4.0,
+        z: 5.0,
+        style: style(),
+        inside: Some(inside),
         extra: extra.clone(),
     };
     let drawn = |kind: &str| {

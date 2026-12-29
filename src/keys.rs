@@ -71,6 +71,17 @@ pub enum Action {
     Model,
     /// Finds an object for the diagram, or makes one.
     AddObject,
+    /// The same for one kind.
+    AddKind(crate::architecture::ObjectKind),
+    /// Finds something in the architecture model.
+    SearchModel,
+    /// Draws a line from the selected object to another.
+    Connect,
+    /// Into the selected object, and back out.
+    GoInto,
+    GoBack,
+    /// The page with all diagrams.
+    Diagrams,
     /// Finds texts on the canvas.
     Find,
     /// A colour from the canvas: for the stroke, or else the background.
@@ -115,7 +126,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 93] = {
+pub const SHORTCUTS: [Shortcut; 104] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -126,6 +137,7 @@ pub const SHORTCUTS: [Shortcut; 93] = {
         Shortcut { action, section: Section::Editor, id, name: (key, name), keys }
     }
     use Action as A;
+    use crate::architecture::ObjectKind as K;
     [
         tool(Tool::Hand, "hand", "H"),
         tool(Tool::Select, "select", "V"),
@@ -184,6 +196,10 @@ pub const SHORTCUTS: [Shortcut; 93] = {
         view(A::Slides, "slides", "app.slides", "Slides", "F4"),
         view(A::Library, "library", "toolBar.library", "Library", "F6"),
         view(A::Model, "model", "arch.model", "Architecture model", ""),
+        view(A::SearchModel, "search_model", "arch.search_model_action", "Search the architecture model", "Ctrl+Shift+F"),
+        view(A::Diagrams, "diagrams", "arch.all_diagrams", "All diagrams", "Alt+D"),
+        view(A::GoInto, "go_into", "arch.go_into_selected", "Go into the selected object", "Ctrl+Alt+Down"),
+        view(A::GoBack, "go_back", "arch.back", "Back", "Ctrl+Alt+Up"),
         view(A::Page(0, -1), "page_up", "app.page_up", "One screen up", "PageUp"),
         view(A::Page(0, 1), "page_down", "app.page_down", "One screen down", "PageDown"),
         view(A::Page(-1, 0), "page_left", "app.page_left", "One screen to the left", "Shift+PageUp"),
@@ -196,6 +212,13 @@ pub const SHORTCUTS: [Shortcut; 93] = {
         edit(A::New, "new", "app.new", "New", "Ctrl+N"),
         edit(A::NewProject, "new_project", "arch.new_project", "New architecture project", ""),
         edit(A::AddObject, "add_object", "arch.add_object", "Add an object", "Shift+A"),
+        edit(A::AddKind(K::Actor), "add_actor", "arch.add_actor", "Add an actor", "Alt+1"),
+        edit(A::AddKind(K::System), "add_system", "arch.add_system", "Add a system", "Alt+2"),
+        edit(A::AddKind(K::App), "add_app", "arch.add_app", "Add an app", "Alt+3"),
+        edit(A::AddKind(K::Store), "add_store", "arch.add_store", "Add a store", "Alt+4"),
+        edit(A::AddKind(K::Component), "add_component", "arch.add_component", "Add a component", "Alt+5"),
+        edit(A::AddKind(K::Group), "add_group", "arch.add_group", "Add a group", "Alt+6"),
+        edit(A::Connect, "connect", "arch.connect", "Connect the selected object", "C"),
         edit(A::Open, "open", "buttons.load", "Open", "Ctrl+O"),
         edit(A::Save, "save", "buttons.save", "Save", "Ctrl+S"),
         edit(A::SaveAs, "save_as", "buttons.saveAs", "Save as", "Ctrl+Shift+S"),
@@ -297,11 +320,34 @@ impl Action {
         matches!(self, New | NewProject | Open | Preferences | Shortcuts | Dark | Palette)
     }
 
+    /// These are only of use in an architecture project.
+    pub fn is_for_projects(self) -> bool {
+        use Action::*;
+        matches!(self, Model | AddObject | AddKind(_) | SearchModel | Connect | GoInto | GoBack | Diagrams)
+    }
+
+    /// Other words that people know these by.
+    pub fn also_called(self) -> &'static str {
+        use crate::architecture::ObjectKind as K;
+        match self {
+            Action::AddKind(K::Actor) => "add person user role",
+            Action::AddKind(K::System) => "add software system product",
+            Action::AddKind(K::App) => "add container service web app microservice function job",
+            Action::AddKind(K::Store) => "add database queue topic bucket cache storage",
+            Action::AddKind(K::Component) => "add module class package code",
+            Action::AddKind(K::Group) => "add boundary region cluster zone",
+            Action::Connect => "relationship dependency line arrow",
+            Action::GoInto => "drill down zoom in",
+            Action::GoBack => "drill up zoom out",
+            _ => "",
+        }
+    }
+
     /// These don't change the drawing.
     pub fn works_in_view_mode(self) -> bool {
         use Action::*;
         let tool = matches!(self, Tool(crate::app::Tool::Hand | crate::app::Tool::Laser));
-        let view = matches!(self, Model | ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
+        let view = matches!(self, Model | SearchModel | Diagrams | GoInto | GoBack | ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
         let file = matches!(self, Save | SaveAs | Close | NextTab | PreviousTab | Export | CopyPng | CopySvg);
         tool || view || file || self.works_without_drawing()
     }
@@ -310,7 +356,7 @@ impl Action {
     pub fn works_on_a_page(self) -> bool {
         use Action::*;
         let file = matches!(self, Save | SaveAs | Close | NextTab | PreviousTab);
-        file || matches!(self, Undo | Redo | Model) || self.works_without_drawing()
+        file || matches!(self, Undo | Redo | Model | SearchModel | Diagrams) || self.works_without_drawing()
     }
 
     /// These are of use while writing a text as well.

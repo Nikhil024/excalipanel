@@ -179,7 +179,7 @@ fn node(o: &Object, p: &Placement) -> [Element; 2] {
         r.roughness = 0.0;
     }
     if o.status == Status::Removed {
-        r.opacity = 45.0;
+        r.opacity = 60.0;
     }
     styled(&mut r, &p.style);
     let own = |k: &str| p.extra.get(k);
@@ -437,7 +437,7 @@ fn edge(c: &Connection, v: &EdgeView, from: &Placement, to: &Placement, side: (u
     }
     match c.status {
         Status::Future => a.stroke_style = "dashed".into(),
-        Status::Removed => a.opacity = 45.0,
+        Status::Removed => a.opacity = 60.0,
         _ => {}
     }
     styled(&mut a, &v.style);

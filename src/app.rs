@@ -212,6 +212,8 @@ const PATIENCE: Duration = Duration::from_secs(5);
 #[serde(default)]
 pub struct Preferences {
     pub dark: bool,
+    /// Have `dark` be what the computer has.
+    pub system_theme: bool,
     pub grid: bool,
     /// Line up what's moved, sized and drawn with what's around it.
     pub snap: bool,
@@ -1524,6 +1526,7 @@ impl App {
 
     pub fn toggle_dark(&mut self) {
         self.prefs.dark = !self.prefs.dark;
+        self.prefs.system_theme = false;
         self.save_preferences();
     }
 
@@ -1739,7 +1742,18 @@ impl App {
                 self.open_side((!open).then_some(Side::Model));
             }
             Action::AddObject if self.arch.is_some() => self.ask_object(None, None),
-            Action::Model | Action::AddObject => {}
+            a if a.is_for_projects() && self.arch.is_none() => {}
+            Action::AddObject | Action::Model => {}
+            Action::AddKind(k) => self.ask_kind(k),
+            Action::SearchModel => self.search_model(),
+            Action::Diagrams => self.turn_to(architecture_ui::Page::Diagrams),
+            Action::Connect => self.ask_other_end(),
+            Action::GoBack => self.go_back(),
+            Action::GoInto => {
+                if let Some(o) = self.selected_object() {
+                    self.go_into(&o.id);
+                }
+            }
             Action::Open => self.ask = Some(Ask::Open),
             Action::Save => self.save(ctx),
             Action::SaveAs => self.ask_save_as(),
@@ -2013,6 +2027,10 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // not every desktop tells
+        if let Some(t) = ctx.system_theme().filter(|_| self.prefs.system_theme) {
+            self.prefs.dark = t == egui::Theme::Dark;
+        }
         crate::ui::apply_theme(&ctx, self.prefs.dark);
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {

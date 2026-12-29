@@ -689,8 +689,10 @@ fn drawing_tools_leave_the_model_whole() {
     let was = model(&h);
     select(&mut h, "Shop");
     key(&mut h, Key::D, CTRL);
-    assert_eq!(model(&h).objects, was.objects, "an object is on a diagram once");
-    assert_eq!(diagram(&h, "Business").placements.len(), 2);
+    assert!(model(&h).problems().is_empty());
+    assert_eq!(diagram(&h, "Business").placements.len(), 3, "a copy is another object");
+    undo(&mut h);
+    select(&mut h, "Shop");
     key(&mut h, Key::ArrowDown, CTRL);
     h.run_steps(3);
     assert!(!h.state().canvas.busy());

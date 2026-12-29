@@ -77,14 +77,19 @@ impl App {
 
     fn appearance(&mut self, ui: &mut Ui) {
         ui.strong(t("labels.theme", "Theme"));
-        let mut dark = self.prefs.dark;
+        let was = (!self.prefs.system_theme).then_some(self.prefs.dark);
+        let mut now = was;
         ui.horizontal(|ui| {
-            ui.radio_value(&mut dark, false, t("buttons.lightMode", "Light mode"));
+            ui.radio_value(&mut now, Some(false), t("buttons.lightMode", "Light mode"));
             ui.add_space(12.0);
-            ui.radio_value(&mut dark, true, t("buttons.darkMode", "Dark mode"));
+            ui.radio_value(&mut now, Some(true), t("buttons.darkMode", "Dark mode"));
+            ui.add_space(12.0);
+            ui.radio_value(&mut now, None, t("buttons.systemMode", "System mode"));
         });
-        if dark != self.prefs.dark {
-            self.toggle_dark();
+        if now != was {
+            self.prefs.system_theme = now.is_none();
+            self.prefs.dark = now.unwrap_or(self.prefs.dark);
+            self.save_preferences();
         }
         ui.add_space(14.0);
         ui.strong(t("labels.canvasBackground", "Canvas background"));
