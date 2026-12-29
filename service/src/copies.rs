@@ -14,11 +14,12 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// So many ids are shown before copying. All of them are new, however many there are.
 const MOST_SHOWN: usize = 1000;
@@ -191,10 +192,18 @@ fn copy_of(p: &Project, name: &str, request: &str, here: &str, time: i64) -> Res
     Ok((copy, all, c.left))
 }
 
-fn admins_of_both(t: &rusqlite::Connection, landscape: &str, to: &str, user: &str) -> Result<()> {
-    let c = caller(t, landscape, user)?;
+/// Whoever asks here and there is the same person, or two keys, as each only has to do with one organization.
+#[derive(Clone, Copy, Debug)]
+pub struct Both<'a> {
+    pub here: &'a str,
+    pub there: &'a str,
+}
+
+fn admins_of_both(t: &rusqlite::Connection, landscape: &str, to: &str, by: Both) -> Result<()> {
+    let c = caller(t, landscape, by.here)?;
     c.check(Right::Manage)?;
-    admin(t, to, user)?;
+    admin(t, &c.organization, by.here)?;
+    admin(t, to, by.there)?;
     if c.organization == to {
         return Err(Error::Bad("It's in this organization already. Choose another one.".into()));
     }
@@ -202,9 +211,9 @@ fn admins_of_both(t: &rusqlite::Connection, landscape: &str, to: &str, user: &st
 }
 
 impl Service {
-    fn prepared(&self, landscape: &str, user: &str, c: &Copying) -> Result<(Project, u64, Vec<Mapped>, LeftOut)> {
+    fn prepared(&self, landscape: &str, by: Both, c: &Copying) -> Result<(Project, u64, Vec<Mapped>, LeftOut)> {
         checked(&c.request).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
-        admins_of_both(&self.store.db(), landscape, &c.to, user)?;
+        admins_of_both(&self.store.db(), landscape, &c.to, by)?;
         let (p, seq) = self.hub.look(landscape, |x| (x.project().clone(), x.seq))?;
         if c.seq.is_some_and(|s| s != seq) {
             return Err(Error::Conflict("The landscape was changed since you looked. Look at it again before you copy it.".into()));
@@ -215,8 +224,8 @@ impl Service {
     }
 
     /// What would come of it. Nothing is made.
-    pub fn preview_copy(&self, landscape: &str, user: &str, c: &Copying) -> Result<Preview> {
-        let (p, seq, mut ids, left_out) = self.prepared(landscape, user, c)?;
+    pub fn preview_copy(&self, landscape: &str, by: Both, c: &Copying) -> Result<Preview> {
+        let (p, seq, mut ids, left_out) = self.prepared(landscape, by, c)?;
         let db = self.store.db();
         let organization = db.query_row("SELECT name FROM organizations WHERE id = ?", [&c.to], |r| r.get(0))?;
         let q = "SELECT count(*) FROM members WHERE organization = ? AND (role = 'admin' OR everywhere <> 'none')";
@@ -232,16 +241,72 @@ impl Service {
         Ok(Preview { name: p.model.landscape.name.clone(), seq, organization, has, left_out, seen_by: seen_by as usize, ids, more })
     }
 
-    pub fn copy_landscape(&self, landscape: &str, user: &str, c: &Copying) -> Result<Id> {
-        let (p, seq, ..) = self.prepared(landscape, user, c)?;
+    pub fn copy_landscape(&self, landscape: &str, by: Both, c: &Copying) -> Result<Id> {
+        let (p, seq, ..) = self.prepared(landscape, by, c)?;
         self.store.all(|t| {
             // rights can be taken away while it was worked out, and the landscape can be changed
-            admins_of_both(t, landscape, &c.to, user)?;
+            admins_of_both(t, landscape, &c.to, by)?;
             let now: i64 = t.query_row("SELECT seq FROM landscapes WHERE id = ?", params![landscape], |r| r.get(0))?;
             if now as u64 != seq {
                 return Err(Error::Conflict("The landscape was changed just now. Look at it again before you copy it.".into()));
             }
-            add_landscape(t, &c.to, user, Some(&format!("copy-{}", c.request)), &p, self.now())
+            add_landscape(t, &c.to, by.there, Some(&format!("copy-{}", c.request)), &p, self.now())
+        })
+    }
+}
+
+impl Service {
+    /// Another landscape in the same organization with all that's in this one now, as the app makes of a file, but with the teams that own things.
+    /// Its past stays behind. Whoever was given something else for this one than for all has the same for the other, so nobody sees more by it.
+    pub fn duplicate_landscape(&self, landscape: &str, user: &str, request: &str, name: Option<&str>, seen: Option<u64>) -> Result<Id> {
+        let may = |t: &rusqlite::Connection| -> Result<Id> {
+            let c = caller(t, landscape, user)?;
+            c.check(Right::Export)?;
+            admin(t, &c.organization, user)?;
+            Ok(c.organization)
+        };
+        let organization = may(&self.store.db())?;
+        let (p, seq) = self.hub.look(landscape, |x| (x.project().clone(), x.seq))?;
+        if seen.is_some_and(|s| s != seq) {
+            return Err(Error::Conflict("The landscape was changed since you looked.".into()));
+        }
+        let name = named(&name.map_or_else(|| format!("{} copy", p.model.landscape.name), Into::into))?;
+        let p = Project { versions: vec![], drafts: vec![], journal: vec![], ..p };
+        let p = with_images(&self.store, landscape, p)?;
+        let (_, ids) = copied_into(&Model::default(), &p.model, &mut ids_for(request));
+        let mut copy = p.duplicate(&name, &mut ids_for(request), self.now());
+        // teams are those of the organization, wherever they own something
+        let teams: BTreeMap<&Id, &Id> = p.model.teams.keys().filter_map(|t| Some((ids.get(t)?, t))).collect();
+        for (new, old) in &teams {
+            copy.model.teams.remove(*new);
+            copy.model.teams.insert((*old).clone(), p.model.teams[*old].clone());
+        }
+        for o in copy.model.objects.values_mut().filter(|o| !o.teams.is_empty()) {
+            Arc::make_mut(o).teams.iter_mut().for_each(|t| *t = teams.get(t).map_or_else(|| t.clone(), |x| (*x).clone()));
+        }
+        if let Some(e) = copy.model.problems().into_iter().next() {
+            return Err(e.into());
+        }
+        self.store.all(|t| {
+            may(t)?;
+            let request = format!("duplicate-{request}");
+            let q = "SELECT id FROM landscapes WHERE organization = ? AND request = ?";
+            if let Some(id) = t.query_row(q, params![organization, request], |r| r.get(0)).optional()? {
+                return Ok(id);
+            }
+            let id = add_landscape(t, &organization, user, Some(&request), &copy, self.now())?;
+            t.execute("INSERT INTO grants (landscape, user, access) SELECT ?, user, access FROM grants WHERE landscape = ?", params![id, landscape])?;
+            // the same for whoever hasn't accepted yet
+            let mut q = t.prepare_cached("SELECT id, grants FROM invitations WHERE organization = ? AND used IS NULL AND revoked IS NULL")?;
+            for r in q.query_map([&organization], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+                let (invitation, grants) = r?;
+                let mut grants: crate::invites::Grants = serde_json::from_str(&grants)?;
+                if let Some(a) = grants.get(landscape).copied() {
+                    grants.insert(id.clone(), a);
+                    t.execute("UPDATE invitations SET grants = ? WHERE id = ?", params![serde_json::to_string(&grants)?, invitation])?;
+                }
+            }
+            Ok(id)
         })
     }
 }
@@ -252,13 +317,13 @@ pub fn routes() -> Router<App> {
 
 async fn preview(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(c): Json<Copying>) -> Result<Json<Value>> {
     let l = checked(&l)?;
-    apart(move || Ok(Json(json!(s.preview_copy(&l, &me.user, &c)?)))).await
+    apart(move || Ok(Json(json!(s.preview_copy(&l, Both { here: &me.user, there: &me.user }, &c)?)))).await
 }
 
 async fn copy(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(c): Json<Copying>) -> Result<(StatusCode, Json<Value>)> {
     let l = checked(&l)?;
     apart(move || {
-        let id = s.copy_landscape(&l, &me.user, &c)?;
+        let id = s.copy_landscape(&l, Both { here: &me.user, there: &me.user }, &c)?;
         Ok((StatusCode::CREATED, Json(json!(s.landscape_info(&id, &me.user)?))))
     }).await
 }

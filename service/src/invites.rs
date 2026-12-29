@@ -5,8 +5,9 @@ use crate::api::{App, apart};
 use crate::asked::Who;
 use crate::error::{Error, Result, checked};
 use crate::identity::Me;
+use crate::keys::{is_key, people_only};
 use crate::mail::{self, Mail};
-use crate::orgs::{caller, read, role, settings_of, word};
+use crate::orgs::{ABOUT_ADMINS, caller, read, role, settings_of, word};
 use crate::policy::{Access, Role};
 use crate::{Service, new_id, print_of, secret};
 use axum::extract::{Path, Query, State};
@@ -41,10 +42,10 @@ pub struct NewInvitations {
 }
 
 /// What came of inviting one address.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Invited {
     pub email: String,
-    /// `invited`, or why not: `member`, `bad-address` or `too-many`.
+    /// `invited`, or why not: `member`, `bad-address`, `too-many`, or for a key `invited-as-admin`, as somebody else did that and it stays.
     pub outcome: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<Id>,
@@ -53,7 +54,7 @@ pub struct Invited {
     pub address: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Invitation {
     pub id: Id,
@@ -75,8 +76,9 @@ pub struct Invitation {
 }
 
 /// Somebody in an organization, with what they may do.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "Member")]
 pub struct Person {
     pub user: Id,
     pub name: String,
@@ -171,7 +173,8 @@ pub(crate) fn left(t: &Connection, organization: &str, user: &str, taken_out: bo
 fn may_invite(t: &Connection, organization: &str, user: &str) -> Result<Role> {
     match role(t, organization, user)? {
         Role::Admin => Ok(Role::Admin),
-        Role::Editor if settings_of(t, organization)?.editors_invite => Ok(Role::Editor),
+        // a key that isn't for all of it isn't an editor who was let in and may bring others
+        Role::Editor if settings_of(t, organization)?.editors_invite && !is_key(t, user)? => Ok(Role::Editor),
         _ => Err(Error::NotAllowed("Only an admin can invite people here.".into())),
     }
 }
@@ -179,9 +182,9 @@ fn may_invite(t: &Connection, organization: &str, user: &str) -> Result<Role> {
 impl Service {
     /// Makes a new address for an invitation, and tells whoever it's for. Gives the address if that has to be done by hand.
     fn tell_invited(&self, t: &Connection, id: &str, by_hand: bool, now: i64) -> Result<Option<String>> {
-        let q = "SELECT i.email, i.role, i.times, i.ends, o.name, u.name FROM invitations i JOIN organizations o ON o.id = i.organization JOIN users u ON u.id = i.made_by WHERE i.id = ?";
-        let (email, role, times, ends, organization, by) = t.query_row(q, [id], |r| {
-            Ok((r.get::<_, String>(0)?, read::<Role>(r.get(1)?)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?))
+        let q = "SELECT i.email, i.role, i.times, i.ends, o.name, u.name, n.program FROM invitations i JOIN organizations o ON o.id = i.organization JOIN users u ON u.id = i.made_by JOIN names n ON n.id = u.id WHERE i.id = ?";
+        let (email, role, times, ends, organization, by, program) = t.query_row(q, [id], |r| {
+            Ok((r.get::<_, String>(0)?, read::<Role>(r.get(1)?)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?, r.get::<_, bool>(6)?))
         })?;
         let token = secret();
         t.execute("INSERT INTO invitation_links (print, invitation) VALUES (?, ?)", params![print_of(&token), id])?;
@@ -196,11 +199,13 @@ impl Service {
             Role::Viewer => "look at its landscapes",
         };
         let until = chrono::DateTime::from_timestamp_millis(ends).unwrap_or_default().format("%Y-%m-%d");
+        // nobody knows a program by its name, so it's said what that is
+        let (who, sent) = if program { ("You're invited".into(), format!(" This was sent by {by}, a program of {organization}.")) } else { (format!("{by} invites you"), String::new()) };
         let text = format!(
-            "{by} invites you to {organization} on Excalipanel, to {what}.\n\nTo accept, open this and sign in with {email}:\n\n{address}\n\n\
+            "{who} to {organization} on Excalipanel, to {what}.{sent}\n\nTo accept, open this and sign in with {email}:\n\n{address}\n\n\
              It works once, until {until}. If you don't know what this is about, you can leave it. Nothing happens then.\n"
         );
-        mail::put(t, &format!("invitation/{id}/{times}"), &Mail { to: email, subject: format!("{by} invites you to {organization}"), text }, now)?;
+        mail::put(t, &format!("invitation/{id}/{times}"), &Mail { to: email, subject: format!("{who} to {organization}"), text }, now)?;
         Ok(None)
     }
 
@@ -215,6 +220,10 @@ impl Service {
         self.store.all(|t| {
             let own = may_invite(t, organization, user)?;
             are_here(t, organization, &n.grants)?;
+            let by_key = is_key(t, user)?;
+            if n.role == Role::Admin {
+                people_only(t, user, ABOUT_ADMINS)?;
+            }
             if own != Role::Admin {
                 // nobody gives what they don't have themselves
                 let mine: Access = t.query_row("SELECT everywhere FROM members WHERE organization = ? AND user = ?", params![organization, user], |r| read(r.get(0)?))?;
@@ -255,13 +264,13 @@ impl Service {
                     continue;
                 }
                 // there's one for each address at a time, and the newest counts
-                let mut q = t.prepare_cached("UPDATE invitations SET revoked = ? WHERE organization = ? AND email = ? AND used IS NULL AND revoked IS NULL RETURNING id, made_by, ends")?;
-                let old = q.query_row(params![now, organization, email], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))).optional()?;
-                if let Some((old, by, ends)) = old {
-                    if own != Role::Admin && by != user && ends > now {
+                let mut q = t.prepare_cached("UPDATE invitations SET revoked = ? WHERE organization = ? AND email = ? AND used IS NULL AND revoked IS NULL RETURNING id, made_by, ends, role = 'admin'")?;
+                let old = q.query_row(params![now, organization, email], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, bool>(3)?))).optional()?;
+                if let Some((old, by, ends, as_admin)) = old {
+                    if (own != Role::Admin && by != user || by_key && as_admin) && ends > now {
                         // somebody else's stays as it is
                         t.execute("UPDATE invitations SET revoked = NULL WHERE id = ?", [&old])?;
-                        say("invited", None, None);
+                        say(if by_key { "invited-as-admin" } else { "invited" }, None, None);
                         continue;
                     }
                     mail::take_back(t, &format!("invitation/{old}/"))?;
@@ -285,7 +294,7 @@ impl Service {
         let all = may_invite(&db, organization, user)? == Role::Admin;
         let now = self.now();
         let q = "SELECT i.id, i.email, i.role, i.everywhere, i.grants, u.name, i.created, i.ends, i.told, i.times, i.used, i.revoked FROM invitations i
-            JOIN users u ON u.id = i.made_by WHERE i.organization = ? AND (? OR i.made_by = ?) ORDER BY i.created DESC, i.email";
+            JOIN names u ON u.id = i.made_by WHERE i.organization = ? AND (? OR i.made_by = ?) ORDER BY i.created DESC, i.email";
         let mut q = db.prepare_cached(q)?;
         let rows = q.query_map(params![organization, all, user], |r| {
             let grants: String = r.get(4)?;
@@ -332,6 +341,9 @@ impl Service {
     pub fn revoke_invitation(&self, organization: &str, user: &str, id: &str) -> Result<()> {
         self.store.all(|t| {
             Self::open_invitation(t, organization, user, id)?;
+            if t.query_row("SELECT role = 'admin' FROM invitations WHERE id = ?", [id], |r| r.get(0))? {
+                people_only(t, user, ABOUT_ADMINS)?;
+            }
             mail::take_back(t, &format!("invitation/{id}/"))?;
             t.execute("UPDATE invitations SET revoked = ? WHERE id = ?", params![self.now(), id])?;
             Ok(())
@@ -341,7 +353,7 @@ impl Service {
     /// Those that wait for whoever asks.
     pub fn my_invitations(&self, me: &Me) -> Result<Vec<Value>> {
         let db = self.store.db();
-        let q = "SELECT i.id, i.role, i.ends, o.name, u.name FROM invitations i JOIN organizations o ON o.id = i.organization JOIN users u ON u.id = i.made_by
+        let q = "SELECT i.id, i.role, i.ends, o.name, u.name FROM invitations i JOIN organizations o ON o.id = i.organization JOIN names u ON u.id = i.made_by
             WHERE i.email = ? AND i.used IS NULL AND i.revoked IS NULL AND i.ends > ? ORDER BY i.created";
         let mut q = db.prepare_cached(q)?;
         let rows = q.query_map(params![me.email, self.now()], |r| {
@@ -352,12 +364,12 @@ impl Service {
 
     /// Looks at one by what's in its address, or by its id. If it can't be taken, it's told why.
     fn invitation_for(t: &Connection, me: &Me, which: &str, now: i64) -> Result<std::result::Result<Offer, (&'static str, String)>> {
-        let q = "SELECT i.id, i.organization, o.name, u.name, i.email, i.role, i.everywhere, i.grants, i.ends, i.used, i.revoked, i.used_by FROM invitations i
-            JOIN organizations o ON o.id = i.organization JOIN users u ON u.id = i.made_by
+        let q = "SELECT i.id, i.organization, o.name, u.name, i.email, i.role, i.everywhere, i.grants, i.ends, i.used, i.revoked, i.used_by, u.program FROM invitations i
+            JOIN organizations o ON o.id = i.organization JOIN names u ON u.id = i.made_by
             WHERE i.id = ?1 OR i.id = (SELECT invitation FROM invitation_links WHERE print = ?2)";
         let found = t.query_row(q, params![which, print_of(which)], |r| {
             let grants: String = r.get(7)?;
-            let o = Offer { id: r.get(0)?, organization: r.get(1)?, name: r.get(2)?, by: r.get(3)?, role: read(r.get(5)?)?, everywhere: read(r.get(6)?)?, grants: serde_json::from_str(&grants).unwrap_or_default() };
+            let o = Offer { id: r.get(0)?, organization: r.get(1)?, name: r.get(2)?, by: r.get(3)?, role: read(r.get(5)?)?, everywhere: read(r.get(6)?)?, grants: serde_json::from_str(&grants).unwrap_or_default(), program: r.get(12)? };
             Ok((o, r.get::<_, String>(4)?, state_of(r.get(8)?, r.get(9)?, r.get(10)?, now), r.get::<_, Option<String>>(11)?))
         }).optional()?;
         let no = |state, s: String| Ok(Err((state, s)));
@@ -373,7 +385,7 @@ impl Service {
             "used" if used_by.as_deref() == Some(me.user.as_str()) => no("used", format!("You've accepted this invitation to {} already. It works once.", o.name)),
             "used" => no("used", "This invitation was used already. It works once. Ask for a new one.".into()),
             "revoked" => no("revoked", format!("This invitation was withdrawn. If you should be in {}, ask an admin there for a new one.", o.name)),
-            "expired" => no("expired", format!("This invitation has run out. Ask {} for a new one.", o.by)),
+            "expired" => no("expired", format!("This invitation has run out. Ask {} for a new one.", if o.program { "an admin there" } else { &o.by })),
             _ => Ok(Ok(o)),
         }
     }
@@ -455,6 +467,8 @@ struct Offer {
     organization: Id,
     name: String,
     by: String,
+    /// Whether that's a key.
+    program: bool,
     role: Role,
     everywhere: Access,
     grants: Grants,

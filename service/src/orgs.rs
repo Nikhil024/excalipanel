@@ -1,15 +1,17 @@
 //! Organizations, who's in them, and what they've been given. Every question about rights ends up at `caller`.
 
 use crate::error::{Error, Result};
+use crate::keys::people_only;
 use crate::policy::{self, Access, Right, Role};
 use crate::{Service, new_id};
-use excalidraw_rs::architecture::Id;
+use excalidraw_rs::architecture::{Id, Project};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// What an organization has decided for itself. What's missing is as it is by default.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     /// How new lines are drawn: `curved`, `straight` or `orthogonal`.
@@ -36,7 +38,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Organization {
     pub id: Id,
@@ -111,6 +113,9 @@ impl Caller {
         }.into()))
     }
 }
+
+/// A key never decides who decides. Else one that got to the wrong people could make an admin who stays, or keep all others out.
+pub(crate) const ABOUT_ADMINS: &str = "Only a person can make somebody an admin, or change or remove one.";
 
 /// Words are kept as they're in JSON.
 pub(crate) fn word<T: Serialize>(v: T) -> String {
@@ -232,6 +237,10 @@ impl Service {
                 t.execute("UPDATE organizations SET name = ? WHERE id = ?", params![n, id])?;
             }
             let mut now = serde_json::to_value(settings_of(t, id)?)?;
+            // a key that got to the wrong people doesn't open other doors, and doesn't close those of all others
+            if ["integrations", "assistants"].iter().any(|k| settings.get(*k).is_some_and(|v| now.get(*k) != Some(v))) {
+                people_only(t, user, "Only a person decides whether programs and assistants are let in.")?;
+            }
             for (k, v) in settings {
                 let known = now.get(k).ok_or_else(|| Error::Bad(format!("There's no setting {k}.")))?;
                 if std::mem::discriminant(known) != std::mem::discriminant(v) {
@@ -287,7 +296,10 @@ impl Service {
     pub fn change_member(&self, organization: &str, by: &str, user: &str, new_role: Option<Role>, everywhere: Option<Access>, grants: &[(Id, Option<Access>)]) -> Result<()> {
         self.store.all(|t| {
             admin(t, organization, by)?;
-            let was = role(t, organization, user)?;
+            let was = member_role(t, organization, user)?;
+            if was == Role::Admin || new_role == Some(Role::Admin) {
+                people_only(t, by, ABOUT_ADMINS)?;
+            }
             let could = given(t, organization, user)?;
             if let Some(r) = new_role {
                 if was == Role::Admin && r != Role::Admin {
@@ -336,7 +348,8 @@ impl Service {
             if by != user {
                 admin(t, organization, by)?;
             }
-            if role(t, organization, user)? == Role::Admin {
+            if member_role(t, organization, user)? == Role::Admin {
+                people_only(t, by, ABOUT_ADMINS)?;
                 another_admin(t, organization, user)?;
             }
             t.execute("DELETE FROM grants WHERE user = ? AND landscape IN (SELECT id FROM landscapes WHERE organization = ?)", params![user, organization])?;
@@ -377,11 +390,35 @@ impl Service {
         Ok(info)
     }
 
+    /// Adds a landscape with what's in a project, as in a file, or an empty one. The same request again gives the one that's there already.
+    pub fn new_landscape(&self, organization: &str, user: &str, request: &str, name: Option<&str>, project: Option<serde_json::Value>) -> Result<Id> {
+        let request = crate::error::checked(request).map_err(|_| Error::Bad("The request needs an id of its own.".into()))?;
+        // before all of it is read, and again when it's kept
+        admin(&self.store.db(), organization, user)?;
+        let name = name.map(named).transpose()?;
+        let mut p = match project {
+            Some(v) => Project::parse(&v.to_string()).map_err(|e| Error::Bad(format!("The project can't be read: {e}")))?,
+            None => Project::empty(name.as_deref().ok_or_else(|| Error::Bad("It needs a name.".into()))?, "Main"),
+        };
+        if let Some(n) = name {
+            Arc::make_mut(&mut p.model.landscape).name = n;
+        }
+        if let Some(e) = p.model.problems().into_iter().next() {
+            return Err(e.into());
+        }
+        self.store.all(|t| {
+            admin(t, organization, user)?;
+            crate::store::add_landscape(t, organization, user, Some(&request), &p, self.now())
+        })
+    }
+
     /// Takes a landscape away from everybody. For 30 days whoever runs the server can still get at it.
     pub fn delete_landscape(&self, landscape: &str, user: &str) -> Result<()> {
         let organization = self.store.all(|t| {
             let c = caller(t, landscape, user)?;
             c.check(Right::Manage)?;
+            // a key for only some landscapes doesn't decide which there are
+            admin(t, &c.organization, user)?;
             t.execute("UPDATE landscapes SET deleted = ? WHERE id = ?", params![self.now(), landscape])?;
             Ok(c.organization)
         })?;

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// What somebody means by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Category {
     #[default]
@@ -27,6 +28,7 @@ impl Category {
 
 /// Where the marker is.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Anchor {
     pub diagram: Id,
     /// The proposal that it's about. Nothing for how things are now.

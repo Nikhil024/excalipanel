@@ -17,6 +17,7 @@ fn unset<T: Default + PartialEq>(v: &T) -> bool {
 
 /// What an export is about. It never has more than that, apart from [`Exchange::references`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case", tag = "kind", content = "id")]
 pub enum Scope {
     Landscape,

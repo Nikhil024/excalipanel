@@ -24,7 +24,7 @@ pub struct Hit {
     /// What it's in, from the domain down.
     pub place: String,
     /// The fewer the better.
-    rank: (usize, usize),
+    pub rank: (usize, usize),
 }
 
 /// The domain and all the objects that something is in, and the object itself.
