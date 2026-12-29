@@ -5,7 +5,9 @@ const LEVELS = [['read', 'Reads'], ['write', 'Reads and changes'], ['admin', 'Al
 
 /** Shows a secret once, to be copied before the dialog is closed. */
 function showOnce(title, secret, what) {
-  ask(title, [h('p', {}, h('strong', {}, `Copy ${what} now. `), 'It’s shown this once, and nobody can look it up later.'), toCopy(what[0].toUpperCase() + what.slice(1), secret)], 'I have it', async () => {});
+  const d = ask(title, [h('p', {}, h('strong', {}, `Copy ${what} now. `), 'It’s shown this once, and nobody can look it up later.'), toCopy(what[0].toUpperCase() + what.slice(1), secret)], 'I have it', async () => {});
+  // there's nothing to cancel any more
+  [...d.querySelectorAll('button')].pop().remove();
 }
 
 async function programsPage({ o, to }) {
@@ -37,7 +39,7 @@ async function programsPage({ o, to }) {
     const at = `${to}/keys/${k.id}`;
     const about = [LEVELS.find(l => l[0] === k.level)[1], k.landscapes ? 'in ' + (k.landscapes.map(nameOf).join(', ') || 'no landscape any more') : 'in all landscapes'].join(' ');
     const times = [`Made by ${k.madeBy || 'somebody'} ${within(when(k.created))}`, k.used ? `used ${within(when(k.used))}` : 'never used', alive(k) && k.ends && `works until ${day(k.ends)}`, k.oldEnds > Date.now() && `the one before it works until ${day(k.oldEnds)}`].filter(Boolean).join(', ');
-    return h('li', {}, h('div', { class: 'what' }, h('span', {}, k.name, ' ', h('code', {}, k.start + '…')), h('p', { class: 'weak' }, about), h('p', { class: 'weak' }, times)),
+    return h('li', {}, h('div', { class: 'what' }, h('span', {}, k.name, ' ', !k.person && h('code', {}, k.start + '…')), h('p', { class: 'weak' }, k.person ? `An assistant that ${k.person} let in. ${about}` : about), h('p', { class: 'weak' }, times)),
       k.revoked ? mark('Revoked') : alive(k) ? null : mark('Ended'),
       alive(k) && !k.person && act('Change the secret…', { 'aria-label': `Change the secret of ${k.name}` }, () => {
         const hours = pick([['0', 'Nothing, it stops at once'], ['24', 'It works for another day'], ['168', 'It works for another week']], '24');

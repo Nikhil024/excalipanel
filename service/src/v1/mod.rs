@@ -156,6 +156,13 @@ impl Default for Asked {
     }
 }
 
+impl Asked {
+    /// Waits until there's room to do something.
+    pub async fn turn(&self) -> Result<tokio::sync::OwnedSemaphorePermit> {
+        self.work.clone().acquire_owned().await.map_err(|_| Error::TooMany)
+    }
+}
+
 struct Doing {
     all: Arc<Mutex<HashSet<(String, String)>>>,
     this: (String, String),
@@ -211,7 +218,8 @@ async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<St
             return r;
         }
     };
-    let a = s.count(&key, o.meter);
+    // what a key can't do anyway only counts as having looked
+    let a = s.count(&key, if o.needs > key.level { Meter::Read } else { o.meter });
     let mut r = if a.fine {
         let c = Call::new(s, key, o, path, query.unwrap_or_default(), headers, body);
         done(o, c).await.unwrap_or_else(|e| e.into_response())

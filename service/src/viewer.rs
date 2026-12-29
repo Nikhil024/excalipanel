@@ -179,7 +179,7 @@ struct Password {
 /// Where a request comes from, as the proxy before the server says it. What it adds is at the end, and what's before that can be made up. If it
 /// didn't come from this computer or a network of one's own, there was no proxy, so what it says of itself doesn't count.
 /// Somebody with a line of their own has many addresses that begin alike.
-fn from(e: &Extensions, headers: &HeaderMap) -> String {
+pub(crate) fn from(e: &Extensions, headers: &HeaderMap) -> String {
     let near = |a: IpAddr| match a.to_canonical() {
         IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local(),
         IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),

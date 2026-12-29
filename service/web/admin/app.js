@@ -222,16 +222,16 @@ function alone(title, ...inside) {
   m.replaceChildren(h('h1', {}, title), ...inside.filter(Boolean));
 }
 
-const signInAt = other => '/sign-in?' + (other ? 'other=1&' : '') + 'next=' + encodeURIComponent(location.pathname);
+const signInAt = other => '/sign-in?' + (other ? 'other=1&' : '') + 'next=' + encodeURIComponent(location.pathname + location.search);
 
 function signIn() {
   document.getElementById('top').replaceChildren();
   if (!about.provider) {
     return alone('Nobody can sign in here yet', h('p', {}, 'Whoever runs this server has to say first who people sign in with. How that’s done is in its README.'));
   }
-  const invited = location.pathname.startsWith('/invitations/');
+  const invited = location.pathname.startsWith('/invitations/'), asked = location.pathname.startsWith('/assistants/');
   alone(invited ? 'You’re invited' : 'Excalipanel',
-    h('p', {}, invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
+    h('p', {}, asked ? 'An assistant wants to work with your landscapes. Sign in, and then decide what it may do.' : invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
     h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
     h('p', { class: 'weak' }, 'No account is made here. ' + about.provider + ' tells this server your name and your mail address, and nothing else.'));
 }
@@ -661,6 +661,7 @@ async function settingsPage({ o, to }) {
       set('editorsShare', 'Editors can make links too', 'Only counts if there can be links.'),
       set('integrations', 'Other programs can get at landscapes', 'With keys of their own, which admins make under Programs.'))),
     await domainsPart(to),
+    assistantsPolicy(s, save),
     section('AI', h('div', { class: 'card' },
       set('ai', 'AI may be used on landscapes of this organization', 'As long as this is off, the app refuses it for everybody here, whatever they’ve set on their computer. It can’t keep anybody from copying texts to another program.'),
       form(async () => save({ settings: { aiModels: models.value.split('\n').map(m => m.trim()).filter(Boolean) } }), field('Only these models', models, 'One on each line, as their service calls them. Any, if there are none.'), h('div', {}, h('button', {}, 'Save the models'))))),
@@ -711,6 +712,7 @@ async function account() {
           say('Saved');
         } catch (e) { await render(); say(e.message); }
       })),
+    await assistantsPart(),
     h('section', { 'aria-label': 'Where you’re signed in' }, h('div', { class: 'head' }, h('h2', {}, 'Where you’re signed in'), all.length > 1 && act('Sign out everywhere else', {}, async () => { await api('DELETE', '/sessions'); await render(); say('Signed out everywhere else'); })),
       h('ul', { class: 'list' }, all.map(s => h('li', {}, h('div', { class: 'what' }, h('span', {}, s.device), h('p', { class: 'weak' }, `Since ${day(s.created)}, used ${within(when(s.seen))}`)),
         s.thisOne ? mark('This one', 'good') : act('Sign out', { 'aria-label': `Sign out ${s.device}` }, async () => { await api('DELETE', '/sessions/' + s.id); await render(); })))),
@@ -729,6 +731,7 @@ async function render() {
     else if (first === 'invitations') await invitation(id);
     else if (first === 'account') await account();
     else if (first === 'proposals') await proposals();
+    else if (first === 'assistants') await letIn();
     else gone();
   } catch (e) {
     if (e.status === 401) signIn();

@@ -3,6 +3,7 @@
 pub mod activity;
 pub mod api;
 pub mod asked;
+pub mod assistants;
 pub mod backups;
 pub mod comments;
 pub mod config;
@@ -16,6 +17,7 @@ pub mod joining;
 pub mod keys;
 pub mod library;
 pub mod mail;
+pub mod mcp;
 pub mod links;
 pub mod orgs;
 pub mod pages;

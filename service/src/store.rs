@@ -130,7 +130,7 @@ CREATE TABLE link_sessions (
 CREATE INDEX link_sessions_of ON link_sessions (link);
 ", crate::comments::TABLES, "
 CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-", crate::keys::TABLES];
+", crate::keys::TABLES, crate::assistants::TABLES];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
 pub const BETWEEN: u64 = 200;

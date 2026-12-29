@@ -90,6 +90,8 @@ pub fn router(s: App) -> Router {
         .route("/sign-in/back", get(signed_in))
         .nest("/api", api)
         .merge(crate::pages::routes())
+        .merge(crate::assistants::routes())
+        .merge(crate::mcp::routes())
         .layer(middleware::from_fn(crate::pages::told))
         .merge(crate::viewer::routes())
         .layer(middleware::from_fn(careful))
