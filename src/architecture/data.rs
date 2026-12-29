@@ -1,0 +1,994 @@
+//! What a project holds. Records refer to each other by id only.
+//!
+//! Defaults are left out when writing. Fields this app doesn't know are kept in the `extra` maps.
+
+use crate::geom::Pt;
+use crate::model::{Element, Files};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Made by `crate::model::new_id`. Unique among all records of a model, and never used again for another.
+pub type Id = String;
+
+/// How deep the paths of a flow can be nested. JSON that's much deeper can't be read again.
+pub const MAX_PATH_DEPTH: usize = 16;
+
+fn unset<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+/// A project as it's in its file. It's never made from a plain drawing without being asked.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    /// Stays the same when it's saved elsewhere, and is new for a copy.
+    pub id: Id,
+    /// Goes up by one with every change of `model`.
+    pub revision: u64,
+    pub model: Model,
+    /// The images of `model`, the versions and the drafts, by file id.
+    #[serde(default, skip_serializing_if = "Files::is_empty", with = "images")]
+    pub files: Files,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub versions: Vec<Version>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub drafts: Vec<Draft>,
+    /// Oldest first. Entries are only ever added.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub journal: Vec<JournalEntry>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Everything that a version or a draft has its own copy of. Copying it is cheap, as the records are shared.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    #[serde(with = "arc")]
+    pub landscape: Arc<Landscape>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub domains: BTreeMap<Id, Arc<Domain>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub objects: BTreeMap<Id, Arc<Object>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub connections: BTreeMap<Id, Arc<Connection>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub diagrams: BTreeMap<Id, Arc<Diagram>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub diagram_groups: BTreeMap<Id, Arc<DiagramGroup>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub flows: BTreeMap<Id, Arc<Flow>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub tag_groups: BTreeMap<Id, Arc<TagGroup>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub tags: BTreeMap<Id, Arc<Tag>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub technologies: BTreeMap<Id, Arc<Technology>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub teams: BTreeMap<Id, Arc<Team>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "shared")]
+    pub decisions: BTreeMap<Id, Arc<Decision>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Landscape {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    /// The domain that's shown first.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub default_domain: Option<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Domain {
+    pub id: Id,
+    pub name: String,
+    /// The hidden object that all others of the domain are in.
+    pub root: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub order: f64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ObjectKind {
+    /// The hidden top of a domain. Never shown on a diagram.
+    Root,
+    Actor,
+    #[default]
+    System,
+    App,
+    Store,
+    Component,
+    Group,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Status {
+    #[default]
+    Live,
+    Future,
+    Deprecated,
+    /// Says that it no longer runs. The record is still there.
+    Removed,
+}
+
+/// Something in the model. Where it's shown, and how large, is up to the diagrams.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Object {
+    pub id: Id,
+    pub name: String,
+    pub kind: ObjectKind,
+    /// What it's part of. Only a root has none.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub parent: Option<Id>,
+    /// The domain of its parent, kept here to have it at hand.
+    pub domain: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub external: bool,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub status: Status,
+    /// The short text on the diagrams.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub caption: String,
+    /// Markdown.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub links: Vec<Link>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub tags: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub technologies: Vec<Id>,
+    /// The technology whose icon it has. The first one if there's none, or if it's not in `technologies`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub icon: Option<Id>,
+    /// Who owns it. Says nothing about what's in it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub teams: Vec<Id>,
+    /// The groups it belongs to, which has nothing to do with `parent`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub groups: Vec<Id>,
+    /// The group that a group is in.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub group_parent: Option<Id>,
+    /// What it's called where it was imported from.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub external_id: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Link {
+    pub id: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub name: String,
+    /// An address or a local path.
+    pub url: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Which ends of a connection have an arrowhead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Direction {
+    #[default]
+    Outgoing,
+    None,
+    Both,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connection {
+    pub id: Id,
+    /// What's written on it. Can be empty.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub name: String,
+    pub from: Id,
+    pub to: Id,
+    /// What it goes through, such as a queue.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub via: Option<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub direction: Direction,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub status: Status,
+    /// Markdown.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub links: Vec<Link>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub tags: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub technologies: Vec<Id>,
+    /// What it's called where it was imported from.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub external_id: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Level {
+    /// The actors and systems of a domain.
+    #[default]
+    Context,
+    /// The apps and stores of a system.
+    App,
+    /// The components of an app or a store.
+    Component,
+}
+
+/// A view of a part of the model. Nothing gets on it by itself.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Diagram {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    pub level: Level,
+    /// The object it looks into: a root, a system, or an app or store.
+    pub scope: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub group: Option<Id>,
+    /// The first diagram of a scope is where going into it leads.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub order: f64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    pub placements: BTreeMap<Id, Placement>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "by_id")]
+    pub edges: BTreeMap<Id, EdgeView>,
+    /// What's drawn by hand over the objects.
+    #[serde(default, skip_serializing_if = "unset", with = "elements")]
+    pub drawing: Vec<Element>,
+    /// What's drawn by hand behind the objects.
+    #[serde(default, skip_serializing_if = "unset", with = "elements")]
+    pub under: Vec<Element>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub background: Option<String>,
+    /// What was in view the last time.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub camera: Option<Camera>,
+    /// For objects that don't lead to the first diagram inside them, the one they do lead to.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub landings: BTreeMap<Id, Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// An object on a diagram. Its name and the like are only in the object.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Placement {
+    pub id: Id,
+    pub object: Id,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// Higher ones are in front. Equal ones go by id.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub z: f64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub style: Option<Style>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// What looks different on one diagram. The values are those of an element.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Style {
+    #[serde(default, skip_serializing_if = "unset")]
+    pub stroke: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub fill_style: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub stroke_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub stroke_style: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub roughness: Option<f64>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub opacity: Option<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Route {
+    #[default]
+    Curved,
+    Straight,
+    Orthogonal,
+}
+
+/// A connection on a diagram. Its name and direction are only in the connection.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeView {
+    pub id: Id,
+    pub connection: Id,
+    /// The placement that shows where the connection comes from.
+    pub from: Id,
+    /// The placement that shows where it goes to.
+    pub to: Id,
+    /// Where `points` start from, as in an arrow.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub x: f64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub y: f64,
+    /// The whole line, with its ends. Without any it's worked out.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub points: Vec<Pt>,
+    /// Where it aims in the first object, as a fraction of its size.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub start: Option<Pt>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub end: Option<Pt>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub route: Route,
+    /// Where the label is along the line, from 0 to 1.
+    #[serde(default = "half", skip_serializing_if = "is_half")]
+    pub label_at: f64,
+    /// Whether the connection is between things inside these objects.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub lower: bool,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub style: Option<Style>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+fn half() -> f64 {
+    0.5
+}
+
+fn is_half(v: &f64) -> bool {
+    *v == 0.5
+}
+
+impl Default for EdgeView {
+    fn default() -> Self {
+        EdgeView {
+            id: Id::new(),
+            connection: Id::new(),
+            from: Id::new(),
+            to: Id::new(),
+            x: 0.0,
+            y: 0.0,
+            points: vec![],
+            start: None,
+            end: None,
+            route: Route::Curved,
+            label_at: 0.5,
+            lower: false,
+            style: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Camera {
+    /// The scene point at the top left.
+    pub scroll: Pt,
+    pub zoom: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Holds diagrams of the same scope together in lists.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagramGroup {
+    pub id: Id,
+    pub name: String,
+    pub scope: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub order: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// A story told on a diagram, step by step.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Flow {
+    pub id: Id,
+    pub name: String,
+    pub diagram: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub order: f64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub steps: Vec<Step>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "RawStep")]
+pub struct Step {
+    pub id: Id,
+    #[serde(skip_serializing_if = "unset")]
+    pub title: String,
+    /// Markdown.
+    #[serde(skip_serializing_if = "unset")]
+    pub detail: String,
+    #[serde(flatten)]
+    pub kind: StepKind,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// A step that has nothing chosen yet has `None` for it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum StepKind {
+    Introduction,
+    Information,
+    Conclusion,
+    /// Something happens inside an object.
+    Process {
+        #[serde(default, skip_serializing_if = "unset")]
+        object: Option<Id>,
+    },
+    /// Something goes along a connection. `from` and `to` are the objects as the step tells it.
+    Message {
+        #[serde(default, skip_serializing_if = "unset")]
+        connection: Option<Id>,
+        #[serde(default, skip_serializing_if = "unset")]
+        from: Option<Id>,
+        #[serde(default, skip_serializing_if = "unset")]
+        to: Option<Id>,
+        /// Whether it's an answer, which goes against the connection's own direction.
+        #[serde(default, skip_serializing_if = "unset")]
+        response: bool,
+    },
+    /// One of the paths is taken.
+    Alternate {
+        #[serde(default, skip_serializing_if = "unset")]
+        paths: Vec<Path>,
+    },
+    /// All of the paths are taken at once.
+    Parallel {
+        #[serde(default, skip_serializing_if = "unset")]
+        paths: Vec<Path>,
+    },
+    /// Another flow is told here.
+    Subflow {
+        #[serde(default, skip_serializing_if = "unset")]
+        flow: Option<Id>,
+    },
+}
+
+impl StepKind {
+    /// The names of its own fields.
+    fn fields(&self) -> &'static [&'static str] {
+        match self {
+            StepKind::Introduction | StepKind::Information | StepKind::Conclusion => &[],
+            StepKind::Process { .. } => &["object"],
+            StepKind::Message { .. } => &["connection", "from", "to", "response"],
+            StepKind::Alternate { .. } | StepKind::Parallel { .. } => &["paths"],
+            StepKind::Subflow { .. } => &["flow"],
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawStep {
+    id: Id,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    detail: String,
+    #[serde(flatten)]
+    kind: StepKind,
+    #[serde(flatten)]
+    extra: Map<String, Value>,
+}
+
+impl From<RawStep> for Step {
+    fn from(r: RawStep) -> Self {
+        let RawStep { id, title, detail, kind, mut extra } = r;
+        // serde leaves what the kind has read in here too
+        extra.remove("kind");
+        for f in kind.fields() {
+            extra.remove(*f);
+        }
+        Step { id, title, detail, kind, extra }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Path {
+    pub id: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub steps: Vec<Step>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagGroup {
+    pub id: Id,
+    pub name: String,
+    /// The name of one of the app's icons.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub icon: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub order: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tag {
+    pub id: Id,
+    pub name: String,
+    pub group: Id,
+    /// A color as in an element.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub color: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub order: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Technology {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub url: String,
+    /// A file id if it's custom, and else the name of an icon that comes with the app.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub icon: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub custom: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Who owns something. Gives no access to anything.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Team {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub color: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DecisionStatus {
+    #[default]
+    Draft,
+    Accepted,
+    Rejected,
+    /// A later decision took its place.
+    Superseded,
+    Deprecated,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Decision {
+    pub id: Id,
+    /// What people call it by, counted from 1.
+    pub number: u32,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub status: DecisionStatus,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub summary: String,
+    /// Markdown, and so are the next two.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub context: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub decision: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub notes: String,
+    /// The day it was made, as in 2026-12-29.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub date: Option<String>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub links: Vec<Link>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub objects: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub diagrams: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub drafts: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub decisions: Vec<Id>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The model as it once was. Only the name and the notes can change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Version {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub author: String,
+    pub time: i64,
+    /// The revision that `model` had.
+    pub revision: u64,
+    #[serde(with = "arc")]
+    pub model: Arc<Model>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DraftStatus {
+    #[default]
+    InProgress,
+    Merged,
+    Archived,
+}
+
+/// A proposal, with a model of its own that's changed the same way as the current one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub status: DraftStatus,
+    /// The revision of the project it started from.
+    pub base_revision: u64,
+    /// The model it started from, to tell what it changed.
+    #[serde(with = "arc")]
+    pub base: Arc<Model>,
+    /// Goes up by one with every change of the draft's own model, starting from `base_revision`.
+    pub revision: u64,
+    pub model: Model,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Something that was done to the project.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JournalEntry {
+    pub id: Id,
+    pub time: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub author: String,
+    /// The revision it made.
+    pub revision: u64,
+    /// Such as "create", "edit", "delete" or "merge". There can be others.
+    pub op: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub subject: Option<Subject>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub detail: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub changes: Vec<FieldChange>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// What an entry is about, with the name it had then.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Subject {
+    /// That of a `Kind`, or "version" or "draft". There can be others, so that no entry makes a file unreadable.
+    pub kind: String,
+    pub id: Id,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub name: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldChange {
+    pub subject: Subject,
+    /// The field, or none if the whole record came or went.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub field: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub before: Option<Value>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub after: Option<Value>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The one list of the collections of a model.
+macro_rules! records {
+    ($($kind:ident $collection:ident,)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(rename_all = "kebab-case")]
+        pub enum Kind {
+            Landscape,
+            $($kind,)*
+        }
+
+        impl Kind {
+            pub const ALL: &[Kind] = &[Kind::Landscape, $(Kind::$kind,)*];
+        }
+
+        /// Any record of a model. In JSON it's under the name of its kind: `{"tag": {...}}`.
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(rename_all = "kebab-case")]
+        pub enum Record {
+            #[serde(with = "arc")]
+            Landscape(Arc<Landscape>),
+            $(#[serde(with = "arc")]
+            $kind(Arc<$kind>),)*
+        }
+
+        impl Record {
+            pub fn kind(&self) -> Kind {
+                match self {
+                    Record::Landscape(_) => Kind::Landscape,
+                    $(Record::$kind(_) => Kind::$kind,)*
+                }
+            }
+            pub fn id(&self) -> &str {
+                match self {
+                    Record::Landscape(r) => &r.id,
+                    $(Record::$kind(r) => &r.id,)*
+                }
+            }
+        }
+
+        $(impl Keyed for $kind {
+            fn key(&self) -> &str {
+                &self.id
+            }
+        })*
+
+        impl Model {
+            pub fn get(&self, kind: Kind, id: &str) -> Option<Record> {
+                match kind {
+                    Kind::Landscape => (self.landscape.id == id).then(|| Record::Landscape(self.landscape.clone())),
+                    $(Kind::$kind => self.$collection.get(id).cloned().map(Record::$kind),)*
+                }
+            }
+
+            /// Puts a record in place, or takes it away. Checks nothing else, so only transactions and undo should
+            /// use it. Does nothing and says false if the record isn't of that kind and id, or if it's to take the
+            /// landscape away.
+            #[must_use]
+            pub fn set(&mut self, kind: Kind, id: &str, record: Option<Record>) -> bool {
+                if record.as_ref().is_some_and(|r| r.kind() != kind || r.id() != id) {
+                    return false;
+                }
+                match (kind, record) {
+                    (_, Some(Record::Landscape(r))) => self.landscape = r,
+                    (Kind::Landscape, _) => return false,
+                    $((_, Some(Record::$kind(r))) => {
+                        self.$collection.insert(id.into(), r);
+                    })*
+                    $((Kind::$kind, None) => {
+                        self.$collection.remove(id);
+                    })*
+                }
+                true
+            }
+        }
+    };
+}
+
+records! {
+    Domain domains,
+    Object objects,
+    Connection connections,
+    Diagram diagrams,
+    DiagramGroup diagram_groups,
+    Flow flows,
+    TagGroup tag_groups,
+    Tag tags,
+    Technology technologies,
+    Team teams,
+    Decision decisions,
+}
+
+/// Something that's stored under its own id.
+trait Keyed {
+    fn key(&self) -> &str;
+}
+
+impl Keyed for Placement {
+    fn key(&self) -> &str {
+        &self.id
+    }
+}
+
+impl Keyed for EdgeView {
+    fn key(&self) -> &str {
+        &self.id
+    }
+}
+
+/// Maps of things by their id. An id that's there twice, or isn't the thing's own, is an error.
+mod by_id {
+    use super::{BTreeMap, Id, Keyed};
+    use serde::de::{Error, MapAccess, Visitor};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::marker::PhantomData;
+
+    pub fn serialize<T: Serialize, S: Serializer>(map: &BTreeMap<Id, T>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(map)
+    }
+
+    pub fn deserialize<'de, T: Keyed + Deserialize<'de>, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<Id, T>, D::Error> {
+        struct ById<T>(PhantomData<T>);
+        impl<'de, T: Keyed + Deserialize<'de>> Visitor<'de> for ById<T> {
+            type Value = BTreeMap<Id, T>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("records by id")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Self::Value, A::Error> {
+                let mut map = BTreeMap::new();
+                while let Some((id, v)) = a.next_entry::<Id, T>()? {
+                    if v.key() != id {
+                        return Err(A::Error::custom(format!("`{}` is stored as `{id}`", v.key())));
+                    }
+                    if map.contains_key(&id) {
+                        return Err(A::Error::custom(format!("`{id}` is there twice")));
+                    }
+                    map.insert(id, v);
+                }
+                Ok(map)
+            }
+        }
+        d.deserialize_map(ById(PhantomData))
+    }
+}
+
+/// The same for records that are shared.
+mod shared {
+    use super::{Arc, BTreeMap, Id, Keyed, by_id};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<T: Serialize, S: Serializer>(map: &BTreeMap<Id, Arc<T>>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(map.iter().map(|(id, v)| (id, &**v)))
+    }
+
+    pub fn deserialize<'de, T: Keyed + Deserialize<'de>, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<Id, Arc<T>>, D::Error> {
+        Ok(by_id::deserialize(d)?.into_iter().map(|(id, v)| (id, Arc::new(v))).collect())
+    }
+}
+
+mod arc {
+    use super::Arc;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<T: Serialize, S: Serializer>(v: &Arc<T>, s: S) -> Result<S::Ok, S::Error> {
+        (**v).serialize(s)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Arc<T>, D::Error> {
+        T::deserialize(d).map(Arc::new)
+    }
+}
+
+/// Elements as they are in a drawing's file. One that can't be read is an error, as leaving it out would lose it.
+mod elements {
+    use super::{Element, Value};
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(list: &[Element], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(list.iter().map(Element::to_json))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Element>, D::Error> {
+        let read = |v: &Value| {
+            Element::from_json(v).ok_or_else(|| D::Error::custom(format!("the element {} can't be read", v["id"])))
+        };
+        Vec::<Value>::deserialize(d)?.iter().map(read).collect()
+    }
+}
+
+/// Images as they are in a drawing's file. Here too, one that can't be read is an error.
+mod images {
+    use super::{Arc, BTreeMap, Files};
+    use crate::model::{FileData, files_to_json};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(files: &Files, s: S) -> Result<S::Ok, S::Error> {
+        files_to_json(files).serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Files, D::Error> {
+        let files = BTreeMap::<String, FileData>::deserialize(d)?;
+        Ok(files.into_iter().map(|(id, f)| (id, Arc::new(f))).collect())
+    }
+}

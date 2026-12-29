@@ -1,0 +1,195 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "checkout-example",
+  "revision": 1,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Checkout example",
+      "defaultDomain": "commerce",
+      "created": 1798502400000,
+      "updated": 1798502400000
+    },
+    "domains": {
+      "commerce": {
+        "id": "commerce",
+        "name": "Commerce",
+        "root": "commerce-root",
+        "created": 1798502400000,
+        "updated": 1798502400000
+      }
+    },
+    "objects": {
+      "bank": {
+        "id": "bank",
+        "name": "Bank",
+        "kind": "system",
+        "parent": "commerce-root",
+        "domain": "commerce",
+        "external": true,
+        "caption": "Approves card payments",
+        "created": 1798502400000,
+        "updated": 1798502400000
+      },
+      "commerce-root": {
+        "id": "commerce-root",
+        "name": "Commerce",
+        "kind": "root",
+        "domain": "commerce",
+        "created": 1798502400000,
+        "updated": 1798502400000
+      },
+      "shop": {
+        "id": "shop",
+        "name": "Shop",
+        "kind": "system",
+        "parent": "commerce-root",
+        "domain": "commerce",
+        "caption": "Sells things online",
+        "created": 1798502400000,
+        "updated": 1798502400000
+      },
+      "shopper": {
+        "id": "shopper",
+        "name": "Shopper",
+        "kind": "actor",
+        "parent": "commerce-root",
+        "domain": "commerce",
+        "created": 1798502400000,
+        "updated": 1798502400000
+      }
+    },
+    "connections": {
+      "authorizes": {
+        "id": "authorizes",
+        "name": "Authorizes payment",
+        "from": "shop",
+        "to": "bank",
+        "created": 1798502400000,
+        "updated": 1798502400000
+      }
+    },
+    "diagrams": {
+      "business": {
+        "id": "business",
+        "name": "Business",
+        "level": "context",
+        "scope": "commerce-root",
+        "placements": {
+          "business-bank": {
+            "id": "business-bank",
+            "object": "bank",
+            "x": 800.0,
+            "y": 160.0,
+            "width": 200.0,
+            "height": 120.0
+          },
+          "business-shop": {
+            "id": "business-shop",
+            "object": "shop",
+            "x": 420.0,
+            "y": 160.0,
+            "width": 200.0,
+            "height": 120.0
+          },
+          "business-shopper": {
+            "id": "business-shopper",
+            "object": "shopper",
+            "x": 60.0,
+            "y": 160.0,
+            "width": 160.0,
+            "height": 120.0
+          }
+        },
+        "edges": {
+          "business-authorizes": {
+            "id": "business-authorizes",
+            "connection": "authorizes",
+            "from": "business-shop",
+            "to": "business-bank"
+          }
+        },
+        "drawing": [
+          {
+            "id": "note",
+            "type": "text",
+            "x": 420.0,
+            "y": 330.0,
+            "width": 250.0,
+            "height": 25.0,
+            "angle": 0.0,
+            "strokeColor": "#1971c2",
+            "backgroundColor": "transparent",
+            "fillStyle": "solid",
+            "strokeWidth": 2.0,
+            "strokeStyle": "solid",
+            "roughness": 1.0,
+            "opacity": 100.0,
+            "groupIds": [],
+            "frameId": null,
+            "roundness": null,
+            "seed": 7,
+            "version": 1,
+            "versionNonce": 0,
+            "isDeleted": false,
+            "boundElements": null,
+            "updated": 1798502400000,
+            "link": null,
+            "locked": false,
+            "text": "Agree on retries first",
+            "originalText": "Agree on retries first",
+            "fontSize": 20.0,
+            "fontFamily": 5,
+            "textAlign": "left",
+            "verticalAlign": "top",
+            "containerId": null,
+            "autoResize": true,
+            "lineHeight": 1.25,
+            "index": null
+          }
+        ],
+        "camera": { "scroll": [-40.0, -60.0], "zoom": 1.0 },
+        "created": 1798502400000,
+        "updated": 1798502400000
+      },
+      "support": {
+        "id": "support",
+        "name": "Support",
+        "level": "context",
+        "scope": "commerce-root",
+        "order": 1.0,
+        "placements": {
+          "support-bank": {
+            "id": "support-bank",
+            "object": "bank",
+            "x": 120.0,
+            "y": 420.0,
+            "width": 200.0,
+            "height": 120.0
+          },
+          "support-shop": {
+            "id": "support-shop",
+            "object": "shop",
+            "x": 120.0,
+            "y": 80.0,
+            "width": 200.0,
+            "height": 120.0
+          }
+        },
+        "edges": {
+          "support-authorizes": {
+            "id": "support-authorizes",
+            "connection": "authorizes",
+            "from": "support-shop",
+            "to": "support-bank",
+            "route": "orthogonal",
+            "labelAt": 0.4
+          }
+        },
+        "created": 1798502400000,
+        "updated": 1798502400000
+      }
+    }
+  }
+}
