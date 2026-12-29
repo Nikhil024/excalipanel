@@ -383,6 +383,81 @@ fn what_comes_with_a_change_is_told_first() {
     refused(&mut h, "delete_from_model", json!({ "project": project, "kind": "object", "ids": ["nothing"] }), "nothing");
 }
 
+/// A04, A05: whatever the user looks at, apps read and change how things are now, and the history has their name.
+#[test]
+fn how_things_are_now_is_what_counts() {
+    let mut h = start_in(None, None);
+    allow(&mut h);
+    h.state_mut().prefs.author = "Ann".into();
+    let project = checkout(&mut h);
+    show(&mut h, "Business");
+    let shop = one(&h, &project, "Checkout");
+    let s = h.state_mut().session_mut().unwrap();
+    let version = s.keep_version("Before the rename", "");
+    let draft = s.new_draft("Try it", "");
+    h.state_mut().rename_record(Kind::Object, &shop.id, "Cart");
+    let current = |h: &H| h.state().session().unwrap().current().clone();
+    let name = |m: &Model| m.objects[&shop.id].name.clone();
+    for showing in [Showing::Version(version.clone()), Showing::Draft(draft.clone()), Showing::Base(draft.clone())] {
+        assert!(h.state_mut().show_state(showing.clone()));
+        h.run_steps(3);
+        assert_eq!((name(&model(&h)), name(&current(&h))), ("Checkout".into(), "Cart".into()));
+        let shown = model(&h);
+        let revision = h.state().session().unwrap().project().revision;
+        let v = ok(&mut h, "get_record", json!({ "project": project, "kind": "object", "id": shop.id }));
+        assert_eq!((&v["record"]["name"], v["revision"].as_u64()), (&json!("Cart"), Some(revision)));
+        let v = ok(&mut h, "search_model", json!({ "project": project, "text": "cart", "kinds": ["object"] }));
+        assert_eq!(v["records"][0]["id"], json!(shop.id));
+        assert!(!ok(&mut h, "get_dependencies", json!({ "project": project, "object": shop.id }))["dependencies"].as_array().unwrap().is_empty());
+
+        let c = json!([{ "action": "update", "kind": "object", "id": shop.id, "fields": { "caption": "Keeps what you want" } }]);
+        let v = ok(&mut h, "change_model", json!({ "project": project, "changes": c, "expected_revision": revision }));
+        assert_eq!((&v["done"], v["revision"].as_u64()), (&json!(true), Some(revision + 1)));
+        assert_eq!(current(&h).objects[&shop.id].caption, "Keeps what you want");
+        assert!(model(&h) == shown && *h.state().session().unwrap().showing() == showing, "what's shown stays");
+        assert!(h.state().toast.as_ref().unwrap().0.contains("isn't what's shown here"));
+        let p = h.state().session().unwrap().project().clone();
+        let e = p.journal.last().unwrap();
+        assert_eq!((e.author.as_str(), e.revision), ("Claude Code", revision + 1));
+        assert_eq!(p.versions.iter().find(|v| v.id == version).unwrap().model.objects[&shop.id].caption, shop.caption);
+        assert_eq!(p.drafts[0].model.objects[&shop.id].caption, shop.caption);
+        // so is taking it back, and the user is who they were afterwards
+        ok(&mut h, "undo_model_change", json!({ "project": project }));
+        let s = h.state().session().unwrap();
+        assert_eq!((s.current().objects[&shop.id].caption.as_str(), s.showing()), (shop.caption.as_str(), &showing));
+        let e = s.project().journal.last().unwrap();
+        assert_eq!((e.author.as_str(), e.op.as_str(), s.author.as_str()), ("Claude Code", "undo", "Ann"));
+        assert!(model(&h) == shown);
+        // a proposal waits until how things are now is looked at
+        let was = h.state().session().unwrap().text();
+        let args = json!({ "project": project, "source": "x", "objects": [{ "id": "x:new", "name": "New one", "type": "system", "parent": shop.domain, "evidence": [{ "path": "x" }] }] });
+        assert_eq!(ok(&mut h, "propose_model", args)["items"][0]["status"], "new");
+        assert!(h.state().dialog.is_none() && h.state().session().unwrap().text() == was);
+    }
+    // the tools for drawings can't change what was
+    assert!(h.state_mut().show_state(Showing::Version(version.clone())));
+    h.run_steps(3);
+    refused(&mut h, "add_elements", json!({ "elements": [{ "type": "rectangle", "x": 0, "y": 900 }] }), "only be looked at");
+    push(&mut h, "Back to now");
+    h.state_mut().toast = None;
+    shot(&mut h, "207-proposal-waits");
+    push(&mut h, "Look at what's proposed (1)");
+    h.run_steps(3);
+    assert_eq!(*h.state().session().unwrap().showing(), Showing::Current);
+    push(&mut h, "Take over 1");
+    assert!(object(&h, "New one").external_id.as_deref() == Some("x:new"));
+    assert_eq!(h.state().session().unwrap().project().journal.last().unwrap().author, "Ann", "it's the user who took it over");
+
+    // what was decided is refused in the model's own words
+    let c = json!([{ "action": "update", "kind": "decision", "id": "adr-queue", "fields": { "decision": "Something else" } }]);
+    refused(&mut h, "change_model", json!({ "project": project, "changes": c }), "was decided, so it can't be changed any more");
+    refused(&mut h, "delete_from_model", json!({ "project": project, "kind": "decision", "ids": ["adr-queue"] }), "read-only");
+    let c = json!([{ "action": "update", "kind": "decision", "id": "adr-queue", "fields": { "status": "superseded" } }]);
+    ok(&mut h, "change_model", json!({ "project": project, "changes": c }));
+    let d = current(&h).decisions["adr-queue"].clone();
+    assert_eq!((d.status, d.transitions.last().unwrap().author.as_str()), (DecisionStatus::Superseded, "Claude Code"));
+}
+
 /// A05: while the user is busy with a window or a flow, a model isn't changed below them.
 #[test]
 fn flows_arent_changed_while_theyre_told() {
@@ -692,7 +767,9 @@ fn c4_mistakes_are_told() {
     one("C4Context\nSystem(a, \"A\")\nC4Dynamic\nRelIndex(1, a, b, \"x\")", 3, "C4Dynamic");
     one("C4Context\nSystem(a, \"A\")\nPerson(a, \"A\")", 3, "something else here");
     one("C4Context\nSystem(a, \"A\")\nSystem(a, \"B\")", 3, "is called “A” in line 2");
-    one("C4Context\nSystem(a, \"Same\")\nSystem(b, \"same\")", 3, "same");
+    // either of the two can be the one that's too many
+    let l = issues("C4Context\nSystem(a, \"Same\")\nSystem(b, \"same\")");
+    assert!(matches!(l[0].0, 2 | 3) && l[0].1.contains("already has a system"), "{l:?}");
     one("C4Container\nSystem_Boundary(s, \"S\") {\nContainer(a, \"A\")\nSystem(b, \"B\")\n}", 4, "can't be in a system");
     // several in one document, with blocks around them
     let doc = format!("# Library\n\n```mermaid\n{}```\nSome words\n```mermaid\n{}```\n```mermaid\nflowchart TD\n```\n", c4("container"), c4("component"));
@@ -722,6 +799,43 @@ fn other_mermaid_stays_shapes() {
     let m = Project::empty("Town", "Culture").model;
     let i = read_import(&m, "", "flowchart LR\n  A[One] --> B[Two]", Known::Update, &mut new_id, 1);
     assert!(!i.issues.is_empty() && i.commands.is_empty());
+}
+
+/// A04, A09: the program that AI apps start, over its real input and output, reaches the window for these tools too.
+#[cfg(not(windows))]
+#[test]
+fn the_real_program_passes_them_on() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    let home = folder("tools-stdio");
+    let data = home.join("excalidraw-rs");
+    let mut h = start_in(Some(data), None);
+    let project = checkout(&mut h);
+    let mut program = Command::new(env!("CARGO_BIN_EXE_excalidraw-rs")).arg("--mcp").env("XDG_CONFIG_HOME", &home).env("HOME", &home).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let (mut to, from) = (program.stdin.take().unwrap(), program.stdout.take().unwrap());
+    let (send, answers) = std::sync::mpsc::channel();
+    std::thread::spawn(move || BufReader::new(from).lines().map_while(Result::ok).for_each(|l| drop(send.send(serde_json::from_str::<Value>(&l).unwrap()))));
+    let mut ask = |h: &mut H, method: &str, params: Value| {
+        writeln!(to, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })).unwrap();
+        for _ in 0..1000 {
+            h.run_steps(1);
+            if let Ok(v) = answers.recv_timeout(std::time::Duration::from_millis(10)) {
+                return v;
+            }
+        }
+        panic!("no answer to {method}");
+    };
+    let v = ask(&mut h, "initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "some-app" } }));
+    assert!(v["result"]["instructions"].as_str().unwrap().contains("list_projects"));
+    let v = ask(&mut h, "tools/list", json!({}));
+    assert!(v["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "get_dependencies"));
+    let v = ask(&mut h, "tools/call", json!({ "name": "search_model", "arguments": { "project": project, "text": "checkout" } }));
+    assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("Storefront"), "{v}");
+    let c = json!({ "project": project, "changes": [{ "action": "update", "kind": "decision", "id": "x", "fields": {} }] });
+    let v = ask(&mut h, "tools/call", json!({ "name": "change_model", "arguments": c }));
+    assert!(v["result"]["isError"] == true && v["result"]["content"][0]["text"].as_str().unwrap().contains("hasn't allowed"), "{v}");
+    let _ = program.kill();
+    let _ = program.wait();
 }
 
 // ------------------------------------------------------------- texts are data

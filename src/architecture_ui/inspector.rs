@@ -237,12 +237,12 @@ impl App {
 
     pub(crate) fn inspector(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        self.assist_buttons(ui);
         match self.selected_part() {
             Some(Part::Node { object, placement }) => self.inspect_object(ui, &object, &placement),
             Some(Part::Edge { connection, edge }) => self.inspect_connection(ui, &connection, &edge),
             _ => self.inspect_many(ui),
         }
-        self.assist_buttons(ui);
         ui.add_space(4.0);
         ui.separator();
         let open = self.architecture.inspector.look;

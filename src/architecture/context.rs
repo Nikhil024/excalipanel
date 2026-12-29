@@ -184,7 +184,7 @@ impl Writer<'_> {
     }
 }
 
-/// Tells of records and what's around them. Nothing of the `withheld` domains is in it, not even that there's something.
+/// Tells of records and what's around them. Nothing of the `withheld` domains is in it, only that parts were left out.
 pub fn context(m: &Model, g: &Graph, about: &About, withheld: &BTreeSet<Id>) -> Context {
     let mut w = Writer { m, g, withheld, refs: BTreeMap::new(), names: BTreeMap::new(), domains: BTreeSet::new(), out: String::new() };
     let mut objects: Vec<Id> = vec![];
@@ -258,8 +258,8 @@ pub fn context(m: &Model, g: &Graph, about: &About, withheld: &BTreeSet<Id>) -> 
     for c in &rest {
         w.connection(&m.connections[c].clone());
     }
-    if rest.is_empty() && told.is_empty() {
-        w.line("There are none.");
+    if rest.is_empty() {
+        w.line(if told.is_empty() { "There are none." } else { "There are none but those above." });
     }
     if !lonely.is_empty() && withheld.is_empty() {
         let all: Vec<String> = lonely.iter().map(|o| format!("[{}]", w.short(Kind::Object, o))).collect();

@@ -10,7 +10,7 @@ use crate::architecture::context::{
     read_suggestions, suggest_system, suggest_text, taken_over,
 };
 use crate::architecture::proposal::{PICTURE_SYSTEM, PICTURE_TEXT, Proposal, read_picture};
-use crate::architecture::{Id, Kind, Model, search::Target};
+use crate::architecture::{Id, Kind, Model, Showing, search::Target};
 use crate::icons;
 use crate::lang::{fill, fill_plain, plain, t, visual};
 use crate::ui::{BAD, accent, first_button, icon_button, item, wrapped};
@@ -30,7 +30,7 @@ pub enum Purpose {
 /// What's kept of AI for all projects, as long as the app is open.
 #[derive(Default)]
 pub struct Assist {
-    /// The state each project had after what an AI app did last, by its key.
+    /// The revision each project had after what an AI app did last, by its key.
     pub(crate) agents: HashMap<u64, u64>,
     /// What AI apps proposed and nobody has decided on.
     pub(super) proposals: Vec<Waiting>,
@@ -113,6 +113,7 @@ fn target(kind: Kind, id: &Id) -> Option<Target> {
         Kind::Connection => Target::Connection(id.clone()),
         Kind::Diagram => Target::Diagram(id.clone()),
         Kind::Flow => Target::Flow(id.clone()),
+        Kind::Decision => Target::Decision(id.clone()),
         _ => return None,
     })
 }
@@ -147,11 +148,23 @@ impl App {
 
     pub fn ask_assist(&mut self, purpose: Purpose, about: About) {
         self.settle();
+        if purpose == Purpose::Suggest && self.cant_take_over() {
+            return;
+        }
         let Some(project) = self.arch.as_ref().map(|v| v.project) else { return };
         if self.session().is_none_or(|s| about.records(s.model()).is_empty()) {
             return self.tell(t("arch.assist_nothing", "Select objects or connections first, or open a diagram"));
         }
         self.open_asking(Asking { purpose, project, about, picture: None, made: None, waiting: None, outcome: None, problem: None });
+    }
+
+    /// Whether nothing could be changed with an answer, as a version is shown. That's said before anything is sent.
+    fn cant_take_over(&mut self) -> bool {
+        let locked = self.session().is_some_and(|s| s.is_read_only());
+        if locked {
+            self.tell(t("arch.only_looking", "This can only be looked at. Go back to now to change something."));
+        }
+        locked
     }
 
     fn open_asking(&mut self, a: Asking) {
@@ -161,6 +174,9 @@ impl App {
     /// Asks for a picture to be read. If that's off, it says so instead.
     pub fn ask_picture(&mut self) {
         self.settle();
+        if self.cant_take_over() {
+            return;
+        }
         let s = &self.prefs.architecture_ai;
         if s.on && s.pictures {
             self.ask = Some(Ask::ReadPicture);
@@ -197,7 +213,6 @@ impl App {
         if !self.prefs.architecture_ai.on || !self.inspects() {
             return;
         }
-        ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button(RichText::new(t("arch.explain", "Explain…")).size(13.0)).clicked() {
                 self.assist_selected(Purpose::Explain);
@@ -206,6 +221,7 @@ impl App {
                 self.assist_selected(Purpose::Suggest);
             }
         });
+        ui.add_space(2.0);
     }
 
     /// The same in the menu of a diagram.
@@ -336,7 +352,7 @@ impl App {
         let nothing = a.purpose != Purpose::Picture && a.made.as_ref().is_none_or(|m| m.2.about.is_empty());
         if let Ok(to) = &access {
             let who = if self.prefs.architecture_ai.local { t("arch.this_computer", "a model on this computer") } else { to.service.name() };
-            let s = fill_plain("arch.goes_to", "This goes to {service}, model {model}, and nothing else:", &[("service", who), ("model", &to.model)]);
+            let s = fill_plain("arch.goes_to", "This goes to {service} at {address}, model {model}, and nothing else:", &[("service", who), ("address", &to.address), ("model", &to.model)]);
             wrapped(ui, &s, |t| t);
         }
         self.domains_to_send(ui, a, waiting);
@@ -498,7 +514,9 @@ impl App {
                         }
                     }
                     let doubt = match s.doubt {
-                        Some(Doubt::NoSource) => Some(t("arch.no_source", "Nothing in the model is given for this")),
+                        // that's told below
+                        Some(Doubt::NoSource) if s.wrong > 0 => None,
+                        Some(Doubt::NoSource) => Some(t("arch.no_basis", "Nothing in the model is given for this")),
                         Some(Doubt::NotConnected) => Some(t("arch.not_connected", "The model doesn't connect these")),
                         None => None,
                     };
@@ -590,7 +608,7 @@ impl App {
                             ui.label(RichText::new(t("arch.taken_over", "Taken over")).size(12.0));
                         } else if r.left {
                             ui.label(RichText::new(t("arch.left_out", "Left as it was")).size(12.0).weak());
-                            r.left = !ui.small_button(t("arch.look_again", "Look at it again")).clicked();
+                            r.left = !ui.small_button(t("arch.reconsider", "Look at it again")).clicked();
                         } else {
                             if named(ui.button(t("arch.take_over", "Take it over")), t("arch.take_over", "Take it over")) {
                                 take = Some(i);
@@ -623,6 +641,6 @@ impl App {
     }
 
     pub(crate) fn tells_flow_of(&self, project: u64) -> bool {
-        self.is_playing() && self.arch.as_ref().is_some_and(|v| v.project == project)
+        self.is_playing() && self.arch.as_ref().is_some_and(|v| v.project == project) && self.session().is_some_and(|s| *s.showing() == Showing::Current)
     }
 }

@@ -114,6 +114,18 @@ pub fn picture(m: &Model, d: &Diagram, files: &Files, what: &Shown) -> Scene {
     s
 }
 
+/// Says below a picture which version or proposal it's of.
+pub fn caption(s: &mut Scene, words: &str) {
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some(b) = s.elements.iter().map(|e| shape::scene_bounds(e)).reduce(Bounds::union) else { return };
+    let (w, h) = text::measure(5, 16.0, 1.25, &words);
+    let mut t = Element { id: "source-of-picture".into(), kind: Kind::Text, x: b.x1, y: b.y2 + 24.0, width: w, height: h, ..Default::default() };
+    (t.text, t.original_text) = (Some(words.clone()), Some(words));
+    (t.font_size, t.line_height, t.stroke_color) = (Some(16.0), Some(1.25), "#5c636a".into());
+    t.font_family = Some(serde_json::json!(5));
+    s.elements.push(Arc::new(t));
+}
+
 /// Takes elements out of a drawing, with their images. Nothing that's left tells of them.
 pub fn take_out(s: &mut Scene, gone: &dyn Fn(&str) -> bool) {
     s.elements.retain(|e| !gone(&e.id));

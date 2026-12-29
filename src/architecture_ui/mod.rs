@@ -8,15 +8,18 @@ mod assist;
 mod canvas;
 mod choose;
 mod connections;
+mod decisions;
 mod dependencies;
 mod diagrams;
 mod dialogs;
 mod docs;
+mod drafts;
 mod filters;
 mod flow_index;
 mod flows;
 mod give;
 mod guide;
+mod history;
 mod import;
 mod inspector;
 mod knowledge;
@@ -43,7 +46,10 @@ pub use ai_settings::AiSettings;
 pub(crate) use assist::ASSISTS;
 pub use assist::{Asking, Assist, Purpose};
 pub use choose::{Chooser, Goal};
+pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;
+pub use drafts::{DraftDialog, DraftsPage, Merging};
+pub use history::{HistoryDialog, HistoryPage, Which};
 pub use give::{Format, Giving};
 pub use guide::example;
 pub use import::{Importing, SAMPLE, SCHEMA};
@@ -92,6 +98,10 @@ pub struct View {
     shown: Scene,
     /// The state of the project they're from.
     state: Option<u64>,
+    /// The one that was in front, if it isn't in the version or proposal that's shown now.
+    missed: Option<Id>,
+    /// What of the project `diagram` was last looked for in.
+    shown_in: crate::architecture::Showing,
     /// The diagrams before this one, to go back to.
     trail: Vec<Id>,
     /// The state after what an AI app did last, to take it back.
@@ -124,6 +134,17 @@ pub struct Panels {
     pub assist: Assist,
     pub flows: Flows,
     pub flow_index: FlowIndex,
+    pub history: HistoryPage,
+    pub drafts: DraftsPage,
+    pub decisions: DecisionsPage,
+    /// Whether what differs in a version or proposal is marked on its diagrams.
+    pub marks_changes: bool,
+    /// When it's looked again whether a version is due.
+    pub(crate) next_look: f64,
+    /// Whether it was only looked at before something was shown that can't be changed.
+    pub(crate) looked: Option<bool>,
+    /// Differences that were worked out, by what they're of.
+    pub(crate) differed: std::cell::RefCell<HashMap<String, Arc<Vec<crate::architecture::history::Difference>>>>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
     /// Whether the copies that turn up on the diagram are to be objects of their own.
@@ -268,6 +289,8 @@ impl App {
             page: Page::Diagram,
             shown: Scene::default(),
             state: None,
+            missed: None,
+            shown_in: Default::default(),
             trail: vec![],
             agent: None,
             left: HashMap::new(),
@@ -524,6 +547,7 @@ impl App {
 
     /// Has the model keep what was changed on the diagram, and the diagram show what was changed in the model.
     pub fn sync(&mut self) {
+        self.sync_showing();
         let Some(v) = &self.arch else { return };
         let Some(d) = self.diagram() else {
             if v.diagram.is_some() || !self.ed.elements().is_empty() {
@@ -609,6 +633,9 @@ impl App {
         let a = view::absorb(s.model(), &d, &v.shown, &self.ed.scene);
         if !a.wishes.is_empty() {
             return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
+        }
+        if s.is_read_only() {
+            return Some("A version is shown, which can only be looked at (read-only)".into());
         }
         if !self.prefs.architecture_ai.changes && !crate::architecture::tools::only_draws(&a.commands) {
             return Some(crate::model_tools::NOT_ALLOWED.into());

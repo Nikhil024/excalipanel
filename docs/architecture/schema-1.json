@@ -14,7 +14,8 @@
     "files": { "type": "object", "additionalProperties": { "$ref": "#/$defs/file" } },
     "versions": { "type": "array", "items": { "$ref": "#/$defs/version" } },
     "drafts": { "type": "array", "items": { "$ref": "#/$defs/draft" } },
-    "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" } }
+    "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" } },
+    "schedule": { "$ref": "#/$defs/schedule" }
   },
   "$defs": {
     "id": { "type": "string", "minLength": 1 },
@@ -373,8 +374,32 @@
           "description": "Drafts of the project."
         },
         "decisions": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Other decisions." },
+        "transitions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/transition" },
+          "description": "Who gave it which status, the first one first."
+        },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "required": ["status", "time"],
+      "properties": {
+        "status": { "enum": ["draft", "accepted", "rejected", "superseded", "deprecated"] },
+        "author": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" }
+      }
+    },
+    "schedule": {
+      "description": "When a version is made by itself, by the clock of whoever has the project open.",
+      "type": "object",
+      "properties": {
+        "on": { "type": "boolean" },
+        "weekday": { "type": "integer", "minimum": 0, "maximum": 6, "description": "From Monday, which is 0." },
+        "hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "last": { "type": "string", "description": "The day of the last one that's done, as in 2026-12-25." }
       }
     },
     "version": {
@@ -398,6 +423,7 @@
         "name": { "type": "string" },
         "description": { "$ref": "#/$defs/markdown" },
         "author": { "type": "string" },
+        "contributors": { "type": "array", "items": { "type": "string" }, "description": "Whoever changed it." },
         "status": { "enum": ["in-progress", "merged", "archived"], "default": "in-progress" },
         "baseRevision": { "$ref": "#/$defs/revision" },
         "base": { "$ref": "#/$defs/model" },

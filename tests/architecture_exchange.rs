@@ -191,7 +191,7 @@ fn sample() -> Model {
 }
 
 fn export(m: &Model, scope: Scope, redact: bool) -> Exchange {
-    Export { model: m, project: "project", revision: 3, scope, redact, time: 9 }.run().unwrap()
+    Export { model: m, project: "project", revision: 3, label: String::new(), scope, redact, time: 9 }.run().unwrap()
 }
 
 /// X01: what could be private isn't in what's given away, and the file says that it's not all.
@@ -212,7 +212,7 @@ fn what_is_given_away_has_nothing_private() {
     let all = serde_json::to_string(&export(&m, Scope::Landscape, false)).unwrap();
     assert!(all.contains("/home/ann") && all.contains("ann@example.com"));
     assert!(!all.contains("Hidden sketch") && !all.contains("Between us"), "these are never exported");
-    assert!(Export { model: &m, project: "p", revision: 0, scope: Scope::Object("nobody".into()), redact: true, time: 0 }.run().is_none());
+    assert!(Export { model: &m, project: "p", revision: 0, label: String::new(), scope: Scope::Object("nobody".into()), redact: true, time: 0 }.run().is_none());
 }
 
 /// X05 and X13: a scope has what's in it, and names what it refers to, but never more.

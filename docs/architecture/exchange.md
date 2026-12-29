@@ -47,11 +47,24 @@ private things aren't left out.
 
 The exports in the File menu work on diagrams too, for PowerPoint for example. They also leave out what's hidden.
 
+## Versions and proposals
+
+![Exporting a version](screenshots/168-export-a-version.png)
+
+**From** is there once a project has a version or a proposal. All formats can have these.
+
+- The name and the revision go along: below the title of a document, below a picture, as `source` in JSON, and in the name of
+  the file for tables
+- If the version or proposal was deleted meanwhile, there's no file. You never get how things are now in its place
+- The history itself, other versions and other proposals never go along, and nothing leads to them
+
 ## Leaving out what's private
 
 That's on at first. It takes out paths on your computer, mail addresses, and links with a key or a password. It looks at how
-things are written, so **read what you give away**. It can't know that a name is a secret. Decisions and what's unknown to
-this version never go along, and names in pictures stay as they are.
+things are written, so **read what you give away**. It can't know that a name is a secret. Decisions are only in
+documents: those about the part you chose, and only accepted ones or what took their place. Drafts and rejected ones are in there
+only if private things aren't left out, and proposals never are, not even by name. What's unknown to
+this version of the app never go along, and names in pictures stay as they are.
 
 ## What gets lost
 
@@ -78,6 +91,30 @@ changed, and what's wrong, each with its line. If anything is wrong, nothing is 
 - If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first
 - An object isn't put on any diagram by it, and diagrams and flows in the file are passed over. The page counts them
 - YAML has anchors, tags and several documents. None of these are read, and what's too deep or too large is refused
+
+### C4 diagrams of Mermaid
+
+The same page reads `C4Context`, `C4Container` and `C4Component`, also several in one document. They become objects, connections and a diagram each. All other
+Mermaid is only drawn as shapes, by **Mermaid to Excalidraw** as before.
+
+![A C4 diagram that's imported](screenshots/204-import-c4.png)
+
+| In the code | Becomes |
+|---|---|
+| `Person`, `System`, `Container`, `Component`, with `_Ext` for external ones | An actor, a system, an app, a component |
+| `ContainerDb`, `ContainerQueue` | A store |
+| `System_Boundary`, `Container_Boundary` | The system or app that things are in. With only systems in it, a group |
+| `Enterprise_Boundary`, `Boundary` | A group |
+| `Rel` and its directions, `Rel_Back`, `BiRel` | A connection. Where the line goes is up to the layout |
+| The technology, the description, `$link` | Technologies, one for each between commas, the caption, a link |
+
+- The names in the code are kept as external ids. So a container diagram that uses the names of an earlier context diagram is about the same
+  things, and adds what's inside them. Names such as `db` are easily used for something else in another file: you're told if something
+  would get another name by it
+- A container has to be in a `System_Boundary`, and a component in a `Container_Boundary`, unless the model knows it already. If not,
+  nothing is imported
+- `Update…` lines and the like are passed over, and listed with their line. Anything else that isn't known stops the import
+- Importing the same again adds nothing. A diagram with the same title in the same place gets what it doesn't have yet
 
 ### Drawings
 

@@ -5,6 +5,7 @@ use excalidraw_rs::ai::Service;
 use excalidraw_rs::architecture::context::*;
 use excalidraw_rs::architecture::proposal::{Seen, What, Why, read_picture};
 use excalidraw_rs::architecture_ui::{Purpose, example};
+use egui_kittest::kittest::NodeT;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -91,10 +92,20 @@ fn wait(h: &mut H) {
     panic!("there's no answer");
 }
 
+/// Sends what's shown, once the window has found its place, and waits for what comes back.
+fn send(h: &mut H) {
+    h.run_steps(5);
+    push(h, "Send");
+    wait(h);
+}
+
 /// All words on the screen.
 fn labels(h: &H) -> String {
     let all = h.query_all(egui_kittest::kittest::By::new());
-    all.filter_map(|n| n.label().or(n.value())).collect::<Vec<_>>().join("\n")
+    let mut all: Vec<String> = all.filter_map(|n| n.accesskit_node().label().or(n.accesskit_node().value())).collect();
+    // a label has its text once more inside of it
+    all.dedup();
+    all.join("\n")
 }
 
 fn named(m: &Model, n: &str) -> Id {
@@ -154,8 +165,7 @@ fn nothing_is_sent_unless_its_on() {
     shot(&mut h, "212-what-goes-out");
     let shown = labels(&h);
     assert!(service.asked().is_empty(), "looking at it sends nothing");
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     let (head, body) = service.asked()[0].clone();
     assert!(head.starts_with("post /v1/chat/completions ") && !head.contains("authorization"));
     assert_eq!(body["model"], "small-model");
@@ -213,8 +223,7 @@ fn local_means_local() {
     assert!(near.asked().is_empty() && far.asked().is_empty(), "the button does nothing");
     h.state_mut().prefs.architecture_ai.set_local(&near.address, "tiny");
     h.run_steps(3);
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     assert_eq!(near.asked()[0].1["model"], "tiny");
     assert!(far.asked().is_empty());
 }
@@ -276,11 +285,11 @@ fn suggestions_are_taken_over_one_by_one() {
     let shop = object(&h, "Shop");
     select(&mut h, "Shop");
     push(&mut h, "Suggest texts…");
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     assert!(labels(&h).contains("out of memory"));
     assert_eq!(model(&h), was);
     shot(&mut h, "214-failed");
+    h.run_steps(4);
     push(&mut h, "Retry");
     wait(&mut h);
     shot(&mut h, "215-suggestions");
@@ -318,17 +327,16 @@ fn connections_and_diagrams_are_described() {
     show(&mut h, "Business");
     select_line(&mut h, "Authorizes payment");
     push(&mut h, "Suggest texts…");
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     push(&mut h, "Take it over: Description suggested for Authorizes payment (Shop to Bank)");
     push(&mut h, "Close");
     let c = model(&h).connections.values().find(|c| c.name == "Authorizes payment").unwrap().clone();
     assert_eq!(c.description, "Asks the bank for money.");
-    press(&mut h, Key::Escape);
+    // with nothing selected it's about the diagram
+    h.state_mut().ed.selected.clear();
     h.state_mut().assist_selected(Purpose::Suggest);
     h.run_steps(3);
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     assert!(service.text().contains("a diagram that looks into the domain \"Commerce\""), "{}", service.text());
     push(&mut h, "Take it over: Description suggested for Business");
     assert_eq!(diagram(&h, "Business").description, "Who buys, who sells and who's paid.");
@@ -372,13 +380,12 @@ fn statements_lead_to_the_model() {
     show(&mut h, "Business");
     select(&mut h, "Shop");
     push(&mut h, "Explain…");
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     shot(&mut h, "217-explained");
     let shown = labels(&h);
     assert!(shown.contains("The shop takes orders and has them paid by the bank."));
-    assert!(shown.contains("Refers to something it wasn't told of: 1") && shown.matches("Nothing in the model is given for this").count() == 2, "{shown}");
-    assert!(shown.contains("How many orders there are") && shown.contains("Shop: No team owns it"), "{shown}");
+    assert!(shown.contains("Refers to something it wasn't told of: 1") && shown.matches("Nothing in the model is given for this").count() == 1, "{shown}");
+    assert!(shown.contains("How many orders there are") && !shown.contains("No team owns it"), "{shown}");
     assert_eq!(model(&h), was);
     let c1 = connection_button(&service.text(), "C1");
     push(&mut h, &c1);
@@ -457,8 +464,7 @@ fn a_domain_is_left_out() {
     h.run_steps(3);
     shot(&mut h, "219-without-payments");
     assert!(!goes_out(&h).contains("Bank"));
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     let sent = service.asked()[0].1.to_string();
     assert!(!sent.contains("Bank") && !sent.contains("Payments") && sent.contains("Shop"), "{sent}");
     assert_eq!(model(&h), was);
@@ -536,8 +542,7 @@ fn a_picture_becomes_domains() {
     s.set_local(&near.address, "tiny-eyes");
     choose(&mut h);
     shot(&mut h, "220-picture-to-send");
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     let sent = near.asked()[0].1["messages"][1]["content"].clone();
     assert!(sent[0]["image_url"]["url"].as_str().unwrap().starts_with("data:image/png;base64,") && !sent.to_string().contains("garden-map"), "not even its name goes along");
     assert!(far.asked().is_empty());
@@ -549,8 +554,7 @@ fn a_picture_becomes_domains() {
 
     // once more. What wasn't read stays out as long as nobody says what it is
     choose(&mut h);
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     push(&mut h, "Take over 5");
     h.run_steps(3);
     let m = model(&h);
@@ -582,8 +586,7 @@ fn unreadable_names_can_be_typed() {
     h.run_steps(3);
     h.state_mut().read_picture_file(&file);
     h.run_steps(3);
-    push(&mut h, "Send");
-    wait(&mut h);
+    send(&mut h);
     retype(&mut h, "Name of s2", "Watering");
     h.run_steps(2);
     push(&mut h, "Add it: c2");

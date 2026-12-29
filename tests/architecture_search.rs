@@ -22,7 +22,7 @@ fn ask(h: &mut H) {
 
 fn hits(h: &H, text: &str) -> Vec<String> {
     let s = h.state().session().unwrap();
-    search(s.project(), s.graph(), text, None).into_iter().map(|x| format!("{} | {}", x.name, x.place)).collect()
+    search(s.project(), s.model(), s.graph(), text, None).into_iter().map(|x| format!("{} | {}", x.name, x.place)).collect()
 }
 
 /// A second store by the name of Orders DB, in the bank.
@@ -82,7 +82,7 @@ fn what_is_found_is_opened() {
     let mut h = example();
     let find = |h: &H, text: &str| {
         let s = h.state().session().unwrap();
-        search(s.project(), s.graph(), text, None).into_iter().next().unwrap().target
+        search(s.project(), s.model(), s.graph(), text, None).into_iter().next().unwrap().target
     };
     let t = find(&h, "Places orders");
     assert!(matches!(t, Target::Connection(_)));
@@ -128,7 +128,7 @@ fn drafts_are_searched_too() {
     let draft = serde_json::json!({ "id": "draft", "name": "Chat", "baseRevision": 0, "revision": 1, "base": &*base, "model": m });
     p.drafts.push(serde_json::from_value(draft).unwrap());
     let g = Graph::new(&p.model);
-    let found = search(&p, &g, "support", None);
+    let found = search(&p, &p.model, &g, "support", None);
     let texts: Vec<String> = found.iter().filter(|h| h.record().0 == Kind::Diagram).map(|h| format!("{} | {}", h.name, h.place)).collect();
     assert_eq!(texts, ["Support | Commerce", "Support by chat | Chat / Commerce"], "those that are the same aren't there twice");
 }

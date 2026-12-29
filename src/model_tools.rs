@@ -6,13 +6,14 @@
 use crate::app::App;
 use crate::architecture::proposal::read_proposal;
 use crate::architecture::tools::{self, KINDS, Narrow, Outcome};
-use crate::architecture::{ChangeSet, Error, Id, Kind, Model, ObjectKind, Session, Transaction, flows, refit, tried};
+use crate::architecture::{ChangeSet, Error, Graph, Id, Kind, Model, ObjectKind, Session, Showing, Transaction, flows, refit, tried};
 use crate::architecture_ui::Open;
 use crate::lang::{fill, fill_plain, visual};
 use crate::model::{new_id, now_ms};
 use egui::Context;
 use serde_json::{Map, Value, json};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
 type Answer = Result<Value, String>;
 
@@ -191,14 +192,14 @@ fn count(v: &Value, k: &str) -> Result<Option<u64>, String> {
 fn about(p: &Open, mut v: Value) -> Value {
     if let Some(o) = v.as_object_mut() {
         o.insert("project".into(), json!(p.session.project().id));
-        o.insert("revision".into(), json!(p.session.revision()));
+        o.insert("revision".into(), json!(p.session.project().revision));
         o.insert("note".into(), json!(DATA));
     }
     v
 }
 
 fn list(p: &Open, args: &Value) -> Answer {
-    let m = p.session.model();
+    let m = p.session.current();
     let kind = kind_of(&args["kind"])?;
     let one = |k: &str, of: &[Kind]| -> Result<Option<Id>, String> {
         let Some(s) = string(args, k)? else { return Ok(None) };
@@ -227,14 +228,14 @@ fn list(p: &Open, args: &Value) -> Answer {
 }
 
 fn search(p: &Open, args: &Value) -> Answer {
-    let m = p.session.model();
+    let m = p.session.current();
     let text = string(args, "text")?.unwrap_or_default();
     if text.trim().is_empty() {
         return Err("text is empty".into());
     }
     let kinds: Vec<Kind> = args["kinds"].as_array().into_iter().flatten().map(kind_of).collect::<Result<_, _>>()?;
     let limit = count(args, "limit")?.unwrap_or(20).clamp(1, tools::MOST_ROWS as u64) as usize;
-    let mut all = tools::found(p.session.project(), p.session.graph(), text);
+    let mut all = tools::found(p.session.project(), &graph_of(&p.session), text);
     all.retain(|r| kinds.is_empty() || kinds.contains(&r.0));
     let rows = all.iter().take(limit).map(|(k, id)| {
         let mut v = tools::row(m, *k, id);
@@ -244,20 +245,38 @@ fn search(p: &Open, args: &Value) -> Answer {
     Ok(about(p, json!({ "total": all.len(), "records": rows.collect::<Vec<_>>() })))
 }
 
-/// The one place where something that an AI app wants is carried out, under the name of that app.
+/// What's connected with what in the model as it is now, whatever the user looks at.
+fn graph_of(s: &Session) -> Arc<Graph> {
+    if *s.showing() == Showing::Current { s.graph().clone() } else { Arc::new(Graph::new(s.current())) }
+}
+
+/// Takes the last step of the current model back, under the name of an AI app. What's shown stays.
+fn undo_as(s: &mut Session, author: &str) {
+    let shown = s.showing().clone();
+    if s.show(Showing::Current).is_ok() {
+        let own = std::mem::replace(&mut s.author, author.into());
+        s.undo();
+        s.author = own;
+        // it was shown before, so it can be again
+        let _ = s.show(shown);
+    }
+}
+
+/// The one place where something that an AI app wants is carried out, under the name of that app. It's always for the
+/// current model, as the app can't see whether a version or a proposal is shown.
 fn run_as(s: &mut Session, author: &str, label: &str, revision: u64, mut commands: Vec<crate::architecture::Command>) -> Result<ChangeSet, Error> {
     let time = now_ms();
     // frames fit what's in them, as for any other change
-    if let Ok(after) = tried(s.model(), &commands, time) {
+    if let Ok(after) = tried(s.current(), &commands, time) {
         commands.extend(refit(&after));
     }
-    s.carry_out(&Transaction { revision, author: author.into(), time, label: label.into(), commands }, None)
+    s.carry_out_on_current(&Transaction { revision, author: author.into(), time, label: label.into(), commands }, None)
 }
 
 /// Says what a preview was of, so that only that can be confirmed.
 fn seal(p: &Open, tool: &str, what: &Value) -> String {
     let mut h = DefaultHasher::new();
-    (&p.session.project().id, p.session.revision(), tool, what.to_string()).hash(&mut h);
+    (&p.session.project().id, p.session.project().revision, tool, what.to_string()).hash(&mut h);
     format!("{:016x}", h.finish())
 }
 
@@ -291,9 +310,9 @@ impl App {
 
     fn projects_listed(&self) -> Value {
         let one = |p: &Open| {
-            let m = p.session.model();
+            let m = p.session.current();
             let domains: Vec<Value> = tools::listed(m, Kind::Domain, &Narrow::default()).iter().map(|d| tools::row(m, Kind::Domain, d)).collect();
-            json!({ "project": p.session.project().id, "name": m.landscape.name, "file": file_of(p), "revision": p.session.revision(), "unsaved_changes": p.session.is_dirty(), "domains": domains })
+            json!({ "project": p.session.project().id, "name": m.landscape.name, "file": file_of(p), "revision": p.session.project().revision, "unsaved_changes": p.session.is_dirty(), "domains": domains })
         };
         json!({
             "projects": self.projects.iter().map(one).collect::<Vec<_>>(), "changes_allowed": self.prefs.architecture_ai.changes,
@@ -319,17 +338,17 @@ impl App {
             "search_model" => search(p, args),
             "get_record" => {
                 let (kind, id) = (kind_of(&args["kind"])?, string(args, "id")?.unwrap_or_default());
-                let v = tools::detail(p.session.model(), p.session.graph(), kind, id);
+                let v = tools::detail(p.session.current(), &graph_of(&p.session), kind, id);
                 let v = v.ok_or_else(|| format!("There's no {} with the id \"{id}\". search_model finds ids", tools::word_of(kind)))?;
                 Ok(about(p, json!({ "kind": args["kind"], "record": v })))
             }
             "get_dependencies" => {
                 let id = string(args, "object")?.unwrap_or_default();
-                let there = p.session.model().objects.get(id).is_some_and(|o| o.kind != ObjectKind::Root);
+                let there = p.session.current().objects.get(id).is_some_and(|o| o.kind != ObjectKind::Root);
                 if !there {
                     return Err(format!("There's no object with the id \"{id}\". search_model finds ids"));
                 }
-                Ok(about(p, tools::dependency_list(p.session.model(), p.session.graph(), id, args["reach"] == true)))
+                Ok(about(p, tools::dependency_list(p.session.current(), &graph_of(&p.session), id, args["reach"] == true)))
             }
             "propose_model" => {
                 let proposal = read_proposal(args)?;
@@ -344,16 +363,16 @@ impl App {
             }
             "undo_model_change" => {
                 let mine = self.architecture.assist.agents.get(&p.key).copied();
-                if mine.is_none() || mine != Some(p.session.state()) {
+                if mine.is_none() || mine != Some(p.session.project().revision) {
                     return Err("There's nothing of yours to take back, or somebody changed the project since".into());
                 }
                 let key = p.key;
                 self.architecture.assist.agents.remove(&key);
-                self.projects[i].session.undo();
+                undo_as(&mut self.projects[i].session, who);
                 self.sync();
-                let name = self.projects[i].session.model().landscape.name.clone();
+                let name = self.projects[i].session.current().landscape.name.clone();
                 self.say(ctx, fill("arch.ai_undid", "{who} took back its last change to {name}", &[("who", who), ("name", &name)]));
-                Ok(json!({ "undone": true, "revision": self.projects[i].session.revision() }))
+                Ok(json!({ "undone": true, "revision": self.projects[i].session.project().revision }))
             }
             _ => self.change_for(ctx, i, tool, args, who),
         }
@@ -364,14 +383,14 @@ impl App {
             return Err(format!("{NOT_ALLOWED}. Nothing was changed"));
         }
         let p = &self.projects[i];
-        let (key, revision) = (p.key, p.session.revision());
+        let (key, revision) = (p.key, p.session.project().revision);
         if self.tells_flow_of(key) {
             return Err("The user is playing a flow of this project. Try again when it's over".into());
         }
         if let Some(n) = count(args, "expected_revision")?.filter(|n| *n != revision) {
             return Err(format!("The project was changed since: it's at revision {revision}, not {n} (stale). Read what you need again. Nothing was changed"));
         }
-        let (m, time) = (p.session.model().clone(), now_ms());
+        let (m, time) = (p.session.current().clone(), now_ms());
         let nothing = |e: String| format!("{}. Nothing was changed", e.trim_end_matches('.'));
         let (asked, what) = match tool {
             "delete_from_model" => {
@@ -409,7 +428,7 @@ impl App {
         let label = label.unwrap_or_else(|| if tool == "delete_from_model" { "Delete".into() } else { "Change the model".into() });
         let set = run_as(&mut self.projects[i].session, who, &label, revision, commands).map_err(said)?;
         self.changed_by_agent(ctx, i, who, &set);
-        let m: &Model = self.projects[i].session.model();
+        let m: &Model = self.projects[i].session.current();
         let mut v = json!({ "done": true, "changed": told, "revision": set.revision, "undo": "undo_model_change takes it back" });
         if !asked.ids.is_empty() {
             v["ids"] = Value::Object(Map::from_iter(asked.ids.iter().map(|(k, id)| (k.clone(), json!(id)))));
@@ -427,10 +446,14 @@ impl App {
             return;
         }
         let p = &self.projects[i];
-        let (key, state, name) = (p.key, p.session.state(), p.session.model().landscape.name.clone());
-        self.architecture.assist.agents.insert(key, state);
+        let (key, state, name) = (p.key, p.session.state(), p.session.current().landscape.name.clone());
+        let elsewhere = *p.session.showing() != Showing::Current;
+        self.architecture.assist.agents.insert(key, set.revision);
         let front = self.arch.as_ref().is_some_and(|v| v.project == key);
-        let text = if front {
+        let text = if front && elsewhere {
+            self.sync();
+            fill_plain("arch.ai_changed_now", "{who} changed the model as it is now, which isn't what's shown here", &[("who", who)])
+        } else if front {
             if let Some(v) = &mut self.arch {
                 v.agent = Some(state);
             }

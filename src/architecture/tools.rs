@@ -176,7 +176,7 @@ pub fn found(p: &Project, g: &Graph, text: &str) -> Vec<(Kind, Id)> {
     let mut out: Vec<(Kind, Id)> = vec![];
     let mut put = |r: (Kind, Id)| if !out.contains(&r) { out.push(r) };
     // drafts are of no use here, as the tools only read the model itself
-    for h in search::search(p, g, text, None).iter().filter(|h| !matches!(h.target, search::Target::Draft { .. })) {
+    for h in search::search(p, m, g, text, None).iter().filter(|h| !matches!(h.target, search::Target::Draft { .. })) {
         let (kind, id) = h.record();
         put((kind, id.clone()));
     }
@@ -514,7 +514,7 @@ impl Asking<'_> {
     }
 
     /// The fields that are the same whether it's new or not, with the names they have in a record.
-    fn shared(&mut self, kind: Kind, f: &Fields) -> Result<Fields, String> {
+    fn shared(&mut self, kind: Kind, own: Option<&str>, f: &Fields) -> Result<Fields, String> {
         let mut out = Fields::new();
         for (k, to) in [("name", "name"), ("title", "title"), ("caption", "caption"), ("description", "description"), ("summary", "summary"), ("context", "context"), ("decision", "decision"), ("notes", "notes"), ("date", "date"), ("author", "author"), ("external_id", "externalId")] {
             if let Some(s) = text(f, k)? {
@@ -556,7 +556,7 @@ impl Asking<'_> {
         if let Some(Value::String(e)) = out.get("externalId") {
             let object = self.now.objects.values().find(|o| o.external_id.as_ref() == Some(e)).map(|o| &o.id).filter(|_| kind == Kind::Object);
             let there = object.or(self.now.connections.values().find(|c| c.external_id.as_ref() == Some(e)).map(|c| &c.id).filter(|_| kind == Kind::Connection));
-            if let Some(id) = there.filter(|id| !self.out.about.contains(*id)) {
+            if let Some(id) = there.filter(|id| own != Some(id.as_str())) {
                 return Err(format!("external_id: \"{e}\" is that of {id} already. Update that one instead"));
             }
         }
@@ -617,7 +617,7 @@ impl Asking<'_> {
 
     fn create(&mut self, kind: Kind, v: &Value, f: &Fields) -> Result<(), String> {
         let (handle, id) = self.new_name(v)?;
-        let shared = self.shared(kind, f)?;
+        let shared = self.shared(kind, None, f)?;
         let need = |k: &str| f.get(k).and_then(Value::as_str).ok_or_else(|| format!("fields.{k} is missing"));
         // what a merge patch takes away isn't there in something new
         let mut own: Fields = shared.into_iter().filter(|(_, v)| !v.is_null()).collect();
@@ -671,7 +671,7 @@ impl Asking<'_> {
     }
 
     fn update(&mut self, kind: Kind, id: &str, f: &Fields) -> Result<(), String> {
-        let shared = self.shared(kind, f)?;
+        let shared = self.shared(kind, Some(id), f)?;
         if !shared.is_empty() {
             self.put(vec![Command::Patch { kind, id: id.into(), fields: shared }])?;
         }

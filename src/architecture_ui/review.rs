@@ -7,7 +7,7 @@ use super::{App, ArchitectureDialog, kind_icon, kind_word};
 use crate::ai;
 use crate::app::Dialog;
 use crate::architecture::proposal::{By, Choice, Item, Proposal, Seen, What, Why};
-use crate::architecture::{Id, Kind, Model, ObjectKind, would};
+use crate::architecture::{Id, Kind, Model, ObjectKind, Showing, would};
 use crate::icons;
 use crate::lang::{fill, fill_plain, t, visual};
 use crate::model::{new_id, now_ms};
@@ -128,7 +128,7 @@ fn why_text(w: &Why) -> String {
 impl App {
     /// Keeps what an AI app proposes for the user to look at. Answers with what became of each.
     pub(crate) fn take_proposal(&mut self, project: u64, who: &str, proposal: Proposal) -> Value {
-        let Some(m) = self.projects.iter().find(|p| p.key == project).map(|p| p.session.model().clone()) else { return Value::Null };
+        let Some(m) = self.projects.iter().find(|p| p.key == project).map(|p| p.session.current().clone()) else { return Value::Null };
         let seen = proposal.looked(&m, &[]);
         let one = |(i, s): (&Item, &Seen)| {
             let mut v = json!({ "id": i.handle });
@@ -170,7 +170,8 @@ impl App {
             if all.len() > MOST {
                 all.remove(0);
             }
-            if self.dialog.is_none() && self.arch.as_ref().is_some_and(|v| v.project == project) {
+            let now = self.arch.as_ref().is_some_and(|v| v.project == project) && self.session().is_some_and(|s| *s.showing() == Showing::Current);
+            if self.dialog.is_none() && now {
                 self.open_proposal(project);
             }
         }
@@ -180,6 +181,10 @@ impl App {
     /// Shows the last one that waits for a project.
     pub fn open_proposal(&mut self, project: u64) {
         self.settle();
+        // it's for how things are now
+        if !self.show_state(Showing::Current) {
+            return;
+        }
         let Some(w) = self.architecture.assist.proposals.iter().rev().find(|w| w.project == project) else { return };
         let choices = vec![Choice::Usual; w.proposal.items.len()];
         let r = Review { project, from: Some(w.id), who: w.who.clone(), proposal: w.proposal.clone(), choices, draw: true, picture: None, problem: None };
