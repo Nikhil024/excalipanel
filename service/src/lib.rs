@@ -22,6 +22,7 @@ pub mod pages;
 pub mod policy;
 pub mod shown;
 pub mod store;
+pub mod suggest;
 pub mod teams;
 pub mod v1;
 pub mod viewer;

@@ -25,6 +25,7 @@ const MOST: usize = 200;
 
 /// A part of a list. With `next` as `cursor` there's more of it.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "PageOf{T}")]
 pub struct Page<T> {
     pub items: Vec<T>,
     /// Missing at the end.

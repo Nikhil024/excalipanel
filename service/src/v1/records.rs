@@ -4,6 +4,7 @@ use super::call::by_name;
 use super::{Answer, Call};
 use crate::error::{Error, Result};
 use excalidraw_rs::architecture::{Command, Id, Kind, Model, Record};
+use serde_json::{Map, Value};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -104,4 +105,17 @@ pub fn labels(l: &BTreeMap<String, String>) -> Result<()> {
         return Err(Error::Bad("There can be 50 labels, with names of up to 64 letters and values of up to 1,000.".into()));
     }
     Ok(())
+}
+
+/// The same for labels that are changed one by one: it's about what comes of it.
+pub fn labels_after(now: &BTreeMap<String, String>, fields: &Map<String, Value>) -> Result<()> {
+    let mut all = now.clone();
+    for (k, v) in fields.get("labels").and_then(Value::as_object).into_iter().flatten() {
+        match v.as_str() {
+            Some(v) => drop(all.insert(k.clone(), v.into())),
+            None => drop(all.remove(k)),
+        }
+    }
+    // what's there already may be from elsewhere, and doesn't keep anybody from changing something else
+    if fields.get("labels").is_some_and(Value::is_object) { labels(&all) } else { Ok(()) }
 }

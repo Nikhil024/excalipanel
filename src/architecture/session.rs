@@ -656,8 +656,13 @@ impl Session {
         }
         let head = self.version_now(&format!("Before going back to {}", v.name), reason);
         self.project.versions.push(head.clone());
-        let deed = Deed::Revert { id: Some(head.id.clone()), version: id.into(), reason: reason.into() };
+        let kept = head.id.clone();
+        let deed = Deed::Revert { id: Some(kept.clone()), version: id.into(), reason: reason.into() };
         let done = self.replace(new, set, "revert", &format!("Go back to {}", v.name), reason, Aside { merged: None, versions: vec![head] })?;
+        // names can change and be there twice, so it also says which ones it was
+        if let Some(e) = self.project.journal.last_mut() {
+            e.extra.extend([("version".to_string(), json!(id)), ("kept".to_string(), json!(kept))]);
+        }
         self.sent_as(deed);
         Ok(done)
     }

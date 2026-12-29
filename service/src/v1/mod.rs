@@ -3,6 +3,8 @@
 
 mod call;
 mod doc;
+mod history;
+mod labels;
 mod ledger;
 mod model;
 pub mod records;
@@ -138,7 +140,7 @@ impl Describe {
 
 /// All of them, by address.
 pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
-    let mut all: Vec<Operation> = [model::operations()].into_iter().flatten().collect();
+    let mut all: Vec<Operation> = [model::operations(), labels::operations(), history::operations()].into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
     all
 });

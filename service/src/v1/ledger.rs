@@ -7,7 +7,9 @@ use super::ALL;
 const LOOKED_AT: &str = include_str!("reference.txt");
 
 /// What there's no equivalent of, and why.
-pub const GAPS: &[(&str, &str)] = &[];
+pub const GAPS: &[(&str, &str)] = &[
+    ("versions/reverts/update", "The history is only ever added to, so what was said about going back stays. The version that was kept right before it can be described with versions.update"),
+];
 
 /// For each of them, the operations that do the same, or why there's none. Those that are neither come with nothing.
 pub fn ledger() -> Vec<(&'static str, Vec<String>, Option<&'static str>)> {
