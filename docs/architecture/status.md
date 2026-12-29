@@ -43,7 +43,8 @@ The ids are other ones each time.
 ### Not shown
 
 - **Windows.** All of this ran on Linux, in a container, with a software renderer. The tests have no window; a saved
-  project was also opened in a real one, under X11 ([39](screenshots/39-real-window.png)). Nothing was tried on Windows, neither the installer nor a double click on an `.excalipanel` file
+  project was also opened in a real one, under X11 ([39](screenshots/39-real-window.png)). Nothing was
+  tried on Windows, neither the installer nor a double click on an `.excalipanel` file
 - **A power cut** while saving. The file is synced and then put in place at once; only killing the app was tried
 - The installers don't tie `.excalipanel` files to the app yet. Open them from the app, or drop them on it
 - The texts of architecture projects are in English only
