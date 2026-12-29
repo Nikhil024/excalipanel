@@ -127,7 +127,9 @@ impl App {
                 Seen::Dimmed => Some((e.id.clone(), DIM)),
                 Seen::Hidden => Some((e.id.clone(), 0.0)),
             };
-            self.ed.elements().iter().filter_map(|e| look(e)).collect()
+            let ways = self.diagram().map(|d| self.overlay().hidden_ways(&m, &d)).unwrap_or_default();
+            let through = ways.iter().flat_map(|e| ["-via", "-via-back"].map(|w| (format!("{e}{w}"), 0.0)));
+            self.ed.elements().iter().filter_map(|e| look(e)).chain(through).collect()
         };
         if veil != self.ed.veil {
             self.ed.selected.retain(|i| veil.get(i) != Some(&0.0));

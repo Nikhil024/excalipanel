@@ -3,7 +3,11 @@
 use super::inspector::{Picked, parent_name, pick, search_pick};
 use super::{App, ArchitectureDialog};
 use crate::app::{Ask, Dialog};
+use crate::architecture::overlay::Overlay;
+use crate::architecture::picture::{self, Look, Shown};
+use crate::architecture::{flows, report, report_pdf};
 use crate::architecture::{Export, Id, Kind, Model, ObjectKind, Scope, as_drawing, connections_csv, dependencies_json, objects_csv};
+use crate::export::Paper;
 use crate::lang::{fill, t, visual};
 use crate::model::now_ms;
 use crate::ui::{BAD, first_button};
@@ -17,10 +21,35 @@ pub enum Format {
     Connections,
     Dependencies,
     Drawing,
+    Svg,
+    Png,
+    Markdown,
+    Html,
+    Llms,
+    Pdf,
 }
 
+/// What formats are for.
+const GROUPS: [(&str, &str, &[Format]); 3] = [
+    ("arch.for_reading", "To read", &[Format::Pdf, Format::Html, Format::Markdown, Format::Llms]),
+    ("arch.for_showing", "As a picture", &[Format::Png, Format::Svg, Format::Drawing]),
+    ("arch.for_programs", "For other programs", &[Format::Model, Format::Objects, Format::Connections, Format::Dependencies]),
+];
+
 impl Format {
-    pub const ALL: &[Format] = &[Format::Model, Format::Objects, Format::Connections, Format::Dependencies, Format::Drawing];
+    pub const ALL: &[Format] = &[
+        Format::Model,
+        Format::Objects,
+        Format::Connections,
+        Format::Dependencies,
+        Format::Drawing,
+        Format::Svg,
+        Format::Png,
+        Format::Markdown,
+        Format::Html,
+        Format::Llms,
+        Format::Pdf,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -29,6 +58,12 @@ impl Format {
             Format::Connections => t("arch.format_connections", "Table of connections (CSV)"),
             Format::Dependencies => t("arch.format_dependencies", "Dependencies (JSON)"),
             Format::Drawing => t("arch.format_drawing", "Drawing (Excalidraw)"),
+            Format::Svg => t("arch.format_svg", "SVG, sharp at any size"),
+            Format::Png => t("arch.format_png", "PNG"),
+            Format::Markdown => t("arch.format_markdown", "Markdown"),
+            Format::Html => t("arch.format_html", "Web page (HTML)"),
+            Format::Llms => t("arch.format_llms", "For language models (llms.txt)"),
+            Format::Pdf => t("arch.format_pdf", "PDF"),
         }
     }
 
@@ -37,6 +72,12 @@ impl Format {
             Format::Model | Format::Dependencies => "json",
             Format::Objects | Format::Connections => "csv",
             Format::Drawing => "excalidraw",
+            Format::Svg => "svg",
+            Format::Png => "png",
+            Format::Markdown => "md",
+            Format::Html => "html",
+            Format::Llms => "txt",
+            Format::Pdf => "pdf",
         }
     }
 
@@ -44,8 +85,18 @@ impl Format {
     pub fn fits(self, s: &Scope) -> bool {
         match (self, s) {
             (Format::Drawing, s) => matches!(s, Scope::Diagram(_)),
+            // a flow is shown on its diagram
+            (Format::Svg | Format::Png, s) => matches!(s, Scope::Diagram(_) | Scope::Flow(_)),
             _ => true,
         }
+    }
+
+    fn is_picture(self) -> bool {
+        matches!(self, Format::Svg | Format::Png)
+    }
+
+    fn is_text(self) -> bool {
+        !matches!(self, Format::Png | Format::Pdf | Format::Drawing)
     }
 }
 
@@ -65,6 +116,20 @@ pub struct Giving {
     /// Leave out what could be private.
     pub redact: bool,
     pub problem: Option<String>,
+    pub look: Look,
+    /// As the diagram is filtered now.
+    pub filtered: bool,
+    /// Only the way through a flow over this path.
+    pub path: Option<Id>,
+    /// Whether pages lie on their long side.
+    pub landscape: bool,
+    pub paper: Paper,
+}
+
+impl Giving {
+    pub fn new(scope: Scope, format: Format) -> Giving {
+        Giving { scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, landscape: false, paper: Paper::A4 }
+    }
 }
 
 fn what(s: &Scope) -> (What, Option<&Id>) {
@@ -94,8 +159,11 @@ impl App {
         self.settle();
         let here = self.arch.as_ref().and_then(|v| v.diagram.clone()).filter(|_| self.page().is_none());
         let scope = scope.or(here.map(Scope::Diagram)).unwrap_or(Scope::Landscape);
-        let format = format.unwrap_or(Format::Model);
-        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Give(Giving { scope, format, redact: true, problem: None })));
+        let first = if matches!(scope, Scope::Diagram(_) | Scope::Flow(_)) { Format::Png } else { Format::Pdf };
+        let mut g = Giving::new(scope, format.unwrap_or(first));
+        g.filtered = !self.architecture.filters.overlay.is_empty();
+        g.look.dark = self.prefs.dark;
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Give(g)));
     }
 
     /// What goes into the file, or why there's none.
@@ -106,7 +174,31 @@ impl App {
         if !g.format.fits(&g.scope) {
             return Err(t("arch.cant_give", "This format can't have this. Choose another one of the two.").into());
         }
+        let picture = |shown: &Shown| -> Result<crate::model::Scene, String> {
+            let on = match &g.scope {
+                Scope::Flow(f) => m.flows.get(f).map(|f| f.diagram.clone()),
+                Scope::Diagram(d) => Some(d.clone()),
+                _ => None,
+            };
+            let d = on.and_then(|d| m.diagrams.get(&d)).ok_or_else(no_such)?;
+            Ok(picture::picture(m, d, &s.project().files, shown))
+        };
+        let shown = Shown {
+            overlay: if g.filtered { self.architecture.filters.overlay.clone() } else { Overlay::default() },
+            flow: if let Scope::Flow(f) = &g.scope { Some(f.clone()) } else { None },
+            path: g.path.clone(),
+            keep_marks: false,
+            project: s.project().id.clone(),
+        };
+        let too_large = |e: String| if e == picture::TOO_LARGE { t("arch.too_large", "The picture would be too large. Choose a smaller width.").to_string() } else { e };
+        let report = || report::report(m, graph, &g.scope, g.redact).ok_or_else(no_such);
         let text = match g.format {
+            Format::Png => return picture::png(&picture(&shown)?, &g.look).map_err(too_large),
+            Format::Svg => picture::svg(&picture(&shown)?, &g.look).map_err(too_large)?,
+            Format::Pdf => return Ok(report_pdf::pdf(&report()?, m, &s.project().files, g.paper, g.landscape)),
+            Format::Markdown => report()?.markdown(),
+            Format::Html => report()?.html(m, &s.project().files),
+            Format::Llms => report()?.llms(),
             Format::Model => {
                 let e = Export { model: m, project: &s.project().id, revision: s.revision(), scope: g.scope.clone(), redact: g.redact, time: now_ms() };
                 serde_json::to_string_pretty(&e.run().ok_or_else(no_such)?).map_err(|e| e.to_string())?
@@ -157,9 +249,50 @@ impl App {
         (format!("{name}{more}"), g.format.ending())
     }
 
+    fn picture_choices(&mut self, ui: &mut Ui, m: &Model, g: &mut Giving) {
+        ui.horizontal(|ui| {
+            for (dark, label) in [(false, t("arch.light", "Light")), (true, t("arch.dark", "Dark"))] {
+                ui.radio_value(&mut g.look.dark, dark, label);
+            }
+            ui.add_space(12.0);
+            ui.checkbox(&mut g.look.background, t("arch.background", "Background"));
+            ui.add_space(12.0);
+            let label = ui.label(t("arch.width_in_pixels", "Width in pixels"));
+            let r = ui.add(egui::DragValue::new(&mut g.look.width).range(16.0..=100_000.0).speed(10.0).fixed_decimals(0)).labelled_by(label.id);
+            if r.changed() {
+                g.problem = None;
+            }
+        });
+        let filters = !self.architecture.filters.overlay.is_empty();
+        g.filtered &= filters;
+        ui.add_enabled(filters, egui::Checkbox::new(&mut g.filtered, t("arch.as_filtered", "As it's filtered now")));
+        if let Scope::Flow(f) = &g.scope
+            && let Some(f) = m.flows.get(f)
+        {
+            let numbers = flows::numbers(&f.steps);
+            let choices = flows::all(&f.steps).into_iter().filter(|s| matches!(s.kind, crate::architecture::StepKind::Alternate { .. })).flat_map(|s| s.paths());
+            let mut all = vec![(None, t("arch.all_paths", "All paths").to_string())];
+            all.extend(choices.map(|p| (Some(p.id.clone()), visual(&format!("{} {}", numbers[&p.id], p.name)))));
+            g.path = g.path.take().filter(|p| all.iter().any(|a| a.0.as_ref() == Some(p)));
+            ui.horizontal(|ui| {
+                ui.label(t("arch.path_shown", "Way through it"));
+                ui.set_max_width(260.0);
+                if let Some(p) = pick(ui, "give path", t("arch.path_shown", "Way through it"), &g.path.clone(), &all) {
+                    g.path = p;
+                }
+            });
+        }
+        ui.checkbox(&mut g.look.editable, t("arch.editable_picture", "Put the drawing in it, to go on with it in Excalidraw"));
+        let about = match g.look.editable {
+            true => t("arch.editable_about", "Whoever gets it can read all that's in the drawing. What's hidden isn't in there."),
+            false => t("arch.not_editable_about", "It's only a picture. No names of anything are in it as text, and nothing about the project."),
+        };
+        ui.label(RichText::new(about).size(12.0).weak());
+    }
+
     /// Returns whether it stays open.
     pub(super) fn give_dialog(&mut self, ui: &mut Ui, g: &mut Giving) -> bool {
-        ui.set_width(440.0);
+        ui.set_width(560.0);
         ui.heading(t("arch.export", "Export"));
         let Some(m) = self.session().map(|s| s.model().clone()) else { return false };
         ui.add_space(2.0);
@@ -209,17 +342,44 @@ impl App {
         }
         ui.add_space(4.0);
         ui.label(RichText::new(t("arch.export_as", "As")).size(12.0));
-        for f in Format::ALL {
-            let fits = f.fits(&g.scope);
-            let r = ui.add_enabled(fits, egui::RadioButton::new(g.format == *f, f.name()));
-            let r = if fits { r } else { r.on_disabled_hover_text(t("arch.not_of_this", "This format can't have this")) };
-            if r.clicked() {
-                g.format = *f;
-                g.problem = None;
+        ui.horizontal_top(|ui| {
+            for (key, english, formats) in GROUPS {
+                ui.vertical(|ui| {
+                    ui.set_width(180.0);
+                    ui.label(RichText::new(t(key, english)).size(12.0).weak());
+                    for f in formats {
+                        let fits = f.fits(&g.scope);
+                        let r = ui.add_enabled(fits, egui::RadioButton::new(g.format == *f, f.name()));
+                        let r = if fits { r } else { r.on_disabled_hover_text(t("arch.not_of_this", "This format can't have this")) };
+                        if r.clicked() {
+                            g.format = *f;
+                            g.problem = None;
+                        }
+                    }
+                });
             }
+        });
+        ui.add_space(6.0);
+        ui.separator();
+        if g.format.is_picture() {
+            self.picture_choices(ui, &m, g);
+        } else if g.format == Format::Pdf {
+            ui.horizontal(|ui| {
+                for (on, label) in [(false, t("arch.upright", "Upright")), (true, t("arch.on_its_side", "On its side"))] {
+                    ui.radio_value(&mut g.landscape, on, label);
+                }
+                ui.add_space(12.0);
+                ui.scope(|ui| {
+                    ui.set_max_width(110.0);
+                    let all = [(Paper::A4, "A4"), (Paper::A3, "A3"), (Paper::Letter, "Letter"), (Paper::Legal, "Legal"), (Paper::Tabloid, "Tabloid")].map(|(p, n)| (p, n.to_string()));
+                    if let Some(p) = pick(ui, "give paper", t("arch.paper", "Paper"), &g.paper.clone(), &all) {
+                        g.paper = p;
+                    }
+                });
+            });
         }
-        ui.add_space(4.0);
-        if g.format == Format::Drawing {
+        if g.format.is_picture() {
+        } else if g.format == Format::Drawing {
             let mut marks = !g.redact;
             ui.checkbox(&mut marks, t("arch.keep_marks", "Have this project know its objects again"));
             g.redact = !marks;
@@ -227,7 +387,7 @@ impl App {
             ui.label(RichText::new(about).size(12.0).weak());
         } else if g.format != Format::Dependencies {
             ui.checkbox(&mut g.redact, t("arch.redact", "Leave out what could be private"));
-            let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Drawn sketches, pictures and decisions never go along.");
+            let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions never go along, and what's drawn only in pictures.");
             ui.label(RichText::new(about).size(12.0).weak());
         }
         if let Some(p) = &g.problem {
@@ -244,7 +404,7 @@ impl App {
                     Err(e) => g.problem = Some(e),
                 }
             }
-            if g.format != Format::Drawing && ui.add_enabled(ready, egui::Button::new(t("arch.copy", "Copy"))).clicked() {
+            if g.format.is_text() && ui.add_enabled(ready, egui::Button::new(t("arch.copy", "Copy"))).clicked() {
                 match self.given(g) {
                     Ok(b) => {
                         ui.ctx().copy_text(String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').into());

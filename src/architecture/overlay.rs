@@ -217,6 +217,13 @@ impl Overlay {
         out
     }
 
+    /// The edges of a diagram that go through something that's hidden, which they mustn't name.
+    pub fn hidden_ways(&self, m: &Model, d: &Diagram) -> BTreeSet<Id> {
+        let hidden = self.hidden(m);
+        let through = |e: &&super::EdgeView| m.connections.get(&e.connection).and_then(|c| c.via.as_ref()).is_some_and(|v| hidden.contains(v));
+        d.edges.values().filter(through).map(|e| e.id.clone()).collect()
+    }
+
     /// How many objects and connections out of these are focused and not hidden.
     pub fn count<'a>(&self, m: &Model, objects: impl Iterator<Item = &'a Id>, connections: impl Iterator<Item = &'a Id>) -> (usize, usize) {
         let hidden = self.hidden(m);

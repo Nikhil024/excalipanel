@@ -227,39 +227,266 @@ impl Doc<'_> {
     }
 }
 
+/// Where a click leads.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Way {
+    /// A page of the web, or a mail address.
+    Web(String),
+    /// Another page of this, with how far down it is.
+    Leaf(usize, f64),
+}
+
+/// Something on a page of a document. All is in points, down from its top left.
+pub enum Mark {
+    /// A line of text that can be searched and copied. `at` is where its letters stand.
+    Text { at: Pt, font: i64, size: f64, color: Rgba, text: String },
+    Shape { at: Pt, item: Item },
+    /// A drawing, as large as it can be in there.
+    Drawing { within: Bounds, page: Page },
+    Link { area: Bounds, to: Way },
+}
+
+/// How often it's painted doesn't matter: a glyph is in the file once.
+#[derive(Default)]
+struct Letters {
+    /// The font and the code of each glyph with what it stands for.
+    known: HashMap<(usize, u16, String), (usize, usize)>,
+    /// What's drawn, how far it goes on, and the letters, of all glyphs of each font.
+    fonts: Vec<Vec<(String, f64, String)>>,
+}
+
+/// How many glyphs a font has at most.
+const FULL: usize = 250;
+
+impl Letters {
+    fn code(&mut self, s: crate::text::Sign) -> (usize, usize) {
+        let key = (s.key.0, s.key.1, s.letters.clone());
+        if let Some(c) = self.known.get(&key) {
+            return *c;
+        }
+        if self.fonts.last().is_none_or(|f| f.len() >= FULL) {
+            self.fonts.push(vec![]);
+        }
+        let n = self.fonts.len() - 1;
+        let f = &mut self.fonts[n];
+        // here y grows upwards
+        let up = |p: Pt| [p[0] * 1000.0, -p[1] * 1000.0];
+        let ops: Vec<PathOp> = s.outline.iter().map(|o| match *o {
+            PathOp::M(a) => PathOp::M(up(a)),
+            PathOp::L(a) => PathOp::L(up(a)),
+            PathOp::Q(a, b) => PathOp::Q(up(a), up(b)),
+            PathOp::C(a, b, c) => PathOp::C(up(a), up(b), up(c)),
+            PathOp::Z => PathOp::Z,
+        }).collect();
+        let points = ops.iter().flat_map(|o| match *o {
+            PathOp::M(a) | PathOp::L(a) => vec![a],
+            PathOp::Q(a, b) => vec![a, b],
+            PathOp::C(a, b, c) => vec![a, b, c],
+            PathOp::Z => vec![],
+        });
+        let b = Bounds::from_points(points);
+        let b = if b.is_empty() { [0.0; 4] } else { [b.x1, b.y1, b.x2, b.y2] };
+        let width = s.advance * 1000.0;
+        let drawn = format!("{} 0 {} d1\n{}{}", real(width), b.map(|v| real(v.round())).join(" "), path(&ops), if ops.is_empty() { "" } else { "f\n" });
+        f.push((drawn, width, s.letters));
+        let c = (n, f.len() - 1);
+        self.known.insert(key, c);
+        c
+    }
+
+    /// A line of text in a page whose y grows downwards.
+    fn write(&mut self, at: Pt, font: i64, size: f64, color: Rgba, text: &str) -> String {
+        let (signs, _) = crate::text::signs(font, text);
+        let mut out = format!("BT\n{} rg\n", rgb(color));
+        // the font that's on, and where the next glyph would come
+        let mut now: Option<usize> = None;
+        let mut next = 0.0;
+        for s in signs {
+            let ([x, y], advance) = (s.at, s.advance);
+            let (f, code) = self.code(s);
+            if now != Some(f) || y.abs() > 1e-6 || (x - next).abs() > 1e-6 {
+                if now.is_some() {
+                    out += "> Tj\n";
+                }
+                if now != Some(f) {
+                    out += &format!("/F{f} {} Tf\n", real(size));
+                }
+                out += &format!("1 0 0 -1 {} {} Tm\n<", real(at[0] + x * size), real(at[1] + y * size));
+                // what comes after one that's higher or lower is on the line again
+                now = Some(f);
+            }
+            let _ = write!(out, "{code:02X}");
+            next = if y.abs() > 1e-6 { f64::NAN } else { x + advance };
+        }
+        if now.is_some() {
+            out += "> Tj\n";
+        }
+        out + "ET\n"
+    }
+}
+
+fn in_hex(s: &str) -> String {
+    s.encode_utf16().map(|c| format!("{c:04X}")).collect()
+}
+
+fn in_brackets(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('(', "\\(").replace(')', "\\)")
+}
+
+/// A document with pages of a size. The texts in it can be searched, copied and read aloud. `chapters` are listed at the
+/// side of a reader, each with its page, how far down it is there, and how deep it is.
+pub fn document(leaves: &[Vec<Mark>], (w, h): (f64, f64), title: &str, chapters: &[(String, usize, f64, usize)], cx: &Context) -> Vec<u8> {
+    let mut d = Doc { cx, objects: vec![vec![]; INFO], images: HashMap::new(), forms: vec![], alphas: BTreeSet::new() };
+    let mut letters = Letters::default();
+    let mut made: Vec<(usize, String)> = vec![];
+    // where the pages are is only known at the end
+    let mut contents = vec![];
+    for leaf in leaves {
+        let mut s = format!("/R gs\n{}", matrix([1.0, 0.0, 0.0, -1.0, 0.0, h]));
+        let mut links = vec![];
+        for m in leaf {
+            match m {
+                Mark::Text { at, font, size, color, text } => s += &letters.write(*at, *font, *size, *color, text),
+                Mark::Shape { at, item } => s += &format!("q\n{}{}Q\n", matrix([1.0, 0.0, 0.0, 1.0, at[0], at[1]]), d.item(item)),
+                Mark::Drawing { within, page } => {
+                    let (pw, ph) = (page.bounds.width().max(1.0), page.bounds.height().max(1.0));
+                    let k = (within.width() / pw).min(within.height() / ph);
+                    let (x, y) = (within.x1 + (within.width() - pw * k) / 2.0, within.y1 + (within.height() - ph * k) / 2.0);
+                    s += &format!("q\n{}{}W n\n", matrix([k, 0.0, 0.0, k, x, y]), rect(Bounds { x1: 0.0, y1: 0.0, x2: pw, y2: ph }));
+                    for e in &page.elements {
+                        s += &d.element(e, page);
+                    }
+                    s += "Q\n";
+                }
+                Mark::Link { area, to } => links.push((*area, to.clone())),
+            }
+        }
+        contents.push((d.stream("", s.as_bytes()), links));
+    }
+    // after all else, the pages have the next numbers one by one
+    let mut annotations = vec![];
+    let count: usize = contents.iter().map(|c| c.1.len()).sum();
+    let first = d.objects.len() + count + 1;
+    for (_, links) in &contents {
+        let mut list = vec![];
+        for (a, to) in links {
+            let to = match to {
+                Way::Web(u) => format!("/A << /S /URI /URI ({}) >>", in_brackets(&u.chars().flat_map(|c| if c.is_ascii() && !c.is_ascii_control() { vec![c] } else { url_code(c) }).collect::<String>())),
+                Way::Leaf(i, y) => format!("/Dest [{} 0 R /XYZ 0 {} null]", first + i, real(h - y)),
+            };
+            list.push(format!("{} 0 R", d.add(format!("<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [{} {} {} {}] {to} >>", real(a.x1), real(h - a.y2), real(a.x2), real(h - a.y1)))));
+        }
+        annotations.push(list.join(" "));
+    }
+    for ((content, _), links) in contents.iter().zip(&annotations) {
+        let links = if links.is_empty() { String::new() } else { format!(" /Annots [{links}]") };
+        let n = d.add(format!("<< /Type /Page /Parent {PAGES} 0 R /MediaBox [0 0 {} {}] /Resources {RESOURCES} 0 R /Contents {content} 0 R{links} >>", real(w), real(h)));
+        made.push((n, format!("{n} 0 R")));
+    }
+    debug_assert!(made.first().is_none_or(|m| m.0 == first));
+    let mut fonts = String::new();
+    for (n, glyphs) in letters.fonts.iter().enumerate() {
+        let procs: Vec<String> = glyphs.iter().enumerate().map(|(i, g)| format!("/g{i} {} 0 R", d.stream("", g.0.as_bytes()))).collect();
+        let names: String = (0..glyphs.len()).map(|i| format!("/g{i} ")).collect();
+        let widths: Vec<String> = glyphs.iter().map(|g| real(g.1)).collect();
+        let mut map = String::from("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CMapName /T def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n");
+        let with: Vec<(usize, &String)> = glyphs.iter().enumerate().map(|(i, g)| (i, &g.2)).filter(|g| !g.1.is_empty()).collect();
+        for part in with.chunks(100) {
+            let _ = writeln!(map, "{} beginbfchar", part.len());
+            for (i, s) in part {
+                let _ = writeln!(map, "<{i:02X}> <{}>", in_hex(s));
+            }
+            map += "endbfchar\n";
+        }
+        map += "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+        let map = d.stream("", map.as_bytes());
+        let font = d.add(format!(
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << {} >> /Encoding << /Type /Encoding /Differences [0 {names}] >> /FirstChar 0 /LastChar {} /Widths [{}] /Resources << >> /ToUnicode {map} 0 R >>",
+            procs.join(" "),
+            glyphs.len() - 1,
+            widths.join(" ")
+        ));
+        fonts += &format!("/F{n} {font} 0 R ");
+    }
+    // the chapters lead to each other, up, down and to the side
+    let mut more = String::new();
+    if !chapters.is_empty() {
+        let root = d.objects.len() + 1;
+        let number = |i: usize| root + 1 + i;
+        let parent = |i: usize| chapters[..i].iter().rposition(|c| c.3 < chapters[i].3);
+        let inside = |p: Option<usize>| -> Vec<usize> { (0..chapters.len()).filter(|i| parent(*i) == p).collect() };
+        let ends = |l: &[usize]| match (l.first(), l.last()) {
+            (Some(a), Some(b)) => format!("/First {} 0 R /Last {} 0 R /Count -{}", number(*a), number(*b), l.len()),
+            _ => String::new(),
+        };
+        let top = inside(None);
+        d.add(format!("<< /Type /Outlines {} >>", ends(&top).replace("/Count -", "/Count ")));
+        for (i, (name, leaf, y, _)) in chapters.iter().enumerate() {
+            let p = parent(i);
+            let beside = inside(p);
+            let at = beside.iter().position(|b| *b == i).expect("it's in there");
+            let mut s = format!("<< /Title <FEFF{}> /Parent {} 0 R /Dest [{} 0 R /XYZ 0 {} null] {}", in_hex(name), p.map_or(root, number), made[*leaf].0, real(h - y), ends(&inside(Some(i))));
+            if at > 0 {
+                s += &format!(" /Prev {} 0 R", number(beside[at - 1]));
+            }
+            if let Some(n) = beside.get(at + 1) {
+                s += &format!(" /Next {} 0 R", number(*n));
+            }
+            d.add(s + " >>");
+        }
+        more = format!(" /Outlines {root} 0 R /PageMode /UseOutlines");
+    }
+    let made: Vec<String> = made.into_iter().map(|m| m.1).collect();
+    d.finish(&made, title, &fonts, &more)
+}
+
+fn url_code(c: char) -> Vec<char> {
+    let mut b = [0; 4];
+    c.encode_utf8(&mut b).bytes().flat_map(|b| format!("%{b:02X}").chars().collect::<Vec<_>>()).collect()
+}
+
 /// A PDF with pages of a size, or as large as what's on them.
 pub fn pdf(pages: &[Page], title: &str, size: Option<(f64, f64)>, background: bool, cx: &Context) -> Vec<u8> {
     let mut d = Doc { cx, objects: vec![vec![]; INFO], images: HashMap::new(), forms: vec![], alphas: BTreeSet::new() };
     let background = background.then(|| color::resolve(cx.canvas, cx.dark));
     let made: Vec<String> = pages.iter().map(|p| format!("{} 0 R", d.page(p, size, background))).collect();
-    d.objects[CATALOG - 1] = format!("<< /Type /Catalog /Pages {PAGES} 0 R >>").into();
-    d.objects[PAGES - 1] = format!("<< /Type /Pages /Count {} /Kids [{}] >>", made.len(), made.join(" ")).into();
-    let used = d.images.values().flatten().chain(&d.forms);
-    let used: String = used.map(|i| format!("/X{i} {i} 0 R ")).collect();
-    let alphas = d.alphas.iter().map(|a| {
-        let v = real(*a as f64 / 255.0);
-        format!("/G{a} << /ca {v} /CA {v} >> ")
-    });
-    // round ends and corners, for all lines
-    let resources = format!("<< /XObject << {used}>> /ExtGState << {}/R << /LC 1 /LJ 1 >> >> >>", alphas.collect::<String>());
-    d.objects[RESOURCES - 1] = resources.into();
-    let title: String = title.encode_utf16().map(|c| format!("{c:04X}")).collect();
-    d.objects[INFO - 1] = format!("<< /Title <FEFF{title}> /Producer (Excalidraw RS) >>").into();
+    d.finish(&made, title, "", "")
+}
 
-    let mut out = b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n".to_vec();
-    let mut places = vec![];
-    for (i, o) in d.objects.iter().enumerate() {
-        places.push(out.len());
-        let _ = writeln!(out, "{} 0 obj", i + 1);
-        out.extend(o);
-        out.extend(b"\nendobj\n");
+impl Doc<'_> {
+    /// Puts all of it in a file.
+    fn finish(mut self, made: &[String], title: &str, fonts: &str, more: &str) -> Vec<u8> {
+        let d = &mut self;
+        d.objects[CATALOG - 1] = format!("<< /Type /Catalog /Pages {PAGES} 0 R{more} >>").into();
+        d.objects[PAGES - 1] = format!("<< /Type /Pages /Count {} /Kids [{}] >>", made.len(), made.join(" ")).into();
+        let used = d.images.values().flatten().chain(&d.forms);
+        let used: String = used.map(|i| format!("/X{i} {i} 0 R ")).collect();
+        let alphas = d.alphas.iter().map(|a| {
+            let v = real(*a as f64 / 255.0);
+            format!("/G{a} << /ca {v} /CA {v} >> ")
+        });
+        // round ends and corners, for all lines
+        let fonts = if fonts.is_empty() { String::new() } else { format!(" /Font << {fonts}>>") };
+        let resources = format!("<< /XObject << {used}>> /ExtGState << {}/R << /LC 1 /LJ 1 >> >>{fonts} >>", alphas.collect::<String>());
+        d.objects[RESOURCES - 1] = resources.into();
+        let title: String = title.encode_utf16().map(|c| format!("{c:04X}")).collect();
+        d.objects[INFO - 1] = format!("<< /Title <FEFF{title}> /Producer (Excalidraw RS) >>").into();
+
+        let mut out = b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n".to_vec();
+        let mut places = vec![];
+        for (i, o) in d.objects.iter().enumerate() {
+            places.push(out.len());
+            let _ = writeln!(out, "{} 0 obj", i + 1);
+            out.extend(o);
+            out.extend(b"\nendobj\n");
+        }
+        let table = out.len();
+        let _ = write!(out, "xref\n0 {}\n0000000000 65535 f \n", places.len() + 1);
+        for p in &places {
+            let _ = writeln!(out, "{p:010} 00000 n ");
+        }
+        let count = places.len() + 1;
+        let _ = write!(out, "trailer\n<< /Size {count} /Root {CATALOG} 0 R /Info {INFO} 0 R >>\nstartxref\n{table}\n%%EOF\n");
+        out
     }
-    let table = out.len();
-    let _ = write!(out, "xref\n0 {}\n0000000000 65535 f \n", places.len() + 1);
-    for p in &places {
-        let _ = writeln!(out, "{p:010} 00000 n ");
-    }
-    let count = places.len() + 1;
-    let _ = write!(out, "trailer\n<< /Size {count} /Root {CATALOG} 0 R /Info {INFO} 0 R >>\nstartxref\n{table}\n%%EOF\n");
-    out
 }

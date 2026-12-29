@@ -152,7 +152,7 @@ fn diagrams_go_out_as_drawings_and_come_back() {
     let id = diagram(&h, "Business").id.clone();
     let ctx = h.ctx.clone();
     for (redact, file) in [(false, "marked.excalidraw"), (true, "bare.excalidraw")] {
-        let bytes = h.state().given(&Giving { scope: Scope::Diagram(id.clone()), format: Format::Drawing, redact, problem: None }).unwrap();
+        let bytes = h.state().given(&Giving { redact, ..Giving::new(Scope::Diagram(id.clone()), Format::Drawing) }).unwrap();
         std::fs::write(dir.join(file), bytes).unwrap();
     }
     let read = |f: &str| Scene::parse(&std::fs::read_to_string(dir.join(f)).unwrap()).unwrap();
@@ -195,7 +195,7 @@ fn exports_say_what_they_cant() {
     let mut h = start_in(None, None);
     h.state_mut().open_example();
     h.run_steps(3);
-    h.state_mut().ask_give(None, None);
+    h.state_mut().ask_give(None, Some(Format::Model));
     h.run_steps(3);
     shot(&mut h, "130-export");
     let Some(Dialog::Architecture(ArchitectureDialog::Give(g))) = &h.state().dialog else { panic!("it asks") };
@@ -212,7 +212,7 @@ fn exports_say_what_they_cant() {
     let front = h.state().diagram().unwrap().id.clone();
     for f in Format::ALL {
         for s in [Scope::Landscape, Scope::Domain(commerce.clone()), Scope::Object(shop.clone()), Scope::Diagram(front.clone()), Scope::Object("gone".into())] {
-            let done = h.state().given(&Giving { scope: s.clone(), format: *f, redact: true, problem: None });
+            let done = h.state().given(&Giving::new(s.clone(), *f));
             let there = s != Scope::Object("gone".into());
             assert_eq!(done.is_ok(), f.fits(&s) && there, "{f:?} {s:?}");
         }
