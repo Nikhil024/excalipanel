@@ -3,7 +3,7 @@
 
 use super::history::{when, who};
 use super::inspector::{Picked, head, parent_name, pick, search_pick};
-use super::objects::{looker, nothing_here, square};
+use super::objects::{at_right, looker, nothing_here, square};
 use super::table::{cell, ground, pill};
 use super::{App, KnowledgeDialog, Page, kind_icon};
 use crate::app::Dialog;
@@ -89,7 +89,7 @@ impl App {
     }
 
     pub(super) fn decisions_page(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             looker(ui, &mut self.architecture.decisions.search, t("arch.search_decisions", "Search decisions..."));
             ui.scope(|ui| {
                 ui.set_max_width(140.0);
@@ -99,7 +99,7 @@ impl App {
                 }
             });
             if !self.view {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                at_right(ui, 120.0, |ui| {
                     if first_button(ui, t("arch.new_decision", "New decision"), vec2(120.0, 28.0)).clicked() {
                         self.new_decision(None);
                     }

@@ -93,8 +93,14 @@ impl App {
         }
         let mut below = top + 46.0;
         if *self.session().map_or(&Showing::Current, |s| s.showing()) != Showing::Current {
-            area("what is shown", Align2::LEFT_TOP, left + 12.0, below).show(ctx, |ui| island(ui).show(ui, |ui| self.state_strip(ui)));
-            below += 44.0;
+            let room = ctx.content_rect().width() - left - right - 40.0;
+            let strip = area("what is shown", Align2::LEFT_TOP, left + 12.0, below).show(ctx, |ui| {
+                island(ui).show(ui, |ui| {
+                    ui.set_max_width(room);
+                    self.state_strip(ui);
+                })
+            });
+            below = strip.response.rect.bottom() + 8.0;
         }
         self.show_filters(ctx, pos2(left + 12.0, below), 76.0, None);
         if !self.view {

@@ -3,7 +3,7 @@
 use super::dialogs::field;
 use super::history::{PROPOSAL, field_word, how_word, value_text, when, who};
 use super::inspector::head;
-use super::objects::{looker, nothing_here, square};
+use super::objects::{at_right, looker, nothing_here, square};
 use super::table::{cell, ground};
 use super::{App, ArchitectureDialog, Page};
 use crate::app::Dialog;
@@ -80,9 +80,9 @@ impl App {
     }
 
     pub(super) fn drafts_page(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             looker(ui, &mut self.architecture.drafts.search, t("arch.search_proposals", "Search proposals..."));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            at_right(ui, 130.0, |ui| {
                 if first_button(ui, t("arch.new_proposal", "New proposal…"), vec2(130.0, 28.0)).clicked() {
                     self.ask_new_draft();
                 }

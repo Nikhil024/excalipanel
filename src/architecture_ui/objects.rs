@@ -531,6 +531,16 @@ impl App {
     }
 }
 
+/// Puts something at the right end of a row, or into the next row if there's no room.
+pub(super) fn at_right(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    if ui.available_size_before_wrap().x >= width + 6.0 {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    } else {
+        ui.end_row();
+        add(ui);
+    }
+}
+
 /// The box to search a page with.
 pub(super) fn looker(ui: &mut Ui, text: &mut String, label: &str) {
     let now = text.clone();

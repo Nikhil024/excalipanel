@@ -2,7 +2,7 @@
 
 use super::dialogs::field;
 use super::inspector::{Picked, head, parent_name, pick, search_pick};
-use super::objects::{looker, nothing_here, square};
+use super::objects::{at_right, looker, nothing_here, square};
 use super::table::{cell, ground};
 use super::{App, ArchitectureDialog, Page};
 use crate::app::Dialog;
@@ -405,11 +405,16 @@ impl App {
             Showing::Current => return,
         };
         let mut to = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
+        let long = name.chars().count() > 44;
+        let short = if long { name.chars().take(42).chain("...".chars()).collect() } else { name.clone() };
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(5.0, 3.0);
             let (r, _) = ui.allocate_exact_size(vec2(18.0, 26.0), Sense::hover());
             icons::paint(ui.painter(), square(r.center().x, r, 16.0), icon, accent(ui.visuals().dark_mode), 1.4);
-            ui.add(egui::Label::new(RichText::new(visual(&name)).size(13.5).strong()).truncate());
+            let n = ui.add(egui::Label::new(RichText::new(visual(&short)).size(13.5).strong()).extend());
+            if long {
+                n.on_hover_text(visual(&name));
+            }
             ui.label(RichText::new(about).size(12.0).weak());
             match &showing {
                 Showing::Version(id) => {
@@ -519,7 +524,7 @@ impl App {
     }
 
     pub(super) fn history_page(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             looker(ui, &mut self.architecture.history.search, t("arch.search_history", "Search the history..."));
             ui.scope(|ui| {
                 ui.set_max_width(200.0);
@@ -539,7 +544,7 @@ impl App {
                     self.architecture.history.about = None;
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            at_right(ui, 130.0, |ui| {
                 if first_button(ui, t("arch.keep_version", "Keep a version…"), vec2(130.0, 28.0)).clicked() {
                     self.ask_keep_version();
                 }

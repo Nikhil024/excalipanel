@@ -192,3 +192,58 @@ fn a_save_that_is_cut_off_leaves_a_whole_file() {
     h.state_mut().session_mut().unwrap().keep_version("After it", "");
     assert!(h.state_mut().save_path(&ctx, &file) && !file.with_file_name("acme.excalipanel.tmp").exists());
 }
+
+/// Q04: in the dark, in a small window with larger texts, and with only the keyboard.
+#[test]
+fn it_can_be_read_and_worked_without_a_mouse() {
+    let mut h = start_in(None, None);
+    h.state_mut().prefs.dark = true;
+    h.state_mut().open_example();
+    h.set_size(vec2(1280.0, 800.0));
+    h.run_steps(3);
+    let s = h.state_mut().session_mut().unwrap();
+    let v = s.keep_version("Spring", "");
+    let id = s.new_draft("Autumn", "Try something else");
+    h.state_mut().show_state(Showing::Draft(id.clone()));
+    let shop = object(&h, "Shop").id.clone();
+    h.state_mut().rename_record(Kind::Object, &shop, "Store");
+    h.state_mut().new_decision(None);
+    h.run_steps(3);
+    shot(&mut h, "293-dark-decision");
+    h.state_mut().show_state(Showing::Current);
+    h.state_mut().rename_record(Kind::Object, &shop, "Market");
+    h.ctx.set_zoom_factor(1.5);
+    for (p, name) in [(Page::History, "294-large-history"), (Page::Drafts, "295-large-proposals"), (Page::Decisions, "296-large-decisions")] {
+        h.state_mut().turn_to(p);
+        h.run_steps(4);
+        shot(&mut h, name);
+    }
+    h.state_mut().show_state(Showing::Draft(id.clone()));
+    h.state_mut().turn_to(Page::Diagram);
+    h.run_steps(4);
+    shot(&mut h, "297-large-diagram");
+    h.state_mut().ask_merge(&id);
+    h.run_steps(4);
+    shot(&mut h, "298-large-merge");
+    // both sides are chosen from with the keyboard
+    let choose = |h: &mut H, label: &str| {
+        for _ in 0..200 {
+            press(h, Key::Tab);
+            if h.query_all_by_label(label).any(|n| n.is_focused()) {
+                press(h, Key::Space);
+                return;
+            }
+        }
+        panic!("{label} can't be reached");
+    };
+    choose(&mut h, "Store: Now: Market");
+    choose(&mut h, "Merge");
+    h.run_steps(3);
+    assert!(h.state().dialog.is_none() && object(&h, "Market").id == shop);
+    h.state_mut().turn_to(Page::History);
+    h.run_steps(3);
+    choose(&mut h, "Version “Spring”");
+    choose(&mut h, "Look at it");
+    h.run_steps(3);
+    assert_eq!(*h.state().session().unwrap().showing(), Showing::Version(v));
+}
