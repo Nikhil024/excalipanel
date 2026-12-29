@@ -37,7 +37,15 @@ turns this step around, and never the connection.
 
 These are for the chosen step as long as nothing on the diagram is selected.
 
-If something a step is about is deleted, or taken off the diagram, the step stays and asks to be mended. A copy of such a
+### When the model changes
+
+![Steps that need a connection](screenshots/137-flows-need-this.png)
+
+Before you delete, take off or move something that steps are about, you see all of these steps, also those inside of paths and
+in other flows. They can go along with their connection, stay to be mended later, or be taken out. Cancelling changes
+nothing, and undo takes back all of it at once. A copy of a diagram has copies of its flows.
+
+A step without what it's about asks to be mended. A copy of such a
 step has nothing chosen, as nothing new may lead nowhere.
 
 ## Playing
@@ -56,6 +64,19 @@ diagram. Buttons show everything instead of dimming the rest, and hide the detai
 
 Nothing can be changed meanwhile, and playing isn't a change either: there's no revision and nothing to undo. After it, the
 same diagram is there, with the same in view and selected as before.
+
+### With filters
+
+[Filters](guide.md#focusing-and-hiding) stay on. If they hide what a step is about, the bar says so, and **Show what steps
+need** shows it as long as the flow is told. Your filters stay as they are, and are the same again afterwards.
+
+## All flows
+
+![The list of flows](screenshots/140-flow-index.png)
+
+The page **Flows** at the side has those of all diagrams. Sort them, look for those that nothing leads to or that have to be
+mended, or for those you changed lately. Pin one to have it on the overview. The side of an object or a connection lists the
+flows that tell of it, each leading to the first step that does.
 
 ## Copying as text
 

@@ -96,7 +96,7 @@ impl App {
         if n > 0 {
             q.at = (q.at.min(n - 1) as i32 + step).rem_euclid(n as i32) as usize;
         }
-        let mut chosen = (enter && n > 0).then(|| (q.at, table));
+        let mut chosen = (enter && n > 0).then_some((q.at, table));
         egui::ScrollArea::vertical().auto_shrink(false).max_height(ui.available_height() - 24.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             if q.text.trim().is_empty() {

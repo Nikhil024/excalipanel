@@ -45,4 +45,8 @@ has another `Session::state`. Ordinary drawings don't come through any of this.
   Their `undo` only works while theirs is the last step of the project
 - Marks never get into drawings: `loosen` takes them off what's pasted, opened or taken from the library
 - Undo takes back the last step of the project, whichever diagram it was on. The history of `Editor` isn't used on a diagram
+- Filters are only a way to look: `App::look_after_filters` puts how much is seen of each element in `Editor::veil`. The
+  canvas, clicks and exports go by it. No element, and nothing of the model, is changed
+- `carry_out_asking` is for whatever the user does that could take away what steps of flows are about. AI apps can't answer,
+  so for them that's refused
 - What's in view on a diagram is noted when the project is saved. Looking around isn't a change

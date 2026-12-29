@@ -331,7 +331,7 @@ impl App {
         let id = id.cloned();
         if let Some(w) = pick(ui, "give what", t("arch.export_what", "What"), &now, &kinds) {
             let mut l = list(w);
-            l.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+            l.sort_by_key(|a| a.1.to_lowercase());
             g.scope = make(w, l.first().map(|l| l.0.clone()).unwrap_or_default());
             g.problem = None;
         } else if now != What::Landscape

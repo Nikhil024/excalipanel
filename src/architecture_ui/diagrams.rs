@@ -25,11 +25,14 @@ enum Sort {
     Changed,
 }
 
+/// What a small picture was made for: the project, its state, and whether it's dark.
+type Look = (u64, u64, bool);
+
 #[derive(Default)]
 pub struct Diagrams {
     search: String,
     sort: Sort,
-    pictures: HashMap<Id, ((u64, u64, bool), Option<egui::TextureHandle>)>,
+    pictures: HashMap<Id, (Look, Option<egui::TextureHandle>)>,
     /// The card that's dragged to another place.
     pub(super) held: Option<Id>,
 }

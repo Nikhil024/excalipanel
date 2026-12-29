@@ -356,7 +356,6 @@ impl Layout<'_> {
         // no larger than it was drawn, and no higher than most of a page
         let k = (self.width() / bounds.width()).min((self.size.1 - 2.0 * MARGIN) * 0.72 / bounds.height()).min(0.75);
         let height = bounds.height() * k;
-        drop(cx);
         Some((s, bounds, height))
     }
 

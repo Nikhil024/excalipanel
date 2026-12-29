@@ -208,7 +208,7 @@ fn reports_say_the_same_in_every_format() {
     assert!(md.contains("&lt;script\\>") && md.contains("[Runbook](https://example.com/run?a=1&b=2)"), "{md}");
     // that's how a reader of Markdown sees it: as text
     let names: Vec<String> = excalidraw_rs::architecture::markdown::parse(&md).iter().map(|b| format!("{b:?}")).filter(|b| b.starts_with("Heading") && b.contains("Web")).collect();
-    assert!(names.len() >= 1, "{names:?}");
+    assert!(!names.is_empty(), "{names:?}");
     if let Some(dir) = std::env::var_os("EXCALIPANEL_SHOTS") {
         let r = report(&fixed().model, &Graph::new(&fixed().model), &Scope::Landscape, true).unwrap();
         std::fs::write(std::path::Path::new(&dir).join("report.html"), r.html(&fixed().model, &fixed().files)).unwrap();

@@ -25,7 +25,7 @@ The tests in `architecture_inventory` and `architecture_knowledge` work the real
 
 - **T05:** the icons for AWS, Azure, Google Cloud and Kubernetes are letters on a colour, not the vendors' logos, whose
   licences and trademark rules would have to be cleared first
-- **T02:** the app shares nothing yet apart from **Copy** in the window for documentation. `links::for_sharing` takes the
-  local paths out of a whole model, for when it does. Paths that are typed as plain text stay
+- **T02:** local paths are left out of **Copy** in the window for documentation, and of [exports](exchange.md) unless that's
+  turned off. Files that count as programs aren't opened, which on some drives is every file
 - **T01:** Markdown has no tables, footnotes or pictures. Bold is painted twice, as the app's fonts have no bold letters
 - Names and descriptions in the catalog are in English only, like all texts of architecture projects

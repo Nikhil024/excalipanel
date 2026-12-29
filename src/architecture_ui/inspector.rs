@@ -295,7 +295,7 @@ impl App {
             let c = objects.iter().filter(groups).map(|o| patch(Kind::Object, o)).chain(connections.iter().map(|c| patch(Kind::Connection, c)));
             self.carry_out("Change status", c.collect());
         }
-        self.groups_section(ui, &objects);
+        self.groups_section(ui, objects);
         if connections.is_empty() {
             self.knowledge(ui, Kind::Object, objects);
         } else if objects.is_empty() {
