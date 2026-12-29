@@ -85,6 +85,16 @@ pub struct Open {
     pub(crate) recovery: Option<Recovery>,
     /// The state that's in the recovery file.
     kept: Option<u64>,
+    /// What was in the file when it was last read or written here.
+    in_file: Option<u64>,
+}
+
+/// A number that's another one for another text.
+fn print_of(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
 }
 
 /// What a tab shows of a project.
@@ -143,6 +153,10 @@ pub struct Panels {
     pub(crate) next_look: f64,
     /// Whether it was only looked at before something was shown that can't be changed.
     pub(crate) looked: Option<bool>,
+    /// The rows of the history page, and what they were made for.
+    pub(crate) history_rows: std::cell::RefCell<(String, Arc<Vec<history::Row>>)>,
+    /// How many entries are about something.
+    pub(crate) history_count: std::cell::RefCell<(String, usize)>,
     /// Differences that were worked out, by what they're of.
     pub(crate) differed: std::cell::RefCell<HashMap<String, Arc<Vec<crate::architecture::history::Difference>>>>,
     /// Where the marks are that lead into objects, by the placement.
@@ -255,7 +269,7 @@ impl App {
         if let Some(r) = &mut recovery {
             r.file.set_extension(ENDING);
         }
-        self.projects.push(Open { key, session, recovery, kept: None });
+        self.projects.push(Open { key, session, recovery, kept: None, in_file: None });
         self.make_room();
         // the panel takes its room before the diagram is fitted in
         if self.shown_side().is_none() && !self.view && !self.prefs.zen {
@@ -366,6 +380,10 @@ impl App {
                     }
                     None => self.show_project(s),
                 }
+                let i = known.unwrap_or(self.projects.len().saturating_sub(1));
+                if let Some(p) = self.projects.get_mut(i) {
+                    p.in_file = Some(print_of(text));
+                }
                 self.remember(path);
             }
             Err(e) => {
@@ -390,11 +408,19 @@ impl App {
             f.sync_all()
         })?;
         p.session.saved_to(path);
+        p.in_file = Some(print_of(&text));
         p.kept = None;
         if let Some(r) = &p.recovery {
             let _ = std::fs::remove_file(&r.file);
         }
         Ok(())
+    }
+
+    /// Whether the file of the project in front is still as it was read or written here. If not, somebody else has it too.
+    pub(crate) fn file_is_as_known(&self) -> bool {
+        let Some(p) = self.arch.as_ref().and_then(|v| self.open_index(v.project)).map(|i| &self.projects[i]) else { return false };
+        let now = p.session.path.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
+        now.is_some_and(|t| p.in_file == Some(print_of(&t)))
     }
 
     /// Notes what's in view in the project, for the next time it's opened.

@@ -79,6 +79,45 @@ impl App {
         Some(Merging { id: id.into(), reviewed, choices, made: Arc::new(made), problem })
     }
 
+    /// Decides everything for one side. What only shows then is decided too, and what can't be there is left out.
+    fn all_for(&self, id: &str, side: Side) -> Option<Merging> {
+        let mut choices = Choices::new();
+        let mut made = self.merging(id, choices.clone(), None)?;
+        for _ in 0..12 {
+            let open: Vec<&Conflict> = made.made.conflicts.iter().filter(|c| c.choice.is_none()).collect();
+            if open.is_empty() {
+                break;
+            }
+            // whether something fits is only known once the rest is decided
+            let first = open.iter().any(|c| !matches!(c.clash, Clash::Invalid(_)));
+            for c in open {
+                match c.clash {
+                    Clash::Invalid(_) if first => {}
+                    Clash::Invalid(_) => drop(choices.insert(c.at.clone(), Side::Latest)),
+                    _ => drop(choices.insert(c.at.clone(), side)),
+                }
+            }
+            made = self.merging(id, choices.clone(), None)?;
+        }
+        Some(made)
+    }
+
+    /// Looks at it anew after something was changed. What was chosen only counts where it's still about the same.
+    fn merged_again(&self, g: &Merging) -> Option<Merging> {
+        let mut n = self.merging(&g.id, g.choices.clone(), None)?;
+        for _ in 0..12 {
+            let same = |c: &Conflict| g.made.conflicts.iter().any(|o| o.at == c.at && o.clash == c.clash);
+            let other: Vec<Spot> = n.made.conflicts.iter().filter(|c| c.choice.is_some() && !same(c)).map(|c| c.at.clone()).collect();
+            let mut choices = n.choices.clone();
+            choices.retain(|at, _| !other.contains(at));
+            if choices.len() == n.choices.len() {
+                break;
+            }
+            n = self.merging(&g.id, choices, None)?;
+        }
+        Some(n)
+    }
+
     pub(super) fn drafts_page(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             looker(ui, &mut self.architecture.drafts.search, t("arch.search_proposals", "Search proposals..."));
@@ -343,7 +382,7 @@ impl App {
         if !d.contributors.is_empty() {
             ui.label(RichText::new(visual(&fill("arch.contributors", "Contributors: {names}", &[("names", &d.contributors.join(", "))]))).size(12.0).weak());
         }
-        let mut changed = false;
+        let (mut changed, mut all) = (false, None);
         let open = g.made.conflicts.iter().filter(|c| c.choice.is_none()).count();
         egui::ScrollArea::vertical().max_height(height - 130.0).show(ui, |ui| {
             if !g.made.conflicts.is_empty() {
@@ -351,12 +390,10 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(fill("arch.to_decide", "To decide ({n})", &[("n", &g.made.conflicts.len().to_string())])).strong());
                     for (side, label) in [(Side::Draft, t("arch.all_proposed", "All as proposed")), (Side::Latest, t("arch.all_as_now", "All as now"))] {
-                        if ui.small_button(label).clicked() {
-                            for c in g.made.conflicts.iter() {
-                                let side = if matches!(c.clash, Clash::Invalid(_)) { Side::Latest } else { side };
-                                g.choices.insert(c.at.clone(), side);
-                            }
-                            changed = true;
+                        if ui.small_button(label).clicked()
+                            && let Some(n) = self.all_for(&g.id, side)
+                        {
+                            all = Some(n);
                         }
                     }
                 });
@@ -374,7 +411,9 @@ impl App {
             ui.label(RichText::new(fill("arch.merge_changes", "What changes ({n})", &[("n", &l.len().to_string())])).strong());
             self.difference_list(ui, &l, None);
         });
-        if changed && let Some(n) = self.merging(&g.id, g.choices.clone(), None) {
+        if let Some(n) = all {
+            *g = n;
+        } else if changed && let Some(n) = self.merging(&g.id, g.choices.clone(), None) {
             *g = n;
         }
         ui.separator();
@@ -386,7 +425,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.colored_label(BAD, t("arch.merge_again", "Something was changed since you opened this."));
                 if ui.button(t("arch.look_again", "Look again")).clicked()
-                    && let Some(n) = self.merging(&g.id, g.choices.clone(), None)
+                    && let Some(n) = self.merged_again(g)
                 {
                     *g = n;
                 }
@@ -413,6 +452,11 @@ impl App {
 
     /// Merges a proposal and saves the project. If that fails, all is as it was.
     pub fn merge_and_save(&mut self, id: &str, choices: &Choices, reviewed: (u64, u64)) -> Result<(), String> {
+        let there = self.session().and_then(|s| s.path.as_ref()).is_some_and(|p| p.is_file());
+        if there && !self.file_is_as_known() {
+            let text = t("arch.merge_changed_elsewhere", "Something else changed the file since, so nothing was merged. Look at it first, or save this project if yours is the right one.");
+            return Err(text.into());
+        }
         let Some(s) = self.session_mut() else { return Err(String::new()) };
         let (kept, path) = (s.kept(), s.path.clone());
         s.merge_draft(id, choices, reviewed).map_err(|e| e.message)?;
@@ -453,6 +497,14 @@ impl App {
         };
         let (proposed, latest) = (t("arch.proposed", "Proposed"), t("arch.now", "Now"));
         match &c.clash {
+            Clash::Both { .. } if matches!(c.at.field.split('.').next(), Some("drawing")) => {
+                side(ui, Side::Draft, proposed, t("arch.as_drawn_there", "as it's drawn in the proposal"));
+                side(ui, Side::Latest, latest, t("arch.as_drawn_now", "as it's drawn now"));
+            }
+            Clash::Accepts => {
+                side(ui, Side::Draft, proposed, t("arch.accept_as_proposed", "accept it, as it's written in the proposal"));
+                side(ui, Side::Latest, latest, t("arch.text_changed_since", "keep the text that was changed since, and don't accept it yet"));
+            }
             Clash::Both { base, draft, latest: l } => {
                 side(ui, Side::Draft, proposed, &value_text(draft));
                 side(ui, Side::Latest, latest, &value_text(l));
@@ -466,7 +518,7 @@ impl App {
                 side(ui, Side::Latest, latest, t("arch.it_was_deleted", "it was deleted, and stays so"));
             }
             Clash::Deletes => {
-                side(ui, Side::Draft, proposed, t("arch.delete_it_anyway", "delete it, although it was changed since"));
+                side(ui, Side::Draft, proposed, t("arch.delete_it_anyway", "delete it, although it was changed or used since"));
                 side(ui, Side::Latest, latest, t("arch.keep_it_there", "keep it"));
             }
             Clash::Invalid(e) => {

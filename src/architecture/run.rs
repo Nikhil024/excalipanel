@@ -70,6 +70,33 @@ pub fn swap(model: &mut Model, set: &ChangeSet, back: bool) {
     }
 }
 
+/// Takes a record out with all that goes with it, whether it's still there itself or not.
+pub(super) fn cut(m: &mut Model, r: &Record) {
+    let mut tx = Tx::of(m);
+    let gone = tx.doomed(r);
+    tx.scrub(&gone);
+    for (k, id) in &gone {
+        tx.set(*k, id, None);
+    }
+    *m = tx.model;
+}
+
+/// What would go with a record if that was deleted.
+pub(super) fn goes_with(m: &Model, r: &Record) -> Vec<(Kind, Id)> {
+    let gone = Tx::of(m).doomed(r);
+    // each after what it's in
+    let mut all: Vec<(Kind, Id)> = gone.into_iter().collect();
+    all.sort_by_key(|(k, id)| (*k, m.above(id).len()));
+    all
+}
+
+/// Has nothing refer to something that's gone.
+pub(super) fn let_go(m: &mut Model, kind: Kind, id: &str) {
+    let mut tx = Tx::of(m);
+    tx.scrub(&BTreeSet::from([(kind, id.to_string())]));
+    *m = tx.model;
+}
+
 struct Tx {
     model: Model,
     before: BTreeMap<(Kind, Id), Option<Record>>,
@@ -146,6 +173,10 @@ fn decided(old: &Decision, new: &Decision) -> Result<(), Error> {
 }
 
 impl Tx {
+    fn of(m: &Model) -> Tx {
+        Tx { model: m.clone(), before: BTreeMap::new(), scarred: HashSet::new(), time: crate::model::now_ms(), author: String::new() }
+    }
+
     /// Puts a record in place, and keeps what was there first.
     fn set(&mut self, kind: Kind, id: &str, r: Option<Record>) {
         let was = self.model.get(kind, id);

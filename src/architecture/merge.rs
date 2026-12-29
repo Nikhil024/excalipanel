@@ -1,8 +1,11 @@
 //! Puts a draft together with what became of the model since. Every field is looked at by itself: what only one side changed
 //! is kept, and where both did, the user says whose it is. Nothing is decided for them.
+//!
+//! What comes out is whole, whatever was chosen so far: something that can't be there next to what the other side did is
+//! taken back or out again, and that's a conflict too. So there's always a way to decide all of them.
 
-use super::{Change, Code, Decision, Draft, Error, Id, Kind, Model, Record, history, is_open};
-use serde_json::{Map, Value};
+use super::{Change, Code, Decision, Draft, Error, Id, Kind, Model, Record, history, is_open, plain_name, run};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -27,8 +30,10 @@ pub enum Clash {
     Both { base: Option<Value>, draft: Option<Value>, latest: Option<Value> },
     /// The draft changed something that's been deleted since.
     Gone,
-    /// The draft deletes something that's been changed since.
+    /// The draft deletes something that's been changed or used since.
     Deletes,
+    /// The draft accepts a decision whose text was changed since. Only one text can be the one that was accepted.
+    Accepts,
     /// It can't be there as it is, such as inside of something that's gone, or a new text of what was decided meanwhile. It
     /// can only be left out.
     Invalid(Error),
@@ -63,13 +68,11 @@ fn inner(r: &Record) -> Map<String, Value> {
 }
 
 /// Fields where the order means nothing, so both sides can add and take away.
-const SETS: [&str; 9] = ["tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts", "transitions"];
+const SETS: [&str; 8] = ["tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts"];
 /// Fields that hold things by their id.
 const MAPS: [&str; 3] = ["placements", "edges", "landings"];
-/// Lists of what's drawn, where each thing has an id.
-const DRAWN: [&str; 2] = ["drawing", "under"];
 /// They say when something was done, or what was in view, which isn't a change.
-const QUIET: [&str; 3] = ["updated", "created", "camera"];
+const QUIET: [&str; 4] = ["updated", "created", "camera", "transitions"];
 
 struct Fields<'a> {
     kind: Kind,
@@ -86,21 +89,57 @@ impl Fields<'_> {
         if choice == Some(Side::Draft) { draft.cloned() } else { latest.cloned() }
     }
 
-    /// Two people can draw on the same diagram, as long as it's not the same thing they change.
-    fn drawn(&mut self, at: &str, base: Option<&Value>, draft: Option<&Value>, latest: Option<&Value>) -> Value {
-        let list = |v: Option<&Value>| v.and_then(Value::as_array).cloned().unwrap_or_default();
-        let id = |v: &Value| v.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
-        let by = |v: Option<&Value>| list(v).into_iter().map(|e| (id(&e), e)).collect::<Map<String, Value>>();
-        let mut all = self.all(at, &by(base), &by(draft), &by(latest), 0);
-        let order: Vec<String> = list(latest).iter().chain(&list(draft)).map(id).collect();
-        Value::Array(order.iter().filter_map(|i| all.remove(i)).collect())
+    /// Two people can draw on the same diagram, as long as it's not the same thing they change. What's behind the objects
+    /// and what's before them is looked at as one list, so that something can go from one to the other.
+    fn drawn(&mut self, base: &Map<String, Value>, draft: &Map<String, Value>, latest: &Map<String, Value>, out: &mut Map<String, Value>) {
+        type Flat = Vec<(String, bool)>;
+        let flat = |m: &Map<String, Value>| -> (Flat, Map<String, Value>) {
+            let (mut order, mut all) = (vec![], Map::new());
+            for (list, under) in [("under", true), ("drawing", false)] {
+                for e in m.get(list).and_then(Value::as_array).into_iter().flatten() {
+                    let id = e.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+                    order.push((id.clone(), under));
+                    all.insert(id, json!({ "under": under, "element": e }));
+                }
+            }
+            (order, all)
+        };
+        let ((b, bs), (d, ds), (l, ls)) = (flat(base), flat(draft), flat(latest));
+        let mut all = self.all("drawing", &bs, &ds, &ls, 0);
+        let only = |a: &Flat, with: &[&Flat]| -> Flat { a.iter().filter(|x| with.iter().all(|w| w.contains(x))).cloned().collect() };
+        let moved = |x: &Flat| only(&b, &[x]) != only(x, &[&b]);
+        let order = match (moved(&d), moved(&l)) {
+            (true, true) if only(&d, &[&b, &l]) != only(&l, &[&b, &d]) => {
+                let ids = |x: &Flat| Some(json!(x.iter().map(|i| &i.0).collect::<Vec<_>>()));
+                let whose = self.both("drawing".into(), ids(&b).as_ref(), ids(&d).as_ref(), ids(&l).as_ref());
+                if whose == ids(&d) { [d, l] } else { [l, d] }
+            }
+            (true, false) => [d, l],
+            _ => [l, d],
+        };
+        let (mut under, mut drawing) = (vec![], vec![]);
+        for (id, _) in order.iter().flatten() {
+            let Some(Value::Object(mut e)) = all.remove(id) else { continue };
+            let list = if e.get("under") == Some(&json!(true)) { &mut under } else { &mut drawing };
+            list.extend(e.remove("element"));
+        }
+        for (name, list) in [("under", under), ("drawing", drawing)] {
+            if !list.is_empty() {
+                out.insert(name.into(), Value::Array(list));
+            }
+        }
     }
 
     /// One field after the other. `deep` is how many levels of names are fields as well.
     fn all(&mut self, at: &str, base: &Map<String, Value>, draft: &Map<String, Value>, latest: &Map<String, Value>, deep: usize) -> Map<String, Value> {
         let keys: BTreeSet<&String> = base.keys().chain(draft.keys()).chain(latest.keys()).collect();
         let mut out = Map::new();
-        for k in keys {
+        let is_diagram = self.kind == Kind::Diagram;
+        let drawn = |k: &str| at.is_empty() && is_diagram && matches!(k, "drawing" | "under");
+        if keys.iter().any(|k| drawn(k)) {
+            self.drawn(base, draft, latest, &mut out);
+        }
+        for k in keys.into_iter().filter(|k| !drawn(k)) {
             let (b, d, l) = (base.get(k), draft.get(k), latest.get(k));
             let path = if at.is_empty() { k.clone() } else { format!("{at}.{k}") };
             let of = match () {
@@ -108,7 +147,6 @@ impl Fields<'_> {
                 _ if d == b || d == l => l.cloned(),
                 _ if l == b => d.cloned(),
                 _ if at.is_empty() && SETS.contains(&k.as_str()) => Some(sets(b, d, l)),
-                _ if at.is_empty() && DRAWN.contains(&k.as_str()) => Some(self.drawn(&path, b, d, l)),
                 _ if deep > 0 || at.is_empty() && MAPS.contains(&k.as_str()) => match (d, l) {
                     (Some(Value::Object(d)), Some(Value::Object(l))) => {
                         let none = Map::new();
@@ -143,82 +181,328 @@ fn sets(base: Option<&Value>, draft: Option<&Value>, latest: Option<&Value>) -> 
 
 /// What the model would be with a draft in it. What isn't decided yet stays as it is now, and is among the conflicts.
 pub fn merge(d: &Draft, latest: &Model, choices: &Choices) -> Merged {
-    let mut out = latest.clone();
-    let mut conflicts: Vec<Conflict> = vec![];
-    let name = |k: Kind, id: &str| [&d.model, latest, &*d.base].iter().find_map(|m| Some(m.title(&m.get(k, id)?))).unwrap_or_default();
-    let changes: Vec<Change> = history::diff(&d.base, &d.model).changes;
-    let mut touched: BTreeSet<(Kind, Id)> = BTreeSet::new();
+    let changes = history::diff(&d.base, &d.model).changes;
+    let mut x = Joining { d, latest, choices, out: latest.clone(), conflicts: vec![], wanted: BTreeSet::new(), touched: BTreeSet::new() };
     for c in &changes {
-        let whole = Spot { kind: c.kind, id: c.id.clone(), field: String::new() };
-        let choice = choices.get(&whole).copied();
-        let now = latest.get(c.kind, &c.id);
-        let mut say = |clash: Clash| conflicts.push(Conflict { at: whole.clone(), name: name(c.kind, &c.id), clash, choice });
+        x.take(c);
+    }
+    renumber(&d.base, latest, &mut x.out);
+    // each time round something of the draft is taken back, so it ends at how things are now at the latest
+    for _ in 0..changes.len() * 4 + 40 {
+        let mut wrong = x.out.problems();
+        if wrong.is_empty() {
+            break;
+        }
+        // what comes back can be what something else was missing, so that's first
+        let first = wrong.iter().position(|e| x.wanted.iter().any(|w| w.1 == e.id)).unwrap_or(0);
+        let e = wrong.swap_remove(first);
+        if !x.mend(&e) {
+            x.conflicts.push(Conflict { at: Spot { kind: Kind::Landscape, id: e.id.clone(), field: e.field.clone() }, name: String::new(), clash: Clash::Invalid(e), choice: None });
+            break;
+        }
+    }
+    Merged { model: x.out, conflicts: x.conflicts }
+}
+
+/// A draft on its way into the model.
+struct Joining<'a> {
+    d: &'a Draft,
+    latest: &'a Model,
+    choices: &'a Choices,
+    out: Model,
+    conflicts: Vec<Conflict>,
+    /// Those that were asked for by themselves, so what they need comes along.
+    wanted: BTreeSet<(Kind, Id)>,
+    /// What the draft changed that wasn't taken back.
+    touched: BTreeSet<(Kind, Id)>,
+}
+
+/// Fields that let go of what's deleted, as they also do outside of drafts.
+const LOOSE: [&str; 8] = ["tags", "technologies", "teams", "groups", "groupParent", "via", "group", "defaultDomain"];
+
+impl Joining<'_> {
+    fn put(&mut self, kind: Kind, id: &str, r: Option<Record>) {
+        let done = self.out.set(kind, id, r);
+        debug_assert!(done);
+    }
+
+    fn name(&self, kind: Kind, id: &str) -> String {
+        [&self.d.model, self.latest, &*self.d.base].iter().find_map(|m| Some(m.title(&m.get(kind, id)?))).unwrap_or_default()
+    }
+
+    /// Notes a conflict, and gives what was chosen for it.
+    fn ask(&mut self, kind: Kind, id: &str, field: &str, clash: Clash) -> Option<Side> {
+        let at = Spot { kind, id: id.into(), field: field.into() };
+        let only_out = matches!(clash, Clash::Invalid(_));
+        let choice = self.choices.get(&at).copied().filter(|c| !only_out || *c == Side::Latest);
+        if !self.conflicts.iter().any(|c| c.at == at) {
+            self.conflicts.push(Conflict { name: self.name(kind, id), at, clash, choice });
+        }
+        choice
+    }
+
+    fn asked(&mut self, kind: Kind, id: &str) -> Option<&mut Conflict> {
+        self.conflicts.iter_mut().find(|c| c.at.kind == kind && c.at.id == id && c.at.field.is_empty())
+    }
+
+    fn take(&mut self, c: &Change) {
+        let key = (c.kind, c.id.clone());
+        let now = self.latest.get(c.kind, &c.id);
         // what was decided since stays as it was written then
         if let Some(e) = now.as_ref().and_then(|l| decided_since(c, l)) {
-            say(Clash::Invalid(e));
-            continue;
+            self.ask(c.kind, &c.id, "", Clash::Invalid(e));
+            return;
         }
         let new = match (&c.before, &c.after, &now) {
-            (None, Some(_), _) if choice == Some(Side::Latest) => {
-                // it was left out as it couldn't be there, which is found out again below
-                touched.insert((c.kind, c.id.clone()));
-                continue;
-            }
-            (None, Some(r), None) => Some(r.clone()),
-            (Some(_), None, None) | (None, None, _) => continue,
+            (None, Some(r), None) => r.clone(),
+            (Some(_), None, None) | (None, None, _) => return,
             (Some(b), None, Some(l)) => {
-                if same(b, l) {
-                    None
-                } else {
-                    say(Clash::Deletes);
-                    if choice != Some(Side::Draft) {
-                        continue;
-                    }
-                    None
+                if !same(b, l) && self.ask(c.kind, &c.id, "", Clash::Deletes) != Some(Side::Draft) {
+                    self.wanted.insert(key);
+                    return;
                 }
+                self.touched.insert(key);
+                return self.put(c.kind, &c.id, None);
             }
             (Some(b), Some(r), None) => {
-                if same(b, r) {
-                    continue;
+                if same(b, r) || self.ask(c.kind, &c.id, "", Clash::Gone) != Some(Side::Draft) {
+                    return;
                 }
-                say(Clash::Gone);
-                if choice != Some(Side::Draft) {
-                    continue;
-                }
-                Some(r.clone())
+                self.wanted.insert(key.clone());
+                r.clone()
             }
+            (Some(b), Some(r), Some(l)) if accepts(b, r, l) => match self.ask(c.kind, &c.id, "", Clash::Accepts) {
+                Some(Side::Draft) => r.clone(),
+                _ => return,
+            },
             (b, Some(r), Some(l)) => {
-                let mut f = Fields { kind: c.kind, id: &c.id, choices, conflicts: vec![] };
+                let mut f = Fields { kind: c.kind, id: &c.id, choices: self.choices, conflicts: vec![] };
                 let base = b.as_ref().map(inner).unwrap_or_default();
                 let fields = f.all("", &base, &inner(r), &inner(l), 0);
-                conflicts.extend(f.conflicts.into_iter().map(|(at, clash, choice)| Conflict { at, name: name(c.kind, &c.id), clash, choice }));
+                let name = self.name(c.kind, &c.id);
+                self.conflicts.extend(f.conflicts.into_iter().map(|(at, clash, choice)| Conflict { at, name: name.clone(), clash, choice }));
                 let mut v = Map::new();
                 v.insert(history::kind_id(c.kind), Value::Object(fields));
                 // two sides that are fine by themselves can't make something that isn't one of these
-                Some(serde_json::from_value(Value::Object(v)).unwrap_or_else(|_| l.clone()))
+                let mut made = serde_json::from_value(Value::Object(v)).unwrap_or_else(|_| l.clone());
+                if let (Record::Decision(m), Some(Record::Decision(b)), Record::Decision(r), Record::Decision(l)) = (&mut made, b, r, l) {
+                    // how it got to the status that it has
+                    let ours = l.transitions == b.transitions || r.transitions != b.transitions && m.status == r.status && m.status != l.status;
+                    Arc::make_mut(m).transitions = if ours { r.transitions.clone() } else { l.transitions.clone() };
+                }
+                made
             }
         };
-        touched.insert((c.kind, c.id.clone()));
-        let done = out.set(c.kind, &c.id, new);
-        debug_assert!(done);
+        self.touched.insert(key);
+        self.put(c.kind, &c.id, Some(new));
     }
-    renumber(&d.base, latest, &mut out);
-    // what refers to something that's gone, or has a name that's taken by now
-    let known = latest.problems();
-    for e in out.problems().into_iter().chain(out.dangling()).filter(|e| !known.contains(e) && !latest.dangling().contains(e)) {
-        let Some(kind) = Kind::ALL.iter().copied().find(|k| out.get(*k, &e.id).is_some()) else { continue };
-        let at = Spot { kind, id: e.id.clone(), field: String::new() };
-        if !conflicts.iter().any(|c| c.at == at && matches!(c.clash, Clash::Invalid(_))) {
-            conflicts.push(Conflict { name: name(kind, &e.id), at, clash: Clash::Invalid(e), choice: None });
+
+    /// Does something about what's wrong with the outcome. Gives whether it could.
+    fn mend(&mut self, e: &Error) -> bool {
+        let Some((kind, r)) = Kind::ALL.iter().find_map(|k| Some((*k, self.out.get(*k, &e.id)?))) else { return false };
+        let key = (kind, e.id.clone());
+        let part = e.field.split_once('.').and_then(|(list, rest)| Some((list, rest.split('.').next()?, rest.split('.').nth(1).unwrap_or_default())));
+        if e.code == Code::MissingReference
+            && let Some((k, id)) = missing(&self.out, &r, &e.field)
+        {
+            if LOOSE.contains(&e.field.as_str()) {
+                run::let_go(&mut self.out, k, &id);
+                return true;
+            }
+            let deleted = self.latest.get(k, &id).is_some();
+            if self.wanted.contains(&key) && part.is_none() {
+                // what it's in comes along
+                let from = if deleted { self.latest } else { &self.d.model };
+                let Some(r) = from.get(k, &id) else { return false };
+                self.put(k, &id, Some(r));
+                self.wanted.insert((k, id.clone()));
+                if let Some(c) = self.asked(k, &id) {
+                    c.choice = Some(if deleted { Side::Latest } else { Side::Draft });
+                }
+                return true;
+            }
+            if deleted {
+                // the draft deletes something that was used since
+                let r = self.latest.get(k, &id).expect("just seen");
+                if self.ask(k, &id, "", Clash::Deletes) == Some(Side::Draft) {
+                    run::cut(&mut self.out, &r);
+                } else {
+                    self.keep(k, &id);
+                }
+                return true;
+            }
+        }
+        if kind == Kind::Diagram
+            && let Some((list, part, field)) = part
+        {
+            return self.mend_part(e, list, part, field);
+        }
+        self.take_back(e, &key)
+    }
+
+    /// Something on a diagram that can't be there.
+    fn mend_part(&mut self, e: &Error, list: &str, part: &str, field: &str) -> bool {
+        let Some(d) = self.out.diagrams.get(&e.id).cloned() else { return false };
+        let there = self.latest.diagrams.get(&e.id).cloned().unwrap_or_default();
+        let mut n = (*d).clone();
+        let mut at = part.to_string();
+        if list == "edges" {
+            // a line goes with its ends, and one that both drew is there once
+            if e.code == Code::AlreadyPlaced && there.edges.contains_key(&at) {
+                let of = &d.edges[&at].connection;
+                at = d.edges.values().find(|x| x.connection == *of && !there.edges.contains_key(&x.id)).map_or(at, |x| x.id.clone());
+            } else if !matches!(field, "from" | "to") || e.code != Code::MissingReference {
+                self.ask(Kind::Diagram, &e.id, &format!("edges.{at}"), Clash::Invalid(e.clone()));
+            }
+            if n.edges.remove(&at).is_none() {
+                return false;
+            }
+        } else {
+            let of = d.placements.get(&at).map(|p| p.object.clone());
+            let other = d.placements.values().find(|p| Some(&p.object) == of.as_ref() && p.id != at).map(|p| p.id.clone());
+            let mut stays = None;
+            if e.code == Code::AlreadyPlaced {
+                let Some(o) = other else { return false };
+                (at, stays) = if there.placements.contains_key(&at) { (o, Some(at)) } else { (at, Some(o)) };
+            }
+            self.ask(Kind::Diagram, &e.id, &format!("placements.{at}"), Clash::Invalid(e.clone()));
+            if n.placements.remove(&at).is_none() {
+                return false;
+            }
+            // lines go on to where the object is instead
+            if let Some(s) = stays {
+                for x in n.edges.values_mut() {
+                    for end in [&mut x.from, &mut x.to] {
+                        if *end == at {
+                            *end = s.clone();
+                        }
+                    }
+                }
+            }
+            let left = n.placements.clone();
+            n.edges.retain(|_, x| left.contains_key(&x.from) && left.contains_key(&x.to));
+        }
+        self.put(Kind::Diagram, &e.id, Some(Record::Diagram(Arc::new(n))));
+        true
+    }
+
+    /// Finds the change of the draft that something is wrong with, and takes it back.
+    fn take_back(&mut self, e: &Error, first: &(Kind, Id)) -> bool {
+        let before = self.out.problems().len();
+        let name = plain_name(&self.name(first.0, &first.1));
+        let mut all: Vec<(Kind, Id)> = self.touched.iter().cloned().collect();
+        all.sort_by_cached_key(|k| (k != first, plain_name(&self.name(k.0, &k.1)) != name));
+        for (kind, id) in all {
+            let was = self.out.clone();
+            let now = self.latest.get(kind, &id);
+            let mut field = "";
+            match (self.out.get(kind, &id), &now) {
+                (Some(r), None) => run::cut(&mut self.out, &r),
+                // only the name of something is in the way of another
+                (r, _) => match r.zip(now.as_ref()).filter(|_| e.field == "name").and_then(|(r, l)| renamed(r, l)) {
+                    Some(r) => {
+                        field = "name";
+                        self.put(kind, &id, Some(r));
+                    }
+                    None => self.put(kind, &id, now.clone()),
+                },
+            }
+            if self.out.problems().len() < before {
+                if field.is_empty() {
+                    self.touched.remove(&(kind, id.clone()));
+                }
+                self.ask(kind, &id, field, Clash::Invalid(e.clone()));
+                return true;
+            }
+            self.out = was;
+        }
+        false
+    }
+
+    /// Has something stay that the draft deletes, with all that went along with it.
+    fn keep(&mut self, kind: Kind, id: &str) {
+        let Some(r) = self.latest.get(kind, id) else { return };
+        let all = run::goes_with(self.latest, &r);
+        let decided = |x: &Self, k: Kind, i: &str| x.choices.get(&Spot { kind: k, id: i.into(), field: String::new() }) == Some(&Side::Draft);
+        let mut back: BTreeSet<Id> = BTreeSet::new();
+        for (k, i) in std::iter::once((kind, id.to_string())).chain(all) {
+            if self.out.get(k, &i).is_some() || i != id && decided(self, k, &i) {
+                continue;
+            }
+            let r = self.latest.get(k, &i);
+            // what this one needs itself comes back after it
+            let fits = i == id || match &r {
+                Some(Record::Connection(c)) => self.out.objects.contains_key(&c.from) && self.out.objects.contains_key(&c.to),
+                Some(Record::Flow(f)) => self.out.diagrams.contains_key(&f.diagram),
+                Some(Record::Object(o)) => o.parent.as_ref().is_some_and(|p| self.out.objects.contains_key(p)),
+                _ => true,
+            };
+            if fits {
+                self.put(k, &i, r);
+                back.insert(i);
+            }
+        }
+        self.wanted.insert((kind, id.into()));
+        for l in self.latest.diagrams.values() {
+            let Some(d) = self.out.diagrams.get(&l.id) else { continue };
+            let mut n = (**d).clone();
+            let places = l.placements.values().filter(|p| back.contains(&p.object) && !n.placements.values().any(|x| x.object == p.object)).cloned().collect::<Vec<_>>();
+            n.placements.extend(places.into_iter().map(|p| (p.id.clone(), p)));
+            for e in l.edges.values().filter(|e| !d.edges.contains_key(&e.id)) {
+                let about = back.contains(&e.connection) && !n.edges.values().any(|x| x.connection == e.connection);
+                if about && n.placements.contains_key(&e.from) && n.placements.contains_key(&e.to) {
+                    n.edges.insert(e.id.clone(), e.clone());
+                }
+            }
+            if n != **d {
+                self.out.diagrams.insert(l.id.clone(), Arc::new(n));
+            }
         }
     }
-    // those that were left out are shown as decided
-    for c in changes.iter().filter(|c| c.before.is_none() && choices.get(&Spot { kind: c.kind, id: c.id.clone(), field: String::new() }) == Some(&Side::Latest)) {
-        let e = Error { code: Code::NotFound, message: String::new(), id: c.id.clone(), field: String::new() };
-        let at = Spot { kind: c.kind, id: c.id.clone(), field: String::new() };
-        conflicts.push(Conflict { name: name(c.kind, &c.id), at, clash: Clash::Invalid(e), choice: Some(Side::Latest) });
+}
+
+/// An object with the name that another state of it has, if that's another one.
+fn renamed(r: Record, l: &Record) -> Option<Record> {
+    let (Record::Object(mut r), Record::Object(l)) = (r, l) else { return None };
+    if r.name == l.name {
+        return None;
     }
-    Merged { model: out, conflicts }
+    Arc::make_mut(&mut r).name = l.name.clone();
+    Some(Record::Object(r))
+}
+
+/// What a field refers to that isn't there. Nothing if it's within the record itself.
+fn missing(m: &Model, r: &Record, field: &str) -> Option<(Kind, Id)> {
+    let v = Value::Object(inner(r));
+    let kind = match field.rsplit('.').next()? {
+        "domain" | "defaultDomain" => Kind::Domain,
+        "tags" => Kind::Tag,
+        "technologies" => Kind::Technology,
+        "teams" => Kind::Team,
+        "connection" => Kind::Connection,
+        "diagram" => Kind::Diagram,
+        "group" if r.kind() == Kind::Tag => Kind::TagGroup,
+        "group" => Kind::DiagramGroup,
+        "from" | "to" if field.contains('.') => return None,
+        _ => Kind::Object,
+    };
+    let at = field.split('.').try_fold(&v, |v, k| v.get(k))?;
+    let ids: Vec<&str> = match at {
+        Value::Array(l) => l.iter().filter_map(Value::as_str).collect(),
+        v => v.as_str().into_iter().collect(),
+    };
+    ids.into_iter().find(|i| m.get(kind, i).is_none()).map(|i| (kind, i.into()))
+}
+
+/// Whether a draft accepts a decision that says something else by now.
+fn accepts(base: &Record, draft: &Record, latest: &Record) -> bool {
+    let (Record::Decision(b), Record::Decision(d), Record::Decision(l)) = (base, draft, latest) else { return false };
+    let text = |x: &Arc<Decision>| {
+        let mut m = inner(&Record::Decision(x.clone()));
+        QUIET.iter().chain(&["status"]).for_each(|k| drop(m.remove(*k)));
+        m
+    };
+    is_open(b) && !is_open(d) && is_open(l) && text(l) != text(b) && text(l) != text(d)
 }
 
 /// Why a draft can't change a decision that was accepted after the draft was started.
@@ -232,13 +516,15 @@ fn decided_since(c: &Change, latest: &Record) -> Option<Error> {
 
 /// Decisions of a draft get the next numbers if theirs were given to others since.
 fn renumber(base: &Model, latest: &Model, out: &mut Model) {
-    let new = |d: &&Arc<Decision>| !latest.decisions.contains_key(&d.id) && !base.decisions.contains_key(&d.id);
-    let mut added: Vec<(u32, Id)> = out.decisions.values().filter(new).map(|d| (d.number, d.id.clone())).collect();
+    let taken = |n: u32| latest.decisions.values().any(|l| l.number == n);
+    let new: Vec<&Arc<Decision>> = out.decisions.values().filter(|d| !latest.decisions.contains_key(&d.id)).collect();
+    // those that come back have their old one, unless it's another's by now
+    let (back, new): (Vec<_>, Vec<_>) = new.into_iter().partition(|d| base.decisions.contains_key(&d.id));
+    let clash = new.iter().any(|d| taken(d.number) || back.iter().any(|b| b.number == d.number));
+    let some = back.into_iter().filter(|d| taken(d.number)).chain(new.into_iter().filter(|_| clash));
+    let mut added: Vec<(u32, Id)> = some.map(|d| (d.number, d.id.clone())).collect();
     added.sort();
-    if !added.iter().any(|(n, _)| latest.decisions.values().any(|l| l.number == *n)) {
-        return;
-    }
-    let last = latest.decisions.values().map(|d| d.number).max().unwrap_or(0);
+    let last = out.decisions.values().filter(|d| !added.iter().any(|a| a.1 == d.id)).map(|d| d.number).max().unwrap_or(0);
     for ((_, id), n) in added.into_iter().zip(last + 1..) {
         Arc::make_mut(out.decisions.get_mut(&id).expect("just seen")).number = n;
     }

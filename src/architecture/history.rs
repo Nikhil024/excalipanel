@@ -50,7 +50,7 @@ struct Teller<'a> {
 
 impl Teller<'_> {
     fn said(&self, field: &str, v: &Value) -> Option<Value> {
-        let name = |id: &str| name_in(self.after, id).or_else(|| name_in(self.before, id)).unwrap_or_else(|| id.into());
+        let name = |id: &str| name_in(self.after, id).or_else(|| name_in(self.before, id)).map_or_else(|| id.into(), |n| exchange::without_secrets(&n));
         let v = match v {
             Value::String(s) if IDS.contains(&field) => json!(name(s)),
             Value::Array(l) if IDS.contains(&field) => l.iter().map(|i| i.as_str().map_or(i.clone(), |i| json!(name(i)))).collect(),
@@ -250,8 +250,12 @@ pub fn part(from: &Model, to: &Model, object: &str) -> Part {
 
 /// The entries that are about a record, or changed it along with others. The latest is first.
 pub fn of<'a>(journal: &'a [JournalEntry], kind: Kind, id: &str) -> Vec<&'a JournalEntry> {
-    let is = |s: &Subject| s.id == id && s.kind == kind_id(kind);
-    journal.iter().rev().filter(|e| e.subject.as_ref().is_some_and(is) || e.changes.iter().any(|c| is(&c.subject))).collect()
+    journal.iter().rev().filter(|e| is_about(e, kind, id)).collect()
+}
+
+pub fn is_about(e: &JournalEntry, kind: Kind, id: &str) -> bool {
+    let is = |s: &Subject| s.id == id && kind_from(&s.kind) == Some(kind);
+    e.subject.as_ref().is_some_and(is) || e.changes.iter().any(|c| is(&c.subject))
 }
 
 /// The steps of a flow that aren't the same in two models, for showing them.

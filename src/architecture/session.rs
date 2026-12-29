@@ -30,8 +30,8 @@ pub enum Showing {
 /// What a step did besides changing the model.
 #[derive(Clone, Debug, Default)]
 struct Aside {
-    /// A draft that was merged by it.
-    merged: Option<Id>,
+    /// A draft that was merged by it, and its revision then.
+    merged: Option<(Id, u64)>,
     /// Versions that were kept along with it.
     versions: Vec<Version>,
 }
@@ -73,6 +73,7 @@ pub struct Session {
     saved: Option<u64>,
     /// Who changes it now, for the history. Empty if that's not known.
     pub author: String,
+    number: u64,
 }
 
 /// Why a file couldn't be opened as a project.
@@ -129,11 +130,17 @@ pub fn domain_records(id: &str, root: &str, name: &str, order: f64) -> [Record; 
     [Record::Domain(Arc::new(d)), Record::Object(Arc::new(r))]
 }
 
+/// No two sessions of a run of the app have the same, and none has it again after something was taken out of its past.
+fn next_number() -> u64 {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Session {
     /// A project that isn't in a file yet.
     pub fn new(project: Project) -> Session {
         let graph = Arc::new(Graph::new(&project.model));
-        Session { project, graph, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new() }
+        Session { project, graph, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new(), number: next_number() }
     }
 
     pub fn read(text: &str) -> Result<Session, OpenError> {
@@ -212,6 +219,10 @@ impl Session {
     pub fn state(&self) -> u64 {
         // the states of what else was shown are others
         self.state | self.look << 40
+    }
+    /// Together with a revision or a state, this tells what something was worked out from.
+    pub fn number(&self) -> u64 {
+        self.number
     }
     pub fn is_dirty(&self) -> bool {
         self.saved != Some(self.state)
@@ -337,8 +348,9 @@ impl Session {
     }
 
     /// Notes something that isn't a change of the model, about a version or a draft.
-    fn note_about(&mut self, op: &str, kind: &str, id: &str, name: &str, detail: &str) {
-        let subject = Subject { kind: kind.into(), id: id.into(), name: name.into(), ..Default::default() };
+    fn note_about(&mut self, op: &str, kind: &str, id: &str, name: &str) {
+        let clean = super::exchange::without_secrets;
+        let subject = Subject { kind: kind.into(), id: id.into(), name: clean(name), ..Default::default() };
         self.project.journal.push(JournalEntry {
             id: new_id(),
             time: now_ms(),
@@ -346,7 +358,6 @@ impl Session {
             revision: self.project.revision,
             op: op.into(),
             subject: Some(subject),
-            detail: detail.into(),
             ..Default::default()
         });
         self.state = self.next_state();
@@ -369,7 +380,10 @@ impl Session {
         self.steps.get(&self.showing)?.undo.last().filter(|_| !self.is_read_only()).map(|d| d.label.as_str())
     }
     pub fn can_redo(&self) -> Option<&str> {
-        self.steps.get(&self.showing)?.redo.last().filter(|_| !self.is_read_only()).map(|d| d.label.as_str())
+        let d = self.steps.get(&self.showing)?.redo.last().filter(|_| !self.is_read_only())?;
+        // a draft that was gone on with has more in it than was merged then
+        let same = |(id, revision): (Id, u64)| self.draft(&id).is_some_and(|x| x.revision == revision && x.status == DraftStatus::InProgress);
+        d.aside.merged.clone().is_none_or(same).then_some(d.label.as_str())
     }
 
     /// Takes the last step back, and says what diagram it was done on.
@@ -385,7 +399,7 @@ impl Session {
         Some(self.stepped(d, false))
     }
 
-    fn stepped(&mut self, d: Done, back: bool) -> Option<Id> {
+    fn stepped(&mut self, mut d: Done, back: bool) -> Option<Id> {
         let (from, to) = if back { (d.after, d.before) } else { (d.before, d.after) };
         // it's only the same as before if nothing else was done to the project meanwhile
         self.state = if self.state == from { to } else { self.next_state() };
@@ -398,14 +412,18 @@ impl Session {
                 }
             }
             _ => {
+                let merged = d.aside.merged.as_ref().map(|m| m.0.clone());
                 let before = self.project.model.clone();
                 swap(&mut self.project.model, &d.set, back);
                 self.project.revision += 1;
-                if let Some(x) = d.aside.merged.as_ref().and_then(|id| self.draft_mut(id)) {
+                if let Some(x) = merged.and_then(|id| self.draft_mut(&id)) {
                     x.status = if back { DraftStatus::InProgress } else { DraftStatus::Merged };
                 }
-                for v in &d.aside.versions {
-                    self.project.versions.retain(|x| x.id != v.id);
+                for v in &mut d.aside.versions {
+                    if let Some(i) = self.project.versions.iter().position(|x| x.id == v.id) {
+                        // with the name it has by now
+                        *v = self.project.versions.remove(i);
+                    }
                     if !back {
                         self.project.versions.push(v.clone());
                     }
@@ -445,7 +463,7 @@ impl Session {
         let v = self.version_now(name, notes);
         let id = v.id.clone();
         self.project.versions.push(v);
-        self.note_about("version", "version", &id, name, notes);
+        self.note_about("version", "version", &id, name);
         id
     }
 
@@ -465,7 +483,7 @@ impl Session {
             self.show(Showing::Current)?;
         }
         let v = self.project.versions.remove(i);
-        self.note_about("delete", "version", id, &v.name, "");
+        self.note_about("delete", "version", id, &v.name);
         Ok(())
     }
 
@@ -551,7 +569,7 @@ impl Session {
         };
         let id = d.id.clone();
         self.project.drafts.push(d);
-        self.note_about("draft", "draft", &id, name, description);
+        self.note_about("draft", "draft", &id, name);
         id
     }
 
@@ -574,7 +592,7 @@ impl Session {
         if d.status != to {
             d.status = to;
             let name = d.name.clone();
-            self.note_about(if archived { "archive" } else { "reopen" }, "draft", id, &name, "");
+            self.note_about(if archived { "archive" } else { "reopen" }, "draft", id, &name);
         }
         Ok(())
     }
@@ -586,7 +604,7 @@ impl Session {
         }
         let d = self.project.drafts.remove(i);
         self.steps.remove(&Showing::Draft(id.into()));
-        self.note_about("delete", "draft", id, &d.name, "");
+        self.note_about("delete", "draft", id, &d.name);
         Ok(())
     }
 
@@ -620,12 +638,12 @@ impl Session {
         let after = Version { revision: self.project.revision + 1, model: Arc::new(m.model.clone()), ..self.version_now(&d.name, &d.description) };
         let after = Version { extra: [("draft".to_string(), json!(id))].into_iter().collect(), ..after };
         self.project.versions.push(after.clone());
-        self.replace(m.model, set, "merge", &format!("Merge {}", d.name), "", Aside { merged: Some(id.into()), versions: vec![after] })
+        self.replace(m.model, set, "merge", &format!("Merge {}", d.name), "", Aside { merged: Some((id.into(), d.revision)), versions: vec![after] })
     }
 
     /// All there is to it, to bring it back if it can't be saved.
     pub fn kept(&self) -> Kept {
-        Kept { project: self.project.clone(), state: self.state, showing: self.showing.clone(), steps: self.steps.get(&Showing::Current).map_or((0, vec![]), |s| (s.undo.len(), s.redo.clone())) }
+        Kept { project: self.project.clone(), state: self.state, showing: self.showing.clone(), steps: self.steps.get(&Showing::Current).map(|s| (s.undo.clone(), s.redo.clone())).unwrap_or_default() }
     }
 
     pub fn bring_back(&mut self, k: Kept) {
@@ -635,8 +653,8 @@ impl Session {
         self.look += 1;
         self.graph = Arc::new(Graph::new(self.model()));
         let s = self.steps.entry(Showing::Current).or_default();
-        s.undo.truncate(k.steps.0);
-        s.redo = k.steps.1;
+        (s.undo, s.redo) = k.steps;
+        self.number = next_number();
     }
 }
 
@@ -645,7 +663,7 @@ pub struct Kept {
     project: Project,
     state: u64,
     showing: Showing,
-    steps: (usize, Vec<Done>),
+    steps: (Vec<Done>, Vec<Done>),
 }
 
 fn gone(message: &str) -> Error {

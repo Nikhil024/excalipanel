@@ -53,6 +53,13 @@ pub enum Which {
 /// What a click on a difference does.
 pub(super) type Leads<'a> = &'a dyn Fn(&mut App, &Difference);
 
+/// A line of the history page, by its place in the project.
+#[derive(Clone, Copy, Debug)]
+pub enum Row {
+    Version(usize),
+    Entry(usize),
+}
+
 /// What the page remembers.
 #[derive(Default)]
 pub struct HistoryPage {
@@ -455,8 +462,7 @@ impl App {
 
     /// Works out differences once for a key.
     pub(super) fn differences_of(&self, key: &str, f: impl FnOnce(&Session) -> Option<Vec<Difference>>) -> Arc<Vec<Difference>> {
-        let project = self.arch.as_ref().map(|v| v.project);
-        let key = format!("{project:?} {key}");
+        let key = format!("{:?} {key}", self.session().map(Session::number));
         if let Some(d) = self.architecture.differed.borrow().get(&key) {
             return d.clone();
         }
@@ -561,36 +567,55 @@ impl App {
         e.iter().flat_map(|e| e.subject.iter().chain(e.changes.iter().map(|c| &c.subject))).find(|s| s.id == id).map(|s| s.name.clone())
     }
 
-    fn history_list(&mut self, ui: &mut Ui) {
-        let Some(s) = self.session() else { return };
-        enum Row {
-            Version(Version),
-            Entry(JournalEntry),
+    /// What's in the list, the latest first. It's only looked through again if something changed.
+    fn history_rows(&self) -> Arc<Vec<Row>> {
+        let Some(s) = self.session() else { return Default::default() };
+        let (p, h) = (s.project(), &self.architecture.history);
+        let key = format!("{} {} {} {:?} {:?} {}", s.number(), s.state(), p.journal.len(), h.which, h.about, h.search);
+        if let (k, rows) = &*self.architecture.history_rows.borrow()
+            && *k == key
+        {
+            return rows.clone();
         }
-        let p = s.project();
-        let h = &self.architecture.history;
         let wanted = plain_name(&h.search);
         let mut rows: Vec<(i64, usize, Row)> = vec![];
         if h.which != Which::Changes && h.about.is_none() {
-            let fits = |v: &&Version| plain_name(&format!("{} {} {}", v.name, v.notes, v.author)).contains(&wanted);
-            // its model is shared, so this copies next to nothing
-            rows.extend(p.versions.iter().filter(fits).enumerate().map(|(i, v)| (v.time, i, Row::Version(v.clone()))));
+            let fits = |v: &Version| plain_name(&format!("{} {} {}", v.name, v.notes, v.author)).contains(&wanted);
+            rows.extend(p.versions.iter().enumerate().filter(|(_, v)| fits(v)).map(|(i, v)| (v.time, i, Row::Version(i))));
         }
         if h.which != Which::Versions {
-            let all: Vec<&JournalEntry> = match &h.about {
-                Some((k, id)) => history::of(&p.journal, *k, id),
-                None => p.journal.iter().rev().collect(),
-            };
-            let fits = |e: &&&JournalEntry| {
+            let about = |e: &JournalEntry| h.about.as_ref().is_none_or(|(k, id)| history::is_about(e, *k, id));
+            let fits = |e: &JournalEntry| {
                 wanted.is_empty() || plain_name(&format!("{} {}", op_text(e), e.author)).contains(&wanted) || e.changes.iter().any(|c| plain_name(&c.subject.name).contains(&wanted))
             };
-            let n = p.journal.len();
             // a version is a row by itself already
-            let twice = |e: &&JournalEntry| e.op == "version" && h.which == Which::All && h.about.is_none() && e.subject.as_ref().is_some_and(|s| p.versions.iter().any(|v| v.id == s.id));
-            rows.extend(all.into_iter().filter(|e| fits(&e) && !twice(e)).enumerate().map(|(i, e)| (e.time, n - i, Row::Entry(e.clone()))));
+            let known: std::collections::HashSet<&str> = p.versions.iter().filter(|_| h.which == Which::All && h.about.is_none()).map(|v| v.id.as_str()).collect();
+            let twice = |e: &JournalEntry| e.op == "version" && e.subject.as_ref().is_some_and(|s| known.contains(s.id.as_str()));
+            let some = p.journal.iter().enumerate().filter(|(_, e)| about(e) && fits(e) && !twice(e));
+            rows.extend(some.map(|(i, e)| (e.time, i, Row::Entry(i))));
         }
-        let none = p.versions.is_empty() && p.journal.is_empty();
         rows.sort_by_key(|r| std::cmp::Reverse((r.0, r.1)));
+        let rows = Arc::new(rows.into_iter().map(|r| r.2).collect::<Vec<_>>());
+        *self.architecture.history_rows.borrow_mut() = (key, rows.clone());
+        rows
+    }
+
+    /// How many entries are about something.
+    pub(super) fn history_count(&self, kind: Kind, id: &str) -> usize {
+        let Some(s) = self.session() else { return 0 };
+        let key = format!("{} {} {} {kind:?} {id}", s.number(), s.state(), s.project().journal.len());
+        let mut known = self.architecture.history_count.borrow_mut();
+        if known.0 != key {
+            *known = (key, s.project().journal.iter().filter(|e| history::is_about(e, kind, id)).count());
+        }
+        known.1
+    }
+
+    fn history_list(&mut self, ui: &mut Ui) {
+        let rows = self.history_rows();
+        let Some(s) = self.session() else { return };
+        let p = s.project();
+        let none = p.versions.is_empty() && p.journal.is_empty();
         if rows.is_empty() {
             let about = (t("arch.no_history", "Nothing happened yet"), t("arch.no_history_about", "Every change is noted here from now on. Keep a version to be able to look at it, and to go back."));
             if nothing_here(ui, none, about) {
@@ -603,11 +628,17 @@ impl App {
         let mut now = None;
         ui.spacing_mut().item_spacing.y = 1.0;
         egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, height, rows.len(), |ui, seen| {
-            for (_, _, row) in &rows[seen] {
+            for row in &rows[seen] {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, height), Sense::hover());
                 let (id, icon, name, about, strong) = match row {
-                    Row::Version(v) => (&v.id, FLAG, fill("arch.version_named", "Version “{name}”", &[("name", &v.name)]), format!("{} · {}", when(v.time), who(&v.author)), true),
-                    Row::Entry(e) => (&e.id, op_icon(e), op_text(e), format!("{} · {}", when(e.time), who(&e.author)), false),
+                    Row::Version(i) => {
+                        let v = &p.versions[*i];
+                        (&v.id, FLAG, fill("arch.version_named", "Version “{name}”", &[("name", &v.name)]), format!("{} · {}", when(v.time), who(&v.author)), true)
+                    }
+                    Row::Entry(i) => {
+                        let e = &p.journal[*i];
+                        (&e.id, op_icon(e), op_text(e), format!("{} · {}", when(e.time), who(&e.author)), false)
+                    }
                 };
                 let resp = ground(ui, r, id, &name, chosen.as_ref() == Some(id));
                 let v = ui.visuals();
@@ -710,9 +741,13 @@ impl App {
         if s.keep_due(&crate::architecture::now(), name).is_none() {
             return;
         }
-        if let Some(p) = path.filter(|_| was_clean)
-            && let Err(e) = self.write_project(&p)
-        {
+        let Some(p) = path.filter(|_| was_clean) else { return };
+        if !self.file_is_as_known() {
+            // nobody asked for it to be saved, so it never writes over what somebody else did
+            let text = t("arch.changed_elsewhere", "This week's version was kept, but isn't saved: something else changed the file since. Look at it before you save.");
+            return self.tell(text);
+        }
+        if let Err(e) = self.write_project(&p) {
             self.tell(fill("arch.version_not_saved", "This week's version was kept, but couldn't be saved: {why}", &[("why", &e.to_string())]));
         }
     }
@@ -768,12 +803,22 @@ impl App {
                 self.difference_list(ui, &l, None);
             }
             Some(o) => {
-                let p = history::part(&old, &m, &o);
-                for (title, l) in [
-                    (t("arch.part_own", "In it"), p.own),
-                    (t("arch.part_across", "Connections that go out of it"), p.across),
-                    (t("arch.part_shared", "What others use as well"), p.shared),
-                ] {
+                let list = |which: fn(history::Part) -> Vec<Difference>, n: usize| {
+                    // all three are worked out at once, and kept
+                    self.differences_of(&format!("part {id} {revision} {o} {n}"), |_| {
+                        let p = history::part(&old, &m, &o);
+                        for (i, l) in [&p.own, &p.across, &p.shared].into_iter().enumerate().filter(|(i, _)| *i != n) {
+                            self.differences_of(&format!("part {id} {revision} {o} {i}"), |_| Some(l.clone()));
+                        }
+                        Some(which(p))
+                    })
+                };
+                let lists = [
+                    (t("arch.part_own", "In it"), list(|p| p.own, 0)),
+                    (t("arch.part_across", "Connections that go out of it"), list(|p| p.across, 1)),
+                    (t("arch.part_shared", "What others use as well"), list(|p| p.shared, 2)),
+                ];
+                for (title, l) in lists {
                     ui.add_space(4.0);
                     ui.label(RichText::new(format!("{title} ({})", l.len())).size(12.5).strong());
                     if !l.is_empty() {

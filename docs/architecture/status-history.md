@@ -22,9 +22,23 @@ What each does is in [history](history.md). The tests are in `tests/architecture
 | R02 What they're about | `decisions_are_written_and_kept` | [165](screenshots/165-a-decision.png), [167](screenshots/167-decisions.png) |
 | R03 Decisions elsewhere | `decisions_go_along`; `landscapes_are_copied` in `tests/architecture_landscapes.rs` | |
 
+## After a review
+
+Somebody who hadn't written it looked for mistakes, and found 23. All are mended, with a test for each in
+`tests/architecture_history_reviewed.rs`. The worst were:
+
+- Many merges couldn't be finished, as a conflict had no choice that settled it. `any_two_changes_can_be_merged` now does random
+  things to both sides, and decides each merge in five ways. 18,000 of these were tried, and 2,000 are part of the test
+- Context, decision and notes of a decision lost their lines
+- The weekly version was written over what somebody else had saved to the same file
+- A merge could accept a text that nobody had accepted, and secrets could get into the history by some ways
+
+Meant as it is: taking back all changes since the last save counts as saved, though the history has two entries more.
+
 ## Not shown, or not as asked
 
 - V03: going back with only a part isn't there. The ticket V05 allows to leave it out if that's said, which it is in the window
 - V04 goes by the time zone of the computer. There's none to choose, and nothing happens while the app is closed
 - V01: the name of who changed something is what they typed. Nobody checks it without a service with accounts
+- V04: if the clock was once years ahead, no version is made until that day. Switching it off and on again mends that
 - V02 and V10 are about one file on one computer. Two people with a copy of it each have a history of their own

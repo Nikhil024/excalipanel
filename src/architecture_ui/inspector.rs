@@ -178,7 +178,9 @@ impl App {
 
     fn keep_typed(&mut self, t: Typing) {
         let Some(s) = self.session() else { return };
-        let text = if t.field == "description" { if t.text.trim().is_empty() { String::new() } else { t.text } } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
+        // these can have Markdown, where lines mean something
+        let has_lines = matches!(t.field, "description" | "context" | "decision" | "notes");
+        let text = if has_lines { if t.text.trim().is_empty() { String::new() } else { t.text } } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
         let Some(r) = s.model().get(t.kind, &t.id) else { return };
         let now = serde_json::to_value(&r).ok().and_then(|v| v.as_object()?.values().next()?.get(t.field).cloned());
         if now.as_ref().and_then(Value::as_str).unwrap_or_default() == text {

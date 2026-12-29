@@ -301,7 +301,9 @@ impl App {
         let of = |s: &Session| {
             let name = scope_name(s.model_of(&g.from)?, &g.scope);
             // a table has no room for it in itself
-            Some(if g.from == Showing::Current { name } else { format!("{name} ({})", source_label(s, &g.from)?) })
+            let label = source_label(s, &g.from)?;
+            let label = if g.redact { crate::architecture::redacted(&label) } else { label };
+            Some(if g.from == Showing::Current { name } else { format!("{name} ({label})") })
         };
         let name = self.session().and_then(of).unwrap_or_default();
         let name: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();

@@ -367,6 +367,15 @@ fn without(s: &str, all: bool) -> String {
     out + &redacted_words(rest, all)
 }
 
+/// Where a key is in a word, such as in `TOKEN=ghp_...`.
+fn key_in(word: &str) -> Option<(usize, usize)> {
+    let own = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '+');
+    let starts = |i: &usize| !word[..*i].ends_with(|c: char| c.is_ascii_alphanumeric());
+    let from = KEYS.iter().flat_map(|k| word.match_indices(k).map(|m| m.0).filter(starts)).min()?;
+    let len = word[from..].find(|c| !own(c)).unwrap_or(word.len() - from);
+    (len > 18).then_some((from, from + len))
+}
+
 fn redacted_words(s: &str, all: bool) -> String {
     let is_mail = |s: &str| s.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.'));
     let mut out = String::with_capacity(s.len());
@@ -376,8 +385,10 @@ fn redacted_words(s: &str, all: bool) -> String {
         let b = bare.as_bytes();
         let drive = b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
         let path = bare.len() > 3 && !bare.starts_with("//") && (drive || bare.starts_with("~/") || bare.starts_with("\\\\") || is_local(bare) && ways > 1);
-        if KEYS.iter().any(|k| bare.starts_with(k)) && bare.len() > 18 {
+        if let Some((from, to)) = key_in(bare) {
+            out.push_str(&bare[..from]);
             out.push_str("(key left out)");
+            out.push_str(&bare[to..]);
         } else if all && bare.split('/').any(is_mail) {
             out.push_str("(address left out)");
         } else if all && (path || bare.to_lowercase().starts_with("file:")) {

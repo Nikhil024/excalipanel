@@ -181,7 +181,8 @@ back any record by its `Kind` and id.
 `revision` are of what's shown, and `Session::current` is always how things are now.
 
 - `run` and `carry_out` change what's shown. In a version, in a base and in a draft that's closed they fail with `read-only`
-- `carry_out_on_current` is for others than the window, such as MCP. It never changes a draft because one happens to be shown
+- `carry_out_on_current` is for tools that work on the model, such as those of MCP. It never changes a draft because one
+  happens to be shown. Tools that draw are about the tab in front, so they draw on a draft that's shown there
 - Each of these has its own steps to undo. A draft has its own `revision`, which starts at the one it was made from
 - In a draft, new objects and connections are `future`, and `kind` and `parent` of what the base has can't be changed
 
@@ -189,7 +190,8 @@ A change to the current model adds one entry to `journal`: `author`, `time`, the
 and a field change for each field, or for the whole record if it's new or gone. Placements and edges are noted one by one,
 with `of` as the name of what they show. What's drawn and steps are only counted. Nothing that looks like a secret is noted.
 
-`merge::merge(draft, latest, choices)` is a function of these alone. It gives the model and all conflicts, and `merge_draft`
+`merge::merge(draft, latest, choices)` is a function of these alone. It gives a model that's always whole, whatever was chosen so
+far, and all conflicts, each of which has a choice that settles it. `merge_draft`
 refuses while one isn't decided, and if either revision isn't the one that was looked at. `kept` and `bring_back` are for a
 merge that couldn't be saved.
 

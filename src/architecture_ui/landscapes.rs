@@ -130,14 +130,16 @@ impl App {
         self.settle();
         let Some(s) = self.session() else { return };
         let name = fill("arch.name_of_copy", "{name} copy", &[("name", &s.model().landscape.name)]);
-        let copy = s.project().duplicate(&name, &mut new_id, now_ms());
+        // what's looked at, which may be a version or a proposal
+        let shown = Project { model: s.model().clone(), ..s.project().clone() };
+        let copy = shown.duplicate(&name, &mut new_id, now_ms());
         self.show_project(Session::new(copy));
     }
 
     /// Puts a copy of all that's here into another landscape, as domains of its own.
     pub fn copy_landscape_into(&mut self, ctx: &Context, to: &Other) {
         self.settle();
-        let Some(from) = self.session().map(|s| s.project().clone()) else { return };
+        let Some(from) = self.session().map(|s| Project { model: s.model().clone(), ..s.project().clone() }) else { return };
         let here = self.arch.as_ref().map(|v| v.project);
         self.switch_landscape(ctx, to);
         if self.arch.as_ref().map(|v| v.project) == here {

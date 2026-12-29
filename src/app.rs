@@ -2117,6 +2117,8 @@ impl eframe::App for App {
             self.show_panels(&ctx);
         } else if !presenting {
             self.home = Home::default();
+            // also where there's a drawing, after a tab with something that can't be changed
+            self.look_after_showing();
             self.show_canvas(ui);
             self.show_panels(&ctx);
         }

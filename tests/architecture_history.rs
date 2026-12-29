@@ -364,10 +364,11 @@ fn what_was_deleted_is_asked_about_too() {
     assert!(matches!(clash(&m, "cache"), Some(Clash::Invalid(_))), "{:?}", m.conflicts);
     let now = (s.project().revision, s.draft(&a).unwrap().revision);
     assert!(s.merge_draft(&a, &Choices::new(), now).is_err());
-    // bringing one back doesn't help if what it was in is still gone
+    // bringing one back brings back what it was in, and then something new fits in there too
     let mut choices: Choices = m.conflicts.iter().map(|c| (c.at.clone(), Side::Latest)).collect();
     choices.insert(spot(Kind::Object, &web, ""), Side::Draft);
-    assert!(!s.merged(&a, &choices).unwrap().is_ready());
+    let back = s.merged(&a, &choices).unwrap();
+    assert!(back.is_ready() && ["cache", &web, &shop].iter().all(|i| back.model.objects.contains_key(*i)), "{:?}", back.conflicts);
     choices.insert(spot(Kind::Object, &web, ""), Side::Latest);
     let m = s.merged(&a, &choices).unwrap();
     assert!(m.is_ready(), "{:?}", m.conflicts);
@@ -458,8 +459,8 @@ fn decisions_meet_in_a_merge() {
     let m = s.merged(&a, &Choices::new()).unwrap();
     let ids: Vec<(&str, bool)> = m.conflicts.iter().map(|c| (c.at.id.as_str(), matches!(&c.clash, Clash::Invalid(e) if e.code == Code::ReadOnly))).collect();
     assert_eq!(ids, [("one", true), ("two", true)]);
-    // whatever is chosen, these stay
-    let choices: Choices = m.conflicts.iter().map(|c| (c.at.clone(), Side::Draft)).collect();
+    // these can only be left out
+    let choices: Choices = m.conflicts.iter().map(|c| (c.at.clone(), Side::Latest)).collect();
     let reviewed = (s.project().revision, s.draft(&a).unwrap().revision);
     s.merge_draft(&a, &choices, reviewed).unwrap();
     let m = s.current();

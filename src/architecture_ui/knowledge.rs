@@ -416,7 +416,7 @@ impl App {
             self.told_in_flows(ui, id);
         }
         self.decisions_about(ui, kind, id);
-        let n = self.session().map_or(0, |s| crate::architecture::history::of(&s.project().journal, kind, id).len());
+        let n = self.history_count(kind, id);
         if n > 0 && Self::way(ui, super::history::CLOCK, &fill("arch.history_n", "History ({n})", &[("n", &n.to_string())]), true) {
             self.show_history_of(kind, id);
         }

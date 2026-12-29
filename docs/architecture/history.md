@@ -24,7 +24,7 @@ name and notes can be changed later, and nothing else.
 
 - What's shown is chosen at the top of the project's panel: **As it is now**, a proposal or a version. All tabs of the project
   go along, and come back to where they were
-- A version can only be looked at. That's so in the window, with the keyboard and for AI apps
+- A version can only be looked at. That's so in the window, with the keyboard and for AI apps. **Duplicate as a new landscape** makes one from it that you can change
 - **Mark what differs** marks what's different now: blue is changed, red is gone by now
 - The page of a version lists all that changed since. **For what** lists only what has to do with one object, split into what's
   in it, connections that go out of it, and what others use as well
@@ -48,7 +48,8 @@ and the time zone of the computer.
 - If the app or the project was closed then, the version is made when you next open it, and has the day it was due in its name.
   There's one for the last week that's due, and none for the weeks before
 - There's never a second one for the same day, whether you restart or change the clock
-- A project with nothing unsaved is saved with it. Otherwise it waits for you to save
+- A project with nothing unsaved is saved with it, unless something else changed the file since. Otherwise it waits for you to
+  save
 - The page shows when the last one was made and when the next is due
 
 ## Proposals
@@ -75,11 +76,17 @@ in the menu of a diagram's name. There can be several at once.
 
 - What only one side changed is taken over by itself. Lists such as tags have what either side added
 - Where both changed the same, you choose. Nothing is chosen for you, and until all is, there's no merging
-- That's also so if one side deleted what the other changed. What can't be there, such as something inside of what's gone, can
-  only be left out
-- A decision that was accepted meanwhile stays as it was accepted. New ones get the next numbers if theirs are taken
-- If something is changed while the window is open, by an AI app for example, you're asked to look again
-- It's one step to undo, and its outcome is a version. The file is saved right away; if that fails, nothing was merged
+- That's also so if one side deleted what the other changed or used since. Keeping something keeps its connections and its
+  places on diagrams too, and bringing something back brings back what it's in
+- What can't be there, such as something new inside of what's gone, or a name that's taken by now, can only be left out. If you
+  bring back what it needs, it fits again, and isn't asked about any more
+- **All as proposed** and **All as now** decide everything at once. You can still change each after that
+- A decision that was accepted meanwhile stays as it was accepted. If the proposal accepts one whose text was changed since, you
+  choose which text counts. New ones get the next numbers if theirs are taken
+- If something is changed while the window is open, by an AI app for example, you're asked to look again. What you chose about
+  something that's another now is asked again
+- It's one step to undo, and its outcome is a version. The file is saved right away; if that fails, or if something else changed
+  the file since, nothing was merged
 
 ## Decisions
 
