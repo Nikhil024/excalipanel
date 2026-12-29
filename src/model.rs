@@ -357,6 +357,10 @@ impl Element {
         }
         data[key] = v;
     }
+    /// The element this only decorates, in an architecture diagram.
+    pub fn part_of(&self) -> Option<&str> {
+        self.custom("excalipanel")?.get("of")?.as_str()
+    }
     /// Whether a text is to be read from right to left, or from left to right, if that was chosen.
     pub fn direction(&self) -> Option<bool> {
         match self.custom("textDirection")?.as_str()? {

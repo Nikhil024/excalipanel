@@ -5,7 +5,17 @@
 mod command;
 mod data;
 mod file;
+mod graph;
+mod run;
+mod scene;
+mod session;
 
 pub use command::*;
 pub use data::*;
 pub use file::*;
+pub use graph::*;
+pub use run::*;
+pub use session::*;
+pub mod view {
+    pub use super::scene::*;
+}

@@ -343,6 +343,18 @@ impl Editor {
         lost.into_iter().for_each(|id| drop(self.scene.files.remove(id)));
     }
 
+    /// Shows another scene from here on, with no steps to undo. What was selected still is, if it's there.
+    pub fn replace(&mut self, scene: Scene) {
+        self.scene = scene;
+        self.grown.clear();
+        self.wrapped = None;
+        self.undo.clear();
+        self.redo.clear();
+        self.prune_selection();
+        self.base = self.state();
+        self.mark_saved();
+    }
+
     /// Records changes since the last commit as one undo step.
     pub fn commit(&mut self) {
         let now = self.state();
@@ -440,11 +452,11 @@ impl Editor {
     pub fn elements_of(&self, ids: &Ids) -> Vec<Arc<Element>> {
         self.scene.elements.iter().filter(|e| ids.contains(&e.id)).cloned().collect()
     }
-    /// Adds the labels of containers.
+    /// Adds the labels of containers, and what an architecture diagram shows on its objects.
     pub fn with_labels(&self, ids: &Ids) -> Ids {
         let mut out = ids.clone();
         for e in &self.scene.elements {
-            if e.container_id.as_ref().is_some_and(|c| ids.contains(c)) {
+            if e.container_id.as_ref().is_some_and(|c| ids.contains(c)) || e.part_of().is_some_and(|o| ids.contains(o)) {
                 out.insert(e.id.clone());
             }
         }

@@ -1,0 +1,691 @@
+//! What a model's records are to each other, and whether they fit together.
+
+use super::{
+    Code, Diagram, Error, Id, Kind, Level, MAX_PATH_DEPTH, Model, Object, ObjectKind, Project, Record, Step, StepKind,
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
+
+impl ObjectKind {
+    /// What it can be in.
+    pub fn fits_in(self, parent: ObjectKind) -> bool {
+        use ObjectKind::*;
+        match self {
+            Root => false,
+            Actor | System | Group => parent == Root,
+            App | Store => parent == System,
+            Component => matches!(parent, App | Store),
+        }
+    }
+
+    /// The level of the diagrams inside it.
+    pub fn level_inside(self) -> Option<Level> {
+        use ObjectKind::*;
+        match self {
+            Root => Some(Level::Context),
+            System => Some(Level::App),
+            App | Store => Some(Level::Component),
+            Actor | Component | Group => None,
+        }
+    }
+
+    /// How far down it is: 0 for what's right in a domain.
+    pub fn depth(self) -> usize {
+        match self {
+            ObjectKind::App | ObjectKind::Store => 1,
+            ObjectKind::Component => 2,
+            _ => 0,
+        }
+    }
+
+    /// In plain English.
+    pub fn word(self) -> &'static str {
+        match self {
+            ObjectKind::Root => "domain",
+            ObjectKind::Actor => "actor",
+            ObjectKind::System => "system",
+            ObjectKind::App => "app",
+            ObjectKind::Store => "store",
+            ObjectKind::Component => "component",
+            ObjectKind::Group => "group",
+        }
+    }
+}
+
+impl Level {
+    /// The kinds of objects that belong to the diagram's scope.
+    pub fn kinds(self) -> &'static [ObjectKind] {
+        match self {
+            Level::Context => &[ObjectKind::Actor, ObjectKind::System],
+            Level::App => &[ObjectKind::App, ObjectKind::Store],
+            Level::Component => &[ObjectKind::Component],
+        }
+    }
+
+    pub fn depth(self) -> usize {
+        self as usize
+    }
+}
+
+/// A name as it's compared with others: neither case nor spaces make a difference.
+pub fn plain_name(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Lookups that would be slow without an index. Made anew for each revision.
+#[derive(Default, Debug)]
+pub struct Graph {
+    children: HashMap<Id, Vec<Id>>,
+    outgoing: HashMap<Id, Vec<Id>>,
+    incoming: HashMap<Id, Vec<Id>>,
+    through: HashMap<Id, Vec<Id>>,
+    diagrams: HashMap<Id, Vec<Id>>,
+    object_in: HashMap<Id, Vec<Id>>,
+    connection_in: HashMap<Id, Vec<Id>>,
+    members: HashMap<Id, Vec<Id>>,
+}
+
+fn list<'a>(map: &'a HashMap<Id, Vec<Id>>, id: &str) -> &'a [Id] {
+    map.get(id).map_or(&[], |v| v)
+}
+
+impl Graph {
+    pub fn new(m: &Model) -> Graph {
+        let mut g = Graph::default();
+        fn put(map: &mut HashMap<Id, Vec<Id>>, k: &str, v: &str) {
+            let l = map.entry(k.into()).or_default();
+            if l.last().is_none_or(|l| l != v) {
+                l.push(v.into());
+            }
+        }
+        for o in m.objects.values() {
+            if let Some(p) = &o.parent {
+                put(&mut g.children, p, &o.id);
+            }
+            for group in o.groups.iter().chain(&o.group_parent) {
+                put(&mut g.members, group, &o.id);
+            }
+        }
+        for l in g.children.values_mut() {
+            l.sort_by_cached_key(|id| (m.objects[id].kind, plain_name(&m.objects[id].name)));
+        }
+        for c in m.connections.values() {
+            put(&mut g.outgoing, &c.from, &c.id);
+            put(&mut g.incoming, &c.to, &c.id);
+            if let Some(v) = &c.via {
+                put(&mut g.through, v, &c.id);
+            }
+        }
+        for d in m.diagrams.values() {
+            put(&mut g.diagrams, &d.scope, &d.id);
+            for p in d.placements.values() {
+                put(&mut g.object_in, &p.object, &d.id);
+            }
+            for e in d.edges.values() {
+                put(&mut g.connection_in, &e.connection, &d.id);
+            }
+        }
+        for l in g.diagrams.values_mut() {
+            l.sort_by(|a, b| {
+                let (a, b) = (&m.diagrams[a], &m.diagrams[b]);
+                a.order.total_cmp(&b.order).then_with(|| a.created.cmp(&b.created)).then_with(|| a.id.cmp(&b.id))
+            });
+        }
+        g
+    }
+
+    /// What's right in an object, by kind and name.
+    pub fn children(&self, id: &str) -> &[Id] {
+        list(&self.children, id)
+    }
+    /// The connections that start at it.
+    pub fn outgoing(&self, id: &str) -> &[Id] {
+        list(&self.outgoing, id)
+    }
+    pub fn incoming(&self, id: &str) -> &[Id] {
+        list(&self.incoming, id)
+    }
+    /// The connections that go through it.
+    pub fn through(&self, id: &str) -> &[Id] {
+        list(&self.through, id)
+    }
+    /// The diagrams that look into it, the one it leads to first.
+    pub fn diagrams(&self, scope: &str) -> &[Id] {
+        list(&self.diagrams, scope)
+    }
+    /// The diagrams an object is on.
+    pub fn shown_in(&self, object: &str) -> &[Id] {
+        list(&self.object_in, object)
+    }
+    /// The diagrams a connection is on.
+    pub fn drawn_in(&self, connection: &str) -> &[Id] {
+        list(&self.connection_in, connection)
+    }
+    /// The objects and groups that are in a group.
+    pub fn members(&self, group: &str) -> &[Id] {
+        list(&self.members, group)
+    }
+
+    /// An object and all that's in it, itself first.
+    pub fn with_inside(&self, id: &str) -> Vec<Id> {
+        let mut all = vec![id.to_string()];
+        let mut i = 0;
+        while i < all.len() {
+            let more = self.children(&all[i]).to_vec();
+            all.extend(more);
+            i += 1;
+        }
+        all
+    }
+}
+
+impl Model {
+    /// What an object is in, the nearest first. Ends at a cycle, should there be one.
+    pub fn above(&self, id: &str) -> Vec<Arc<Object>> {
+        let mut out: Vec<Arc<Object>> = vec![];
+        let mut next = self.objects.get(id).and_then(|o| o.parent.clone());
+        while let Some(o) = next.and_then(|p| self.objects.get(&p)) {
+            if o.id == id || out.iter().any(|a| a.id == o.id) {
+                break;
+            }
+            out.push(o.clone());
+            next = o.parent.clone();
+        }
+        out
+    }
+
+    /// Whether an object is the other one, or somewhere in it.
+    pub fn is_within(&self, id: &str, outer: &str) -> bool {
+        id == outer || self.above(id).iter().any(|o| o.id == outer)
+    }
+
+    /// An object's name with those it's in, such as "Shop / API". Without the domain.
+    pub fn path_of(&self, id: &str) -> String {
+        let above = self.above(id);
+        let names = above.iter().rev().filter(|o| o.kind != ObjectKind::Root).map(|o| o.name.as_str());
+        let own = self.objects.get(id).map_or("", |o| o.name.as_str());
+        names.chain([own]).collect::<Vec<_>>().join(" / ")
+    }
+
+    /// What people know a record by.
+    pub fn name_of(&self, kind: Kind, id: &str) -> String {
+        match self.get(kind, id) {
+            Some(r) => self.title(&r),
+            None => id.into(),
+        }
+    }
+
+    pub fn title(&self, r: &Record) -> String {
+        match r {
+            Record::Landscape(r) => r.name.clone(),
+            Record::Domain(r) => r.name.clone(),
+            Record::Object(r) if r.kind == ObjectKind::Root => {
+                self.domains.get(&r.domain).map_or(String::new(), |d| d.name.clone())
+            }
+            Record::Object(r) => r.name.clone(),
+            Record::Connection(r) if r.name.is_empty() => {
+                format!("{} → {}", self.name_of(Kind::Object, &r.from), self.name_of(Kind::Object, &r.to))
+            }
+            Record::Connection(r) => r.name.clone(),
+            Record::Diagram(r) => r.name.clone(),
+            Record::DiagramGroup(r) => r.name.clone(),
+            Record::Flow(r) => r.name.clone(),
+            Record::TagGroup(r) => r.name.clone(),
+            Record::Tag(r) => r.name.clone(),
+            Record::Technology(r) => r.name.clone(),
+            Record::Team(r) => r.name.clone(),
+            Record::Decision(r) => r.title.clone(),
+        }
+    }
+
+    /// Everything that's wrong with it, the most basic first. A model that's in use has nothing.
+    pub fn problems(&self) -> Vec<Error> {
+        let mut c = Check { m: self, found: vec![], about: About::Ids };
+        c.ids();
+        c.about = About::Domains;
+        c.domains();
+        c.about = About::Objects;
+        c.objects();
+        c.about = About::Connections;
+        c.connections();
+        c.about = About::Diagrams;
+        self.diagrams.values().for_each(|d| c.diagram(d));
+        self.diagram_groups.values().for_each(|g| {
+            c.there(&g.id, &g.name, "scope", Kind::Object, &g.scope);
+        });
+        c.about = About::Rest;
+        c.names();
+        c.flows();
+        c.rest();
+        // what's missing is said before what it leads to
+        c.found.sort_by_key(|(about, e)| match (about, e.code) {
+            (About::Objects, Code::Cycle) => (About::Domains, 1, 0),
+            (a, Code::MissingReference) => (*a, 0, 0),
+            (a, Code::WrongTarget) => (*a, 1, 0),
+            (a, Code::AlreadyPlaced) => (*a, 2, 0),
+            (a, _) => (*a, 3, 0),
+        });
+        c.found.into_iter().map(|(_, e)| e).collect()
+    }
+
+    /// References that lead nowhere, though what they're in is still of use. They're only warned about.
+    pub fn dangling(&self) -> Vec<Error> {
+        let mut c = Check { m: self, found: vec![], about: About::Rest };
+        for o in self.objects.values() {
+            if let Some(t) = &o.icon {
+                c.there(&o.id, &o.name, "icon", Kind::Technology, t);
+            }
+        }
+        for d in self.diagrams.values() {
+            for (object, landing) in &d.landings {
+                let leads = self.objects.contains_key(object)
+                    && self.diagrams.get(landing).is_some_and(|l| l.scope == *object);
+                if !leads {
+                    let text = format!("“{}” leads to a diagram that isn't there.", d.name);
+                    c.no(Code::MissingReference, &d.id, &format!("landings.{object}"), text);
+                }
+            }
+        }
+        for f in self.flows.values() {
+            c.targets(&f.id, &f.name, &f.steps);
+        }
+        for d in self.decisions.values() {
+            c.all_there(&d.id, &d.title, "objects", Kind::Object, &d.objects);
+            c.all_there(&d.id, &d.title, "diagrams", Kind::Diagram, &d.diagrams);
+            c.all_there(&d.id, &d.title, "decisions", Kind::Decision, &d.decisions);
+        }
+        c.found.into_iter().map(|(_, e)| e).collect()
+    }
+}
+
+impl Project {
+    /// The same for all of a project, with its images.
+    pub fn dangling(&self) -> Vec<Error> {
+        let mut found = self.model.dangling();
+        let mut no = |id: &str, field: String, message: String| {
+            found.push(Error { code: Code::MissingReference, id: id.into(), field, message });
+        };
+        for t in self.model.technologies.values() {
+            if t.custom && !self.files.contains_key(&t.icon) {
+                no(&t.id, "icon".into(), format!("The icon of “{}” isn't there.", t.name));
+            }
+        }
+        for d in self.model.diagrams.values() {
+            for (list, all) in [("under", &d.under), ("drawing", &d.drawing)] {
+                for e in all {
+                    if e.file_id.as_ref().is_some_and(|f| !self.files.contains_key(f)) {
+                        no(&d.id, format!("{list}.{}.fileId", e.id), format!("An image on “{}” isn't there.", d.name));
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum About {
+    Ids,
+    Domains,
+    Objects,
+    Connections,
+    Diagrams,
+    Rest,
+}
+
+struct Check<'a> {
+    m: &'a Model,
+    found: Vec<(About, Error)>,
+    about: About,
+}
+
+impl Check<'_> {
+    fn no(&mut self, code: Code, id: &str, field: &str, message: String) {
+        self.found.push((self.about, Error { code, id: id.into(), field: field.into(), message }));
+    }
+
+    fn name(&mut self, id: &str, name: &str, what: &str) {
+        if name.trim().is_empty() {
+            self.no(Code::EmptyName, id, "name", format!("A {what} needs a name."));
+        }
+    }
+
+    fn there(&mut self, id: &str, who: &str, field: &str, kind: Kind, wanted: &str) -> bool {
+        let is = self.m.get(kind, wanted).is_some();
+        if !is {
+            let kind = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+            self.no(Code::MissingReference, id, field, format!("“{who}” refers to a {kind} that isn't there ({wanted})."));
+        }
+        is
+    }
+
+    fn all_there(&mut self, id: &str, who: &str, field: &str, kind: Kind, wanted: &[Id]) {
+        for w in wanted {
+            self.there(id, who, field, kind, w);
+        }
+    }
+
+    fn ids(&mut self) {
+        let m = self.m;
+        let mut seen: HashSet<&str> = HashSet::from([m.landscape.id.as_str()]);
+        let all = m.domains.keys().chain(m.objects.keys()).chain(m.connections.keys()).chain(m.diagrams.keys());
+        let all = all.chain(m.diagram_groups.keys()).chain(m.flows.keys()).chain(m.tag_groups.keys()).chain(m.tags.keys());
+        for id in all.chain(m.technologies.keys()).chain(m.teams.keys()).chain(m.decisions.keys()) {
+            if !seen.insert(id) {
+                self.no(Code::DuplicateId, id, "id", format!("Two records have the id {id}."));
+            }
+        }
+    }
+
+    fn domains(&mut self) {
+        let l = &self.m.landscape;
+        self.name(&l.id, &l.name, "landscape");
+        if self.m.domains.is_empty() {
+            self.no(Code::MissingReference, &l.id, "domains", "A landscape needs a domain.".into());
+        }
+        if let Some(d) = &l.default_domain {
+            self.there(&l.id, &l.name, "defaultDomain", Kind::Domain, d);
+        }
+        let mut roots = HashSet::new();
+        for d in self.m.domains.values() {
+            self.name(&d.id, &d.name, "domain");
+            match self.m.objects.get(&d.root) {
+                None => {
+                    self.there(&d.id, &d.name, "root", Kind::Object, &d.root);
+                }
+                Some(r) if r.kind != ObjectKind::Root || r.domain != d.id => {
+                    let text = format!("“{}” can't be the root of the domain “{}”.", r.name, d.name);
+                    self.no(Code::WrongTarget, &d.id, "root", text);
+                }
+                Some(r) => {
+                    roots.insert(r.id.as_str());
+                }
+            }
+        }
+        self.about = About::Objects;
+        for o in self.m.objects.values().filter(|o| o.kind == ObjectKind::Root && !roots.contains(o.id.as_str())) {
+            if self.m.domains.contains_key(&o.domain) {
+                self.no(Code::WrongTarget, &o.id, "domain", format!("The domain already has another root than {}.", o.id));
+            }
+        }
+    }
+
+    fn objects(&mut self) {
+        let m = self.m;
+        for o in m.objects.values() {
+            let who = &o.name;
+            if o.kind != ObjectKind::Root {
+                self.name(&o.id, &o.name, o.kind.word());
+            }
+            self.there(&o.id, who, "domain", Kind::Domain, &o.domain);
+            match o.parent.as_ref().map(|p| (p, m.objects.get(p))) {
+                None if o.kind == ObjectKind::Root => {}
+                None => self.no(Code::MissingReference, &o.id, "parent", format!("“{who}” isn't in anything.")),
+                Some(_) if o.kind == ObjectKind::Root => {
+                    self.no(Code::WrongTarget, &o.id, "parent", "A domain's root can't be in anything.".into());
+                }
+                Some((p, None)) => {
+                    self.there(&o.id, who, "parent", Kind::Object, p);
+                }
+                Some((_, Some(_))) if self.goes_round(o, |o| o.parent.as_ref()) => {
+                    self.no(Code::Cycle, &o.id, "parent", format!("“{who}” would be inside itself."));
+                }
+                Some((_, Some(p))) if !o.kind.fits_in(p.kind) => {
+                    let text = format!("{} can't be in {}.", a(o.kind), a(p.kind));
+                    self.no(Code::WrongTarget, &o.id, "parent", text);
+                }
+                Some((_, Some(p))) if p.domain != o.domain => {
+                    self.no(Code::WrongTarget, &o.id, "domain", format!("“{who}” isn't in the domain of “{}”.", p.name));
+                }
+                _ => {}
+            }
+            self.all_there(&o.id, who, "tags", Kind::Tag, &o.tags);
+            self.all_there(&o.id, who, "technologies", Kind::Technology, &o.technologies);
+            self.all_there(&o.id, who, "teams", Kind::Team, &o.teams);
+            for (field, g) in o.groups.iter().map(|g| ("groups", g)).chain(o.group_parent.iter().map(|g| ("groupParent", g))) {
+                let is_group = m.objects.get(g).map(|g| g.kind == ObjectKind::Group);
+                // groups are in others by `groupParent`, and only they are
+                if is_group == Some(false) || is_group.is_some() && (o.kind == ObjectKind::Group) == (field == "groups") {
+                    let text = format!("“{who}” can't be in the group “{}”.", m.name_of(Kind::Object, g));
+                    self.no(Code::WrongTarget, &o.id, field, text);
+                } else if is_group.is_none() {
+                    self.there(&o.id, who, field, Kind::Object, g);
+                }
+            }
+            if o.group_parent.is_some() && self.goes_round(o, |o| o.group_parent.as_ref()) {
+                self.no(Code::Cycle, &o.id, "groupParent", format!("The group “{who}” would be inside itself."));
+            }
+        }
+    }
+
+    fn goes_round<'a>(&'a self, o: &'a Object, up: impl Fn(&'a Object) -> Option<&'a Id>) -> bool {
+        let mut seen = HashSet::from([o.id.as_str()]);
+        let mut now = o;
+        while let Some(p) = up(now).and_then(|p| self.m.objects.get(p)) {
+            if !seen.insert(&p.id) {
+                return true;
+            }
+            now = p;
+        }
+        false
+    }
+
+    /// Things in the same place, or in each other, have different names. Groups only count among themselves.
+    fn names(&mut self) {
+        let m = self.m;
+        let names: HashMap<&str, String> = m.objects.values().map(|o| (o.id.as_str(), plain_name(&o.name))).collect();
+        let mut taken: HashMap<(&str, bool, &str), &Object> = HashMap::new();
+        for g in m.diagram_groups.values() {
+            self.name(&g.id, &g.name, "group");
+        }
+        for o in m.objects.values().filter(|o| o.kind != ObjectKind::Root && !names[o.id.as_str()].is_empty()) {
+            let Some(parent) = &o.parent else { continue };
+            let name = names[o.id.as_str()].as_str();
+            let group = o.kind == ObjectKind::Group;
+            let place = if group { o.group_parent.as_ref().unwrap_or(parent) } else { parent };
+            if let Some(other) = taken.insert((place, group, name), o) {
+                let place = m.objects.get(place).map_or(String::new(), |p| m.title(&Record::Object(p.clone())));
+                let text = format!("“{place}” already has {} called “{}”.", a(other.kind).to_lowercase(), o.name);
+                self.no(Code::DuplicateName, &o.id, "name", text);
+            }
+            if let Some(up) = m.above(&o.id).iter().find(|up| up.kind != ObjectKind::Root && names[up.id.as_str()] == name) {
+                let text = format!("“{}” is in {} with the same name.", o.name, a(up.kind).to_lowercase());
+                self.no(Code::EnclosingName, &o.id, "name", text);
+            }
+        }
+        let mut domains = HashSet::new();
+        for d in m.domains.values().filter(|d| !d.name.trim().is_empty()) {
+            if !domains.insert(plain_name(&d.name)) {
+                self.no(Code::DuplicateName, &d.id, "name", format!("There's already a domain called “{}”.", d.name));
+            }
+        }
+    }
+
+    fn connections(&mut self) {
+        let m = self.m;
+        for c in m.connections.values() {
+            let who = m.title(&Record::Connection(c.clone()));
+            for (field, end) in [("from", Some(&c.from)), ("to", Some(&c.to)), ("via", c.via.as_ref())] {
+                let Some(end) = end else { continue };
+                match m.objects.get(end) {
+                    None => {
+                        self.there(&c.id, &who, field, Kind::Object, end);
+                    }
+                    Some(o) if matches!(o.kind, ObjectKind::Root | ObjectKind::Group) => {
+                        self.no(Code::WrongTarget, &c.id, field, format!("{} can't be connected.", a(o.kind)));
+                    }
+                    Some(o) if field == "via" && (o.id == c.from || o.id == c.to || o.kind == ObjectKind::Actor) => {
+                        self.no(Code::WrongTarget, &c.id, field, format!("“{who}” can't go through “{}”.", o.name));
+                    }
+                    _ => {}
+                }
+            }
+            if m.is_within(&c.from, &c.to) || m.is_within(&c.to, &c.from) {
+                let text = if c.from == c.to {
+                    "Something can't be connected to itself.".into()
+                } else {
+                    format!("“{who}” would connect something to what it's inside of.")
+                };
+                self.no(Code::WrongTarget, &c.id, "to", text);
+            }
+            self.all_there(&c.id, &who, "tags", Kind::Tag, &c.tags);
+            self.all_there(&c.id, &who, "technologies", Kind::Technology, &c.technologies);
+        }
+    }
+
+    fn diagram(&mut self, d: &Diagram) {
+        let m = self.m;
+        self.name(&d.id, &d.name, "diagram");
+        match m.objects.get(&d.scope) {
+            None => {
+                self.there(&d.id, &d.name, "scope", Kind::Object, &d.scope);
+            }
+            Some(o) if o.kind.level_inside() != Some(d.level) => {
+                let text = match o.kind.level_inside() {
+                    None => format!("{} can't have diagrams of its own.", a(o.kind)),
+                    Some(_) => format!("“{}” isn't of the level of the diagrams in “{}”.", d.name, o.name),
+                };
+                self.no(Code::WrongTarget, &d.id, "scope", text);
+            }
+            _ => {}
+        }
+        if let Some(g) = &d.group
+            && self.there(&d.id, &d.name, "group", Kind::DiagramGroup, g)
+            && m.diagram_groups[g].scope != d.scope
+        {
+            self.no(Code::WrongTarget, &d.id, "group", format!("“{}” is in a group of another place.", d.name));
+        }
+        let mut placed: BTreeMap<&str, &str> = BTreeMap::new();
+        for p in d.placements.values() {
+            let field = format!("placements.{}.object", p.id);
+            if ![p.x, p.y, p.width, p.height, p.z].iter().all(|v| v.is_finite()) || p.width <= 0.0 || p.height <= 0.0 {
+                self.no(Code::InvalidField, &d.id, &format!("placements.{}", p.id), "An object needs a size and a place.".into());
+            }
+            let Some(o) = m.objects.get(&p.object) else {
+                self.there(&d.id, &d.name, &field, Kind::Object, &p.object);
+                continue;
+            };
+            if o.kind == ObjectKind::Root || o.id == d.scope || o.kind.depth() > d.level.depth() {
+                let text = format!("{} “{}” can't be on the diagram “{}”.", a(o.kind), o.name, d.name);
+                self.no(Code::WrongTarget, &d.id, &field, text);
+            }
+            if placed.insert(&p.object, &p.id).is_some() {
+                self.no(Code::AlreadyPlaced, &d.id, &field, format!("“{}” is already on “{}”.", o.name, d.name));
+            }
+        }
+        let mut drawn = BTreeSet::new();
+        for e in d.edges.values() {
+            let field = |f: &str| format!("edges.{}.{f}", e.id);
+            let Some(c) = m.connections.get(&e.connection) else {
+                self.there(&d.id, &d.name, &field("connection"), Kind::Connection, &e.connection);
+                continue;
+            };
+            let name = m.title(&Record::Connection(c.clone()));
+            let ends = [("from", &e.from, &c.from), ("to", &e.to, &c.to)].map(|(f, placement, object)| {
+                let p = d.placements.get(placement);
+                if p.is_none() {
+                    let text = format!("“{name}” has an end that isn't on “{}”.", d.name);
+                    self.no(Code::MissingReference, &d.id, &field(f), text);
+                }
+                p.map(|p| (p.object == *object, m.is_within(object, &p.object)))
+            });
+            let [Some(from), Some(to)] = ends else { continue };
+            let wrong = match e.lower {
+                true if !from.1 => Some("from"),
+                true if !to.1 || from.0 && to.0 => Some("to"),
+                false if !from.0 => Some("from"),
+                false if !to.0 => Some("to"),
+                _ => None,
+            };
+            if let Some(f) = wrong {
+                let text = format!("“{name}” is drawn between other objects than it connects.");
+                self.no(Code::DetachedEdge, &d.id, &field(f), text);
+            }
+            if !drawn.insert(&e.connection) {
+                self.no(Code::AlreadyPlaced, &d.id, &field("connection"), format!("“{name}” is already on “{}”.", d.name));
+            }
+        }
+    }
+
+    fn flows(&mut self) {
+        for f in self.m.flows.values() {
+            self.name(&f.id, &f.name, "flow");
+            self.there(&f.id, &f.name, "diagram", Kind::Diagram, &f.diagram);
+            let mut seen = HashSet::new();
+            self.steps(&f.id, &f.name, &f.steps, 0, &mut seen);
+        }
+    }
+
+    fn steps<'a>(&mut self, id: &str, name: &str, steps: &'a [Step], depth: usize, seen: &mut HashSet<&'a str>) {
+        if depth > MAX_PATH_DEPTH {
+            return self.no(Code::InvalidField, id, "steps", format!("The paths of “{name}” are too deep."));
+        }
+        for s in steps {
+            if !seen.insert(&s.id) {
+                self.no(Code::DuplicateId, id, "steps", format!("Two steps of “{name}” have the id {}.", s.id));
+            }
+            if let StepKind::Alternate { paths } | StepKind::Parallel { paths } = &s.kind {
+                for p in paths {
+                    if !seen.insert(&p.id) {
+                        self.no(Code::DuplicateId, id, "steps", format!("Two paths of “{name}” have the id {}.", p.id));
+                    }
+                    self.steps(id, name, &p.steps, depth + 1, seen);
+                }
+            }
+        }
+    }
+
+    /// What steps are about.
+    fn targets(&mut self, id: &str, name: &str, steps: &[Step]) {
+        for s in steps {
+            let field = |f: &str| format!("steps.{}.{f}", s.id);
+            let mut one = |f: &str, kind: Kind, to: &Option<Id>| {
+                if let Some(to) = to {
+                    self.there(id, name, &field(f), kind, to);
+                }
+            };
+            match &s.kind {
+                StepKind::Process { object } => one("object", Kind::Object, object),
+                StepKind::Message { connection, from, to, .. } => {
+                    one("connection", Kind::Connection, connection);
+                    one("from", Kind::Object, from);
+                    one("to", Kind::Object, to);
+                }
+                StepKind::Subflow { flow } => one("flow", Kind::Flow, flow),
+                StepKind::Alternate { paths } | StepKind::Parallel { paths } => {
+                    paths.iter().for_each(|p| self.targets(id, name, &p.steps));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn rest(&mut self) {
+        let m = self.m;
+        for g in m.tag_groups.values() {
+            self.name(&g.id, &g.name, "tag group");
+        }
+        for t in m.tags.values() {
+            self.name(&t.id, &t.name, "tag");
+            self.there(&t.id, &t.name, "group", Kind::TagGroup, &t.group);
+        }
+        for t in m.technologies.values() {
+            self.name(&t.id, &t.name, "technology");
+        }
+        for t in m.teams.values() {
+            self.name(&t.id, &t.name, "team");
+        }
+        for d in m.decisions.values() {
+            self.name(&d.id, &d.title, "decision");
+            if d.decisions.contains(&d.id) {
+                self.no(Code::Cycle, &d.id, "decisions", format!("“{}” can't refer to itself.", d.title));
+            }
+        }
+    }
+}
+
+/// "An app", "A system".
+pub fn a(kind: ObjectKind) -> String {
+    let w = kind.word();
+    format!("{} {w}", if w.starts_with('a') { "An" } else { "A" })
+}

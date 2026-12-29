@@ -70,7 +70,7 @@ domain, and its name isn't shown.
 
 - `domain` is always that of the parent. `move` keeps it so for all that's inside.
 - An object can be on no diagram at all, and is there at most once on each. The same goes for connections.
-- Objects on a diagram don't have to be inside its scope.
+- Objects on a diagram don't have to be inside its scope, but the scope itself can't be on it.
 - Groups have nothing to do with `parent`. Any object but a root or a group is in as many `groups` as wanted, and a
   group is in at most one other by `groupParent`. Deleting a group leaves what's in it.
 - `external`, `status` and `teams` only say something about the object itself, not about what's in it. `removed` is a
@@ -226,7 +226,9 @@ transaction can't add new ones: that's a `missing-reference`.
 | File | Owner |
 |---|---|
 | `src/architecture/mod.rs`, `data.rs`, `file.rs`, `command.rs`, and `docs/architecture` | The integrator. A change here is a change of this contract |
-| Other files in `src/architecture/` | The ticket that adds them. They have no egui in them and don't touch the disk |
+| `graph.rs` (lookups and checks), `run.rs` (transactions), `session.rs` (an open project and its undo) | F03, F05, F07. No egui, and they don't touch the disk |
+| `scene.rs` (a diagram as elements, and edits as commands) | F08. The same |
+| Other files in `src/architecture/` | The ticket that adds them. The same |
 | `src/architecture_ui/` | The ticket that adds the file |
 | `src/lib.rs`, `app.rs`, `ui.rs`, `editor.rs`, `canvas.rs`, `side.rs`, `home.rs` | The integrator. Tickets keep to a call or two in there, and one at a time |
 | `src/model.rs`, `src/geom.rs` | As before. They don't know about projects |
