@@ -239,6 +239,8 @@ fn steps_that_tell() {
     // taken off the diagram, it can be put back
     select_all(&mut h, &["Mail"]);
     press(&mut h, Key::Delete);
+    // it asks first, as the flow needs it
+    push(&mut h, "Do it");
     assert!(h.query_by_label("A step has to be mended").is_some());
     push(&mut h, "Show");
     assert_eq!(chosen(&h).title, "Writes a mail");

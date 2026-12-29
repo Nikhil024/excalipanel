@@ -55,7 +55,7 @@ impl App {
     /// Makes a change if nothing else comes with it, and asks first if something does.
     pub(super) fn ask_plan(&mut self, a: Asked, always: bool) {
         if a.plan.effects.is_empty() && a.plan.blocked.is_empty() && !always && a.choice.is_none() {
-            self.carry_out(&a.label, a.plan.commands);
+            self.carry_out_asking(&a.label, a.plan.commands);
         } else {
             self.settle();
             self.dialog = Some(Dialog::Architecture(super::ArchitectureDialog::Plan(a)));
@@ -117,7 +117,7 @@ impl App {
             let go = t("arch.do_it", "Do it");
             if ui.add_enabled_ui(ready, |ui| first_button(ui, go, vec2(90.0, 28.0)).clicked()).inner {
                 keep = false;
-                self.carry_out(&a.label, a.plan.commands.clone());
+                self.carry_out_asking(&a.label, a.plan.commands.clone());
             }
             keep &= !ui.button(t("buttons.cancel", "Cancel")).clicked();
         });
@@ -356,7 +356,7 @@ impl App {
         });
         if !commands.is_empty() {
             let label = if matches!(commands[0], Command::Show { .. }) { "Show connections" } else { "Hide connections" };
-            self.carry_out(label, commands);
+            self.carry_out_asking(label, commands);
         }
     }
 
@@ -382,7 +382,7 @@ impl App {
             Some(false) => (format!("Open {name}"), architecture::open(s.model(), &d, placement, &mut new_id)),
             None => return,
         };
-        self.carry_out(&c.0, c.1);
+        self.carry_out_asking(&c.0, c.1);
     }
 }
 

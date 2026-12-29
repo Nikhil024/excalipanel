@@ -15,6 +15,7 @@ mod import;
 mod inspector;
 mod knowledge;
 mod landscapes;
+mod mend;
 mod navigator;
 mod overview;
 mod pages;
@@ -516,7 +517,7 @@ impl App {
         }
         if a.commands.is_empty() {
             self.refresh_view();
-        } else if self.carry_out_now(&a.label, a.commands) && !placed.is_empty() {
+        } else if self.carry_out_now_asking(&a.label, a.commands) && !placed.is_empty() {
             self.ed.selected = placed.into_iter().collect();
         }
         if let Some(r) = a.refused {
@@ -560,7 +561,8 @@ impl App {
             return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
         }
         let wrong = || crate::architecture::would(s.model(), &a.commands, crate::model::now_ms()).err().map(|e| e.message);
-        a.refused.or_else(wrong).map(|e| e.trim_end_matches('.').into())
+        let harm = || (!self.harm_of(&a.commands).is_empty()).then(|| "Steps of flows are about this, so only the user can change it".to_string());
+        a.refused.or_else(wrong).or_else(harm).map(|e| e.trim_end_matches('.').into())
     }
 
     /// Has what isn't of the project in front be only drawn.

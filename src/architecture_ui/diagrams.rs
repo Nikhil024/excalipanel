@@ -335,7 +335,12 @@ impl App {
             Wanted::RenameGroup(id) => self.ask_details(Kind::DiagramGroup, &id),
             Wanted::Copy(id) => {
                 let d = copy_of(m, &m.diagrams[&id], &mut new_id);
-                self.carry_out(&format!("Duplicate {}", name(&id)), vec![Command::Put { record: Record::Diagram(Arc::new(d)) }]);
+                // its flows are told on the copy as well
+                let own = m.flows.values().filter(|f| f.diagram == id);
+                let flows: Vec<_> = own.map(|f| crate::architecture::Flow { diagram: d.id.clone(), ..crate::architecture::flows::copy(m, f, &f.name) }).collect();
+                let mut commands = vec![Command::Put { record: Record::Diagram(Arc::new(d)) }];
+                commands.extend(flows.into_iter().map(|f| Command::Put { record: Record::Flow(Arc::new(f)) }));
+                self.carry_out(&format!("Duplicate {}", name(&id)), commands);
             }
             Wanted::Move(id) => {
                 let title = fill("arch.move_diagram_of", "Move the diagram {name}", &[("name", &name(&id))]);

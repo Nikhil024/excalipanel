@@ -477,7 +477,11 @@ impl App {
                 c.problem = Some(e.message);
                 false
             }
-            None => self.carry_out(label, commands),
+            // it's asked about flows after this window is gone
+            None => {
+                self.carry_out_asking(label, commands);
+                true
+            }
         }
     }
 
@@ -507,7 +511,7 @@ impl App {
                 commands.push(Command::Patch { kind: Kind::Diagram, id: d.id.clone(), fields: fields(f) });
             }
         }
-        self.carry_out("Turn connection around", commands);
+        self.carry_out_asking("Turn connection around", commands);
     }
 }
 

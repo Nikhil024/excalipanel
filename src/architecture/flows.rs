@@ -408,6 +408,75 @@ pub fn troubles(m: &Model, f: &Flow) -> Vec<(Id, Trouble)> {
     all(&f.steps).into_iter().filter_map(|s| Some((s.id.clone(), trouble(m, f, s)?))).collect()
 }
 
+/// A step that can't show what it's about once something is changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Harm {
+    pub flow: Id,
+    pub step: Id,
+    /// As it's shown, such as 3a.1.
+    pub number: String,
+    pub trouble: Trouble,
+}
+
+/// The steps that were fine before a change, and aren't after it.
+pub fn harmed(before: &Model, after: &Model) -> Vec<Harm> {
+    let mut out = vec![];
+    for f in after.flows.values() {
+        let known: BTreeMap<Id, Trouble> = before.flows.get(&f.id).map(|b| troubles(before, b).into_iter().collect()).unwrap_or_default();
+        let new: Vec<(Id, Trouble)> = troubles(after, f).into_iter().filter(|(s, t)| *t != Trouble::Unset && !known.contains_key(s)).collect();
+        if !new.is_empty() {
+            let numbers = numbers(&f.steps);
+            out.extend(new.into_iter().map(|(step, trouble)| Harm { flow: f.id.clone(), number: numbers[&step].clone(), step, trouble }));
+        }
+    }
+    out
+}
+
+/// What to do with the steps that a change harms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Mend {
+    /// Have them go along with their connection, where that's what happened.
+    #[default]
+    Follow,
+    /// Take them out of their flows.
+    Remove,
+    /// Leave them. They ask to be mended.
+    Leave,
+}
+
+/// What has to be done to the flows in the model as it is after a change, for the steps it harms.
+pub fn mended(before: &Model, after: &Model, harms: &[Harm], how: Mend) -> Vec<super::Command> {
+    let mut by_flow: BTreeMap<&Id, Vec<&Harm>> = BTreeMap::new();
+    harms.iter().for_each(|h| by_flow.entry(&h.flow).or_default().push(h));
+    let mut out = vec![];
+    for (flow, harms) in by_flow {
+        let Some(f) = after.flows.get(flow) else { continue };
+        let mut steps = f.steps.clone();
+        for h in harms {
+            match how {
+                Mend::Leave => {}
+                Mend::Remove => drop(remove(&mut steps, &h.step)),
+                Mend::Follow => {
+                    let Some(StepKind::Message { connection: Some(c), from, to, .. }) = step_mut(&mut steps, &h.step).map(|s| &mut s.kind) else { continue };
+                    let on = after.diagrams.get(&f.diagram).and_then(|d| ends(d, &edge_of(d, c)?));
+                    let was = before.connections.get(c).map(|c| (c.from.clone(), c.to.clone()));
+                    if let (Some((a, b)), Some(was)) = (on, was) {
+                        // it's told in the same direction as before
+                        let back = from.as_ref() == Some(&was.1) || to.as_ref() == Some(&was.0);
+                        (*from, *to) = if back { (Some(b), Some(a)) } else { (Some(a), Some(b)) };
+                    }
+                }
+            }
+        }
+        if steps != f.steps {
+            let mut fields = serde_json::Map::new();
+            fields.insert("steps".into(), serde_json::to_value(&steps).expect("plain data"));
+            out.push(super::Command::Patch { kind: super::Kind::Flow, id: flow.clone(), fields });
+        }
+    }
+    out
+}
+
 /// A message along an edge. It's told from `from` if that's one of its ends, and else as the connection goes. Against an
 /// arrow, it's a response. The connection itself stays as it is.
 pub fn message(m: &Model, d: &Diagram, edge: &str, from: Option<&str>) -> Option<StepKind> {

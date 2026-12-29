@@ -17,6 +17,8 @@ pub enum ArchitectureDialog {
     NewGroup { scope: Id, with: Option<Id>, name: String, fresh: bool, problem: Option<String> },
     /// The name of something, and its description if it has one.
     Details { kind: Kind, id: Id, name: String, description: Option<String>, fresh: bool, problem: Option<String> },
+    /// What becomes of the steps that a change harms.
+    Mend(super::mend::Mending),
     /// What to export, and how.
     Give(super::Giving),
     /// What shapes that are only drawn stand for.
@@ -138,6 +140,7 @@ impl App {
         match d {
             ArchitectureDialog::Plan(a) => self.plan_dialog(ui, a),
             ArchitectureDialog::Give(g) => self.give_dialog(ui, g),
+            ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
             ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),
             ArchitectureDialog::DeleteLandscape { problem } => self.delete_landscape_dialog(ui, problem),
             ArchitectureDialog::NewGroup { scope, with, name, fresh, problem } => {
@@ -341,7 +344,7 @@ impl App {
                         let b = egui::Button::new(RichText::new(t("arch.delete_everywhere", "Delete everywhere")).color(egui::Color32::WHITE)).fill(BAD);
                         if ui.add(b).clicked() {
                             keep = false;
-                            self.carry_out(&format!("Delete {name}"), vec![Command::Delete { kind: *kind, id: id.clone() }]);
+                            self.carry_out_asking(&format!("Delete {name}"), vec![Command::Delete { kind: *kind, id: id.clone() }]);
                         }
                     }
                     keep &= !cancel(ui);
