@@ -6,6 +6,7 @@
 use super::{Command, Diagram, Id, Kind, Model, Object, ObjectKind, Placement};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// The room between a frame and what's in it.
 const ROOM: f64 = 26.0;
@@ -108,8 +109,30 @@ fn meets(a: &Box4, b: &Box4) -> bool {
 
 /// What has to be done for all frames to fit.
 pub fn refit(m: &Model) -> Vec<Command> {
+    refit_these(m, |_| true)
+}
+
+/// The same after a change, when all of them fitted before it. Diagrams that it can't have to do with aren't looked at.
+pub fn refit_after(before: &Model, m: &Model) -> Vec<Command> {
+    let mut renamed: BTreeSet<&Id> = BTreeSet::new();
+    let changed = m.objects.iter().filter_map(|(id, o)| Some((before.objects.get(id)?, o))).filter(|(b, o)| !Arc::ptr_eq(b, o));
+    for (b, o) in changed.take_while(|_| !before.objects.same(&m.objects)) {
+        // whose frame something is in goes by these
+        if (b.kind, &b.parent, &b.groups, &b.group_parent) != (o.kind, &o.parent, &o.groups, &o.group_parent) {
+            return refit(m);
+        }
+        if b.name != o.name {
+            renamed.insert(&o.id);
+        }
+    }
+    // frames with as many in them are worked out in the order of their names
+    let frame = |p: &Placement| renamed.contains(&p.object) && m.objects.get(&p.object).is_some_and(|o| is_boundary(o, p));
+    refit_these(m, |d| before.diagrams.get(&d.id).is_none_or(|b| !std::ptr::eq(&**b, d)) || !renamed.is_empty() && d.placements.values().any(frame))
+}
+
+fn refit_these(m: &Model, which: impl Fn(&Diagram) -> bool) -> Vec<Command> {
     let mut out = vec![];
-    for d in m.diagrams.values() {
+    for d in m.diagrams.values().filter(|d| which(d)) {
         let mut fields = Map::new();
         for (id, [x1, y1, x2, y2]) in fitted(m, d) {
             let p = &d.placements[&id];

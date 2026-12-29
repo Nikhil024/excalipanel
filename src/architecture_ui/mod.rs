@@ -39,6 +39,7 @@ mod table;
 mod tags;
 mod teams;
 mod technologies;
+mod templates;
 mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
@@ -64,6 +65,7 @@ pub use search::Search;
 pub use flow_index::{FlowIndex, Used};
 pub use pages::Page;
 pub use review::Review;
+pub use templates::{TEMPLATES, Template, Templates};
 pub use viewer::{Layout, layout, lines};
 
 use crate::app::{App, Recovery};
@@ -467,6 +469,10 @@ impl App {
         if let Some(before) = v.diagram.take() {
             v.left.insert(before.clone(), (self.canvas.view(), self.ed.selected.clone()));
             v.trail.push(before);
+            // nobody goes back further
+            if v.trail.len() > 200 {
+                v.trail.remove(0);
+            }
         }
         self.enter(id);
     }

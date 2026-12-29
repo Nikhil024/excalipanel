@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Excalipanel
+Comment=Draw hand-drawn style diagrams and model software architecture
+Exec=excalipanel %F
+Icon=excalipanel
+Categories=Graphics;2DGraphics;VectorGraphics;
+MimeType=application/vnd.excalipanel+json;application/vnd.excalidraw+json;
+StartupWMClass=excalipanel
+Terminal=false

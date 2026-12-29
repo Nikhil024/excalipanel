@@ -1,30 +1,38 @@
-# Excalidraw RS
+# Excalipanel
 
-![Excalidraw RS for Windows and Linux: hand-drawn like diagrams, a native Rust app, works offline, AI apps can draw too, free and open source](docs/banner.png)
+![A diagram of a small shop, with its model at the side](docs/architecture/screenshots/123-example.png)
 
-[Excalidraw](https://github.com/excalidraw/excalidraw)'s editor as a native app for Windows and Linux, written in Rust.
-No browser inside. It opens and saves regular `.excalidraw` files.
+Model software architecture once, and show it on as many diagrams as you like, on a canvas that also draws anything else.
+A native app for Windows and Linux, written in Rust, that works offline. No browser inside.
 
-This is an independent project, not made or endorsed by the Excalidraw team.
+**This is a fork of [Excalidraw RS](https://github.com/Venom-a/excalidraw-rs) by Venom-a**, which brings
+[Excalidraw](https://github.com/excalidraw/excalidraw)'s editor to the desktop. Nearly all of the drawing, and much else, is
+their work. Excalipanel adds the architecture projects. It's an independent project: neither made nor endorsed by the authors
+of Excalidraw RS, the Excalidraw team, or IcePanel. If the drawing is what you need, get Excalidraw RS, and
+[support its author](https://ko-fi.com/venom21).
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/venom21)
+## Architecture projects
 
-## Download
+- One model of your actors, systems, apps, stores and components, as the C4 model has them. Rename one, and it has the new
+  name on every diagram
+- Diagrams that lead into each other, groups for regions and networks, tags, technologies, teams, and flows that play step by
+  step
+- Examples to start from, tables of all there is, search, import, and export as pictures, tables, documents and JSON
+- Versions to look at and go back to, proposals that are worked out on a copy and merged field by field, and a record of
+  decisions
+- AI only if you turn it on: texts and explanations with a preview of what's sent, and tools with which AI apps such as
+  Claude Code read your models and, with your leave, change them
+- Everything in one `.excalipanel` file of yours. `.excalidraw` files stay regular ones
 
-From the [latest release](https://github.com/Venom-a/excalidraw-rs/releases/latest):
+See [the guide](docs/architecture/guide.md).
 
-| System | File | |
-| --- | --- | --- |
-| Windows 10 and 11 | `-setup.exe` | Installer, needs no administrator |
-| Windows 10 and 11 | `-portable.zip` | Extract it and start `excalidraw-rs.exe` |
-| Linux | `-x86_64.AppImage` | Allow it to run as a program, and double-click it |
+## Get it
 
-All are for 64-bit PCs. The Windows files aren't signed, so Windows may warn about an unknown publisher the first time.
-Linux needs to be about as new as Ubuntu 22.04 or Debian 12, with FUSE.
+There are no downloads yet, so [build it](#build-it). The app doesn't look for updates, and never takes those of Excalidraw RS.
+Both can be on the same computer, each with its own settings, library and recovered work.
+[More on that](docs/identity.md), and on your settings from Excalidraw RS.
 
-The app tells you when there's a newer version, and installs it when you say so.
-
-## What it does
+## Drawing, as in Excalidraw RS
 
 - Excalidraw's drawing tools and hand-drawn look, with tabs, dark mode and 30 languages
 - A home page to start a drawing, open a file, or go on with a recent one
@@ -39,8 +47,6 @@ The app tells you when there's a newer version, and installs it when you say so.
 - **Text to diagram**: describe a diagram and an AI service of your choice draws it. It needs your own API key, or a model
   on your computer such as Ollama
 - **Mermaid to Excalidraw**: turns Mermaid into shapes you can edit, without AI
-- **Architecture projects**: model software as the C4 model does, once, and show it on as many diagrams as you like.
-  See [the guide](docs/architecture/guide.md)
 - **Drawing with AI apps**: Claude, Cursor, VS Code and others can draw, add images and export in the open window. Connect them in Preferences > AI
 
 Press `?` in the app for the shortcuts, and Ctrl+, for the preferences.
@@ -58,8 +64,11 @@ With [Rust](https://rustup.rs) installed:
 
     cargo build --release
 
+The program is `target/release/excalipanel`.
+
 `installer\build.ps1` makes the Windows downloads, and `linux\build.ps1` the AppImage, in Docker. `cargo test` runs the tests.
 
 ## License
 
-[MIT](LICENSE), like Excalidraw, which much of this is ported from. Licences of the fonts and libraries are in `licenses`.
+[MIT](LICENSE), like Excalidraw RS and Excalidraw, which this is made from and which have their copyright in there. Licences of
+the fonts and libraries are in `licenses`.

@@ -10,7 +10,7 @@ use super::{Decision, DecisionStatus, Direction, Graph, Id, Kind, Link, Model, O
 use crate::export::escape;
 use crate::model::Files;
 use base64::Engine;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 /// A piece of a line.
@@ -111,6 +111,8 @@ struct Maker<'a> {
     redact: bool,
     here: BTreeSet<(Kind, Id)>,
     outside: BTreeMap<(Kind, Id), String>,
+    /// The flows that tell of each.
+    told: HashMap<Id, Vec<Id>>,
 }
 
 impl Maker<'_> {
@@ -213,7 +215,7 @@ impl Maker<'_> {
         if !on.is_empty() {
             facts.push(("Shown on", self.all(Kind::Diagram, &on)));
         }
-        let told: Vec<Id> = super::inventory::told_in(m, &o.id).into_iter().filter(|f| self.here.contains(&(Kind::Flow, f.clone()))).collect();
+        let told: Vec<Id> = self.told.get(&o.id).into_iter().flatten().filter(|f| self.here.contains(&(Kind::Flow, (*f).clone()))).cloned().collect();
         if !told.is_empty() {
             facts.push(("Told in", self.all(Kind::Flow, &told)));
         }
@@ -295,7 +297,7 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     let mut decisions: Vec<_> = m.decisions.values().filter(|d| is_told(d, &s, scope, redact)).collect();
     decisions.sort_by_key(|d| (d.number, &d.id));
     here.extend(decisions.iter().map(|d| (Kind::Decision, d.id.clone())));
-    let mut x = Maker { m, g, redact, here, outside: BTreeMap::new() };
+    let mut x = Maker { m, g, redact, here, outside: BTreeMap::new(), told: super::inventory::all_told(m) };
     let landscape = x.say(&m.landscape.name);
     let (title, about, words) = match scope {
         Scope::Landscape => (landscape, "The whole landscape".to_string(), m.landscape.description.clone()),
@@ -439,6 +441,8 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     }
     let mut anchors = BTreeMap::new();
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    // where to go on for those with the same title, as there can be hundreds of them
+    let mut last: BTreeMap<String, usize> = BTreeMap::new();
     for s in &sections {
         let Some(key) = &s.about else { continue };
         let word = match key.0 {
@@ -449,7 +453,13 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
             _ => "flow",
         };
         let first = format!("{word}-{}", slug(&s.title)).trim_end_matches('-').to_string();
-        let name = (1..).map(|n| if n == 1 { first.clone() } else { format!("{first}-{n}") }).find(|n| taken.insert(n.clone())).expect("there's always another");
+        let mut n = last.get(&first).map_or(1, |n| n + 1);
+        let mut name = if n == 1 { first.clone() } else { format!("{first}-{n}") };
+        while !taken.insert(name.clone()) {
+            n += 1;
+            name = format!("{first}-{n}");
+        }
+        last.insert(first, n);
         anchors.insert(key.clone(), name);
     }
     Some(Report { title, about, source: String::new(), sections, outside, anchors, redact })

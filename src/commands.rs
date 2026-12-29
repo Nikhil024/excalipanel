@@ -177,7 +177,7 @@ impl App {
             add(&shown, preferences, Does::Page(page), false);
         }
         let help = t("helpDialog.title", "Help");
-        add(t("app.update_look", "Check for updates"), help, Does::Run(App::look_for_updates), false);
+        add(self.updates_name(), help, Does::Run(App::look_for_updates), false);
         add(t("helpDialog.github", "Report an issue"), help, Does::Run(|a, _| a.report_issue()), false);
         add(t("app.donate", "Donate"), help, Does::Run(|a, _| a.donate()), false);
         for p in &self.prefs.recent {

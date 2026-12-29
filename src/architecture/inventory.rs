@@ -125,6 +125,17 @@ pub fn told_in(m: &Model, id: &str) -> Vec<Id> {
     m.flows.values().filter(|f| tells(&f.steps)).map(|f| f.id.clone()).collect()
 }
 
+/// The same for all of them at once, for what goes through many.
+pub fn all_told(m: &Model) -> HashMap<Id, Vec<Id>> {
+    let mut out: HashMap<Id, Vec<Id>> = HashMap::new();
+    for f in m.flows.values() {
+        let mut all = HashSet::new();
+        told(&f.steps, &mut all);
+        all.into_iter().for_each(|i| out.entry(i).or_default().push(f.id.clone()));
+    }
+    out
+}
+
 /// Whether a step by itself is about an object or a connection.
 pub fn tells_of(s: &Step, id: &str) -> bool {
     match &s.kind {

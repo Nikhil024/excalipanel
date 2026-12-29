@@ -14,6 +14,7 @@ use crate::rough;
 use crate::shape;
 use crate::text;
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::f64::consts::{PI, SQRT_2};
 use std::sync::Arc;
@@ -197,6 +198,9 @@ pub struct Editor {
     grown: HashMap<String, (f64, f64)>,
     /// What was last put in shapes, or taken out of them, by the same key.
     wrapped: Option<Wrapped>,
+    /// Where elements were the last time, by their ids, and how often one wasn't there. In a large drawing it takes long to
+    /// look through all of them for each. It's only a guess: elements can be moved and taken out by anybody.
+    places: RefCell<(HashMap<String, usize>, usize)>,
     undo: Vec<State>,
     redo: Vec<State>,
     base: State,
@@ -275,6 +279,7 @@ impl Editor {
             veil: HashMap::new(),
             grown: HashMap::new(),
             wrapped: None,
+            places: RefCell::default(),
             undo: vec![],
             redo: vec![],
         };
@@ -428,14 +433,32 @@ impl Editor {
         &self.scene.elements
     }
     pub fn index(&self, id: &str) -> Option<usize> {
-        self.scene.elements.iter().position(|e| e.id == id)
+        let all = &self.scene.elements;
+        if all.len() < 100 {
+            return all.iter().position(|e| e.id == id);
+        }
+        let (places, missed) = &mut *self.places.borrow_mut();
+        if let Some(i) = places.get(id).filter(|i| all.get(**i).is_some_and(|e| e.id == id)) {
+            return Some(*i);
+        }
+        *missed += 1;
+        // not for each that isn't there, as this takes longer than to look for one
+        if *missed > 30 {
+            *missed = 0;
+            places.clear();
+            for (i, e) in all.iter().enumerate() {
+                places.entry(e.id.clone()).or_insert(i);
+            }
+            return places.get(id).copied();
+        }
+        all.iter().position(|e| e.id == id)
     }
     pub fn get(&self, id: &str) -> Option<&Arc<Element>> {
-        self.scene.elements.iter().find(|e| e.id == id)
+        self.index(id).map(|i| &self.scene.elements[i])
     }
     pub fn edit(&mut self, id: &str, f: impl FnOnce(&mut Element)) {
-        if let Some(e) = self.scene.elements.iter_mut().find(|e| e.id == id) {
-            let e = Arc::make_mut(e);
+        if let Some(i) = self.index(id) {
+            let e = Arc::make_mut(&mut self.scene.elements[i]);
             f(e);
             e.touch();
         }

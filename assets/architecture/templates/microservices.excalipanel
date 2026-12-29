@@ -1,0 +1,1349 @@
+{
+  "type": "excalipanel",
+  "schema": 1,
+  "id": "template-microservices",
+  "revision": 0,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Trip booking",
+      "description": "Microservices with data of their own, behind one gateway. Groups show what runs where.",
+      "defaultDomain": "travel"
+    },
+    "domains": {
+      "travel": {
+        "id": "travel",
+        "name": "Travel",
+        "root": "r-travel",
+        "description": "Searching and booking trips"
+      }
+    },
+    "objects": {
+      "airlines": {
+        "id": "airlines",
+        "name": "Flight exchange",
+        "kind": "system",
+        "parent": "r-travel",
+        "domain": "travel",
+        "external": true,
+        "caption": "Seats of many airlines"
+      },
+      "booking": {
+        "id": "booking",
+        "name": "Booking service",
+        "kind": "app",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "All of a trip, or nothing",
+        "description": "Books step by step. If one step fails, it takes back those before it.",
+        "tags": [
+          "t-owns",
+          "t-saga"
+        ],
+        "technologies": [
+          "tech-java",
+          "tech-quarkus"
+        ],
+        "teams": [
+          "team-book"
+        ],
+        "groups": [
+          "cluster"
+        ]
+      },
+      "booking-db": {
+        "id": "booking-db",
+        "name": "Booking database",
+        "kind": "store",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "Bookings and their steps",
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "groups": [
+          "managed"
+        ]
+      },
+      "bus": {
+        "id": "bus",
+        "name": "Trip events",
+        "kind": "store",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "What others may want to know",
+        "technologies": [
+          "tech-nats"
+        ],
+        "groups": [
+          "managed"
+        ]
+      },
+      "cache": {
+        "id": "cache",
+        "name": "Offer cache",
+        "kind": "store",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "Prices, for ten minutes",
+        "technologies": [
+          "tech-redis"
+        ],
+        "groups": [
+          "managed"
+        ]
+      },
+      "cluster": {
+        "id": "cluster",
+        "name": "Service cluster",
+        "kind": "group",
+        "parent": "r-travel",
+        "domain": "travel",
+        "caption": "Runs all that is our own"
+      },
+      "gateway": {
+        "id": "gateway",
+        "name": "Gateway",
+        "kind": "app",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "Signs in, limits, passes on",
+        "tags": [
+          "t-stateless"
+        ],
+        "technologies": [
+          "tech-kong"
+        ],
+        "teams": [
+          "team-base"
+        ],
+        "groups": [
+          "cluster"
+        ]
+      },
+      "hotels": {
+        "id": "hotels",
+        "name": "Room exchange",
+        "kind": "system",
+        "parent": "r-travel",
+        "domain": "travel",
+        "external": true,
+        "caption": "Rooms of many hotels"
+      },
+      "managed": {
+        "id": "managed",
+        "name": "Managed data",
+        "kind": "group",
+        "parent": "r-travel",
+        "domain": "travel",
+        "caption": "Run by the cloud provider"
+      },
+      "notices": {
+        "id": "notices",
+        "name": "Notice service",
+        "kind": "app",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "Mails and messages",
+        "tags": [
+          "t-stateless"
+        ],
+        "technologies": [
+          "tech-nodejs"
+        ],
+        "teams": [
+          "team-base"
+        ],
+        "groups": [
+          "cluster"
+        ]
+      },
+      "pay": {
+        "id": "pay",
+        "name": "Payment provider",
+        "kind": "system",
+        "parent": "r-travel",
+        "domain": "travel",
+        "external": true,
+        "caption": "Takes cards"
+      },
+      "pay-client": {
+        "id": "pay-client",
+        "name": "Payment client",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "travel",
+        "caption": "Authorizes and refunds"
+      },
+      "people": {
+        "id": "people",
+        "name": "Traveller service",
+        "kind": "app",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "Names, papers and wishes",
+        "tags": [
+          "t-owns"
+        ],
+        "technologies": [
+          "tech-kotlin"
+        ],
+        "teams": [
+          "team-book"
+        ],
+        "groups": [
+          "cluster"
+        ]
+      },
+      "people-db": {
+        "id": "people-db",
+        "name": "Traveller database",
+        "kind": "store",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "Only for its service",
+        "technologies": [
+          "tech-postgresql"
+        ],
+        "groups": [
+          "managed"
+        ]
+      },
+      "plan": {
+        "id": "plan",
+        "name": "Trip plan",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "travel",
+        "caption": "The steps that a trip needs"
+      },
+      "r-travel": {
+        "id": "r-travel",
+        "name": "",
+        "kind": "root",
+        "domain": "travel"
+      },
+      "room-client": {
+        "id": "room-client",
+        "name": "Room client",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "travel",
+        "caption": "Books and cancels rooms"
+      },
+      "runner": {
+        "id": "runner",
+        "name": "Step runner",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "travel",
+        "caption": "One step after the other",
+        "tags": [
+          "t-saga"
+        ]
+      },
+      "search": {
+        "id": "search",
+        "name": "Search service",
+        "kind": "app",
+        "parent": "trips",
+        "domain": "travel",
+        "caption": "Asks both exchanges at once",
+        "tags": [
+          "t-stateless"
+        ],
+        "technologies": [
+          "tech-go"
+        ],
+        "teams": [
+          "team-find"
+        ],
+        "groups": [
+          "cluster"
+        ]
+      },
+      "seat-client": {
+        "id": "seat-client",
+        "name": "Seat client",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "travel",
+        "caption": "Books and cancels seats"
+      },
+      "traveller": {
+        "id": "traveller",
+        "name": "Traveller",
+        "kind": "actor",
+        "parent": "r-travel",
+        "domain": "travel",
+        "caption": "Wants to be somewhere else"
+      },
+      "trips": {
+        "id": "trips",
+        "name": "Trip booking",
+        "kind": "system",
+        "parent": "r-travel",
+        "domain": "travel",
+        "caption": "Flights and rooms in one booking",
+        "description": "A dozen small services. None reads the data of another: they ask, or listen.",
+        "teams": [
+          "team-book"
+        ]
+      },
+      "undoer": {
+        "id": "undoer",
+        "name": "Step undoer",
+        "kind": "component",
+        "parent": "booking",
+        "domain": "travel",
+        "caption": "The same steps, backwards",
+        "tags": [
+          "t-saga"
+        ]
+      }
+    },
+    "connections": {
+      "announces": {
+        "id": "announces",
+        "name": "Trip was booked",
+        "from": "booking",
+        "to": "bus"
+      },
+      "asks-rooms": {
+        "id": "asks-rooms",
+        "name": "Asks for rooms",
+        "from": "search",
+        "to": "hotels",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "asks-seats": {
+        "id": "asks-seats",
+        "name": "Asks for seats",
+        "from": "search",
+        "to": "airlines",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "books": {
+        "id": "books",
+        "name": "Searches and books",
+        "from": "traveller",
+        "to": "trips"
+      },
+      "caches": {
+        "id": "caches",
+        "name": "Keeps offers",
+        "from": "search",
+        "to": "cache"
+      },
+      "charges": {
+        "id": "charges",
+        "name": "Authorizes payment",
+        "from": "trips",
+        "to": "pay",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "fails": {
+        "id": "fails",
+        "name": "A step failed",
+        "from": "runner",
+        "to": "undoer"
+      },
+      "hears": {
+        "id": "hears",
+        "name": "Trip was booked",
+        "from": "bus",
+        "to": "notices"
+      },
+      "opens": {
+        "id": "opens",
+        "name": "Uses the site",
+        "from": "traveller",
+        "to": "gateway",
+        "technologies": [
+          "tech-http"
+        ]
+      },
+      "pay-out": {
+        "id": "pay-out",
+        "name": "Authorizes",
+        "from": "pay-client",
+        "to": "pay",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "request": {
+        "id": "request",
+        "name": "Books a trip",
+        "from": "gateway",
+        "to": "plan",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "room-out": {
+        "id": "room-out",
+        "name": "Books rooms",
+        "from": "room-client",
+        "to": "hotels",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "rooms": {
+        "id": "rooms",
+        "name": "Finds and books rooms",
+        "from": "trips",
+        "to": "hotels",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "run-pay": {
+        "id": "run-pay",
+        "name": "Authorize",
+        "from": "runner",
+        "to": "pay-client"
+      },
+      "run-room": {
+        "id": "run-room",
+        "name": "Book",
+        "from": "runner",
+        "to": "room-client"
+      },
+      "run-seat": {
+        "id": "run-seat",
+        "name": "Book",
+        "from": "runner",
+        "to": "seat-client"
+      },
+      "seat-out": {
+        "id": "seat-out",
+        "name": "Books seats",
+        "from": "seat-client",
+        "to": "airlines",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "seats": {
+        "id": "seats",
+        "name": "Finds and books seats",
+        "from": "trips",
+        "to": "airlines",
+        "technologies": [
+          "tech-rest"
+        ]
+      },
+      "starts": {
+        "id": "starts",
+        "name": "Starts",
+        "from": "plan",
+        "to": "runner"
+      },
+      "stores": {
+        "id": "stores",
+        "name": "Reads and writes",
+        "from": "booking",
+        "to": "booking-db"
+      },
+      "stores-people": {
+        "id": "stores-people",
+        "name": "Reads and writes",
+        "from": "people",
+        "to": "people-db"
+      },
+      "to-booking": {
+        "id": "to-booking",
+        "name": "Books",
+        "from": "gateway",
+        "to": "booking",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "to-people": {
+        "id": "to-people",
+        "name": "Changes a profile",
+        "from": "gateway",
+        "to": "people",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "to-search": {
+        "id": "to-search",
+        "name": "Searches",
+        "from": "gateway",
+        "to": "search",
+        "technologies": [
+          "tech-grpc"
+        ]
+      },
+      "undo-seat": {
+        "id": "undo-seat",
+        "name": "Cancel",
+        "from": "undoer",
+        "to": "seat-client"
+      }
+    },
+    "diagrams": {
+      "d-booking": {
+        "id": "d-booking",
+        "name": "Inside the booking service",
+        "description": "All of a trip, or nothing",
+        "level": "component",
+        "scope": "booking",
+        "placements": {
+          "d-booking-airlines": {
+            "id": "d-booking-airlines",
+            "object": "airlines",
+            "x": 1980.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-booking-cluster": {
+            "id": "d-booking-cluster",
+            "object": "cluster",
+            "x": 34.0,
+            "y": 384.0,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-booking-gateway": {
+            "id": "d-booking-gateway",
+            "object": "gateway",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-booking-hotels": {
+            "id": "d-booking-hotels",
+            "object": "hotels",
+            "x": 1980.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-booking-pay": {
+            "id": "d-booking-pay",
+            "object": "pay",
+            "x": 1980.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-booking-pay-client": {
+            "id": "d-booking-pay-client",
+            "object": "pay-client",
+            "x": 1500.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-booking-plan": {
+            "id": "d-booking-plan",
+            "object": "plan",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-booking-room-client": {
+            "id": "d-booking-room-client",
+            "object": "room-client",
+            "x": 1500.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-booking-runner": {
+            "id": "d-booking-runner",
+            "object": "runner",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-booking-seat-client": {
+            "id": "d-booking-seat-client",
+            "object": "seat-client",
+            "x": 1500.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-booking-undoer": {
+            "id": "d-booking-undoer",
+            "object": "undoer",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          }
+        },
+        "edges": {
+          "d-booking-fails": {
+            "id": "d-booking-fails",
+            "connection": "fails",
+            "from": "d-booking-runner",
+            "to": "d-booking-undoer"
+          },
+          "d-booking-pay-out": {
+            "id": "d-booking-pay-out",
+            "connection": "pay-out",
+            "from": "d-booking-pay-client",
+            "to": "d-booking-pay"
+          },
+          "d-booking-request": {
+            "id": "d-booking-request",
+            "connection": "request",
+            "from": "d-booking-gateway",
+            "to": "d-booking-plan"
+          },
+          "d-booking-room-out": {
+            "id": "d-booking-room-out",
+            "connection": "room-out",
+            "from": "d-booking-room-client",
+            "to": "d-booking-hotels"
+          },
+          "d-booking-run-pay": {
+            "id": "d-booking-run-pay",
+            "connection": "run-pay",
+            "from": "d-booking-runner",
+            "to": "d-booking-pay-client"
+          },
+          "d-booking-run-room": {
+            "id": "d-booking-run-room",
+            "connection": "run-room",
+            "from": "d-booking-runner",
+            "to": "d-booking-room-client"
+          },
+          "d-booking-run-seat": {
+            "id": "d-booking-run-seat",
+            "connection": "run-seat",
+            "from": "d-booking-runner",
+            "to": "d-booking-seat-client"
+          },
+          "d-booking-seat-out": {
+            "id": "d-booking-seat-out",
+            "connection": "seat-out",
+            "from": "d-booking-seat-client",
+            "to": "d-booking-airlines"
+          },
+          "d-booking-starts": {
+            "id": "d-booking-starts",
+            "connection": "starts",
+            "from": "d-booking-plan",
+            "to": "d-booking-runner"
+          },
+          "d-booking-undo-seat": {
+            "id": "d-booking-undo-seat",
+            "connection": "undo-seat",
+            "from": "d-booking-undoer",
+            "to": "d-booking-seat-client"
+          }
+        }
+      },
+      "d-context": {
+        "id": "d-context",
+        "name": "A trip from many parts",
+        "description": "What a booking depends on",
+        "level": "context",
+        "scope": "r-travel",
+        "placements": {
+          "d-context-airlines": {
+            "id": "d-context-airlines",
+            "object": "airlines",
+            "x": 1020.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-context-hotels": {
+            "id": "d-context-hotels",
+            "object": "hotels",
+            "x": 1020.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-context-pay": {
+            "id": "d-context-pay",
+            "object": "pay",
+            "x": 1020.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-context-traveller": {
+            "id": "d-context-traveller",
+            "object": "traveller",
+            "x": 60.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-context-trips": {
+            "id": "d-context-trips",
+            "object": "trips",
+            "x": 540.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          }
+        },
+        "edges": {
+          "d-context-books": {
+            "id": "d-context-books",
+            "connection": "books",
+            "from": "d-context-traveller",
+            "to": "d-context-trips"
+          },
+          "d-context-charges": {
+            "id": "d-context-charges",
+            "connection": "charges",
+            "from": "d-context-trips",
+            "to": "d-context-pay"
+          },
+          "d-context-rooms": {
+            "id": "d-context-rooms",
+            "connection": "rooms",
+            "from": "d-context-trips",
+            "to": "d-context-hotels"
+          },
+          "d-context-seats": {
+            "id": "d-context-seats",
+            "connection": "seats",
+            "from": "d-context-trips",
+            "to": "d-context-airlines"
+          }
+        }
+      },
+      "d-search": {
+        "id": "d-search",
+        "name": "Searching",
+        "description": "Two questions at once, and the faster answer first",
+        "level": "app",
+        "scope": "trips",
+        "order": 1.0,
+        "placements": {
+          "d-search-airlines": {
+            "id": "d-search-airlines",
+            "object": "airlines",
+            "x": 1068.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-search-cache": {
+            "id": "d-search-cache",
+            "object": "cache",
+            "x": 204.0,
+            "y": 662.5,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-search-cluster": {
+            "id": "d-search-cluster",
+            "object": "cluster",
+            "x": 34.0,
+            "y": 229.0,
+            "width": 792.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-search-gateway": {
+            "id": "d-search-gateway",
+            "object": "gateway",
+            "x": 60.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0
+          },
+          "d-search-hotels": {
+            "id": "d-search-hotels",
+            "object": "hotels",
+            "x": 1068.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-search-managed": {
+            "id": "d-search-managed",
+            "object": "managed",
+            "x": 178.0,
+            "y": 616.5,
+            "width": 312.0,
+            "height": 242.0,
+            "z": -1.0
+          },
+          "d-search-search": {
+            "id": "d-search-search",
+            "object": "search",
+            "x": 540.0,
+            "y": 275.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          }
+        },
+        "edges": {
+          "d-search-asks-rooms": {
+            "id": "d-search-asks-rooms",
+            "connection": "asks-rooms",
+            "from": "d-search-search",
+            "to": "d-search-hotels"
+          },
+          "d-search-asks-seats": {
+            "id": "d-search-asks-seats",
+            "connection": "asks-seats",
+            "from": "d-search-search",
+            "to": "d-search-airlines"
+          },
+          "d-search-caches": {
+            "id": "d-search-caches",
+            "connection": "caches",
+            "from": "d-search-search",
+            "to": "d-search-cache"
+          },
+          "d-search-to-search": {
+            "id": "d-search-to-search",
+            "connection": "to-search",
+            "from": "d-search-gateway",
+            "to": "d-search-search"
+          }
+        }
+      },
+      "d-services": {
+        "id": "d-services",
+        "name": "Services and their data",
+        "description": "Each service has data of its own, and nobody else reads it",
+        "level": "app",
+        "scope": "trips",
+        "placements": {
+          "d-services-booking": {
+            "id": "d-services-booking",
+            "object": "booking",
+            "x": 948.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 4.0
+          },
+          "d-services-booking-db": {
+            "id": "d-services-booking-db",
+            "object": "booking-db",
+            "x": 1548.0,
+            "y": 740.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 7.0
+          },
+          "d-services-bus": {
+            "id": "d-services-bus",
+            "object": "bus",
+            "x": 1548.0,
+            "y": 1050.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 8.0
+          },
+          "d-services-cache": {
+            "id": "d-services-cache",
+            "object": "cache",
+            "x": 1548.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 5.0
+          },
+          "d-services-cluster": {
+            "id": "d-services-cluster",
+            "object": "cluster",
+            "x": 442.0,
+            "y": 74.0,
+            "width": 792.0,
+            "height": 1172.0,
+            "z": -1.0
+          },
+          "d-services-gateway": {
+            "id": "d-services-gateway",
+            "object": "gateway",
+            "x": 468.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 1.0
+          },
+          "d-services-managed": {
+            "id": "d-services-managed",
+            "object": "managed",
+            "x": 1522.0,
+            "y": 74.0,
+            "width": 312.0,
+            "height": 1172.0,
+            "z": -1.0
+          },
+          "d-services-notices": {
+            "id": "d-services-notices",
+            "object": "notices",
+            "x": 948.0,
+            "y": 1050.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 9.0
+          },
+          "d-services-people": {
+            "id": "d-services-people",
+            "object": "people",
+            "x": 948.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 3.0
+          },
+          "d-services-people-db": {
+            "id": "d-services-people-db",
+            "object": "people-db",
+            "x": 1548.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 6.0
+          },
+          "d-services-search": {
+            "id": "d-services-search",
+            "object": "search",
+            "x": 948.0,
+            "y": 120.0,
+            "width": 260.0,
+            "height": 170.0,
+            "z": 2.0
+          },
+          "d-services-traveller": {
+            "id": "d-services-traveller",
+            "object": "traveller",
+            "x": -108.0,
+            "y": 430.0,
+            "width": 260.0,
+            "height": 170.0
+          }
+        },
+        "edges": {
+          "d-services-announces": {
+            "id": "d-services-announces",
+            "connection": "announces",
+            "from": "d-services-booking",
+            "to": "d-services-bus"
+          },
+          "d-services-caches": {
+            "id": "d-services-caches",
+            "connection": "caches",
+            "from": "d-services-search",
+            "to": "d-services-cache"
+          },
+          "d-services-hears": {
+            "id": "d-services-hears",
+            "connection": "hears",
+            "from": "d-services-bus",
+            "to": "d-services-notices"
+          },
+          "d-services-opens": {
+            "id": "d-services-opens",
+            "connection": "opens",
+            "from": "d-services-traveller",
+            "to": "d-services-gateway"
+          },
+          "d-services-stores": {
+            "id": "d-services-stores",
+            "connection": "stores",
+            "from": "d-services-booking",
+            "to": "d-services-booking-db"
+          },
+          "d-services-stores-people": {
+            "id": "d-services-stores-people",
+            "connection": "stores-people",
+            "from": "d-services-people",
+            "to": "d-services-people-db"
+          },
+          "d-services-to-booking": {
+            "id": "d-services-to-booking",
+            "connection": "to-booking",
+            "from": "d-services-gateway",
+            "to": "d-services-booking"
+          },
+          "d-services-to-people": {
+            "id": "d-services-to-people",
+            "connection": "to-people",
+            "from": "d-services-gateway",
+            "to": "d-services-people"
+          },
+          "d-services-to-search": {
+            "id": "d-services-to-search",
+            "connection": "to-search",
+            "from": "d-services-gateway",
+            "to": "d-services-search"
+          }
+        }
+      }
+    },
+    "flows": {
+      "f-book": {
+        "id": "f-book",
+        "name": "Book a trip",
+        "diagram": "d-booking",
+        "description": "What happens if the last step fails",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Books what was found",
+            "kind": "message",
+            "connection": "request",
+            "from": "gateway",
+            "to": "plan"
+          },
+          {
+            "id": "s2",
+            "title": "Three steps to do",
+            "kind": "message",
+            "connection": "starts",
+            "from": "plan",
+            "to": "runner"
+          },
+          {
+            "id": "s3",
+            "title": "Two seats",
+            "kind": "message",
+            "connection": "run-seat",
+            "from": "runner",
+            "to": "seat-client"
+          },
+          {
+            "id": "s4",
+            "title": "Books them",
+            "kind": "message",
+            "connection": "seat-out",
+            "from": "seat-client",
+            "to": "airlines"
+          },
+          {
+            "id": "s5",
+            "title": "A room",
+            "kind": "message",
+            "connection": "run-room",
+            "from": "runner",
+            "to": "room-client"
+          },
+          {
+            "id": "s6",
+            "title": "Books it",
+            "kind": "message",
+            "connection": "room-out",
+            "from": "room-client",
+            "to": "hotels"
+          },
+          {
+            "id": "s7",
+            "title": "The money",
+            "kind": "message",
+            "connection": "run-pay",
+            "from": "runner",
+            "to": "pay-client"
+          },
+          {
+            "id": "s8",
+            "title": "Authorizes it",
+            "kind": "message",
+            "connection": "pay-out",
+            "from": "pay-client",
+            "to": "pay"
+          },
+          {
+            "id": "s9",
+            "title": "Did it work?",
+            "kind": "alternate",
+            "paths": [
+              {
+                "id": "s10",
+                "name": "Yes",
+                "steps": [
+                  {
+                    "id": "s11",
+                    "title": "The trip is booked",
+                    "kind": "message",
+                    "connection": "request",
+                    "from": "plan",
+                    "to": "gateway",
+                    "response": true
+                  }
+                ]
+              },
+              {
+                "id": "s12",
+                "name": "No",
+                "steps": [
+                  {
+                    "id": "s13",
+                    "title": "Everything back",
+                    "kind": "message",
+                    "connection": "fails",
+                    "from": "runner",
+                    "to": "undoer"
+                  },
+                  {
+                    "id": "s14",
+                    "title": "Cancels the seats",
+                    "kind": "message",
+                    "connection": "undo-seat",
+                    "from": "undoer",
+                    "to": "seat-client"
+                  },
+                  {
+                    "id": "s15",
+                    "title": "Nothing was booked, and why",
+                    "kind": "message",
+                    "connection": "request",
+                    "from": "plan",
+                    "to": "gateway",
+                    "response": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "f-search": {
+        "id": "f-search",
+        "name": "Search a trip",
+        "diagram": "d-search",
+        "description": "Fast enough to play with the dates",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "From, to and when",
+            "kind": "message",
+            "connection": "to-search",
+            "from": "gateway",
+            "to": "search"
+          },
+          {
+            "id": "s2",
+            "title": "Asked before?",
+            "kind": "message",
+            "connection": "caches",
+            "from": "search",
+            "to": "cache"
+          },
+          {
+            "id": "s3",
+            "title": "Asks both at once",
+            "kind": "parallel",
+            "paths": [
+              {
+                "id": "s4",
+                "name": "Seats",
+                "steps": [
+                  {
+                    "id": "s5",
+                    "title": "Asks for seats",
+                    "kind": "message",
+                    "connection": "asks-seats",
+                    "from": "search",
+                    "to": "airlines"
+                  }
+                ]
+              },
+              {
+                "id": "s6",
+                "name": "Rooms",
+                "steps": [
+                  {
+                    "id": "s7",
+                    "title": "Asks for rooms",
+                    "kind": "message",
+                    "connection": "asks-rooms",
+                    "from": "search",
+                    "to": "hotels"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s8",
+            "title": "Shows what fits together",
+            "kind": "message",
+            "connection": "to-search",
+            "from": "search",
+            "to": "gateway",
+            "response": true
+          }
+        ]
+      }
+    },
+    "tagGroups": {
+      "g-kind": {
+        "id": "g-kind",
+        "name": "Kind",
+        "icon": "folder"
+      },
+      "g-watch": {
+        "id": "g-watch",
+        "name": "Watch out",
+        "icon": "flag",
+        "order": 1.0
+      }
+    },
+    "tags": {
+      "t-owns": {
+        "id": "t-owns",
+        "name": "Owns its data",
+        "group": "g-kind",
+        "color": "#d0bfff",
+        "order": 1.0
+      },
+      "t-saga": {
+        "id": "t-saga",
+        "name": "Takes part in bookings",
+        "group": "g-watch",
+        "color": "#ffd8a8"
+      },
+      "t-stateless": {
+        "id": "t-stateless",
+        "name": "Has no state",
+        "group": "g-kind",
+        "color": "#b2f2bb"
+      }
+    },
+    "technologies": {
+      "tech-go": {
+        "id": "tech-go",
+        "name": "Go",
+        "description": "A compiled language made for servers and tools",
+        "url": "https://go.dev",
+        "icon": "go"
+      },
+      "tech-grpc": {
+        "id": "tech-grpc",
+        "name": "gRPC",
+        "description": "Typed calls between services",
+        "url": "https://grpc.io",
+        "icon": "grpc"
+      },
+      "tech-http": {
+        "id": "tech-http",
+        "name": "HTTP",
+        "description": "Requests and answers of the web",
+        "url": "https://developer.mozilla.org/docs/Web/HTTP",
+        "icon": "http"
+      },
+      "tech-java": {
+        "id": "tech-java",
+        "name": "Java",
+        "description": "A language that runs on the Java virtual machine",
+        "url": "https://dev.java",
+        "icon": "java"
+      },
+      "tech-kong": {
+        "id": "tech-kong",
+        "name": "Kong",
+        "description": "A gateway for interfaces",
+        "url": "https://konghq.com",
+        "icon": "kong"
+      },
+      "tech-kotlin": {
+        "id": "tech-kotlin",
+        "name": "Kotlin",
+        "description": "A concise language for the Java virtual machine and Android",
+        "url": "https://kotlinlang.org",
+        "icon": "kotlin"
+      },
+      "tech-nats": {
+        "id": "tech-nats",
+        "name": "NATS",
+        "description": "Light messaging between services",
+        "url": "https://nats.io",
+        "icon": "nats"
+      },
+      "tech-nodejs": {
+        "id": "tech-nodejs",
+        "name": "Node.js",
+        "description": "Runs JavaScript outside of browsers",
+        "url": "https://nodejs.org",
+        "icon": "nodejs"
+      },
+      "tech-postgresql": {
+        "id": "tech-postgresql",
+        "name": "PostgreSQL",
+        "description": "An open relational database",
+        "url": "https://www.postgresql.org",
+        "icon": "postgresql"
+      },
+      "tech-quarkus": {
+        "id": "tech-quarkus",
+        "name": "Quarkus",
+        "description": "Java services made for containers",
+        "url": "https://quarkus.io",
+        "icon": "quarkus"
+      },
+      "tech-redis": {
+        "id": "tech-redis",
+        "name": "Redis",
+        "description": "Data in memory, for caches and queues",
+        "url": "https://redis.io",
+        "icon": "redis"
+      },
+      "tech-rest": {
+        "id": "tech-rest",
+        "name": "REST",
+        "description": "Resources over HTTP",
+        "url": "https://developer.mozilla.org/docs/Glossary/REST",
+        "icon": "rest"
+      }
+    },
+    "teams": {
+      "team-base": {
+        "id": "team-base",
+        "name": "Platform",
+        "color": "#495057"
+      },
+      "team-book": {
+        "id": "team-book",
+        "name": "Book",
+        "color": "#c2255c"
+      },
+      "team-find": {
+        "id": "team-find",
+        "name": "Find",
+        "color": "#1971c2"
+      }
+    }
+  }
+}

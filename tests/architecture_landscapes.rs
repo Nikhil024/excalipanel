@@ -492,6 +492,7 @@ fn the_first_time_is_easy() {
     push(&mut h, "New architecture project");
     shot(&mut h, "122-start");
     push(&mut h, "Start with an example");
+    push(&mut h, "Checkout example");
     let first = model(&h);
     assert!(first.problems().is_empty() && first.dangling().is_empty(), "{:?}", first.problems());
     assert!(first.diagrams.len() >= 2);

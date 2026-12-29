@@ -23,7 +23,7 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// What the running app is known by. Tests have folders, and so apps, of their own.
 fn name(data_dir: Option<&Path>) -> Vec<u16> {
     let folder = data_dir.map(|d| d.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let name = format!("Local\\ExcalidrawRS-{:08x}", crc32fast::hash(folder.as_bytes()));
+    let name = format!("Local\\{}-{:08x}", crate::identity::NAME, crc32fast::hash(folder.as_bytes()));
     name.encode_utf16().chain([0]).collect()
 }
 

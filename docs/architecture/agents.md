@@ -10,33 +10,33 @@ What the app itself can ask an AI service about is in [AI in the app](ai.md).
 ## Connect
 
 The easiest way is **Preferences, AI**, which has a button for Claude Code, the Claude desktop app, Cursor and VS Code. By hand, have it
-start the program with `--mcp`. Below, put the full path of yours in place of `/path/to/excalidraw-rs`. On Windows that ends in
-`excalidraw-rs.exe`, and needs `\\` for each `\` in these files.
+start the program with `--mcp`. Below, put the full path of yours in place of `/path/to/excalipanel`. On Windows that ends in
+`excalipanel.exe`, and needs `\\` for each `\` in these files.
 
 **Claude Code**
 
 ```sh
-claude mcp add --scope user excalidraw -- /path/to/excalidraw-rs --mcp
+claude mcp add --scope user excalipanel -- /path/to/excalipanel --mcp
 ```
 
 **Codex**, in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.excalidraw]
-command = "/path/to/excalidraw-rs"
+[mcp_servers.excalipanel]
+command = "/path/to/excalipanel"
 args = ["--mcp"]
 ```
 
 **Cursor**, in `~/.cursor/mcp.json`, or in `.cursor/mcp.json` of a folder:
 
 ```json
-{ "mcpServers": { "excalidraw": { "command": "/path/to/excalidraw-rs", "args": ["--mcp"] } } }
+{ "mcpServers": { "excalipanel": { "command": "/path/to/excalipanel", "args": ["--mcp"] } } }
 ```
 
 **VS Code**, in `.vscode/mcp.json` of a folder, or with the command **MCP: Open User Configuration**:
 
 ```json
-{ "servers": { "excalidraw": { "type": "stdio", "command": "/path/to/excalidraw-rs", "args": ["--mcp"] } } }
+{ "servers": { "excalipanel": { "type": "stdio", "command": "/path/to/excalipanel", "args": ["--mcp"] } } }
 ```
 
 If the window isn't open yet, the first call opens it. If several are, the one you used last answers.

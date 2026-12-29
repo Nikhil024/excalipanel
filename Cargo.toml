@@ -2,10 +2,17 @@
 name = "excalidraw-rs"
 version = "1.7.0"
 edition = "2024"
-description = "Excalidraw's editor as a native app for Windows and Linux"
+description = "Excalidraw's editor with architecture models, as a native app for Windows and Linux. A fork of Excalidraw RS"
 license = "MIT"
+repository = "https://github.com/Nikhil024/excalipanel"
 readme = "README.md"
 publish = false
+autobins = false
+
+# the package still has the name of the app it was made from, but nobody sees that
+[[bin]]
+name = "excalipanel"
+path = "src/main.rs"
 
 [dependencies]
 arboard = "3.7.0"

@@ -19,6 +19,7 @@ use crate::convert::Switcher;
 use crate::flowchart::Way;
 use crate::geom::*;
 use crate::home::Home;
+use crate::identity;
 use crate::keys::{Action, Combo, Keys};
 use crate::lang::{self, fill, fill_plain, plain, t};
 use crate::hyperlink::LinkBox;
@@ -451,7 +452,7 @@ pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 pub fn default_data_dir() -> Option<PathBuf> {
-    Some(config_dir()?.join("excalidraw-rs"))
+    Some(config_dir()?.join(identity::ID))
 }
 
 /// Where programs keep their settings.
@@ -2151,8 +2152,8 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_secs(3));
         }
         let title = match self.home.open {
-            true => "Excalidraw RS".into(),
-            false => format!("{}{} - Excalidraw RS", if dirty { "*" } else { "" }, self.document_name()),
+            true => identity::NAME.into(),
+            false => format!("{}{} - {}", if dirty { "*" } else { "" }, self.document_name(), identity::NAME),
         };
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
@@ -2185,7 +2186,7 @@ impl eframe::App for App {
         if let Some(Err(e)) = update.map(|u| u.finish()) {
             let en = "The update couldn't be installed: {reason}";
             let text = fill_plain("app.cant_update", en, &[("reason", &e.to_string())]);
-            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Excalidraw RS").set_description(text).show();
+            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(identity::NAME).set_description(text).show();
         }
     }
 }

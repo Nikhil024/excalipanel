@@ -219,6 +219,10 @@ impl App {
         if large_button(ui, icons::FOLDER, t("app.open_file", "Open a file..."), &self.keys(Action::Open), false) {
             self.ask = Some(Ask::Open);
         }
+        // in a very low window they're only in the one for a new project
+        if ui.available_height() > 46.0 && large_button(ui, icons::STAR, t("arch.examples", "Architecture examples"), "", false) {
+            self.ask_template();
+        }
         ui.add_space(6.0);
         // files can be dropped anywhere, so it's no loss where there's no room
         if ui.available_height() < 64.0 || height < 300.0 {

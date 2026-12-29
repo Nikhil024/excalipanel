@@ -46,7 +46,7 @@ The ids are other ones each time.
   project was also opened in a real one, under X11 ([39](screenshots/39-real-window.png)). Nothing was
   tried on Windows, neither the installer nor a double click on an `.excalipanel` file
 - **A power cut** while saving. The file is synced and then put in place at once; only killing the app was tried
-- The installers don't tie `.excalipanel` files to the app yet. Open them from the app, or drop them on it
+- The installers tie `.excalipanel` files to the app [since phase 2](status-quality.md), but the one for Windows was never run
 - The texts of architecture projects are in English only
 
 ## Phase 1

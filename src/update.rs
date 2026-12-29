@@ -1,6 +1,7 @@
 //! Updates: finds newer releases of the app on GitHub, downloads and installs them.
 
 use crate::ai::{aside, unreachable};
+use crate::identity::{CHANNEL, ID, REPOSITORY};
 use crate::lang::{fill_plain, plain};
 use serde_json::Value;
 use std::io::{Cursor, Read};
@@ -10,13 +11,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-/// Where the newest release is described. A build for trying out updates can have another.
-const SOURCE: &str = match option_env!("EXCALIDRAW_RS_UPDATES") {
-    Some(s) => s,
-    None => "https://api.github.com/repos/Venom-a/excalidraw-rs/releases/latest",
+/// Where the newest release is described, if there's anything to look at. A build for trying out updates can have another.
+const SOURCE: Option<&str> = match option_env!("EXCALIPANEL_UPDATES") {
+    Some(s) => Some(s),
+    None => CHANNEL,
 };
-/// The same for people.
-pub const PAGE: &str = "https://github.com/Venom-a/excalidraw-rs/releases/latest";
+/// Whether anything is ever looked for.
+pub const IS_ON: bool = SOURCE.is_some();
+/// For people.
+pub const PAGE: &str = "https://github.com/Nikhil024/excalipanel/releases";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// More than any release will have.
@@ -90,7 +93,7 @@ pub(crate) fn get(source: &str, address: &str, seconds: u64) -> Result<ureq::htt
         .https_only(!is_here(source))
         .http_status_as_error(false)
         // GitHub wants to know a name
-        .user_agent("excalidraw-rs")
+        .user_agent(ID)
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_global(Some(Duration::from_secs(seconds)))
         .build()
@@ -109,25 +112,29 @@ pub(crate) fn get(source: &str, address: &str, seconds: u64) -> Result<ureq::htt
 fn find(source: &str, edition: Edition, version: &str) -> Result<Option<Release>, String> {
     let text = get(source, source, 30)?.body_mut().read_to_string().map_err(|e| unreachable(e.to_string()))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| unreachable(e.to_string()))?;
-    Ok(read(&v, edition, version))
+    Ok(read(source, &v, edition, version))
 }
 
-/// The release, if it's newer and has a file for this edition that can be checked.
-fn read(v: &Value, edition: Edition, version: &str) -> Option<Release> {
+/// The release, if it's newer and has a file for this edition that can be checked. It has to be one of this app: those of
+/// Excalidraw RS, which may have higher numbers, look the same but for their names and where they are.
+fn read(source: &str, v: &Value, edition: Edition, version: &str) -> Option<Release> {
     let tag = v["tag_name"].as_str()?;
     if number(tag)? <= number(version)? {
         return None;
     }
-    let file = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(edition.file())))?;
+    let named = |n: &str| n.strip_prefix(ID).is_some_and(|n| n.starts_with('-') && n.ends_with(edition.file()));
+    let file = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(named))?;
     let name = file["name"].as_str()?;
     let plain_name = name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
-    let page = v["html_url"].as_str().filter(|p| p.starts_with("https://github.com/")).unwrap_or(PAGE);
+    let ours = |a: &str| a.strip_prefix(REPOSITORY).is_some_and(|rest| rest.starts_with('/'));
+    let page = v["html_url"].as_str().filter(|p| ours(p)).unwrap_or(PAGE);
+    let address = file["browser_download_url"].as_str().filter(|a| ours(a) || is_here(source))?;
     let sha256 = file["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase();
     (plain_name && sha256.len() == 64).then(|| Release {
         version: tag.trim_start_matches('v').into(),
         page: page.into(),
         name: name.into(),
-        address: file["browser_download_url"].as_str().unwrap_or_default().into(),
+        address: address.into(),
         size: file["size"].as_u64().unwrap_or(0),
         sha256,
     })
@@ -172,7 +179,7 @@ fn download(source: &str, r: &Release, done: &AtomicU64) -> Result<Vec<u8>, Stri
 
 /// Where the installer waits to be started.
 fn folder() -> PathBuf {
-    std::env::temp_dir().join("excalidraw-rs-update")
+    std::env::temp_dir().join(format!("{ID}-update"))
 }
 
 /// Gives what to start once the app is closed.
@@ -219,7 +226,7 @@ fn replace(data: &[u8], program: &Path) -> std::io::Result<()> {
 fn unpack(zip: &[u8], program: &Path) -> std::io::Result<()> {
     let mut zip = zip::ZipArchive::new(Cursor::new(zip)).map_err(std::io::Error::other)?;
     let mut new = vec![];
-    zip.by_name("excalidraw-rs.exe").map_err(std::io::Error::other)?.take(LARGEST).read_to_end(&mut new)?;
+    zip.by_name(&format!("{ID}.exe")).map_err(std::io::Error::other)?.take(LARGEST).read_to_end(&mut new)?;
     let fresh = beside(program, ".new");
     std::fs::write(&fresh, new)?;
     // a running program can't be replaced, but it can be renamed
@@ -294,14 +301,15 @@ pub struct Updates {
 }
 
 impl Updates {
-    /// For the program that's running.
+    /// For the program that's running. None if there's nowhere to look, and then nothing is ever asked or offered.
     pub fn new() -> Option<Updates> {
+        let source = SOURCE?;
         // a copy that someone built themselves is theirs to replace
         #[cfg(not(windows))]
         crate::appimage::file()?;
         let program = program().ok()?;
         clean_up(&program);
-        Some(Updates::of(program, SOURCE))
+        Some(Updates::of(program, source))
     }
 
     pub fn of(program: PathBuf, source: &str) -> Updates {
@@ -427,7 +435,7 @@ mod tests {
 
     /// A folder with a program in it, for one test.
     fn place(files: &[&str]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("excalidraw-rs-update-{}", crate::model::new_id()));
+        let dir = std::env::temp_dir().join(format!("excalipanel-update-test-{}", crate::model::new_id()));
         for f in files {
             let p = dir.join(f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -453,25 +461,50 @@ mod tests {
     #[test]
     fn only_newer_releases_that_can_be_checked_count() {
         let release = |tag: &str, name: &str, digest: &str| {
-            json!({ "tag_name": tag, "assets": [{ "name": name, "digest": digest, "browser_download_url": "x", "size": 1 }] })
+            json!({ "tag_name": tag, "assets": [{ "name": name, "digest": digest, "size": 1,
+                "browser_download_url": format!("{REPOSITORY}/releases/download/{tag}/{name}") }] })
         };
         let good = format!("sha256:{}", "a".repeat(64));
-        let found = |tag: &str, name: &str, digest: &str| read(&release(tag, name, digest), Edition::Installed, "1.9.0").is_some();
-        assert!(found("v1.10.0", "a-setup.exe", &good) && found("2.0.0", "a-setup.exe", &good));
+        let found = |tag: &str, name: &str, digest: &str| read("https://api.github.com", &release(tag, name, digest), Edition::Installed, "1.9.0").is_some();
+        assert!(found("v1.10.0", "excalipanel-setup.exe", &good) && found("2.0.0", "excalipanel-setup.exe", &good));
         for tag in ["v1.9.0", "v1.8.9", "v0.10.10", "v1.10", "v1.10.0-beta", "latest", ""] {
-            assert!(!found(tag, "a-setup.exe", &good), "{tag}");
+            assert!(!found(tag, "excalipanel-setup.exe", &good), "{tag}");
         }
-        assert!(!found("v2.0.0", "a-portable.zip", &good) && !found("v2.0.0", "..\\a-setup.exe", &good));
-        assert!(!found("v2.0.0", "a-setup.exe", "sha256:abc") && !found("v2.0.0", "a-setup.exe", "md5:abc"));
+        assert!(!found("v2.0.0", "excalipanel-portable.zip", &good) && !found("v2.0.0", "excalipanel-..\\a-setup.exe", &good));
+        assert!(!found("v2.0.0", "excalipanel-setup.exe", "sha256:abc") && !found("v2.0.0", "excalipanel-setup.exe", "md5:abc"));
+    }
+
+    /// Q01: whatever Excalidraw RS releases, nothing comes of it, even if this app were to look there.
+    #[test]
+    fn releases_of_the_other_app_are_not_for_this_one() {
+        let good = format!("sha256:{}", "a".repeat(64));
+        let release = |id: &str, repository: &str| {
+            let files = ["-99.0.0-setup.exe", "-99.0.0-portable.zip", "-x86_64.AppImage"].map(|end| {
+                let name = format!("{id}{end}");
+                json!({ "name": name, "digest": good, "size": 1, "browser_download_url": format!("{repository}/releases/download/v99.0.0/{name}") })
+            });
+            json!({ "tag_name": "v99.0.0", "html_url": format!("{repository}/releases/tag/v99.0.0"), "assets": files })
+        };
+        use crate::identity::{UPSTREAM_ID, UPSTREAM_REPOSITORY};
+        for e in [Edition::Installed, Edition::Portable, Edition::AppImage] {
+            let found = |v: Value| read("https://api.github.com/repos/x/y/releases/latest", &v, e, VERSION);
+            let ours = found(release(ID, REPOSITORY)).unwrap();
+            assert!(ours.version == "99.0.0" && ours.page.starts_with(REPOSITORY) && ours.address.starts_with(REPOSITORY));
+            assert_eq!(found(release(UPSTREAM_ID, UPSTREAM_REPOSITORY)), None);
+            // nor one with only the names, or only the place
+            assert_eq!(found(release(ID, UPSTREAM_REPOSITORY)), None);
+            assert_eq!(found(release(ID, &format!("{REPOSITORY}-other"))), None);
+            assert_eq!(found(release(UPSTREAM_ID, REPOSITORY)), None);
+        }
     }
 
     #[test]
     fn a_portable_copy_is_replaced() {
         let dir = place(&["Mine.exe", "Mine.exe.old1", "licenses/LIBRARIES.txt", "LICENSE.txt", "a drawing.excalidraw"]);
         let program = dir.join("Mine.exe");
-        let files = [("excalidraw-rs.exe", "new"), ("LICENSE.txt", "new"), ("licenses\\LIBRARIES.txt", "new"), ("licenses/../../excalidraw-rs-outside.txt", "new"), ("extra.txt", "new")];
+        let files = [("excalipanel.exe", "new"), ("LICENSE.txt", "new"), ("licenses\\LIBRARIES.txt", "new"), ("licenses/../../excalipanel-outside.txt", "new"), ("extra.txt", "new")];
         let data = zipped(&files);
-        let mut u = Updates::of(program.clone(), &server("v99.0.0", "app-99.0.0-portable.zip", data.clone(), digest(&data)));
+        let mut u = Updates::of(program.clone(), &server("v99.0.0", "excalipanel-99.0.0-portable.zip", data.clone(), digest(&data)));
         assert_eq!(u.edition, Edition::Portable);
         // by itself, as it hasn't looked yet
         u.update(&egui::Context::default(), true);
@@ -482,7 +515,7 @@ mod tests {
         assert!(matches!(&u.state, State::Ready { start, .. } if *start == program) && u.newer() == Some("99.0.0"));
         let text = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap_or("none".into());
         assert_eq!([text("Mine.exe"), text("LICENSE.txt"), text("licenses/LIBRARIES.txt")], ["new", "new", "new"]);
-        assert_eq!([text("Mine.exe.old2"), text("Mine.exe.new"), text("extra.txt"), text("../excalidraw-rs-outside.txt")], ["old", "none", "none", "none"]);
+        assert_eq!([text("Mine.exe.old2"), text("Mine.exe.new"), text("extra.txt"), text("../excalipanel-outside.txt")], ["old", "none", "none", "none"]);
         clean_up(&program);
         let mut left: Vec<_> = dir.read_dir().unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
@@ -501,7 +534,7 @@ mod tests {
         std::fs::set_permissions(&program, PermissionsExt::from_mode(0o750)).unwrap();
         let mut running = std::fs::File::open(&program).unwrap();
         let data = b"\x7fELF....AI\x02 new".to_vec();
-        let mut u = Updates::of(program.clone(), &server("v99.0.0", "excalidraw-rs-x86_64.AppImage", data.clone(), digest(&data)));
+        let mut u = Updates::of(program.clone(), &server("v99.0.0", "excalipanel-x86_64.AppImage", data.clone(), digest(&data)));
         assert_eq!(u.edition, Edition::AppImage);
         u.look(&egui::Context::default(), true);
         wait(&mut u);
@@ -521,8 +554,8 @@ mod tests {
     #[test]
     fn a_damaged_download_changes_nothing() {
         let dir = place(&["a.exe"]);
-        let data = zipped(&[("excalidraw-rs.exe", "new")]);
-        let mut u = Updates::of(dir.join("a.exe"), &server("v99.0.0", "a-portable.zip", data, digest(b"something else")));
+        let data = zipped(&[("excalipanel.exe", "new")]);
+        let mut u = Updates::of(dir.join("a.exe"), &server("v99.0.0", "excalipanel-portable.zip", data, digest(b"something else")));
         u.look(&egui::Context::default(), true);
         wait(&mut u);
         let State::Available(r) = &u.state else { panic!("not found") };
@@ -554,11 +587,12 @@ mod tests {
     #[test]
     #[ignore]
     fn the_real_release_is_found_and_whole() {
+        let source = SOURCE.expect("updates are turned on");
         for edition in [Edition::Installed, Edition::Portable] {
-            let r = find(SOURCE, edition, "0.9.9").unwrap().unwrap();
+            let r = find(source, edition, "0.9.9").unwrap().unwrap();
             println!("{r:?}");
-            assert_eq!(download(SOURCE, &r, &AtomicU64::new(0)).unwrap().len() as u64, r.size);
-            assert!(find(SOURCE, edition, "999.0.0").unwrap().is_none());
+            assert_eq!(download(source, &r, &AtomicU64::new(0)).unwrap().len() as u64, r.size);
+            assert!(find(source, edition, "999.0.0").unwrap().is_none());
         }
     }
 }

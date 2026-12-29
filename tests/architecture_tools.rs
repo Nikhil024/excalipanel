@@ -809,10 +809,10 @@ fn the_real_program_passes_them_on() {
     use std::io::{BufRead, BufReader, Write};
     use std::process::{Command, Stdio};
     let home = folder("tools-stdio");
-    let data = home.join("excalidraw-rs");
+    let data = home.join("excalipanel");
     let mut h = start_in(Some(data), None);
     let project = checkout(&mut h);
-    let mut program = Command::new(env!("CARGO_BIN_EXE_excalidraw-rs")).arg("--mcp").env("XDG_CONFIG_HOME", &home).env("HOME", &home).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut program = Command::new(env!("CARGO_BIN_EXE_excalipanel")).arg("--mcp").env("XDG_CONFIG_HOME", &home).env("HOME", &home).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let (mut to, from) = (program.stdin.take().unwrap(), program.stdout.take().unwrap());
     let (send, answers) = std::sync::mpsc::channel();
     std::thread::spawn(move || BufReader::new(from).lines().map_while(Result::ok).for_each(|l| drop(send.send(serde_json::from_str::<Value>(&l).unwrap()))));

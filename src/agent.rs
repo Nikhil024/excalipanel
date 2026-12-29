@@ -37,7 +37,7 @@ type Answer = Result<Value, String>;
 
 // ------------------------------------------------------------------ the tools
 
-pub const INSTRUCTIONS: &str = "Draws in Excalidraw RS, a hand-drawn style whiteboard app open on the user's screen; \
+pub const INSTRUCTIONS: &str = "Draws in Excalipanel, a hand-drawn style whiteboard app open on the user's screen; \
 the user sees every change right away and can undo it. For flowcharts, architecture, processes, mind maps and other \
 boxes with arrows, use create_diagram: it places everything itself. Use add_elements for anything else, with \
 positions of your own: x grows to the right, y downwards, in pixels, and a box with a short label is about 160x70. \

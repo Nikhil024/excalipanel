@@ -383,8 +383,8 @@ fn full_model() -> Model {
     };
     let team =
         Team { id: s("team"), name: s("Payments"), color: s("#2f9e44"), description: s("Text"), extra: later() };
-    fn one<T>(id: &str, v: T) -> BTreeMap<Id, Arc<T>> {
-        BTreeMap::from([(id.into(), Arc::new(v))])
+    fn one<T>(id: &str, v: T) -> Shared<T> {
+        BTreeMap::from([(id.into(), Arc::new(v))]).into()
     }
     Model {
         landscape: Arc::new(landscape),

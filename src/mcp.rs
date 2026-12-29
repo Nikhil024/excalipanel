@@ -2,6 +2,7 @@
 //! its input and output, and passes on what's asked to the window, opening one if needed.
 
 use crate::agent;
+use crate::identity;
 use crate::link;
 use crate::model_tools;
 use serde_json::{Value, json};
@@ -46,7 +47,7 @@ impl<F: FnMut(&str, &Value, &str) -> Result<Value, String>> Server<F> {
                 json!({
                     "protocolVersion": version,
                     "capabilities": { "tools": {}, "prompts": {} },
-                    "serverInfo": { "name": "excalidraw-rs", "title": "Excalidraw RS", "version": env!("CARGO_PKG_VERSION") },
+                    "serverInfo": { "name": identity::ID, "title": identity::NAME, "version": env!("CARGO_PKG_VERSION") },
                     "instructions": format!("{}{}", agent::INSTRUCTIONS, model_tools::INSTRUCTIONS),
                 })
             }

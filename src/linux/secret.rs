@@ -22,7 +22,7 @@ fn key(make: bool) -> Option<Key> {
 }
 
 fn ask_keyring(make: bool) -> Result<Option<Key>, secret_service::Error> {
-    let about = HashMap::from([("application", "excalidraw-rs"), ("use", "saved keys")]);
+    let about = HashMap::from([("application", crate::identity::ID), ("use", "saved keys")]);
     let service = SecretService::connect(EncryptionType::Dh)?;
     let found = service.search_items(about.clone())?;
     let item = match (found.unlocked.into_iter().next(), found.locked.into_iter().next()) {
@@ -45,7 +45,7 @@ fn ask_keyring(make: bool) -> Result<Option<Key>, secret_service::Error> {
     if place.is_locked()? {
         place.unlock()?;
     }
-    place.create_item("Excalidraw RS", about, &new, true, "application/octet-stream")?;
+    place.create_item(crate::identity::NAME, about, &new, true, "application/octet-stream")?;
     Ok(Some(new))
 }
 

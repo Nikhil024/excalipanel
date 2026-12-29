@@ -172,7 +172,8 @@ fn settings(s: &Scene, look: &Look) -> Result<Settings, String> {
     let images = crate::raster::Images::default();
     let cx = crate::raster::Context { dark: look.dark, canvas: s.background(), files: &s.files, images: &images };
     let b = crate::raster::drawn_bounds(&s.elements, &cx).expand(PADDING);
-    let scale = look.width / b.width().max(1.0);
+    // sizes are rounded up, so a hair less gives exactly this many
+    let scale = (look.width - 1e-6) / b.width().max(1.0);
     // a very high one takes more memory than there may be
     if look.width * b.height() * scale > 120e6 {
         return Err(TOO_LARGE.into());
