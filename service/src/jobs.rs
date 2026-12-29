@@ -67,14 +67,16 @@ impl Service {
 pub async fn run(s: Arc<Service>) {
     tokio::spawn(crate::mail::run(s.clone()));
     loop {
+        crate::v1::jobs::go_on(&s);
         let t = s.clone();
         let done = tokio::task::spawn_blocking(move || {
             // each by itself, so that one that goes wrong doesn't keep the others from being done
             type Job = (&'static str, fn(&Service) -> Result<usize>);
-            let all: [Job; 10] = [
+            let all: [Job; 11] = [
                 ("backups", Service::back_up), ("weekly versions", Service::keep_due), ("what's deleted", Service::forget), ("comments", Service::mail_notices),
                 ("teams", Service::mend_teams), ("requests to join", Service::remind), ("domains", Service::look_at_domains),
                 ("activity", Service::fold_activity), ("what keys asked for", Service::keep_meters), ("what's settled", Service::forget_settled),
+                ("results", Service::forget_jobs),
             ];
             for (what, f) in all {
                 if let Err(e) = f(&t) {

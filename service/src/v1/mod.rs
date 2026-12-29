@@ -2,9 +2,13 @@
 //! come its address, what's checked before it, what it counts as, and its description in OpenAPI. So none of these can differ.
 
 mod call;
+mod diagrams;
 mod doc;
+mod flows;
+pub mod jobs;
 mod ledger;
 mod model;
+mod pictures;
 pub mod records;
 
 pub use call::{Answer, At, Call, Page, Paging};
@@ -138,7 +142,7 @@ impl Describe {
 
 /// All of them, by address.
 pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
-    let mut all: Vec<Operation> = [model::operations()].into_iter().flatten().collect();
+    let mut all: Vec<Operation> = [model::operations(), diagrams::operations(), flows::operations(), jobs::operations()].into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
     all
 });
@@ -148,11 +152,14 @@ pub struct Asked {
     work: Arc<Semaphore>,
     drawing: Arc<Semaphore>,
     doing: Arc<Mutex<HashSet<(String, String)>>>,
+    /// Imports, exports and pictures that somebody comes back for.
+    jobs: Arc<Semaphore>,
+    small: crate::links::Gate,
 }
 
 impl Default for Asked {
     fn default() -> Self {
-        Asked { work: Arc::new(Semaphore::new(12)), drawing: Arc::new(Semaphore::new(2)), doing: Arc::default() }
+        Asked { work: Arc::new(Semaphore::new(12)), drawing: Arc::new(Semaphore::new(2)), doing: Arc::default(), jobs: Arc::new(Semaphore::new(2)), small: Default::default() }
     }
 }
 
