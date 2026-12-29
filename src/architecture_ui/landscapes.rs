@@ -129,7 +129,7 @@ impl App {
     pub fn duplicate_landscape(&mut self) {
         self.settle();
         let Some(s) = self.session() else { return };
-        let name = fill("arch.copy_of", "{name} copy", &[("name", &s.model().landscape.name)]);
+        let name = fill("arch.name_of_copy", "{name} copy", &[("name", &s.model().landscape.name)]);
         let copy = s.project().duplicate(&name, &mut new_id, now_ms());
         self.show_project(Session::new(copy));
     }

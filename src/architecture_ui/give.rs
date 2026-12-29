@@ -489,7 +489,7 @@ impl App {
                 match self.given(g) {
                     Ok(b) => {
                         ui.ctx().copy_text(String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').into());
-                        self.tell(t("arch.copied", "It's on the clipboard"));
+                        self.tell(t("arch.on_clipboard", "It's on the clipboard"));
                     }
                     Err(e) => g.problem = Some(e),
                 }

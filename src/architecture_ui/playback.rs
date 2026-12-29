@@ -359,7 +359,7 @@ impl App {
                 if player.leads_to(m).is_ok() && first_button(ui, t("arch.follow", "Follow it"), vec2(96.0, height)).clicked() {
                     wanted = Some(Box::new(|p, m| p.follow(m)));
                 }
-                let skip = egui::Button::new(t("arch.skip", "Skip it")).min_size(vec2(80.0, height));
+                let skip = egui::Button::new(t("arch.skip_it", "Skip it")).min_size(vec2(80.0, height));
                 if ui.add_enabled(player.has_next(m), skip).clicked() {
                     wanted = Some(Box::new(|p, m| p.next(m)));
                 }

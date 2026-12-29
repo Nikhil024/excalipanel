@@ -495,7 +495,7 @@ fn flow(ui: &mut Ui, pieces: &[(String, &Span)], size: f32, heading: bool, width
                 let resp = ui.interact(spot, ui.scope_id().with(("link", salt, n)), Sense::click());
                 n += 1;
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, text.trim()));
-                let about = fill("arch.leads_to", "Leads to {address}", &[("address", address)]);
+                let about = fill("arch.leads_to_address", "Leads to {address}", &[("address", address)]);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(about).clicked() {
                     open = Some(address.clone());
                 }

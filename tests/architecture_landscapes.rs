@@ -80,7 +80,10 @@ fn domains_are_managed() {
     let of = |what: &str| gone.iter().find(|g| g.0 == what).map(|g| g.1.len()).unwrap_or_default();
     assert_eq!((of("Objects inside it"), of("Connections"), of("Diagrams inside it")), (3, 2, 2));
     shot(&mut h, "112-delete-domain");
+    // the window is in its place only once it was measured
+    h.run_steps(3);
     push(&mut h, "Delete everywhere");
+    h.run_steps(2);
     assert_eq!(model(&h).domains.len(), 1);
     assert!(h.state().diagram().is_none(), "the diagram in front went as well");
     h.state_mut().ask_delete(Kind::Domain, "finance");

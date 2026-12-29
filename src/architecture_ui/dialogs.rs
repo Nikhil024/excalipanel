@@ -192,7 +192,7 @@ impl App {
             }
             ArchitectureDialog::Details { kind, id, name, description, fresh, problem } => {
                 ui.set_width(400.0);
-                ui.heading(t("arch.details", "Name and description"));
+                ui.heading(t("arch.name_and_details", "Name and description"));
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 let enter = entered(ui, &edit);
                 if let Some(d) = description {

@@ -277,7 +277,7 @@ impl App {
                 out = Some(Wanted::NewGroup(d.scope.clone(), Some(d.id.clone())));
             }
             ui.separator();
-            if danger_item(ui, t("arch.delete", "Delete…")) {
+            if danger_item(ui, t("arch.delete_more", "Delete…")) {
                 out = Some(Wanted::Delete(Kind::Diagram, d.id.clone()));
             }
         };

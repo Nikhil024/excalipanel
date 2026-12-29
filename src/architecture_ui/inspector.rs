@@ -35,7 +35,7 @@ pub fn status_word(s: Status) -> &'static str {
         Status::Live => t("arch.live", "Live"),
         Status::Future => t("arch.future", "Future"),
         Status::Deprecated => t("arch.deprecated", "Deprecated"),
-        Status::Removed => t("arch.removed", "Removed"),
+        Status::Removed => t("arch.status_removed", "Removed"),
     }
 }
 

@@ -826,7 +826,7 @@ impl App {
             let (r, _) = ui.allocate_exact_size(vec2(18.0, 20.0), Sense::hover());
             paint_warning(ui.painter(), r.center());
             let n = all.len().to_string();
-            let text = if all.len() == 1 { t("arch.one_to_mend", "A step has to be mended").into() } else { fill("arch.to_mend", "{n} steps have to be mended", &[("n", &n)]) };
+            let text = if all.len() == 1 { t("arch.one_to_mend", "A step has to be mended").into() } else { fill("arch.n_to_mend", "{n} steps have to be mended", &[("n", &n)]) };
             ui.label(RichText::new(text).size(12.5));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.small_button(t("arch.show_it", "Show")).clicked() {
@@ -1051,7 +1051,7 @@ impl App {
             StepKind::Subflow { flow } => {
                 let name = |f: &Arc<Flow>| format!("{} ({})", f.name, m.name_of(Kind::Diagram, &f.diagram));
                 let all = m.flows.values().filter(|o| o.id != f.id).map(|f| (f.id.clone(), name(f))).collect();
-                let label = t("arch.leads_to", "Leads to");
+                let label = t("arch.leads_where", "Leads to");
                 if let Some(Picked::One(to)) = search_pick(ui, &salt, label, flow.as_ref(), t("arch.choose", "Choose…"), all, false) {
                     self.change_step_kind("Choose flow of step", &f.id, &s.id, StepKind::Subflow { flow: Some(to) });
                 }

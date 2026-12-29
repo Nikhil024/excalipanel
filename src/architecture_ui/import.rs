@@ -182,7 +182,7 @@ impl App {
                 for i in &found.issues[range] {
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, height - 4.0), Sense::click());
                     let place = match i.line {
-                        Some(l) => format!("{} · {}", i.path, fill("arch.line", "line {number}", &[("number", &l.to_string())])),
+                        Some(l) => format!("{} · {}", i.path, fill("arch.line_number", "line {number}", &[("number", &l.to_string())])),
                         None => i.path.clone(),
                     };
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {}", i.path, i.message)));
@@ -260,7 +260,7 @@ fn import_notes(ui: &mut Ui, notes: &[crate::architecture::Issue], line: &mut Op
     egui::CollapsingHeader::new(RichText::new(title).size(12.0)).id_salt("import notes").default_open(true).show(ui, |ui| {
         egui::ScrollArea::vertical().id_salt("notes").max_height(110.0).show(ui, |ui| {
             for n in notes {
-                let at = n.line.map(|l| fill("arch.line", "line {number}", &[("number", &l.to_string())])).unwrap_or_default();
+                let at = n.line.map(|l| fill("arch.line_number", "line {number}", &[("number", &l.to_string())])).unwrap_or_default();
                 let b = egui::Button::new(RichText::new(format!("{at}  {}", visual(&n.message))).size(12.0).weak()).frame(false).wrap();
                 if ui.add(b).clicked() {
                     *line = n.line;
