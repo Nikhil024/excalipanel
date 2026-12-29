@@ -133,9 +133,16 @@ impl Table {
     }
 
     /// Shows the heads, and with `row` those rows that are in view. That gets the number of the row, what it's in and
-    /// where its cells are.
+    /// where its cells are. Those there's no room for are `Rect::NOTHING`.
     pub(super) fn show(&mut self, ui: &mut Ui, cols: &[Col], rows: usize, mut row: impl FnMut(&mut Ui, usize, Rect, &[Rect])) {
         let width = ui.available_width() - 10.0;
+        // the last ones go first if there's no room, and the name never
+        let least = |cols: &[Col]| cols.iter().map(|c| if c.width > 0.0 { c.width } else { 64.0 - c.width * 16.0 }).sum::<f32>();
+        let mut there = cols.len();
+        while there > 1 && least(&cols[..there]) > width {
+            there -= 1;
+        }
+        let (all, cols) = (cols.len(), &cols[..there]);
         let fixed: f32 = cols.iter().map(|c| c.width.max(0.0)).sum();
         let shares: f32 = cols.iter().map(|c| (-c.width).max(0.0)).sum();
         let of = |c: &Col| if c.width > 0.0 { c.width } else { ((width - fixed) * -c.width / shares).max(40.0) };
@@ -146,7 +153,9 @@ impl Table {
                 x += of(c);
                 at
             };
-            cols.iter().map(cell).collect::<Vec<Rect>>()
+            let mut out: Vec<Rect> = cols.iter().map(cell).collect();
+            out.resize(all, Rect::NOTHING);
+            out
         };
         let (head, _) = ui.allocate_exact_size(vec2(width, 26.0), Sense::hover());
         let weak = ui.visuals().weak_text_color();
@@ -223,7 +232,7 @@ pub(super) fn cell(p: &Painter, r: Rect, text: &str, ink: Color32, size: f32) ->
 pub(super) fn pill(p: &Painter, r: Rect, text: &str, fill: Color32, ink: Color32) -> Option<Rect> {
     let g = p.layout_no_wrap(text.into(), FontId::proportional(11.5), ink);
     let at = Rect::from_min_size(pos2(r.left(), r.center().y - 9.0), vec2(g.size().x + 12.0, 18.0));
-    if at.right() > r.right() {
+    if !r.is_positive() || at.right() > r.right() {
         return None;
     }
     p.rect_filled(at, 5.0, fill);

@@ -681,4 +681,5 @@ fn the_pages_fit_in_the_dark_and_when_small() {
         turn(&mut h, p);
     }
     assert_eq!(h.state().page(), Some(Page::Objects));
+    assert!(h.query_by_label("Sort by Name").is_some() && h.query_by_label("Sort by Description").is_none(), "what there's no room for is left out");
 }

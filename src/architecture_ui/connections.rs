@@ -183,7 +183,9 @@ impl App {
                 Direction::Both => "M3 10 L17 10 M7 5.5 L3 10 L7 14.5 M13 5.5 L17 10 L13 14.5",
                 Direction::None => icons::LINE,
             };
-            icons::paint(ui.painter(), Rect::from_center_size(cells[2].center(), vec2(14.0, 14.0)), icon, weak, 1.2);
+            if cells[2].is_positive() {
+                icons::paint(ui.painter(), Rect::from_center_size(cells[2].center(), vec2(14.0, 14.0)), icon, weak, 1.2);
+            }
             if let Some(v) = &c.via {
                 cell(ui.painter(), cells[4], &visual(&name(v)), ink, 13.0);
             }

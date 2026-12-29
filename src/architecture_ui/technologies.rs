@@ -280,7 +280,7 @@ impl App {
             cell(ui.painter(), cells[0].with_min_x(cells[0].left() + 28.0), k.name, ink, 13.5);
             cell(ui.painter(), cells[1], k.category, weak, 12.5);
             cell(ui.painter(), cells[2], k.about, ink.gamma_multiply(0.8), 12.5);
-            if self.session().is_some_and(|s| technologies::in_model(s.model(), k).is_some()) {
+            if cells[3].is_positive() && self.session().is_some_and(|s| technologies::in_model(s.model(), k).is_some()) {
                 icons::paint(ui.painter(), square(cells[3].center().x, r, 14.0), icons::TICK, accent(ui.visuals().dark_mode), 1.6);
             }
             if resp.clicked() {

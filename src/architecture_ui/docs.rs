@@ -199,7 +199,7 @@ impl Writing {
                 let keys = key.map(|k| format!("Ctrl+{}", k.name())).unwrap_or_default();
                 let b = icon_button(ui, icon, &with_keys(name, &keys), false, writes, 28.0, "");
                 if m == Mark::List {
-                    icons::paint(ui.painter(), Rect::from_center_size(b.rect.center(), b.rect.size() * 0.55), LIST, ui.visuals().text_color(), 1.3);
+                    icons::paint(ui.painter(), Rect::from_center_size(b.rect.center(), b.rect.size() * 0.55), LIST, ui.visuals().text_color().gamma_multiply(if writes { 1.0 } else { 0.3 }), 1.3);
                 }
                 if writes && (b.clicked() || key.is_some_and(|k| ctx.input_mut(|i| i.consume_key(cmd, k)))) {
                     self.mark(&ctx, m);
