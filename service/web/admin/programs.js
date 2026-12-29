@@ -53,7 +53,7 @@ async function programsPage({ o, to }) {
   };
 
   return [
-    section('Keys', h('div', { class: 'head' }, h('p', { class: 'weak' }, 'With a key another program reads or changes landscapes over the API. ', h('a', { href: '/api/v1/openapi.json' }, 'What it can ask for')), add),
+    section('Keys', h('div', { class: 'head' }, h('p', { class: 'weak' }, 'With a key another program reads or changes landscapes over the API. ', h('a', { href: '/reference' }, 'What it can ask for')), add),
       !keysOn && h('p', { class: 'nothing' }, 'Keys don’t work, as other programs aren’t let in. That’s in the settings.'),
       keys.length === 0 ? nothing('No keys yet.') : h('ul', { class: 'list' }, keys.map(row))),
     usagePart(usage, keys),

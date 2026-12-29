@@ -722,6 +722,7 @@ async function account() {
 async function render() {
   const [, first, id, part = ''] = location.pathname.split('/');
   try {
+    if (first === 'reference') return await reference();
     if (!me) return signIn();
     me = await get('/me');
     frame();

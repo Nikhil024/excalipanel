@@ -134,3 +134,11 @@ code { font-family: ui-monospace, monospace; font-size: .9em; color: var(--weak)
 .choices { display: grid; gap: .45rem 1rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
 td code, td.end button { white-space: nowrap; }
 [hidden] { display: none !important; }
+
+/* ---- what programs can ask for ---- */
+.operation { border: 1px solid var(--line); border-radius: 10px; background: var(--card, transparent); margin-top: .5rem; }
+.operation summary { padding: .6rem .8rem; cursor: pointer; overflow-wrap: anywhere; }
+.operation .inside { padding: 0 .8rem .8rem; display: grid; gap: .5rem; overflow-x: auto; }
+.operation h4 { margin: .5rem 0 0; font-size: 1rem; }
+.operation td, .operation th { vertical-align: top; }
+.method { display: inline-block; min-width: 4.2rem; font: 650 .8rem ui-monospace, monospace; }

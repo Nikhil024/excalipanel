@@ -276,7 +276,7 @@ impl Service {
         checked(&a.diagram)?;
         a.draft.iter().chain(&a.object).try_for_each(|i| checked(i).map(drop))?;
         if !a.is_fine() {
-            return Err(Error::Bad("This isn't a place on a diagram.".into()));
+            return Err(Error::Bad("This isn't a place on a diagram. On an object, x and y go from 0 to 1 over its box.".into()));
         }
         let found = self.hub.look(landscape, |x| {
             let p = x.project();

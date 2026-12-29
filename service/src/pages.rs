@@ -19,6 +19,7 @@ const SCRIPT: &str = include_str!("../web/admin/app.js");
 const STYLE: &str = include_str!("../web/admin/app.css");
 const PROGRAMS: &str = include_str!("../web/admin/programs.js");
 const ASSISTANTS: &str = include_str!("../web/admin/assistants.js");
+const REFERENCE: &str = include_str!("../web/admin/reference.js");
 const ICON: &str = include_str!("../web/admin/icon.svg");
 
 /// Only what's from this server, and no script or style that's in the page itself.
@@ -33,12 +34,13 @@ pub fn api_routes() -> Router<App> {
 pub fn routes() -> Router<App> {
     let mut r = Router::new();
     // which page it is, is up to the script
-    for p in ["/", "/account", "/proposals", "/assistants/new", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
+    for p in ["/", "/account", "/proposals", "/assistants/new", "/reference", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
         r = r.route(p, get(page));
     }
     r.route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
         .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
         .route("/admin/assistants.js", get(async || file("text/javascript; charset=utf-8", ASSISTANTS)))
+        .route("/admin/reference.js", get(async || file("text/javascript; charset=utf-8", REFERENCE)))
         .route("/admin/app.css", get(async || file("text/css; charset=utf-8", STYLE)))
         .route("/admin/icon.svg", get(async || file("image/svg+xml", ICON)))
 }

@@ -445,6 +445,7 @@ fn a_nested_step_that_was_moved_is_so_in_the_app() {
     let after = list(&h);
     assert!(nth(&after, "Sends the receipt") < nth(&after, "Stores the order"), "{after:?}");
     assert!(after[nth(&after, "Sends the receipt")].starts_with("Step 4a.1:"), "{after:?}");
+    app::shot(&mut h, "416-a-step-that-was-moved");
     // and it's told in that order
     h.state_mut().play_flow("flow-order", None);
     h.run_steps(2);
