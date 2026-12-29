@@ -26,6 +26,10 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /** The shared landscapes of a server of Excalipanel. It can be used by several threads at once. */
 public final class Excalipanel extends Api {
@@ -106,7 +110,7 @@ public final class Excalipanel extends Api {
         for (int n = 1; ; n++) {
             HttpResponse<byte[]> a;
             try {
-                a = http.send(r, BodyHandlers.ofByteArray());
+                a = answer(r);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while waiting for the server", e);
@@ -126,6 +130,19 @@ public final class Excalipanel extends Api {
                 continue;
             }
             throw ApiException.of(a.statusCode(), fault(a.body()));
+        }
+    }
+
+    /** The whole answer, or nothing if it takes too long. The patience of a request alone ends with the head of an answer. */
+    private HttpResponse<byte[]> answer(HttpRequest r) throws IOException, InterruptedException {
+        CompletableFuture<HttpResponse<byte[]>> a = http.sendAsync(r, BodyHandlers.ofByteArray());
+        try {
+            return a.get(patience.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            a.cancel(true);
+            throw new IOException("It took too long", e);
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException io ? io : new IOException(e.getCause());
         }
     }
 

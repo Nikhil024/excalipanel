@@ -1001,7 +1001,7 @@ fn only_in_frames(d: &mut Diagram) {
 }
 
 /// Images with more dots than this aren't shown, as each of these takes 4 bytes of memory.
-const MOST_DOTS: u64 = 50_000_000;
+pub const MOST_DOTS: u64 = 50_000_000;
 
 /// An image as others may have it: nothing in it but what's seen. Programs put names, places and whole drawings into them, and an
 /// image that was cropped still has all of it. Nothing if it can't be read.

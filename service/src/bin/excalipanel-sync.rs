@@ -64,6 +64,7 @@ struct Answer {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let key = std::env::var("EXCALIPANEL_KEY").unwrap_or_default().trim().to_string();
+    let _ = KEY.set(key.clone());
     let mut out = String::new();
     let done = run(&args, &key, &mut out);
     print!("{}", without(&out, &key));
@@ -76,6 +77,8 @@ fn main() -> ExitCode {
     }
 }
 
+static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 /// Whatever is written goes through here, so that the key isn't in it, wherever it may have come back from.
 fn without(s: &str, key: &str) -> String {
     if key.len() < 8 { s.into() } else { s.replace(key, "(the key)") }
@@ -85,6 +88,8 @@ fn without(s: &str, key: &str) -> String {
 fn line(s: &str) -> String {
     let s: String = s.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') { ' ' } else { c }).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    // before it's cut, as half of it would be too much too
+    let s = without(&s, KEY.get().map_or("", String::as_str));
     if s.chars().count() > 160 { s.chars().take(160).collect::<String>() + "…" } else { s }
 }
 

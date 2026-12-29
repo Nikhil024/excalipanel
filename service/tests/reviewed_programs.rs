@@ -1,5 +1,4 @@
-//! What a review of the interfaces for other programs found: webhooks, imports, exports, pictures, the program for builds and the clients.
-//! Each test says what should be, and fails for as long as it isn't so.
+//! What a review of webhooks, imports, exports, pictures, the program for builds and the clients found, each with what shows that it's mended.
 
 mod support;
 use excalidraw_rs::architecture::*;

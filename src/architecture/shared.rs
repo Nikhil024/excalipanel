@@ -333,7 +333,10 @@ pub fn joined_whole(base: &Model, draft: Option<&Draft>, latest: &Model, command
     if !taken.is_empty() {
         return Err(Refusal::Both(taken));
     }
-    joined_as(base, draft, latest, commands, author, time, true)
+    let m = joined_as(base, draft, latest, commands, author, time, true)?;
+    // frames fit what's in them now, whoever put it there
+    let fit = super::refit_after(latest, &m);
+    if fit.is_empty() { Ok(m) } else { Ok(super::tried(&m, &fit, time)?) }
 }
 
 fn joined_as(base: &Model, draft: Option<&Draft>, latest: &Model, commands: &[Command], author: &str, time: i64, whole: bool) -> Result<Model, Refusal> {

@@ -76,11 +76,18 @@ impl Images {
     }
 }
 
+/// How many dots an image can have to be shown. A server that shows images of many people sets less.
+pub static MOST_DOTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(400_000_000);
+
 /// An image, turned as the camera noted.
 pub fn decode_upright(bytes: &[u8]) -> Option<image::DynamicImage> {
     use image::ImageDecoder;
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut decoder = reader.into_decoder().ok()?;
+    let (w, h) = decoder.dimensions();
+    if u64::from(w) * u64::from(h) > MOST_DOTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
     let orientation = decoder.orientation().ok();
     let mut img = image::DynamicImage::from_decoder(decoder).ok()?;
     if let Some(o) = orientation {

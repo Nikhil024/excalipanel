@@ -26,7 +26,7 @@ FIELDS = {
     "outside": {"id", "name"},
 }
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-PASSWORD = re.compile(r"://[^/\s:@]+:[^/\s@]+@")
+PASSWORD = re.compile(r"://[^/\s:@]*:[^/\s@]+@")
 
 
 class Wrong(Exception):

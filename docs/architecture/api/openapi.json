@@ -3312,7 +3312,7 @@
             ]
           },
           "error": {
-            "description": "For programs: `sign-in`, `not-found`, `not-allowed`, `bad-request`, `conflict`, `wrong`, `both`, `behind`, `too-many` or `broken`.",
+            "description": "For programs: `sign-in`, `not-found`, `not-allowed`, `bad-request`, `conflict`, `wrong`, `both`, `behind`, `too-many`, `busy` or `broken`.",
             "type": "string"
           },
           "message": {

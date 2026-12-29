@@ -17,7 +17,7 @@ public final class Fault extends Thing {
         return this;
     }
 
-    /** For programs: `sign-in`, `not-found`, `not-allowed`, `bad-request`, `conflict`, `wrong`, `both`, `behind`, `too-many` or `broken`. */
+    /** For programs: `sign-in`, `not-found`, `not-allowed`, `bad-request`, `conflict`, `wrong`, `both`, `behind`, `too-many`, `busy` or `broken`. */
     public String error() {
         return read("error", String.class);
     }

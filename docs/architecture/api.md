@@ -75,6 +75,7 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Idempotency-Key: ad
 | 410 | `behind` | Too much was changed since the expected revision |
 | 422 | `wrong` | The model can't be like this. `wrong` has the record, the field and a code |
 | 429 | `too-many` | Wait for as many seconds as `Retry-After` says |
+| 503 | `busy` | The same is still being done, by its `Idempotency-Key`. Ask again with it after `Retry-After` |
 
 ## Limits
 

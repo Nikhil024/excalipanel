@@ -187,6 +187,8 @@ pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
 pub struct Asked {
     work: Arc<Semaphore>,
     drawing: Arc<Semaphore>,
+    /// For files that are looked through, which can take a while.
+    reading: Arc<Semaphore>,
     doing: Arc<Mutex<HashSet<(String, String)>>>,
     /// Imports, exports and pictures that somebody comes back for.
     jobs: Arc<Semaphore>,
@@ -195,7 +197,7 @@ pub struct Asked {
 
 impl Default for Asked {
     fn default() -> Self {
-        Asked { work: Arc::new(Semaphore::new(12)), drawing: Arc::new(Semaphore::new(2)), doing: Arc::default(), jobs: Arc::new(Semaphore::new(2)), small: Default::default() }
+        Asked { work: Arc::new(Semaphore::new(12)), drawing: Arc::new(Semaphore::new(2)), reading: Arc::new(Semaphore::new(3)), doing: Arc::default(), jobs: Arc::new(Semaphore::new(2)), small: Default::default() }
     }
 }
 
@@ -279,6 +281,9 @@ async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<St
         Error::TooMany.into_response()
     };
     told(&mut r, &a);
+    if r.status() == StatusCode::SERVICE_UNAVAILABLE {
+        r.headers_mut().insert(header::RETRY_AFTER, 2.into());
+    }
     if r.status() == StatusCode::TOO_MANY_REQUESTS && a.fine {
         // it was too much for something else, such as another organization
         r.headers_mut().insert(header::RETRY_AFTER, a.again.into());
@@ -296,17 +301,27 @@ async fn done(o: &'static Operation, mut c: Call) -> Result<Response> {
     c.known()?;
     // an AI takes long, but not here
     let draws = o.meter == Meter::Export && o.id != "connections.suggest";
-    let gate = if draws { &c.s.asked.drawing } else { &c.s.asked.work };
-    let _turn = gate.clone().acquire_owned().await.map_err(|_| Error::TooMany)?;
+    let gate = if draws { c.s.asked.drawing.clone() } else if o.meter == Meter::Import { c.s.asked.reading.clone() } else { c.s.asked.work.clone() };
     let again = if o.method == Method::GET { None } else { c.idempotency()? };
-    let Some(again) = again else { return apart(move || c.carried_out(&o.does)?.response()).await };
-    let doing = {
-        let this = (c.key.id.clone(), again.clone());
-        if !c.s.asked.doing.lock().unwrap_or_else(|e| e.into_inner()).insert(this.clone()) {
-            return Err(Error::Conflict("The same is being done just now. Ask again in a moment.".into()));
-        }
-        Doing { all: c.s.asked.doing.clone(), this }
+    let turn = || async { gate.clone().acquire_owned().await.map_err(|_| Error::TooMany) };
+    let Some(again) = again else {
+        let _turn = turn().await?;
+        return apart(move || c.carried_out(&o.does)?.response()).await;
     };
+    // whoever asks again because it took too long gets the answer once it's there
+    let mut waited = 0;
+    let doing = loop {
+        let this = (c.key.id.clone(), again.clone());
+        if c.s.asked.doing.lock().unwrap_or_else(|e| e.into_inner()).insert(this.clone()) {
+            break Doing { all: c.s.asked.doing.clone(), this };
+        }
+        if waited > 300 {
+            return Err(Error::Busy);
+        }
+        waited += 1;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    };
+    let _turn = turn().await?;
     apart(move || {
         let _doing = doing;
         let own = if o.hides { c.secret()? } else { "" };

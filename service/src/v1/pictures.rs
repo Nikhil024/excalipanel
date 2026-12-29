@@ -145,10 +145,10 @@ pub(super) struct Thumbnail {
     pub path: String,
 }
 
-/// What tells one picture from another. An image never becomes another one, so its id is enough.
-fn print(s: &Scene) -> String {
+/// What tells one picture from another. In a landscape an image never becomes another one, so its id is enough there. Elsewhere it can be any.
+fn print(landscape: &str, s: &Scene) -> String {
     let all: Vec<_> = s.elements.iter().map(|e| e.to_json()).collect();
-    digest(json!([s.background(), all, s.files.keys().collect::<Vec<_>>()]).to_string().as_bytes())[..24].into()
+    digest(json!([landscape, s.background(), all, s.files.keys().collect::<Vec<_>>()]).to_string().as_bytes())[..24].into()
 }
 
 /// A state of a landscape, to be drawn once nobody has to wait for it.
@@ -170,7 +170,7 @@ pub(super) fn small(c: &Call, of: impl FnOnce(&Model) -> Result<Pictured>) -> Re
     let (m, r) = model(c, &l)?;
     let (d, flow) = of(&m)?;
     let s = scene(&c.s, &l, &m, &d, flow, None, Overlay::default())?;
-    let made = c.s.asked.small.picture((print(&s), format!("{w}x{h} {svg}"), dark), || {
+    let made = c.s.asked.small.picture((print(&l, &s), format!("{w}x{h} {svg}"), dark), || {
         if s.elements.is_empty() {
             return blank(&s, w, h, dark, svg);
         }
@@ -213,7 +213,7 @@ impl Serialize for Listed<'_> {
             Some(f) => (f, self.m.flows.get(f).map(|f| f.name.clone()).unwrap_or_default(), "flows"),
             None => (&self.d.id, self.d.name.clone(), "diagrams"),
         };
-        Thumbnail { id: id.clone(), name, print: print(&s), path: format!("/api/v1/landscapes/{}/{kind}/{id}/thumbnail{}", self.l, self.at) }.serialize(to)
+        Thumbnail { id: id.clone(), name, print: print(self.l, &s), path: format!("/api/v1/landscapes/{}/{kind}/{id}/thumbnail{}", self.l, self.at) }.serialize(to)
     }
 }
 

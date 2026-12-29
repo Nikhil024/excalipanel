@@ -820,7 +820,10 @@ impl Service {
 
     fn do_job(&self, j: &Due) -> std::result::Result<Outcome, Failure> {
         // whoever asked may have lost the right since
-        caller(&self.store.db(), &j.landscape, &j.user)?.check(j.asked.right())?;
+        let made = matches!(j.asked, Asked::Import { .. }) && self.store.done(&j.landscape, &j.id)?.is_some();
+        if !made {
+            caller(&self.store.db(), &j.landscape, &j.user)?.check(j.asked.right())?;
+        }
         self.job_is_at(&j.id, 20)?;
         let (made, revision) = match &j.asked {
             Asked::Import { known, draft, since } => return self.import(j, *known == KnownWord::Keep, draft.as_ref(), *since),

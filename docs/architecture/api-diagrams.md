@@ -49,6 +49,7 @@ Send the `Revision` you saw as `Expected-Revision`. Two can change the same diag
 | `x` of an object | `x` of it | `both`, with `placements.<id>.x`. Nothing of yours is done |
 | A drawn element | The same one, whatever of it | `both`, with `drawing.<id>` |
 | Anything of an object | It was taken off | `both` |
+| An object, which you take off | A line to it was drawn, or the other way around | `both`, with `edges.<id>` |
 
 If any part of it can't be done, nothing is. Objects that are laid out are laid out by what you saw, so they can end up on something that was added
 meanwhile.

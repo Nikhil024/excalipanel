@@ -359,7 +359,8 @@ impl Joining<'_> {
             if e.code == Code::AlreadyPlaced && there.edges.contains_key(&at) {
                 let of = &d.edges[&at].connection;
                 at = d.edges.values().find(|x| x.connection == *of && !there.edges.contains_key(&x.id)).map_or(at, |x| x.id.clone());
-            } else if !matches!(field, "from" | "to") || e.code != Code::MissingReference {
+            } else if self.whole || !matches!(field, "from" | "to") || e.code != Code::MissingReference {
+                // what goes without a word in the app is said to a program, which has nobody who'd see it
                 self.ask(Kind::Diagram, &e.id, &format!("edges.{at}"), Clash::Invalid(e.clone()));
             }
             if n.edges.remove(&at).is_none() {

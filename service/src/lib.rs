@@ -58,6 +58,8 @@ pub fn real_clock() -> Clock {
 
 impl Service {
     pub fn open(config: config::Config, clock: Clock) -> Result<Arc<Service>> {
+        // a small file can become an image that takes all memory
+        excalidraw_rs::raster::MOST_DOTS.store(shown::MOST_DOTS, std::sync::atomic::Ordering::Relaxed);
         let store = Arc::new(store::Store::open(&config.data.join("server.db"))?);
         // whoever began with a weekly version before this server was started never finished it
         store.db().execute("DELETE FROM due WHERE done = 0", [])?;

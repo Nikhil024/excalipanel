@@ -31,7 +31,8 @@ pub const TABLES: &str = "
 CREATE TABLE hooks (
   id TEXT PRIMARY KEY, organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, name TEXT NOT NULL, url TEXT NOT NULL, events TEXT NOT NULL,
   everywhere INTEGER NOT NULL, active INTEGER NOT NULL, off_why TEXT, salt TEXT NOT NULL, print TEXT NOT NULL, old_salt TEXT, old_ends INTEGER,
-  made_by TEXT NOT NULL, created INTEGER NOT NULL, edited INTEGER NOT NULL DEFAULT 0, worked INTEGER, failing INTEGER, why TEXT
+  made_by TEXT NOT NULL, created INTEGER NOT NULL, edited INTEGER NOT NULL DEFAULT 0, worked INTEGER, failing INTEGER, why TEXT,
+  asked TEXT
 ) STRICT;
 CREATE INDEX hooks_of ON hooks (organization);
 CREATE TABLE hook_landscapes (
@@ -475,7 +476,8 @@ impl Service {
         let url = f.url.as_ref().map(|u| self.config.outside.may_be(u)).transpose()?;
         // what was changed until now is told the way it was set until now
         if before.active {
-            self.gather_events()?;
+            self.gather_all(None)?;
+            self.gather_all(Some(id))?;
         }
         let key = self.hook_key(false)?;
         self.store.all(|t| {
@@ -525,7 +527,8 @@ impl Service {
     }
 
     /// Gives a webhook another secret. For some hours it can be signed with the one before too, to have time to change it.
-    pub fn change_hook_secret(&self, organization: &str, user: &str, id: &str, hours: u32) -> Result<String> {
+    /// If the same is asked for again, by its `request`, it isn't changed once more, and the secret isn't told a second time.
+    pub fn change_hook_secret(&self, organization: &str, user: &str, id: &str, hours: u32, request: &str) -> Result<Option<String>> {
         if hours > 7 * 24 {
             return Err(Error::Bad("The one before it can go on for a week at most.".into()));
         }
@@ -534,11 +537,13 @@ impl Service {
         self.store.all(|t| {
             admin(t, organization, user)?;
             there_is(t, organization, id)?;
-            t.execute("UPDATE hooks SET old_salt = CASE WHEN ?1 > 0 THEN salt END, old_ends = CASE WHEN ?1 > 0 THEN ?2 END, salt = ?3, print = ?4 WHERE id = ?5",
-                params![hours, self.now() + i64::from(hours) * HOUR, salt, print_of(&shown(&secret)), id])?;
-            Ok(())
-        })?;
-        Ok(shown(&secret))
+            if t.query_row("SELECT asked = ? FROM hooks WHERE id = ?", [request, id], |r| r.get::<_, Option<bool>>(0))? == Some(true) {
+                return Ok(None);
+            }
+            t.execute("UPDATE hooks SET old_salt = CASE WHEN ?1 > 0 THEN salt END, old_ends = CASE WHEN ?1 > 0 THEN ?2 END, salt = ?3, print = ?4, asked = ?6 WHERE id = ?5",
+                params![hours, self.now() + i64::from(hours) * HOUR, salt, print_of(&shown(&secret)), id, request])?;
+            Ok(Some(shown(&secret)))
+        })
     }
 
     /// Deletes one for good, with its history.
@@ -598,6 +603,12 @@ impl Service {
     /// Puts what was changed since the last time into the queue of each webhook that's told of it, and gives how many events that makes. How
     /// far it got is kept along with them, so each is there once, whatever is cut off.
     pub fn gather_events(&self) -> Result<usize> {
+        self.gather_all(None)
+    }
+
+    /// The same for one webhook only, and then to the end, however much is waiting.
+    fn gather_all(&self, only: Option<&str>) -> Result<usize> {
+        let most = if only.is_some() { i64::MAX } else { WAITING };
         // an organization that lets no programs in isn't talked about, and also isn't later
         const CLOSED: &str = "h.active AND COALESCE(json_extract(o.settings, '$.integrations'), 0) = 0";
         let closed: Vec<Id> = {
@@ -622,13 +633,13 @@ impl Service {
             let db = self.store.db();
             let q = "SELECT h.id, h.organization, l.id, COALESCE(x.seq, 0), h.events, h.edited FROM hooks h JOIN landscapes l ON l.organization = h.organization
                 LEFT JOIN hook_landscapes x ON x.hook = h.id AND x.landscape = l.id WHERE h.active AND l.seq > COALESCE(x.seq, 0) AND (h.everywhere OR x.chosen)
-                AND (SELECT count(*) FROM deliveries d WHERE d.hook = h.id AND d.state = 'waiting') < ? ORDER BY l.changed";
-            db.prepare_cached(q)?.query_map([WAITING], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?
+                AND (SELECT count(*) FROM deliveries d WHERE d.hook = h.id AND d.state = 'waiting') < ?1 AND (?2 IS NULL OR h.id = ?2) ORDER BY l.changed";
+            db.prepare_cached(q)?.query_map(params![most, only], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?
         };
         let mut made = 0;
         for (hook, organization, landscape, seq, events, edited) in behind {
             // one that's damaged doesn't keep others from theirs
-            match self.gather(&hook, &organization, &landscape, seq, &serde_json::from_str::<Vec<String>>(&events)?, edited) {
+            match self.gather(&hook, &organization, &landscape, seq, &serde_json::from_str::<Vec<String>>(&events)?, edited, most) {
                 Ok(n) => made += n,
                 Err(e) => eprintln!("events of {landscape}: {e}"),
             }
@@ -636,7 +647,7 @@ impl Service {
         Ok(made)
     }
 
-    fn gather(&self, hook: &str, organization: &str, landscape: &str, mut at: i64, events: &[String], edited: i64) -> Result<usize> {
+    fn gather(&self, hook: &str, organization: &str, landscape: &str, mut at: i64, events: &[String], edited: i64, most: i64) -> Result<usize> {
         let mut made = 0;
         loop {
             let rows: Vec<(i64, Option<String>, String)> = {
@@ -664,7 +675,7 @@ impl Service {
                     made += q.execute(params![hook, landscape, n.event, n.kind, n.record, n.name, seq, time, n.body, self.now()])?;
                 }
                 t.execute("INSERT INTO hook_landscapes (hook, landscape, seq, chosen) VALUES (?, ?, ?, 0) ON CONFLICT DO UPDATE SET seq = excluded.seq", params![hook, landscape, last])?;
-                Ok(rows.len() == 50 && t.query_row("SELECT count(*) FROM deliveries WHERE hook = ? AND state = 'waiting'", [hook], |r| r.get::<_, i64>(0))? < WAITING)
+                Ok(rows.len() == 50 && t.query_row("SELECT count(*) FROM deliveries WHERE hook = ? AND state = 'waiting'", [hook], |r| r.get::<_, i64>(0))? < most)
             })?;
             if !more {
                 return Ok(made);
@@ -904,7 +915,7 @@ pub struct Rotation {
 
 async fn change_secret(State(s): State<App>, method: Method, headers: HeaderMap, Path((o, h)): Path<(String, String)>, Json(r): Json<Rotation>) -> Result<Json<Value>> {
     let (me, o, h) = (me(&s, &headers, &method).await?, checked(&o)?, checked(&h)?);
-    apart(move || Ok(Json(json!({ "secret": s.change_hook_secret(&o, &me.user, &h, r.hours)? })))).await
+    apart(move || Ok(Json(json!({ "secret": s.change_hook_secret(&o, &me.user, &h, r.hours, &crate::new_id())? })))).await
 }
 
 async fn again(State(s): State<App>, method: Method, headers: HeaderMap, Path((o, h, e)): Path<(String, String, String)>) -> Result<StatusCode> {

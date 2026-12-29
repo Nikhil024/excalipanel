@@ -33,6 +33,8 @@ wrong with its line, and `nothing` is `true` if all of it is there already.
 result of the job is the same as that of the check.
 
 - `known=keep` leaves what's there already as it is
+- What was left out of an export as private isn't taken for a change when it comes back: such texts and links stay as they are
+- A file can have 20,000 rows, and objects can be in 100 others at most
 - **The same file again changes nothing**, as things are known by the ids in the file. The same `Idempotency-Key` gives the same job
 - **If anything is wrong, nothing is imported**
 - With `Expected-Revision` it's only done if nothing at all was changed since. Without it, it's worked out by how things are when it's its turn

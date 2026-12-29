@@ -92,7 +92,12 @@ pub fn operations() -> Vec<Operation> {
             .does(|c| Answer::json(c.s.hook(&c.key.organization, &c.key.id, &c.id("webhook")?)?)),
         op(Method::POST, "/webhooks", "webhooks.create", "Adds a webhook, and gives its secret this once").needs(Level::Admin).body::<NewHook>().gives::<WithSecret>()
             .does(|c| {
-                let (webhook, secret) = c.s.add_hook(&c.key.organization, &c.key.id, c.new_id(), &c.body()?)?;
+                let id = c.new_id();
+                // it was made, and only the answer got lost
+                if let Ok(webhook) = c.s.hook(&c.key.organization, &c.key.id, &id) {
+                    return Answer::made(WithSecret { webhook, secret: None });
+                }
+                let (webhook, secret) = c.s.add_hook(&c.key.organization, &c.key.id, id, &c.body()?)?;
                 // whoever asks again gets it without the secret, as that isn't kept
                 Ok(Answer::once(Answer::made(WithSecret { webhook: webhook.clone(), secret: Some(secret) })?, Answer::made(WithSecret { webhook, secret: None })?))
             }),
@@ -102,8 +107,8 @@ pub fn operations() -> Vec<Operation> {
             .does(|c| c.s.delete_hook(&c.key.organization, &c.key.id, &c.id("webhook")?).map(|()| Answer::Nothing)),
         op(Method::POST, "/webhooks/{webhook}/secret", "webhooks.secret", "Gives a webhook another secret").needs(Level::Admin).body::<Rotation>().gives::<Secret>()
             .does(|c| {
-                let secret = c.s.change_hook_secret(&c.key.organization, &c.key.id, &c.id("webhook")?, c.body::<Rotation>()?.hours)?;
-                Ok(Answer::once(Answer::json(Secret { secret: Some(secret) })?, Answer::json(Secret { secret: None })?))
+                let secret = c.s.change_hook_secret(&c.key.organization, &c.key.id, &c.id("webhook")?, c.body::<Rotation>()?.hours, &c.new_id())?;
+                Ok(Answer::once(Answer::json(Secret { secret })?, Answer::json(Secret { secret: None })?))
             }),
         op(Method::GET, "/webhook-events", "webhookEvents.list", "Lists what was sent in the last 30 days, the last first").like(&["organizations/webhook-events/list"]).needs(Level::Admin)
             .query::<Which>().lists::<Delivery>().does(list),

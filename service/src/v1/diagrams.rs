@@ -313,7 +313,12 @@ fn with_content(m: &Model, d: &Diagram, f: &Map<String, Value>, new_id: &mut dyn
                 merged(&mut p, &v);
                 n.placements.insert(id, part(d, &at, p)?);
             }
-            (false, false) => to_place.push((Some(id), object.into(), v)),
+            (false, false) => {
+                if to_place.iter().any(|p| p.1 == object) {
+                    return Err(wrong(Code::AlreadyPlaced, &d.id, &format!("{at}.object"), "An object is on a diagram once."));
+                }
+                to_place.push((Some(id), object.into(), v));
+            }
             _ => return Err(wrong(Code::InvalidField, &d.id, &at, "`x` and `y` go together.")),
         }
     }
@@ -335,6 +340,10 @@ fn with_content(m: &Model, d: &Diagram, f: &Map<String, Value>, new_id: &mut dyn
             merged(&mut p, v);
             let p: Placement = part(d, &at, p)?;
             n.placements.insert(p.id.clone(), p);
+        }
+        // one that's there already isn't laid out again
+        if let Some((Some(id), ..)) = to_place.iter().find(|p| p.0.as_ref().is_some_and(|id| !n.placements.contains_key(id))) {
+            return Err(wrong(Code::AlreadyPlaced, &d.id, &format!("placements.{id}.object"), "It's on the diagram already."));
         }
     }
     for (id, v) in parts(f, "edges") {
@@ -466,7 +475,11 @@ pub(super) fn change(c: &Call, landscape: &str, label: &str, f: impl FnOnce(&Mod
     if base > now {
         return Err(Error::Bad(format!("There's no revision {base} yet.")));
     }
-    let commands = c.s.hub.seen(landscape, base, at.draft.as_deref(), |m| Ok::<_, Error>(with_frames(m, f(m)?, c.s.now())))??;
+    let commands = c.s.hub.seen(landscape, base, at.draft.as_deref(), |m| {
+        let commands = f(m)?;
+        // if it's put together with what others did, the frames are fitted after that
+        Ok::<_, Error>(if base == now { with_frames(m, commands, c.s.now()) } else { commands })
+    })??;
     c.send(landscape, request, now, Deed::Change { draft: at.draft, label: label.into(), commands })?;
     Ok(())
 }

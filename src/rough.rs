@@ -615,10 +615,18 @@ fn pattern_fill(polys: &[Vec<Pt>], fill: Fill, o: &Options) -> OpSet {
     set(SetKind::FillSketch, ops)
 }
 
+/// How many lines fill an area at most, and how large one is in which they're looked for dot by dot.
+const MOST_LINES: f64 = 6000.0;
+const MOST_STEPS: f64 = 1e6;
+
 fn hachure_lines(polys: &[Vec<Pt>], angle: f64, o: &Options) -> Vec<[Pt; 2]> {
     let angle = angle + 90.0;
-    let gap = o.hachure_gap.max(0.1);
-    let mut step = 1.0;
+    // a huge area gets no more lines than a large one, or drawing it would never end
+    let all = polys.iter().flatten().filter(|p| p[0].is_finite() && p[1].is_finite());
+    let [x1, y1, x2, y2] = all.fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+    let across = (x2 - x1).max(0.0).hypot((y2 - y1).max(0.0));
+    let gap = o.hachure_gap.max(0.1).max(across / MOST_LINES);
+    let mut step = if across > MOST_STEPS { gap } else { 1.0 };
     if o.roughness >= 1.0 && o.rng.next() > 0.7 {
         step = gap;
     }

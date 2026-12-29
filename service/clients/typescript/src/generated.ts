@@ -847,7 +847,7 @@ export type Family = {
 export type Fault = {
   /** With `both`: what somebody else changed too since the expected revision. */
   both?: Array<unknown> | null;
-  /** For programs: `sign-in`, `not-found`, `not-allowed`, `bad-request`, `conflict`, `wrong`, `both`, `behind`, `too-many` or `broken`. */
+  /** For programs: `sign-in`, `not-found`, `not-allowed`, `bad-request`, `conflict`, `wrong`, `both`, `behind`, `too-many`, `busy` or `broken`. */
   error: string;
   /** For people. It can change. */
   message: string;

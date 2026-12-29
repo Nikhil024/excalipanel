@@ -19,6 +19,11 @@ pub const MOST_BYTES: usize = 8 << 20;
 pub const MOST_ROWS: usize = 20_000;
 const MOST_DEPTH: usize = 40;
 const MOST_TEXT: usize = 100_000;
+/// How long a name of a field can be, and how many values there can be. What's known about each takes much more than the file does.
+const MOST_NAME: usize = 500;
+const MOST_VALUES: usize = 1_500_000;
+/// How deep objects can be in each other. Groups can too, and nothing real comes close.
+const MOST_INSIDE: usize = 100;
 
 /// What to do with what's in the model already.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -92,16 +97,38 @@ impl Import {
     }
 }
 
-type Lines = HashMap<String, usize>;
+/// Where each value is, by its path. Only what tells one path from another is kept, as there can be a great many, and long ones.
+#[derive(Default)]
+struct Lines(HashMap<u64, u32>);
+
+/// What a path goes on with, after what it's made of so far. The whole of it at once comes to the same (FNV-1a).
+fn further(from: u64, s: &str) -> u64 {
+    s.bytes().fold(from, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+const NOTHING: u64 = 0xcbf2_9ce4_8422_2325;
+
+impl Lines {
+    fn of(&self, path: &str) -> Option<usize> {
+        self.0.get(&further(NOTHING, path)).map(|l| *l as usize)
+    }
+}
+
+impl From<HashMap<String, usize>> for Lines {
+    fn from(l: HashMap<String, usize>) -> Self {
+        Lines(l.into_iter().map(|(p, l)| (further(NOTHING, &p), l as u32)).collect())
+    }
+}
 
 /// Makes JSON of YAML. Scalars stay as they're written, so `no` and `1.10` are texts where a text is expected.
 struct Reader {
     /// The containers that aren't complete, each with its path and, in a map, the key that comes next.
-    stack: Vec<(Value, String, Option<String>)>,
+    stack: Vec<(Value, u64, Option<String>)>,
     out: Option<Value>,
     lines: Lines,
     error: Option<(usize, String)>,
     documents: usize,
+    values: usize,
 }
 
 const NUMBERS: [&str; 9] = ["version", "created", "updated", "exported", "revision", "x", "y", "width", "height"];
@@ -112,14 +139,18 @@ impl Reader {
         self.error.get_or_insert((m.line(), s.into()));
     }
 
-    fn path(&self) -> String {
+    fn path(&self) -> u64 {
         match self.stack.last() {
-            None => String::new(),
-            Some((Value::Array(l), p, _)) => format!("{p}[{}]", l.len()),
-            Some((_, p, Some(k))) if p.is_empty() => k.clone(),
-            Some((_, p, Some(k))) => format!("{p}.{k}"),
-            Some((_, p, None)) => p.clone(),
+            None => NOTHING,
+            Some((Value::Array(l), p, _)) => further(*p, &format!("[{}]", l.len())),
+            Some((_, p, Some(k))) if *p == NOTHING => further(*p, k),
+            Some((_, p, Some(k))) => further(further(*p, "."), k),
+            Some((_, p, None)) => *p,
         }
+    }
+
+    fn at(&mut self, path: u64, m: &Marker) {
+        self.lines.0.insert(path, m.line() as u32);
     }
 
     fn put(&mut self, v: Value, m: Marker) {
@@ -133,6 +164,7 @@ impl Reader {
                     }
                 }
                 None => match v {
+                    Value::String(s) if s.len() > MOST_NAME => self.fail(m, "a name is too long"),
                     Value::String(s) => *key = Some(s),
                     _ => self.fail(m, "a name was expected here"),
                 },
@@ -148,6 +180,10 @@ impl MarkedEventReceiver for Reader {
             return;
         }
         let is_key = matches!(self.stack.last(), Some((Value::Object(_), _, None)));
+        self.values += 1;
+        if self.values > MOST_VALUES {
+            return self.fail(m, "there's too much in it");
+        }
         match e {
             Event::Alias(_) => self.fail(m, "aliases (*) aren't allowed"),
             Event::DocumentStart => {
@@ -160,12 +196,12 @@ impl MarkedEventReceiver for Reader {
             Event::MappingStart(..) | Event::SequenceStart(..) if self.stack.len() >= MOST_DEPTH => self.fail(m, "it's nested too deep"),
             Event::MappingStart(..) => {
                 let p = self.path();
-                self.lines.insert(p.clone(), m.line());
+                self.at(p, &m);
                 self.stack.push((json!({}), p, None));
             }
             Event::SequenceStart(..) => {
                 let p = self.path();
-                self.lines.insert(p.clone(), m.line());
+                self.at(p, &m);
                 self.stack.push((json!([]), p, None));
             }
             Event::MappingEnd | Event::SequenceEnd => {
@@ -176,7 +212,7 @@ impl MarkedEventReceiver for Reader {
             Event::Scalar(s, style, ..) => {
                 let p = self.path();
                 if !is_key {
-                    self.lines.insert(p, m.line());
+                    self.at(p, &m);
                 }
                 let key = self.stack.last().and_then(|s| s.2.clone()).unwrap_or_default();
                 let plain = style == TScalarStyle::Plain;
@@ -217,9 +253,9 @@ fn parse(text: &str) -> Result<(Value, Lines), Issue> {
         if depth(&v) > MOST_DEPTH {
             return Err(whole(None, "It's nested too deep.".into()));
         }
-        return Ok((v, Lines::new()));
+        return Ok((v, Lines::default()));
     }
-    let mut r = Reader { stack: vec![], out: None, lines: Lines::new(), error: None, documents: 0 };
+    let mut r = Reader { stack: vec![], out: None, lines: Lines::default(), error: None, documents: 0, values: 0 };
     // one by one, as the reader's own way calls itself for each level, however deep it goes
     let mut p = Parser::new_from_str(text);
     let done = loop {
@@ -265,8 +301,8 @@ impl Lists<'_> {
         // the line of the field, or of what it's in
         let mut p = path;
         let line = loop {
-            if let Some(l) = self.lines.get(p) {
-                break Some(*l);
+            if let Some(l) = self.lines.of(p) {
+                break Some(l);
             }
             match p.rfind(['.', '[']) {
                 Some(i) => p = &p[..i],
@@ -333,7 +369,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             out.issues = c.issues;
             return out;
         }
-        let read = (std::mem::take(&mut c.file), std::mem::take(&mut c.lines));
+        let read = (std::mem::take(&mut c.file), Lines::from(std::mem::take(&mut c.lines)));
         c4 = Some(c.views);
         Ok(read)
     } else {
@@ -349,13 +385,28 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     if super::is_icepanel(&v) {
         (v, out.skipped) = super::from_icepanel(&v);
         // the places are those in our own format then
-        lines.clear();
+        lines = Lines::default();
         out.from_icepanel = true;
     }
     let Value::Object(file) = v else {
         out.issues.push(Issue { path: String::new(), line: None, message: "There's no model in this file.".into() });
         return out;
     };
+    // what's there already, by its name and by what it's called elsewhere. The first of several counts, as it would by looking through them
+    fn first<'a, K: std::hash::Hash + Eq, V: 'a>(all: impl Iterator<Item = (K, &'a V)>) -> HashMap<K, &'a V> {
+        let mut out = HashMap::new();
+        for (k, v) in all {
+            out.entry(k).or_insert(v);
+        }
+        out
+    }
+    let domains = first(m.domains.values().map(|x| (plain_name(&x.name), x)));
+    let tag_groups = first(m.tag_groups.values().map(|x| (plain_name(&x.name), x)));
+    let known_tags = first(m.tags.values().map(|x| ((x.group.clone(), plain_name(&x.name)), x)));
+    let known_technologies = first(m.technologies.values().map(|x| (plain_name(&x.name), x)));
+    let known_teams = first(m.teams.values().map(|x| (plain_name(&x.name), x)));
+    let objects_elsewhere = first(m.objects.values().filter_map(|x| Some((x.external_id.as_deref()?, x))));
+    let connections_elsewhere = first(m.connections.values().filter_map(|x| Some((x.external_id.as_deref()?, x))));
     let mut l = Lists { file: &file, lines: &lines, issues: vec![], count: 0 };
     match file.get("format").and_then(Value::as_str) {
         Some(FORMAT) => {}
@@ -413,7 +464,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         if !handle!(l, path, d.id) {
             continue;
         }
-        let there = m.domains.values().find(|x| own && x.id == d.id).or_else(|| m.domains.values().find(|x| plain_name(&x.name) == plain_name(&d.name)));
+        let there = m.domains.get(&d.id).filter(|_| own).or_else(|| domains.get(&plain_name(&d.name)).copied());
         match there {
             Some(x) => {
                 ids.insert(d.id.clone(), x.id.clone());
@@ -441,13 +492,15 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             }
         }
     }
+    // the roots of new ones
+    let roots: HashMap<Id, Id> = commands.iter().filter_map(|c| if let Command::Put { record: Record::Domain(d) } = c { Some((d.id.clone(), d.root.clone())) } else { None }).collect();
     let domains_in_file: Vec<Id> = file.get("domains").and_then(Value::as_array).into_iter().flatten().filter_map(|d| d.get("id")?.as_str().and_then(|i| ids.get(i)).cloned()).collect();
 
     for (path, g, _) in l.rows::<XTagGroup>("tagGroups") {
         if !handle!(l, path, g.id) {
             continue;
         }
-        let there = m.tag_groups.values().find(|x| plain_name(&x.name) == plain_name(&g.name));
+        let there = tag_groups.get(&plain_name(&g.name));
         let id = there.map_or_else(&mut *new_id, |x| x.id.clone());
         ids.insert(g.id.clone(), id.clone());
         if there.is_none() {
@@ -461,7 +514,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             if !handle!(l, path, t.id) {
                 continue;
             }
-            let there = m.tags.values().find(|x| x.group == id && plain_name(&x.name) == plain_name(&t.name));
+            let there = known_tags.get(&(id.clone(), plain_name(&t.name)));
             let tag = there.map_or_else(&mut *new_id, |x| x.id.clone());
             ids.insert(t.id.clone(), tag.clone());
             if there.is_none() {
@@ -476,7 +529,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         if !handle!(l, path, t.id) {
             continue;
         }
-        let there = m.technologies.values().find(|x| plain_name(&x.name) == plain_name(&t.name));
+        let there = known_technologies.get(&plain_name(&t.name));
         let id = there.map_or_else(&mut *new_id, |x| x.id.clone());
         ids.insert(t.id.clone(), id.clone());
         if there.is_none() {
@@ -490,7 +543,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         if !handle!(l, path, t.id) {
             continue;
         }
-        let there = m.teams.values().find(|x| plain_name(&x.name) == plain_name(&t.name));
+        let there = known_teams.get(&plain_name(&t.name));
         let id = there.map_or_else(&mut *new_id, |x| x.id.clone());
         ids.insert(t.id.clone(), id.clone());
         if there.is_none() {
@@ -503,17 +556,25 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
 
     let objects = l.rows::<XObject>("objects");
     let connections = l.rows::<XConnection>("connections");
-    let is_known = |id: &str, external: &Option<String>, of: &Option<String>, own_id: &str| {
-        let handle = external.as_deref().unwrap_or(id);
-        own && own_id == id || of.as_deref() == Some(handle)
-    };
+    // two that are called the same elsewhere would be one the next time
+    let mut handles: HashSet<&str> = HashSet::new();
+    let elsewhere: HashSet<&str> = objects.iter().filter_map(|(_, o, _)| o.external_id.as_deref()).collect();
+    for (path, o, _) in &objects {
+        let handle = o.external_id.as_deref().unwrap_or(&o.id);
+        // the same id twice is said below
+        if !handles.insert(handle) && elsewhere.contains(handle) {
+            l.issue(&format!("{path}.externalId"), format!("Something else in the file is called `{handle}` too."));
+        }
+    }
+    handles.clear();
     // all of them first, as they can refer to each other in any order
     let mut there: HashMap<Id, Arc<Object>> = HashMap::new();
     for (path, o, _) in &objects {
         if !handle!(l, path, o.id) {
             continue;
         }
-        let x = m.objects.values().find(|x| x.kind != ObjectKind::Root && is_known(&o.id, &o.external_id, &x.external_id, &x.id));
+        let elsewhere = objects_elsewhere.get(o.external_id.as_deref().unwrap_or(&o.id)).copied();
+        let x = [m.objects.get(&o.id).filter(|_| own), elsewhere].into_iter().flatten().filter(|x| x.kind != ObjectKind::Root).min_by(|a, b| a.id.cmp(&b.id));
         let id = x.map_or_else(&mut *new_id, |x| x.id.clone());
         if let Some(x) = x {
             there.insert(id.clone(), x.clone());
@@ -521,17 +582,13 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         ids.insert(o.id.clone(), id);
     }
     // what's referred to can also be in the model already
-    let outside = |s: &str| m.objects.values().find(|o| o.external_id.as_deref() == Some(s) || own && o.id == s).map(|o| o.id.clone());
+    let outside = |s: &str| [m.objects.get(s).filter(|_| own), objects_elsewhere.get(s).copied()].into_iter().flatten().map(|o| o.id.clone()).min();
     let find = |s: &str| ids.get(s).cloned().or_else(|| outside(s));
-    let is_domain = |id: &Id| m.domains.contains_key(id) || domains_in_file.contains(id);
-    let root_of = |domain: &Id, commands: &[Command]| -> Option<Id> {
-        let new = commands.iter().find_map(|c| match c {
-            Command::Put { record: Record::Domain(d) } if d.id == *domain => Some(d.root.clone()),
-            _ => None,
-        });
-        new.or_else(|| m.domains.get(domain).map(|d| d.root.clone()))
-    };
+    let is_domain = |id: &Id| m.domains.contains_key(id) || roots.contains_key(id);
+    let root_of = |domain: &Id| roots.get(domain).cloned().or_else(|| m.domains.get(domain).map(|d| d.root.clone()));
     let by_handle: HashMap<&str, &XObject> = objects.iter().map(|(_, o, _)| (o.id.as_str(), o)).collect();
+    let parents = chains(&objects, &by_handle, |o| o.parent.as_deref());
+    let groups_in_groups = chains(&objects, &by_handle, |o| o.group_parent.as_deref());
     let usual = domains_in_file.first().filter(|_| domains_in_file.len() == 1).cloned();
     let usual = usual.or_else(|| if domains_in_file.is_empty() { m.landscape.default_domain.clone().or_else(|| m.domains.keys().next().cloned()) } else { None });
     for (path, o, keys) in &objects {
@@ -556,14 +613,21 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         let parent = o.parent.as_ref().and_then(|p| need(&mut l, "parent", p));
         // the domain is that of the topmost one it's in
         let mut top = o;
-        let mut way: HashSet<&str> = HashSet::from([o.id.as_str()]);
-        while let Some(p) = top.parent.as_deref().and_then(|p| by_handle.get(p)) {
-            if !way.insert(&p.id) {
+        match parents.get(o.id.as_str()) {
+            Some(Chain::To(t, deep)) if *deep <= MOST_INSIDE => top = t,
+            Some(Chain::To(..)) => {
+                l.issue(&format!("{path}.parent"), format!("“{}” is in more than {MOST_INSIDE} others.", o.name));
+                fine.set(false);
+            }
+            Some(Chain::Round) => {
                 l.issue(&format!("{path}.parent"), format!("“{}” would be inside itself.", o.name));
                 fine.set(false);
-                break;
             }
-            top = p;
+            None => {}
+        }
+        if matches!(groups_in_groups.get(o.id.as_str()), Some(Chain::To(_, deep)) if *deep > MOST_INSIDE) {
+            l.issue(&format!("{path}.groupParent"), format!("“{}” is in more than {MOST_INSIDE} others.", o.name));
+            fine.set(false);
         }
         let outer = top.parent.as_ref().and_then(|p| find(p));
         let domain = match (&outer, &top.domain) {
@@ -584,7 +648,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         }
         let parent = match parent.filter(|p| !is_domain(p)) {
             Some(p) => Some(p),
-            None => root_of(&domain, &commands),
+            None => root_of(&domain),
         };
         if !fine.get() {
             continue;
@@ -605,7 +669,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                 keys.retain(|k| f.get(k).is_some());
                 let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
                 let changes = with_links(changes, &keys_said, &o.links, &x.links, new_id);
-                let mut note = |message: String| out.notes.push(Issue { path: path.clone(), line: lines.get(path).copied(), message });
+                let mut note = |message: String| out.notes.push(Issue { path: path.clone(), line: lines.of(path), message });
                 if c4.is_some() && known == Known::Update && changes.contains_key("name") {
                     note(format!("“{}” is {} here already, which gets this name. If it's something else, give it another name to refer to it by.", o.id, x.name));
                 }
@@ -681,7 +745,12 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         let tags: Vec<Id> = c.tags.iter().enumerate().filter_map(|(i, t)| need(&mut l, &format!("tags[{i}]"), t)).collect();
         let technologies: Vec<Id> = c.technologies.iter().enumerate().filter_map(|(i, t)| need(&mut l, &format!("technologies[{i}]"), t)).collect();
         let (Some(a), Some(b), true) = (a, b, fine.get()) else { continue };
-        let x = m.connections.values().find(|x| is_known(&c.id, &c.external_id, &x.external_id, &x.id));
+        let handle = c.external_id.as_deref().unwrap_or(&c.id);
+        if !handles.insert(handle) {
+            l.issue(&format!("{path}.externalId"), format!("Something else in the file is called `{handle}` too."));
+            continue;
+        }
+        let x = [m.connections.get(&c.id).filter(|_| own), connections_elsewhere.get(handle).copied()].into_iter().flatten().min_by(|a, b| a.id.cmp(&b.id));
         match x {
             Some(x) => {
                 let f = json!({
@@ -758,13 +827,51 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     out
 }
 
+/// Where a way up ends.
+enum Chain<'a> {
+    /// With the last one, and how many are on the way.
+    To(&'a XObject, usize),
+    Round,
+}
+
+/// What each object ends up in, each step looked at once, however long the ways are.
+fn chains<'a>(all: &'a [(String, XObject, Vec<String>)], by_handle: &HashMap<&'a str, &'a XObject>, up: impl Fn(&'a XObject) -> Option<&'a str>) -> HashMap<&'a str, Chain<'a>> {
+    let mut out: HashMap<&str, Chain> = HashMap::new();
+    for (_, o, _) in all {
+        let (mut way, mut on, mut now) = (vec![], HashSet::new(), o);
+        let end = loop {
+            match out.get(now.id.as_str()) {
+                Some(Chain::To(t, n)) => break Some((*t, *n)),
+                Some(Chain::Round) => break None,
+                None if !on.insert(now.id.as_str()) => break None,
+                None => way.push(now),
+            }
+            match up(now).and_then(|p| by_handle.get(p)) {
+                Some(p) => now = p,
+                None => {
+                    way.pop();
+                    out.insert(&now.id, Chain::To(now, 0));
+                    break Some((now, 0));
+                }
+            }
+        };
+        for (i, x) in way.into_iter().rev().enumerate() {
+            out.insert(&x.id, end.map_or(Chain::Round, |(t, n)| Chain::To(t, n + 1 + i)));
+        }
+    }
+    out
+}
+
 fn links(all: &[super::XLink], new_id: &mut dyn FnMut() -> Id) -> Vec<Link> {
     all.iter().map(|x| Link { id: new_id(), name: x.name.clone(), url: x.url.clone(), extra: Map::new() }).collect()
 }
 
 /// Adds the links to what's changed, if the file says any and they're others than those that are there.
 fn with_links(mut f: Map<String, Value>, said: &[String], now: &[super::exchange::XLink], was: &[Link], new_id: &mut dyn FnMut() -> Id) -> Map<String, Value> {
-    let same = now.len() == was.len() && now.iter().zip(was).all(|(a, b)| (&a.name, &a.url) == (&b.name, &b.url));
+    let is = |was: &[super::exchange::XLink]| now.len() == was.len() && now.iter().zip(was).all(|(a, b)| (&a.name, &a.url) == (&b.name, &b.url));
+    let all: Vec<_> = was.iter().map(|l| super::exchange::XLink { name: l.name.clone(), url: l.url.clone() }).collect();
+    // the same goes for links that were left out of an export
+    let same = is(&all) || is(&super::exchange::shared_links(was));
     if !same && said.iter().any(|k| k == "links") {
         f.insert("links".into(), serde_json::to_value(links(now, new_id)).expect("plain data"));
     }
@@ -791,7 +898,9 @@ fn usual_of(v: &Value) -> Value {
 /// The fields that the file has and that differ from what's there.
 fn pick(now: &Value, keys: &[String], was: impl Fn(&str) -> Value) -> Map<String, Value> {
     let fields = now.as_object().into_iter().flatten().filter(|(k, _)| keys.iter().any(|x| x == *k));
-    fields.filter(|(k, v)| was(k) != **v).map(|(k, v)| (k.clone(), v.clone())).collect()
+    // a text that comes back from an export without what's private is the one that's there
+    let same = |a: &Value, b: &Value| a == b || matches!((a, b), (Value::String(a), Value::String(b)) if super::redacted(a) == *b);
+    fields.filter(|(k, v)| !same(&was(k), v)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 fn act_on(commands: &mut Vec<Command>, kind: Kind, id: &str, changes: Map<String, Value>, known: Known) -> Action {

@@ -29,6 +29,17 @@ The second line needs Node, a JDK with Maven, and Python, and downloads packages
 | I17 Assistants | `assistants`: `reading_isnt_changing`, `changes_are_careful`, `a_proposal_changes_nothing_yet`, `a_code_does_once`; the official client by `programs.cjs` | [404](screenshots/404-letting-an-assistant-in.png), [405](screenshots/405-on-a-phone.png), [406](screenshots/406-what-somebody-let-in.png), [423](screenshots/423-assistants-connect.png) |
 | I18 Security assessment | `assessment`. [The mapping](api-assessment.md) | [424](screenshots/424-for-an-assessment.png) |
 
+## After two reviews
+
+Two who hadn't written it tried to break it, and found 36 things. All are mended, and what shows that is in `reviewed_api` and `reviewed_programs`. The worst were:
+
+- A key that only reads could stop the server for everybody, with a small file to import or a huge shape on a diagram
+- A small picture of a diagram could show an image of another organization, if both had the same drawing and the same id for it
+- What an assistant had shown for a proposal could be confirmed for how things are now
+- Assistants that somebody had let in came back with them, long after they had been taken out
+- An `Idempotency-Key` that was used again after a day did nothing, and said it had
+- A stale change could take lines of others along without a word
+
 ## Not shown, or not as asked
 
 - **Nothing ran outside of a test computer.** No webhook went over the internet, the examples for GitHub and GitLab were only run command by command, and the image wasn't built
