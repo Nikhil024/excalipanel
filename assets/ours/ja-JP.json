@@ -175,6 +175,8 @@
     "pptx_frames": "フレームごとに1スライド",
     "page_size": "ページサイズ",
     "page_as_drawn": "図面どおり",
+    "page_portrait": "縦向き",
+    "page_landscape": "横向き",
     "page_of": "{number} / {count} ページ",
     "page_before": "前のページ",
     "page_next": "次のページ",

@@ -3782,16 +3782,27 @@ fn slides_are_exported() {
     h.run_steps(3);
     assert!(h.query_by_label("Page 2 of 3").is_some());
     shot(&mut h, "export-pdf");
-    // on paper of a size, the way that fits
+    // on paper of a size, upright or not
     h.get_by_label("Page size").rect();
+    assert!(h.query_by_label("Portrait").is_none() && h.query_by_label("Landscape").is_none());
     h.get_by_value("As drawn").click();
     h.run_steps(3);
     shot(&mut h, "export-pdf-sizes");
     h.get_by_label("A4").click();
     h.run_steps(3);
-    let pdf = String::from_utf8_lossy(&h.state().export_pages(false).unwrap()).into_owned();
-    assert!(pdf.contains("/MediaBox [0 0 841.88976 595.27559]"), "{:?}", pdf.find("MediaBox").map(|i| &pdf[i..i + 40]));
+    let sized = |h: &H, size: &str| {
+        let pdf = String::from_utf8_lossy(&h.state().export_pages(false).unwrap()).into_owned();
+        assert_eq!(pdf.matches(&format!("/MediaBox [0 0 {size}]")).count(), 3, "{:?}", pdf.find("MediaBox").map(|i| &pdf[i..i + 40]));
+    };
+    sized(&h, "595.27559 841.88976");
     shot(&mut h, "export-pdf-a4");
+    h.get_by_label("Landscape").click();
+    h.run_steps(3);
+    sized(&h, "841.88976 595.27559");
+    shot(&mut h, "export-pdf-landscape");
+    h.get_by_label("Portrait").click();
+    h.run_steps(3);
+    sized(&h, "595.27559 841.88976");
     // everything on one
     h.get_by_label("One page per frame").click();
     h.run_steps(3);
@@ -3844,6 +3855,9 @@ fn export_and_general_in_other_languages() {
         for format in ["PDF", "PowerPoint"] {
             h.get_by_label(format).click();
             h.run_steps(3);
+            if let Some(Dialog::Export { settings, .. }) = &mut h.state_mut().dialog {
+                settings.paper = excalidraw_rs::export::Paper::A4;
+            }
             shot(&mut h, &format!("lang-{format}-{code}"));
         }
         // nothing is out of the window

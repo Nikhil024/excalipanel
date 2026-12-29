@@ -175,6 +175,8 @@
     "pptx_frames": "Satu slide per bingkai",
     "page_size": "Ukuran halaman",
     "page_as_drawn": "Sesuai gambar",
+    "page_portrait": "Potret",
+    "page_landscape": "Lanskap",
     "page_of": "Halaman {number} dari {count}",
     "page_before": "Halaman sebelumnya",
     "page_next": "Halaman berikutnya",

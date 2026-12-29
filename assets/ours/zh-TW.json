@@ -175,6 +175,8 @@
     "pptx_frames": "每個框架一張投影片",
     "page_size": "頁面大小",
     "page_as_drawn": "與繪圖相同",
+    "page_portrait": "直向",
+    "page_landscape": "橫向",
     "page_of": "第 {number} 頁，共 {count} 頁",
     "page_before": "上一頁",
     "page_next": "下一頁",

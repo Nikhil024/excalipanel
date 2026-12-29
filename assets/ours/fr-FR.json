@@ -175,6 +175,8 @@
     "pptx_frames": "Une diapositive par cadre",
     "page_size": "Format de page",
     "page_as_drawn": "Comme le dessin",
+    "page_portrait": "Portrait",
+    "page_landscape": "Paysage",
     "page_of": "Page {number} sur {count}",
     "page_before": "Page précédente",
     "page_next": "Page suivante",

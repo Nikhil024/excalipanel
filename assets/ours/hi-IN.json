@@ -175,6 +175,8 @@
     "pptx_frames": "हर फ़्रेम की एक स्लाइड",
     "page_size": "पेज का आकार",
     "page_as_drawn": "चित्र के अनुसार",
+    "page_portrait": "पोर्ट्रेट",
+    "page_landscape": "लैंडस्केप",
     "page_of": "पेज {number}, कुल {count}",
     "page_before": "पिछला पेज",
     "page_next": "अगला पेज",

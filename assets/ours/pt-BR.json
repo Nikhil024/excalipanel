@@ -175,6 +175,8 @@
     "pptx_frames": "Um slide por quadro",
     "page_size": "Tamanho da página",
     "page_as_drawn": "Como o desenho",
+    "page_portrait": "Retrato",
+    "page_landscape": "Paisagem",
     "page_of": "Página {number} de {count}",
     "page_before": "Página anterior",
     "page_next": "Próxima página",

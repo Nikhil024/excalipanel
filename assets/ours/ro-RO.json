@@ -175,6 +175,8 @@
     "pptx_frames": "Un diapozitiv pentru fiecare cadru",
     "page_size": "Dimensiunea paginii",
     "page_as_drawn": "Ca desenul",
+    "page_portrait": "Portret",
+    "page_landscape": "Peisaj",
     "page_of": "Pagina {number} din {count}",
     "page_before": "Pagina anterioară",
     "page_next": "Pagina următoare",

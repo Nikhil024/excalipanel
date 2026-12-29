@@ -175,6 +175,8 @@
     "pptx_frames": "Слайд на кожен фрейм",
     "page_size": "Розмір сторінки",
     "page_as_drawn": "За малюнком",
+    "page_portrait": "Книжкова",
+    "page_landscape": "Альбомна",
     "page_of": "Сторінка {number} з {count}",
     "page_before": "Попередня сторінка",
     "page_next": "Наступна сторінка",

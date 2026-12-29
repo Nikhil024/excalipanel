@@ -175,6 +175,8 @@
     "pptx_frames": "Snímek pro každý rám",
     "page_size": "Velikost stránky",
     "page_as_drawn": "Podle kresby",
+    "page_portrait": "Na výšku",
+    "page_landscape": "Na šířku",
     "page_of": "Stránka {number} z {count}",
     "page_before": "Předchozí stránka",
     "page_next": "Další stránka",

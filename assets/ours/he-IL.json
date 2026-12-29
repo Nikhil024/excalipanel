@@ -175,6 +175,8 @@
     "pptx_frames": "שקופית לכל מסגרת",
     "page_size": "גודל העמוד",
     "page_as_drawn": "לפי הציור",
+    "page_portrait": "לאורך",
+    "page_landscape": "לרוחב",
     "page_of": "עמוד {number} מתוך {count}",
     "page_before": "העמוד הקודם",
     "page_next": "העמוד הבא",

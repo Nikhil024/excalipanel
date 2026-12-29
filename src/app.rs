@@ -462,7 +462,7 @@ pub fn is_blocked(path: &Path, e: &std::io::Error) -> bool {
 }
 
 /// Why a file couldn't be saved.
-fn reason(path: &Path, e: &std::io::Error) -> String {
+pub fn reason(path: &Path, e: &std::io::Error) -> String {
     if is_blocked(path, e) { plain("app.blocked", "Windows stopped the app from saving").into() } else { e.to_string() }
 }
 
@@ -1061,7 +1061,7 @@ impl App {
         let cx = raster::Context { dark: s.dark, canvas: scene.background(), files: &scene.files, images: &self.canvas.images };
         let name = self.document_name();
         let pages = export::pages(&scene.elements, &name, &s, &cx)?;
-        if powerpoint { pptx::pptx(&pages, s.background, s.pictures, &cx) } else { Ok(pdf::pdf(&pages, &name, s.paper, s.background, &cx)) }
+        if powerpoint { pptx::pptx(&pages, s.background, s.pictures, &cx) } else { Ok(pdf::pdf(&pages, &name, s.page_size(), s.background, &cx)) }
     }
 
     pub fn export_svg(&self) -> Result<String, String> {

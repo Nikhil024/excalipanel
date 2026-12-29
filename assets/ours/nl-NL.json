@@ -175,6 +175,8 @@
     "pptx_frames": "Eén dia per kader",
     "page_size": "Paginaformaat",
     "page_as_drawn": "Zoals getekend",
+    "page_portrait": "Staand",
+    "page_landscape": "Liggend",
     "page_of": "Pagina {number} van {count}",
     "page_before": "Vorige pagina",
     "page_next": "Volgende pagina",

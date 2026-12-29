@@ -175,6 +175,8 @@
     "pptx_frames": "Jeden slajd na ramkę",
     "page_size": "Rozmiar strony",
     "page_as_drawn": "Jak rysunek",
+    "page_portrait": "Pionowo",
+    "page_landscape": "Poziomo",
     "page_of": "Strona {number} z {count}",
     "page_before": "Poprzednia strona",
     "page_next": "Następna strona",

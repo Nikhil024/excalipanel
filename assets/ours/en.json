@@ -175,6 +175,8 @@
     "pptx_frames": "One slide per frame",
     "page_size": "Page size",
     "page_as_drawn": "As drawn",
+    "page_portrait": "Portrait",
+    "page_landscape": "Landscape",
     "page_of": "Page {number} of {count}",
     "page_before": "Previous page",
     "page_next": "Next page",

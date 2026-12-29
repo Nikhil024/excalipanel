@@ -175,6 +175,8 @@
     "pptx_frames": "Diapositiba bat marko bakoitzeko",
     "page_size": "Orriaren tamaina",
     "page_as_drawn": "Marrazkiaren arabera",
+    "page_portrait": "Bertikala",
+    "page_landscape": "Horizontala",
     "page_of": "{number}. orria, guztira {count}",
     "page_before": "Aurreko orria",
     "page_next": "Hurrengo orria",

@@ -185,7 +185,7 @@ fn frames_become_pages() {
         let one = export::pages(&s.elements, "deck", &Settings { each_frame: false, ..Default::default() }, &cx).unwrap();
         assert_eq!(one.len(), 1);
         for paper in [export::Paper::AsDrawn, export::Paper::A4] {
-            let pdf = excalidraw_rs::pdf::pdf(&one, "one", paper, true, &cx);
+            let pdf = excalidraw_rs::pdf::pdf(&one, "one", Settings { paper, landscape: true, ..Default::default() }.page_size(), true, &cx);
             std::fs::write(format!("{dir}/deck-one-{paper:?}-{dark}.pdf"), pdf).unwrap();
         }
         std::fs::write(format!("{dir}/deck-one-{dark}.pptx"), excalidraw_rs::pptx::pptx(&one, true, false, &cx).unwrap()).unwrap();
@@ -193,7 +193,7 @@ fn frames_become_pages() {
         let names: Vec<_> = pages.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Shapes & <texts>", "Lines", "Tall", "Empty"]);
 
-        let pdf = excalidraw_rs::pdf::pdf(&pages, "Dëck", export::Paper::AsDrawn, true, &cx);
+        let pdf = excalidraw_rs::pdf::pdf(&pages, "Dëck", None, true, &cx);
         std::fs::write(format!("{dir}/deck-{dark}.pdf"), &pdf).unwrap();
         let find = |s: &str| pdf.windows(s.len()).filter(|w| *w == s.as_bytes()).count();
         assert_eq!((find("/Type /Page "), find("/Count 4"), find("/DCTDecode")), (4, 1, 1));
@@ -250,7 +250,7 @@ fn frames_become_pages() {
     let mut g = gallery();
     g.elements.retain(|e| e.kind != excalidraw_rs::model::Kind::Frame);
     let pages = export::pages(&g.elements, "All kinds", &Settings::default(), &cx).unwrap();
-    std::fs::write(format!("{dir}/gallery.pdf"), excalidraw_rs::pdf::pdf(&pages, "All kinds", export::Paper::AsDrawn, true, &cx)).unwrap();
+    std::fs::write(format!("{dir}/gallery.pdf"), excalidraw_rs::pdf::pdf(&pages, "All kinds", None, true, &cx)).unwrap();
     std::fs::write(format!("{dir}/gallery.pptx"), excalidraw_rs::pptx::pptx(&pages, true, false, &cx).unwrap()).unwrap();
 }
 

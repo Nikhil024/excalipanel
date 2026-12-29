@@ -175,6 +175,8 @@
     "pptx_frames": "Um diapositivo por moldura",
     "page_size": "Tamanho da página",
     "page_as_drawn": "Como o desenho",
+    "page_portrait": "Vertical",
+    "page_landscape": "Horizontal",
     "page_of": "Página {number} de {count}",
     "page_before": "Página anterior",
     "page_next": "Página seguinte",

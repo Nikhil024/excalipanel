@@ -175,6 +175,8 @@
     "pptx_frames": "Eitt lysbilete per ramme",
     "page_size": "Sidestorleik",
     "page_as_drawn": "Som teikna",
+    "page_portrait": "Ståande",
+    "page_landscape": "Liggande",
     "page_of": "Side {number} av {count}",
     "page_before": "Førre side",
     "page_next": "Neste side",

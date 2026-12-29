@@ -1,7 +1,7 @@
 //! PDF export: a page for each slide, drawn with lines and curves, so it's sharp at any size.
 
 use crate::color::{self, Rgba};
-use crate::export::{Page, Paper, shown_part};
+use crate::export::{Page, shown_part};
 use crate::geom::*;
 use crate::model::Element;
 use crate::raster::{self, Context};
@@ -203,12 +203,12 @@ impl Doc<'_> {
         format!("q\n{alpha}/X{form} Do\nQ\n")
     }
 
-    fn page(&mut self, page: &Page, paper: Paper, background: Option<Rgba>) -> usize {
+    fn page(&mut self, page: &Page, size: Option<(f64, f64)>, background: Option<Rgba>) -> usize {
         let (w, h) = (page.bounds.width().max(1.0), page.bounds.height().max(1.0));
         let k = UNIT.min(LARGEST / w.max(h));
         // in the middle of the paper, as large as it can be there
-        let (pw, ph) = paper.page(w, h).unwrap_or((w * k, h * k));
-        let k = if paper == Paper::AsDrawn { k } else { (pw / w).min(ph / h) };
+        let (pw, ph) = size.unwrap_or((w * k, h * k));
+        let k = if size.is_none() { k } else { (pw / w).min(ph / h) };
         let mut s = String::from("/R gs\n");
         if let Some(c) = background {
             s += &format!("q\n{}{} rg\n0 0 {} {} re f\nQ\n", self.alpha(c.3), rgb(c), real(pw), real(ph));
@@ -227,10 +227,11 @@ impl Doc<'_> {
     }
 }
 
-pub fn pdf(pages: &[Page], title: &str, paper: Paper, background: bool, cx: &Context) -> Vec<u8> {
+/// A PDF with pages of a size, or as large as what's on them.
+pub fn pdf(pages: &[Page], title: &str, size: Option<(f64, f64)>, background: bool, cx: &Context) -> Vec<u8> {
     let mut d = Doc { cx, objects: vec![vec![]; INFO], images: HashMap::new(), forms: vec![], alphas: BTreeSet::new() };
     let background = background.then(|| color::resolve(cx.canvas, cx.dark));
-    let made: Vec<String> = pages.iter().map(|p| format!("{} 0 R", d.page(p, paper, background))).collect();
+    let made: Vec<String> = pages.iter().map(|p| format!("{} 0 R", d.page(p, size, background))).collect();
     d.objects[CATALOG - 1] = format!("<< /Type /Catalog /Pages {PAGES} 0 R >>").into();
     d.objects[PAGES - 1] = format!("<< /Type /Pages /Count {} /Kids [{}] >>", made.len(), made.join(" ")).into();
     let used = d.images.values().flatten().chain(&d.forms);

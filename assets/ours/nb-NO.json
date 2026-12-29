@@ -175,6 +175,8 @@
     "pptx_frames": "Ett lysbilde per ramme",
     "page_size": "Sidestørrelse",
     "page_as_drawn": "Som tegnet",
+    "page_portrait": "Stående",
+    "page_landscape": "Liggende",
     "page_of": "Side {number} av {count}",
     "page_before": "Forrige side",
     "page_next": "Neste side",

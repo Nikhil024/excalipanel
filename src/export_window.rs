@@ -58,7 +58,7 @@ impl App {
         let room = Rect::from_min_max(r.min + vec2(MARGIN, MARGIN), r.max - vec2(MARGIN, 60.0));
 
         let paged = format.has_pages();
-        let key = format!("{format:?} {} {} {selection} {} {} {:?} {page}", s.background, s.dark, s.each_frame, self.front_tab(), s.paper);
+        let key = format!("{format:?} {} {} {selection} {} {} {:?} {} {page}", s.background, s.dark, s.each_frame, self.front_tab(), s.paper, s.landscape);
         if preview.as_ref().is_none_or(|p| p.key != key) {
             let scene = self.scope_of(*selection);
             let cx = Context { dark: s.dark, canvas: scene.background(), files: &scene.files, images: &self.canvas.images };
@@ -68,7 +68,7 @@ impl App {
                 pages = all.len();
                 shape = (*format == Format::PowerPoint).then(|| slide_size(&all));
                 let one = all.swap_remove((*page).min(pages - 1));
-                shape = shape.or_else(|| s.paper.page(one.bounds.width(), one.bounds.height()));
+                shape = shape.or_else(|| s.page_size());
                 (elements, bounds) = (one.elements, one.bounds);
             }
             let sharp = ui.ctx().pixels_per_point() as f64;
@@ -166,7 +166,7 @@ impl App {
                     Format::Png | Format::Svg => scales(ui, &mut s.scale),
                     Format::Pdf => {
                         toggle(ui, plain("app.pdf_frames", "One page per frame"), "", &mut s.each_frame, frames);
-                        papers(ui, &mut s.paper);
+                        papers(ui, s);
                     }
                     Format::PowerPoint => {
                         toggle(ui, plain("app.pptx_frames", "One slide per frame"), "", &mut s.each_frame, frames);
@@ -296,9 +296,7 @@ fn scales(ui: &mut Ui, now: &mut f64) {
         ui.spacing_mut().item_spacing.x = 4.0;
         let width = (ui.available_width() - 4.0 * (all.len() - 1) as f32) / all.len() as f32;
         for v in &all {
-            let edge = if v == now { Stroke::new(1.0, accent(ui.visuals().dark_mode)) } else { ui.visuals().window_stroke };
-            let b = egui::Button::selectable(v == now, format!("{v}×")).stroke(edge).frame_when_inactive(true);
-            if ui.add_sized(vec2(width, 28.0), b).clicked() {
+            if one_of(ui, &format!("{v}×"), v == now, width) {
                 *now = *v;
             }
         }
@@ -306,7 +304,15 @@ fn scales(ui: &mut Ui, now: &mut f64) {
     ui.add_space(4.0);
 }
 
-fn papers(ui: &mut Ui, now: &mut Paper) {
+/// A button next to others, of which one is chosen. Returns whether it was clicked.
+fn one_of(ui: &mut Ui, name: &str, on: bool, width: f32) -> bool {
+    let edge = if on { Stroke::new(1.0, accent(ui.visuals().dark_mode)) } else { ui.visuals().window_stroke };
+    let b = egui::Button::selectable(on, name).stroke(edge).frame_when_inactive(true).truncate();
+    ui.add_sized(vec2(width, 28.0), b).clicked()
+}
+
+/// The size of the pages, and which way they're turned if they have one.
+fn papers(ui: &mut Ui, s: &mut export::Settings) {
     let name = |p: Paper| match p {
         Paper::AsDrawn => t("app.page_as_drawn", "As drawn").to_string(),
         p => format!("{p:?}"),
@@ -314,11 +320,23 @@ fn papers(ui: &mut Ui, now: &mut Paper) {
     ui.horizontal(|ui| {
         ui.label(t("app.page_size", "Page size"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            egui::ComboBox::from_id_salt("paper").selected_text(name(*now)).width(130.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("paper").selected_text(name(s.paper)).width(130.0).show_ui(ui, |ui| {
                 for p in Paper::ALL {
-                    ui.selectable_value(now, p, name(p));
+                    ui.selectable_value(&mut s.paper, p, name(p));
                 }
             });
         });
     });
+    if s.paper != Paper::AsDrawn {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let width = (ui.available_width() - 4.0) / 2.0;
+            for (name, wide) in [(t("app.page_portrait", "Portrait"), false), (t("app.page_landscape", "Landscape"), true)] {
+                if one_of(ui, name, s.landscape == wide, width) {
+                    s.landscape = wide;
+                }
+            }
+        });
+        ui.add_space(4.0);
+    }
 }

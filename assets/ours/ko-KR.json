@@ -175,6 +175,8 @@
     "pptx_frames": "프레임마다 한 슬라이드",
     "page_size": "페이지 크기",
     "page_as_drawn": "그림 크기대로",
+    "page_portrait": "세로",
+    "page_landscape": "가로",
     "page_of": "{count}페이지 중 {number}페이지",
     "page_before": "이전 페이지",
     "page_next": "다음 페이지",

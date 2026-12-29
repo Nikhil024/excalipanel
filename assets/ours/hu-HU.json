@@ -175,6 +175,8 @@
     "pptx_frames": "Minden kerethez egy dia",
     "page_size": "Oldalméret",
     "page_as_drawn": "A rajz szerint",
+    "page_portrait": "Álló",
+    "page_landscape": "Fekvő",
     "page_of": "{number}. oldal, összesen {count}",
     "page_before": "Előző oldal",
     "page_next": "Következő oldal",

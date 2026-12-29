@@ -175,6 +175,8 @@
     "pptx_frames": "Her çerçeve için bir slayt",
     "page_size": "Sayfa boyutu",
     "page_as_drawn": "Çizildiği gibi",
+    "page_portrait": "Dikey",
+    "page_landscape": "Yatay",
     "page_of": "Sayfa {number} / {count}",
     "page_before": "Önceki sayfa",
     "page_next": "Sonraki sayfa",

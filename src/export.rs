@@ -20,6 +20,8 @@ pub struct Settings {
     /// Whether each frame gets a page or slide of its own.
     pub each_frame: bool,
     pub paper: Paper,
+    /// Whether paper lies on its long side.
+    pub landscape: bool,
     /// Whether the drawing goes into the picture, to go on with it later.
     pub drawing: bool,
 }
@@ -40,10 +42,10 @@ pub enum Paper {
 impl Paper {
     pub const ALL: [Paper; 7] = [Paper::AsDrawn, Paper::A3, Paper::A4, Paper::A5, Paper::Letter, Paper::Legal, Paper::Tabloid];
 
-    /// The page for something this wide and high, in points. It's turned to fit better.
-    pub fn page(self, w: f64, h: f64) -> Option<(f64, f64)> {
+    /// The short and the long side, in points.
+    fn sides(self) -> Option<(f64, f64)> {
         let mm = |v: f64| v * 72.0 / 25.4;
-        let (short, long) = match self {
+        Some(match self {
             Paper::AsDrawn => return None,
             Paper::A3 => (mm(297.0), mm(420.0)),
             Paper::A4 => (mm(210.0), mm(297.0)),
@@ -51,8 +53,14 @@ impl Paper {
             Paper::Letter => (612.0, 792.0),
             Paper::Legal => (612.0, 1008.0),
             Paper::Tabloid => (792.0, 1224.0),
-        };
-        Some(if w > h { (long, short) } else { (short, long) })
+        })
+    }
+}
+
+impl Settings {
+    /// How wide and high the pages of a PDF are, in points. None if that depends on what's on them.
+    pub fn page_size(&self) -> Option<(f64, f64)> {
+        self.paper.sides().map(|(short, long)| if self.landscape { (long, short) } else { (short, long) })
     }
 }
 
@@ -66,6 +74,7 @@ impl Default for Settings {
             pictures: false,
             each_frame: true,
             paper: Paper::AsDrawn,
+            landscape: false,
             drawing: false,
         }
     }

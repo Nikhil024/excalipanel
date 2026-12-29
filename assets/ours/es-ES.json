@@ -175,6 +175,8 @@
     "pptx_frames": "Una diapositiva por marco",
     "page_size": "Tamaño de página",
     "page_as_drawn": "Como el dibujo",
+    "page_portrait": "Vertical",
+    "page_landscape": "Horizontal",
     "page_of": "Página {number} de {count}",
     "page_before": "Página anterior",
     "page_next": "Página siguiente",

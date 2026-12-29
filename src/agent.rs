@@ -159,9 +159,10 @@ pub fn tools() -> Value {
                 "background": { "type": "boolean", "description": "Include the canvas background colour (default true)" },
                 "dark": { "type": "boolean", "description": "Export in dark mode (default false)" },
                 "padding": { "type": "number", "minimum": 0, "maximum": 500, "description": "Empty margin around the drawing in pixels (default 10)" },
-                "scale": { "type": "number", "minimum": 0.25, "maximum": 8, "description": "For PNG: pixel scale factor (default 2)" },
+                "scale": { "type": "number", "minimum": 0.25, "maximum": 8, "description": "For PNG and SVG: how many pixels there are for each one of the drawing (default 2)" },
                 "paper": { "type": "string", "enum": ["as_drawn", "a3", "a4", "a5", "letter", "legal", "tabloid"], "description": "For PDF: page size; as_drawn (default) fits each page tightly to the content" },
-                "each_frame": { "type": "boolean", "description": "For PDF: put each frame on its own page when frames exist (default true; set false to put everything on one page)" },
+                "landscape": { "type": "boolean", "description": "For PDF with a page size: pages are wider than high, which suits wide drawings (default false)" },
+                "each_frame": { "type": "boolean", "description": "For PDF: put each frame on its own page when frames exist, without what's outside of them (default true; set false to put everything on one page)" },
                 "embed_scene": { "type": "boolean", "description": "For PNG and SVG: include editable drawing data inside the file (default false)" },
             }), &["path"]), false, true),
     ])
@@ -1028,6 +1029,7 @@ impl App {
             None => defaults.scale,
         };
         let paper = choice(args, "paper", &PAPERS)?.unwrap_or(defaults.paper);
+        let landscape = flag(args, "landscape")?.unwrap_or(defaults.landscape);
         let each_frame = flag(args, "each_frame")?.unwrap_or(defaults.each_frame);
         let embed_scene = flag(args, "embed_scene")?.unwrap_or(defaults.drawing);
         if format == ExportFormat::Pdf && embed_scene {
@@ -1049,6 +1051,7 @@ impl App {
             padding,
             each_frame,
             paper,
+            landscape,
             drawing: embed_scene,
             ..defaults
         };
@@ -1057,6 +1060,7 @@ impl App {
             files: self.ed.scene.files.clone(),
             app_state: self.ed.scene.app_state.clone(),
         };
+        let mut left_out = 0;
         let (bytes, pages) = match format {
             ExportFormat::Pdf => {
                 let cx = raster::Context {
@@ -1068,12 +1072,14 @@ impl App {
                 let name = self.document_name();
                 let pages = export::pages(&scene.elements, &name, &s, &cx)?;
                 let count = pages.len();
-                (pdf::pdf(&pages, &name, s.paper, s.background, &cx), Some(count))
+                let shown: Ids = pages.iter().flat_map(|p| p.elements.iter().map(|e| e.id.clone())).collect();
+                let counts = |e: &&Arc<Element>| e.kind != Kind::Frame && e.container_id.is_none() && !shown.contains(&e.id);
+                left_out = scene.elements.iter().filter(counts).count();
+                (pdf::pdf(&pages, &name, s.page_size(), s.background, &cx), Some(count))
             }
             ExportFormat::Svg => {
-                let svg_s = export::Settings { scale: defaults.scale, ..s };
-                let drawing = svg_s.drawing.then(|| scene.to_file());
-                let svg = export::svg(&scene.elements, &scene.files, scene.background(), &svg_s, drawing.as_deref())?;
+                let drawing = s.drawing.then(|| scene.to_file());
+                let svg = export::svg(&scene.elements, &scene.files, scene.background(), &s, drawing.as_deref())?;
                 (svg.into_bytes(), None)
             }
             ExportFormat::Png => {
@@ -1083,7 +1089,7 @@ impl App {
             }
         };
         crate::app::write_file(&path, &bytes)
-            .map_err(|e| format!("{} can't be written: {e}", path.display()))?;
+            .map_err(|e| format!("{} can't be written: {}", path.display(), crate::app::reason(&path, &e)))?;
         self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &crate::app::file_name(&path))]));
         let mut out = json!({
             "exported": path,
@@ -1092,6 +1098,11 @@ impl App {
         });
         if let Some(n) = pages {
             out["pages"] = json!(n);
+        }
+        if left_out > 0 {
+            out["left_out"] = json!(left_out);
+            out["note"] = json!("Elements outside of the frames aren't in the PDF. Tell the user, \
+or use each_frame: false to have everything on one page");
         }
         Ok(out)
     }

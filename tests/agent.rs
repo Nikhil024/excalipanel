@@ -494,7 +494,9 @@ fn exporting() {
     assert_eq!(v["pages"], json!(1));
     let bytes = std::fs::read(&pdf).unwrap();
     let text = String::from_utf8_lossy(&bytes);
-    assert!(text.contains("/Count 1") && text.contains("595.27559"));
+    assert!(text.contains("/Count 1") && text.contains("/MediaBox [0 0 595.27559 841.88976]"));
+    a.ok("export_drawing", json!({ "path": pdf, "overwrite": true, "paper": "a4", "landscape": true }));
+    assert!(String::from_utf8_lossy(&std::fs::read(&pdf).unwrap()).contains("/MediaBox [0 0 841.88976 595.27559]"));
 
     // Subset export & uppercase extension
     let v = a.ok("export_drawing", json!({ "path": pdf_upper, "ids": ["a"] }));
@@ -520,8 +522,26 @@ fn exporting() {
     let embedded = excalidraw_rs::embed::drawing(&png_bytes).unwrap();
     assert!(Scene::parse(&embedded).is_ok());
 
+    // an SVG has the size that's asked for
+    let mut width = |scale: Value| {
+        let v = a.ok("export_drawing", json!({ "path": svg, "overwrite": true, "scale": scale }));
+        assert!(v["left_out"].is_null());
+        let text = std::fs::read_to_string(&svg).unwrap();
+        text.split(" width=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap()
+    };
+    let one = width(json!(1));
+    assert!((width(json!(3)) - 3.0 * one).abs() < 0.1 && (width(Value::Null) - 2.0 * one).abs() < 0.1);
+
+    // it's said when something isn't in a frame
+    a.ok("add_elements", json!({ "elements": [{ "type": "rectangle", "id": "out", "x": 900, "y": 40, "text": "Venku" }] }));
+    let v = a.ok("export_drawing", json!({ "path": pdf, "overwrite": true }));
+    assert_eq!((&v["pages"], &v["left_out"]), (&json!(2), &json!(1)));
+    let v = a.ok("export_drawing", json!({ "path": pdf, "overwrite": true, "each_frame": false }));
+    assert!(v["left_out"].is_null() && v["note"].is_null());
+
     // Validation errors
     a.fails("export_drawing", json!({}), "path is missing");
+    a.fails("export_drawing", json!({ "path": dir.join("none").join("a.png") }), "can't be written");
     a.fails("export_drawing", json!({ "path": "relative.pdf" }), "full path");
     a.fails("export_drawing", json!({ "path": dir.join("bad.docx") }), "Only .pdf, .svg and .png");
     a.fails("export_drawing", json!({ "path": folder }), "folder");

@@ -175,6 +175,8 @@
     "pptx_frames": "En bild per ram",
     "page_size": "Sidstorlek",
     "page_as_drawn": "Som ritat",
+    "page_portrait": "Stående",
+    "page_landscape": "Liggande",
     "page_of": "Sida {number} av {count}",
     "page_before": "Föregående sida",
     "page_next": "Nästa sida",

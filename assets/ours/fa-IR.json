@@ -175,6 +175,8 @@
     "pptx_frames": "یک اسلاید برای هر قاب",
     "page_size": "اندازه صفحه",
     "page_as_drawn": "به اندازه طرح",
+    "page_portrait": "عمودی",
+    "page_landscape": "افقی",
     "page_of": "صفحه {number} از {count}",
     "page_before": "صفحه قبلی",
     "page_next": "صفحه بعدی",

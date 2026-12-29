@@ -175,6 +175,8 @@
     "pptx_frames": "每个画框一张幻灯片",
     "page_size": "页面大小",
     "page_as_drawn": "与绘图一致",
+    "page_portrait": "纵向",
+    "page_landscape": "横向",
     "page_of": "第 {number} 页，共 {count} 页",
     "page_before": "上一页",
     "page_next": "下一页",

@@ -175,6 +175,8 @@
     "pptx_frames": "Ena prosojnica na okvir",
     "page_size": "Velikost strani",
     "page_as_drawn": "Kot je narisano",
+    "page_portrait": "Pokončno",
+    "page_landscape": "Ležeče",
     "page_of": "Stran {number} od {count}",
     "page_before": "Prejšnja stran",
     "page_next": "Naslednja stran",

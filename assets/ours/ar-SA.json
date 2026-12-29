@@ -175,6 +175,8 @@
     "pptx_frames": "شريحة لكل إطار",
     "page_size": "حجم الصفحة",
     "page_as_drawn": "كما رُسمت",
+    "page_portrait": "عمودي",
+    "page_landscape": "أفقي",
     "page_of": "الصفحة {number} من {count}",
     "page_before": "الصفحة السابقة",
     "page_next": "الصفحة التالية",

@@ -175,6 +175,8 @@
     "pptx_frames": "Eine Folie pro Rahmen",
     "page_size": "Seitengröße",
     "page_as_drawn": "Wie gezeichnet",
+    "page_portrait": "Hochformat",
+    "page_landscape": "Querformat",
     "page_of": "Seite {number} von {count}",
     "page_before": "Vorherige Seite",
     "page_next": "Nächste Seite",

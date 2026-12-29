@@ -175,6 +175,8 @@
     "pptx_frames": "Una diapositiva per cornice",
     "page_size": "Formato pagina",
     "page_as_drawn": "Come il disegno",
+    "page_portrait": "Verticale",
+    "page_landscape": "Orizzontale",
     "page_of": "Pagina {number} di {count}",
     "page_before": "Pagina precedente",
     "page_next": "Pagina successiva",
