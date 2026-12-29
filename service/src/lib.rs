@@ -7,9 +7,12 @@ pub mod error;
 pub mod hub;
 pub mod identity;
 pub mod jobs;
+pub mod links;
 pub mod orgs;
 pub mod policy;
+pub mod shown;
 pub mod store;
+pub mod viewer;
 
 pub use error::{Error, Result};
 
