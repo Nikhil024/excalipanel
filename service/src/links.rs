@@ -22,6 +22,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use tokio::sync::Semaphore;
 
 type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -37,6 +38,13 @@ const TRIES_FOR_LINK: usize = 60;
 /// How many links a landscape can have, and how many browsers can listen with one at once.
 const MOST: i64 = 500;
 const MOST_LISTENING: usize = 200;
+/// The same from one address, so that nobody takes all of these places.
+const MOST_FROM_ONE: usize = 40;
+/// How many requests with links are worked on at once, and for how many of these something is drawn.
+const WORKING: usize = 6;
+const DRAWING: usize = 2;
+/// About how much of what links show is kept in memory.
+const KEPT: usize = 100 << 20;
 
 /// Which model a link shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,8 +164,11 @@ struct Kept {
 }
 
 /// What's kept in memory for links that are used. Nothing in here lets anybody in.
-#[derive(Default)]
 pub struct Gate {
+    pub work: Arc<Semaphore>,
+    pub drawing: Arc<Semaphore>,
+    /// Whoever makes something has one of these, by what it is, so that the others wait for it and don't make it too.
+    turns: [Mutex<()>; 32],
     shown: Mutex<HashMap<Id, Kept>>,
     pictures: Mutex<Pictures>,
     tries: Mutex<HashMap<String, Vec<i64>>>,
@@ -178,9 +189,28 @@ fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+impl Default for Gate {
+    fn default() -> Self {
+        Gate {
+            work: Arc::new(Semaphore::new(WORKING)), drawing: Arc::new(Semaphore::new(DRAWING)), turns: std::array::from_fn(|_| Mutex::default()),
+            shown: Default::default(), pictures: Default::default(), tries: Default::default(), listening: Default::default(),
+        }
+    }
+}
+
 impl Gate {
+    fn turn(&self, what: &impl std::hash::Hash) -> std::sync::MutexGuard<'_, ()> {
+        use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+        let n = BuildHasherDefault::<DefaultHasher>::default().hash_one(what) as usize;
+        held(&self.turns[n % self.turns.len()])
+    }
+
     /// A picture that was drawn before, or a new one.
     pub fn picture(&self, which: Which, draw: impl FnOnce() -> Result<Vec<u8>>) -> Result<Arc<Vec<u8>>> {
+        if let Some(p) = held(&self.pictures).all.get(&which) {
+            return Ok(p.clone());
+        }
+        let _turn = self.turn(&which);
         if let Some(p) = held(&self.pictures).all.get(&which) {
             return Ok(p.clone());
         }
@@ -222,29 +252,34 @@ impl Gate {
     }
 
     /// Somebody begins to listen, until what this gives is dropped.
-    pub fn listens(self: &Arc<Self>, link: &str) -> Result<Listening, Shut> {
+    pub fn listens(self: &Arc<Self>, link: &str, from: &str) -> Result<Listening, Shut> {
         let mut all = held(&self.listening);
-        let n = all.entry(link.into()).or_default();
-        if *n >= MOST_LISTENING {
+        let one = format!("{link} {from}");
+        let n = |k: &str| all.get(k).copied().unwrap_or_default();
+        // without knowing where they come from all would be one
+        if n(link) >= MOST_LISTENING || from != "unknown" && n(&one) >= MOST_FROM_ONE {
             return Err(Shut::TooMany);
         }
-        *n += 1;
-        Ok(Listening { gate: self.clone(), link: link.into() })
+        let keys = [link.to_string(), one];
+        keys.iter().for_each(|k| *all.entry(k.clone()).or_default() += 1);
+        Ok(Listening { gate: self.clone(), keys })
     }
 }
 
 pub struct Listening {
     gate: Arc<Gate>,
-    link: Id,
+    keys: [String; 2],
 }
 
 impl Drop for Listening {
     fn drop(&mut self) {
         let mut all = held(&self.gate.listening);
-        if let Some(n) = all.get_mut(&self.link) {
-            *n -= 1;
-            if *n == 0 {
-                all.remove(&self.link);
+        for k in &self.keys {
+            if let Some(n) = all.get_mut(k) {
+                *n -= 1;
+                if *n == 0 {
+                    all.remove(k);
+                }
             }
         }
     }
@@ -290,12 +325,18 @@ pub fn reach(s: &Service, gate: &Gate, token: &str, session: Option<&str>) -> Re
     let (seq, found) = s.hub.look(&l.landscape, |x| (x.seq, model_of(x.project(), &l.source)))?;
     let (m, label) = found?;
     let embeds = !l.hosts.is_empty();
-    if let Some(k) = held(&gate.shown).get(&l.id).filter(|k| (k.seq, k.inside, k.embeds) == (seq, l.inside, embeds)) {
-        return Ok((l, k.shown.clone()));
+    let there = || held(&gate.shown).get(&l.id).filter(|k| (k.seq, k.inside, k.embeds) == (seq, l.inside, embeds)).map(|k| k.shown.clone());
+    if let Some(x) = there() {
+        return Ok((l, x));
+    }
+    let _turn = gate.turn(&l.id);
+    if let Some(x) = there() {
+        return Ok((l, x));
     }
     let x = Arc::new(Shown::new(&m, &l.what, l.inside, label, embeds, &l.salt).ok_or(Shut::Gone(PART_GONE))?);
     let mut all = held(&gate.shown);
-    if all.len() >= 64 {
+    // what's kept besides what's sent takes about three times as much
+    if all.len() >= 64 || all.values().map(|k| 4 * k.shown.json.len()).sum::<usize>() + 4 * x.json.len() > KEPT {
         all.clear();
     }
     all.insert(l.id.clone(), Kept { seq, inside: l.inside, embeds, shown: x.clone() });

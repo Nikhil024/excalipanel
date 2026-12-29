@@ -166,7 +166,8 @@ function wanted() {
   const v = (q.get('v') || '').split(',').map(Number);
   const known = (f) => {
     const [kind, id] = f.split(':');
-    return kind === 'status' ? id in statusWord : m.byId[kind]?.has(id);
+    if (kind === 'status') return Object.hasOwn(statusWord, id);
+    return ['tag', 'technology', 'team'].includes(kind) && m.byId[kind].has(id);
   };
   const list = (k) => (q.get(k) || '').split(',').filter((f) => f && known(f));
   return {

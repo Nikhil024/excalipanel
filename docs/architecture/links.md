@@ -34,10 +34,11 @@ notes of a version, ids of other programs, names that AI apps gave to things, se
 - **Links and addresses in texts**: only those to web pages. Paths of files, mail addresses, and links with a key or a password are taken out,
   also out of names, captions and what's drawn. That goes by how things are written, as for an [export](exchange.md#leaving-out-whats-private). It can't
   know that a name is a secret, or that a page is only for your own network. **Read what you give away**
-- **Images** have no notes in them, such as where a photo was taken. If one is cropped, only that part is sent. Vector images are
+- **Images** have no notes in them, such as where a photo was taken. If one is cropped, or sticks out of a frame, only the
+  part that's seen is sent. Large photos are made smaller, to what can be seen of them. Vector images are
   sent as dots, as there can be anything in them
-- **What's drawn but can't be seen**, because it was deleted or is fully clear, isn't sent. What lies behind something else is, as in any
-  picture
+- **What's drawn but can't be seen**, because it was deleted, is fully clear, or is outside of its frame, isn't sent. What lies behind something else is, as in any
+  picture, and so is all of a text that a frame only cuts through
 - **Ids**: a link has names of its own for all things. They're of no use with another link, and tell nothing
 
 ### When what it's for is gone

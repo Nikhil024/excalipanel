@@ -100,6 +100,8 @@ async fn file(Path((e, name)): Path<(String, String)>) -> Response {
 /// Looks at what a link shows, and makes an answer of it.
 async fn with<T: Send + 'static>(s: App, gate: Arc<Gate>, token: String, headers: &HeaderMap, f: impl FnOnce(&App, &links::Link, &Shown) -> Result<T, Error> + Send + 'static) -> Result<T, Shut> {
     let session = headers.get(SESSION).and_then(|h| h.to_str().ok()).map(str::to_string);
+    // however many ask, they leave room for the people who work here
+    let Ok(_turn) = gate.clone().work.clone().acquire_owned().await else { return Err(Shut::TooMany) };
     let done = tokio::task::spawn_blocking(move || {
         let (l, x) = links::reach(&s, &gate, &token, session.as_deref())?;
         // something that isn't in it isn't there, whatever else it may be
@@ -151,6 +153,8 @@ async fn model(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Pa
 async fn picture(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, d)): Path<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Response {
     let dark = q.contains_key("dark");
     let gate = g.clone();
+    // drawing takes a lot of memory, so not many are drawn at once
+    let Ok(_one) = g.drawing.clone().acquire_owned().await else { return answer(Err::<(), _>(Shut::TooMany)) };
     let made = with(s, g, t, &headers, move |s, l, x| {
         let of = l.landscape.clone();
         gate.picture((x.print.clone(), d.clone(), dark), || packed(x.picture(&d, dark, &|i| s.store.image(&of, i))?.as_bytes()))
@@ -202,7 +206,7 @@ async fn password(State(s): State<App>, e: Extensions, Extension(g): Gated, Exte
 
 /// Tells when something that this link shows was changed, and when it doesn't show anything any more. It never tells what it was, nor
 /// by whom, nor that something else was changed.
-async fn events(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
+async fn events(State(s): State<App>, e: Extensions, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
     let mut rights = s.hub.rights();
     let (s2, gate) = (s.clone(), g.clone());
     // listening begins before it's looked at, so nothing falls in between
@@ -214,7 +218,7 @@ async fn events(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, P
         Ok(b) => b,
         Err(e) => return answer(Err::<(), _>(e)),
     };
-    let one = match gate.listens(&id) {
+    let one = match gate.listens(&id, &from(&e, &headers)) {
         Ok(o) => o,
         Err(e) => return answer(Err::<(), _>(e)),
     };

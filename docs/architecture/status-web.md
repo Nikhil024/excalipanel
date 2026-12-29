@@ -33,6 +33,16 @@ If a field is added to what's sent, `ids_are_of_one_link_only` fails until someb
 
 The data is made up, and so are the people.
 
+## After a review
+
+Somebody who hadn't written it tried to get more out of a link than it shows, and to overload the server with one. That found 12 things, which are all mended. What shows
+that is in `service/tests/reviewed_links.rs`. The worst were:
+
+- With many visitors, each worked out all of the landscape again after every change, and members had to wait. Now it's done once for all, and visitors only
+  get a part of the server
+- A key or an address in a drawn text wasn't taken out if a line break went through it
+- Images kept what a frame hides, what was rubbed out of them, and small copies that cameras put in
+
 ## Not shown, or not as asked
 
 - **S06: Confluence, Notion, Miro and SharePoint weren't tried.** The notes on these are from what they're known to do

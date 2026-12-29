@@ -19,6 +19,7 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 excalidraw-rs = { path = ".." }
 flate2 = "1.1.11"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["system-config", "tokio"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 lettre = { version = "0.11.27", default-features = false, features = ["builder", "hostname", "ring", "rustls", "rustls-native-certs", "smtp-transport"] }
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
 rand = "0.10.5"
@@ -36,6 +37,5 @@ eframe = "0.38.1"
 egui = "0.38.1"
 egui_kittest = { version = "0.38.1", features = ["wgpu", "eframe"] }
 egui_system_font_provider = "0.38.1"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
 rsa = { version = "0.10", features = ["encoding"] }
 ureq = { version = "3.6", default-features = false, features = ["json"] }

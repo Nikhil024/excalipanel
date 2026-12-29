@@ -13,11 +13,12 @@ use excalidraw_rs::architecture::{
     Placement, Scope, Status, Step, StepKind, Style, Tag, TagGroup, Team, Technology, markdown, redacted, technologies, view,
 };
 use excalidraw_rs::export::{self, Settings};
-use excalidraw_rs::model::{Crop, Element, FileData, Files};
+use excalidraw_rs::model::{Crop, Element, FileData, Files, Kind as DrawnKind};
 use excalidraw_rs::raster::{self, Images};
+use excalidraw_rs::text;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// Which model a link shows, said to whoever looks at it. Nothing if it's how things are now.
@@ -156,7 +157,9 @@ fn allowed(m: &Model, what: &Scope, inside: bool) -> Option<Allowed> {
     // a diagram by itself doesn't tell of connections that somebody left off it
     let undrawn = !matches!(what, Scope::Flow(_)) && (inside || !matches!(what, Scope::Diagram(_)));
     let all = |a: &Allowed, id: &str| undrawn && a.objects.get(id) == Some(&Told::All);
-    for c in m.connections.values().filter(|c| all(&a, &c.from) && all(&a, &c.to)).cloned().collect::<Vec<_>>() {
+    let on_it: BTreeSet<&str> = if let Scope::Diagram(d) = what { m.diagrams[d].placements.values().map(|p| p.object.as_str()).collect() } else { BTreeSet::new() };
+    let left_off = |c: &Connection| on_it.contains(c.from.as_str()) && on_it.contains(c.to.as_str());
+    for c in m.connections.values().filter(|c| all(&a, &c.from) && all(&a, &c.to) && !left_off(c)).cloned().collect::<Vec<_>>() {
         a.connections.insert(c.id.clone(), Told::All);
     }
     for d in a.diagrams.clone().iter().filter_map(|d| m.diagrams.get(d)) {
@@ -207,8 +210,20 @@ fn drawn(list: &[Element]) -> Vec<Element> {
         (e.version, e.version_nonce, e.updated, e.locked) = (1, 0, 0, false);
         e.group_ids.clear();
         e.link = e.link.as_deref().and_then(|l| web_address(l, true));
-        for t in [&mut e.text, &mut e.original_text, &mut e.name] {
-            *t = t.as_deref().map(say);
+        e.name = e.name.as_deref().map(say);
+        // a text is drawn with line breaks, which can go through the middle of an address or a key. So it's looked at without them
+        if let Some(t) = e.text.clone() {
+            let first = e.original_text.clone().unwrap_or_else(|| t.clone());
+            let joined = t.replace('\n', "");
+            let (fine, fine_joined) = (say(&first), say(&joined));
+            let split = fine_joined != joined && (fine == first || e.original_text.is_none());
+            let whole = if split { fine_joined } else { fine };
+            if whole != first {
+                e.text = Some(text::wrap(e.font(), e.font_size.unwrap_or(20.0), &whole, e.width.max(40.0) + 1.0));
+            } else {
+                e.text = Some(say(&t));
+            }
+            e.original_text = Some(whole);
         }
         e
     }).collect()
@@ -655,12 +670,17 @@ impl Maker<'_> {
 
     fn object(&self, o: &Object) -> PObject {
         let m = self.m;
+        let whole = self.a.objects.get(&o.id) == Some(&Told::All);
+        // what something from elsewhere is in is only told where a diagram shows both
+        let on = |d: &Diagram, id: &str| d.placements.values().any(|p| self.id(&p.object) == id);
+        let me = self.id(&o.id);
+        let together = |other: &str| self.g.shown_in(&o.id).iter().filter_map(|d| m.diagrams.get(d)).any(|d| on(d, &me) && on(d, other));
         PObject {
             id: self.id(&o.id),
             name: o.name.clone(),
             kind: o.kind,
             word: view::kind_name(o),
-            parent: self.around(o),
+            parent: self.around(o).filter(|p| whole || together(p)),
             domain: Some(&o.domain).filter(|d| m.domains.contains_key(*d)).map(|d| self.id(d)),
             status: o.status,
             caption: o.caption.clone(),
@@ -669,8 +689,8 @@ impl Maker<'_> {
             tags: self.ids(&o.tags, |t| m.tags.contains_key(t)),
             technologies: self.ids(&o.technologies, |t| m.technologies.contains_key(t)),
             teams: self.ids(&o.teams, |t| m.teams.contains_key(t)),
-            groups: self.ids(&o.groups, |g| self.known(g)),
-            whole: self.a.objects.get(&o.id) == Some(&Told::All),
+            groups: self.ids(&o.groups, |g| self.known(g) && (whole || together(&self.id(g)))),
+            whole,
         }
     }
 
@@ -889,7 +909,9 @@ impl Shown {
         };
         let json = |v: &Projection| serde_json::to_vec(v).expect("plain data");
         // the drawing isn't in what's sent, so it's looked at as well
-        let own = serde_json::to_vec(&model).expect("plain data");
+        // but not at what only holds things together, as a change of that is nobody's business
+        let held: Vec<_> = model.objects.values().filter(|o| x.known(&o.id)).map(|o| (&o.id, model.above(&o.id).len(), &o.icon, &o.groups)).collect();
+        let own = serde_json::to_vec(&(model.diagrams.values().map(|d| &**d).collect::<Vec<_>>(), held)).expect("plain data");
         projection.print = names.of(&["print", &digest(&json(&projection)), &digest(&own)]);
         let about = serde_json::json!({ "title": projection.title, "what": projection.what, "label": projection.label, "embeds": embeds, "start": projection.start }).to_string();
         let diagrams = model.diagrams.keys().map(|d| (names.record(d), d.clone())).collect();
@@ -909,10 +931,11 @@ impl Shown {
         let mut d = (**d).clone();
         let mut files = Files::new();
         let mut n = 0;
+        only_in_frames(&mut d);
         for e in d.under.iter_mut().chain(&mut d.drawing) {
             let Some(id) = e.file_id.clone() else { continue };
             n += 1;
-            let Some((f, crop)) = image(&id)?.and_then(|f| clean(&f, e.crop.as_ref())) else {
+            let Some((f, crop)) = image(&id)?.and_then(|f| clean_for(&f, e.crop.as_ref(), Some([e.width, e.height]))) else {
                 e.file_id = None;
                 continue;
             };
@@ -922,7 +945,7 @@ impl Shown {
         }
         let on: BTreeSet<&Id> = d.placements.values().filter_map(|p| self.model.objects.get(&p.object)).filter_map(|o| technologies::shown_on(&self.model, o)).filter(|t| t.custom).map(|t| &t.icon).collect();
         for id in on {
-            if let Some((f, _)) = image(id)?.and_then(|f| clean(&f, None)) {
+            if let Some((f, _)) = image(id)?.and_then(|f| clean_for(&f, None, Some([64.0, 64.0]))) {
                 files.insert(id.clone(), Arc::new(FileData { id: id.clone(), ..f }));
             }
         }
@@ -949,30 +972,108 @@ impl Shown {
 
 // ----------------------------------------------------------------- images
 
+/// Leaves out what a frame hides: things outside of it, and the parts of images that stick out.
+fn only_in_frames(d: &mut Diagram) {
+    use excalidraw_rs::shape;
+    let named: BTreeSet<String> = d.under.iter().chain(&d.drawing).filter_map(|e| e.frame_id.clone()).collect();
+    let frames: HashMap<String, excalidraw_rs::geom::Bounds> = d.under.iter().chain(&d.drawing).filter(|e| named.contains(&e.id)).map(|e| (e.id.clone(), shape::unrotated_bounds(e))).collect();
+    for l in [&mut d.under, &mut d.drawing] {
+        l.retain_mut(|e| {
+            let Some(f) = e.frame_id.as_ref().and_then(|f| frames.get(f)) else { return true };
+            let b = shape::scene_bounds(e);
+            if b.x2 <= f.x1 || b.y2 <= f.y1 || b.x1 >= f.x2 || b.y1 >= f.y2 {
+                return false;
+            }
+            let inside = b.x1 >= f.x1 && b.y1 >= f.y1 && b.x2 <= f.x2 && b.y2 <= f.y2;
+            if e.kind == DrawnKind::Image && !inside && e.angle == 0.0 && e.width > 0.0 && e.height > 0.0 {
+                let c = e.crop.clone().unwrap_or(Crop { x: 0.0, y: 0.0, width: e.width, height: e.height, natural_width: e.width, natural_height: e.height });
+                let (x1, y1, x2, y2) = (b.x1.max(f.x1), b.y1.max(f.y1), b.x2.min(f.x2), b.y2.min(f.y2));
+                let scale = e.scale.unwrap_or([1.0, 1.0]);
+                // how much is gone at the side where the image itself begins, which is another one if it's turned over
+                let (dx, dy) = (if scale[0] < 0.0 { b.x2 - x2 } else { x1 - b.x1 }, if scale[1] < 0.0 { b.y2 - y2 } else { y1 - b.y1 });
+                let (kx, ky) = (c.width / e.width, c.height / e.height);
+                e.crop = Some(Crop { x: c.x + dx * kx, y: c.y + dy * ky, width: (x2 - x1) * kx, height: (y2 - y1) * ky, ..c });
+                (e.x, e.y, e.width, e.height, e.roundness) = (x1, y1, x2 - x1, y2 - y1, None);
+            }
+            true
+        });
+    }
+}
+
+/// Images with more dots than this aren't shown, as each of these takes 4 bytes of memory.
+const MOST_DOTS: u64 = 50_000_000;
+
 /// An image as others may have it: nothing in it but what's seen. Programs put names, places and whole drawings into them, and an
 /// image that was cropped still has all of it. Nothing if it can't be read.
 pub fn clean(f: &FileData, crop: Option<&Crop>) -> Option<(FileData, Option<Crop>)> {
+    clean_for(f, crop, None)
+}
+
+/// The same for a place that it's shown at, with how large it is there. It gets no more dots than can be seen, also from close by.
+pub fn clean_for(f: &FileData, crop: Option<&Crop>, shown: Option<[f64; 2]>) -> Option<(FileData, Option<Crop>)> {
     let bytes = f.bytes()?;
+    // a packed vector image could be of any size
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        return None;
+    }
+    let vector = f.mime_type.contains("svg");
+    let dots = if vector { None } else { Some(image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok()?.into_dimensions().ok()?) };
+    if dots.is_some_and(|(w, h)| w as u64 * h as u64 > MOST_DOTS) {
+        return None;
+    }
+    let crop = crop.filter(|c| [c.width, c.height, c.natural_width, c.natural_height].iter().all(|v| *v > 0.0));
+    let most = |v: f64| (v * 3.0).clamp(512.0, 2400.0);
+    // how much smaller something of a size can be
+    let by = |w: f64, h: f64| shown.map_or(1.0, |[x, y]| (most(x) / w).max(most(y) / h).min(1.0));
+    let fits = dots.is_some_and(|(w, h)| by(w as f64, h as f64) > 0.8);
     let bare = || match f.mime_type.as_str() {
-        "image/png" => bare_png(&bytes).map(|b| FileData::from_bytes("image/png", &b)),
+        "image/png" => bare_png(&bytes).filter(|b| !has_rubbed_out(b)).map(|b| FileData::from_bytes("image/png", &b)),
         "image/jpeg" if raster::plain_jpeg(&bytes).is_some() => bare_jpeg(&bytes).map(|b| FileData::from_bytes("image/jpeg", &b)),
         _ => None,
     };
-    let crop = crop.filter(|c| [c.width, c.height, c.natural_width, c.natural_height].iter().all(|v| *v > 0.0));
-    if let Some(b) = bare().filter(|_| crop.is_none()) {
+    if crop.is_none() && fits
+        && let Some(b) = bare()
+    {
         return Some((b, None));
     }
     let id = "it".to_string();
     let files: Files = [(id.clone(), Arc::new(f.clone()))].into_iter().collect();
     let p = Images::default().get(&id, &files)?;
-    let Some(c) = crop else { return Some((FileData::from_bytes("image/png", &p.encode_png().ok()?), None)) };
+    let Some(c) = crop else { return Some((written(&p, by(p.width() as f64, p.height() as f64))?, None)) };
     // whole pixels that have all of what's seen, and the crop again within these
     let (kx, ky) = (p.width() as f64 / c.natural_width, p.height() as f64 / c.natural_height);
     let (x1, y1) = ((c.x * kx).floor().clamp(0.0, p.width() as f64 - 1.0), (c.y * ky).floor().clamp(0.0, p.height() as f64 - 1.0));
     let (x2, y2) = (((c.x + c.width) * kx).ceil().clamp(x1 + 1.0, p.width() as f64), ((c.y + c.height) * ky).ceil().clamp(y1 + 1.0, p.height() as f64));
     let part = p.clone_rect(tiny_skia::IntRect::from_ltrb(x1 as i32, y1 as i32, x2 as i32, y2 as i32)?)?;
     let crop = Crop { x: c.x - x1 / kx, y: c.y - y1 / ky, width: c.width, height: c.height, natural_width: (x2 - x1) / kx, natural_height: (y2 - y1) / ky };
-    Some((FileData::from_bytes("image/png", &part.encode_png().ok()?), Some(crop)))
+    Some((written(&part, by(part.width() as f64, part.height() as f64))?, Some(crop)))
+}
+
+/// Dots as a file, `by` times as large. A large one without holes is a photo, more or less, so it's a JPEG.
+fn written(p: &tiny_skia::Pixmap, by: f64) -> Option<FileData> {
+    let plain: Vec<u8> = p.pixels().iter().flat_map(|c| { let c = c.demultiply(); [c.red(), c.green(), c.blue(), c.alpha()] }).collect();
+    let mut i = image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(p.width(), p.height(), plain)?);
+    if by < 1.0 {
+        let to = |v: u32| ((v as f64 * by).round() as u32).max(1);
+        i = i.resize_exact(to(p.width()), to(p.height()), image::imageops::FilterType::Triangle);
+    }
+    let mut out = std::io::Cursor::new(vec![]);
+    let whole = p.pixels().iter().all(|c| c.alpha() == 255);
+    if whole && i.width() * i.height() > 300_000 {
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88).encode_image(&i.to_rgb8()).ok()?;
+        return Some(FileData::from_bytes("image/jpeg", out.get_ref()));
+    }
+    i.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(FileData::from_bytes("image/png", out.get_ref()))
+}
+
+/// Whether there's still a colour where nothing is seen any more.
+fn has_rubbed_out(png: &[u8]) -> bool {
+    // the kinds of dots that can't have holes
+    if matches!(png.get(25), Some(0 | 2)) {
+        return false;
+    }
+    image::load_from_memory(png).is_ok_and(|i| i.to_rgba8().pixels().any(|p| p[3] == 0 && p.0[..3] != [0; 3]))
 }
 
 /// Only the parts of a PNG that are for showing it. Nothing if it's turned by a note, or isn't whole.
@@ -1019,8 +1120,14 @@ fn bare_jpeg(b: &[u8]) -> Option<Vec<u8>> {
         }
         let len = u16::from_be_bytes(b.get(at + 2..at + 4)?.try_into().ok()?) as usize;
         let part = b.get(at..at + 2 + len)?;
-        // what tells the size of a dot, and which colours there are
-        let shown = !matches!(kind, 0xe1..=0xed | 0xef | 0xfe);
+        // it begins with how large a dot is, and there can be a small copy of it in there too
+        if kind == 0xe0 && part.get(4..9) == Some(b"JFIF\0") && part.len() >= 18 {
+            out.extend([0xff, 0xe0, 0, 16]);
+            out.extend_from_slice(&part[4..16]);
+            out.extend([0, 0]);
+        }
+        // what tells which colours there are
+        let shown = !matches!(kind, 0xe0..=0xed | 0xef | 0xfe);
         if shown {
             out.extend_from_slice(part);
         }

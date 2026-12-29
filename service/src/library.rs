@@ -83,6 +83,10 @@ pub fn safe_picture(bytes: &[u8]) -> Result<Vec<u8>> {
             return Err(Error::Bad("This SVG is too large, or has things in it that an icon doesn't need, such as scripts, filters or other pictures. Try it as PNG.".into()));
         }
     }
+    // a packed one could be anything
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        return Err(Error::Bad("That isn't a picture that can be read. Use PNG, JPEG, GIF, WebP, BMP or SVG.".into()));
+    }
     let f = picture(bytes).map_err(|e| {
         Error::Bad(match e {
             BadPicture::TooHeavy => "The picture has more than 4 MB.",

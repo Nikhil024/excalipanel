@@ -264,6 +264,8 @@ pub fn svg_marked(
         out.push_str("\">\n");
         for (k, item) in shape::draw(e, s.dark, canvas).iter().enumerate() {
             match item {
+                // whoever gets a picture of something shared doesn't get what nobody can see in it
+                Item::Path { paint: Paint::Fill { color, .. } | Paint::Stroke { color, .. }, .. } if mark.is_some() && color.3 == 0 => {}
                 Item::Path { ops, paint } => {
                     let attrs = match paint {
                         Paint::Fill { color, even_odd } => format!(
