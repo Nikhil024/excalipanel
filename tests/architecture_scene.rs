@@ -149,7 +149,7 @@ fn what_is_drawn_is_kept_as_it_is() {
     let d = &s.model().diagrams[&a];
     assert_eq!(d.drawing.len(), had + 1);
     assert_eq!(d.drawing.last(), Some(&note));
-    assert_eq!(strangers(d), [id.clone()]);
+    assert_eq!(strangers(d), [id.as_str()]);
     // through the file and back
     let again = Session::read(&s.text()).unwrap();
     assert_eq!(again.model(), s.model());
@@ -218,7 +218,8 @@ fn steps_are_taken_back_across_diagrams() {
     assert_eq!(s.undo(), Some(Some(a.clone())));
     assert_eq!(*s.model(), start);
     assert!(s.undo().is_none());
-    (s.redo(), s.redo());
+    s.redo();
+    s.redo();
     assert_eq!(*s.model(), end);
     // something else from there on, and there's nothing to do again
     s.undo();

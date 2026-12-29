@@ -172,7 +172,7 @@ fn add(h: &mut H, kind: &str, name: &str, to: (f32, f32)) {
 
 fn in_palette(h: &H, kind: &str) -> Pos2 {
     let all = h.get_all_by_label(kind).map(|n| n.rect().center());
-    all.filter(|p| p.y > 800.0).next().unwrap_or_else(|| panic!("no {kind} to add"))
+    { all }.find(|p| p.y > 800.0).unwrap_or_else(|| panic!("no {kind} to add"))
 }
 
 /// Clicks the one with this label that's in the way at the top.

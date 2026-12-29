@@ -39,6 +39,8 @@ The app tells you when there's a newer version, and installs it when you say so.
 - **Text to diagram**: describe a diagram and an AI service of your choice draws it. It needs your own API key, or a model
   on your computer such as Ollama
 - **Mermaid to Excalidraw**: turns Mermaid into shapes you can edit, without AI
+- **Architecture projects**: model software as the C4 model does, once, and show it on as many diagrams as you like.
+  See [the guide](docs/architecture/guide.md)
 - **Drawing with AI apps**: Claude, Cursor, VS Code and others can draw, add images and export in the open window. Connect them in Preferences > AI
 
 Press `?` in the app for the shortcuts, and Ctrl+, for the preferences.

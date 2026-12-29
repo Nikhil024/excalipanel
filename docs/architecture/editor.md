@@ -28,3 +28,16 @@ Elements with a malformed `customData.excalipanel` count as drawn. They aren't c
 
 `Session` has the one model of an open project for all of its tabs. Its undo is a list of change sets, not of scenes, so
 a tab that hasn't been in front for a while can't bring back anything old.
+
+## Tabs, saving and undo
+
+`App::projects` has the open projects, each with its `Session` and its recovery file. A tab with `App::arch` set shows a
+diagram of one. Its `Editor` only has the elements that were made last. `App::sync` runs whenever nothing is being drawn or
+typed, and before anything that needs the model: it absorbs what was changed, or makes the elements anew if the project
+has another `Session::state`. Ordinary drawings don't come through any of this.
+
+- Saving writes to a temporary file, syncs it, and puts it in the place of the old one. It's for all tabs of the project
+- The recovery file is written like that of a drawing, at most every 3 seconds and only for unsaved changes
+- Closing a tab asks only if it's the last one of a project with unsaved changes. Quitting asks once for each project
+- Undo takes back the last step of the project, whichever diagram it was on. The history of `Editor` isn't used on a diagram
+- What's in view on a diagram is noted when the project is saved. Looking around isn't a change

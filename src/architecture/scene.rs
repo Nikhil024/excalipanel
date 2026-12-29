@@ -700,7 +700,8 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
             if j.is_empty() {
                 p.insert("points".into(), Value::Null);
             } else {
-                (p.insert("x".into(), json!(n.x)), p.insert("y".into(), json!(n.y)));
+                p.insert("x".into(), json!(n.x));
+                p.insert("y".into(), json!(n.y));
                 p.insert("points".into(), json!(global_points(n).iter().map(|q| sub(*q, [n.x, n.y])).collect::<Vec<_>>()));
             }
             say("Move line", &mut label);

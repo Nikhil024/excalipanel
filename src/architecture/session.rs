@@ -64,7 +64,10 @@ impl Project {
             Landscape { id: new_id(), name: name.into(), default_domain: Some(d.clone()), created: time, updated: time, ..Default::default() };
         let mut model = Model { landscape: Arc::new(landscape), ..Default::default() };
         for r in domain_records(&d, &r, domain, 0.0) {
-            let done = model.set(r.kind(), &r.id().to_string(), Some(r));
+            let done = {
+                let id = r.id().to_string();
+                model.set(r.kind(), &id, Some(r))
+            };
             debug_assert!(done);
         }
         Project {

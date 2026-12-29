@@ -99,7 +99,8 @@ fn neighbours_are_found_without_searching() {
     for o in p.model.objects.values() {
         let mut children: Vec<_> = p.model.objects.values().filter(|c| c.parent.as_ref() == Some(&o.id)).map(|c| &c.id).collect();
         let mut found: Vec<_> = g.children(&o.id).iter().collect();
-        (children.sort(), found.sort());
+        children.sort();
+        found.sort();
         assert_eq!(children, found);
         let out: Vec<_> = p.model.connections.values().filter(|c| c.from == o.id).map(|c| &c.id).collect();
         assert_eq!(out, g.outgoing(&o.id).iter().collect::<Vec<_>>());
