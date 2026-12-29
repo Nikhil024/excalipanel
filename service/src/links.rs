@@ -47,7 +47,7 @@ const DRAWING: usize = 2;
 const KEPT: usize = 100 << 20;
 
 /// Which model a link shows.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case", tag = "kind", content = "id")]
 pub enum Source {
     /// How things are now, and each change to it.
@@ -77,7 +77,7 @@ pub struct Link {
 }
 
 const FIELDS: &str = "k.id, k.landscape, l.organization, k.name, k.what, k.inside, k.source, k.salt, k.password, k.hosts, k.ends, k.created,
-    (SELECT u.name FROM users u WHERE u.id = k.made_by) FROM links k JOIN landscapes l ON l.id = k.landscape AND l.deleted IS NULL";
+    (SELECT u.name FROM names u WHERE u.id = k.made_by) FROM links k JOIN landscapes l ON l.id = k.landscape AND l.deleted IS NULL";
 
 fn read<T: serde::de::DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<T> {
     let s: String = r.get(i)?;
@@ -416,7 +416,7 @@ fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<
 }
 
 /// What's asked for to have a new link. It has a password in it, so it's never written anywhere.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewLink {
     #[serde(default)]
@@ -440,7 +440,8 @@ fn live() -> Source {
     Source::Live
 }
 
-#[derive(Deserialize)]
+/// What to change of a link. What's left out stays, and null takes away a password or an end.
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangedLink {
     name: Option<String>,
@@ -453,7 +454,7 @@ pub struct ChangedLink {
 }
 
 /// A link for those who manage it. The address isn't in here, as nobody has it any more.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkInfo {
     pub id: Id,
@@ -502,7 +503,7 @@ pub fn snippet(address: &str, title: &str) -> String {
 }
 
 impl Service {
-    fn info(&self, l: Link, on: bool) -> Result<LinkInfo> {
+    pub(crate) fn info(&self, l: Link, on: bool) -> Result<LinkInfo> {
         let (what_name, source_name, there) = self.hub.look(&l.landscape, |x| {
             let m = model_of(x.project(), &l.source);
             (m.as_ref().ok().and_then(|m| what_name(&m.0, &l.what)), source_name(x.project(), &l.source), m.is_ok())
@@ -530,7 +531,7 @@ impl Service {
         })
     }
 
-    fn link(&self, landscape: &str, id: &str) -> Result<Link> {
+    pub(crate) fn link(&self, landscape: &str, id: &str) -> Result<Link> {
         let l = self.store.db().query_row(&format!("SELECT {FIELDS} WHERE k.landscape = ? AND k.id = ?"), params![landscape, id], link).optional()?;
         l.ok_or(Error::NotFound)
     }
@@ -550,7 +551,17 @@ impl Service {
 
     /// Makes a link, and gives it with its address. That's the only time anybody sees the address.
     pub fn add_link(&self, landscape: &str, by: &Caller, n: &NewLink) -> Result<Value> {
+        self.add_link_as(&new_id(), landscape, by, n)
+    }
+
+    /// The same with an id that was made before. If it's there already, only the answer got lost, and the address along with it.
+    pub fn add_link_as(&self, id: &str, landscape: &str, by: &Caller, n: &NewLink) -> Result<Value> {
         turned_on(by)?;
+        match self.link(landscape, id) {
+            Ok(l) => return Ok(json!({ "link": self.info(l, true)? })),
+            Err(Error::NotFound) => {}
+            Err(e) => return Err(e),
+        }
         let hosts = hosts(&n.hosts)?;
         ends_later(n.ends, self.now())?;
         let password = n.password.as_deref().filter(|p| !p.is_empty()).map(hashed).transpose()?;
@@ -560,7 +571,7 @@ impl Service {
         let shown = Shown::new(&m, &n.what, n.inside, label, !hosts.is_empty(), &salt).ok_or_else(|| Error::Bad("There can't be a link to that.".into()))?;
         let view = n.view.as_ref().map(|v| shown.fragment(v)).transpose()?.unwrap_or_default();
         let name = if n.name.trim().is_empty() { there.clone() } else { n.name.clone() };
-        let (id, token) = (new_id(), secret());
+        let token = secret();
         self.store.all(|t| {
             let many: i64 = t.query_row("SELECT count(*) FROM links WHERE landscape = ?", [landscape], |r| r.get(0))?;
             if many >= MOST {
@@ -573,7 +584,7 @@ impl Service {
             Ok(())
         })?;
         self.links_changed(landscape);
-        let info = self.info(self.link(landscape, &id)?, true)?;
+        let info = self.info(self.link(landscape, id)?, true)?;
         // whoever puts it into a page shouldn't give away a title that needs a password
         self.with_address(&info, &token, &view, if password.is_some() { "A diagram" } else { &there })
     }
@@ -674,7 +685,7 @@ pub fn routes() -> Router<App> {
 }
 
 /// What was sent, with an answer that doesn't repeat it, as there can be a password in it.
-fn body<T: serde::de::DeserializeOwned>(b: &[u8]) -> Result<T> {
+pub(crate) fn body<T: serde::de::DeserializeOwned>(b: &[u8]) -> Result<T> {
     serde_json::from_slice(b).map_err(|e| match e.classify() {
         serde_json::error::Category::Data => Error::Bad(format!("Something in this request isn't as it has to be, at line {}, column {}.", e.line(), e.column())),
         _ => Error::Bad("This isn't JSON.".into()),

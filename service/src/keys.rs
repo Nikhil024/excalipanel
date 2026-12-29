@@ -333,6 +333,8 @@ impl Service {
                 admin(t, organization, user)?;
             }
             t.execute("UPDATE keys SET revoked = ?, old_print = NULL, old_ends = NULL WHERE id = ? AND revoked IS NULL", params![self.now(), id])?;
+            // if it got to the wrong people, nobody comes in by what they did with it
+            crate::invites::withdraw_all(t, organization, id, self.now())?;
             Ok(())
         })?;
         self.hub.rights_changed(organization, Some(id));
@@ -406,10 +408,22 @@ impl Service {
 
 /// Whether it's a person, and not a key, that asks. A key never makes others.
 pub fn person_only(db: &Connection, user: &str) -> Result<()> {
-    match db.query_row("SELECT 1 FROM keys WHERE id = ?", [user], |_| Ok(())).optional()? {
-        None => Ok(()),
-        Some(()) => Err(Error::NotAllowed("Only a person can do this.".into())),
-    }
+    people_only(db, user, "Only a person can do this.")
+}
+
+/// The same, with what's told to a key.
+pub fn people_only(db: &Connection, user: &str, why: &str) -> Result<()> {
+    if is_key(db, user)? { Err(Error::NotAllowed(why.into())) } else { Ok(()) }
+}
+
+pub fn is_key(db: &Connection, id: &str) -> Result<bool> {
+    Ok(db.query_row("SELECT 1 FROM keys WHERE id = ?", [id], |_| Ok(())).optional()?.is_some())
+}
+
+/// Who hears of something that's for somebody. What's for an assistant is for whoever let it in, and what's for a key is for nobody.
+pub fn hears(db: &Connection, id: &str) -> Result<Option<Id>> {
+    let key: Option<Option<Id>> = db.prepare_cached("SELECT person FROM keys WHERE id = ?")?.query_row([id], |r| r.get(0)).optional()?;
+    Ok(key.unwrap_or_else(|| Some(id.into())))
 }
 
 fn start_of(token: &str) -> String {

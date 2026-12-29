@@ -2,11 +2,14 @@
 //! come its address, what's checked before it, what it counts as, and its description in OpenAPI. So none of these can differ.
 
 mod call;
+mod discussions;
 mod doc;
 mod history;
 mod labels;
 mod ledger;
+mod logs;
 mod model;
+mod organizations;
 pub mod records;
 
 pub use call::{Answer, At, Call, Page, Paging};
@@ -71,6 +74,12 @@ pub struct Operation {
     pub paged: bool,
     /// Whether it can also look at a proposal or a version, or change a proposal.
     pub at: bool,
+    /// Whether it changes something beside a landscape, which has no revisions.
+    pub beside: bool,
+    /// Whether what's sent can have a password in it, so that nothing is kept from which it could be guessed.
+    pub hides: bool,
+    /// A header that's only for this, and what it's for.
+    pub header: Option<(&'static str, &'static str)>,
     /// The names of what can be after `?`, once somebody asked.
     queries: std::sync::OnceLock<Vec<String>>,
     does: Does,
@@ -84,7 +93,7 @@ pub fn op(method: Method, path: &'static str, id: &'static str, title: &'static 
     let looks = method == Method::GET;
     let (needs, meter) = if looks { (Level::Read, Meter::Read) } else { (Level::Write, Meter::Write) };
     let does: Does = Box::new(|_| Err(Error::Broken("nothing is done".into())));
-    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, queries: Default::default(), does })
+    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, beside: false, hides: false, header: None, queries: Default::default(), does })
 }
 
 impl Describe {
@@ -132,6 +141,19 @@ impl Describe {
         self.0.at = true;
         self
     }
+    /// It's about something beside a landscape, such as comments, so an expected revision makes no sense.
+    pub fn beside(mut self) -> Self {
+        self.0.beside = true;
+        self
+    }
+    pub fn hides(mut self) -> Self {
+        self.0.hides = true;
+        self
+    }
+    pub fn header(mut self, name: &'static str, about: &'static str) -> Self {
+        self.0.header = Some((name, about));
+        self
+    }
     pub fn does(mut self, f: impl Fn(&Call) -> Result<Answer> + Send + Sync + 'static) -> Operation {
         self.0.does = Box::new(f);
         self.0
@@ -140,7 +162,8 @@ impl Describe {
 
 /// All of them, by address.
 pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
-    let mut all: Vec<Operation> = [model::operations(), labels::operations(), history::operations()].into_iter().flatten().collect();
+    let all = [model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations()];
+    let mut all: Vec<Operation> = all.into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
     all
 });
@@ -240,7 +263,9 @@ async fn done(o: &'static Operation, c: Call) -> Result<Response> {
         }));
     }
     c.known()?;
-    let gate = if o.meter == Meter::Export { &c.s.asked.drawing } else { &c.s.asked.work };
+    // an AI takes long, but not here
+    let draws = o.meter == Meter::Export && o.id != "connections.suggest";
+    let gate = if draws { &c.s.asked.drawing } else { &c.s.asked.work };
     let _turn = gate.clone().acquire_owned().await.map_err(|_| Error::TooMany)?;
     let again = if o.method == Method::GET { None } else { c.idempotency()? };
     let Some(again) = again else { return apart(move || (o.does)(&c)?.response()).await };
@@ -253,7 +278,8 @@ async fn done(o: &'static Operation, c: Call) -> Result<Response> {
     };
     apart(move || {
         let _doing = doing;
-        let print = crate::print_of(&format!("{} {}\n{}\n{}", o.id, c.whole_path(), c.raw_query, crate::store::digest(&c.body)));
+        let own = if o.hides { c.secret()? } else { "" };
+        let print = crate::print_of(&format!("{} {}\n{}\n{}{own}", o.id, c.whole_path(), c.raw_query, crate::store::digest(&c.body)));
         let q = "SELECT print, status, headers, body FROM answers WHERE key = ? AND request = ?";
         let known = c.s.store.db().query_row(q, params![c.key.id, again], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u16>(1)?, r.get::<_, String>(2)?, r.get::<_, Vec<u8>>(3)?))).optional()?;
         if let Some((p, status, headers, body)) = known {
@@ -271,11 +297,15 @@ async fn done(o: &'static Operation, c: Call) -> Result<Response> {
             return Ok(r);
         }
         // only what was done is kept. What went wrong changed nothing, and can be asked for again
-        let a = (o.does)(&c)?;
-        let (status, headers, body) = a.parts()?;
+        let (a, kept) = match (o.does)(&c)? {
+            Answer::Once { now, again } => (*now, Some(again.parts()?)),
+            a => (a, None),
+        };
+        let told = a.parts()?;
+        let (status, headers, body) = kept.as_ref().unwrap_or(&told);
         let q = "INSERT OR REPLACE INTO answers (key, request, print, status, headers, body, time) VALUES (?, ?, ?, ?, ?, ?, ?)";
-        c.s.store.db().execute(q, params![c.key.id, again, print, status, serde_json::to_string(&headers)?, body, c.s.now()])?;
-        Answer::of(status, headers, body)
+        c.s.store.db().execute(q, params![c.key.id, again, print, status, serde_json::to_string(headers)?, body, c.s.now()])?;
+        Answer::of(told.0, told.1, told.2)
     }).await
 }
 

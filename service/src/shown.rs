@@ -1146,7 +1146,7 @@ fn bare_jpeg(b: &[u8]) -> Option<Vec<u8>> {
 // ------------------------------------------------------- the view in an address
 
 /// What somebody wants others to see first. With the ids that the landscape has.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct View {
     pub diagram: Option<Id>,
@@ -1161,7 +1161,7 @@ pub struct View {
     pub dark: Option<bool>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct Wanted {
     pub about: String,
     pub value: Id,

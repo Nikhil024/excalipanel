@@ -95,8 +95,12 @@ impl Operation {
         if changes {
             parameters.push(json!({ "$ref": "#/components/parameters/IdempotencyKey" }));
         }
-        if changes && self.path.starts_with("/landscapes/{landscape}/") {
+        let revised = changes && !self.beside && self.path.starts_with("/landscapes/{landscape}");
+        if revised {
             parameters.push(json!({ "$ref": "#/components/parameters/ExpectedRevision" }));
+        }
+        if let Some((name, about)) = self.header {
+            parameters.push(json!({ "name": name, "in": "header", "required": true, "schema": { "type": "string" }, "description": about }));
         }
         let schema = |g: &mut SchemaGenerator, s: SchemaOf| s(g).to_value();
         let (status, content) = match &self.gives {
@@ -122,7 +126,7 @@ impl Operation {
             };
             answers.insert(status.into(), json!({ "$ref": format!("#/components/responses/{f}") }));
         }
-        if changes && self.path.starts_with("/landscapes/{landscape}/") {
+        if revised {
             answers.insert("410".into(), json!({ "$ref": "#/components/responses/Behind" }));
         }
         let tag = self.id.split('.').next().unwrap_or_default();

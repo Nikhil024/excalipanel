@@ -67,6 +67,8 @@ pub enum Answer {
     Nothing,
     Json { status: u16, value: Value, revision: Option<u64> },
     File { mime: &'static str, name: String, bytes: Vec<u8>, revision: Option<u64> },
+    /// Has something in it that's told this once and never kept, such as an address that lets people in. Whoever asks again gets the other one.
+    Once { now: Box<Answer>, again: Box<Answer> },
 }
 
 type Parts = (u16, Vec<(String, String)>, Vec<u8>);
@@ -83,6 +85,9 @@ impl Answer {
     pub fn begun(v: impl Serialize) -> Result<Answer> {
         Ok(Answer::Json { status: 202, value: serde_json::to_value(v)?, revision: None })
     }
+    pub fn once(now: Answer, again: Answer) -> Answer {
+        Answer::Once { now: now.into(), again: again.into() }
+    }
     pub fn file(mime: &'static str, name: &str, bytes: Vec<u8>) -> Answer {
         Answer::File { mime, name: name.into(), bytes, revision: None }
     }
@@ -97,6 +102,7 @@ impl Answer {
     pub(super) fn parts(self) -> Result<Parts> {
         let (mut headers, mut revision): (Vec<(String, String)>, _) = (vec![], None);
         let (status, body) = match self {
+            Answer::Once { now, .. } => return now.parts(),
             Answer::Nothing => (204, vec![]),
             Answer::Json { status, value, revision: r } => {
                 headers.push((header::CONTENT_TYPE.to_string(), "application/json".into()));
@@ -141,7 +147,12 @@ impl Call {
         self.path.iter().fold(self.op.path.to_string(), |p, (k, v)| p.replace(&format!("{{{k}}}"), v))
     }
 
-    fn header(&self, name: &str) -> Option<&str> {
+    /// What only whoever has the key knows. It's never kept.
+    pub(super) fn secret(&self) -> Result<&str> {
+        super::bearer(&self.headers)
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim).filter(|v| !v.is_empty())
     }
 
@@ -168,8 +179,11 @@ impl Call {
         self.path.get(name).map(String::as_str).ok_or(Error::NotFound)
     }
 
-    /// Whether all that's after `?` is known. What isn't would look as if it had been heeded.
+    /// Whether all that's after `?` is known, and what's expected can be. What isn't would look as if it had been heeded.
     pub(super) fn known(&self) -> Result<()> {
+        if self.op.beside && self.header(EXPECTED).is_some() {
+            return Err(Error::Bad("This has no revision, so none can be expected.".into()));
+        }
         let known = self.op.known_queries();
         for (k, _) in serde_urlencoded::from_str::<Vec<(String, String)>>(&self.raw_query).map_err(|e| Error::Bad(format!("The query can't be read: {e}.")))? {
             if known.is_empty() {
@@ -256,6 +270,18 @@ impl Call {
         self.s.hub.ask(landscape, &self.key.id, &Request { id: self.new_id(), base, deed })
     }
 
+    /// How many are asked for, and what the ones before end with. For lists that are too long to be looked through as a whole.
+    pub fn paging(&self) -> Result<(usize, Option<String>)> {
+        let p: Paging = serde_urlencoded::from_str(&self.raw_query).map_err(|e| Error::Bad(format!("The query can't be read: {e}.")))?;
+        let limit = p.limit.unwrap_or(50);
+        if !(1..=MOST).contains(&limit) {
+            return Err(Error::Bad(format!("The limit is from 1 to {MOST}.")));
+        }
+        let wrong = || Error::Bad("The cursor isn't one of a page before.".into());
+        let after = p.cursor.map(|c| URL_SAFE_NO_PAD.decode(c).ok().and_then(|b| String::from_utf8(b).ok()).ok_or_else(wrong)).transpose()?;
+        Ok((limit, after))
+    }
+
     /// The part of a list that was asked for. Each has what it's sorted by, which has to be different for each.
     pub fn page<T: Serialize>(&self, all: impl IntoIterator<Item = (String, T)>) -> Result<Answer> {
         self.paged(all.into_iter().collect(), false)
@@ -267,13 +293,8 @@ impl Call {
     }
 
     fn paged<T: Serialize>(&self, mut all: Vec<(String, T)>, back: bool) -> Result<Answer> {
-        let p: Paging = serde_urlencoded::from_str(&self.raw_query).map_err(|e| Error::Bad(format!("The query can't be read: {e}.")))?;
-        let limit = p.limit.unwrap_or(50);
-        if !(1..=MOST).contains(&limit) {
-            return Err(Error::Bad(format!("The limit is from 1 to {MOST}.")));
-        }
-        if let Some(c) = p.cursor {
-            let after = URL_SAFE_NO_PAD.decode(c).ok().and_then(|b| String::from_utf8(b).ok()).ok_or_else(|| Error::Bad("The cursor isn't one of a page before.".into()))?;
+        let (limit, after) = self.paging()?;
+        if let Some(after) = after {
             all.retain(|(k, _)| if back { *k < after } else { *k > after });
         }
         all.sort_by(|a, b| if back { b.0.cmp(&a.0) } else { a.0.cmp(&b.0) });

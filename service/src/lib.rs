@@ -19,6 +19,7 @@ pub mod library;
 pub mod mail;
 pub mod mcp;
 pub mod links;
+pub mod logs;
 pub mod orgs;
 pub mod pages;
 pub mod policy;

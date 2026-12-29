@@ -8,6 +8,8 @@ const LOOKED_AT: &str = include_str!("reference.txt");
 
 /// What there's no equivalent of, and why.
 pub const GAPS: &[(&str, &str)] = &[
+    ("organizations/create", "A key belongs to one organization and has nothing to do with others. People make them on the page of the server."),
+    ("organizations/delete", "All that's in it would be gone, with the key itself. Only a person does that, on the page of the organization."),
     ("versions/reverts/update", "The history is only ever added to, so what was said about going back stays. The version that was kept right before it can be described with versions.update"),
 ];
 
