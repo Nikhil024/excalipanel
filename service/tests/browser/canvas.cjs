@@ -67,7 +67,7 @@ class Canvas {
 
   /** Turns the wheel over a list until something in it can be clicked. */
   async reach(label, o = {}) {
-    let last, wheeled;
+    let last, wheeled, still = 0;
     for (let i = 0; i < 60; i++) {
       const { x, y, n } = await this.at(label, o);
       // what's around it may still find its place
@@ -78,11 +78,13 @@ class Canvas {
       }
       const low = o.bottom ?? (await this.size()).height - 40;
       // what doesn't go along with the wheel isn't in a list
-      if ((y > 80 || o.top) && y < low || wheeled === y) return { x, y, n };
+      if ((y > 80 || o.top) && y < low || still > 2) return { x, y, n };
+      still = wheeled === y ? still + 1 : 0;
       wheeled = y;
       await this.p.mouse.move(Math.min(Math.max(x, 60), (await this.size()).width - 60), 500);
       await this.p.mouse.wheel(0, y <= 80 ? -120 : 120);
-      await pause(130);
+      await this.rest();
+      await pause(100);
     }
     throw new Error(`${label} can't be reached`);
   }
