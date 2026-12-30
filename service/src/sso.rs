@@ -437,7 +437,12 @@ impl Service {
             None => return Err(Error::NotAllowed(format!("You aren't in {name} yet. Ask an admin there to invite {}.", said.email))),
         };
         // whom the provider sends can come in any case, only not change anything without a seat
-        let role = if crate::plans::has_seat(t, organization, user, role, now)? { role } else { Role::Viewer };
+        let mut role = role;
+        for less in [Role::Editor, Role::Viewer] {
+            if !crate::plans::has_seat(t, organization, user, role, now)? {
+                role = role.min(less);
+            }
+        }
         enter(t, organization, user, &Given { role, everywhere, grants: &grants }, None, now)?;
         if let Some(i) = used {
             // it was for the address that the provider tells, which can be another one than they have here

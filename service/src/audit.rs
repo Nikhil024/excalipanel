@@ -682,7 +682,10 @@ fn note(s: &Service, rule: &Rule, r: &Request, parts: &[(String, String)], mut b
         if let Rule::Everywhere(_) = rule {
             let Some(me) = r.me.get().filter(|_| fine) else { return Ok(()) };
             let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND (NOT ?2 OR EXISTS (SELECT 1 FROM proofs p WHERE p.session = ?3 AND p.organization = m.organization))";
-            let mut all: Vec<Id> = t.prepare_cached(q)?.query_map(params![me.user, me.alone, me.session], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let mut all: Vec<Id> = match &me.only {
+                Some(o) => vec![o.clone()],
+                None => t.prepare_cached(q)?.query_map(params![me.user, me.alone, me.session], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?,
+            };
             // the proofs of a session that was ended are gone with it
             all.extend(notes.organization.clone().filter(|o| !all.contains(o)));
             for o in all {

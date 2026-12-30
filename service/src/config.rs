@@ -34,6 +34,8 @@ pub struct Config {
     pub key_grace: std::time::Duration,
     /// Certificates of whom to trust for signing in and for the key, if this computer doesn't.
     pub ca: Option<PathBuf>,
+    /// Other names that lead here, besides that in `address`.
+    pub names: Vec<String>,
     /// The proxies before the server, whose word counts for where somebody comes from. Any nearby if none are named.
     pub proxies: Vec<ipnet::IpNet>,
     /// A file that tells which address is in which country.
@@ -89,7 +91,7 @@ pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&st
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -160,6 +162,7 @@ impl Config {
             till: Arc::new(crate::plans::Sandbox),
             place: get("PLACE"),
             countries: get("COUNTRIES").map(Into::into),
+            names: people("NAMES"),
             proxies: get("PROXIES").unwrap_or_default().split(',').map(str::trim).filter(|p| !p.is_empty())
                 .map(|p| p.parse::<ipnet::IpNet>().ok().or_else(|| p.parse::<std::net::IpAddr>().ok().map(Into::into)).ok_or_else(|| format!("EXCALIPANEL_PROXIES has to be like 172.31.250.0/24,10.0.0.1, and {p} isn't")))
                 .collect::<Result<_, _>>()?,

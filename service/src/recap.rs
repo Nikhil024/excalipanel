@@ -13,7 +13,7 @@ use crate::Service;
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -51,6 +51,14 @@ pub(crate) fn keep_years(t: &Connection, before: i64) -> Result<()> {
         let q = "INSERT INTO years (landscape, year, what, user, count) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET count = count + excluded.count";
         t.execute(q, params![l, year_of(day), what, user, n])?;
     }
+    Ok(())
+}
+
+/// Notes since when it's counted, once. What a version before this one had put together already isn't in it.
+pub(crate) fn begins(t: &Connection, now: i64) -> Result<()> {
+    let was: bool = t.query_row("SELECT EXISTS (SELECT 1 FROM activity WHERE day = 0)", [], |r| r.get(0))?;
+    let since = if was { day_of(now) - crate::activity::DAYS + 1 } else { 0 };
+    t.execute("INSERT OR IGNORE INTO about (key, value) VALUES ('years-since', ?)", [since.to_string()])?;
     Ok(())
 }
 
@@ -95,9 +103,11 @@ impl Service {
             }
         }
         each.sort_by_key(|(h, l)| (std::cmp::Reverse((h[1], h[0])), l.name.clone()));
+        let since: i64 = db.query_row("SELECT value FROM about WHERE key = 'years-since'", [], |r| r.get::<_, String>(0)).optional()?.and_then(|s| s.parse().ok()).unwrap_or(0);
+        let since = (since > from).then(|| chrono::DateTime::from_timestamp(since * 24 * 60 * 60, 0).unwrap_or_default().format("%Y-%m-%d").to_string());
         let two = |n: [i64; 2]| json!({ "views": n[0], "changes": n[1] });
         Ok(json!({
-            "year": year, "over": day_of(self.now()) > to, "all": two(all), "yours": two(mine),
+            "year": year, "since": since, "over": day_of(self.now()) > to, "all": two(all), "yours": two(mine),
             "landscapes": each.iter().map(|(h, l)| json!({ "id": l.id, "name": l.name, "views": h[0], "changes": h[1] })).collect::<Vec<_>>(),
         }))
     }

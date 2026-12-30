@@ -80,8 +80,25 @@ impl Service {
     pub fn open(config: config::Config, clock: Clock) -> Result<Arc<Service>> {
         // a small file can become an image that takes all memory
         excalidraw_rs::raster::MOST_DOTS.store(shown::MOST_DOTS, std::sync::atomic::Ordering::Relaxed);
-        let _in_use = crypt::in_use(&config.data)?;
+        Service::made(config, clock, true)
+    }
+
+    /// For a command that's run next to a server. It does what it's told, and nothing of what a server does when it begins.
+    pub fn beside(config: config::Config, clock: Clock) -> Result<Arc<Service>> {
+        Service::made(config, clock, false)
+    }
+
+    fn made(config: config::Config, clock: Clock, begins: bool) -> Result<Arc<Service>> {
         let at = config.data.join("server.db");
+        if begins && let Ok(_alone) = crypt::alone(&config.data) {
+            // nobody else is there, so whatever is left was cut off
+            backups::finish_going_back(&config.data, config.key.as_deref(), clock())?;
+            crypt::tidy(&config.data);
+        }
+        let _in_use = crypt::in_use(&config.data)?;
+        if !begins && crypt::is_plain(&at)?.is_none() {
+            return Err(Error::Bad(format!("There's no data in {}", config.data.display())));
+        }
         let (store, why) = match (&config.key, crypt::is_plain(&at)?) {
             (None, Some(false)) => return Err(Error::Broken(format!("{} is encrypted. Set EXCALIPANEL_KEY to what has its key", at.display()))),
             (Some(_), Some(true)) => return Err(Error::Broken(format!("{} isn't encrypted yet, although there's an EXCALIPANEL_KEY. Do that with: excalipanel-server encrypt", at.display()))),
@@ -89,7 +106,7 @@ impl Service {
             // a new one is encrypted from its first byte
             (Some(by), None) => (store::Store::open(&at, Some(crypt::new_key(&at, by.as_ref(), clock())?))?, None),
             (Some(by), Some(false)) => match crypt::keys_of(&at, by.as_ref()) {
-                Ok(_) => (store::Store::open(&at, crypt::for_file(&at, Some(by.as_ref()))?)?, None),
+                Ok(_) => (store::Store::open(&at, crypt::for_server(&config.data, Some(by.as_ref()), clock())?)?, None),
                 // it's there to tell that, and goes on by itself once the key is there
                 Err(t) => (store::Store::shut(&at)?, Some(t.why().to_string())),
             },
@@ -99,7 +116,7 @@ impl Service {
         let identity = identity::Identity::new(&config);
         let s = Service { hub, store, identity, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
         s.has_key_since(s.now(), why);
-        if !s.store.is_locked() {
+        if begins && !s.store.is_locked() {
             s.begin()?;
         }
         Ok(Arc::new(s))
@@ -112,6 +129,7 @@ impl Service {
         v1::jobs::after_restart(&self.store, self.now())?;
         self.note_version()?;
         self.look_at_plans()?;
+        recap::begins(&self.store.db(), self.now())?;
         if let Err(e) = self.look_at_doors() {
             eprintln!("{e}");
         }

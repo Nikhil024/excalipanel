@@ -39,6 +39,11 @@ The proxy before the server gets one for each name. Caddy can do that by itself,
 
 For another proxy, get one by hand or with what it has for that. It has to pass on the name that was asked for: `proxy_set_header Host $host;` for nginx.
 
+### Names for whoever runs the server
+
+As long as no organization has a name of its own, the server answers by whatever name it's reached. **From then on it only answers by its own, by those of organizations, by addresses, and by names without a dot.** If it's reached by others too, for example
+by a program or a proxy in your network, put them into `EXCALIPANEL_NAMES`, with commas.
+
 ## From where
 
 Without rules an organization can be opened from everywhere. With them:

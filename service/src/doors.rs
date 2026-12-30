@@ -45,7 +45,11 @@ const LOOK: i64 = 7 * DAY;
 const PATIENCE: i64 = 3 * DAY;
 /// How long somebody has to get from one name to the other.
 const HOP: i64 = 60 * 1000;
-const ARRIVES: &str = "excalipanel-arrives";
+/// The cookie of whoever sets out to sign in. With this beginning, no neighbour of the name can set it: `a.example.com` could else do that for
+/// `b.example.com`, and have somebody be signed in as somebody else.
+fn arrives(s: &Service) -> &'static str {
+    if s.config.is_secure() { "__Host-excalipanel-arrives" } else { "excalipanel-arrives" }
+}
 /// How many a session is held for at once.
 const MOST: usize = 10_000;
 
@@ -261,8 +265,11 @@ impl Service {
         if host == self.main_host() || !host.contains('.') || host.parse::<IpAddr>().is_ok() || host.starts_with('[') {
             return Name::Main;
         }
-        match self.hosts.known.read().unwrap_or_else(|e| e.into_inner()).get(host) {
+        let known = self.hosts.known.read().unwrap_or_else(|e| e.into_inner());
+        match known.get(host) {
             Some(o) => Name::Of(o.clone(), host.into()),
+            // as long as nobody has a name of their own, it doesn't matter by which one the server is reached
+            None if known.is_empty() || self.config.names.iter().any(|n| n == host) => Name::Main,
             None => Name::Nobodys,
         }
     }
@@ -506,7 +513,7 @@ fn elsewhere(s: &App, r: &Request, host: &str) -> Option<Response> {
     let mut to = Redirect::to("/").into_response();
     if !q.contains_key("app") {
         q.insert("state".into(), print_of(&state));
-        to.headers_mut().append(header::SET_COOKIE, set_cookie(s, ARRIVES, &state, 600));
+        to.headers_mut().append(header::SET_COOKIE, set_cookie(s, arrives(s), &state, 600));
     }
     let at = format!("{main}/sign-in/for?{}", serde_urlencoded::to_string(&q).unwrap_or_default());
     to.headers_mut().insert(header::LOCATION, at.parse().ok()?);
@@ -523,7 +530,11 @@ async fn hop(State(s): State<App>, headers: HeaderMap, RawQuery(raw): RawQuery, 
     let (o2, h2, q2) = (o.clone(), headers.clone(), q.clone());
     let anew = q.contains_key("other");
     let gone = apart(move || {
-        let sso = crate::sso::is_active(&t.store.db(), &o2)?;
+        // whoever can choose is asked
+        let sso = {
+            let db = t.store.db();
+            if !crate::sso::is_active(&db, &o2)? { "/sign-in" } else if crate::sso::is_required(&db, &o2)? { "" } else { "/sign-in/choose" }
+        };
         let me = match t.whose(&h2) {
             Ok(me) if !anew => me,
             Ok(_) | Err(Error::SignIn) => return Ok(Err(sso)),
@@ -533,7 +544,7 @@ async fn hop(State(s): State<App>, headers: HeaderMap, RawQuery(raw): RawQuery, 
         let proof = {
             let db = t.store.db();
             match t.belongs(&db, &o2, &me.user) {
-                Err(Error::Sso(_)) => return Ok(Err(true)),
+                Err(Error::Sso(_)) => return Ok(Err("")),
                 r => r?,
             }
             let q = "SELECT ends FROM proofs WHERE session = ? AND organization = ? AND ends > ?";
@@ -560,7 +571,7 @@ async fn hop(State(s): State<App>, headers: HeaderMap, RawQuery(raw): RawQuery, 
             q.remove("other");
             let back = if anew { serde_urlencoded::to_string(&q).unwrap_or_default() } else { raw.unwrap_or_default() };
             let next = serde_urlencoded::to_string([("next", format!("/sign-in/for?{back}"))]).unwrap_or_default();
-            format!("{}?{next}{}", if sso { format!("/sign-in/saml/{o}") } else { "/sign-in".into() }, if anew { "&other=1" } else { "" })
+            format!("{}?{next}{}", if sso.is_empty() { format!("/sign-in/saml/{o}") } else { sso.into() }, if anew { "&other=1" } else { "" })
         }
     }).into_response())
 }
@@ -574,21 +585,21 @@ async fn arrive(State(s): State<App>, r: Request) -> Result<Response> {
     let (next, token) = apart(move || {
         let a = t.hosts.arriving.lock().unwrap_or_else(|e| e.into_inner()).remove(&print_of(&code));
         let a = a.filter(|a| t.now() - a.time < HOP && a.host == host).ok_or_else(|| Error::Conflict("It took too long to sign in, or it was done already. Try it once more.".into()))?;
-        if cookie(&headers, ARRIVES).map(|c| print_of(&c)).as_deref() != Some(a.state.as_str()) {
+        if cookie(&headers, arrives(&t)).map(|c| print_of(&c)).as_deref() != Some(a.state.as_str()) {
             return Err(Error::Conflict("This browser didn't begin to sign in. Try it once more.".into()));
         }
         Ok((a.next, t.begin_session_in(&a.user, &device_of(&headers), a.proof.as_ref(), &a.organization)?))
     }).await?;
     let mut r = Redirect::to(&next).into_response();
     r.headers_mut().append(header::SET_COOKIE, set_cookie(&s, COOKIE, &token, 30 * 24 * 60 * 60));
-    r.headers_mut().append(header::SET_COOKIE, set_cookie(&s, ARRIVES, "", 0));
+    r.headers_mut().append(header::SET_COOKIE, set_cookie(&s, arrives(&s), "", 0));
     Ok(r)
 }
 
 /// Whether there's to be a certificate for a name, for a proxy that gets these by itself.
 async fn allowed(State(s): State<App>, Query(q): Query<Asking>) -> StatusCode {
     let host = bare(q.get("domain").map_or("", |h| h.as_str()));
-    if host == s.main_host() || matches!(s.name(&host), Name::Of(..)) { StatusCode::OK } else { StatusCode::NOT_FOUND }
+    if host == s.main_host() || s.config.names.contains(&host) || matches!(s.name(&host), Name::Of(..)) { StatusCode::OK } else { StatusCode::NOT_FOUND }
 }
 
 pub fn routes() -> Router<App> {

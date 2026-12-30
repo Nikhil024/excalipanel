@@ -28,10 +28,11 @@ CREATE TABLE subscriptions (
   trial_ends INTEGER NOT NULL, began INTEGER, paid_until INTEGER, next TEXT, ends INTEGER NOT NULL DEFAULT 0, card TEXT, failing INTEGER, tried INTEGER
 ) STRICT;
 CREATE TABLE invoices (
-  id TEXT PRIMARY KEY, organization TEXT NOT NULL, name TEXT NOT NULL, number INTEGER NOT NULL UNIQUE, key TEXT NOT NULL UNIQUE, time INTEGER NOT NULL,
-  currency TEXT NOT NULL, lines TEXT NOT NULL, total INTEGER NOT NULL, paid INTEGER, why TEXT
+  id TEXT PRIMARY KEY, organization TEXT NOT NULL, name TEXT NOT NULL, number INTEGER UNIQUE, key TEXT NOT NULL UNIQUE, time INTEGER NOT NULL,
+  currency TEXT NOT NULL, lines TEXT NOT NULL, total INTEGER NOT NULL, paid INTEGER, after TEXT NOT NULL
 ) STRICT;
 CREATE INDEX invoices_of ON invoices (organization, number);
+CREATE UNIQUE INDEX invoices_open ON invoices (organization) WHERE paid IS NULL;
 CREATE TABLE billers (
   organization TEXT NOT NULL REFERENCES organizations ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users ON DELETE CASCADE, PRIMARY KEY (organization, user)
 ) STRICT;
@@ -80,6 +81,7 @@ pub trait Till: Send + Sync + std::fmt::Debug {
     /// What people are told about it.
     fn about(&self) -> &'static str;
     /// Takes an amount. Asked twice for the same invoice, it takes it once.
+    /// Nothing else waits for it.
     fn take(&self, card: &str, invoice: &str, amount: i64, currency: &str) -> std::result::Result<(), String>;
 }
 
@@ -136,7 +138,15 @@ impl Sub {
     }
 
     fn is_good(&self, now: i64) -> bool {
-        self.is_on_trial(now) || self.paid_until.is_some_and(|p| now < p + if self.failing.is_some() { PATIENCE } else { DAY })
+        // whoever ended it had it until it was over
+        let more = if self.ends { 0 } else if self.failing.is_some() { PATIENCE } else { DAY };
+        self.is_on_trial(now) || self.paid_until.is_some_and(|p| now < p + more)
+    }
+
+    /// The seats that can be taken. If there are to be fewer soon, these count already, or everybody could stay after that.
+    fn seats(&self) -> (i64, i64) {
+        let n = self.next.as_ref();
+        (n.map_or(self.editors, |n| n.editors.min(self.editors)), n.map_or(self.admins, |n| n.admins.min(self.admins)))
     }
 }
 
@@ -160,11 +170,11 @@ pub(crate) fn has_seat(db: &Connection, organization: &str, user: &str, role: Ro
         // they have it already
         return Ok(true);
     }
-    let (editors, admins) = used(db, organization, Some(user))?;
+    let ((editors, admins), most) = (used(db, organization, Some(user))?, s.seats());
     Ok(match role {
         Role::Viewer => true,
-        Role::Editor => editors < s.editors,
-        Role::Admin => admins < s.admins,
+        Role::Editor => editors < most.0,
+        Role::Admin => admins < most.1,
     })
 }
 
@@ -205,6 +215,13 @@ impl Service {
         self.store.all(|t| {
             t.execute("INSERT OR REPLACE INTO about (key, value) VALUES ('plans', ?)", [if self.config.plans.is_some() { "on" } else { "off" }])?;
             let Some(o) = &self.config.plans else { return Ok(0) };
+            let q = "SELECT plan FROM subscriptions WHERE plan IS NOT NULL UNION SELECT next ->> 'plan' FROM subscriptions WHERE next IS NOT NULL";
+            for p in t.prepare(q)?.query_map([], |r| r.get::<_, String>(0))? {
+                let p = p?;
+                if !o.plans.iter().any(|x| x.key == p) {
+                    return Err(Error::Broken(format!("somebody has the plan {p}, so it has to stay in EXCALIPANEL_PLANS. Whoever has a plan would be shut out otherwise")));
+                }
+            }
             Ok(t.execute("INSERT OR IGNORE INTO subscriptions (organization, trial_ends) SELECT id, ? FROM organizations", [now + o.trial_days * DAY])?)
         })
     }
@@ -215,7 +232,8 @@ impl Service {
         if !s.is_good(self.now()) {
             return Err(Error::NotAllowed(OVER.into()));
         }
-        let most = s.plan.as_ref().and_then(|p| self.config.plans.as_ref()?.plans.iter().find(|x| x.key == *p)?.landscapes);
+        let room = |p: &String| self.config.plans.as_ref()?.plans.iter().find(|x| x.key == *p)?.landscapes;
+        let most = [s.plan.as_ref(), s.next.as_ref().map(|n| &n.plan)].into_iter().flatten().filter_map(room).min();
         let n: i64 = t.query_row("SELECT count(*) FROM landscapes WHERE organization = ? AND deleted IS NULL", [organization], |r| r.get(0))?;
         match most {
             Some(m) if n >= m => Err(Error::Conflict(format!("The plan of this organization has room for {m} landscapes. An admin can choose a larger one under Bills."))),
@@ -237,9 +255,9 @@ impl Service {
         let s = sub(&db, organization)?.ok_or(Error::NotFound)?;
         let (now, (editors, admins)) = (self.now(), used(&db, organization, None)?);
         let state = if s.is_on_trial(now) { "trial" } else if !s.is_good(now) { "over" } else if s.failing.is_some() { "failing" } else if s.ends { "ending" } else { "paid" };
-        let mut q = db.prepare_cached("SELECT id, number, time, currency, lines, total, paid, why FROM invoices WHERE organization = ? ORDER BY number DESC")?;
+        let mut q = db.prepare_cached("SELECT id, number, time, currency, lines, total, paid FROM invoices WHERE organization = ? AND paid IS NOT NULL ORDER BY number DESC")?;
         let invoices: Vec<Value> = q.query_map([organization], |r| {
-            Ok(json!({ "id": r.get::<_, String>(0)?, "number": r.get::<_, i64>(1)?, "time": r.get::<_, i64>(2)?, "currency": r.get::<_, String>(3)?, "lines": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or_default(), "total": r.get::<_, i64>(5)?, "paid": r.get::<_, Option<i64>>(6)?, "why": r.get::<_, Option<String>>(7)? }))
+            Ok(json!({ "id": r.get::<_, String>(0)?, "number": r.get::<_, i64>(1)?, "time": r.get::<_, i64>(2)?, "currency": r.get::<_, String>(3)?, "lines": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or_default(), "total": r.get::<_, i64>(5)?, "paid": r.get::<_, i64>(6)? }))
         })?.collect::<rusqlite::Result<_>>()?;
         let mut q = db.prepare_cached("SELECT user FROM billers WHERE organization = ?")?;
         let billers: Vec<Id> = q.query_map([organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -291,7 +309,7 @@ impl Service {
     /// the next one.
     pub fn choose_plan(&self, organization: &str, user: &str, w: &Wanted) -> Result<()> {
         let now = self.now();
-        self.change_bills(organization, user, |t, s, o| {
+        let open = self.change_bills(organization, user, |t, s, o| {
             let (new, lines) = cost(o, w)?;
             if w.admins < 1 || w.editors < 0 || w.admins + w.editors > 100_000 {
                 return Err(Error::Bad("There has to be a seat for one admin at least.".into()));
@@ -305,26 +323,29 @@ impl Service {
             if most.is_some_and(|m| n > m) {
                 return Err(Error::Conflict(format!("There are {n} landscapes, and that plan has room for {}.", most.unwrap_or_default())));
             }
-            let card = s.card.clone().ok_or_else(|| Error::Conflict("Say how you pay first.".into()))?;
+            if s.card.is_none() {
+                return Err(Error::Conflict("Say how you pay first.".into()));
+            }
             request::detail("plan", json!(w));
-            let running = s.plan.clone().filter(|_| s.is_good(now) && s.failing.is_none()).zip(s.paid_until);
+            let running = s.plan.clone().filter(|_| s.paid_until.is_some_and(|p| now < p)).zip(s.paid_until);
             if let Some((plan, until)) = running {
-                let old = cost(o, &Wanted { plan, editors: s.editors, admins: s.admins }).map_or(0, |c| c.0);
+                let old = cost(o, &Wanted { plan, editors: s.editors, admins: s.admins })?.0;
                 if new <= old {
                     t.execute("UPDATE subscriptions SET next = ?, ends = 0 WHERE organization = ?", params![json!(w).to_string(), organization])?;
-                    return Ok(());
+                    return Ok(None);
                 }
                 let more = for_rest(new - old, until - now);
                 let line = json!({ "what": format!("More from now on, until the end of the {} days that are paid", PERIOD / DAY), "count": 1, "each": more, "amount": more });
-                self.bill(t, organization, &format!("{organization}/change/{}", new_id()), vec![line], more, &card, now)?;
-                t.execute("UPDATE subscriptions SET plan = ?, editors = ?, admins = ?, next = NULL, ends = 0 WHERE organization = ?", params![w.plan, w.editors, w.admins, organization])?;
-                return Ok(());
+                return self.bill(t, organization, &new_id(), vec![line], more, &After { plan: w.clone(), until, began: None }, now).map(Some);
             }
-            self.bill(t, organization, &format!("{organization}/begin/{}", new_id()), lines, new, &card, now)?;
-            let q = "UPDATE subscriptions SET plan = ?1, editors = ?2, admins = ?3, began = ?4, paid_until = ?4 + ?5, next = NULL, ends = 0, failing = NULL, tried = NULL WHERE organization = ?6";
-            t.execute(q, params![w.plan, w.editors, w.admins, now, PERIOD, organization])?;
-            Ok(())
-        })
+            // whoever went on without paying pays for that, too
+            let from = s.paid_until.filter(|_| s.plan.is_some() && s.is_good(now)).unwrap_or(now);
+            self.bill(t, organization, &new_id(), lines, new, &After { plan: w.clone(), until: from + PERIOD, began: Some(from) }, now).map(Some)
+        })?;
+        match open {
+            Some(id) => self.settle_invoice(&id),
+            None => Ok(()),
+        }
     }
 
     /// Doesn't go on after what's paid for. That can be thought better of until then.
@@ -339,40 +360,84 @@ impl Service {
         })
     }
 
-    /// Writes an invoice and has it paid. If that doesn't work there's none.
+    /// Notes that something is to be paid, and what's to be once it is. Only then is anybody asked for money, so that whatever is cut off, it's
+    /// known what was asked for, and asked for again under the same name.
     #[allow(clippy::too_many_arguments)]
-    fn bill(&self, t: &Connection, organization: &str, key: &str, lines: Vec<Value>, total: i64, card: &str, now: i64) -> Result<()> {
+    fn bill(&self, t: &Connection, organization: &str, key: &str, lines: Vec<Value>, total: i64, after: &After, now: i64) -> Result<Id> {
         let o = self.offer()?;
         let id = new_id();
-        let q = "INSERT INTO invoices (id, organization, name, number, key, time, currency, lines, total, paid)
-            SELECT ?1, ?2, name, (SELECT coalesce(max(number), 0) + 1 FROM invoices), ?3, ?4, ?5, ?6, ?7, ?4 FROM organizations WHERE id = ?2";
-        t.execute(q, params![id, organization, key, now, o.currency, json!(lines).to_string(), total])?;
-        if total > 0 {
-            self.config.till.take(card, key, total, &o.currency).map_err(|e| Error::Conflict(format!("It couldn't be paid: {e}. Nothing was changed.")))?;
-        }
-        Ok(())
+        let q = "INSERT INTO invoices (id, organization, name, key, time, currency, lines, total, after) SELECT ?1, ?2, name, ?3, ?4, ?5, ?6, ?7, ?8 FROM organizations WHERE id = ?2";
+        t.execute(q, params![id, organization, key, now, o.currency, json!(lines).to_string(), total, serde_json::to_string(after)?]).map_err(|e| match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::ConstraintViolation) => Error::Conflict("Something is being paid just now. Try it again in a minute.".into()),
+            _ => e.into(),
+        })?;
+        Ok(id)
+    }
+
+    /// Takes the money for an invoice, while nobody else has to wait for that, and has it count.
+    fn settle_invoice(&self, id: &str) -> Result<()> {
+        let (organization, key, total, currency, after, card) = {
+            let db = self.store.db();
+            let q = "SELECT i.organization, i.key, i.total, i.currency, i.after, s.card FROM invoices i JOIN subscriptions s ON s.organization = i.organization WHERE i.id = ? AND i.paid IS NULL";
+            let found = db.query_row(q, [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, Option<String>>(5)?))).optional()?;
+            let Some(f) = found else { return Ok(()) };
+            f
+        };
+        let after: After = serde_json::from_str(&after)?;
+        let taken = if total > 0 { self.config.till.take(card.as_deref().unwrap_or_default(), &key, total, &currency) } else { Ok(()) };
+        let now = self.now();
+        self.store.all(|t| {
+            if taken.is_err() {
+                // it has no number yet, so none is missing
+                t.execute("DELETE FROM invoices WHERE id = ? AND paid IS NULL", [id])?;
+                return Ok(());
+            }
+            let q = "UPDATE invoices SET paid = ?1, number = (SELECT coalesce(max(number), 0) + 1 FROM invoices) WHERE id = ?2 AND paid IS NULL";
+            if t.execute(q, params![now, id])? == 1 {
+                let q = "UPDATE subscriptions SET plan = ?1, editors = ?2, admins = ?3, paid_until = ?4, began = coalesce(?5, began), next = NULL, ends = 0, failing = NULL, tried = NULL WHERE organization = ?6";
+                t.execute(q, params![after.plan.plan, after.plan.editors, after.plan.admins, after.until, after.began, organization])?;
+            }
+            Ok(())
+        })?;
+        self.hub.rights_changed(&organization, None);
+        taken.map_err(|e| Error::Conflict(format!("It couldn't be paid: {e}. Nothing was changed.")))
     }
 
     /// Begins the next period where one is over. However often this is asked for, each is paid once.
     pub fn renew(&self) -> Result<usize> {
         let Some(o) = &self.config.plans else { return Ok(0) };
         let now = self.now();
+        // what was cut off while it was paid
+        let open: Vec<Id> = {
+            let db = self.store.db();
+            db.prepare_cached("SELECT id FROM invoices WHERE paid IS NULL AND time < ?")?.query_map([now - 5 * 60 * 1000], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+        };
+        for id in open {
+            if let Err(e) = self.settle_invoice(&id) {
+                eprintln!("an invoice that was left open: {e}");
+            }
+        }
         let due: Vec<Id> = {
             let db = self.store.db();
             let q = "SELECT organization FROM subscriptions WHERE plan IS NOT NULL AND NOT ends AND paid_until <= ?1 AND paid_until > ?1 - ?2 AND (tried IS NULL OR tried <= ?1 - ?3)";
             db.prepare_cached(q)?.query_map([now, PATIENCE, DAY], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
         };
         for organization in &due {
-            let done = self.store.all(|t| {
-                let Some(s) = sub(t, organization)? else { return Ok(()) };
-                let Some(until) = s.paid_until.filter(|u| *u <= now) else { return Ok(()) };
-                let w = s.next.clone().or(s.plan.clone().map(|plan| Wanted { plan, editors: s.editors, admins: s.admins })).ok_or(Error::NotFound)?;
+            let open = self.store.all(|t| {
+                let Some(s) = sub(t, organization)? else { return Ok(None) };
+                let Some(until) = s.paid_until.filter(|u| *u <= now) else { return Ok(None) };
+                let mut w = s.next.clone().or(s.plan.clone().map(|plan| Wanted { plan, editors: s.editors, admins: s.admins })).ok_or(Error::NotFound)?;
+                // whoever is there is paid for, and what's there fits, whatever was chosen once
+                let (editors, admins) = used(t, organization, None)?;
+                (w.editors, w.admins) = (w.editors.max(editors), w.admins.max(admins));
+                let n: i64 = t.query_row("SELECT count(*) FROM landscapes WHERE organization = ? AND deleted IS NULL", [organization], |r| r.get(0))?;
+                if o.plans.iter().find(|p| p.key == w.plan).and_then(|p| p.landscapes).is_some_and(|m| n > m) {
+                    w.plan = s.plan.clone().unwrap_or(w.plan);
+                }
                 let (total, lines) = cost(o, &w)?;
-                self.bill(t, organization, &format!("{organization}/{until}"), lines, total, s.card.as_deref().unwrap_or_default(), now)?;
-                let q = "UPDATE subscriptions SET plan = ?1, editors = ?2, admins = ?3, paid_until = ?4 + ?5, next = NULL, failing = NULL, tried = NULL WHERE organization = ?6";
-                t.execute(q, params![w.plan, w.editors, w.admins, until, PERIOD, organization])?;
-                Ok(())
+                self.bill(t, organization, &format!("{organization}/{until}"), lines, total, &After { plan: w, until: until + PERIOD, began: None }, now).map(Some)
             });
+            let done = open.and_then(|id| id.map_or(Ok(()), |id| self.settle_invoice(&id)));
             if let Err(e) = done {
                 let q = "UPDATE subscriptions SET failing = coalesce(failing, ?1), tried = ?1 WHERE organization = ?2";
                 self.store.db().execute(q, params![now, organization])?;
@@ -382,6 +447,14 @@ impl Service {
         }
         Ok(due.len())
     }
+}
+
+/// What an organization has once an invoice is paid.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct After {
+    plan: Wanted,
+    until: i64,
+    began: Option<i64>,
 }
 
 pub(crate) const OVER: &str = "The plan of this organization is over, so everything can be looked at and exported, but not changed. Nothing is lost. An admin can choose a plan under Bills.";

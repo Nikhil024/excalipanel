@@ -16,7 +16,9 @@ ask() {
   eval "$1=\${answer:-\$3}"
 }
 # whoever runs this with sudo makes files that the containers couldn't read
-own() { if [ "$(id -u)" = 0 ]; then . ./.env; chown -R "$PUID:$PGID" "$@"; fi; }
+own() { if [ "$(id -u)" = 0 ]; then . ./.env; chown -hR "$PUID:$PGID" "$@"; fi; }
+# a new file, made where no container can put something in its way, and then put into its place at once
+fresh() { mktemp ./.new.XXXXXXXX; }
 secret() { head -c 32 /dev/urandom | base64 | tr -d '/+=\n'; }
 compose() { docker compose "$@"; }
 up() { compose up -d --wait --wait-timeout 120 || { compose logs --no-color --tail 5 excalipanel dex caddy >&2; fail "It didn't start. The lines above say why."; }; }
@@ -24,9 +26,10 @@ server() { compose run --rm --no-deps -T excalipanel excalipanel-server "$@"; }
 # what would mean something else in the files that it's put into
 plain() { case $1 in *[\'\"\\\`\$\|\#]*) fail "$1 has a quote or something else in it that can't be used here";; esac; }
 
-# dex reads one file. It's made anew of the people in ./dex/people whenever these change: address, name, id, and what became of the password
+# dex reads one file. It's made anew of what's in ./people whenever that changes: address, name, id, and what became of the password
 write_dex() {
   . ./.env
+  new=$(fresh)
   {
     say "issuer: https://$NAME:$PORT/dex"
     say "storage: { type: sqlite3, config: { file: /dex/dex.db } }"
@@ -38,14 +41,18 @@ write_dex() {
     say "staticPasswords:"
     while IFS='|' read -r email name id hash; do
       [ -n "$email" ] && say "  - { email: '$email', username: '$name', userID: '$id', hash: '$hash' }"
-    done < ./dex/people
-  } > ./dex/dex.yaml.new
-  mv ./dex/dex.yaml.new ./dex/dex.yaml
-  own ./dex/dex.yaml ./dex/people
+    done < ./people
+  } > "$new"
+  own "$new"
+  mv "$new" ./dex/dex.yaml
 }
+# somebody by their whole address: what's kept of them, or everybody else
+one_of() { M="$1" awk -F'|' '$1 == ENVIRON["M"]' ./people; }
+all_but() { M="$1" awk -F'|' '$1 != ENVIRON["M"]' ./people; }
 
 add_person() {
   ask EMAIL "Mail address, which is also what they sign in with" ""
+  EMAIL=$(printf '%s' "$EMAIL" | tr 'A-Z' 'a-z')
   ask WHO "Name" "${EMAIL%%@*}"
   plain "$EMAIL"; plain "$WHO"
   case $EMAIL in ?*@?*) ;; *) fail "$EMAIL isn't a mail address";; esac
@@ -57,13 +64,12 @@ add_person() {
   # given by the way in, as others can see how a program was called
   hash=$(printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | docker run --rm -i caddy:2 caddy hash-password --algorithm bcrypt 2>/dev/null | tail -n 1)
   case $hash in '$2'*) ;; *) fail "The password couldn't be kept.";; esac
-  touch ./dex/people
-  id=$(grep -F "$EMAIL|" ./dex/people | head -n 1 | cut -d'|' -f3)
+  touch ./people
+  id=$(one_of "$EMAIL" | head -n 1 | cut -d'|' -f3)
   [ -n "$id" ] || id=$(secret | cut -c1-20)
-  grep -vF "$EMAIL|" ./dex/people > ./dex/people.new || true
-  say "$EMAIL|$WHO|$id|$hash" >> ./dex/people.new
-  mv ./dex/people.new ./dex/people
-  write_dex
+  new=$(fresh)
+  { all_but "$EMAIL"; say "$EMAIL|$WHO|$id|$hash"; } > "$new"
+  mv "$new" ./people
 }
 
 case ${1:-help} in setup|help|-h|--help) ;; *) [ -e .env ] || fail "Begin with ./excalipanel.sh setup";; esac
@@ -80,30 +86,38 @@ setup)
   plain "$PLACE"
   case $PORT in ''|*[!0-9]*) fail "$PORT isn't a port";; esac
   say "Now you, who looks after it."
-  mkdir -p data backups caddy dex key
+  # nothing is there until all of it is, so that it can be begun again
+  trap 'rm -f .env .new.* people' EXIT
+  add_person
+  mkdir -p data backups caddy certificate dex key
+  new=$(fresh)
   {
     say "NAME=$NAME"; say "PORT=$PORT"; say "PLACE='$PLACE'"; say "PUID=${PUID:-$(id -u)}"; say "PGID=${PGID:-$(id -g)}"; say "CLIENT_SECRET=$(secret)"; say "TZ=${TZ:-UTC}"
+    say "OPERATORS=$EMAIL"; say "FOUNDERS=$EMAIL"
     [ -z "${IMAGE:-}" ] || say "IMAGE=$IMAGE"
-  } > .env
-  add_person || { rm -f .env; exit 1; }
-  { say "OPERATORS=$EMAIL"; say "FOUNDERS=$EMAIL"; } >> .env
-  own data backups caddy dex key
+  } > "$new"
+  mv "$new" .env
+  write_dex
+  own data backups caddy certificate dex key
+  trap - EXIT
   say; say "Ready. Go on with:  ./excalipanel.sh start"
   ;;
 start)
   up
   . ./.env
-  cp caddy/caddy/pki/authorities/local/root.crt excalipanel-certificate.crt 2>/dev/null && chmod 644 excalipanel-certificate.crt || true
+  if [ ! -L certificate/root.crt ] && grep -q 'BEGIN CERTIFICATE' certificate/root.crt 2>/dev/null; then
+    new=$(fresh); cat certificate/root.crt > "$new"; chmod 644 "$new"; mv "$new" excalipanel-certificate.crt
+  fi
   say "It runs at https://$NAME:$PORT"
   say "Browsers and the app trust it once excalipanel-certificate.crt, which is in this folder, is known to each computer. How is in docs/architecture/nas.md."
   ;;
 stop) compose down ;;
-person) add_person; compose restart dex; say "$WHO can sign in as $EMAIL. Invite them on the page of your organization." ;;
+person) add_person; write_dex; compose restart dex; say "$WHO can sign in as $EMAIL. Invite them on the page of your organization." ;;
 remove)
   [ -n "${2:-}" ] || fail "Whom? ./excalipanel.sh remove ann@example.com"
-  grep -qF "$2|" dex/people || fail "$2 isn't there"
-  grep -vF "$2|" dex/people > dex/people.new || true
-  mv dex/people.new dex/people; write_dex; compose restart dex
+  [ -n "$(one_of "$2")" ] || fail "$2 isn't there"
+  new=$(fresh); all_but "$2" > "$new"; mv "$new" ./people
+  write_dex; compose restart dex
   say "$2 can't sign in any more. Remove them from your organization too, which ends what they have open."
   ;;
 encrypt)
@@ -121,16 +135,21 @@ rehearse) f=$(ls -t backups/*.db 2>/dev/null | head -n 1); [ -n "$f" ] || fail "
 restore)
   [ -e "${2:-}" ] || fail "Which one? ./excalipanel.sh restore backups/<file>"
   case $2 in backups/*) ;; *) fail "Put it into the folder backups first.";; esac
-  compose stop excalipanel; server go-back "/$2"
+  # whether it can be used is known before anything is stopped
+  server check "/$2" || fail "That can't be used, so nothing was changed."
+  compose stop excalipanel
+  server go-back "/$2" || { up; fail "It didn't work, and the server goes on with what it had."; }
   # one from before it was encrypted is encrypted now
   . ./.env
   if [ -n "${KEY:-}" ] && [ ! -e "$2.key" ]; then server encrypt; fi
   up ;;
-update) compose pull; up; compose images ;;
+update) compose pull --ignore-pull-failures; up; compose images ;;
+restart) compose restart excalipanel; up ;;
 server) shift; server "$@" ;;
 *)
   say "./excalipanel.sh setup       asks what it needs to know, once
                 start | stop
+                restart     also after a stick with the key was put in
                 person      somebody else who can sign in, or a new password for somebody
                 remove <address>
                 encrypt     encrypts all data, with a key in the folder key

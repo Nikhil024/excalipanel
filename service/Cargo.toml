@@ -49,6 +49,9 @@ ureq = { version = "3.6", default-features = false, features = ["json", "platfor
 url = "2"
 zeroize = "1.9"
 
+[target."cfg(unix)".dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 # another implementation than the one that checks signatures, so that both would have to be wrong in the same way
 bergshamra-dsig = { version = "0.12", default-features = false, features = ["rustcrypto"] }

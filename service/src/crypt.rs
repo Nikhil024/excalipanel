@@ -347,8 +347,14 @@ pub fn keys_of(db: &Path, by: &dyn KeyService) -> Had<Vec<DataKey>> {
     kept(db)?.keys.iter().map(|w| by.unwrap(w)).collect()
 }
 
-/// A new key for a database that's about to be made.
+/// A new key for a database that's about to be made. If there's one already, it could still be of use to something, so it's put aside.
 pub fn new_key(db: &Path, by: &dyn KeyService, now: i64) -> Result<DataKey> {
+    let at = key_file(db);
+    if at.exists() {
+        let mut aside = at.clone().into_os_string();
+        aside.push(format!(".unused-{}", new_id()));
+        std::fs::rename(&at, aside)?;
+    }
     let k = DataKey::new();
     keep(db, by, vec![by.wrap(&k)?], now)?;
     Ok(k)
@@ -361,19 +367,58 @@ pub fn for_file(db: &Path, by: Option<&dyn KeyService>) -> Result<Option<DataKey
         Some(true) => Ok(None),
         Some(false) => {
             let by = by.ok_or_else(|| Error::Broken(format!("{} is encrypted. Set EXCALIPANEL_KEY to what has its key", db.display())))?;
-            // the first one that fits
-            let all = keys_of(db, by)?;
-            let fits = all.iter().find(|k| crate::store::connect(db, Some(k), true).is_ok());
-            fits.cloned().map(Some).ok_or_else(|| Error::Broken(format!("{} has another key than the one next to it", db.display())))
+            for k in keys_of(db, by)? {
+                if fits(db, &k)? {
+                    return Ok(Some(k));
+                }
+            }
+            Err(Error::Broken(format!("{} has another key than the one next to it", db.display())))
         }
     }
 }
 
-/// Has a backup bring along what opens it.
+/// Whether a key is the one of a database. If something was cut off while it was written, SQLite has to mend that first, for which it has to write.
+fn fits(db: &Path, k: &DataKey) -> Result<bool> {
+    let wrong = |e: &Error| matches!(e, Error::Broken(m) if m.ends_with(crate::store::ANOTHER_KEY));
+    match crate::store::connect(db, Some(k), true) {
+        Ok(_) => Ok(true),
+        Err(e) if wrong(&e) => Ok(false),
+        Err(_) => match crate::store::connect(db, Some(k), false) {
+            Ok(_) => Ok(true),
+            Err(e) if wrong(&e) => Ok(false),
+            Err(e) => Err(e),
+        },
+    }
+}
+
+/// What opens the database of a server. Whatever was cut off before is brought to an end first: of two keys only the right one stays, and what
+/// belongs to it is encrypted with that.
+pub fn for_server(data: &Path, by: Option<&dyn KeyService>, now: i64) -> Result<Option<DataKey>> {
+    let at = data.join("server.db");
+    let k = for_file(&at, by)?;
+    if let (Some(k), Some(by)) = (&k, by) {
+        let all = kept(&at)?.keys;
+        let known = keys_of(&at, by)?;
+        hooks_file(data, &known, Some(k), now)?;
+        if all.len() > 1 {
+            let right = all.into_iter().zip(&known).find(|(_, x)| *x == k).map(|x| x.0).ok_or_else(|| Error::Broken("the key was changed meanwhile".into()))?;
+            keep(&at, by, vec![right], now)?;
+        }
+    }
+    Ok(k)
+}
+
+/// Has a copy bring along whatever opens it.
 pub(crate) fn copy_key(from: &Path, to: &Path) -> Result<()> {
-    let k = kept(from)?;
-    // of two only the first is good once the change is done, and there are no backups while it's going on
-    put(&key_file(to), &(serde_json::to_string_pretty(&Kept { keys: k.keys.into_iter().take(1).collect(), ..k })? + "\n"))
+    put(&key_file(to), &(serde_json::to_string_pretty(&kept(from)?)? + "\n"))
+}
+
+/// Every database in some folders that has a key next to it: that of the server, backups, and copies of any other kind.
+pub fn with_keys<'a>(folders: impl IntoIterator<Item = &'a Path>) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = folders.into_iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|f| f.path())
+        .filter_map(|p| p.to_str()?.strip_suffix(".db.key").map(|p| PathBuf::from(format!("{p}.db")))).filter(|p| p.exists()).collect();
+    all.sort();
+    all
 }
 
 /// Has the keys of databases be encrypted by the newest version of a key, or by another service. Gives how many that were.
@@ -419,15 +464,26 @@ pub fn alone(data: &Path) -> Result<Alone> {
 
 const HOOKS: &str = "webhooks.key";
 
-/// The file with what secrets of webhooks are made of, as it's to be from now on.
-fn hooks_file(data: &Path, was: &[DataKey], new: Option<&DataKey>) -> Result<()> {
+/// The file with what secrets of webhooks are made of, as it's to be from now on. One that nobody can open doesn't hold up anything: it's put
+/// aside, and webhooks need new secrets.
+pub(crate) fn hooks_file(data: &Path, was: &[DataKey], new: Option<&DataKey>, now: i64) -> Result<()> {
     let at = data.join(HOOKS);
     let Ok(b) = std::fs::read(&at).map(Zeroizing::new) else { return Ok(()) };
-    let plain = opened(&b, was).ok_or_else(|| Error::Broken(format!("{} was made with another key", at.display())))?;
-    put(&at, &closed(&plain, new)?)
+    if new.is_some() == b.starts_with(SEALED.as_bytes()) && opened(&b, new.map(std::slice::from_ref).unwrap_or_default()).is_some() {
+        return Ok(());
+    }
+    match opened(&b, was) {
+        Some(plain) => put(&at, &closed(&plain, new)?),
+        None => {
+            let aside = data.join(format!("webhooks-unusable-{now}.key"));
+            std::fs::rename(&at, &aside)?;
+            eprintln!("Nobody has the key of {}, so it's put aside as {}. Webhooks, and where the log is sent, need new secrets", at.display(), aside.display());
+            Ok(())
+        }
+    }
 }
 
-const SEALED: &str = "sealed:";
+pub(crate) const SEALED: &str = "sealed:";
 
 /// What's in that file, whether it's encrypted or not.
 pub(crate) fn opened(b: &[u8], keys: &[DataKey]) -> Option<Zeroizing<Vec<u8>>> {
@@ -445,11 +501,11 @@ pub(crate) fn closed(plain: &[u8], key: Option<&DataKey>) -> Result<Zeroizing<St
 }
 
 /// Writes a database anew, encrypted or not any more, and has it take the place of the one before once it's whole.
-fn turned(data: &Path, from: Option<&DataKey>, to: Option<&DataKey>) -> Result<()> {
-    let (at, new) = (data.join("server.db"), data.join("server.new"));
+fn turned(at: &Path, from: Option<&DataKey>, to: Option<&DataKey>) -> Result<()> {
+    let new = at.with_extension("new");
     let _ = std::fs::remove_file(&new);
     {
-        let db = crate::store::connect(&at, from, false)?;
+        let db = crate::store::connect(at, from, false)?;
         // all of it into the one file first
         db.pragma_update(None, "journal_mode", "DELETE")?;
         let key = to.map_or_else(|| Zeroizing::new("''".into()), DataKey::pragma);
@@ -463,18 +519,28 @@ fn turned(data: &Path, from: Option<&DataKey>, to: Option<&DataKey>) -> Result<(
         let names: Vec<String> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         names.into_iter().map(|n| Ok((n.clone(), c.query_row(&format!("SELECT count(*) FROM \"{n}\""), [], |r| r.get(0))?))).collect()
     };
-    if same(crate::store::connect(&at, from, true)?)? != same(crate::store::connect(&new, to, true)?)? {
+    if same(crate::store::connect(at, from, true)?)? != same(crate::store::connect(&new, to, true)?)? {
         return Err(Error::Broken("not everything got into the new database, so the one before stays".into()));
     }
     std::fs::File::open(&new)?.sync_all()?;
-    std::fs::rename(&new, &at)?;
-    for left in ["server.db-wal", "server.db-shm"] {
-        let _ = std::fs::remove_file(data.join(left));
+    std::fs::rename(&new, at)?;
+    for left in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{left}", at.display()));
     }
     Ok(())
 }
 
-/// Encrypts a database that's plain.
+/// Copies that the server itself made of all its data, such as before an update.
+fn copies(data: &Path) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = std::fs::read_dir(data).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| {
+        let n = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        n.ends_with(".db") && (n.starts_with("before-") || n.starts_with("replaced-"))
+    }).collect();
+    all.sort();
+    all
+}
+
+/// Encrypts a database that's plain, and the copies that were made of it before updates.
 pub fn encrypt(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
     let _alone = alone(data)?;
     let at = data.join("server.db");
@@ -483,18 +549,28 @@ pub fn encrypt(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
         Some(false) => return Err(Error::Bad("It's encrypted already.".into())),
         Some(true) => {}
     }
+    // what was made of one that was cut off is of no use
+    let _ = std::fs::remove_file(key_file(&at));
     let k = new_key(&at, by, now)?;
-    turned(data, None, Some(&k))?;
-    hooks_file(data, &[], Some(&k))
+    turned(&at, None, Some(&k))?;
+    hooks_file(data, &[], Some(&k), now)?;
+    for c in copies(data) {
+        if is_plain(&c)? == Some(true) {
+            let _ = std::fs::remove_file(key_file(&c));
+            let k = new_key(&c, by, now)?;
+            turned(&c, None, Some(&k))?;
+        }
+    }
+    Ok(())
 }
 
 /// And back, for whoever doesn't want that any more.
-pub fn decrypt(data: &Path, by: &dyn KeyService) -> Result<()> {
+pub fn decrypt(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
     let _alone = alone(data)?;
     let at = data.join("server.db");
-    let k = for_file(&at, Some(by))?.ok_or_else(|| Error::Bad("It isn't encrypted.".into()))?;
-    hooks_file(data, std::slice::from_ref(&k), None)?;
-    turned(data, Some(&k), None)?;
+    let k = for_server(data, Some(by), now)?.ok_or_else(|| Error::Bad("It isn't encrypted.".into()))?;
+    hooks_file(data, std::slice::from_ref(&k), None, now)?;
+    turned(&at, Some(&k), None)?;
     std::fs::remove_file(key_file(&at))?;
     Ok(())
 }
@@ -503,7 +579,8 @@ pub fn decrypt(data: &Path, by: &dyn KeyService) -> Result<()> {
 pub fn new_data_key(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
     let _alone = alone(data)?;
     let at = data.join("server.db");
-    let old = for_file(&at, Some(by))?.ok_or_else(|| Error::Bad("It isn't encrypted.".into()))?;
+    // one that was cut off before is brought to an end first
+    let old = for_server(data, Some(by), now)?.ok_or_else(|| Error::Bad("It isn't encrypted.".into()))?;
     let new = DataKey::new();
     let wrapped = [by.wrap(&new)?, by.wrap(&old)?];
     // whenever this is cut off, one of the two is the right one
@@ -514,8 +591,20 @@ pub fn new_data_key(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
         db.execute_batch(&Zeroizing::new(format!("PRAGMA rekey = {};", *new.pragma())))?;
     }
     crate::backups::whole(&crate::store::connect(&at, Some(&new), true)?, &at)?;
-    hooks_file(data, &[old, new.clone()], Some(&new))?;
+    hooks_file(data, &[old, new.clone()], Some(&new), now)?;
     keep(&at, by, vec![wrapped[0].clone()], now)
+}
+
+/// Takes away what's left of something that was cut off, before a server begins. None of it is the only copy of anything.
+pub fn tidy(data: &Path) {
+    for f in std::fs::read_dir(data).into_iter().flatten().flatten() {
+        let n = f.file_name().to_string_lossy().into_owned();
+        if n.starts_with("rehearsal-") {
+            let _ = std::fs::remove_dir_all(f.path());
+        } else if n.ends_with(".half") || n.ends_with(".new") && data.join("server.db").exists() {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
 }
 
 // --------------------------------------------------------------------- while it runs
@@ -552,7 +641,7 @@ impl Service {
                     by.renew();
                 }
                 if self.store.is_locked() {
-                    let k = for_file(&self.store.path, Some(by.as_ref()))?;
+                    let k = for_server(&self.config.data, Some(by.as_ref()), now)?;
                     self.store.unlock(k)?;
                     w.why = None;
                     drop(w);

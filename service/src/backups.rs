@@ -100,37 +100,70 @@ pub fn keep(store: &Store, dir: &Path, now: i64, most: usize) -> Result<PathBuf>
 }
 
 /// Puts a copy into the place of the database, with the server stopped. What was there stays next to it, under the name that's given back.
-/// That's for going back to the version before after an update, or to a backup after something worse.
+/// That's for going back to the version before after an update, or to a backup after something worse. What's to be done is written down first, so
+/// that whatever cuts it off, the next start brings it to an end.
 pub fn go_back(data: &Path, copy: &Path, by: Keys, now: i64) -> Result<String> {
     let _alone = crypt::alone(data)?;
+    finish_going_back(data, by, now)?;
     check(copy, by)?;
-    let at = data.join("server.db");
-    let aside = data.join(format!("replaced-{}.db", day(now)));
-    let new = data.join("server.new");
+    crypt::tidy(data);
+    let (at, new) = (data.join("server.db"), data.join("server.coming"));
+    for old in [new.clone(), crypt::key_file(&new)] {
+        let _ = std::fs::remove_file(old);
+    }
     std::fs::copy(copy, &new)?;
     std::fs::File::open(&new)?.sync_all()?;
-    let encrypted = crypt::is_plain(copy)? == Some(false);
-    let new_key = if encrypted { Some(std::fs::read(crypt::key_file(copy))?) } else { None };
-    if at.exists() {
-        // what's still in the other files goes into the one that's put aside. If its key can't be had these go along as they are
-        if let Ok(db) = crypt::for_file(&at, by).and_then(|k| connect(&at, k.as_ref(), false)) {
-            db.pragma_update(None, "journal_mode", "DELETE")?;
-        }
-        for end in ["", "-wal", "-shm", ".key"] {
-            let (a, b) = (format!("{}{end}", at.display()), format!("{}{end}", aside.display()));
-            if Path::new(&a).exists() {
-                std::fs::rename(a, b)?;
+    if crypt::is_plain(copy)? == Some(false) {
+        std::fs::copy(crypt::key_file(copy), crypt::key_file(&new))?;
+        std::fs::File::open(crypt::key_file(&new))?.sync_all()?;
+    }
+    // what's still in the other files goes into the one that's put aside. If its key can't be had these go along as they are
+    if at.exists() && let Ok(db) = crypt::for_file(&at, by).and_then(|k| connect(&at, k.as_ref(), false)) {
+        db.pragma_update(None, "journal_mode", "DELETE")?;
+    }
+    let aside = format!("replaced-{}.db", day(now));
+    let to = copy.file_name().unwrap_or_default().to_string_lossy();
+    let note = data.join(WENT_BACK);
+    let half = data.join("went-back.half");
+    std::fs::write(&half, serde_json::json!({ "time": now, "to": to, "putAside": aside, "going": true }).to_string())?;
+    std::fs::File::open(&half)?.sync_all()?;
+    std::fs::rename(half, note)?;
+    finish_going_back(data, by, now)?;
+    Ok(aside)
+}
+
+/// Does what's left to do of going back, if there's anything.
+pub fn finish_going_back(data: &Path, by: Keys, now: i64) -> Result<()> {
+    let note = data.join(WENT_BACK);
+    let Ok(text) = std::fs::read_to_string(&note) else { return Ok(()) };
+    let mut v: serde_json::Value = serde_json::from_str(&text)?;
+    if v["going"] != true {
+        return Ok(());
+    }
+    let (at, new) = (data.join("server.db"), data.join("server.coming"));
+    let aside = data.join(v["putAside"].as_str().unwrap_or("replaced.db"));
+    let named = |p: &Path, end: &str| PathBuf::from(format!("{}{end}", p.display()));
+    // as long as the new one hasn't taken the place, what's there is the one before
+    if new.exists() {
+        for end in ["-wal", "-shm", ".key", ""] {
+            if named(&at, end).exists() && !named(&aside, end).exists() {
+                std::fs::rename(named(&at, end), named(&aside, end))?;
             }
         }
+        if crypt::key_file(&new).exists() {
+            std::fs::rename(crypt::key_file(&new), crypt::key_file(&at))?;
+        }
+        std::fs::rename(&new, &at)?;
     }
-    if let Some(k) = new_key {
-        std::fs::write(crypt::key_file(&at), k)?;
+    // what secrets of webhooks are made of stays the same, and is encrypted as the rest is now
+    let key = |f: &Path| if f.exists() { crypt::for_file(f, by).ok().flatten() } else { None };
+    if let Ok(is) = crypt::for_file(&at, by) {
+        crypt::hooks_file(data, &key(&aside).into_iter().chain(is.clone()).collect::<Vec<_>>(), is.as_ref(), now)?;
     }
-    std::fs::rename(&new, &at)?;
-    // the older one has no place to write that down. It's done when a newer one runs again
-    let note = serde_json::json!({ "time": now, "to": copy.file_name().unwrap_or_default().to_string_lossy(), "putAside": aside.file_name().unwrap_or_default().to_string_lossy() });
-    std::fs::write(data.join(WENT_BACK), note.to_string())?;
-    Ok(aside.file_name().unwrap_or_default().to_string_lossy().into_owned())
+    // the older version has no place to write that down. It's done when a newer one runs again
+    v.as_object_mut().map(|m| m.remove("going"));
+    std::fs::write(&note, v.to_string())?;
+    Ok(())
 }
 
 pub(crate) const WENT_BACK: &str = "went-back.json";

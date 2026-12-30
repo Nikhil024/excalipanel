@@ -2,7 +2,7 @@
 
 For E04 to E09 and Z01. What each does is in [running a server](operating.md), [on a NAS](nas.md), [encryption](encryption.md) and [names and access](access.md).
 
-    cargo test -p excalipanel-service --test operations --test encryption --test doors --test plans --test recap --test qualified
+    cargo test -p excalipanel-service --test operations --test encryption --test doors --test plans --test recap --test qualified --test reviewed_operating
 
 | Ticket | Shown by | Pictures |
 |---|---|---|
@@ -32,6 +32,19 @@ Two organizations that are made up, with links, programs, assistants, a name of 
 
 Then an editor may only look, and it counts at once in all four ways that they have. They're taken out, links are turned off, and none of these gives anything. The server gets back from the backup of before, and the first table is right again, with every revision
 as it was. In between two people work at once while the connection is cut, and a webhook and the log fail at first and miss nothing. [`capabilities.json`](capabilities.json) has what there is in this version and what isn't, and a test fails if somebody forgets it with the next one.
+
+## After a review
+
+Somebody who hadn't written it tried to break it, and found 28 things. All are mended, and what shows that is in `service/tests/reviewed_operating.rs` and `service/tests/by-hand/nas.sh`. No way was found from one organization to another. The worst were:
+
+- A power cut at the wrong moment, while keys were changed or a backup was got back, could leave a database that nobody could open, or an empty one in its place. Now each is brought to an end by the next start. A test kills the program at eight moments while it encrypts everything anew
+- Backups made after such a cut couldn't be opened, and nobody was told until they were tried out
+- At home, somebody new whose address was the end of somebody else's, such as `ann@` after `joann@`, got the account of the other
+- The server at home could read what makes the certificates that all computers there trust
+- After encrypting, a plain copy from before the last update stayed
+- A key that was turned off was only noticed once whatever else was being done was over
+- A server that was reached by another name than its own stopped answering after the update, without anybody having set anything
+- Seats, and up to 13 days, could be had without paying
 
 ## Not shown, or not as asked
 

@@ -44,6 +44,7 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept, and once a week the newest is [tried out](../docs/architecture/operating.md#backups-that-work) |
 | `EXCALIPANEL_KEY`, `_KEY_TOKEN`, `_KEY_TOKEN_FILE`, `_KEY_GRACE` | What has the key that [everything is encrypted with](../docs/architecture/encryption.md). Without it nothing is encrypted |
 | `EXCALIPANEL_CA` | A file with certificates of whom to trust for signing in and for the key, besides whom everybody trusts. For a server at home with a certificate of its own |
+| `EXCALIPANEL_NAMES` | Other names that the server is reached by, with commas. Only needed once an organization has [a name of its own](../docs/architecture/access.md) |
 | `EXCALIPANEL_PROXIES`, `_COUNTRIES` | Whose word counts for where somebody comes from, and [which address is in which country](../docs/architecture/access.md) |
 | `EXCALIPANEL_PLACE`, `_DEDICATED`, `_NOTICE_HOURS` | Where it stands, whether it's for one organization only, and how early people hear of an update. See [running a server for others](../docs/architecture/operating.md) |
 | `EXCALIPANEL_PLANS`, `_BILLING` | [Plans and bills](../docs/architecture/operating.md#being-paid-for-it), with play money only. Without these nothing has a limit |

@@ -109,7 +109,7 @@ async function yearPage({ o, to }) {
     section(v.over ? `${year} in ${o.name}` : `${year} so far`, !more ? nothing('Nothing was looked at or changed that you may see.') : [h('p', {}, `${both(v.all)}.`), h('p', {}, h('strong', {}, `${many(v.yours.changes, 'of these changes was yours', 'of these changes were yours')}, and you looked ${many(v.yours.views, 'time')}.`))],
       h('p', {}, h('a', { href: `?of=${year - 1}` }, String(year - 1)), year < now && [' · ', h('a', { href: `?of=${year + 1}` }, String(year + 1))])),
     more && section('By landscape', h('ul', { class: 'list' }, v.landscapes.map(l => h('li', {}, h('div', { class: 'what' }, h('a', { href: '/landscapes/' + l.id }, l.name)), h('span', { class: 'weak' }, `${many(l.changes, 'change')}, ${many(l.views, 'look')}`))))),
-    h('p', { class: 'weak' }, 'Only you see this, and only what you may look at is counted. You can turn it off under your name.'),
+    h('p', { class: 'weak' }, v.since && `It’s only counted since ${day(new Date(v.since).getTime())}. `, 'What was yours is known since 90 days before you turned this on. Only you see this, and only what you may look at is counted. You can turn it off under your name.'),
   ];
 }
 

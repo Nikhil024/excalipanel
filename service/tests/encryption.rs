@@ -222,7 +222,7 @@ fn what_is_there_gets_encrypted_and_back() {
     assert_eq!(counts(&c.s.s.store, &c.l, None).unwrap(), was);
     assert!(c.s.s.hook_key(true).unwrap().is_some());
     c = stopped(c);
-    crypt::decrypt(&c.s.data, &*b.key()).unwrap();
+    crypt::decrypt(&c.s.data, &*b.key(), 3).unwrap();
     assert!(!crypt::key_file(&c.s.data.join("server.db")).exists());
     started(&mut c, None);
     assert_eq!((counts(&c.s.s.store, &c.l, None).unwrap(), c.ann.get("/me").status), (was, 200));

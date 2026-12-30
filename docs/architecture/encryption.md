@@ -21,7 +21,7 @@ It protects what's written. Whoever is at the running server as its administrato
 ### Turning it on
 
 A new server is encrypted from its first byte if the variable is set. For one that's there already, stop it and run `excalipanel-server encrypt`. It writes everything anew, looks at whether all of it is
-there, and only then puts it in the place of what was. Backups from before stay readable by anybody: delete them once there are newer ones. A disk may still have what was deleted, SSDs
+there, and only then puts it in the place of what was. Copies that the server made before updates are encrypted along with it. Backups from before stay readable by anybody, and it tells which these are: delete them once there are newer ones. A disk may still have what was deleted, SSDs
 above all. `excalipanel-server decrypt` is the way back. As long as the two don't fit together the server doesn't start, and never goes on in plain text.
 
 ### OpenBao
@@ -46,15 +46,15 @@ Give it a token that can be renewed for good: `bao token create -policy=excalipa
 
 | | |
 |---|---|
-| **The key of the service has a new version** | `excalipanel-server wrap-again`, while the server runs. It has the key of the data, and those of all backups in the folder, be encrypted by the newest version. The data itself isn't touched. After that the older versions can be retired (`min_decryption_version`), and copies that somebody took before can't be opened any more |
+| **The key of the service has a new version** | `excalipanel-server wrap-again`, while the server runs. It has the key of the data, and those of all copies and backups in the two folders, be encrypted by the newest version. The data itself isn't touched. After that the older versions can be retired (`min_decryption_version`), and copies that somebody took before can't be opened any more |
 | **Another service** | `EXCALIPANEL_NEW_KEY_TOKEN=<token> excalipanel-server wrap-again vault:https://...`, then set `EXCALIPANEL_KEY` to that and start again |
-| **The key of the data itself may have got out** | Stop the server, `excalipanel-server new-data-key`. All of it is encrypted anew. If that's cut off it's still readable, and can be done once more. Backups from before keep the key they had |
+| **The key of the data itself may have got out** | Stop the server, `excalipanel-server new-data-key`. All of it is encrypted anew. If that's cut off, the server finds out by itself which key is the right one when it starts. Backups from before keep the key they had |
 
 ## If the key can't be had
 
 | | |
 |---|---|
-| **The service says no**: the key was disabled or deleted, or the token isn't good any more | Everything stops, within about a minute. Whoever is there is cut off, every request gets 503 and says that the data is locked, and nothing is written. What the app has unsent stays in the app |
+| **The service says no**: the key was disabled or deleted, or the token isn't good any more | Everything stops, within about a minute, whatever else is being done. Whoever is there is cut off, every request gets 503 and says that the data is locked, and nothing is written. What the app has unsent stays in the app |
 | **The service can't be reached, or is sealed** | It goes on for 15 minutes, or as many as `EXCALIPANEL_KEY_GRACE` says, and then stops the same way |
 | **It's there again** | Everything goes on by itself, without a restart |
 | **The server is started without it** | It runs, says that it waits, and goes on by itself |

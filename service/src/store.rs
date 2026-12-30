@@ -149,6 +149,8 @@ pub struct Store {
     locked: AtomicBool,
 }
 
+pub(crate) const ANOTHER_KEY: &str = "is no database, or it's encrypted with another key";
+
 /// Opens a database, whatever is in it. That its key is the right one is known after this.
 pub fn connect(path: &Path, key: Option<&DataKey>, only_read: bool) -> Result<Connection> {
     let how = if only_read { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE };
@@ -159,7 +161,7 @@ pub fn connect(path: &Path, key: Option<&DataKey>, only_read: bool) -> Result<Co
         db.execute_batch(&Zeroizing::new(format!("PRAGMA key = {}; PRAGMA temp_store = MEMORY;", *k.pragma())))?;
     }
     db.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(())).map_err(|e| match e.sqlite_error_code() {
-        Some(rusqlite::ErrorCode::NotADatabase) => Error::Broken(format!("{} is no database, or it's encrypted with another key", path.display())),
+        Some(rusqlite::ErrorCode::NotADatabase) => Error::Broken(format!("{} {ANOTHER_KEY}", path.display())),
         _ => e.into(),
     })?;
     Ok(db)
@@ -240,6 +242,13 @@ fn kept_before(db: &Connection, path: &Path, key: Option<&DataKey>, at: usize) -
         crate::crypt::copy_key(path, &to)?;
     }
     std::fs::rename(&half, &to)?;
+    // one is enough to go back, and each is as large as all there is
+    for f in std::fs::read_dir(path.parent().unwrap_or(Path::new("."))).into_iter().flatten().flatten() {
+        let n = f.file_name().to_string_lossy().into_owned();
+        if n.starts_with("before-") && (n.ends_with(".db") || n.ends_with(".db.key")) && !n.starts_with(&format!("before-{at}.db")) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
     Ok(to.file_name().unwrap_or_default().to_string_lossy().into_owned())
 }
 

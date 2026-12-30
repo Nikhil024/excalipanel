@@ -1,7 +1,10 @@
 .env
+.new.*
+people
 data/
 backups/
 caddy/
+certificate/
 dex/
 key/
 excalipanel-certificate.crt

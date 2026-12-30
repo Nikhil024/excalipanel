@@ -52,6 +52,17 @@ pub struct Rehearsal {
     pub took: i64,
 }
 
+/// How much more fits onto the disk, if that can be told.
+fn free(at: &File) -> Option<u64> {
+    #[cfg(unix)]
+    return rustix::fs::statvfs(at).ok().map(|s| s.f_bavail * s.f_frsize);
+    #[cfg(not(unix))]
+    {
+        let _ = at;
+        None
+    }
+}
+
 /// Puts a backup where a server would have it, opens it as a server does, and puts every landscape together again. All of it happens in a
 /// folder of its own within `data`, so on the same disk, and nothing of it stays.
 pub fn rehearse(backup: &File, data: &File, by: backups::Keys, clock: &dyn Fn() -> i64) -> Result<Rehearsal> {
@@ -62,6 +73,11 @@ pub fn rehearse(backup: &File, data: &File, by: backups::Keys, clock: &dyn Fn() 
         }
     }
     let begun = clock();
+    // a full disk would keep everybody from working
+    let (needs, has) = (std::fs::metadata(backup)?.len(), free(data));
+    if has.is_some_and(|h| h < needs.saturating_mul(2) + (100 << 20)) {
+        return Err(Error::Conflict(format!("There isn't enough room on the disk to try {} out", backup.display())));
+    }
     let dir = data.join(format!("rehearsal-{}", new_id()));
     excalidraw_rs::app::private_dir(&dir)?;
     let _gone = Gone(dir.clone());
@@ -147,6 +163,7 @@ impl Service {
         let mut stored = vec![
             json!({ "what": "Landscapes with their history, pictures, comments, people, and the audit log", "where": here, "kept": "Until it's deleted, and 30 days longer for landscapes" }),
             json!({ "what": "Backups of all that", "where": if c.backups.is_some() { "On the server, or where whoever runs it has that folder" } else { "Nowhere: no folder for them is set" }, "kept": format!("The last {}", backups::KEPT) }),
+            json!({ "what": "A copy from before the last update that changed the database, and what was put aside when a backup was got back", "where": here, "kept": "The first until the next such update, the second until whoever runs it deletes it" }),
             json!({ "what": "What the program says while it runs", "where": here, "kept": "As long as whoever runs it keeps it. Mail addresses can be in it, and nothing of a landscape" }),
         ];
         if organization.is_none() {

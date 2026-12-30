@@ -478,7 +478,10 @@ impl Service {
         }
         self.store.all(|t| {
             admin(t, organization, user)?;
-            self.has_room_for(t, organization)?;
+            let q = "SELECT 1 FROM landscapes WHERE organization = ? AND request = ?";
+            if t.query_row(q, params![organization, request], |_| Ok(())).optional()?.is_none() {
+                self.has_room_for(t, organization)?;
+            }
             crate::store::add_landscape(t, organization, user, Some(&request), &p, self.now())
         })
     }
@@ -521,7 +524,8 @@ pub(crate) fn set_role(t: &Connection, organization: &str, user: &str, role: Opt
     let could = given(t, organization, user)?;
     // nobody is kept from signing in because there's no seat for them
     let role = match role {
-        Some(r) if !crate::plans::has_seat(t, organization, user, r, now)? => Some(Role::Viewer),
+        // whoever was less than that stays what they were, and whoever was more isn't any longer
+        Some(r) if !crate::plans::has_seat(t, organization, user, r, now)? => Some(if was < r { was } else { Role::Viewer }),
         r => r,
     };
     set(t, organization, user, role, everywhere)?;

@@ -59,7 +59,7 @@ fn run(args: &[&str]) -> Result<(), String> {
     let needed = || key()?.ok_or("Set EXCALIPANEL_KEY to what has the key, or is to have it.".to_string());
     let now = real_clock()();
     let service = || {
-        let s = Service::open(config()?, real_clock()).map_err(said)?;
+        let s = Service::beside(config()?, real_clock()).map_err(said)?;
         match s.locked() {
             Some(why) => Err(format!("The data is locked: {why}")),
             None => Ok(s),
@@ -70,7 +70,7 @@ fn run(args: &[&str]) -> Result<(), String> {
         ["backup", to] => {
             let c = config()?;
             let at = c.data.join("server.db");
-            let s = store::Store::open(&at, crypt::for_file(&at, c.key.as_deref()).map_err(said)?).map_err(said)?;
+            let s = store::Store::open(&at, crypt::for_server(&c.data, c.key.as_deref(), now).map_err(said)?).map_err(said)?;
             backups::write(&s, &PathBuf::from(to)).map_err(said)?;
             println!("Written, and it's whole.");
             Ok(())
@@ -135,20 +135,25 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["encrypt"] => {
-            crypt::encrypt(&config()?.data, &*needed()?, now).map_err(said)?;
-            println!("The data is encrypted from now on. Backups from before aren't, so delete these once there are newer ones.");
+            let c = config()?;
+            crypt::encrypt(&c.data, &*needed()?, now).map_err(said)?;
+            println!("The data is encrypted from now on, and so are copies that were made before updates.");
+            let plain: Vec<String> = c.backups.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|f| f.path())
+                .filter(|p| p.extension().is_some_and(|e| e == "db") && crypt::is_plain(p).is_ok_and(|p| p == Some(true))).map(|p| p.display().to_string()).collect();
+            if !plain.is_empty() {
+                println!("These backups are from before, and anybody can still read them. Delete them once there are newer ones:\n  {}", plain.join("\n  "));
+            }
             Ok(())
         }
         ["decrypt"] => {
-            crypt::decrypt(&config()?.data, &*needed()?).map_err(said)?;
+            crypt::decrypt(&config()?.data, &*needed()?, now).map_err(said)?;
             println!("The data can be read by anybody who has the file. Take EXCALIPANEL_KEY away before you start the server.");
             Ok(())
         }
         ["wrap-again", rest @ ..] if rest.len() < 2 => {
             let c = config()?;
             let to = rest.first().map(|k| key_service(k, |n| get(&format!("NEW_{n}")), c.ca.as_deref())).transpose()?;
-            let mut all = vec![c.data.join("server.db")];
-            all.extend(c.backups.iter().flat_map(|d| backups::made(d)).filter(|b| crypt::key_file(b).exists()));
+            let all = crypt::with_keys([c.data.as_path()].into_iter().chain(c.backups.as_deref()));
             let n = crypt::wrap_again(&all, &*needed()?, to.as_deref(), now).map_err(said)?;
             println!("The keys of {n} databases are encrypted with the newest key{}.", if to.is_some() { " there. Set EXCALIPANEL_KEY to that, and start the server again" } else { "" });
             Ok(())
@@ -163,6 +168,22 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// By Ctrl+C, or as Docker and systemd do it.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut t) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = t.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 async fn serve(c: Config) -> Result<(), String> {
@@ -180,9 +201,11 @@ async fn serve(c: Config) -> Result<(), String> {
         None => println!("Nobody can sign in, as EXCALIPANEL_ISSUER and EXCALIPANEL_CLIENT aren't set"),
     }
     tokio::spawn(jobs::run(s.clone()));
-    let done = s.clone();
-    axum::serve(l, api::router(s).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
+    let (done, ending) = (s.clone(), s.clone());
+    axum::serve(l, api::router(s).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async move {
+        stopped().await;
+        // whoever listens would go on for as long as they like
+        ending.hub.forget();
     }).await.map_err(|e| e.to_string())?;
     done.keep_meters().map(drop).map_err(|e| e.to_string())
 }

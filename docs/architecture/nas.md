@@ -66,7 +66,7 @@ To get everything back, also on another NAS: set it up there, copy the file into
 `./excalipanel.sh encrypt` has everything be encrypted that the server writes, backups as well. The key is in `key/excalipanel.key` then. As long as it's on the same NAS, that only
 helps for backups that are somewhere else. To be safe if the NAS itself is stolen:
 
-- Put the key onto a stick, and set `KEY_FOLDER` in `.env` to where the NAS has that. Without the stick the server waits, and goes on once it's there
+- Put the key onto a stick, and set `KEY_FOLDER` in `.env` to where the NAS has that. The server needs it when it starts: put the stick in first, or run `./excalipanel.sh restart` after that. To lock everything, run `./excalipanel.sh stop` and take it out
 - Or have a key service on another computer. See [encryption](encryption.md)
 
 **Keep a copy of the key somewhere else.** Without it nobody can ever read the data again, and nobody can help you with that.
@@ -80,7 +80,7 @@ What was changed since the update is only in the file that it says it put aside.
 ## From elsewhere
 
 - **With a VPN**, such as WireGuard, Tailscale or that of your router, nothing changes. It's the way to go for most, as nobody else gets near the server
-- **With a domain and an open port:** set `NAME` to the domain and `PORT` to 443, take the line `tls internal` out of the `Caddyfile`, set `CA=/etc/ssl/certs/ca-certificates.crt` and `PUBLIC=yes` in `.env`,
+- **With a domain and an open port:** set `NAME` to the domain and `PORT` to 443, take the line `tls internal` out of the `Caddyfile`, set `CA=/etc/ssl/certs/ca-certificates.crt` and `PUBLIC=yes` in `.env`, which has the server not wait for a certificate that's only for your home,
   and have your router pass ports 80 and 443 on. Caddy gets a certificate by itself then. Everybody can reach the sign-in after that, so choose good passwords, and update soon when there's something new
 - An organization can say [from which addresses and countries](access.md) it can be opened
 
@@ -94,7 +94,7 @@ What was changed since the update is only in the file that it says it put aside.
 
 ## What it's been tried with
 
-`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, a second person, a new password, taking somebody out, backups, encrypting, a restart, and getting
+`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, a second person, a new password, taking somebody out, backups, encrypting, a restart, `update` with an image of one's own, and getting
 backups back from before and after it was encrypted. That was on Linux with Docker 29 and an Intel processor.
 
-**Not tried:** a real Synology or QNAP, ARM, `update`, going back to a version before, a key on a stick, and all ways from elsewhere. The service on GitHub that builds the image has never run yet.
+**Not tried:** a real Synology or QNAP, ARM, `update` with an image from GitHub, going back to a version before, a key on a stick, and all ways from elsewhere. The service on GitHub that builds the image has never run yet.

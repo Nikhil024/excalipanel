@@ -2103,6 +2103,7 @@ dependencies = [
  "roxmltree",
  "rsa",
  "rusqlite",
+ "rustix 1.1.7",
  "samael-crypto",
  "schemars 1.2.3",
  "serde",

@@ -30,7 +30,7 @@ record. If it didn't work, you get a mail. `excalipanel-server rehearse <file>` 
 ## Updates
 
 1. **Announce it** on the page **This server**, 48 hours before (`EXCALIPANEL_NOTICE_HOURS`). Admins of all organizations get a mail, and one more a day before. Everybody sees it on the pages. If it can't wait, say why, and that's told as well
-2. **Update.** Before a newer version changes the database, it makes a copy next to it, `before-<number>.db`. Without that it doesn't start
+2. **Update.** Before a newer version changes the database, it makes a copy next to it, `before-<number>.db`. Without that it doesn't start, so there has to be room for it. Only the last such copy is kept
 3. The record says by itself which version runs since when, and that the update was done
 4. **If it's no good:** stop it, `excalipanel-server go-back <data>/before-<number>.db`, and start the version before. What was changed since the update is only in the file that's put aside, so be quick
 
@@ -63,7 +63,7 @@ What you promise to whom, such as how soon you answer, is between you and them. 
         { "key": "small", "name": "Small", "editor": 900, "admin": 900, "landscapes": 5 },
         { "key": "large", "name": "Large", "editor": 1500, "admin": 2000 } ] }
 
-Prices are for each person and 30 days, in cents. Whoever only looks costs nothing.
+Prices are for each person and 30 days, in cents. Whoever only looks costs nothing. A plan that somebody has can't be taken out of the file: the server doesn't start then. Say with `EXCALIPANEL_FOUNDERS` who can make organizations, or somebody could begin with one trial after the other.
 
 - Organizations begin with a trial in which everybody can do everything, also those that are there when you turn it on
 - **After it nothing is lost.** Everything can be looked at and exported, only not changed, until there's a plan

@@ -203,7 +203,12 @@ impl Service {
         let went_back = last("version.went-back")?;
         let checks = vec![
             check("It's only reached with encryption", yes(self.config.is_secure()), json!(self.config.address)),
-            check("What it keeps is encrypted, with a key kept elsewhere", yes(self.config.key.is_some()), place["encryption"].clone()),
+            check("What it keeps is encrypted", match &self.config.key {
+                None => "no",
+                Some(k) if k.host().is_some() => "yes, with a key that a key service has",
+                // where that is, the program can't know
+                Some(_) => "yes, with a key in a file. It only helps if that's somewhere else",
+            }, place["encryption"].clone()),
             check("There's a backup from the last two days", yes(place["backups"]["last"].as_i64().is_some_and(|t| self.now() - t < 48 * HOUR)), place["backups"].clone()),
             check("Everything was got back from a backup in the last month", yes(rehearsed.as_ref().is_some_and(|r| r["worked"] == true && self.now() - r["time"].as_i64().unwrap_or(0) < 31 * 24 * HOUR)), json!(rehearsed)),
             check("The version before can be gone back to", if went_back.is_some() { "done once" } else { "not tried here" }, json!(went_back)),
