@@ -2,6 +2,7 @@
 
 How to work on a landscape with others. How it's built is in [sharing](sharing.md), and [how to run a server](../../service/README.md)
 is next to its code. Files of your own need none of this, and nothing is sent anywhere unless you publish it.
+If your server has it, all of this can also be done [in a browser](browser.md), without the app.
 
 ## Signing in
 

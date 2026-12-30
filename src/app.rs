@@ -21,7 +21,7 @@ use crate::geom::*;
 use crate::home::Home;
 use crate::identity;
 use crate::keys::{Action, Combo, Keys};
-use crate::lang::{self, fill, fill_plain, plain, t};
+use crate::lang::{self, fill, plain, t};
 use crate::hyperlink::LinkBox;
 use crate::library::{Library, is_library};
 use crate::link::Link;
@@ -43,8 +43,11 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::time::{Duration, Instant};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::mpsc::channel;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::Duration;
+use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tool {
@@ -481,9 +484,39 @@ pub fn cant_open(name: &str, reason: &str) -> String {
     fill("app.cant_open", "Couldn't open {name}: {reason}", &[("name", name), ("reason", reason)])
 }
 
-/// Replaces a file in one go, so a crash can't leave half of it.
+/// Has the desktop open an address or a folder.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn open_outside(address: impl AsRef<std::ffi::OsStr>) -> std::io::Result<()> {
+    open::that_detached(address)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) use crate::web::open_outside;
+
+/// Replaces a file in one go, so a crash can't leave half of it. In a page the browser gets it, and puts it where downloads go.
 pub fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    #[cfg(target_arch = "wasm32")]
+    return {
+        crate::web::save(path, bytes);
+        Ok(())
+    };
+    #[cfg(not(target_arch = "wasm32"))]
     write_file_with(path, |f| std::io::Write::write_all(f, bytes))
+}
+
+/// Reads a file that somebody chose.
+pub(crate) fn read_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::read(path);
+    #[cfg(not(target_arch = "wasm32"))]
+    std::fs::read(path)
+}
+
+pub(crate) fn read_text(path: &Path) -> std::io::Result<String> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::read(path).and_then(|b| String::from_utf8(b).map_err(|_| std::io::ErrorKind::InvalidData.into()));
+    #[cfg(not(target_arch = "wasm32"))]
+    std::fs::read_to_string(path)
 }
 
 /// The same for what's too large to have it all in memory.
@@ -1076,6 +1109,8 @@ impl App {
             let s = serde_json::to_string_pretty(&self.prefs).expect("plain data");
             let _ = write_file(&d.join("settings.json"), s.as_bytes());
         }
+        #[cfg(target_arch = "wasm32")]
+        crate::web::keep_settings(serde_json::to_value(&self.prefs).expect("plain data"), &self.prefs.keys);
     }
 
     pub fn document_name(&self) -> String {
@@ -1083,6 +1118,7 @@ impl App {
     }
 
     /// Runs a native file dialog and what follows from it.
+    #[cfg(not(target_arch = "wasm32"))]
     fn answer(&mut self, ctx: &Context, frame: &eframe::Frame, ask: Ask) {
         if self.own_files {
             return self.ask_here(ask);
@@ -1121,7 +1157,7 @@ impl App {
     }
 
     /// What a file that's saved is called at first.
-    fn name_for(&self, ask: Ask) -> String {
+    pub(crate) fn name_for(&self, ask: Ask) -> String {
         let name = if ask == Ask::SaveLibrary { "library".into() } else if ask == Ask::SaveProjectAs { self.file_title() } else { self.document_name() };
         if ask == Ask::Give {
             let (name, ending) = self.given_name();
@@ -1137,7 +1173,7 @@ impl App {
     }
 
     pub fn wait_for_dialog(&mut self, ask: Ask, since: Instant, answer: Receiver<Vec<PathBuf>>) {
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_arch = "wasm32")))]
         crate::files::failure::take();
         self.asking = Some(Asking { ask, since, answer, left: false });
     }
@@ -1147,6 +1183,8 @@ impl App {
         let Some(a) = &self.asking else { return };
         let (ask, waited) = (a.ask, a.since.elapsed());
         let paths = match a.answer.try_recv() {
+            // the browser's window is there for sure, and nothing here waits for it
+            Err(TryRecvError::Empty) if crate::IN_A_PAGE => return,
             Err(TryRecvError::Empty) => {
                 // something may hang, and nothing else can be done meanwhile
                 let nothing = !a.left && self.files.is_none();
@@ -1164,12 +1202,12 @@ impl App {
         // or without having gone to it
         #[allow(unused_mut)]
         let mut failed = waited < Duration::from_millis(300) || !a.left;
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_arch = "wasm32")))]
         {
             failed |= crate::files::failure::take();
         }
         self.asking = None;
-        self.own_files = paths.is_empty() && failed;
+        self.own_files = paths.is_empty() && failed && !crate::IN_A_PAGE;
         if !self.own_files {
             self.files = None;
             self.answered(ctx, ask, paths);
@@ -1290,6 +1328,10 @@ impl App {
         if !self.may("export") {
             return self.tell_no_right();
         }
+        #[cfg(target_arch = "wasm32")]
+        if !crate::web::can_copy_pictures() {
+            return self.say(ctx, t("arch.no_pictures", "Browsers only let pages with https copy pictures. Export it as a file instead"));
+        }
         let (scene, s) = self.copy_scope();
         match export::pixmap(&scene.elements, &scene.files, scene.background(), &s) {
             Ok(p) => {
@@ -1371,6 +1413,18 @@ impl App {
 
     /// Pastes from a menu, where there's no paste event to rely on.
     pub fn paste_from_clipboard(&mut self, ctx: &Context, plain: bool) {
+        // it comes later, if the browser lets the page have it
+        #[cfg(target_arch = "wasm32")]
+        return {
+            let _ = ctx;
+            crate::web::paste(plain);
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        self.paste_now(ctx, plain);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn paste_now(&mut self, ctx: &Context, plain: bool) {
         let Ok(mut c) = arboard::Clipboard::new() else { return };
         if let Ok(s) = c.get_text() {
             if plain { self.paste_plain(&s, self.canvas.paste_position()) } else { self.paste_text(&s) }
@@ -1383,13 +1437,13 @@ impl App {
 
     pub fn insert_image_file(&mut self, ctx: &Context, path: &Path, at: Pt) {
         let mime = image_type(path).unwrap_or("image/png");
-        match std::fs::read(path) {
+        match read_file(path) {
             Ok(b) => self.insert_image(ctx, mime, &b, at),
             Err(e) => self.say(ctx, cant_open(&file_name(path), &e.to_string())),
         }
     }
 
-    fn insert_image(&mut self, ctx: &Context, mime: &str, bytes: &[u8], at: Pt) {
+    pub(crate) fn insert_image(&mut self, ctx: &Context, mime: &str, bytes: &[u8], at: Pt) {
         let file = FileData::from_bytes(mime, bytes);
         let files = Files::from([(file.id.clone(), Arc::new(file.clone()))]);
         match self.canvas.images.get(&file.id, &files) {
@@ -1566,7 +1620,7 @@ impl App {
     pub fn open_page(&mut self, address: &str) {
         self.opened = Some(address.into());
         if self.file_dialogs
-            && let Err(e) = open::that_detached(address)
+            && let Err(e) = open_outside(address)
         {
             self.toast = Some((cant_open(address, &e.to_string()), self.canvas.time + 4.0));
         }
@@ -1781,7 +1835,7 @@ impl App {
 
     /// Does what a shortcut is for.
     pub fn act(&mut self, ctx: &Context, action: Action) {
-        if self.view && !action.works_in_view_mode() {
+        if self.view && !action.works_in_view_mode() || !action.is_there() {
             return;
         }
         self.keep_link();
@@ -1837,6 +1891,7 @@ impl App {
             Action::Open => self.ask = Some(Ask::Open),
             Action::Save => self.save(ctx),
             Action::SaveAs => self.ask_save_as(),
+            Action::Close if crate::IN_A_PAGE && self.tabs.len() == 1 => {}
             Action::Close => self.close_tab(ctx, self.front),
             Action::NextTab => self.next_tab(false),
             Action::PreviousTab => self.next_tab(true),
@@ -2046,6 +2101,7 @@ pub fn file_name(p: &Path) -> String {
 
 /// Adds a file's ending if the dialog didn't, as on Linux. Not if that's another file,
 /// which the user wasn't asked about.
+#[cfg(not(target_arch = "wasm32"))]
 fn with_ending(path: PathBuf, ending: &str) -> PathBuf {
     if cfg!(windows) || path.extension().is_some() {
         return path;
@@ -2058,7 +2114,7 @@ impl eframe::App for App {
     /// While a file dialog is open, it has the user's attention.
     fn raw_input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
         let moves = std::mem::take(&mut self.window_moves);
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_arch = "wasm32")))]
         crate::alt::hear_press(ctx, input);
         #[cfg(not(windows))]
         if self.own_title_bar {
@@ -2072,7 +2128,7 @@ impl eframe::App for App {
         if let Some(a) = &mut self.asking {
             a.left |= input.events.contains(&egui::Event::WindowFocused(false));
         }
-        if self.asking.is_some() && self.files.is_none() {
+        if self.asking.is_some() && self.files.is_none() && !crate::IN_A_PAGE {
             input.events.retain(|e| matches!(e, egui::Event::WindowFocused(_) | egui::Event::PointerGone));
             input.dropped_files.clear();
         }
@@ -2100,6 +2156,8 @@ impl eframe::App for App {
         self.open_for_later_starts(ctx);
         self.hear_dialog(ctx);
         self.serve_agents(ctx);
+        #[cfg(target_arch = "wasm32")]
+        self.hear_page(ctx);
         self.look_after_sharing(ctx);
         self.hear_ai();
         self.hear_libraries(ctx);
@@ -2150,6 +2208,8 @@ impl eframe::App for App {
             self.show_panels(&ctx);
         }
         self.show_files(&ctx);
+        #[cfg(target_arch = "wasm32")]
+        self.show_signed_out(&ctx);
         if self.home.open && !self.ed.elements().is_empty() {
             // a picture that was dropped, or a diagram
             self.home.open = false;
@@ -2157,6 +2217,8 @@ impl eframe::App for App {
         }
         if let Some(full) = self.full_screen_change() {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(full));
+            #[cfg(target_arch = "wasm32")]
+            crate::web::full_screen(full);
             crate::window::stay_awake(full);
             ctx.request_repaint();
         }
@@ -2164,7 +2226,7 @@ impl eframe::App for App {
         if self.own_title_bar && !presenting {
             crate::window::show_edges(&ctx);
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_arch = "wasm32")))]
         crate::alt::claim(self.focused && ctx.pointer_hover_pos().is_some_and(|p| p.y > crate::ui::TOP));
 
         let pressed = ctx.input(|i| i.pointer.any_down());
@@ -2182,12 +2244,28 @@ impl eframe::App for App {
             false => format!("{}{} - {}", if dirty { "*" } else { "" }, self.document_name(), identity::NAME),
         };
         if title != self.title {
+            #[cfg(not(target_arch = "wasm32"))]
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            #[cfg(target_arch = "wasm32")]
+            crate::web::title(&title);
             self.title = title;
         }
         if let Some(ask) = self.ask.take().filter(|_| self.file_dialogs) {
+            #[cfg(not(target_arch = "wasm32"))]
             self.answer(&ctx, frame, ask);
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = &frame;
+                self.answer_in_page(&ctx, ask);
+            }
         }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn output_hook(&mut self, _: &Context, output: &mut egui::FullOutput) {
+        App::copy_in_page(&mut output.platform_output);
+        #[cfg(feature = "browser-tests")]
+        crate::web::look(self, output);
     }
 
     fn on_exit(&mut self, #[cfg(not(windows))] _: Option<&eframe::glow::Context>) {
@@ -2210,9 +2288,10 @@ impl eframe::App for App {
         for r in self.projects.iter_mut().filter_map(|p| p.recovery.take()) {
             r.end();
         }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(Err(e)) = update.map(|u| u.finish()) {
             let en = "The update couldn't be installed: {reason}";
-            let text = fill_plain("app.cant_update", en, &[("reason", &e.to_string())]);
+            let text = lang::fill_plain("app.cant_update", en, &[("reason", &e.to_string())]);
             rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(identity::NAME).set_description(text).show();
         }
     }

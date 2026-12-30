@@ -7273,6 +7273,11 @@
             "default": false,
             "description": "Whether whoever has a link also has to say who they are, by the single sign-on of the organization.",
             "type": "boolean"
+          },
+          "recap": {
+            "default": false,
+            "description": "Whether people who want to can look back at a year.",
+            "type": "boolean"
           }
         },
         "type": "object"

@@ -161,7 +161,7 @@ impl App {
         let mut stay = true;
         ui.horizontal(|ui| {
             let pages = [(false, t("labels.textToDiagram", "Text to diagram")), (true, t("mermaid.title", "Mermaid to Excalidraw"))];
-            for (by_hand, name) in pages {
+            for (by_hand, name) in pages.into_iter().filter(|p| p.0 || !crate::IN_A_PAGE) {
                 let b = egui::Button::selectable(self.describe.by_hand == by_hand, RichText::new(name).size(15.0));
                 if ui.add(b.min_size(vec2(0.0, 28.0))).clicked() {
                     self.describe.by_hand = by_hand;

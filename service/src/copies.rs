@@ -250,6 +250,7 @@ impl Service {
             if now as u64 != seq {
                 return Err(Error::Conflict("The landscape was changed just now. Look at it again before you copy it.".into()));
             }
+            self.has_room_for(t, &c.to)?;
             let id = add_landscape(t, &c.to, by.there, Some(&format!("copy-{}", c.request)), &p, self.now())?;
             crate::audit::arrived(t, &c.to, by.there, &id, self.now())?;
             Ok(id)
@@ -296,6 +297,7 @@ impl Service {
             if let Some(id) = t.query_row(q, params![organization, request], |r| r.get(0)).optional()? {
                 return Ok(id);
             }
+            self.has_room_for(t, &organization)?;
             let id = add_landscape(t, &organization, user, Some(&request), &copy, self.now())?;
             t.execute("INSERT INTO grants (landscape, user, access) SELECT ?, user, access FROM grants WHERE landscape = ?", params![id, landscape])?;
             // the same for whoever hasn't accepted yet

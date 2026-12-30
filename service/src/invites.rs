@@ -128,6 +128,7 @@ pub(crate) struct Given<'a> {
 
 /// Puts somebody into an organization. `by` is whoever let them in, if they didn't come by themselves. Whatever else they had open there is settled by it: invitations, and having asked.
 pub(crate) fn enter(t: &Connection, organization: &str, user: &str, g: &Given, by: Option<&str>, now: i64) -> Result<()> {
+    crate::plans::needs_seat(t, organization, user, g.role, now)?;
     t.execute(
         "INSERT INTO members (organization, user, role, everywhere, joined, seen) VALUES (?, ?, ?, ?, ?, ?)",
         // unless somebody else let them in, they're there right now
@@ -162,6 +163,7 @@ pub(crate) fn withdraw_all(t: &Connection, organization: &str, user: &str, now: 
 /// Somebody isn't in an organization any more. If they were taken out, they don't get back in by their address alone.
 pub(crate) fn left(t: &Connection, organization: &str, user: &str, taken_out: bool, now: i64) -> Result<()> {
     withdraw_all(t, organization, user, now)?;
+    t.execute("DELETE FROM billers WHERE organization = ? AND user = ?", params![organization, user])?;
     // whoever they let in goes with them, and doesn't come back by itself if they do
     t.execute("UPDATE keys SET revoked = ? WHERE organization = ? AND person = ? AND revoked IS NULL", params![now, organization, user])?;
     // nor do they hear of what's said there any more

@@ -3,6 +3,8 @@
 Excalipanel works without one. With one, several people work on the same landscape at the same time.
 [What it promises, and how it's built](../docs/architecture/sharing.md).
 
+**On a NAS or at home:** there's a folder with all it needs, and [a guide](../docs/architecture/nas.md). It takes a few minutes, and nothing outside of your home.
+
 To try it first, without setting up anything: `cargo run --release -p excalipanel-demo`, on your own computer only.
 
 ## What it needs
@@ -39,9 +41,16 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_SMTP` | A mail server for invitations and the like, such as `mail.example.com:587`. Without one, whoever invites somebody gets an address to pass on |
 | `EXCALIPANEL_SMTP_USER`, `_SMTP_PASSWORD` | If it wants to know who sends |
 | `EXCALIPANEL_MAIL_FROM` | Who mail is from, such as `Excalipanel <diagrams@example.com>`. Needed along with `_SMTP` |
-| `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept |
+| `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept, and once a week the newest is [tried out](../docs/architecture/operating.md#backups-that-work) |
+| `EXCALIPANEL_KEY`, `_KEY_TOKEN`, `_KEY_TOKEN_FILE`, `_KEY_GRACE` | What has the key that [everything is encrypted with](../docs/architecture/encryption.md). Without it nothing is encrypted |
+| `EXCALIPANEL_CA` | A file with certificates of whom to trust for signing in and for the key, besides whom everybody trusts. For a server at home with a certificate of its own |
+| `EXCALIPANEL_NAMES` | Other names that the server is reached by, with commas. Only needed once an organization has [a name of its own](../docs/architecture/access.md) |
+| `EXCALIPANEL_PROXIES`, `_COUNTRIES` | Whose word counts for where somebody comes from, and [which address is in which country](../docs/architecture/access.md) |
+| `EXCALIPANEL_PLACE`, `_DEDICATED`, `_NOTICE_HOURS` | Where it stands, whether it's for one organization only, and how early people hear of an update. See [running a server for others](../docs/architecture/operating.md) |
+| `EXCALIPANEL_PLANS`, `_BILLING` | [Plans and bills](../docs/architecture/operating.md#being-paid-for-it), with play money only. Without these nothing has a limit |
 | `EXCALIPANEL_API_LIMITS` | How many requests the keys of an organization have in a minute: `read=600,write=180,import=10,export=30`, if nothing is said |
 | `EXCALIPANEL_AI`, `_AI_MODEL`, `_AI_KEY` | An AI that suggests descriptions, see [below](#ai). Without it there are no suggestions, and nothing goes out |
+| `EXCALIPANEL_EDITOR` | A folder with the app for browsers, so that landscapes can be [edited without installing anything](../docs/architecture/browser.md). The image has it. Without it nobody is offered that |
 | `EXCALIPANEL_WEBHOOKS_INSIDE` | Servers in your own network that [webhooks](../docs/architecture/api-events.md) and the [audit log](../docs/architecture/audit-log.md#sending-it-on) may be sent to, and the [metadata of identity providers](../docs/architecture/single-sign-on.md) loaded from, with commas: `https://hooks.internal,http://localhost:9000`. All others have to be on the internet |
 | `EXCALIPANEL_INSECURE` | `yes` to start without `https`, which only makes sense where nobody else can listen in |
 
@@ -51,7 +60,7 @@ For Caddy, this is all:
         reverse_proxy 127.0.0.1:8080
     }
 
-nginx has to pass on what the server sends at once: `proxy_buffering off;` and `proxy_read_timeout 1h;`. It also has to say where a request comes
+nginx has to pass on by which name it was asked for, `proxy_set_header Host $host;`, if an organization is to have [a name of its own](../docs/architecture/access.md). It also has to pass on what the server sends at once: `proxy_buffering off;` and `proxy_read_timeout 1h;`. It also has to say where a request comes
 from, so that wrong passwords of [links](../docs/architecture/links.md) are counted for each: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
 
 The address of a link lets anybody look at what it shows, and it's in the logs of most proxies. Keep these to yourself, or leave out the paths that begin
@@ -92,8 +101,8 @@ Programs with a key can [have descriptions of connections suggested](../docs/arc
 - `excalipanel-server check <file>` says whether one is whole
 - Secrets of [webhooks](../docs/architecture/api-events.md#how-the-secret-is-kept), and of where the audit log is sent, aren't in it. They're made with the file `webhooks.key` in the data folder. Keep a copy of that somewhere else,
   apart from the backups. Without it each webhook needs a new secret
-- To go back with everything: stop the server, put the file into the data folder as `server.db`, delete `server.db-wal` and `server.db-shm`, and
-  start it
+- `excalipanel-server rehearse <file>` gets everything back from one, only to see whether that works
+- To go back with everything: stop the server, `excalipanel-server go-back <file>`, and start it. What was there stays next to it
 
 ### Getting back one landscape
 
@@ -107,5 +116,5 @@ kept:
 
 ## What it's been tried with
 
-Linux, one process, a small identity provider that's part of the tests, and people made up by the tests. A real Keycloak, for the single sign-on of an organization. **No other real identity provider, no
-proxy, and no load of many people.** Tests: `cargo test -p excalipanel-service`.
+Linux, one process, a small identity provider that's part of the tests, and people made up by the tests. A real Keycloak, for the single sign-on of an organization. Dex, Caddy and OpenBao in containers, as in
+[the guide for a NAS](../docs/architecture/nas.md). **No other real identity provider, and no load of many people.** Tests: `cargo test -p excalipanel-service`.

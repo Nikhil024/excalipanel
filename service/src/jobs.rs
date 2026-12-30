@@ -69,14 +69,31 @@ pub async fn run(s: Arc<Service>) {
     tokio::spawn(crate::hooks::run(s.clone()));
     let t = s.clone();
     tokio::spawn(async move { crate::stream::send(t, true).await });
+    // by itself, as the rest can take long and this mustn't wait for it
+    let t = s.clone();
+    tokio::spawn(async move {
+        while t.config.key.is_some() {
+            let u = t.clone();
+            if let Ok(Err(e)) = tokio::task::spawn_blocking(move || u.look_at_key()).await {
+                eprintln!("the key of the data: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(if t.store.is_locked() { 10 } else { 45 })).await;
+        }
+    });
     loop {
+        if s.store.is_locked() {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            continue;
+        }
         crate::v1::jobs::go_on(&s);
         let t = s.clone();
         let done = tokio::task::spawn_blocking(move || {
             // each by itself, so that one that goes wrong doesn't keep the others from being done
             type Job = (&'static str, fn(&Service) -> Result<usize>);
-            let all: [Job; 15] = [
-                ("backups", Service::back_up), ("weekly versions", Service::keep_due), ("what's deleted", Service::forget), ("comments", Service::mail_notices),
+            let all: [Job; 19] = [
+                ("plans", Service::renew),
+                ("names of organizations", Service::look_at_hosts),
+                ("backups", Service::back_up), ("trying a backup out", Service::rehearse_now_and_then), ("telling of an update", Service::remind_of_release), ("weekly versions", Service::keep_due), ("what's deleted", Service::forget), ("comments", Service::mail_notices),
                 ("teams", Service::mend_teams), ("requests to join", Service::remind), ("domains", Service::look_at_domains),
                 ("activity", Service::fold_activity), ("what keys asked for", Service::keep_meters), ("assistants", Service::forget_assistants), ("what's settled", Service::forget_settled),
                 ("results", Service::forget_jobs), ("the log", Service::forget_audit), ("identity providers", Service::look_at_providers), ("their certificates", Service::tell_of_certificates),

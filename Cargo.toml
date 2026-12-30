@@ -22,21 +22,19 @@ path = "src/main.rs"
 [features]
 # descriptions of the records, for the server's API
 schema = ["dep:schemars"]
+# lets tests in a browser see where things are on the canvas, and never belongs in what people get
+browser-tests = []
 
 [dependencies]
-arboard = "3.7.0"
 base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 crc32fast = "1.5.6"
-eframe = "0.38.1"
 egui = "0.38.1"
 flate2 = "1.1.11"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
-open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
 rand = "0.10.5"
 raw-window-handle = "0.6.2"
 resvg = { version = "0.51.0", default-features = false, features = ["system-fonts", "text"] }
-rfd = "0.18.0"
 rustybuzz = "0.20.1"
 schemars = { version = "1.2", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -45,8 +43,16 @@ sha2 = "0.11"
 tiny-skia = "0.12.0"
 unicode-bidi = "0.3.18"
 unicode-segmentation = "1.14.0"
+web-time = "1.1"
 yaml-rust2 = { version = "0.13.2", default-features = false }
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+
+# what a browser has none of
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+arboard = "3.7.0"
+eframe = "0.38.1"
+open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
+rfd = "0.18.0"
 
 [target.'cfg(windows)'.dependencies]
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "json", "gzip", "win-system-proxy"] }
@@ -67,7 +73,7 @@ windows-sys = { version = "0.61", features = [
 # the same as the interface already uses
 windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell_Common"] }
 
-[target.'cfg(not(windows))'.dependencies]
+[target.'cfg(not(any(windows, target_arch = "wasm32")))'.dependencies]
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 aws-lc-rs = "1"
 eframe = { version = "0.38.1", features = ["glow"] }
@@ -78,6 +84,30 @@ secret-service = { version = "5", features = ["rt-async-io-crypto-rust"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "json", "gzip"] }
 x11-dl = "2.21"
 x11rb = { version = "0.13", default-features = false, features = ["allow-unsafe-code", "dl-libxcb"] }
+
+# in a browser, see docs/architecture/browser.md
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "wasmbind"] }
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
+getrandom = { version = "0.4", features = ["wasm_js"] }
+js-sys = "0.3"
+ureq = { version = "3.6", default-features = false, features = ["json"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "AbortController",
+    "AbortSignal",
+    "Headers",
+    "HtmlCanvasElement",
+    "Location",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "RequestCache",
+    "RequestInit",
+    "RequestRedirect",
+    "Response",
+    "Window",
+] }
 
 # Optimise dependencies (rasteriser, GUI) even in debug builds.
 [profile.dev.package."*"]
@@ -93,6 +123,15 @@ winresource = "0.1.34"
 [profile.release]
 lto = "thin"
 strip = true
+
+# for browsers, where it has to be fetched first
+[profile.editor]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = false
 
 [profile.dev]
 debug = "line-tables-only" # quicker links

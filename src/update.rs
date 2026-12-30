@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Where the newest release is described, if there's anything to look at. A build for trying out updates can have another.
 const SOURCE: Option<&str> = match option_env!("EXCALIPANEL_UPDATES") {
@@ -35,7 +36,7 @@ pub enum Edition {
 
 /// The file that starts this app. It may not be the one that runs.
 pub fn program() -> std::io::Result<PathBuf> {
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_arch = "wasm32")))]
     if let Some(f) = crate::appimage::file() {
         return Ok(f.into());
     }
@@ -45,7 +46,7 @@ pub fn program() -> std::io::Result<PathBuf> {
 impl Edition {
     /// The installer leaves its uninstaller next to the program.
     fn of(program: &Path) -> Edition {
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_arch = "wasm32")))]
         if crate::appimage::is_one(program) {
             return Edition::AppImage;
         }
@@ -88,8 +89,10 @@ fn is_here(address: &str) -> bool {
 
 /// Asks for something on the web. `source` is what it's for.
 pub(crate) fn get(source: &str, address: &str, seconds: u64) -> Result<ureq::http::Response<ureq::Body>, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(crate::ai::tls())
+    let c = ureq::Agent::config_builder();
+    #[cfg(not(target_arch = "wasm32"))]
+    let c = c.tls_config(crate::ai::tls());
+    let agent: ureq::Agent = c
         .https_only(!is_here(source))
         .http_status_as_error(false)
         // GitHub wants to know a name
@@ -140,7 +143,13 @@ fn read(source: &str, v: &Value, edition: Edition, version: &str) -> Option<Rele
     })
 }
 
-#[cfg(not(windows))]
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn sha256(data: &[u8]) -> Option<String> {
+    use sha2::Digest;
+    Some(sha2::Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect())
+}
+
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 pub(crate) fn sha256(data: &[u8]) -> Option<String> {
     let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, data);
     Some(hash.as_ref().iter().map(|b| format!("{b:02x}")).collect())
@@ -305,7 +314,7 @@ impl Updates {
     pub fn new() -> Option<Updates> {
         let source = SOURCE?;
         // a copy that someone built themselves is theirs to replace
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_arch = "wasm32")))]
         crate::appimage::file()?;
         let program = program().ok()?;
         clean_up(&program);

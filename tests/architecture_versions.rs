@@ -274,6 +274,27 @@ fn proposals_are_put_aside() {
     assert!(object(&h, "Shop").name == "Shop");
 }
 
+/// What's typed in a decision is one step once it's left, and the spaces in it stay, however slowly it's typed.
+#[test]
+fn decisions_are_typed_letter_by_letter() {
+    let mut h = example();
+    page(&mut h, Page::Decisions);
+    push(&mut h, "New decision");
+    h.run_steps(3);
+    let before = s(&h).project().revision;
+    fill_in(&mut h, "Title", "");
+    for c in "Use a queue".chars() {
+        write(&mut h, &c.to_string());
+        h.run_steps(2);
+    }
+    assert_eq!(s(&h).project().revision, before, "nobody else sees half of a word");
+    press(&mut h, Key::Tab);
+    h.run_steps(2);
+    let d = model(&h).decisions.values().next().unwrap().clone();
+    assert!(d.title.ends_with("Use a queue"), "{}", d.title);
+    assert_eq!(s(&h).project().revision, before + 1);
+}
+
 /// V09, V10: both sides are shown, nothing is decided for the user, and if it can't be saved, nothing happened.
 #[test]
 fn a_proposal_is_merged() {

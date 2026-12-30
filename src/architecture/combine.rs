@@ -2,10 +2,12 @@
 //!
 //! Decisions go along, as they say why things are as they are. What isn't copied: versions, drafts, the history, and whatever
 //! this app doesn't know, as that could be comments or somebody's access.
+//!
+//! Only an example that has a past takes that along, see [`Project::of_today`].
 
 use super::{Command, Domain, EdgeView, Id, Landscape, Link, Model, Object, Placement, Project, Record, Step, Style, plain_name, remap, tried, view};
 use crate::model::Files;
-use serde_json::Map;
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -279,6 +281,69 @@ impl Project {
         let model = tried(&model, &commands, time).expect("the ids are new");
         let files = files_of(&model, &self.files);
         Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, extra: Map::new() }
+    }
+
+    /// The same along with its past, for an example that has one: with ids of its own everywhere, and as if its last change
+    /// had been made as long before `time` as it was before the newest thing in it. The ids in it have to be such as nothing else in it can be.
+    pub fn of_today(&self, new_id: &mut dyn FnMut() -> Id, time: i64) -> Project {
+        let mut v = serde_json::to_value(self).expect("it's all JSON");
+        let mut ids = HashMap::new();
+        found(&v, &mut |key, v| {
+            if let ("id", Value::String(s)) = (key, v) {
+                ids.entry(s.clone()).or_insert_with(&mut *new_id);
+            }
+        });
+        let mut last = 0;
+        found(&v, &mut |key, v| {
+            if TIMES.contains(&key) {
+                last = last.max(v.as_i64().unwrap_or(0));
+            }
+        });
+        renewed(&mut v, &ids, time - last);
+        serde_json::from_value(v).expect("it has the same shape")
+    }
+}
+
+/// The names of what's a time, in milliseconds.
+const TIMES: [&str; 3] = ["created", "updated", "time"];
+
+/// Tells of everything that has a name in there.
+fn found<'a>(v: &'a Value, tell: &mut dyn FnMut(&'a str, &'a Value)) {
+    match v {
+        Value::Object(m) => m.iter().for_each(|(k, v)| {
+            tell(k, v);
+            found(v, tell);
+        }),
+        Value::Array(l) => l.iter().for_each(|v| found(v, tell)),
+        _ => {}
+    }
+}
+
+/// Other ids wherever they stand, and all times later by so much.
+fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
+    match v {
+        Value::String(s) => {
+            if let Some(new) = ids.get(s) {
+                *s = new.clone();
+            }
+        }
+        Value::Array(l) => l.iter_mut().for_each(|v| renewed(v, ids, later)),
+        Value::Object(m) => {
+            for (k, mut v) in std::mem::take(m) {
+                match (&*k, &v) {
+                    (k, Value::Number(n)) if TIMES.contains(&k) => v = n.as_i64().filter(|t| *t > 0).map_or(0, |t| t + later).into(),
+                    ("date", Value::String(d)) => {
+                        let moved = chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().and_then(|d| d.checked_add_signed(chrono::TimeDelta::try_milliseconds(later)?));
+                        if let Some(d) = moved {
+                            v = d.format("%Y-%m-%d").to_string().into();
+                        }
+                    }
+                    _ => renewed(&mut v, ids, later),
+                }
+                m.insert(ids.get(&k).cloned().unwrap_or(k), v);
+            }
+        }
+        _ => {}
     }
 }
 

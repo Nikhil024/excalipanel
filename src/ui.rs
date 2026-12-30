@@ -839,7 +839,7 @@ impl App {
         let label = with_keys(t("app.new", "New"), &self.keys(Action::New));
         let add = |row: &mut Ui| {
             row.add_space(4.0);
-            icon_button(row, icons::PLUS, &label, false, true, 26.0, "").clicked()
+            Action::New.is_there() && icon_button(row, icons::PLUS, &label, false, true, 26.0, "").clicked()
         };
         let mut new = mirrored && add(&mut row);
         if mirrored {
@@ -860,9 +860,12 @@ impl App {
                         (at.right() - 17.0, at.left() + 12.0, at.right())
                     };
                     let cross = Rect::from_center_size(egui::pos2(x, at.center().y), vec2(20.0, 20.0));
-                    let x = ui.interact(cross, resp.id.with("close"), Sense::click());
+                    let closes = !crate::IN_A_PAGE || self.tab_count() > 1;
+                    let x = ui.interact(cross, resp.id.with("close"), if closes { Sense::click() } else { Sense::hover() });
                     let label = format!("{} {name}", t("buttons.close", "Close"));
-                    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    if closes {
+                        x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    }
                     let on_x = x.hovered();
                     let v = ui.visuals();
                     if on {
@@ -874,14 +877,16 @@ impl App {
                     ui.painter().vline(edge, at.y_range(), line);
                     let middle = at.center().y - text.size().y / 2.0;
                     ui.painter().galley(egui::pos2(start, middle), text, color);
-                    if on_x {
+                    if on_x && closes {
                         ui.painter().rect_filled(cross, 4.0, v.widgets.hovered.bg_fill);
                     }
-                    icons::paint(ui.painter(), cross.shrink(3.0), icons::CLOSE, color, 1.2);
+                    if closes {
+                        icons::paint(ui.painter(), cross.shrink(3.0), icons::CLOSE, color, 1.2);
+                    }
                     if on && moved {
                         resp.scroll_to_me(None);
                     }
-                    if x.clicked() || resp.middle_clicked() {
+                    if closes && (x.clicked() || resp.middle_clicked()) {
                         close = Some(i);
                     } else if resp.clicked() {
                         show = Some(i);
@@ -912,6 +917,44 @@ impl App {
     fn file_menu(&mut self, ui: &mut Ui, ctx: &Context) {
         use Action::*;
         self.top_width(ui, &[New, NewProject, Open, Save, SaveAs, Close, Export, Slides, Library, Present]);
+        if !crate::IN_A_PAGE {
+            self.open_entries(ui, ctx);
+            ui.separator();
+        }
+        // the rest is for a drawing
+        if self.at_home() {
+            ui.disable();
+        }
+        if top_item(ui, t("buttons.save", "Save"), &self.keys(Action::Save)) {
+            self.save(ctx);
+        }
+        if top_item(ui, t("buttons.saveAs", "Save as"), &self.keys(Action::SaveAs)) {
+            self.ask_save_as();
+        }
+        // the only one goes with the tab of the browser
+        if (!crate::IN_A_PAGE || self.tab_count() > 1) && top_item(ui, t("buttons.close", "Close"), &self.keys(Action::Close)) {
+            self.close_tab(ctx, self.front_tab());
+        }
+        ui.separator();
+        if top_item(ui, t("buttons.exportImage", "Export image..."), &self.keys(Action::Export)) {
+            self.open_export();
+        }
+        ui.separator();
+        ui.add_enabled_ui(!self.prefs.zen && !self.view, |ui| {
+            if top_item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
+                self.toggle_slides();
+            }
+            if Action::Library.is_there() && top_item(ui, Action::Library.name(), &self.keys(Action::Library)) {
+                self.toggle_library();
+            }
+        });
+        if top_item(ui, Action::Present.name(), &self.keys(Action::Present)) {
+            self.present();
+        }
+    }
+
+    /// What there is to begin with, or to open.
+    fn open_entries(&mut self, ui: &mut Ui, ctx: &Context) {
         if top_item(ui, t("app.new", "New"), &self.keys(Action::New)) {
             self.new_tab();
         }
@@ -935,36 +978,6 @@ impl App {
                     }
                 }
             });
-        }
-        ui.separator();
-        // the rest is for a drawing
-        if self.at_home() {
-            ui.disable();
-        }
-        if top_item(ui, t("buttons.save", "Save"), &self.keys(Action::Save)) {
-            self.save(ctx);
-        }
-        if top_item(ui, t("buttons.saveAs", "Save as"), &self.keys(Action::SaveAs)) {
-            self.ask_save_as();
-        }
-        if top_item(ui, t("buttons.close", "Close"), &self.keys(Action::Close)) {
-            self.close_tab(ctx, self.front_tab());
-        }
-        ui.separator();
-        if top_item(ui, t("buttons.exportImage", "Export image..."), &self.keys(Action::Export)) {
-            self.open_export();
-        }
-        ui.separator();
-        ui.add_enabled_ui(!self.prefs.zen && !self.view, |ui| {
-            if top_item(ui, Action::Slides.name(), &self.keys(Action::Slides)) {
-                self.toggle_slides();
-            }
-            if top_item(ui, Action::Library.name(), &self.keys(Action::Library)) {
-                self.toggle_library();
-            }
-        });
-        if top_item(ui, Action::Present.name(), &self.keys(Action::Present)) {
-            self.present();
         }
     }
 
@@ -1020,10 +1033,12 @@ impl App {
             Some(version) => crate::lang::fill("app.update_to", "Update to {version}", &[("version", version)]),
             None => self.updates_name().into(),
         };
-        if top_item(ui, &update, "") {
-            self.look_for_updates(&ctx);
+        if !crate::IN_A_PAGE {
+            if top_item(ui, &update, "") {
+                self.look_for_updates(&ctx);
+            }
+            ui.separator();
         }
-        ui.separator();
         if top_item(ui, t("helpDialog.github", "Report an issue"), "") {
             self.report_issue();
         }
@@ -1726,7 +1741,7 @@ impl App {
             pictures,
             styles,
             together,
-            vec![entry(icons::LIBRARY, t("labels.addToLibrary", "Add to library"), Do::AddToLibrary)],
+            Action::Library.is_there().then(|| entry(icons::LIBRARY, t("labels.addToLibrary", "Add to library"), Do::AddToLibrary)).into_iter().collect(),
             vec![entry(icons::ARRANGE, t("labels.arrange", "Arrange"), Do::Arrange)],
             line,
             link,

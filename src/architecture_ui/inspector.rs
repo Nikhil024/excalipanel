@@ -165,11 +165,15 @@ pub(super) fn pick_from(
 impl App {
     /// Text that's being typed is kept even if what it's about isn't shown any more.
     pub(crate) fn look_after_inspector(&mut self) {
-        let about = if self.page().is_some() { self.chosen_row() } else { self.selected_part().map(|p| match p {
-            Part::Node { object, .. } => object,
-            Part::Edge { connection, .. } => connection,
-            Part::Other => Id::new(),
-        }) };
+        let about = match self.page() {
+            Some(super::Page::Decisions) => self.architecture.decisions.chosen.clone(),
+            Some(_) => self.chosen_row(),
+            None => self.selected_part().map(|p| match p {
+                Part::Node { object, .. } => object,
+                Part::Edge { connection, .. } => connection,
+                Part::Other => Id::new(),
+            }),
+        };
         if self.architecture.inspector.typing.as_ref().is_some_and(|t| Some(&t.id) != about.as_ref()) {
             self.finish_typing();
         }

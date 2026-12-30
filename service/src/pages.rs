@@ -20,6 +20,7 @@ const STYLE: &str = include_str!("../web/admin/app.css");
 const PROGRAMS: &str = include_str!("../web/admin/programs.js");
 const SIGN_IN: &str = include_str!("../web/admin/sso.js");
 const AUDIT: &str = include_str!("../web/admin/audit.js");
+const SERVER: &str = include_str!("../web/admin/server.js");
 const ASSISTANTS: &str = include_str!("../web/admin/assistants.js");
 const REFERENCE: &str = include_str!("../web/admin/reference.js");
 const ICON: &str = include_str!("../web/admin/icon.svg");
@@ -29,20 +30,21 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes()];
+    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes(), crate::doors::api_routes(), crate::plans::routes(), crate::recap::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 
 pub fn routes() -> Router<App> {
     let mut r = Router::new();
     // which page it is, is up to the script
-    for p in ["/", "/account", "/proposals", "/assistants/new", "/reference", "/sign-in/choose", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
+    for p in ["/", "/account", "/proposals", "/operations", "/assistants/new", "/reference", "/sign-in/choose", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
         r = r.route(p, get(page));
     }
     r.route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
         .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
         .route("/admin/sso.js", get(async || file("text/javascript; charset=utf-8", SIGN_IN)))
         .route("/admin/audit.js", get(async || file("text/javascript; charset=utf-8", AUDIT)))
+        .route("/admin/server.js", get(async || file("text/javascript; charset=utf-8", SERVER)))
         .route("/admin/assistants.js", get(async || file("text/javascript; charset=utf-8", ASSISTANTS)))
         .route("/admin/reference.js", get(async || file("text/javascript; charset=utf-8", REFERENCE)))
         .route("/admin/app.css", get(async || file("text/css; charset=utf-8", STYLE)))
@@ -71,11 +73,14 @@ async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Re
         Err(e) => return Err(e),
     };
     apart(move || {
-        Ok(Json(json!({ "provider": provider, "sso": sso, "signedIn": true, "address": s.config.address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
+        let only = crate::request::now().and_then(|r| r.only.clone());
+        let address = only.map_or_else(|| Ok(s.config.address.clone()), |o| s.address_of(&s.store.db(), &o))?;
+        let planned = s.planned()?.map(|r| json!({ "version": r.version, "starts": r.starts, "minutes": r.minutes, "about": r.about }));
+        Ok(Json(json!({ "plans": s.config.plans.is_some(), "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": address, "mail": s.has_mail(), "operator": s.is_operator(&me), "editor": s.config.editor.is_some(), "version": env!("CARGO_PKG_VERSION") })))
     }).await
 }
 
-fn escaped(s: &str) -> String {
+pub(crate) fn escaped(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 

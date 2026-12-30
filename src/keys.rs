@@ -288,6 +288,9 @@ const SECOND: [(Action, &str); 12] = [
     (Action::Pick(false), "Shift+G"),
 ];
 
+/// Browsers keep these for themselves whatever a page does, or people expect them to do something else there.
+const IN_BROWSERS: [(Action, &str); 4] = [(Action::Close, "Alt+Shift+W"), (Action::NextTab, "Alt+]"), (Action::PreviousTab, "Alt+["), (Action::Present, "Alt+Shift+P")];
+
 impl Action {
     fn text(self) -> (&'static str, &'static str) {
         match self {
@@ -307,6 +310,11 @@ impl Action {
         plain(key, english)
     }
 
+    /// In a page there's the landscape that it's for, and nothing else to begin or to open.
+    pub fn is_there(self) -> bool {
+        !crate::IN_A_PAGE || !matches!(self, Action::New | Action::NewProject | Action::Open | Action::Library)
+    }
+
     fn place(self) -> usize {
         SHORTCUTS.iter().position(|s| s.action == self).expect("every action")
     }
@@ -314,6 +322,14 @@ impl Action {
     /// Its keys before anything is changed.
     pub fn default_keys(self) -> Option<Combo> {
         static ALL: LazyLock<Vec<Option<Combo>>> = LazyLock::new(|| SHORTCUTS.iter().map(|s| Combo::parse(s.keys)).collect());
+        if crate::IN_A_PAGE {
+            if !self.is_there() {
+                return None;
+            }
+            if let Some((_, k)) = IN_BROWSERS.iter().find(|b| b.0 == self) {
+                return Combo::parse(k);
+            }
+        }
         ALL[self.place()]
     }
 
@@ -617,6 +633,14 @@ mod tests {
 
     const CTRL: Modifiers = Modifiers::COMMAND;
     const SHIFT: Modifiers = Modifiers::SHIFT;
+
+    #[test]
+    fn those_for_browsers_are_free() {
+        for (a, k) in IN_BROWSERS {
+            let c = Combo::parse(k).expect("it can be read");
+            assert!(c.is_free() && Keys::default().user(c).is_none_or(|b| b == a), "{k}");
+        }
+    }
 
     fn no_two_the_same(k: &Keys) {
         let all: Vec<Combo> = SHORTCUTS.iter().flat_map(|s| [k.get(s.action), k.second(s.action)]).flatten().collect();

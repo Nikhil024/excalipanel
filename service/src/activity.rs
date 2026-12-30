@@ -176,6 +176,7 @@ impl Service {
     pub fn fold_activity(&self) -> Result<usize> {
         let before = day_of(self.now()) - DAYS + 1;
         self.store.all(|t| {
+            crate::recap::keep_years(t, before)?;
             t.execute(
                 "INSERT INTO activity (landscape, item, what, day, user, count, last)
                     SELECT landscape, item, what, ?1, '', sum(count), max(last) FROM activity WHERE day < ?2 AND day <> ?1 GROUP BY landscape, item, what

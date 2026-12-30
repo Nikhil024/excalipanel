@@ -1,0 +1,91 @@
+# Excalipanel on a NAS or another computer at home. Made ready by ./excalipanel.sh setup, and explained in docs/architecture/nas.md.
+# Everything that's kept is in the folders next to this file.
+name: excalipanel
+
+services:
+  excalipanel:
+    image: ${IMAGE:-ghcr.io/nikhil024/excalipanel-server:latest}
+    user: "${PUID}:${PGID}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    depends_on:
+      caddy: { condition: service_healthy }
+    environment:
+      EXCALIPANEL_ADDRESS: https://${NAME}:${PORT}
+      EXCALIPANEL_LISTEN: 0.0.0.0:8080
+      EXCALIPANEL_DATA: /data
+      EXCALIPANEL_BACKUPS: /backups
+      EXCALIPANEL_ISSUER: ${ISSUER:-https://${NAME}:${PORT}/dex}
+      EXCALIPANEL_CLIENT: ${CLIENT:-excalipanel}
+      EXCALIPANEL_CLIENT_SECRET: ${CLIENT_SECRET}
+      EXCALIPANEL_PROVIDER: ${PROVIDER:-your account at home}
+      EXCALIPANEL_CA: ${CA:-/certificate/root.crt}
+      EXCALIPANEL_OPERATORS: ${OPERATORS}
+      EXCALIPANEL_FOUNDERS: ${FOUNDERS:-}
+      EXCALIPANEL_PLACE: ${PLACE:-At home}
+      EXCALIPANEL_DEDICATED: ${DEDICATED:-no}
+      # only what comes through this proxy is believed when it says where somebody is
+      EXCALIPANEL_PROXIES: 172.31.250.2
+      EXCALIPANEL_KEY: ${KEY:-}
+      EXCALIPANEL_KEY_TOKEN: ${KEY_TOKEN:-}
+      EXCALIPANEL_SMTP: ${SMTP:-}
+      EXCALIPANEL_SMTP_USER: ${SMTP_USER:-}
+      EXCALIPANEL_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EXCALIPANEL_MAIL_FROM: ${MAIL_FROM:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+      # only what everybody may have of it, and never what makes certificates
+      - ./certificate:/certificate:ro
+      - ${KEY_FOLDER:-./key}:/key
+    networks: [inside]
+
+  caddy:
+    image: caddy:2
+    user: "${PUID}:${PGID}"
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      NAME: ${NAME}
+      PORT: ${PORT}
+      PUBLIC: ${PUBLIC:-}
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /data/config
+    ports: ["${PORT}:${PORT}"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/data
+      - ./certificate:/certificate
+    healthcheck:
+      # its own certificates are there once it has answered for the first time
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2019/config/ && { [ -n \"$$PUBLIC\" ] || cp -f /data/caddy/pki/authorities/local/root.crt /certificate/root.crt; }"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      inside:
+        ipv4_address: 172.31.250.2
+        # so that the server finds the sign-in at the same address as browsers do
+        aliases: ["${NAME}"]
+
+  dex:
+    # says who somebody is. Not needed if ISSUER is somebody else, such as Google
+    image: dexidp/dex:v2.45.1
+    user: "${PUID}:${PGID}"
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: [dex, serve, /dex/dex.yaml]
+    volumes: [./dex:/dex]
+    networks: [inside]
+
+networks:
+  inside:
+    ipam:
+      # the others get theirs from the second half, so that none of them takes that of the proxy
+      config: [{ subnet: 172.31.250.0/24, ip_range: 172.31.250.128/25 }]

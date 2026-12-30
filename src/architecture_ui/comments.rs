@@ -231,7 +231,7 @@ impl App {
             return;
         }
         let (a, path) = (x.account.clone(), format!("/landscapes/{}/threads{path}", x.landscape));
-        let r = crate::ai::aside(ctx, move || a.ask(method, &path, Some(&body)));
+        let r = crate::shared::asking(ctx, move || async move { a.ask(method, &path, Some(&body)).await });
         self.architecture.comments.problem = None;
         self.architecture.comments.asked = Some((r, doing));
     }
@@ -289,7 +289,7 @@ impl App {
         }
         if some {
             let (a, v) = (x.account.clone(), json!({ "thread": thread }));
-            drop(crate::ai::aside(ctx, move || a.ask("POST", "/inbox", Some(&v))));
+            drop(crate::shared::asking(ctx, move || async move { a.ask("POST", "/inbox", Some(&v)).await }));
         }
     }
 

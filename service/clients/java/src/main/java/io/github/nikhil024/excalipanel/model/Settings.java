@@ -115,4 +115,14 @@ public final class Settings extends Thing {
         put("linksSso", value);
         return this;
     }
+
+    /** Whether people who want to can look back at a year. */
+    public Boolean recap() {
+        return read("recap", Boolean.class);
+    }
+
+    public Settings recap(Boolean value) {
+        put("recap", value);
+        return this;
+    }
 }

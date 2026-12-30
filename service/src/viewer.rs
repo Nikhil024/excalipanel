@@ -11,8 +11,8 @@ use crate::request;
 use crate::shown::Shown;
 use crate::store::digest;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Query, State};
-use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::sse::{self, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -22,7 +22,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -178,28 +178,24 @@ struct Password {
     password: String,
 }
 
-/// Where a request comes from, as the proxy before the server says it. What it adds is at the end, and what's before that can be made up. If it
-/// didn't come from this computer or a network of one's own, there was no proxy, so what it says of itself doesn't count.
-/// Somebody with a line of their own has many addresses that begin alike.
-pub(crate) fn from(e: &Extensions, headers: &HeaderMap) -> String {
-    let near = |a: IpAddr| match a.to_canonical() {
-        IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local(),
-        IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
-    };
-    let far = e.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip()).filter(|a| !near(*a));
-    let all = headers.get_all("x-forwarded-for").iter().filter_map(|h| h.to_str().ok()).flat_map(|h| h.split(','));
-    let said = all.last().map(|a| a.trim().parse::<IpAddr>());
-    match far.map(Ok).or(said) {
-        Some(Ok(IpAddr::V6(a))) if a.to_ipv4_mapped().is_none() => a.segments()[..4].iter().map(|s| format!("{s:x}:")).collect(),
-        Some(Ok(a)) => a.to_canonical().to_string(),
+/// Where a request comes from, as it's told and counted. Somebody with a line of their own has many addresses that begin alike.
+pub(crate) fn line_of(ip: Option<IpAddr>) -> String {
+    match ip {
+        Some(IpAddr::V6(a)) => a.segments()[..4].iter().map(|s| format!("{s:x}:")).collect(),
+        Some(a) => a.to_string(),
         // without a proxy all of them count as one
-        _ => "unknown".into(),
+        None => "unknown".into(),
     }
 }
 
-async fn password(State(s): State<App>, e: Extensions, Extension(g): Gated, Extension(few): Extension<Arc<Few>>, headers: HeaderMap, Path(t): Path<String>, b: Bytes) -> Response {
+/// The same for the request that's being answered.
+pub(crate) fn from() -> String {
+    line_of(request::now().and_then(|r| r.ip))
+}
+
+async fn password(State(s): State<App>, Extension(g): Gated, Extension(few): Extension<Arc<Few>>, headers: HeaderMap, Path(t): Path<String>, b: Bytes) -> Response {
     let Ok(p) = serde_json::from_slice::<Password>(&b) else { return answer(Err::<(), _>(Shut::Else(Error::Bad("The password is missing.".into())))) };
-    let from = from(&e, &headers);
+    let from = from();
     let had = headers.get(SESSION).and_then(|h| h.to_str().ok()).map(str::to_string);
     let Ok(_one) = few.0.acquire().await else { return answer(Err::<(), _>(Shut::TooMany)) };
     let done = tokio::task::spawn_blocking(request::carried(move || links::enter(&s, &g, &t, &p.password, &from, had.as_deref()))).await;
@@ -233,7 +229,7 @@ async fn come_back(State(s): State<App>, Path(t): Path<String>, Json(c): Json<Co
 
 /// Tells when something that this link shows was changed, and when it doesn't show anything any more. It never tells what it was, nor
 /// by whom, nor that something else was changed.
-async fn events(State(s): State<App>, e: Extensions, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
+async fn events(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
     let mut rights = s.hub.rights();
     let (s2, gate) = (s.clone(), g.clone());
     // listening begins before it's looked at, so nothing falls in between
@@ -245,15 +241,17 @@ async fn events(State(s): State<App>, e: Extensions, Extension(g): Gated, header
         Ok(b) => b,
         Err(e) => return answer(Err::<(), _>(e)),
     };
-    let one = match gate.listens(&id, &from(&e, &headers)) {
+    let one = match gate.listens(&id, &from()) {
         Ok(o) => o,
         Err(e) => return answer(Err::<(), _>(e)),
     };
     let (send, get) = tokio::sync::mpsc::channel::<Result<sse::Event, Infallible>>(8);
+    let asking = request::now();
     tokio::spawn(async move {
         let _one = one;
         let word = |w: &str, print: &str| sse::Event::default().event(w).data(json!({ "print": print }).to_string());
-        let now = async || with(s.clone(), g.clone(), t.clone(), &headers, |_, _, x| Ok(x.print.clone())).await;
+        // it's still whoever began, from where they did
+        let now = async || request::within(request::later(asking.as_ref(), s.now()), with(s.clone(), g.clone(), t.clone(), &headers, |_, _, x| Ok(x.print.clone()))).await;
         let mut told = String::new();
         loop {
             // whatever happened, it's asked again whether anything may be seen, and what

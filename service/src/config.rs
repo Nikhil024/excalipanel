@@ -28,6 +28,31 @@ pub struct Config {
     pub ai: Option<Arc<crate::suggest::Assistant>>,
     /// Where it's looked up whether a domain is somebody's.
     pub dns: Arc<dyn crate::joining::Dns>,
+    /// The app for browsers, as `service/editor/build.sh` makes it. Without it nobody can edit in one, and it isn't offered.
+    pub editor: Option<Arc<crate::browser::Editor>>,
+    /// Who has the key that everything is encrypted with. Without one it isn't.
+    pub key: Option<Arc<dyn crate::crypt::KeyService>>,
+    /// How long it goes on if whoever has the key can't be reached. If they say no, it doesn't.
+    pub key_grace: std::time::Duration,
+    /// Certificates of whom to trust for signing in and for the key, if this computer doesn't.
+    pub ca: Option<PathBuf>,
+    /// Other names that lead here, besides that in `address`.
+    pub names: Vec<String>,
+    /// The proxies before the server, whose word counts for where somebody comes from. Any nearby if none are named.
+    pub proxies: Vec<ipnet::IpNet>,
+    /// A file that tells which address is in which country.
+    pub countries: Option<PathBuf>,
+    /// What organizations can choose and pay for, if whoever runs the server wants to be paid. Without it nothing has a limit.
+    pub plans: Option<Arc<crate::plans::Offer>>,
+    pub till: Arc<dyn crate::plans::Till>,
+    /// Where the server stands, as whoever runs it says.
+    pub place: Option<String>,
+    /// Whether it's for one organization only.
+    pub dedicated: bool,
+    /// How many hours before an update people are told of it.
+    pub notice: u32,
+    /// What sends mail, for telling who gets something.
+    pub mail_host: Option<String>,
     /// Where webhooks may be sent.
     pub outside: crate::outside::Outside,
 }
@@ -48,10 +73,27 @@ impl std::fmt::Debug for Provider {
     }
 }
 
+const GRACE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Reads `file:/run/secrets/excalipanel` or `vault:https://bao.example.com:8200/transit/excalipanel`.
+pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&std::path::Path>) -> Result<Arc<dyn crate::crypt::KeyService>, String> {
+    use crate::crypt::{InFile, Token, Transit};
+    if let Some(p) = k.strip_prefix("file:") {
+        return Ok(Arc::new(InFile(p.into())));
+    }
+    let Some(at) = k.strip_prefix("vault:") else { return Err(format!("EXCALIPANEL_KEY has to begin with file: or vault:, and {k} doesn't")) };
+    let token = match (get("KEY_TOKEN"), get("KEY_TOKEN_FILE")) {
+        (Some(t), None) => Token::Given(t.into()),
+        (None, Some(p)) => Token::InFile(p.into()),
+        _ => return Err("A key service needs EXCALIPANEL_KEY_TOKEN or EXCALIPANEL_KEY_TOKEN_FILE, and not both".into()),
+    };
+    Ok(Arc::new(Transit::new(at, token, ca)?))
+}
+
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default() }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -98,7 +140,43 @@ impl Config {
             Some(l) => crate::outside::Outside::parse(&l).ok_or_else(|| format!("EXCALIPANEL_WEBHOOKS_INSIDE has to be like https://hooks.internal,http://localhost:9000, and {l} isn't"))?,
             None => vec![],
         };
+        let editor = get("EDITOR").map(|d| crate::browser::Editor::open(d.as_ref())).transpose()?.map(Arc::new);
+        let ca: Option<PathBuf> = get("CA").map(Into::into);
+        let key = match get("KEY") {
+            None => None,
+            Some(k) => Some(key_service(&k, get, ca.as_deref())?),
+        };
+        let key_grace = match get("KEY_GRACE") {
+            None => GRACE,
+            Some(m) => std::time::Duration::from_secs(60 * m.parse::<u64>().ok().filter(|m| *m <= 7 * 24 * 60).ok_or("EXCALIPANEL_KEY_GRACE is in minutes, a week at most")?),
+        };
         Ok(Config {
+            editor,
+            key,
+            key_grace,
+            ca,
+            plans: match (get("PLANS"), get("BILLING").as_deref()) {
+                (None, None) => None,
+                (Some(p), Some("sandbox")) => {
+                    let text = std::fs::read_to_string(&p).map_err(|e| format!("EXCALIPANEL_PLANS: {p} can't be read: {e}"))?;
+                    Some(Arc::new(crate::plans::Offer::read(&text).map_err(|e| format!("EXCALIPANEL_PLANS: {p} can't be used: {e}"))?))
+                }
+                _ => return Err("EXCALIPANEL_PLANS needs EXCALIPANEL_BILLING=sandbox, which takes play money. There's nothing yet that takes real one".into()),
+            },
+            till: Arc::new(crate::plans::Sandbox),
+            place: get("PLACE"),
+            countries: get("COUNTRIES").map(Into::into),
+            names: people("NAMES"),
+            proxies: get("PROXIES").unwrap_or_default().split(',').map(str::trim).filter(|p| !p.is_empty())
+                .map(|p| p.parse::<ipnet::IpNet>().ok().or_else(|| p.parse::<std::net::IpAddr>().ok().map(Into::into)).ok_or_else(|| format!("EXCALIPANEL_PROXIES has to be like 172.31.250.0/24,10.0.0.1, and {p} isn't")))
+                .collect::<Result<_, _>>()?,
+            dedicated: match get("DEDICATED").as_deref() {
+                None | Some("no") => false,
+                Some("yes") => true,
+                _ => return Err("EXCALIPANEL_DEDICATED is yes or no".into()),
+            },
+            notice: get("NOTICE_HOURS").map_or(Ok(48), |n| n.parse::<u32>().ok().filter(|n| *n <= 24 * 90).ok_or("EXCALIPANEL_NOTICE_HOURS is a number of hours, 2160 at most"))?,
+            mail_host: get("SMTP").map(|s| s.rsplit_once(':').map_or(s.clone(), |h| h.0.into())),
             outside: crate::outside::Outside { inside, ..Default::default() },
             limits,
             ai,

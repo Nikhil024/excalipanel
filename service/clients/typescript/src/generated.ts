@@ -1930,6 +1930,8 @@ export type Settings = {
   links?: boolean;
   /** Whether whoever has a link also has to say who they are, by the single sign-on of the organization. */
   linksSso?: boolean;
+  /** Whether people who want to can look back at a year. */
+  recap?: boolean;
 };
 
 /** Which decisions of the organization to change. Those that are left out stay. */

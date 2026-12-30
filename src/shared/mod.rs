@@ -5,7 +5,14 @@
 
 pub mod line;
 pub mod link;
+#[cfg_attr(target_arch = "wasm32", path = "../web/sign_in.rs")]
 pub mod sign_in;
+#[cfg_attr(target_arch = "wasm32", path = "../web/wire.rs")]
+mod wire;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use wire::now;
+pub use wire::asking;
 
 use crate::app::{private_dir, write_file};
 use crate::architecture::Id;
@@ -15,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
-use std::time::Duration;
 
 /// Somebody on a server. The token is what the server knows them by.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -119,15 +125,12 @@ pub fn tidy_address(s: &str) -> Result<String, &'static str> {
     Ok(s)
 }
 
-pub(crate) fn agent(timeout: Option<u64>, here: bool) -> ureq::Agent {
-    let c = ureq::Agent::config_builder().tls_config(crate::ai::tls()).http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(10)));
-    let c = if here { c.proxy(None) } else { c };
-    let c = match timeout {
-        Some(s) => c.timeout_global(Some(Duration::from_secs(s))),
-        // it lasts as long as something is open, but not until there's a first answer
-        None => c.timeout_recv_response(Some(Duration::from_secs(20))),
-    };
-    c.build().into()
+/// What a server is asked.
+struct Asked<'a> {
+    account: &'a Account,
+    method: &'a str,
+    url: String,
+    body: Option<(&'a str, &'a [u8])>,
 }
 
 impl Account {
@@ -136,26 +139,14 @@ impl Account {
     }
 
     /// Asks the server something. The token goes nowhere else, as nothing is followed.
-    pub fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, Trouble> {
+    pub async fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, Trouble> {
         let bytes = body.map(|b| b.to_string().into_bytes());
-        let text = self.send(method, path, bytes.as_deref().map(|b| ("application/json", b)), 60)?;
+        let text = self.send(method, path, bytes.as_deref().map(|b| ("application/json", b)), 60).await?;
         Ok(serde_json::from_slice(&text).unwrap_or(Value::Null))
     }
 
-    pub fn send(&self, method: &str, path: &str, body: Option<(&str, &[u8])>, seconds: u64) -> Result<Vec<u8>, Trouble> {
-        let r = ureq::http::Request::builder().method(method).uri(self.url(path)).header("authorization", format!("Bearer {}", self.token));
-        let agent = agent(Some(seconds), crate::ai::is_here(&self.server));
-        let away = |e: ureq::Error| Trouble::Away(match e {
-            ureq::Error::Timeout(_) => "The server took too long to answer".into(),
-            e => format!("The server can't be reached: {e}"),
-        });
-        let odd = |e: ureq::http::Error| Trouble::Away(e.to_string());
-        let mut a = match body {
-            Some((mime, b)) => agent.run(r.header("content-type", mime).body(b).map_err(odd)?),
-            None => agent.run(r.body(()).map_err(odd)?),
-        }.map_err(away)?;
-        let status = a.status().as_u16();
-        let bytes = a.body_mut().with_config().limit(256 << 20).read_to_vec().map_err(away)?;
+    pub async fn send(&self, method: &str, path: &str, body: Option<(&str, &[u8])>, seconds: u64) -> Result<Vec<u8>, Trouble> {
+        let (status, bytes) = wire::send(&Asked { account: self, method, url: self.url(path), body }, seconds).await.map_err(Trouble::Away)?;
         if (200..300).contains(&status) {
             return Ok(bytes);
         }
@@ -212,6 +203,12 @@ impl Shelf {
             Some(Account { server: w.server, user: w.user, name: w.name, email: w.email, token })
         }).collect();
         Shelf { dir, accounts, writer: Default::default() }
+    }
+
+    /// For a page, which keeps nothing: neither tokens nor copies of landscapes.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn of(a: Account) -> Shelf {
+        Shelf { dir: None, accounts: vec![a], writer: Default::default() }
     }
 
     fn later(&self, job: Job) {

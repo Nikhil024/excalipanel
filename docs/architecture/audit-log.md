@@ -19,6 +19,7 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | `organization`, `team`, `domain`, `technology` | What was made, changed and deleted, and `organization.searched` |
 | `key`, `assistant`, `webhook` | `created`, `changed`, `revoked`, `allowed`, `secret-changed`, `resent` |
 | `sso` | `prepared`, `tried`, `used`, `changed`, `certificates-changed`, `requirement-lifted` and the like |
+| `doors`, `bills` | Names and rules of [access](access.md), and what's done about [plans](operating.md#being-paid-for-it) |
 | `comment` | `added`, `changed`, `deleted`, without what was said |
 | `audit` | Who read or exported this log, and where it's sent |
 

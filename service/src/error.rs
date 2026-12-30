@@ -17,6 +17,8 @@ pub enum Error {
     NotAllowed(String),
     /// They're in the organization, but have to come in by its single sign-on first.
     Sso(Id),
+    /// The organization can't be opened from where they are.
+    Place,
     /// What was sent makes no sense.
     Bad(String),
     /// It can't be done as things are.
@@ -30,6 +32,8 @@ pub enum Error {
     TooMany,
     /// The same is being done just now, and takes longer than anybody waits.
     Busy,
+    /// The key that everything is encrypted with can't be had.
+    Locked,
     /// Something here is broken. Has what for the log.
     Broken(String),
 }
@@ -78,6 +82,7 @@ impl Error {
             Error::NotFound => (StatusCode::NOT_FOUND, "not-found", s("This isn't there, or it isn't for you.")),
             Error::NotAllowed(m) => (StatusCode::FORBIDDEN, "not-allowed", m.clone()),
             Error::Sso(_) => (StatusCode::FORBIDDEN, "sso", s("This organization needs its single sign-on. Sign in with that first.")),
+            Error::Place => (StatusCode::FORBIDDEN, "place", s("This can't be opened from where you are. The organization has said from where it can be.")),
             Error::Bad(m) => (StatusCode::BAD_REQUEST, "bad-request", m.clone()),
             Error::Conflict(m) => (StatusCode::CONFLICT, "conflict", m.clone()),
             Error::Wrong(e) => (StatusCode::UNPROCESSABLE_ENTITY, "wrong", e.message.clone()),
@@ -85,6 +90,7 @@ impl Error {
             Error::Behind => (StatusCode::GONE, "behind", s("Too much was changed since. Load it again.")),
             Error::TooMany => (StatusCode::TOO_MANY_REQUESTS, "too-many", s("Too many at once. Try again in a while.")),
             Error::Busy => (StatusCode::SERVICE_UNAVAILABLE, "busy", s("The same is still being done. Ask again in a moment.")),
+            Error::Locked => (StatusCode::SERVICE_UNAVAILABLE, "locked", s("The data of this server is locked, as its key can't be had just now. Nothing is lost. Ask whoever runs the server.")),
             Error::Broken(_) => (StatusCode::INTERNAL_SERVER_ERROR, "broken", s("Something went wrong on the server. Nothing was changed.")),
         }
     }

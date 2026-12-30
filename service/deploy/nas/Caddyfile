@@ -1,0 +1,25 @@
+{
+	# no redirects from another port, as a NAS often has that taken
+	auto_https disable_redirects
+	# certificates for names of organizations, but only for those that the server knows
+	on_demand_tls {
+		ask http://excalipanel:8080/certificates/allowed
+	}
+}
+
+(all) {
+	handle /dex/* {
+		reverse_proxy dex:5556
+	}
+	handle {
+		reverse_proxy excalipanel:8080 {
+			# what's told while somebody works goes through at once
+			flush_interval -1
+		}
+	}
+}
+
+https://{$NAME}:{$PORT} {
+	tls internal
+	import all
+}

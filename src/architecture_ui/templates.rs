@@ -12,7 +12,7 @@ use crate::icons;
 use egui::{Color32, FontId, Rect, RichText, Sense, Ui, pos2, vec2};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use web_time::Instant;
 
 /// An example that comes with the app. Its name and what it's about are in its file.
 pub struct Template {
@@ -29,8 +29,9 @@ macro_rules! templates {
     };
 }
 
-/// The simple ones first.
+/// The one with a past first, and then the simple ones.
 pub static TEMPLATES: &[Template] = templates! {
+    "explore" "templates/explore.excalipanel" "ExploreStoreWarehouse",
     "checkout" "checkout.excalipanel" "inside",
     "news-reader" "templates/news-reader.excalipanel" "d-fetcher",
     "architecture-tool" "templates/architecture-tool.excalipanel" "d-inside",
@@ -53,6 +54,9 @@ impl Template {
     /// A project to work with.
     pub fn instantiate(&self) -> Project {
         let p = self.project();
+        if !p.versions.is_empty() || !p.drafts.is_empty() {
+            return p.of_today(&mut new_id, now_ms());
+        }
         let name = p.model.landscape.name.clone();
         p.duplicate(&name, &mut new_id, now_ms())
     }

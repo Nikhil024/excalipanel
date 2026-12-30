@@ -136,15 +136,18 @@ runs anywhere, and signing in goes by OpenID Connect, which nearly all providers
 | C06 to C08, C11, C17, C18: organizations, people, teams, what's used | [Table](status-organizations.md), [what it does](organizations.md) |
 | S01 to S08: links, and the viewer in the browser | [Table](status-web.md), [what a link shows](links.md) |
 
-C22, editing in a browser, is left out: the backlog has it as something to decide on.
+C22, editing in a browser, was made along with phase 5: [what it does, and what shows it](browser.md).
 
 ## Phase 4
 
 | Tickets | Where |
 |---|---|
 | I01 to I18: the API, clients, pipelines, webhooks, assistants | [Table](status-api.md), [for other programs](api.md), [assistants](assistants.md) |
+
+## Phase 5
+
+| Tickets | Where |
+|---|---|
 | E01, E02, E03, E10: single sign-on, links that need it, the audit log and sending it on | [Table](status-enterprise.md), [single sign-on](single-sign-on.md), [audit log](audit-log.md) |
-
-## Later phases
-
-Nothing of phase 5 is done.
+| E04 to E09: where a server is, encryption, names and access, updates, plans, a look back at a year | [Table](status-operating.md), [running a server](operating.md), [on a NAS](nas.md), [encryption](encryption.md), [access](access.md) |
+| Z01: all of it at once | [Table](status-operating.md#the-whole-z01), [what there is and what isn't](capabilities.json) |

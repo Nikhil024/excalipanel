@@ -41,6 +41,10 @@ pub async fn me(s: &App, headers: &HeaderMap, method: &Method) -> Result<Me> {
         if changes && me.by_cookie && headers.get("x-excalipanel").is_none() {
             return Err(Error::NotAllowed("The header X-Excalipanel is missing.".into()));
         }
+        // a page that somebody edits on is for them alone, even if somebody else signs in with the same browser
+        if headers.get("x-excalipanel-as").is_some_and(|u| u.as_bytes() != me.user.as_bytes()) {
+            return Err(Error::SignIn);
+        }
         is_asking(&me);
         Ok(me)
     }).await
@@ -99,12 +103,16 @@ pub fn router(s: App) -> Router {
         .route("/sign-in/back", get(signed_in))
         .nest("/api", api)
         .merge(crate::pages::routes())
+        .merge(crate::browser::routes())
         .merge(crate::sso::routes())
+        .merge(crate::doors::routes())
         .merge(crate::assistants::routes())
         .merge(crate::mcp::routes())
         .layer(middleware::from_fn(crate::pages::told))
         .merge(crate::viewer::routes())
         .layer(middleware::from_fn_with_state(s.clone(), audit::kept))
+        .layer(middleware::from_fn_with_state(s.clone(), crate::doors::gate))
+        .layer(middleware::from_fn_with_state(s.clone(), locked))
         .layer(middleware::from_fn(careful))
         .with_state(s)
 }
@@ -120,6 +128,11 @@ async fn known_first(State(s): State<App>, r: Asked, next: Next) -> Response {
         }
     }
     next.run(r).await
+}
+
+/// Without the key of the data there's nothing to answer with.
+async fn locked(State(s): State<App>, r: Asked, next: Next) -> Response {
+    if s.store.is_locked() { Error::Locked.into_response() } else { next.run(r).await }
 }
 
 /// What every answer has, whatever it is.
@@ -234,7 +247,7 @@ async fn sign_out(State(s): State<App>, method: Method, headers: HeaderMap) -> R
 async fn who_am_i(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
     let me = me(&s, &headers, &method).await?;
     apart(move || {
-        let founder = !me.alone && (s.config.founders.is_empty() || s.config.founders.contains(&me.email.to_lowercase()));
+        let founder = !me.alone && (s.config.founders.is_empty() || s.config.founders.contains(&me.email.to_lowercase())) && s.has_room(&s.store.db())?;
         Ok(Json(json!({
             "user": me.user, "name": me.name, "email": me.email, "session": me.session, "alone": me.alone, "preferences": s.preferences(&me)?,
             "organizations": s.organizations(&me.user)?, "canAddOrganizations": founder,
@@ -570,7 +583,8 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         // nothing if they're only to sign in once more
         let still = async |s: &App| -> Option<bool> {
             let (s, l, user, session) = (s.clone(), l.clone(), me.user.clone(), me.session.clone());
-            let r = Arc::new(request::Request { time: s.now(), me: asking.as_ref().map(|a| a.me.clone()).unwrap_or_default(), ..Default::default() });
+            let r = request::later(asking.as_ref(), s.now());
+            let t = s.clone();
             let done = request::within(r, apart(move || {
                 if !s.is_session(&session)? {
                     return Ok(Some(false));
@@ -578,7 +592,8 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
                 let c = caller(&s.store.db(), &l, &user);
                 Ok(if matches!(c, Err(Error::Sso(_))) { None } else { Some(c.is_ok()) })
             })).await;
-            done.unwrap_or(Some(false))
+            // that nothing can be read just now says nothing about them
+            if t.store.is_locked() { None } else { done.unwrap_or(Some(false)) }
         };
         // a session also ends by itself, however much happens meanwhile
         let mut look = tokio::time::interval(s.config.look);

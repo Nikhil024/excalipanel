@@ -35,12 +35,14 @@ pub struct Settings {
     pub guest_domains: Vec<String>,
     /// For how many days it's kept who did what.
     pub audit_days: u32,
+    /// Whether people who want to can look back at a year.
+    pub recap: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         // what gives something away has to be turned on
-        Settings { line: "curved".into(), editors_invite: false, links: false, editors_share: false, ai: false, ai_models: vec![], integrations: false, assistants: "off".into(), links_sso: false, guest_domains: vec![], audit_days: 90 }
+        Settings { line: "curved".into(), editors_invite: false, links: false, editors_share: false, ai: false, ai_models: vec![], integrations: false, assistants: "off".into(), links_sso: false, guest_domains: vec![], audit_days: 90, recap: false }
     }
 }
 
@@ -101,16 +103,24 @@ pub struct Caller {
     pub access: Access,
     pub teams: BTreeSet<Id>,
     pub settings: Settings,
+    /// Nobody pays for the organization any more, so nothing can be changed.
+    pub over: bool,
 }
 
 impl Caller {
     pub fn may(&self, r: Right) -> bool {
+        if self.over && matches!(r, Right::Change | Right::Replace | Right::Share) {
+            return false;
+        }
         policy::may(self.role, self.access, r, self.settings.links && self.settings.editors_share)
     }
 
     pub fn check(&self, r: Right) -> Result<()> {
         if self.may(r) {
             return Ok(());
+        }
+        if self.over && self.access != Access::None {
+            return Err(Error::NotAllowed(crate::plans::OVER.into()));
         }
         Err(Error::NotAllowed(match r {
             Right::Browse => return Err(Error::NotFound),
@@ -193,7 +203,10 @@ pub(crate) fn member(db: &Connection, landscape: &str, user: &str) -> Result<Cal
     let mut q = db.prepare_cached("SELECT t.team FROM team_members t JOIN teams x ON x.id = t.team WHERE t.user = ? AND x.organization = ?")?;
     let teams = q.query_map(params![user, organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let settings = settings_of(db, &organization)?;
-    Ok(Caller { user: user.into(), name, organization, role, access, teams, settings })
+    let over = crate::plans::is_over(db, &organization, request::now().map_or(0, |r| r.time))?;
+    // so that whoever has it open is told that it can only be looked at
+    let access = if over { access.min(Access::View) } else { access };
+    Ok(Caller { user: user.into(), name, organization, role, access, teams, settings, over })
 }
 
 pub(crate) fn named(name: &str) -> Result<String> {
@@ -220,7 +233,7 @@ impl Service {
                 Ok(()) => {}
                 // that they're in there isn't news to them, but nothing else is told
                 Err(Error::Sso(id)) => (o.settings, o.sign_in) = (Settings::default(), Some(format!("/sign-in/saml/{id}"))),
-                Err(Error::NotFound) => continue,
+                Err(Error::NotFound | Error::Place) => continue,
                 Err(e) => return Err(e),
             }
             fitting.push(o);
@@ -234,6 +247,9 @@ impl Service {
     }
 
     pub fn organization(&self, id: &str, user: &str) -> Result<Organization> {
+        if role(&self.store.db(), id, user) == Err(Error::Place) {
+            return Err(Error::Place);
+        }
         let o = self.organizations(user)?.into_iter().find(|o| o.id == id).ok_or(Error::NotFound)?;
         if o.sign_in.is_some() { Err(Error::Sso(o.id)) } else { Ok(o) }
     }
@@ -249,10 +265,16 @@ impl Service {
             if !self.config.founders.is_empty() && !self.config.founders.contains(&email.to_lowercase()) {
                 return Err(Error::NotAllowed("Whoever runs this server decides who can make organizations. Ask them, or have somebody invite you.".into()));
             }
+            if !self.has_room(t)? {
+                return Err(Error::NotAllowed("This server is for one organization only, which is there already. Have somebody invite you.".into()));
+            }
             let id = new_id();
             t.execute("INSERT INTO organizations (id, name, created) VALUES (?, ?, ?)", params![id, name, now])?;
             request::note(|n| n.organization = Some(id.clone()));
             t.execute("INSERT INTO members (organization, user, role, everywhere, joined, seen) VALUES (?, ?, 'admin', 'edit', ?, ?)", params![id, user, now, now])?;
+            if let Some(o) = &self.config.plans {
+                t.execute("INSERT INTO subscriptions (organization, trial_ends) VALUES (?, ?)", params![id, now + o.trial_days * 24 * 60 * 60 * 1000])?;
+            }
             Ok(id)
         })?;
         self.organization(&id, user)
@@ -348,6 +370,9 @@ impl Service {
             if was == Role::Admin && new_role.is_some_and(|r| r != Role::Admin) {
                 another_admin(t, organization, user)?;
                 crate::sso::can_go(t, organization, user)?;
+            }
+            if let Some(r) = new_role {
+                crate::plans::needs_seat(t, organization, user, r, self.now())?;
             }
             set(t, organization, user, new_role, everywhere)?;
             // whatever else was sent, this is what was done
@@ -453,6 +478,10 @@ impl Service {
         }
         self.store.all(|t| {
             admin(t, organization, user)?;
+            let q = "SELECT 1 FROM landscapes WHERE organization = ? AND request = ?";
+            if t.query_row(q, params![organization, request], |_| Ok(())).optional()?.is_none() {
+                self.has_room_for(t, organization)?;
+            }
             crate::store::add_landscape(t, organization, user, Some(&request), &p, self.now())
         })
     }
@@ -493,6 +522,12 @@ fn has_less(t: &Connection, organization: &str, user: &str, was: Role, could: &s
 pub(crate) fn set_role(t: &Connection, organization: &str, user: &str, role: Option<Role>, everywhere: Option<Access>, now: i64) -> Result<()> {
     let was = t.query_row("SELECT role FROM members WHERE organization = ? AND user = ?", params![organization, user], |r| read::<Role>(r.get(0)?))?;
     let could = given(t, organization, user)?;
+    // nobody is kept from signing in because there's no seat for them
+    let role = match role {
+        // whoever was less than that stays what they were, and whoever was more isn't any longer
+        Some(r) if !crate::plans::has_seat(t, organization, user, r, now)? => Some(if was < r { was } else { Role::Viewer }),
+        r => r,
+    };
     set(t, organization, user, role, everywhere)?;
     has_less(t, organization, user, was, &could, now)
 }

@@ -201,6 +201,7 @@ impl Service {
 /// Sends for as long as the server runs.
 pub async fn run(s: Arc<Service>) {
     while s.has_mail() {
+        s.usable().await;
         let t = s.clone();
         if let Err(e) = tokio::task::spawn_blocking(move || t.send_mail()).await.map_err(|e| Error::Broken(e.to_string())).and_then(|r| r) {
             eprintln!("sending mail: {e}");

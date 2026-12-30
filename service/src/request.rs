@@ -5,6 +5,7 @@ use crate::identity::Me;
 use excalidraw_rs::architecture::Id;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// What asks if it isn't a person.
@@ -25,6 +26,11 @@ pub struct Guest {
 pub struct Request {
     /// Where it comes from, as far as that's known.
     pub address: String,
+    /// The whole of it, and the country it's in, if there's somebody who knows.
+    pub ip: Option<IpAddr>,
+    pub country: Option<String>,
+    /// The only organization that's there for it, if it came to a name of that.
+    pub only: Option<Id>,
     pub time: i64,
     pub me: OnceLock<Me>,
     pub program: OnceLock<Program>,
@@ -80,6 +86,12 @@ pub fn as_part_of<T>(r: Option<Arc<Request>>, f: impl FnOnce() -> T) -> T {
     }
     let _back = Back(OF_THREAD.with(|t| t.replace(r)));
     f()
+}
+
+/// The same somebody at the same place, for something that goes on after it was answered.
+pub fn later(of: Option<&Arc<Request>>, time: i64) -> Arc<Request> {
+    let Some(r) = of else { return Arc::new(Request { time, ..Default::default() }) };
+    Arc::new(Request { address: r.address.clone(), ip: r.ip, country: r.country.clone(), only: r.only.clone(), time, me: r.me.clone(), ..Default::default() })
 }
 
 /// Notes something for the log.

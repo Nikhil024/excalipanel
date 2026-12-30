@@ -391,7 +391,7 @@ fn list(db: &Connection, organization: &str, one: Option<&str>) -> Result<Vec<Ho
 impl Service {
     /// What secrets are made with. It's in a file next to the database and in none of its backups, so a copy of the database alone doesn't
     /// let anybody sign. Nothing if there's none and it isn't to be made.
-    pub(crate) fn hook_key(&self, make: bool) -> Result<Option<Vec<u8>>> {
+    pub fn hook_key(&self, make: bool) -> Result<Option<Vec<u8>>> {
         let at = self.config.data.join("webhooks.key");
         if make {
             use std::io::Write;
@@ -404,12 +404,12 @@ impl Service {
                 #[cfg(unix)]
                 std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
                 let mut f = o.open(&new)?;
-                f.write_all(secret().as_bytes())?;
+                f.write_all(crate::crypt::closed(secret().as_bytes(), self.store.key().as_ref())?.as_bytes())?;
                 f.sync_all()?;
                 std::fs::rename(&new, &at)?;
             }
         }
-        match std::fs::read(&at) {
+        match std::fs::read(&at).map(|b| crate::crypt::opened(&b, self.store.key().as_slice()).map(|k| k.to_vec()).unwrap_or_default()) {
             Ok(k) if k.len() >= 32 => Ok(Some(k)),
             Ok(_) => Err(Error::Broken(format!("{} is damaged", at.display()))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -834,6 +834,7 @@ async fn sent(s: Arc<Service>, j: Job) {
 pub async fn send(s: Arc<Service>, forever: bool) -> Result<usize> {
     let (mut going, mut count) = (JoinSet::new(), 0);
     loop {
+        s.usable().await;
         let t = s.clone();
         let jobs = apart(move || {
             t.gather_events()?;
@@ -859,6 +860,7 @@ pub async fn run(s: Arc<Service>) {
     let t = s.clone();
     tokio::spawn(async move {
         loop {
+            t.usable().await;
             let t = t.clone();
             if let Err(e) = apart(move || t.forget_events()).await {
                 eprintln!("old events: {e}");

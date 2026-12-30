@@ -1,7 +1,8 @@
 //! Signing in with the browser, where people have their passwords and are signed in already. The app never sees a password: the
 //! browser brings back a code that's good once, and only for this app.
 
-use super::{Account, Trouble, agent, trouble};
+use super::wire::{agent, now};
+use super::{Account, Trouble, trouble};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
@@ -103,7 +104,7 @@ impl Waiting {
         let v: Value = serde_json::from_slice(&bytes).unwrap_or_default();
         let token = v["token"].as_str().ok_or_else(|| Trouble::Away("The server gave an answer that makes no sense".into()))?.to_string();
         let mut account = Account { server: self.server.clone(), token, ..Default::default() };
-        let me = account.ask("GET", "/me", None)?;
+        let me = now(account.ask("GET", "/me", None))?;
         let text = |k: &str| me[k].as_str().unwrap_or_default().to_string();
         (account.user, account.name, account.email) = (text("user"), text("name"), text("email"));
         Ok(account)

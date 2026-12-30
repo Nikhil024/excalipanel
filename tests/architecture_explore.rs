@@ -1,0 +1,239 @@
+//! The example to explore: an online store with a past, a proposal and decisions, so that there's something to see on every page.
+//!
+//! With `EXCALIPANEL_GOLDEN` set, its file is made anew of the online store and what happened to it.
+
+mod support;
+
+use excalidraw_rs::architecture::shared::{Deed, carry_out};
+use excalidraw_rs::architecture_ui::{TEMPLATES, Template};
+use excalidraw_rs::model::{new_id, now_ms};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use support::*;
+
+const DAY: i64 = 86_400_000;
+/// When the file says it is. It's moved to today when it's opened.
+const THEN: i64 = 1_782_900_000_000;
+
+fn example() -> &'static Template {
+    TEMPLATES.iter().find(|t| t.key == "explore").unwrap()
+}
+
+fn put(kind: Kind, v: Value) -> Command {
+    let record = match kind {
+        Kind::Object => Record::Object(Arc::new(serde_json::from_value(v).unwrap())),
+        Kind::Connection => Record::Connection(Arc::new(serde_json::from_value(v).unwrap())),
+        _ => Record::Decision(Arc::new(serde_json::from_value(v).unwrap())),
+    };
+    Command::Put { record }
+}
+
+fn patch(kind: Kind, id: &str, v: Value) -> Command {
+    Command::Patch { kind, id: id.into(), fields: v.as_object().unwrap().clone() }
+}
+
+/// What everything is called now, by the short names that the online store has for it.
+struct Ids(HashMap<String, Id>);
+
+impl Ids {
+    /// An id that nothing else is called. It has to be, as each of them is replaced wherever it stands in the file.
+    fn of(&mut self, name: &str) -> Id {
+        self.0.entry(name.into()).or_insert_with(new_id).clone()
+    }
+
+    fn place(&mut self, d: &str, o: &str, x: f64, y: f64, z: f64) -> Command {
+        let v = json!({ "id": self.of(&format!("{d}-{o}")), "object": self.of(o), "x": x, "y": y, "width": 260.0, "height": 170.0, "z": z });
+        Command::Place { diagram: self.of(d), placement: serde_json::from_value(v).unwrap() }
+    }
+
+    fn line(&mut self, d: &str, c: &str, a: &str, b: &str) -> Command {
+        let v = json!({ "id": self.of(&format!("{d}-{c}")), "connection": self.of(c), "from": self.of(&format!("{d}-{a}")), "to": self.of(&format!("{d}-{b}")) });
+        Command::Show { diagram: self.of(d), edge: serde_json::from_value(v).unwrap() }
+    }
+}
+
+const NOTE: &str = "Start here\n1. Double-click Store to go inside\n2. Flows, up there: play \"Buy something\"\n3. Proposals: look at \"Gift cards\", and merge it\n4. History: compare with \"At launch\"\n5. Change whatever you like. It's yours";
+
+fn made() -> Project {
+    let store = TEMPLATES.iter().find(|t| t.key == "commerce").unwrap().project();
+    let mut i = Ids(HashMap::new());
+    // the same, with an id for each thing that can't be taken for a word
+    let mut p = store.duplicate("Online store, to explore", &mut new_id, THEN - 90 * DAY);
+    // what each one is called now, by where it is
+    let (a, b): (Vec<_>, Vec<_>) = (named(&store.model), named(&p.model));
+    for (name, id) in &a {
+        i.0.insert(id.clone(), b.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("{name}")).1.clone());
+    }
+    // its card in the list needs one that stays the same
+    let first: Id = "ExploreStoreWarehouse".into();
+    let json = serde_json::to_string(&p).unwrap().replace(&i.of("d-context"), &first);
+    p = serde_json::from_str(&json).unwrap();
+    i.0.insert("d-context".into(), first.clone());
+    Arc::make_mut(&mut p.model.landscape).description = "Begin here. A store that has been worked on for months: with versions to compare, a proposal and decisions.".into();
+    let d = Arc::make_mut(p.model.diagrams.get_mut(&first).unwrap());
+    d.drawing = serde_json::from_value(json!([{ "id": new_id(), "type": "text", "x": 60.0, "y": 720.0, "width": 430.0, "height": 150.0, "text": NOTE, "originalText": NOTE, "fontSize": 20, "fontFamily": 5, "textAlign": "left", "verticalAlign": "top", "strokeColor": "#1971c2", "lineHeight": 1.25, "autoResize": true }])).unwrap();
+    let mut s = Session::new(p);
+    // versions, proposals and notes of the journal are always of now, so it's written down when they were to be
+    let mut when: Vec<i64> = vec![];
+    let mut go = |days: i64, who: &str, d: Deed| {
+        carry_out(&mut s, &d, who, THEN - days * DAY).unwrap_or_else(|e| panic!("{e:?}"));
+        when.resize(s.project().journal.len(), THEN - days * DAY);
+    };
+    let change = |label: &str, commands: Vec<Command>| Deed::Change { draft: None, label: label.into(), commands };
+
+    go(62, "Ann", Deed::KeepVersion { id: Some(new_id()), name: "At launch".into(), notes: "What went live, before anything was added.".into() });
+    let planned = "Shows goods that others bought along with what's in the basket. Planned for the summer.";
+    go(48, "Ben", change("Plan recommendations", vec![
+        put(Kind::Object, json!({ "id": i.of("suggest"), "name": "Recommendations", "kind": "app", "parent": i.of("store"), "domain": i.of("selling"), "status": "future", "caption": "Other goods that fit", "description": planned, "teams": [i.of("team-store")] })),
+        put(Kind::Connection, json!({ "id": i.of("promotes"), "name": "Sets what is promoted", "from": i.of("desk"), "to": i.of("suggest"), "status": "future" })),
+        put(Kind::Connection, json!({ "id": i.of("learns"), "name": "Reads goods", "from": i.of("suggest"), "to": i.of("catalogue-db"), "status": "future" })),
+        i.place("d-store", "suggest", 1020.0, 1050.0, 11.0),
+        i.line("d-store", "promotes", "desk", "suggest"),
+        i.line("d-store", "learns", "suggest", "catalogue-db"),
+    ]));
+    let about = "Turns a basket into an order, and is the only one that knows what an order costs.\n\n## What it promises\n\n- An order is only accepted once its payment is\n- Goods are held for 15 minutes until then\n- Every paid order is told exactly once\n\n## If it's down\n\nCustomers can look around, but not buy. The warehouse goes on with what it has. Call the **Orders** team, day and night.";
+    go(41, "Ann", change("Describe the order service", vec![patch(Kind::Object, &i.of("ordering"), json!({ "description": about }))]));
+    go(33, "Ben", change("The carrier prints labels by itself", vec![patch(Kind::Object, &i.of("labels"), json!({ "status": "deprecated", "description": "The carrier prints labels when it picks parcels up from autumn on. Then this goes." }))]));
+    go(30, "Ann", Deed::KeepVersion { id: Some(new_id()), name: "Before the spring sale".into(), notes: "Recommendations are planned, and the label printer is on its way out.".into() });
+    let day = |n: i64| chrono::DateTime::from_timestamp_millis(THEN - n * DAY).unwrap().format("%Y-%m-%d").to_string();
+    let at = |status: &str, who: &str, n: i64| json!({ "status": status, "author": who, "time": THEN - n * DAY });
+    go(24, "Ann", change("Add decision 1", vec![put(Kind::Decision, json!({
+        "id": new_id(), "number": 1, "title": "Tell of orders by events", "status": "accepted", "date": day(24), "author": "Ann",
+        "summary": "The store writes paid orders to a stream, and never calls the warehouse.",
+        "context": "The warehouse is closed at night, and is often updated then. Orders failed whenever it was away.",
+        "decision": "The order service writes each paid order to **Order events**. Whoever needs orders reads them there, at their own speed.",
+        "notes": "Two weeks of orders are kept, so a new reader can catch up.",
+        "objects": [i.of("ordering"), i.of("events"), i.of("intake")], "diagrams": [i.of("d-store")],
+        "transitions": [at("draft", "Ann", 27), at("accepted", "Ann", 24)], "created": THEN - 27 * DAY, "updated": THEN - 24 * DAY,
+    }))]));
+    go(12, "Ben", change("Add decision 2", vec![put(Kind::Decision, json!({
+        "id": new_id(), "number": 2, "title": "Run the search ourselves, or buy it?", "author": "Ben",
+        "summary": "Still open. Finding goods gets slow with more than a million of them.",
+        "context": "The goods index takes a day of work each month. A service would cost about as much as that, and knows other languages.",
+        "decision": "Not decided yet. Try both with the goods of the spring sale first.",
+        "objects": [i.of("goods"), i.of("front")], "diagrams": [i.of("d-store")],
+        "transitions": [at("draft", "Ben", 12)], "created": THEN - 12 * DAY, "updated": THEN - 12 * DAY,
+    }))]));
+    let why = "Customers asked for them before every holiday. A partner makes the codes, so we don't have to keep money for others.";
+    go(5, "Ben", Deed::NewDraft { id: Some(i.of("proposal")), name: "Gift cards".into(), description: why.into() });
+    let commands = vec![
+        put(Kind::Object, json!({ "id": i.of("gifts"), "name": "Gift cards", "kind": "app", "parent": i.of("store"), "domain": i.of("selling"), "status": "future", "caption": "Sells and redeems them", "tags": [i.of("t-payment")], "technologies": [i.of("tech-kotlin")], "teams": [i.of("team-orders")] })),
+        put(Kind::Object, json!({ "id": i.of("partner"), "name": "Gift card partner", "kind": "system", "parent": i.of("r-selling"), "domain": i.of("selling"), "external": true, "status": "future", "caption": "Makes the codes", "tags": [i.of("t-payment")] })),
+        put(Kind::Connection, json!({ "id": i.of("sold"), "name": "Paid gift cards", "from": i.of("events"), "to": i.of("gifts"), "status": "future" })),
+        put(Kind::Connection, json!({ "id": i.of("codes"), "name": "Orders codes", "from": i.of("gifts"), "to": i.of("partner"), "status": "future", "technologies": [i.of("tech-rest")] })),
+        i.place("d-store", "gifts", 1500.0, 740.0, 12.0),
+        i.place("d-store", "partner", 1980.0, 740.0, 13.0),
+        i.line("d-store", "sold", "events", "gifts"),
+        i.line("d-store", "codes", "gifts", "partner"),
+        patch(Kind::Object, &i.of("pay"), json!({ "caption": "Takes cards and gift cards" })),
+    ];
+    go(4, "Ben", Deed::Change { draft: Some(i.of("proposal")), label: "Add gift cards".into(), commands });
+    assert!(refit(s.model()).is_empty());
+    let mut p = s.project().clone();
+    for (e, t) in p.journal.iter_mut().zip(&when) {
+        e.time = *t;
+    }
+    let first = |id: &str| p.journal.iter().find(|e| e.subject.as_ref().is_some_and(|s| s.id == id)).unwrap().time;
+    p.versions.iter_mut().for_each(|v| v.time = first(&v.id));
+    for d in &mut p.drafts {
+        (d.created, d.updated) = (first(&d.id), *when.last().unwrap());
+    }
+    p
+}
+
+/// All that can be referred to, by a name that stays when ids are renewed: what it's called, and where it is.
+fn named(m: &Model) -> Vec<(String, Id)> {
+    let mut out: Vec<(String, Id)> = vec![];
+    let name = |o: &Id| m.objects.get(o).map(|o| format!("{:?} {} {}", o.kind, o.name, m.domains[&o.domain].name)).unwrap_or_default();
+    out.extend(m.domains.values().map(|d| (format!("domain {}", d.name), d.id.clone())));
+    out.extend(m.objects.keys().map(|o| (format!("object {}", name(o)), o.clone())));
+    let line = |c: &Connection| format!("{} from {} to {}", c.name, name(&c.from), name(&c.to));
+    out.extend(m.connections.values().map(|c| (format!("connection {}", line(c)), c.id.clone())));
+    out.extend(m.tags.values().map(|t| (format!("tag {}", t.name), t.id.clone())));
+    out.extend(m.teams.values().map(|t| (format!("team {}", t.name), t.id.clone())));
+    out.extend(m.technologies.values().map(|t| (format!("technology {}", t.name), t.id.clone())));
+    for d in m.diagrams.values() {
+        out.push((format!("diagram {}", d.name), d.id.clone()));
+        out.extend(d.placements.values().map(|p| (format!("on {} {}", d.name, name(&p.object)), p.id.clone())));
+        out.extend(d.edges.values().map(|e| (format!("on {} {}", d.name, line(&m.connections[&e.connection])), e.id.clone())));
+    }
+    out
+}
+
+fn ids(p: &Project) -> HashSet<Id> {
+    let models = [&p.model].into_iter().chain(p.versions.iter().map(|v| &*v.model)).chain(p.drafts.iter().flat_map(|d| [&*d.base, &d.model]));
+    let mut out: HashSet<Id> = models.flat_map(|m| named(m).into_iter().map(|(_, id)| id).chain(m.decisions.keys().cloned())).collect();
+    out.extend([p.id.clone(), p.model.landscape.id.clone()]);
+    out.extend(p.versions.iter().map(|v| v.id.clone()).chain(p.drafts.iter().map(|d| d.id.clone())));
+    out
+}
+
+#[test]
+fn it_has_something_of_everything() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/architecture/templates/explore.excalipanel");
+    if std::env::var_os("EXCALIPANEL_GOLDEN").is_some() {
+        std::fs::write(&file, made().to_file() + "\n").unwrap();
+    }
+    let p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert!(p.model.problems().is_empty() && p.dangling().is_empty(), "{:?} {:?}", p.model.problems(), p.dangling());
+    assert_eq!([p.versions.len(), p.drafts.len(), p.model.decisions.len(), p.model.flows.len(), p.model.diagrams.len()], [2, 1, 2, 2, 4]);
+    for s in [Status::Live, Status::Future, Status::Deprecated] {
+        assert!(p.model.objects.values().any(|o| o.status == s), "{s:?}");
+    }
+    assert!(p.journal.len() >= 6 && p.versions.iter().all(|v| !v.notes.is_empty()));
+}
+
+/// Two of them have nothing to do with each other, and each is as if it had been worked on until today.
+#[test]
+fn each_is_ones_own_and_of_today() {
+    let file = example().project();
+    let (a, b) = (example().instantiate(), example().instantiate());
+    let (x, y, z) = (ids(&a), ids(&b), ids(&file));
+    assert!(x.len() == z.len() && x.is_disjoint(&y) && x.is_disjoint(&z) && y.is_disjoint(&z));
+    for p in [&a, &b] {
+        assert!(p.model.problems().is_empty() && p.dangling().is_empty());
+        assert_eq!(p.drafts[0].base.problems(), vec![]);
+        let ago = |t: i64| (now_ms() - t) / DAY;
+        assert_eq!(p.versions.iter().map(|v| ago(v.time)).collect::<Vec<_>>(), [58, 26], "the last change was four days before the file says it is, and is of now");
+        assert_eq!(ago(p.journal.last().unwrap().time), 1, "the proposal was begun a day before its last change");
+        let one = p.model.decisions.values().find(|d| d.number == 1).unwrap();
+        let made = chrono::NaiveDate::parse_from_str(one.date.as_ref().unwrap(), "%Y-%m-%d").unwrap();
+        let today = chrono::DateTime::from_timestamp_millis(now_ms()).unwrap().date_naive();
+        assert!((19..=21).contains(&(today - made).num_days()), "{made}");
+    }
+    // the same but for that: what's in it is what's in the file
+    assert_eq!(named(&a.model).iter().map(|n| &n.0).collect::<HashSet<_>>(), named(&file.model).iter().map(|n| &n.0).collect::<HashSet<_>>());
+    // and it stays whole when it's saved
+    let again = Session::read(&a.to_file()).unwrap();
+    assert_eq!((again.project().versions.len(), again.project().drafts.len()), (2, 1));
+}
+
+/// As somebody does it who has just got the app.
+#[test]
+fn it_can_be_explored() {
+    let mut h = start_in(None, None);
+    push(&mut h, "Architecture examples");
+    h.run_steps(20);
+    shot(&mut h, "460-an-example-to-explore");
+    push(&mut h, "Online store, to explore");
+    h.run_steps(10);
+    let s = h.state().session().unwrap();
+    assert_eq!((s.project().versions.len(), s.project().drafts.len()), (2, 1));
+    let proposal = s.project().drafts[0].id.clone();
+    shot(&mut h, "461-start-here");
+    show(&mut h, "Inside the store");
+    h.run_steps(5);
+    let f = model(&h).flows.values().find(|f| f.name == "Buy something").unwrap().id.clone();
+    h.state_mut().show_flow(&f, None);
+    h.run_steps(5);
+    shot(&mut h, "462-a-flow");
+    h.state_mut().open_draft(&proposal);
+    h.run_steps(10);
+    assert!(model(&h).objects.values().any(|o| o.name == "Gift card partner"));
+    shot(&mut h, "463-a-proposal");
+    // it merges, as nothing else touched the same
+    let s = h.state_mut().session_mut().unwrap();
+    let d = s.project().drafts[0].clone();
+    let merged = s.merged(&d.id, &Default::default()).unwrap();
+    assert!(merged.is_ready() && merged.model.objects.values().any(|o| o.name == "Gift cards"));
+}

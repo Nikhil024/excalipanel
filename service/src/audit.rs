@@ -141,7 +141,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["joinable", "*"]) => Do("request.made"),
         ("DELETE", ["joinable", "*"]) => Do("request.withdrawn"),
         // what operators of the server do isn't an organization's
-        (_, ["proposals", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
+        (_, ["proposals" | "operations" | "releases", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
 
         ("POST", ["organizations"]) => Do("organization.created"),
         ("PATCH", ["organizations", "*"]) => Do("organization.changed"),
@@ -154,6 +154,13 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("GET", ["organizations", "*", "search" | "owners"]) | ("GET", ["search"]) => Look("organization.searched"),
         ("GET", ["organizations", "*", "news" | "activity" | "removal"]) | ("GET", ["organizations", "*", "teams", "*", "owns"]) => Look("organization.read"),
         ("GET", ["organizations", "*", "history", ..]) => Look("landscape.read"),
+        ("GET", ["organizations", "*", "recap"]) => Skip,
+        ("GET", ["organizations", "*", "bills"]) => Look("bills.read"),
+        ("PUT", ["organizations", "*", "bills", "plan"]) => Do("bills.plan-chosen"),
+        ("DELETE", ["organizations", "*", "bills", "plan"]) | ("POST", ["organizations", "*", "bills", "plan", "keep"]) => Do("bills.plan-changed"),
+        ("PUT", ["organizations", "*", "bills", "card"]) => Do("bills.card-changed"),
+        ("PUT", ["organizations", "*", "bills", "people"]) => Do("bills.people-changed"),
+        ("GET", ["organizations", "*", "whereabouts"]) => Look("organization.read"),
 
         ("POST", ["organizations", "*", "teams"]) => Do("team.created"),
         ("DELETE", ["organizations", "*", "teams", "*"]) => Do("team.deleted"),
@@ -163,6 +170,11 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "invitations", "*", "again"]) => Do("invitation.sent"),
         ("DELETE", ["organizations", "*", "invitations", "*"]) => Do("invitation.withdrawn"),
         ("POST", ["organizations", "*", "requests", "*"]) => Do("request.settled"),
+        ("GET", ["organizations", "*", "doors"]) => Skip,
+        ("PUT", ["organizations", "*", "doors"]) => Do("doors.rules-changed"),
+        ("POST", ["organizations", "*", "hosts"]) => Do("doors.name-added"),
+        ("POST", ["organizations", "*", "hosts", "*", "check"]) => Do("doors.name-checked"),
+        ("DELETE", ["organizations", "*", "hosts", "*"]) => Do("doors.name-removed"),
         ("POST", ["organizations", "*", "domains"]) => Do("domain.added"),
         ("POST", ["organizations", "*", "domains", "*", "check"]) => Do("domain.checked"),
         ("PATCH", ["organizations", "*", "domains", "*"]) => Do("domain.changed"),
@@ -533,7 +545,8 @@ fn told(v: &Value) -> Map<String, Value> {
 pub async fn kept(State(s): State<App>, mut asked: Asked, next: Next) -> Response {
     let pattern = asked.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string()).unwrap_or_default();
     let rule = rule(asked.method(), &pattern);
-    let r = Arc::new(Request { address: crate::viewer::from(asked.extensions(), asked.headers()), time: s.now(), ..Default::default() });
+    let d = asked.extensions().get::<Arc<crate::doors::Door>>().cloned().unwrap_or_default();
+    let r = Arc::new(Request { address: crate::viewer::line_of(d.ip), ip: d.ip, country: d.country.clone(), only: d.only.clone(), time: s.now(), ..Default::default() });
     if rule == Rule::Skip {
         return request::within(r, next.run(asked)).await;
     }
@@ -669,7 +682,10 @@ fn note(s: &Service, rule: &Rule, r: &Request, parts: &[(String, String)], mut b
         if let Rule::Everywhere(_) = rule {
             let Some(me) = r.me.get().filter(|_| fine) else { return Ok(()) };
             let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND (NOT ?2 OR EXISTS (SELECT 1 FROM proofs p WHERE p.session = ?3 AND p.organization = m.organization))";
-            let mut all: Vec<Id> = t.prepare_cached(q)?.query_map(params![me.user, me.alone, me.session], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let mut all: Vec<Id> = match &me.only {
+                Some(o) => vec![o.clone()],
+                None => t.prepare_cached(q)?.query_map(params![me.user, me.alone, me.session], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?,
+            };
             // the proofs of a session that was ended are gone with it
             all.extend(notes.organization.clone().filter(|o| !all.contains(o)));
             for o in all {

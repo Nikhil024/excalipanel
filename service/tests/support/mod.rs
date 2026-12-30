@@ -1,6 +1,7 @@
 //! A server with everything it needs, an identity provider that says whatever a test wants, and people who use both over HTTP.
 #![allow(dead_code)]
 
+pub mod bao;
 pub mod company;
 pub mod receiver;
 pub mod saml;
@@ -40,10 +41,14 @@ pub fn folder(name: &str) -> PathBuf {
 }
 
 fn listen(r: axum::Router) -> SocketAddr {
+    listen_until(r).0
+}
+
+/// Until it's told to stop.
+fn listen_until(r: axum::Router) -> (SocketAddr, tokio::task::AbortHandle) {
     let l = runtime().block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
     let at = l.local_addr().unwrap();
-    runtime().spawn(async move { axum::serve(l, r).await });
-    at
+    (at, runtime().spawn(async move { axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>()).await }).abort_handle())
 }
 
 // --------------------------------------------------------------- the identity provider
@@ -136,6 +141,7 @@ pub struct Server {
     pub time: Arc<AtomicI64>,
     pub data: PathBuf,
     pub wire: Wire,
+    stop: tokio::task::AbortHandle,
 }
 
 /// What's between people and the server. It can be cut, and then nobody gets through.
@@ -240,9 +246,19 @@ impl Server {
         change(&mut c);
         let t = time.clone();
         let s = Service::open(c, Arc::new(move || t.load(Ordering::SeqCst))).unwrap();
-        let to = listen(api::router(s.clone()));
+        let (to, stop) = listen_until(api::router(s.clone()));
         *wire.to.lock().unwrap() = Some(to.port());
-        Server { s, idp, address, time, data, wire }
+        Server { s, idp, address, time, data, wire, stop }
+    }
+
+    /// Has another one answer at the same address.
+    pub fn serve(&mut self, s: Arc<Service>) {
+        self.stop.abort();
+        self.wire.cut();
+        let (at, stop) = listen_until(api::router(s.clone()));
+        *self.wire.to.lock().unwrap() = Some(at.port());
+        self.wire.mend();
+        (self.s, self.stop) = (s, stop);
     }
 
     /// Has another server take its place at the same address, with other data.

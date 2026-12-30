@@ -158,12 +158,13 @@ fn issuer(organization: &str) -> String {
 /// about themselves. What isn't asked by a person isn't held up by it.
 pub fn fits(db: &Connection, organization: &str, user: &str) -> Result<()> {
     let Some(r) = request::now() else { return Ok(()) };
+    crate::doors::fits(db, organization)?;
     let Some(me) = r.me.get().filter(|m| m.user == user) else { return Ok(()) };
     let q = "SELECT 1 FROM proofs WHERE session = ? AND organization = ? AND ends > ?";
     if db.prepare_cached(q)?.query_row(params![me.session, organization, r.time], |_| Ok(())).optional()?.is_some() {
         return Ok(());
     }
-    if me.alone {
+    if me.alone && me.only.is_none() {
         // it's as if they weren't in there
         return Err(Error::NotFound);
     }
@@ -435,6 +436,13 @@ impl Service {
             }
             None => return Err(Error::NotAllowed(format!("You aren't in {name} yet. Ask an admin there to invite {}.", said.email))),
         };
+        // whom the provider sends can come in any case, only not change anything without a seat
+        let mut role = role;
+        for less in [Role::Editor, Role::Viewer] {
+            if !crate::plans::has_seat(t, organization, user, role, now)? {
+                role = role.min(less);
+            }
+        }
         enter(t, organization, user, &Given { role, everywhere, grants: &grants }, None, now)?;
         if let Some(i) = used {
             // it was for the address that the provider tells, which can be another one than they have here

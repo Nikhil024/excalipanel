@@ -15,7 +15,7 @@ use egui::{Color32, FontId, Rect, RichText, Sense, Ui, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 enum Sort {
