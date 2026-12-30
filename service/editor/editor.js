@@ -28,7 +28,9 @@ const THEIRS = new Set(["F5", "F11", "F12"]);
 function keys(e) {
   const command = e.ctrlKey || e.metaKey;
   const pastes = command && !e.altKey && ["c", "v", "x"].includes(e.key.toLowerCase());
-  if (THEIRS.has(e.key) || pastes || e.isComposing) return;
+  // while a text is written, letters are for that, also those that take Alt on some keyboards
+  const writes = e.target instanceof HTMLInputElement && e.key.length === 1 && (!command || e.altKey);
+  if (THEIRS.has(e.key) || pastes || writes || e.isComposing) return;
   if (app.takes(e.key, e.code, command, e.altKey, e.shiftKey)) e.preventDefault();
 }
 
@@ -55,6 +57,7 @@ function hear() {
   document.addEventListener("visibilitychange", () => document.hidden || app.back());
   window.addEventListener("focus", () => app.back());
   window.addEventListener("online", () => app.back());
+  document.addEventListener("fullscreenchange", () => document.fullscreenElement || app.small());
   // it's in the memory of this page only, so the browser asks before that's gone
   window.addEventListener("beforeunload", (e) => app.unsent() > 0 && e.preventDefault());
 }

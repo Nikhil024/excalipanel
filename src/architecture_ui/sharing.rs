@@ -100,6 +100,13 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// It's known what came of a request. That may be told twice, by the time the next one is on its way.
+    fn landed(&mut self, request: &str) {
+        if self.flying.as_deref() == Some(request) {
+            self.flying = None;
+        }
+    }
+
     fn is_admin(&self) -> bool {
         self.info.role == "admin"
     }
@@ -320,9 +327,7 @@ impl App {
                     x.here.clear();
                 }
                 Said::Change(d) => {
-                    if x.flying.as_ref() == Some(&d.request) {
-                        x.flying = None;
-                    }
+                    x.landed(&d.request);
                     if p.session.take_delta(&d).is_err() {
                         // it can't be told how that came, so it begins anew from what the server has
                         x.line = None;
@@ -337,21 +342,21 @@ impl App {
                     p.session.take_whole(*q, seq);
                 }
                 Said::Nothing(id) => {
-                    x.flying = None;
+                    x.landed(&id);
                     p.session.was_done(&id);
                 }
                 Said::Refused { request, why, both } => {
-                    x.flying = None;
+                    x.landed(&request);
                     p.session.was_refused(&request, &why, both, now_ms());
                 }
-                Said::Behind(_) => {
-                    x.flying = None;
+                Said::Behind(id) => {
+                    x.landed(&id);
                     // not at once, as it could be the same again
                     x.again = Some(Instant::now() + Duration::from_secs(3));
                     p.session.ask_anew();
                 }
-                Said::Unanswered(_) => {
-                    x.flying = None;
+                Said::Unanswered(id) => {
+                    x.landed(&id);
                     x.again = Some(Instant::now() + Duration::from_secs(3));
                 }
                 Said::NoImage(id) => {
@@ -750,6 +755,7 @@ impl App {
     }
 
     /// How many changes the server doesn't have yet.
+    #[cfg(target_arch = "wasm32")]
     pub(crate) fn unsent(&self) -> usize {
         self.projects.iter().filter_map(|p| p.session.mirror()).map(|m| m.waiting()).sum::<usize>() + usize::from(self.has_loose_changes())
     }

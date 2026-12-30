@@ -22,6 +22,8 @@ impl App {
         app.prefs.architecture_ai.on = false;
         app.describe.by_hand = true;
         app.save_preferences();
+        // it's known who writes here
+        app.prefs.author = account.name.clone();
         let server = account.server.clone();
         app.architecture.sharing = Sharing::of(account);
         app.architecture.comments.wanted = thread;
@@ -48,6 +50,8 @@ impl App {
                 News::Text { .. } | News::Picture(_) | News::Dropped(_) => {}
                 News::Shut => self.tell(fill("arch.cant_paste", "The browser doesn't let this page read the clipboard. Press {keys} instead", &[("keys", "Ctrl+V")])),
                 News::Back => self.back_again(ctx),
+                // the browser takes Escape for itself then
+                News::Small => self.stop_presenting(),
             }
         }
     }

@@ -19,7 +19,7 @@ use std::io::{Read, Write};
 /// Only what's from this server. It's `wasm-unsafe-eval` that lets the app itself run, and nothing else gets anything of it.
 const POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
-const TYPES: [(&str, &str); 5] = [("js", "text/javascript; charset=utf-8"), ("wasm", "application/wasm"), ("css", "text/css; charset=utf-8"), ("svg", "image/svg+xml"), ("ttf", "font/ttf")];
+const TYPES: [(&str, &str); 3] = [("js", "text/javascript; charset=utf-8"), ("wasm", "application/wasm"), ("css", "text/css; charset=utf-8")];
 
 struct File {
     mime: &'static str,

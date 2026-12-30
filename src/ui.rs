@@ -860,10 +860,12 @@ impl App {
                         (at.right() - 17.0, at.left() + 12.0, at.right())
                     };
                     let cross = Rect::from_center_size(egui::pos2(x, at.center().y), vec2(20.0, 20.0));
-                    let x = ui.interact(cross, resp.id.with("close"), Sense::click());
-                    let label = format!("{} {name}", t("buttons.close", "Close"));
                     let closes = !crate::IN_A_PAGE || self.tab_count() > 1;
-                    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    let x = ui.interact(cross, resp.id.with("close"), if closes { Sense::click() } else { Sense::hover() });
+                    let label = format!("{} {name}", t("buttons.close", "Close"));
+                    if closes {
+                        x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    }
                     let on_x = x.hovered();
                     let v = ui.visuals();
                     if on {

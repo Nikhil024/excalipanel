@@ -8,3 +8,5 @@ main p { margin: .4rem 0; max-width: 32rem; }
 main.over { background: inherit; background-color: Canvas; z-index: 1; }
 button { font: inherit; min-height: 2.5rem; padding: 0 1.1rem; }
 [hidden] { display: none; }
+/* egui puts pages of others below the canvas with this. There are none, and its styles are refused, as they're in the element itself. */
+[data-egui-embedded-view-container] { display: none; }

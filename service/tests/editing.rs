@@ -44,7 +44,7 @@ fn only_those_who_may_edit_get_the_page() {
         assert_eq!((a.status, a.header("content-type"), a.header("cache-control")), (200, Some("text/html; charset=utf-8"), Some("no-store")));
         assert!(a.text.contains("editor.js") && !a.text.contains("{edition}"));
         // nothing of the landscape or of them is in it, nor what they're known by
-        assert!(![&c.l, &u.token, &u.id, "Ann", "Ben"].iter().any(|s| a.text.contains(s.as_str())), "{}", a.text);
+        assert!(![c.l.as_str(), &u.token, &u.id, "Ann", "Ben"].iter().any(|s| a.text.contains(*s)), "{}", a.text);
     }
     let cleo = look(&c, Some(&c.cleo), &at);
     assert!(cleo.status == 403 && cleo.text.contains("You may only look at this") && !cleo.text.contains("editor.js"));

@@ -1,16 +1,23 @@
 // Works the app in a browser as people do, with mouse and keyboard. Where things are on the canvas is told by a build with the feature
 // `browser-tests`, by the same names that the tests of the app on a computer go by.
 
-const assert = require('assert');
-
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Canvas {
   constructor(page) {
     this.p = page;
+    page.canvas = this;
     this.problems = [];
+    // the browser only tells of its window for files if somebody listened before
+    page.on('filechooser', () => {});
     page.on('pageerror', (e) => this.problems.push(String(e)));
-    page.on('console', (m) => m.type() === 'error' && this.problems.push(m.text()));
+    page.on('console', (m) => m.type() === 'error' && this.problems.push(`${m.text()} (${m.location().url})`));
+  }
+
+  /** What the browser complained about. egui has two styles in elements, for something that isn't used, and the page refuses those. That a new
+      diagram was opened may be told before the server has it, which is only for counting. */
+  wrong() {
+    return this.problems.filter((p) => !p.includes('Applying inline style') && !/404 .*\/views\)/.test(p) && !this.expected?.test(p));
   }
 
   /** What's on the screen now: what can be clicked, and what's on the diagram. */
@@ -29,8 +36,8 @@ class Canvas {
       const r = last.app && (await f(last));
       if (r) return r;
       if (Date.now() > end) {
-        const labels = last.nodes.map((n) => n.label || n.value).filter(Boolean).join(' | ');
-        throw new Error(`waited in vain for ${what}\nthere is: ${labels.slice(0, 3000)}\n${JSON.stringify({ ...last.app, elements: undefined })}\n${this.problems.join('\n')}`);
+        const labels = [...new Set(last.nodes.map((n) => n.label || n.value).filter(Boolean))].join(' | ');
+        throw new Error(`waited in vain for ${what}\n${process.env.ALL ? `there is: ${labels}\n` : ''}${JSON.stringify({ ...last.app, elements: undefined })}\n${this.wrong().join('\n')}`);
       }
       await pause(60);
     }
@@ -38,11 +45,12 @@ class Canvas {
 
   /** A place on the page of something with this name. Exact names come first, then what begins so. */
   find(s, label, o = {}) {
-    const fits = s.nodes.filter((n) => (!o.role || n.role === o.role) && n.rect[2] > 0 && n.rect[3] > 0);
+    const fits = s.nodes.filter((n) => (!o.role || n.role === o.role || (o.role === 'TextInput' && n.role === 'MultilineTextInput')) && n.rect[2] > 0 && n.rect[3] > 0);
     const name = (n) => n.label ?? n.value ?? '';
     let all = fits.filter((n) => name(n) === label);
     if (!all.length && !o.exact) all = fits.filter((n) => name(n).startsWith(label));
     if (!all.length && !o.exact) all = fits.filter((n) => name(n).includes(label));
+    if (o.left) all.sort((a, b) => a.rect[0] - b.rect[0]);
     if (o.right) all.sort((a, b) => b.rect[0] - a.rect[0]);
     if (o.low) all.sort((a, b) => b.rect[1] - a.rect[1]);
     return all[o.nth ?? 0];
@@ -51,6 +59,32 @@ class Canvas {
   async at(label, o = {}) {
     const n = await this.until(label, (s) => this.find(s, label, o));
     return { x: (n.rect[0] + n.rect[2] / 2), y: (n.rect[1] + n.rect[3] / 2), n };
+  }
+
+  async size() {
+    return this.p.viewportSize() ?? this.p.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  }
+
+  /** Turns the wheel over a list until something in it can be clicked. */
+  async reach(label, o = {}) {
+    let last, wheeled;
+    for (let i = 0; i < 60; i++) {
+      const { x, y, n } = await this.at(label, o);
+      // what's around it may still find its place
+      if (!last || last.x !== x || last.y !== y) {
+        last = { x, y };
+        await pause(90);
+        continue;
+      }
+      const low = o.bottom ?? (await this.size()).height - 40;
+      // what doesn't go along with the wheel isn't in a list
+      if ((y > 80 || o.top) && y < low || wheeled === y) return { x, y, n };
+      wheeled = y;
+      await this.p.mouse.move(Math.min(Math.max(x, 60), (await this.size()).width - 60), 500);
+      await this.p.mouse.wheel(0, y <= 80 ? -120 : 120);
+      await pause(130);
+    }
+    throw new Error(`${label} can't be reached`);
   }
 
   async has(label, o = {}) {
@@ -66,7 +100,7 @@ class Canvas {
   }
 
   async click(label, o = {}) {
-    const { x, y } = await this.at(label, o);
+    const { x, y } = await this.reach(label, o);
     await this.p.mouse.move(x, y);
     await pause(40);
     await this.p.mouse.click(x, y, { button: o.button ?? 'left', clickCount: o.count ?? 1 });
@@ -125,7 +159,9 @@ class Canvas {
     await this.rest();
   }
 
+  /** Waits until there's somewhere to write, as people do. */
   async type(text) {
+    await this.until('somewhere to write', () => this.p.evaluate(() => document.activeElement instanceof HTMLInputElement));
     await this.p.keyboard.type(text, { delay: 12 });
     await this.rest();
   }
@@ -136,6 +172,18 @@ class Canvas {
     await this.p.keyboard.press('Control+a');
     await pause(40);
     await this.type(text);
+  }
+
+  /** Types a part of what's wanted in a list with a search. */
+  async choose(label, what) {
+    await this.click(label, { role: 'ComboBox', right: true });
+    await this.type(what);
+    await this.press('Enter');
+  }
+
+  /** What's written somewhere. */
+  async says(text) {
+    return this.until(`“${text}”`, (s) => s.nodes.some((n) => (n.label ?? '').includes(text) || (n.value ?? '').includes(text)));
   }
 
   /** All is sent, and nothing is on its way. */
@@ -149,15 +197,4 @@ class Canvas {
   }
 }
 
-/** Signs somebody in at the demo, and opens a landscape. */
-async function open(context, address, landscape, o = {}) {
-  const page = await context.newPage();
-  const c = new Canvas(page);
-  await page.goto(`${address}/edit/${landscape}${o.rest ?? ''}`);
-  if (o.who) await page.getByRole('link', { name: o.who, exact: true }).click();
-  await c.until('the landscape', (s) => s.app.link === 'Online' && s.app.diagram, 60000);
-  await pause(300);
-  return c;
-}
-
-module.exports = { Canvas, open, pause, assert };
+module.exports = { Canvas, pause };

@@ -1110,7 +1110,7 @@ impl App {
             let _ = write_file(&d.join("settings.json"), s.as_bytes());
         }
         #[cfg(target_arch = "wasm32")]
-        crate::web::keep_settings(&serde_json::to_string(&self.prefs).expect("plain data"), &self.prefs.keys);
+        crate::web::keep_settings(serde_json::to_value(&self.prefs).expect("plain data"), &self.prefs.keys);
     }
 
     pub fn document_name(&self) -> String {

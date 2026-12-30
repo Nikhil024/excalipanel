@@ -1,5 +1,8 @@
 //! A native port of Excalidraw, for Windows and Linux. In a browser it runs as well, with what's in `web` for what a page can't do.
 
+// files are nothing there that would have to be closed
+#![cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
+
 /// Whether it runs in a browser, where some things can't be. What of those would be shown asks this.
 pub const IN_A_PAGE: bool = cfg!(target_arch = "wasm32");
 

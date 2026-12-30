@@ -27,6 +27,8 @@ enum News {
     Shut,
     /// Somebody looks at the page again, or the network is back.
     Back,
+    /// The page doesn't fill the screen any more.
+    Small,
 }
 
 /// What somebody has the page keep in mind while it's open.
@@ -159,6 +161,11 @@ pub fn back() {
     happens(News::Back);
 }
 
+#[wasm_bindgen]
+pub fn small() {
+    happens(News::Small);
+}
+
 /// The browser didn't let the page read the clipboard.
 #[wasm_bindgen]
 pub fn cannot_paste() {
@@ -209,7 +216,9 @@ pub(crate) fn settings() -> Option<String> {
 }
 
 /// How it looks and the like, which this browser remembers. Nothing of a landscape is in there.
-pub(crate) fn keep_settings(text: &str, keys: &Keys) {
+pub(crate) fn keep_settings(mut all: serde_json::Value, keys: &Keys) {
     page(|p| p.keys = keys.clone());
-    js::keep_setting(text);
+    // who it is, the server says each time
+    all["author"] = "".into();
+    js::keep_setting(&all.to_string());
 }
