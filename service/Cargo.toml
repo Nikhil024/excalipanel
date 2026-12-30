@@ -16,6 +16,7 @@ name = "excalipanel-sync"
 path = "src/bin/excalipanel-sync.rs"
 
 [dependencies]
+aes-gcm = "0.11"
 argon2 = "0.5"
 axum = "0.8"
 base64 = "0.23.1"
@@ -25,14 +26,17 @@ flate2 = "1.1.11"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["system-config", "tokio"] }
 hmac = "0.13"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+ipnet = "2.12"
 lettre = { version = "0.11.27", default-features = false, features = ["builder", "hostname", "ring", "rustls", "rustls-native-certs", "smtp-transport"] }
+maxminddb = "0.35"
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
 rand = "0.10.5"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 roxmltree = "0.21.3"
 samael-crypto = { version = "0.1", default-features = false }
 jiff = { version = "1.1", default-features = false, features = ["std"] }
-rusqlite = { version = "0.44", features = ["backup", "bundled"] }
+# the same as SQLite, and can also encrypt all that it writes
+rusqlite = { version = "0.44", features = ["backup", "bundled-sqlcipher-vendored-openssl"] }
 schemars = "1.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
@@ -43,6 +47,7 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal
 tokio-stream = "0.1"
 ureq = { version = "3.6", default-features = false, features = ["json", "platform-verifier", "rustls"] }
 url = "2"
+zeroize = "1.9"
 
 [dev-dependencies]
 # another implementation than the one that checks signatures, so that both would have to be wrong in the same way

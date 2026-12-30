@@ -1,16 +1,19 @@
 //! The database: one file, by SQLite. What a landscape is now is its last checkpoint and each change since, so nothing that was
 //! acknowledged is ever half there, and any moment in the past can be made again.
 
+use crate::crypt::DataKey;
 use crate::error::{Error, Result};
 use crate::hex;
 use excalidraw_rs::architecture::shared::{Delta, DraftNews, VersionNews};
 use excalidraw_rs::architecture::{Id, Project};
 use excalidraw_rs::model::FileData;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use zeroize::Zeroizing;
 
 /// Each brings the database one step further. They're never changed once somebody has them, only added to.
 const STEPS: &[&str] = &["
@@ -140,6 +143,26 @@ pub const BETWEEN: u64 = 200;
 pub struct Store {
     db: Mutex<Connection>,
     pub path: PathBuf,
+    /// What it's encrypted with, if it is.
+    key: Mutex<Option<DataKey>>,
+    /// Its key can't be had, so there's nothing in `db`.
+    locked: AtomicBool,
+}
+
+/// Opens a database, whatever is in it. That its key is the right one is known after this.
+pub fn connect(path: &Path, key: Option<&DataKey>, only_read: bool) -> Result<Connection> {
+    let how = if only_read { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE };
+    let db = Connection::open_with_flags(path, how | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    db.busy_timeout(std::time::Duration::from_secs(10))?;
+    if let Some(k) = key {
+        // what's sorted goes nowhere but into memory
+        db.execute_batch(&Zeroizing::new(format!("PRAGMA key = {}; PRAGMA temp_store = MEMORY;", *k.pragma())))?;
+    }
+    db.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(())).map_err(|e| match e.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::NotADatabase) => Error::Broken(format!("{} is no database, or it's encrypted with another key", path.display())),
+        _ => e.into(),
+    })?;
+    Ok(db)
 }
 
 fn packed(b: &[u8]) -> Result<Vec<u8>> {
@@ -164,28 +187,68 @@ pub fn digest(b: &[u8]) -> String {
 }
 
 impl Store {
-    pub fn open(path: &Path) -> Result<Store> {
-        if let Some(dir) = path.parent() {
-            excalidraw_rs::app::private_dir(dir)?;
-        }
-        let mut db = Connection::open(path)?;
-        db.busy_timeout(std::time::Duration::from_secs(10))?;
-        // what's committed is on the disk, also if the power goes
-        db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")?;
-        let at = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
-        if at > STEPS.len() {
-            return Err(Error::Broken(format!("{} is from a newer version of the server", path.display())));
-        }
-        for (i, step) in STEPS.iter().enumerate().skip(at) {
-            let t = db.transaction()?;
-            t.execute_batch(step)?;
-            t.pragma_update(None, "user_version", i as i64 + 1)?;
-            t.commit()?;
-        }
-        renamed(&db, false)?;
-        Ok(Store { db: Mutex::new(db), path: path.into() })
+    pub fn open(path: &Path, key: Option<DataKey>) -> Result<Store> {
+        let db = opened(path, key.as_ref())?;
+        Ok(Store { db: Mutex::new(db), path: path.into(), key: Mutex::new(key), locked: AtomicBool::new(false) })
     }
 
+    /// One that waits for its key.
+    pub fn shut(path: &Path) -> Result<Store> {
+        Ok(Store { db: Mutex::new(Connection::open_in_memory()?), path: path.into(), key: Mutex::default(), locked: AtomicBool::new(true) })
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.locked.load(Ordering::SeqCst)
+    }
+
+    /// Forgets the key, and all that was read with it. Whatever is asked of it from now on goes wrong.
+    pub fn lock(&self) -> Result<()> {
+        self.locked.store(true, Ordering::SeqCst);
+        *self.db() = Connection::open_in_memory()?;
+        *self.key.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        Ok(())
+    }
+
+    pub fn unlock(&self, key: Option<DataKey>) -> Result<()> {
+        *self.db() = opened(&self.path, key.as_ref())?;
+        *self.key.lock().unwrap_or_else(|e| e.into_inner()) = key;
+        self.locked.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+
+    pub fn key(&self) -> Option<DataKey> {
+        self.key.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// How far the database of this server goes. One that's further is of a newer one.
+    pub fn steps() -> usize {
+        STEPS.len()
+    }
+}
+
+/// Opens it and brings it up to date.
+fn opened(path: &Path, key: Option<&DataKey>) -> Result<Connection> {
+    if let Some(dir) = path.parent() {
+        excalidraw_rs::app::private_dir(dir)?;
+    }
+    let mut db = connect(path, key, false)?;
+    // what's committed is on the disk, also if the power goes
+    db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")?;
+    let at = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
+    if at > STEPS.len() {
+        return Err(Error::Broken(format!("{} is from a newer version of the server", path.display())));
+    }
+    for (i, step) in STEPS.iter().enumerate().skip(at) {
+        let t = db.transaction()?;
+        t.execute_batch(step)?;
+        t.pragma_update(None, "user_version", i as i64 + 1)?;
+        t.commit()?;
+    }
+    renamed(&db, false)?;
+    Ok(db)
+}
+
+impl Store {
     /// What this database is called. A backup of it has another name, so that whoever had a copy of what came after that can tell.
     pub fn name(&self) -> Result<String> {
         Ok(self.db().query_row("SELECT value FROM about WHERE key = 'name'", [], |r| r.get(0))?)

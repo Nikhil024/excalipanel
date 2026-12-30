@@ -70,6 +70,14 @@ pub async fn run(s: Arc<Service>) {
     let t = s.clone();
     tokio::spawn(async move { crate::stream::send(t, true).await });
     loop {
+        let t = s.clone();
+        if let Ok(Err(e)) = tokio::task::spawn_blocking(move || t.look_at_key()).await {
+            eprintln!("the key of the data: {e}");
+        }
+        if s.store.is_locked() {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            continue;
+        }
         crate::v1::jobs::go_on(&s);
         let t = s.clone();
         let done = tokio::task::spawn_blocking(move || {

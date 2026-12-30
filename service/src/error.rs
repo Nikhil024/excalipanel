@@ -30,6 +30,8 @@ pub enum Error {
     TooMany,
     /// The same is being done just now, and takes longer than anybody waits.
     Busy,
+    /// The key that everything is encrypted with can't be had.
+    Locked,
     /// Something here is broken. Has what for the log.
     Broken(String),
 }
@@ -85,6 +87,7 @@ impl Error {
             Error::Behind => (StatusCode::GONE, "behind", s("Too much was changed since. Load it again.")),
             Error::TooMany => (StatusCode::TOO_MANY_REQUESTS, "too-many", s("Too many at once. Try again in a while.")),
             Error::Busy => (StatusCode::SERVICE_UNAVAILABLE, "busy", s("The same is still being done. Ask again in a moment.")),
+            Error::Locked => (StatusCode::SERVICE_UNAVAILABLE, "locked", s("The data of this server is locked, as its key can't be had just now. Nothing is lost. Ask whoever runs the server.")),
             Error::Broken(_) => (StatusCode::INTERNAL_SERVER_ERROR, "broken", s("Something went wrong on the server. Nothing was changed.")),
         }
     }

@@ -79,6 +79,8 @@ struct Handoff {
 pub struct Identity {
     provider: Option<Provider>,
     back: String,
+    /// Certificates of those who are trusted besides whom everybody trusts.
+    trusted: Vec<Vec<u8>>,
     begun: Mutex<HashMap<String, Begun>>,
     handoffs: Mutex<HashMap<String, Handoff>>,
 }
@@ -97,7 +99,7 @@ fn lost(e: impl std::fmt::Display) -> Error {
 
 impl Identity {
     pub fn new(c: &Config) -> Identity {
-        Identity { provider: c.provider.clone(), back: format!("{}/sign-in/back", c.address), begun: Mutex::default(), handoffs: Mutex::default() }
+        Identity { provider: c.provider.clone(), back: format!("{}/sign-in/back", c.address), trusted: c.ca.as_deref().and_then(|p| crate::crypt::authorities(p).map_err(|e| eprintln!("{e}")).ok()).unwrap_or_default(), begun: Mutex::default(), handoffs: Mutex::default() }
     }
 
     pub fn provider(&self) -> Option<&str> {
@@ -108,7 +110,11 @@ impl Identity {
     async fn client(&self) -> Result<(CoreClientReady, reqwest::Client)> {
         let p = self.provider.as_ref().ok_or(Error::Conflict("Nobody can sign in here yet, as no identity provider is set.".into()))?;
         // whatever it answers, it isn't followed elsewhere
-        let http = reqwest::ClientBuilder::new().redirect(reqwest::redirect::Policy::none()).timeout(std::time::Duration::from_secs(15)).build().map_err(lost)?;
+        let mut http = reqwest::ClientBuilder::new().redirect(reqwest::redirect::Policy::none()).timeout(std::time::Duration::from_secs(15));
+        for c in &self.trusted {
+            http = http.add_root_certificate(reqwest::Certificate::from_der(c).map_err(lost)?);
+        }
+        let http = http.build().map_err(lost)?;
         let meta = CoreProviderMetadata::discover_async(IssuerUrl::new(p.issuer.clone()).map_err(lost)?, &http).await.map_err(lost)?;
         let secret = Some(p.secret.clone()).filter(|s| !s.is_empty()).map(ClientSecret::new);
         let client = CoreClient::from_provider_metadata(meta, ClientId::new(p.client.clone()), secret).set_redirect_uri(RedirectUrl::new(self.back.clone()).map_err(lost)?);

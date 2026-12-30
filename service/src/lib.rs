@@ -9,6 +9,7 @@ pub mod backups;
 pub mod comments;
 pub mod config;
 pub mod copies;
+pub mod crypt;
 pub mod error;
 pub mod hooks;
 pub mod hub;
@@ -54,6 +55,9 @@ pub struct Service {
     /// Whoever is on the way to an identity provider of an organization.
     pub flows: sso::Flows,
     pub audited: audit::Lately,
+    /// Whether the key of the data can still be had.
+    pub watch: crypt::Watch,
+    _in_use: crypt::Alone,
     /// In milliseconds since 1970. Another one in tests.
     pub clock: Clock,
 }
@@ -68,13 +72,36 @@ impl Service {
     pub fn open(config: config::Config, clock: Clock) -> Result<Arc<Service>> {
         // a small file can become an image that takes all memory
         excalidraw_rs::raster::MOST_DOTS.store(shown::MOST_DOTS, std::sync::atomic::Ordering::Relaxed);
-        let store = Arc::new(store::Store::open(&config.data.join("server.db"))?);
-        // whoever began with a weekly version before this server was started never finished it
-        store.db().execute("DELETE FROM due WHERE done = 0", [])?;
-        v1::jobs::after_restart(&store, clock())?;
+        let _in_use = crypt::in_use(&config.data)?;
+        let at = config.data.join("server.db");
+        let (store, why) = match (&config.key, crypt::is_plain(&at)?) {
+            (None, Some(false)) => return Err(Error::Broken(format!("{} is encrypted. Set EXCALIPANEL_KEY to what has its key", at.display()))),
+            (Some(_), Some(true)) => return Err(Error::Broken(format!("{} isn't encrypted yet, although there's an EXCALIPANEL_KEY. Do that with: excalipanel-server encrypt", at.display()))),
+            (None, _) => (store::Store::open(&at, None)?, None),
+            // a new one is encrypted from its first byte
+            (Some(by), None) => (store::Store::open(&at, Some(crypt::new_key(&at, by.as_ref(), clock())?))?, None),
+            (Some(by), Some(false)) => match crypt::keys_of(&at, by.as_ref()) {
+                Ok(_) => (store::Store::open(&at, crypt::for_file(&at, Some(by.as_ref()))?)?, None),
+                // it's there to tell that, and goes on by itself once the key is there
+                Err(t) => (store::Store::shut(&at)?, Some(t.why().to_string())),
+            },
+        };
+        let store = Arc::new(store);
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
-        Ok(Arc::new(Service { hub, store, identity, clock, config, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default() }))
+        let s = Service { hub, store, identity, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default() };
+        s.has_key_since(s.now(), why);
+        if !s.store.is_locked() {
+            s.begin()?;
+        }
+        Ok(Arc::new(s))
+    }
+
+    /// What's done once the data can be read, before anybody else does something with it.
+    fn begin(&self) -> Result<()> {
+        // whoever began with a weekly version before this server was started never finished it
+        self.store.db().execute("DELETE FROM due WHERE done = 0", [])?;
+        v1::jobs::after_restart(&self.store, self.now())
     }
 
     pub fn now(&self) -> i64 {

@@ -1,7 +1,7 @@
 //! The server. Without a command it runs, and with one it looks after what's kept.
 
-use excalipanel_service::config::Config;
-use excalipanel_service::{Service, api, backups, jobs, real_clock, store};
+use excalipanel_service::config::{Config, key_service};
+use excalipanel_service::{Service, api, backups, crypt, jobs, real_clock, store};
 use std::path::PathBuf;
 
 const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
@@ -19,6 +19,17 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
   excalipanel-server make-admin <organization> <address>
                                               makes a member an admin, if there's none left who gets in
 
+  With the server stopped, for encryption, which docs/architecture/encryption.md explains:
+
+  excalipanel-server new-key <file>           puts a new key into a file, before those that are in it
+  excalipanel-server encrypt | decrypt        encrypts all data with what's in EXCALIPANEL_KEY, or the other way round
+  excalipanel-server new-data-key             has all data be encrypted with another key
+
+  And while it runs:
+
+  excalipanel-server wrap-again [<key>]       after there's a new version of the key: has the data and the backups need only that. Or has them
+                                              need another key service from now on, with EXCALIPANEL_NEW_KEY_TOKEN for that one
+
 What's set is in service/README.md.";
 
 fn main() {
@@ -33,22 +44,36 @@ fn main() {
 fn run(args: &[&str]) -> Result<(), String> {
     let config = || Config::from_env(|n| std::env::var(n).ok());
     let said = |e: excalipanel_service::Error| e.to_string();
+    let get = |n: &str| std::env::var(format!("EXCALIPANEL_{n}")).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    // what's done with a file needs nothing else to be set
+    let key = || get("KEY").map(|k| key_service(&k, get, get("CA").map(PathBuf::from).as_deref())).transpose();
+    let needed = || key()?.ok_or("Set EXCALIPANEL_KEY to what has the key, or is to have it.".to_string());
+    let now = real_clock()();
+    let service = || {
+        let s = Service::open(config()?, real_clock()).map_err(said)?;
+        match s.locked() {
+            Some(why) => Err(format!("The data is locked: {why}")),
+            None => Ok(s),
+        }
+    };
     match args {
         [] => tokio::runtime::Runtime::new().map_err(|e| e.to_string())?.block_on(serve(config()?)),
         ["backup", to] => {
-            let s = store::Store::open(&config()?.data.join("server.db")).map_err(said)?;
+            let c = config()?;
+            let at = c.data.join("server.db");
+            let s = store::Store::open(&at, crypt::for_file(&at, c.key.as_deref()).map_err(said)?).map_err(said)?;
             backups::write(&s, &PathBuf::from(to)).map_err(said)?;
             println!("Written, and it's whole.");
             Ok(())
         }
         ["check", file] => {
-            backups::check(&PathBuf::from(file)).map_err(said)?;
+            backups::check(&PathBuf::from(file), key()?.as_deref()).map_err(said)?;
             println!("It's whole.");
             Ok(())
         }
         ["list", file] => {
             let day = |t: i64| chrono::DateTime::from_timestamp_millis(t).unwrap_or_default().format("%Y-%m-%d %H:%MZ").to_string();
-            for (id, organization, name, created, changed, deleted) in backups::list(&PathBuf::from(file)).map_err(said)? {
+            for (id, organization, name, created, changed, deleted) in backups::list(&PathBuf::from(file), key()?.as_deref()).map_err(said)? {
                 println!("{id}  {organization} / {name}  since {}, changed {}{}", day(created), day(changed), if deleted { ", deleted" } else { "" });
             }
             Ok(())
@@ -59,20 +84,48 @@ fn run(args: &[&str]) -> Result<(), String> {
             if to.exists() {
                 return Err(format!("{} is there already", to.display()));
             }
-            let (p, seq) = backups::as_it_was(&PathBuf::from(file), landscape, time).map_err(said)?;
+            let (p, seq) = backups::as_it_was(&PathBuf::from(file), key()?.as_deref(), landscape, time).map_err(said)?;
             excalidraw_rs::app::write_file(&to, p.to_file().as_bytes()).map_err(|e| e.to_string())?;
             println!("Written as it was after change {seq}, with {} objects and {} diagrams. The server wasn't changed.", p.model.objects.len(), p.model.diagrams.len());
             Ok(())
         }
         ["without-sso", organization] => {
-            let s = Service::open(config()?, real_clock()).map_err(said)?;
-            s.lift_sso(organization).map_err(said)?;
+            service()?.lift_sso(organization).map_err(said)?;
             println!("People get in without single sign-on again. It can still be used, and an admin can have it be needed once more.");
             Ok(())
         }
         ["make-admin", organization, email] => {
-            Service::open(config()?, real_clock()).map_err(said)?.make_admin(organization, email).map_err(said)?;
+            service()?.make_admin(organization, email).map_err(said)?;
             println!("{email} is an admin now.");
+            Ok(())
+        }
+        ["new-key", to] => {
+            crypt::new_key_file(&PathBuf::from(to)).map_err(said)?;
+            println!("There's a new key in {to}. If there were others before, these are still in it, for what was encrypted with them.\nKeep a copy somewhere else: without it nobody can ever read the data again.");
+            Ok(())
+        }
+        ["encrypt"] => {
+            crypt::encrypt(&config()?.data, &*needed()?, now).map_err(said)?;
+            println!("The data is encrypted from now on. Backups from before aren't, so delete these once there are newer ones.");
+            Ok(())
+        }
+        ["decrypt"] => {
+            crypt::decrypt(&config()?.data, &*needed()?).map_err(said)?;
+            println!("The data can be read by anybody who has the file. Take EXCALIPANEL_KEY away before you start the server.");
+            Ok(())
+        }
+        ["wrap-again", rest @ ..] if rest.len() < 2 => {
+            let c = config()?;
+            let to = rest.first().map(|k| key_service(k, |n| get(&format!("NEW_{n}")), c.ca.as_deref())).transpose()?;
+            let mut all = vec![c.data.join("server.db")];
+            all.extend(c.backups.iter().flat_map(|d| backups::made(d)).filter(|b| crypt::key_file(b).exists()));
+            let n = crypt::wrap_again(&all, &*needed()?, to.as_deref(), now).map_err(said)?;
+            println!("The keys of {n} databases are encrypted with the newest key{}.", if to.is_some() { " there. Set EXCALIPANEL_KEY to that, and start the server again" } else { "" });
+            Ok(())
+        }
+        ["new-data-key"] => {
+            crypt::new_data_key(&config()?.data, &*needed()?, now).map_err(said)?;
+            println!("The data is encrypted with another key now. Backups from before keep theirs.");
             Ok(())
         }
         _ => {
@@ -86,6 +139,11 @@ async fn serve(c: Config) -> Result<(), String> {
     let (listen, address, provider) = (c.listen, c.address.clone(), c.provider.clone());
     let s = Service::open(c, real_clock()).map_err(|e| e.to_string())?;
     let l = tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("{listen} can't be listened on: {e}"))?;
+    match (s.locked(), &s.config.key) {
+        (Some(why), _) => println!("The data is locked until its key can be had: {why}"),
+        (None, Some(k)) => println!("The data is encrypted. Its key is with {}", k.about()),
+        _ => {}
+    }
     println!("Listening on {listen} for {address}. Data is in {}", s.store.path.display());
     match provider {
         Some(p) => println!("People sign in with {p:?}"),

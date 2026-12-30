@@ -300,6 +300,7 @@ async fn post_to(s: &Arc<Service>, url: &str, secrets: &[Vec<u8>], event: &str, 
 pub async fn send(s: Arc<Service>, forever: bool) -> Result<usize> {
     let (mut going, mut count) = (JoinSet::new(), 0);
     loop {
+        s.usable().await;
         let t = s.clone();
         match apart(move || t.take_entries()).await {
             Ok(l) => {

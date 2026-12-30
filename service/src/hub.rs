@@ -340,6 +340,12 @@ impl Hub {
     }
 
     /// Lets go of those that nobody has open.
+    /// Forgets everything that's open, whoever listens. They find that out, and ask again.
+    pub fn forget(&self) {
+        held(&self.open).clear();
+        let _ = self.rights.send(Rights { organization: Id::new(), user: None });
+    }
+
     pub fn tidy(&self) {
         let now = (self.clock)();
         held(&self.open).retain(|_, l| {

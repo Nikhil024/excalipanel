@@ -28,6 +28,12 @@ pub struct Config {
     pub ai: Option<Arc<crate::suggest::Assistant>>,
     /// Where it's looked up whether a domain is somebody's.
     pub dns: Arc<dyn crate::joining::Dns>,
+    /// Who has the key that everything is encrypted with. Without one it isn't.
+    pub key: Option<Arc<dyn crate::crypt::KeyService>>,
+    /// How long it goes on if whoever has the key can't be reached. If they say no, it doesn't.
+    pub key_grace: std::time::Duration,
+    /// Certificates of whom to trust for signing in and for the key, if this computer doesn't.
+    pub ca: Option<PathBuf>,
     /// Where webhooks may be sent.
     pub outside: crate::outside::Outside,
 }
@@ -48,10 +54,27 @@ impl std::fmt::Debug for Provider {
     }
 }
 
+const GRACE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Reads `file:/run/secrets/excalipanel` or `vault:https://bao.example.com:8200/transit/excalipanel`.
+pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&std::path::Path>) -> Result<Arc<dyn crate::crypt::KeyService>, String> {
+    use crate::crypt::{InFile, Token, Transit};
+    if let Some(p) = k.strip_prefix("file:") {
+        return Ok(Arc::new(InFile(p.into())));
+    }
+    let Some(at) = k.strip_prefix("vault:") else { return Err(format!("EXCALIPANEL_KEY has to begin with file: or vault:, and {k} doesn't")) };
+    let token = match (get("KEY_TOKEN"), get("KEY_TOKEN_FILE")) {
+        (Some(t), None) => Token::Given(t.into()),
+        (None, Some(p)) => Token::InFile(p.into()),
+        _ => return Err("A key service needs EXCALIPANEL_KEY_TOKEN or EXCALIPANEL_KEY_TOKEN_FILE, and not both".into()),
+    };
+    Ok(Arc::new(Transit::new(at, token, ca)?))
+}
+
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default() }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -98,7 +121,19 @@ impl Config {
             Some(l) => crate::outside::Outside::parse(&l).ok_or_else(|| format!("EXCALIPANEL_WEBHOOKS_INSIDE has to be like https://hooks.internal,http://localhost:9000, and {l} isn't"))?,
             None => vec![],
         };
+        let ca: Option<PathBuf> = get("CA").map(Into::into);
+        let key = match get("KEY") {
+            None => None,
+            Some(k) => Some(key_service(&k, &get, ca.as_deref())?),
+        };
+        let key_grace = match get("KEY_GRACE") {
+            None => GRACE,
+            Some(m) => std::time::Duration::from_secs(60 * m.parse::<u64>().ok().filter(|m| *m <= 7 * 24 * 60).ok_or("EXCALIPANEL_KEY_GRACE is in minutes, a week at most")?),
+        };
         Ok(Config {
+            key,
+            key_grace,
+            ca,
             outside: crate::outside::Outside { inside, ..Default::default() },
             limits,
             ai,
