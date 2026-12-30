@@ -141,7 +141,7 @@ impl Config {
         let ca: Option<PathBuf> = get("CA").map(Into::into);
         let key = match get("KEY") {
             None => None,
-            Some(k) => Some(key_service(&k, &get, ca.as_deref())?),
+            Some(k) => Some(key_service(&k, get, ca.as_deref())?),
         };
         let key_grace = match get("KEY_GRACE") {
             None => GRACE,

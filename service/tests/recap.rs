@@ -93,8 +93,7 @@ fn only_for_whoever_wants_it() {
     let whose = |c: &Company| -> Vec<String> {
         let db = c.s.s.store.db();
         let mut q = db.prepare("SELECT DISTINCT user FROM years ORDER BY user").unwrap();
-        let l = q.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
-        l
+        q.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
     };
     assert_eq!(whose(&c), [c.ben.id.clone()]);
     c.again();

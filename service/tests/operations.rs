@@ -88,8 +88,7 @@ fn who_gets_something_is_listed() {
     });
     let who = |u: &User, p: &str| -> Vec<String> {
         let v = u.get(p).ok();
-        let l = v["others"].as_array().or(v["place"]["others"].as_array()).unwrap().iter().map(|o| format!("{}: {}", o["who"].as_str().unwrap(), o["why"].as_str().unwrap())).collect();
-        l
+        v["others"].as_array().or(v["place"]["others"].as_array()).unwrap().iter().map(|o| format!("{}: {}", o["who"].as_str().unwrap(), o["why"].as_str().unwrap())).collect()
     };
     let at = c.at("/whereabouts");
     assert_eq!(who(&c.ann, &at), ["127.0.0.1: Signing in", "mail.test-region.example: Invitations and news by mail", &format!("127.0.0.1:{}: Encryption", bao.key().host().unwrap().split(':').nth(1).unwrap()), "the DNS that this computer asks: Finding other servers, and seeing whose a domain is"]);
