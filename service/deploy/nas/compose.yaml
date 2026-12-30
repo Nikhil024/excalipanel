@@ -87,4 +87,5 @@ services:
 networks:
   inside:
     ipam:
-      config: [{ subnet: 172.31.250.0/24 }]
+      # the others get theirs from the second half, so that none of them takes that of the proxy
+      config: [{ subnet: 172.31.250.0/24, ip_range: 172.31.250.128/25 }]

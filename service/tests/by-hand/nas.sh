@@ -5,7 +5,7 @@ H=$(cd "$(dirname "$0")" && pwd); D=$(mktemp -d); N=nas.home.arpa; P=${NAS_PORT:
 cp -r "$H/../../deploy/nas/." "$D"; cd "$D" || exit 2; chmod 755 "$D"
 trap 'docker compose down -t 3 > /dev/null 2>&1; cd /; rm -rf "$D"' EXIT
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "WRONG $1: $2 instead of $3"; bad=1; fi; }
-x() { ./excalipanel.sh "$@" 2> "$D/err" || { echo "      $*: $(tail -2 "$D/err")"; false; }; }
+x() { ./excalipanel.sh "$@" 2> "$D/err" || { echo "      $*: $(tail -8 "$D/err")" >&2; bad=1; false; }; }
 person() { node "$H/nas.cjs" "$A" "$@" 2>&1; }
 part() { python3 -c 'import json,sys;v=json.load(sys.stdin);print(v[sys.argv[1]])' "$1" 2> /dev/null; }
 
