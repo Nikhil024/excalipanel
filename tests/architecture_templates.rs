@@ -17,9 +17,9 @@ fn file(t: &Template) -> PathBuf {
     dir.join(format!("{}.excalipanel", t.key))
 }
 
-/// All but the first, which is older and has tests of its own.
+/// All but the older one and the one with a past, which have tests of their own.
 fn ours() -> impl Iterator<Item = &'static Template> {
-    TEMPLATES.iter().filter(|t| t.key != "checkout")
+    TEMPLATES.iter().filter(|t| t.key != "checkout" && t.key != "explore")
 }
 
 /// The ids of all that's in a project, with those on its diagrams and in its flows.

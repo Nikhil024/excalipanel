@@ -16,11 +16,14 @@ It's kept in a single `.excalipanel` file on your computer. Drawings and their `
 
 ### Examples
 
-**Architecture examples** on the home page, or **Start with an example** where a new project is begun, has eleven of them: a
+**Architecture examples** on the home page, or **Start with an example** where a new project is begun, has twelve of them. The first one, **Online store, to explore**,
+is the one to begin with: it has a past to compare with, a proposal to look at and merge, decisions, and a note on what to try. The others are a
 small shop, a news reader, an architecture tool, an online store, a marketplace, bank transfers, a low-code builder,
 microservices, events, deployment and networks. Each has diagrams of all levels, tags, teams, technologies and flows to play.
 
-![The examples](screenshots/242-examples.png)
+![The examples](screenshots/460-an-example-to-explore.png)
+
+![The one to begin with](screenshots/461-start-here.png)
 
 One that you open is a project of your own. Opening it again gives another one, which has nothing to do with the first.
 
