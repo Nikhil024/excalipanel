@@ -95,8 +95,10 @@ class Canvas {
     await this.until(`${label} to go`, (s) => !this.find(s, label, o));
   }
 
+  /** Lets the app draw what came of it, however long that takes. */
   async rest() {
-    await pause(120);
+    await this.p.evaluate(() => new Promise((r) => (document.hidden ? r() : requestAnimationFrame(() => requestAnimationFrame(r)))));
+    await pause(80);
   }
 
   async click(label, o = {}) {

@@ -369,7 +369,7 @@ fn show_file(path: &Path) -> std::io::Result<()> {
 
 #[cfg(not(windows))]
 fn show_file(path: &Path) -> std::io::Result<()> {
-    crate::app::open_outside(&path.parent().unwrap_or(path).to_string_lossy())
+    crate::app::open_outside(path.parent().unwrap_or(path))
 }
 
 // ---------------------------------------------------------------- the dialog
@@ -476,7 +476,7 @@ impl Connections {
             Client::Chats => self.give_extension(),
             Client::Cursor | Client::VsCode => {
                 let link = link(c, &self.places, &self.program).expect("these have one");
-                let opened = if self.outside { crate::app::open_outside(&link) } else { Ok(()) };
+                let opened = if self.outside { crate::app::open_outside(link) } else { Ok(()) };
                 opened
                     .map(|_| fill_plain("app.confirm_in", "Now confirm it in {app}: choose Install there.", &[("app", c.name())]))
                     .map_err(|e| cant_start(c, &e.to_string()))

@@ -486,7 +486,7 @@ pub fn cant_open(name: &str, reason: &str) -> String {
 
 /// Has the desktop open an address or a folder.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn open_outside(address: &str) -> std::io::Result<()> {
+pub(crate) fn open_outside(address: impl AsRef<std::ffi::OsStr>) -> std::io::Result<()> {
     open::that_detached(address)
 }
 

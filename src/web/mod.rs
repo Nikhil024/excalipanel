@@ -181,8 +181,8 @@ pub fn unsent() -> usize {
 // ----------------------------------------------------------------- what the app asks for
 
 /// Opens an address in a tab of its own, which never learns where it was opened from.
-pub(crate) fn open_outside(address: &str) -> std::io::Result<()> {
-    js::open_outside(address);
+pub(crate) fn open_outside(address: impl AsRef<std::ffi::OsStr>) -> std::io::Result<()> {
+    js::open_outside(&address.as_ref().to_string_lossy());
     Ok(())
 }
 

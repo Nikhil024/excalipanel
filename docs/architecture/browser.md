@@ -49,7 +49,7 @@ What can't be in a page isn't shown, instead of failing once it's clicked.
 | Shared landscapes without a connection from the beginning, and what waits over a restart | Nothing of a landscape is kept in the browser, as others may use it too | The app on a computer |
 | AI with a key of your own, and AI apps that work in the editor | There's nowhere safe for a key, and no other program can reach a page | The app, or [assistants on the server](assistants.md) |
 | The library of things to draw with | It's in files | Copy and paste |
-| Fonts of your computer in drawings | A page can't read them. Texts in Chinese, Japanese, Korean, Arabic, Hebrew and Indian scripts are boxes **on diagrams**. In lists and fields they're right. What's stored is never touched | The app on a computer |
+| Fonts of your computer in drawings | A page can't read them. Latin, Greek and Cyrillic letters are there, but Chinese, Japanese, Korean, Arabic, Hebrew and Indian ones are missing **on diagrams**, where there's a gap instead. In lists and fields they're right, and what's stored is right as well | The app on a computer |
 | Screen readers | It's one picture for the browser. The app on a computer tells what's in it | The app, or [links](links.md) |
 | Copying a **picture** to the clipboard, and **Paste** in a menu, without `https` | Browsers don't let pages do that then. Copying and pasting with keys always works | `Ctrl+V`, or export |
 | More than about six tabs of one server at once, without HTTP/2 | Each has a connection for what others do, and browsers don't open more. A proxy with `https` usually has HTTP/2 | |

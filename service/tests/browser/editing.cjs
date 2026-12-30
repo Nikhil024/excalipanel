@@ -68,6 +68,8 @@ class Place {
   }
 
   async context(who, o = {}) {
+    // pictures are for screens with twice the dots
+    if (shots) o = { deviceScaleFactor: 2, ...o };
     const x = await this.browser.newContext({ viewport: { width: 1500, height: 900 }, acceptDownloads: true, reducedMotion: 'reduce', ...o });
     // only a real screen has the size of what's drawn right by itself, and not one that's made up for a test
     if (o.deviceScaleFactor) await x.addInitScript(() => delete ResizeObserverEntry.prototype.devicePixelContentBoxSize);

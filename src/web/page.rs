@@ -77,7 +77,8 @@ impl App {
     /// Has somebody choose a file, or gives one to the browser. A page can't choose where it goes.
     pub(crate) fn answer_in_page(&mut self, ctx: &Context, ask: Ask) {
         if ask.saves() {
-            let path = self.name_for(ask).into();
+            // a name can have what's a folder in a path
+            let path = self.name_for(ask).replace(['/', '\\'], "-").into();
             return self.answered(ctx, ask, vec![path]);
         }
         let answer = super::choose(ask.kind().1, ask == Ask::Image);

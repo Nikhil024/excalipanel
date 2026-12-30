@@ -3,7 +3,6 @@
 module.exports = ({ scenario, values, named, shot, connect, add, input, assert }) => {
   scenario('objects and connections', ['objects_are_found_before_they_are_made', 'lines_are_connections_of_the_model', 'the_side_changes_the_object_everywhere'], async (x) => {
     const c = await x.open('ann', { diagram: 'Business' });
-    await shot(c, '500-in-a-browser');
     await add(c, 'System', 'Ledger', [640, 640]);
     const ledger = await x.has(c, 'the new system', (m) => named(m.objects, 'Ledger'));
     assert.equal(ledger.kind, 'system');

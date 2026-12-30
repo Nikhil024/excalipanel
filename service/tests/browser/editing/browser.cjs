@@ -89,7 +89,7 @@ module.exports = ({ scenario, api, control, values, named, shot, add, rename, co
     const before = Object.keys((await x.model()).diagrams.support.placements).length;
     await other.p.mouse.move(640, 700);
     await other.press('Control+v');
-    await x.has(other, 'something on the other diagram', (m) => Object.keys(m.diagrams.support.placements).length > before || m.diagrams.support.drawing.some((e) => e.text?.includes('Mail service')));
+    await x.has(other, 'something on the other diagram', (m) => Object.keys(m.diagrams.support.placements).length > before || (m.diagrams.support.drawing ?? []).some((e) => e.text?.includes('Mail service')));
     await other.p.close();
     // text from elsewhere becomes a text, also in a field
     await c.p.bringToFront();
@@ -417,7 +417,7 @@ module.exports = ({ scenario, api, control, values, named, shot, add, rename, co
     let there = await control({ do: 'desk has' });
     for (let i = 0; i < 50 && y(there) === was; i++) there = await control({ do: 'desk has' });
     assert(y(there) !== was, 'Ben sees it');
-    await shot(c, '500-with-somebody-at-a-computer');
+    await shot(c, '500-in-a-browser');
     // Ann takes back what she did, and Ben's stays. Then the other way round
     await c.press('Escape');
     await c.press('Control+z');
