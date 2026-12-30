@@ -46,6 +46,8 @@ For an ARM processor it's `linux/arm64`. Copy the file to the NAS, have it read 
 
 The page of a landscape also has **Edit in the browser**, for a computer that doesn't have the app. See [what's different there](browser.md).
 
+![Edited from a browser at home](screenshots/480-edited-from-home.png)
+
 ### Others at home
 
 `./excalipanel.sh person` asks for a mail address, a name and a password, and they can sign in from then on. Then invite them on the page of your
@@ -96,7 +98,7 @@ What was changed since the update is only in the file that it says it put aside.
 
 ## What it's been tried with
 
-`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, a second person, a new password, taking somebody out, backups, encrypting, a restart, `update` with an image of one's own, and getting
+`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, editing in a browser, a second person, a new password, taking somebody out, backups, encrypting, a restart, `update` with an image of one's own, and getting
 backups back from before and after it was encrypted. That was on Linux with Docker 29 and an Intel processor.
 
 **Not tried:** a real Synology or QNAP, ARM, `update` with an image from GitHub, going back to a version before, a key on a stick, and all ways from elsewhere. The service on GitHub that builds the image has never run yet.
