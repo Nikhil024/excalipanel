@@ -50,6 +50,7 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_PLANS`, `_BILLING` | [Plans and bills](../docs/architecture/operating.md#being-paid-for-it), with play money only. Without these nothing has a limit |
 | `EXCALIPANEL_API_LIMITS` | How many requests the keys of an organization have in a minute: `read=600,write=180,import=10,export=30`, if nothing is said |
 | `EXCALIPANEL_AI`, `_AI_MODEL`, `_AI_KEY` | An AI that suggests descriptions, see [below](#ai). Without it there are no suggestions, and nothing goes out |
+| `EXCALIPANEL_EDITOR` | A folder with the app for browsers, so that landscapes can be [edited without installing anything](../docs/architecture/browser.md). The image has it. Without it nobody is offered that |
 | `EXCALIPANEL_WEBHOOKS_INSIDE` | Servers in your own network that [webhooks](../docs/architecture/api-events.md) and the [audit log](../docs/architecture/audit-log.md#sending-it-on) may be sent to, and the [metadata of identity providers](../docs/architecture/single-sign-on.md) loaded from, with commas: `https://hooks.internal,http://localhost:9000`. All others have to be on the internet |
 | `EXCALIPANEL_INSECURE` | `yes` to start without `https`, which only makes sense where nobody else can listen in |
 

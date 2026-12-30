@@ -58,9 +58,9 @@ impl App {
             return self.tell_nowhere();
         }
         let read = if embed::can_have(path) {
-            std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| embed::drawing(&b).ok_or_else(|| "there's no drawing in it".into()))
+            crate::app::read_file(path).map_err(|e| e.to_string()).and_then(|b| embed::drawing(&b).ok_or_else(|| "there's no drawing in it".into()))
         } else {
-            std::fs::read_to_string(path).map_err(|e| e.to_string())
+            crate::app::read_text(path).map_err(|e| e.to_string())
         };
         match read.and_then(|t| Scene::parse(&t)) {
             Ok(scene) => {

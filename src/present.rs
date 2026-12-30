@@ -17,7 +17,7 @@ use egui::{Align2, Color32, Context, CornerRadius, Key, Pos2, Rect, RichText, Se
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 /// For how long the bar and the mouse pointer stay once the mouse rests.
 const AWAKE: f64 = 2.5;

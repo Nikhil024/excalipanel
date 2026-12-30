@@ -138,7 +138,7 @@ impl App {
             let (send, receive) = channel();
             let (paths, dark, pixels) = wanted.clone();
             let ctx = ctx.clone();
-            std::thread::spawn(move || {
+            crate::ai::on_the_side(move || {
                 for p in paths {
                     // a file that can't be drawn mustn't take the others with it
                     let found = std::panic::catch_unwind(|| look_at(&p, dark, pixels)).unwrap_or_default();
@@ -160,6 +160,10 @@ impl App {
     }
 
     pub fn show_home(&mut self, ui: &mut Ui) {
+        #[cfg(target_arch = "wasm32")]
+        if crate::IN_A_PAGE {
+            return self.show_nothing_open(ui);
+        }
         let ctx = ui.ctx().clone();
         let whole = ui.max_rect();
         // what's put in a drawing from here has to know its size

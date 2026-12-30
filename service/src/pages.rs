@@ -76,11 +76,11 @@ async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Re
         let only = crate::request::now().and_then(|r| r.only.clone());
         let address = only.map_or_else(|| Ok(s.config.address.clone()), |o| s.address_of(&s.store.db(), &o))?;
         let planned = s.planned()?.map(|r| json!({ "version": r.version, "starts": r.starts, "minutes": r.minutes, "about": r.about }));
-        Ok(Json(json!({ "plans": s.config.plans.is_some(), "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
+        Ok(Json(json!({ "plans": s.config.plans.is_some(), "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": address, "mail": s.has_mail(), "operator": s.is_operator(&me), "editor": s.config.editor.is_some(), "version": env!("CARGO_PKG_VERSION") })))
     }).await
 }
 
-fn escaped(s: &str) -> String {
+pub(crate) fn escaped(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 

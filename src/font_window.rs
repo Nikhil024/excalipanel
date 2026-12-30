@@ -100,7 +100,7 @@ impl App {
         let (send, receive) = channel();
         self.font_list.coming = Some(receive);
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
+        crate::ai::on_the_side(move || {
             fonts::look_again();
             let known = |n: String| Some((fonts::number(&fonts::family_of(&n).into())?, n));
             let _ = send.send(fonts::installed().into_iter().filter_map(known).collect());

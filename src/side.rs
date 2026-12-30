@@ -57,6 +57,7 @@ impl App {
             _ if self.shown_side().is_some() => self.open_side(None),
             Side::Slides => self.toggle_slides(),
             Side::Model if self.arch.is_some() => self.open_side(Some(Side::Model)),
+            _ if crate::IN_A_PAGE => self.toggle_slides(),
             _ => self.toggle_library(),
         }
     }
@@ -111,7 +112,7 @@ impl App {
                 (Side::Find, icons::SEARCH, Action::Find),
             ];
             let projects = self.arch.is_some();
-            for (s, icon, a) in all.into_iter().filter(|a| a.0 != Side::Model || projects) {
+            for (s, icon, a) in all.into_iter().filter(|a| (a.0 != Side::Model || projects) && a.2.is_there()) {
                 if icon_button(ui, icon, a.name(), s == side, true, 28.0, "").clicked() && s != side {
                     if s == Side::Find { self.open_find() } else { self.open_side(Some(s)) }
                 }

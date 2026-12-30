@@ -10,7 +10,7 @@ use crate::ui::{accent, icon_button};
 use egui::{Color32, FontId, Rect, RichText, Sense, Ui, pos2, vec2};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 /// What this user did with all projects, by their ids.
 #[derive(Default)]

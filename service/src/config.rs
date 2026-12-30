@@ -28,6 +28,8 @@ pub struct Config {
     pub ai: Option<Arc<crate::suggest::Assistant>>,
     /// Where it's looked up whether a domain is somebody's.
     pub dns: Arc<dyn crate::joining::Dns>,
+    /// The app for browsers, as `service/editor/build.sh` makes it. Without it nobody can edit in one, and it isn't offered.
+    pub editor: Option<Arc<crate::browser::Editor>>,
     /// Who has the key that everything is encrypted with. Without one it isn't.
     pub key: Option<Arc<dyn crate::crypt::KeyService>>,
     /// How long it goes on if whoever has the key can't be reached. If they say no, it doesn't.
@@ -91,7 +93,7 @@ pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&st
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -138,6 +140,7 @@ impl Config {
             Some(l) => crate::outside::Outside::parse(&l).ok_or_else(|| format!("EXCALIPANEL_WEBHOOKS_INSIDE has to be like https://hooks.internal,http://localhost:9000, and {l} isn't"))?,
             None => vec![],
         };
+        let editor = get("EDITOR").map(|d| crate::browser::Editor::open(d.as_ref())).transpose()?.map(Arc::new);
         let ca: Option<PathBuf> = get("CA").map(Into::into);
         let key = match get("KEY") {
             None => None,
@@ -148,6 +151,7 @@ impl Config {
             Some(m) => std::time::Duration::from_secs(60 * m.parse::<u64>().ok().filter(|m| *m <= 7 * 24 * 60).ok_or("EXCALIPANEL_KEY_GRACE is in minutes, a week at most")?),
         };
         Ok(Config {
+            editor,
             key,
             key_grace,
             ca,

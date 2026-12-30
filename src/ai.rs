@@ -155,12 +155,13 @@ pub fn is_here(address: &str) -> bool {
     !host.contains('@') && ["localhost", "127.0.0.1", "[::1]"].iter().any(|h| name.eq_ignore_ascii_case(h))
 }
 
-/// Does something slow on the side, and wakes the window when it's done.
+/// Does something slow on the side, and wakes the window when it's done. A page has no side, so there it's done at once: what's slow
+/// because of a server goes by `shared::asking`.
 pub fn aside<T: Send + 'static>(ctx: &egui::Context, work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
     let (tx, rx) = channel();
     let ctx = ctx.clone();
     let language = lang::code();
-    std::thread::spawn(move || {
+    on_the_side(move || {
         lang::set(language);
         let _ = tx.send(work());
         ctx.request_repaint();
@@ -168,9 +169,17 @@ pub fn aside<T: Send + 'static>(ctx: &egui::Context, work: impl FnOnce() -> T + 
     rx
 }
 
+pub(crate) fn on_the_side(work: impl FnOnce() + Send + 'static) {
+    if cfg!(target_arch = "wasm32") {
+        return work();
+    }
+    std::thread::spawn(work);
+}
+
 // ------------------------------------------------------------------ requests
 
-/// Protected connections, with the certificates that the system trusts.
+/// Protected connections, with the certificates that the system trusts. In a browser it's the browser that looks after that.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn tls() -> ureq::tls::TlsConfig {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     let provider = if cfg!(windows) { TlsProvider::NativeTls } else { TlsProvider::Rustls };
@@ -181,8 +190,9 @@ pub fn tls() -> ureq::tls::TlsConfig {
 fn agent(timeout: u64, here: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder();
     let config = if here { config.proxy(None) } else { config };
+    #[cfg(not(target_arch = "wasm32"))]
+    let config = config.tls_config(tls());
     config
-        .tls_config(tls())
         .http_status_as_error(false)
         // the key goes nowhere else
         .max_redirects(0)

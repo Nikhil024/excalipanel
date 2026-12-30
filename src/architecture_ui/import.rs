@@ -45,7 +45,7 @@ impl App {
 
     /// The same with a file. Without a project it's for a new one.
     pub fn import_file(&mut self, ctx: &Context, path: &Path) {
-        match std::fs::read_to_string(path) {
+        match crate::app::read_text(path) {
             Ok(text) => {
                 if self.arch.is_none() {
                     let name = path.file_stem().unwrap_or_default().to_string_lossy();

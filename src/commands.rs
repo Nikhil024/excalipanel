@@ -116,7 +116,7 @@ fn makes_sense(a: Action, app: &App) -> bool {
 impl App {
     pub fn open_commands(&mut self) {
         self.canvas.finish(&mut self.ed);
-        let waiting = !self.at_home() && !self.view;
+        let waiting = !self.at_home() && !self.view && !crate::IN_A_PAGE;
         let c = Commands { text: String::new(), at: 0, all: self.commands(), waiting, to_top: true };
         self.dialog = Some(Dialog::Commands(c));
     }
@@ -127,7 +127,7 @@ impl App {
         for s in &SHORTCUTS {
             let a = s.action;
             let works = (!home || a.works_without_drawing()) && (!self.view || a.works_in_view_mode());
-            if !works || !makes_sense(a, self) {
+            if !works || !a.is_there() || !makes_sense(a, self) {
                 continue;
             }
             let group = match s.section {
@@ -158,7 +158,7 @@ impl App {
                 if self.shared().is_none() {
                     add(t("arch.publish_more", "Publish to a server…"), group, Does::Run(|a, c| a.ask_publish(c)), false);
                 }
-                for (name, run) in crate::architecture_ui::ASSISTS {
+                for (name, run) in crate::architecture_ui::ASSISTS.into_iter().filter(|_| !crate::IN_A_PAGE) {
                     add(name(), group, Does::Run(run), false);
                 }
                 add(t("arch.import", "Import"), group, Does::Look(crate::architecture_ui::Page::Import), false);
@@ -175,12 +175,14 @@ impl App {
         add(t("labels.showHints", "Toolbar hints"), preferences, Does::Run(|a, _| a.prefs.hide_hints ^= true), !self.prefs.hide_hints);
         let name = t("app.keep_tool", "Keep selected tool active by default");
         add(name, preferences, Does::Run(|a, _| a.prefs.keep_tool ^= true), self.prefs.keep_tool);
-        for page in Page::ALL {
+        for page in Page::ALL.into_iter().filter(|p| p.is_there()) {
             let shown = format!("{preferences}: {}", page.name());
             add(&shown, preferences, Does::Page(page), false);
         }
         let help = t("helpDialog.title", "Help");
-        add(self.updates_name(), help, Does::Run(App::look_for_updates), false);
+        if !crate::IN_A_PAGE {
+            add(self.updates_name(), help, Does::Run(App::look_for_updates), false);
+        }
         add(t("helpDialog.github", "Report an issue"), help, Does::Run(|a, _| a.report_issue()), false);
         add(t("app.donate", "Donate"), help, Does::Run(|a, _| a.donate()), false);
         for p in &self.prefs.recent {
