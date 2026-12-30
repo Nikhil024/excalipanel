@@ -115,6 +115,16 @@ server looks at it, sees which organization it's from, and takes it or says why 
 
 Landscapes have their own copy of each technology they use, so nothing in a diagram ever disappears because somebody tidied up a list.
 
+## A look back at a year
+
+If an admin allows it in the settings, everybody can have a page **Your year**, by turning it on under their own name. It tells how much was changed and looked at in the landscapes that they may see, and how much of it was theirs.
+Nobody else is named on it, and nobody else sees it. Where they may not look isn't counted.
+
+![A year](screenshots/477-a-year.png)
+
+Who opened what is only kept for 90 days, see above. Of whoever turned this on, it's kept for each year how often they changed and looked at something in a landscape, and nothing more. Turn it off, and your name is gone from that.
+What was more than 90 days ago when the server got this isn't in it.
+
 ## Who did what
 
 Admins see who signed in, looked at something, changed or exported it, and what was done to people, links and keys, in the [audit log](audit-log.md). It can be sent on to where your company collects such things.
