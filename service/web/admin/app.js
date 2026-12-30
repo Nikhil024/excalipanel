@@ -204,7 +204,7 @@ function frame() {
   const link = (to, text) => h('a', { href: to, 'aria-current': at === to ? 'page' : null }, text);
   document.getElementById('top').replaceChildren(h('div', { class: 'bar' },
     h('a', { class: 'home', href: '/' }, h('img', { src: '/admin/icon.svg', alt: '' }), 'Excalipanel'),
-    h('nav', { 'aria-label': 'You' }, about.operator && link('/proposals', 'Proposed technologies'), link('/account', me.name || me.email),
+    h('nav', { 'aria-label': 'You' }, about.operator && [link('/operations', 'This server'), link('/proposals', 'Proposed technologies')], link('/account', me.name || me.email),
       act('Sign out', { class: 'plain' }, async () => { await api('POST', '/sign-out'); location.href = '/'; }))));
 }
 
@@ -212,7 +212,7 @@ function show(title, ...inside) {
   document.title = title ? `${title} · Excalipanel` : 'Excalipanel';
   const m = document.getElementById('main');
   m.className = '';
-  m.replaceChildren(...inside.flat(9).filter(Boolean));
+  m.replaceChildren(...[plannedNote(), ...inside.flat(9)].filter(Boolean));
 }
 
 function alone(title, ...inside) {
@@ -311,7 +311,7 @@ function newOrganization() {
 
 // ------------------------------------------------------------------------------- an organization
 
-const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['sign-in', 'Single sign-on'], ['audit', 'Audit log'], ['settings', 'Settings']];
+const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['sign-in', 'Single sign-on'], ['access', 'Access'], ['audit', 'Audit log'], ['data', 'Data'], ['bills', 'Bills'], ['year', 'Your year'], ['settings', 'Settings']];
 
 async function organization(id, part) {
   const o = me.organizations.find(x => x.id === id);
@@ -320,10 +320,13 @@ async function organization(id, part) {
   const isAdmin = o.role === 'admin';
   const invites = isAdmin || o.role === 'editor' && o.settings.editorsInvite;
   const waiting = isAdmin ? (await get(`/organizations/${id}/requests`)).filter(r => !r.settled).length : 0;
-  const parts = PARTS.filter(([p]) => isAdmin || !['requests', 'programs', 'sign-in', 'audit', 'settings'].includes(p) && (p !== 'invitations' || invites));
+  // only there if there's anything to it: whoever was named for bills finds out by asking
+  const bills = about.plans && (isAdmin || await get(`/organizations/${id}/bills`).then(() => true, () => false));
+  const there = { bills, year: o.settings.recap && me.preferences.recap === true };
+  const parts = PARTS.filter(([p]) => p in there ? there[p] : isAdmin || !['requests', 'programs', 'sign-in', 'access', 'audit', 'data', 'settings'].includes(p) && (p !== 'invitations' || invites));
   if (!parts.some(p => p[0] === part)) return gone();
   const to = `/organizations/${id}`;
-  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, 'sign-in': signInPage, audit: auditPage, settings: settingsPage }[part]({ o, to, isAdmin });
+  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, 'sign-in': signInPage, access: doorsPage, audit: auditPage, data: dataPage, bills: billsPage, year: yearPage, settings: settingsPage }[part]({ o, to, isAdmin });
   show(`${parts.find(p => p[0] === part)[1]} of ${o.name}`, h('h1', {}, o.name),
     h('nav', { class: 'tabs', 'aria-label': o.name }, parts.map(([p, name]) => h('a', { href: `/o/${id}` + (p && '/' + p), 'aria-current': p === part ? 'page' : null }, name,
       p === 'requests' && waiting > 0 && h('span', { class: 'count' }, String(waiting), h('span', { class: 'hidden' }, ' waiting'))))),
@@ -672,6 +675,7 @@ async function settingsPage({ o, to }) {
       set('integrations', 'Other programs can get at landscapes', 'With keys of their own, which admins make under Programs.'))),
     await domainsPart(to),
     assistantsPolicy(s, save),
+    section('A look back', h('div', { class: 'card' }, set('recap', 'People can look back at their year', 'How much was changed and looked at, and what of it was theirs. Only whoever turns it on for themselves has it, and nobody sees that of others.'))),
     section('AI', h('div', { class: 'card' },
       set('ai', 'AI may be used on landscapes of this organization', 'As long as this is off, the app refuses it for everybody here, whatever they’ve set on their computer. It can’t keep anybody from copying texts to another program.'),
       form(async () => save({ settings: { aiModels: models.value.split('\n').map(m => m.trim()).filter(Boolean) } }), field('Only these models', models, 'One on each line, as their service calls them. Any, if there are none.'), h('div', {}, h('button', {}, 'Save the models'))))),
@@ -722,6 +726,9 @@ async function account() {
           say('Saved');
         } catch (e) { await render(); say(e.message); }
       })),
+    me.organizations.some(o => o.settings && o.settings.recap) && section('Your year', check('Let me look back at my year', me.preferences.recap === true, 'Then how often you changed and looked at things in a year is kept with your name, for you only. Turn it off, and your name is gone from it.', async on => {
+      try { await api('PATCH', '/me', { preferences: { ...me.preferences, recap: on } }); me = await get('/me'); say('Saved'); } catch (e) { await render(); say(e.message); }
+    })),
     await assistantsPart(),
     h('section', { 'aria-label': 'Where you’re signed in' }, h('div', { class: 'head' }, h('h2', {}, 'Where you’re signed in'), all.length > 1 && act('Sign out everywhere else', {}, async () => { await api('DELETE', '/sessions'); await render(); say('Signed out everywhere else'); })),
       h('ul', { class: 'list' }, all.map(s => h('li', {}, h('div', { class: 'what' }, h('span', {}, s.device), h('p', { class: 'weak' }, `Since ${day(s.created)}, used ${within(when(s.seen))}`)),
@@ -743,6 +750,7 @@ async function render() {
     else if (first === 'invitations') await invitation(id);
     else if (first === 'account') await account();
     else if (first === 'proposals') await proposals();
+    else if (first === 'operations') await operations();
     else if (first === 'assistants') await letIn();
     else gone();
   } catch (e) {

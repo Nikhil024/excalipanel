@@ -120,6 +120,8 @@ dialog form { gap: 1.1rem; }
   td:first-child { text-align: left; }
   td.end { justify-content: flex-start; }
   .tabs { gap: 0 1.1rem; }
+  td > div { min-width: 0; }
+  .bar, .bar nav { flex-wrap: wrap; height: auto; }
 }
 @media (prefers-reduced-motion: no-preference) { button, .button { transition: border-color .12s; } }
 
@@ -146,3 +148,5 @@ td code, td.end button { white-space: nowrap; }
 .how { list-style: decimal; padding-left: 1.4rem; display: grid; gap: .3rem; }
 .log td { vertical-align: top; }
 .log time { white-space: nowrap; }
+.text { white-space: pre-wrap; }
+.log code { white-space: normal; overflow-wrap: anywhere; }

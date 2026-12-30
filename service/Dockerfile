@@ -1,12 +1,22 @@
 # From the folder above: docker build -f service/Dockerfile -t excalipanel-server .
 FROM rust:1.100-bookworm AS build
 WORKDIR /src
+# for whoever builds behind a proxy with certificates of its own
+COPY service/deploy /ca
+RUN if [ -s /ca/ca.crt ]; then cp /ca/ca.crt /usr/local/share/ca-certificates/own.crt && update-ca-certificates; fi
 COPY . .
-RUN cargo build --release --locked -p excalipanel-service
+ENV CARGO_HTTP_CAINFO=/etc/ssl/certs/ca-certificates.crt
+# what was built before is kept, so that it's quick the next time
+RUN --mount=type=cache,target=/src/target --mount=type=cache,target=/usr/local/cargo/registry \
+    cargo build --release --locked -p excalipanel-service && mkdir /out && cp target/release/excalipanel-server target/release/excalipanel-sync /out/
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata fonts-dejavu-core && rm -rf /var/lib/apt/lists/* && useradd --system --create-home --home-dir /data excalipanel
-COPY --from=build /src/target/release/excalipanel-server /src/target/release/excalipanel-sync /usr/local/bin/
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=build /out/ /usr/local/bin/
+# for letters that the app's own fonts don't have
+COPY --from=build /usr/share/fonts/truetype/dejavu /usr/share/fonts/truetype/dejavu
+RUN useradd --system --create-home --home-dir /data excalipanel
 USER excalipanel
 ENV EXCALIPANEL_DATA=/data EXCALIPANEL_LISTEN=0.0.0.0:8080
 VOLUME /data

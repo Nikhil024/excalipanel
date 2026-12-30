@@ -85,8 +85,9 @@ struct Handoff {
 pub struct Identity {
     provider: Option<Provider>,
     back: String,
-    /// Certificates of those who are trusted besides whom everybody trusts.
-    trusted: Vec<Vec<u8>>,
+    /// A file with certificates of those who are trusted besides whom everybody trusts. It's read each time, as a proxy at home makes its own once
+    /// it's started, and another one after some years.
+    trusted: Option<std::path::PathBuf>,
     begun: Mutex<HashMap<String, Begun>>,
     handoffs: Mutex<HashMap<String, Handoff>>,
 }
@@ -105,7 +106,7 @@ fn lost(e: impl std::fmt::Display) -> Error {
 
 impl Identity {
     pub fn new(c: &Config) -> Identity {
-        Identity { provider: c.provider.clone(), back: format!("{}/sign-in/back", c.address), trusted: c.ca.as_deref().and_then(|p| crate::crypt::authorities(p).map_err(|e| eprintln!("{e}")).ok()).unwrap_or_default(), begun: Mutex::default(), handoffs: Mutex::default() }
+        Identity { provider: c.provider.clone(), back: format!("{}/sign-in/back", c.address), trusted: c.ca.clone(), begun: Mutex::default(), handoffs: Mutex::default() }
     }
 
     pub fn provider(&self) -> Option<&str> {
@@ -117,8 +118,8 @@ impl Identity {
         let p = self.provider.as_ref().ok_or(Error::Conflict("Nobody can sign in here yet, as no identity provider is set.".into()))?;
         // whatever it answers, it isn't followed elsewhere
         let mut http = reqwest::ClientBuilder::new().redirect(reqwest::redirect::Policy::none()).timeout(std::time::Duration::from_secs(15));
-        for c in &self.trusted {
-            http = http.add_root_certificate(reqwest::Certificate::from_der(c).map_err(lost)?);
+        for c in self.trusted.as_deref().map(crate::crypt::authorities).transpose().map_err(lost)?.into_iter().flatten() {
+            http = http.add_root_certificate(reqwest::Certificate::from_der(&c).map_err(lost)?);
         }
         let http = http.build().map_err(lost)?;
         let meta = CoreProviderMetadata::discover_async(IssuerUrl::new(p.issuer.clone()).map_err(lost)?, &http).await.map_err(lost)?;

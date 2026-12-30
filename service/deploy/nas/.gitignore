@@ -1,0 +1,7 @@
+.env
+data/
+backups/
+caddy/
+dex/
+key/
+excalipanel-certificate.crt

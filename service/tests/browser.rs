@@ -118,3 +118,54 @@ fn in_a_real_browser() {
     }
     assert!(r.status().unwrap().success(), "see above");
 }
+
+/// The pages about access, data, bills, a year, and the server itself.
+#[test]
+#[ignore = "needs node with Playwright and Chromium"]
+fn pages_of_the_server() {
+    use excalipanel_service::plans::Offer;
+    use std::sync::Arc;
+    use support::company::*;
+    let host = "diagrams.acme.example";
+    let backups = folder("pages-backups");
+    let c = company_with("pages-of-the-server", |c| {
+        c.place = Some("At home, in a cupboard".into());
+        c.proxies = vec!["127.0.0.1/32".parse().unwrap()];
+        c.backups = Some(backups);
+        c.plans = Some(Arc::new(Offer::read(r#"{"currency":"EUR","trialDays":14,"plans":[{"key":"small","name":"Small","editor":900,"admin":900,"landscapes":5},{"key":"large","name":"Large","editor":1500,"admin":2000}]}"#).unwrap()));
+    });
+    // the same time as in the browser, or a trial would be over before it began
+    c.s.time.store(excalidraw_rs::model::now_ms(), std::sync::atomic::Ordering::SeqCst);
+    let [ann, ben, cleo, olga] = ["Ann", "Ben", "Cleo", "Olga"].map(|n| c.s.user(n));
+    c.s.s.store.db().execute("UPDATE subscriptions SET trial_ends = ?", [c.s.s.now() + 14 * DAY]).unwrap();
+    // whoever comes by the identity provider is in both organizations
+    let gina = c.s.browser_user("Gina");
+    c.s.join(&c.o, &gina, "editor", "edit");
+    c.s.join(&c.other, &gina, "viewer", "view");
+    *c.s.idp.next.lock().unwrap() = Some(person("Gina"));
+    let x = ben.open(&c.l);
+    for i in 0..3 {
+        ben.open(&c.l).does(vec![patch(Kind::Diagram, &x.id("Business"), json!({ "description": format!("As of {i}") }))]).ok();
+    }
+    c.s.s.back_up().unwrap();
+    // the DNS says whatever was asked for, a moment later
+    let (s, dns) = (c.s.s.clone(), c.dns.clone());
+    std::thread::spawn(move || loop {
+        let all: Vec<(String, String)> = {
+            let db = s.store.db();
+            let mut q = db.prepare("SELECT host, word FROM hosts").unwrap();
+            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+        };
+        *dns.all.lock().unwrap() = Some(all.into_iter().map(|(h, w)| (format!("_excalipanel.{h}"), vec![format!("excalipanel={w}")])).collect());
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    });
+    let file = c.s.data.join("input.json");
+    let tokens = json!({ "Ann": ann.token, "Ben": ben.token, "Cleo": cleo.token, "Olga": olga.token });
+    std::fs::write(&file, json!({ "address": c.s.address, "o": c.o, "host": host, "tokens": tokens }).to_string()).unwrap();
+    let mut r = Run::new("node");
+    r.arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/browser/server.cjs")).arg(&file);
+    if let Some(s) = std::env::var_os("EXCALIPANEL_SHOTS") {
+        r.arg(s);
+    }
+    assert!(r.status().unwrap().success(), "see above");
+}

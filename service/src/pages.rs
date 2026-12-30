@@ -20,6 +20,7 @@ const STYLE: &str = include_str!("../web/admin/app.css");
 const PROGRAMS: &str = include_str!("../web/admin/programs.js");
 const SIGN_IN: &str = include_str!("../web/admin/sso.js");
 const AUDIT: &str = include_str!("../web/admin/audit.js");
+const SERVER: &str = include_str!("../web/admin/server.js");
 const ASSISTANTS: &str = include_str!("../web/admin/assistants.js");
 const REFERENCE: &str = include_str!("../web/admin/reference.js");
 const ICON: &str = include_str!("../web/admin/icon.svg");
@@ -43,6 +44,7 @@ pub fn routes() -> Router<App> {
         .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
         .route("/admin/sso.js", get(async || file("text/javascript; charset=utf-8", SIGN_IN)))
         .route("/admin/audit.js", get(async || file("text/javascript; charset=utf-8", AUDIT)))
+        .route("/admin/server.js", get(async || file("text/javascript; charset=utf-8", SERVER)))
         .route("/admin/assistants.js", get(async || file("text/javascript; charset=utf-8", ASSISTANTS)))
         .route("/admin/reference.js", get(async || file("text/javascript; charset=utf-8", REFERENCE)))
         .route("/admin/app.css", get(async || file("text/css; charset=utf-8", STYLE)))
