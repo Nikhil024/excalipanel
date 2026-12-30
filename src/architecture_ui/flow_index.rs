@@ -207,7 +207,7 @@ impl App {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 130.0), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.open_diagram", "Open the diagram {name}", &[("name", &d.name)])));
             ui.painter().rect(r, 6.0, ui.visuals().extreme_bg_color, ui.visuals().window_stroke, egui::StrokeKind::Inside);
-            self.diagram_picture(ui, d, Rect::from_min_max(r.min, r.max).shrink(5.0), &std::time::Instant::now());
+            self.diagram_picture(ui, d, Rect::from_min_max(r.min, r.max).shrink(5.0), &web_time::Instant::now());
             if resp.clicked() {
                 self.show_diagram(&d.id);
             }

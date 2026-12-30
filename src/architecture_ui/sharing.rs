@@ -13,7 +13,7 @@ use crate::lang::{fill, t, visual};
 use crate::model::{FileData, now_ms, new_id};
 use crate::shared::line::{Line, Said, fetch, image};
 use crate::shared::sign_in::Waiting;
-use crate::shared::{Access, Account, Info, Listed, Organization, Shelf, Trouble, tidy_address};
+use crate::shared::{Access, Account, Info, Listed, Organization, Shelf, Trouble, asking, tidy_address};
 use crate::ui::{accent, bad, danger_item, first_button, icon_button, item, wrapped};
 use egui::{Align2, Color32, Context, FontId, RichText, Sense, Ui, pos2, vec2};
 use serde_json::{Value, json};
@@ -21,7 +21,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 pub const CLOUD: &str = "M6 15.5 C2.5 15.5 2 11 5 10.2 C4.8 5.5 11.5 4.2 12.8 8.4 C17.5 7.8 18.5 15.5 14 15.5 Z";
 const LOCKED: &str = "M5 9 L15 9 L15 17 L5 17 Z M7 9 L7 6.5 C7 2.5 13 2.5 13 6.5 L13 9";
@@ -130,6 +131,10 @@ pub struct Sharing {
     /// What a link led to, before anybody was signed in there.
     after_sign_in: Option<(String, Id)>,
     bringing: Option<Bringing>,
+    /// Why a page has nothing open any more.
+    pub(crate) over: Option<String>,
+    /// Whether whoever opened the page isn't signed in any more, or somebody else is.
+    pub(crate) gone: bool,
     /// Somebody asked for a file of what's in front.
     pub(crate) wants_copy: bool,
 }
@@ -198,6 +203,14 @@ fn shown_id(s: &Showing) -> Option<Id> {
         Showing::Current => None,
         Showing::Version(i) | Showing::Draft(i) => Some(i.clone()),
         Showing::Base(i) => Some(format!("base-{i}")),
+    }
+}
+
+impl Sharing {
+    /// For a page, where somebody is signed in already.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn of(a: Account) -> Sharing {
+        Sharing { shelf: Some(Shelf::of(a)), ..Default::default() }
     }
 }
 
@@ -300,6 +313,7 @@ impl App {
                 Said::Online => {
                     x.link = Link::Online;
                     x.again = None;
+                    self.architecture.sharing.gone = false;
                 }
                 Said::Offline(why) => {
                     x.link = Link::Offline(why);
@@ -438,6 +452,12 @@ impl App {
             x.line = Some(Line::open(ctx, a, &l, None, ""));
             x.flying = None;
             x.images = there(&p.session);
+        } else if crate::IN_A_PAGE && ended == Some(Trouble::SignedOut) {
+            // what's on the screen and what isn't sent yet stays, for when they're back
+            (x.line, x.flying) = (None, None);
+            x.link = Link::Offline(t("arch.not_signed_in", "You aren't signed in any more").into());
+            x.here.clear();
+            self.architecture.sharing.gone = true;
         } else if let Some(why) = ended {
             self.lose_shared(key, &why);
         }
@@ -536,6 +556,10 @@ impl App {
             (_, 0) => fill("arch.no_access_any_more", "“{name}” isn't there any more, or you can't look at it any more", &[("name", &name)]),
             (_, n) => fill("arch.no_access_lost", "You can't look at “{name}” any more. What you did there and couldn't be sent ({n}) is gone with it", &[("name", &name), ("n", &n.to_string())]),
         };
+        if crate::IN_A_PAGE {
+            self.architecture.sharing.over = Some(text);
+            return;
+        }
         self.tell(text);
     }
 
@@ -619,6 +643,7 @@ impl App {
             match r {
                 Ok(o) => {
                     self.dialog = None;
+                    self.architecture.sharing.over = None;
                     self.show_shared(ctx, account, landscape, Session::mirrored(o.project, o.seq), o.info, o.of);
                 }
                 Err(e) => self.trouble_with_server(e),
@@ -640,8 +665,10 @@ impl App {
             self.architecture.sharing.copying = None;
             match r {
                 Ok(p) => {
-                    self.show_project(Session::new(p));
-                    self.tell(t("arch.copy_is_yours", "This is a copy of your own. Save it as a file. What you do in it goes nowhere else"));
+                    self.show_copy(p);
+                    if !crate::IN_A_PAGE {
+                        self.tell(t("arch.copy_is_yours", "This is a copy of your own. Save it as a file. What you do in it goes nowhere else"));
+                    }
                 }
                 Err(e) => self.tell(visual(&e)),
             }
@@ -656,6 +683,10 @@ impl App {
     }
 
     fn sharing_problem(&mut self, e: String) {
+        if crate::IN_A_PAGE && self.projects.is_empty() {
+            self.architecture.sharing.over = Some(e);
+            return;
+        }
         match self.sharing_open() {
             Some(d) => d.problem = Some(e),
             None => self.tell(visual(&e)),
@@ -708,6 +739,28 @@ impl App {
         }
     }
 
+    /// A copy that's somebody's own from here on. In a page that's a file at once, as nothing else can be open there.
+    pub(super) fn show_copy(&mut self, p: Project) {
+        if !crate::IN_A_PAGE {
+            return self.show_project(Session::new(p));
+        }
+        let name = format!("{}.{}", p.model.landscape.name, super::ENDING);
+        let _ = crate::app::write_file(name.replace(['/', '\\'], "-").as_ref(), Session::new(p).text().as_bytes());
+        self.tell(fill("arch.given", "Saved {name}", &[("name", &name)]));
+    }
+
+    /// How many changes the server doesn't have yet.
+    pub(crate) fn unsent(&self) -> usize {
+        self.projects.iter().filter_map(|p| p.session.mirror()).map(|m| m.waiting()).sum::<usize>() + usize::from(self.has_loose_changes())
+    }
+
+    /// Somebody looks at the page again. They may have signed in with another one meanwhile, or the network is back.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn back_again(&mut self, ctx: &Context) {
+        self.connect_now();
+        self.reconnect(ctx);
+    }
+
     fn reconnect(&mut self, ctx: &Context) {
         for p in self.projects.iter_mut() {
             let seq = p.session.mirror().map_or(0, |m| m.seq);
@@ -729,7 +782,7 @@ impl App {
                 if let Some(d) = self.sharing_open() {
                     (d.server, d.problem) = (s, None);
                 }
-                if self.file_dialogs && open::that_detached(&url).is_err() {
+                if self.file_dialogs && crate::app::open_outside(&url).is_err() {
                     self.sharing_problem(t("arch.no_browser", "Your browser couldn't be opened. Copy the address and open it yourself").into());
                 }
             }
@@ -754,7 +807,7 @@ impl App {
             }
         }
         if let Some(a) = self.shelf().account(server).cloned() {
-            drop(crate::ai::aside(ctx, move || a.ask("POST", "/sign-out", None)));
+            drop(asking(ctx, move || async move { a.ask("POST", "/sign-out", None).await }));
         }
         self.shelf().remove(server);
         (self.architecture.sharing.known, self.architecture.sharing.list) = (vec![], vec![]);
@@ -762,8 +815,8 @@ impl App {
 
     fn list_organizations(&mut self, ctx: &Context, server: &str) {
         let Some(a) = self.shelf().account(server).cloned() else { return };
-        self.architecture.sharing.organizations = Some(crate::ai::aside(ctx, move || {
-            let v = a.ask("GET", "/organizations", None)?;
+        self.architecture.sharing.organizations = Some(asking(ctx, move || async move {
+            let v = a.ask("GET", "/organizations", None).await?;
             serde_json::from_value(v).map_err(|e| Trouble::Away(e.to_string()))
         }));
     }
@@ -773,15 +826,15 @@ impl App {
         self.architecture.sharing.list.clear();
         self.architecture.sharing.teams.clear();
         let (b, path) = (a.clone(), format!("/organizations/{organization}/teams"));
-        self.architecture.sharing.asking_teams = Some(crate::ai::aside(ctx, move || {
-            let v = b.ask("GET", &path, None)?;
+        self.architecture.sharing.asking_teams = Some(asking(ctx, move || async move {
+            let v = b.ask("GET", &path, None).await?;
             let mut all: Vec<Team> = serde_json::from_value(v).map_err(|e| Trouble::Away(e.to_string()))?;
             all.iter_mut().for_each(|t| t.extra.clear());
             Ok(all)
         }));
         let path = format!("/organizations/{organization}/landscapes");
-        self.architecture.sharing.listing = Some(crate::ai::aside(ctx, move || {
-            let v = a.ask("GET", &path, None)?;
+        self.architecture.sharing.listing = Some(asking(ctx, move || async move {
+            let v = a.ask("GET", &path, None).await?;
             serde_json::from_value(v).map_err(|e| Trouble::Away(e.to_string()))
         }));
     }
@@ -822,12 +875,12 @@ impl App {
             return self.show_shared(ctx, a, landscape.into(), session, info, s.of);
         }
         let (b, l) = (a.clone(), landscape.to_string());
-        let answer = crate::ai::aside(ctx, move || {
-            let info: Info = serde_json::from_value(b.ask("GET", &format!("/landscapes/{l}"), None)?).map_err(|e| Trouble::Away(e.to_string()))?;
-            let (mut project, seq, of) = fetch(&b, &l)?;
+        let answer = asking(ctx, move || async move {
+            let info: Info = serde_json::from_value(b.ask("GET", &format!("/landscapes/{l}"), None).await?).map_err(|e| Trouble::Away(e.to_string()))?;
+            let (mut project, seq, of) = fetch(&b, &l).await?;
             let used: BTreeSet<Id> = images_of(&project.model).into_iter().collect();
             for id in used {
-                if let Some(f) = image(&b, &l, &id)? {
+                if let Some(f) = image(&b, &l, &id).await? {
                     project.files.insert(id, Arc::new(f));
                 }
             }
@@ -884,7 +937,7 @@ impl App {
         let Some(b) = &mut self.architecture.sharing.bringing else { return };
         let picture = if b.technology.picture {
             let at = b.technology.at.clone();
-            let r = b.answer.get_or_insert_with(|| crate::ai::aside(ctx, move || account.send("GET", &at, None, 30)));
+            let r = b.answer.get_or_insert_with(|| asking(ctx, move || async move { account.send("GET", &at, None, 30).await }));
             match r.try_recv() {
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 r => r.ok().map(|r| r.map(|b| FileData::from_bytes("image/png", &b))),
@@ -933,8 +986,8 @@ impl App {
     pub fn copy_shared(&mut self, ctx: &Context) {
         let Some(x) = self.shared() else { return };
         let (a, l) = (x.account.clone(), x.landscape.clone());
-        self.architecture.sharing.copying = Some(crate::ai::aside(ctx, move || {
-            let b = a.send("GET", &format!("/landscapes/{l}/file"), None, 120).map_err(|e| match e {
+        self.architecture.sharing.copying = Some(asking(ctx, move || async move {
+            let b = a.send("GET", &format!("/landscapes/{l}/file"), None, 120).await.map_err(|e| match e {
                 Trouble::Away(e) => format!("There's no copy without a connection: {e}"),
                 e => format!("There's no copy: {e}"),
             })?;
@@ -1006,7 +1059,7 @@ impl App {
                 egui::Popup::menu(&b).show(|ui| {
                     ui.set_width(210.0);
                     if item(ui, t("arch.manage_in_browser", "People and settings in the browser"), "") && self.file_dialogs {
-                        let _ = open::that_detached(&account.server);
+                        let _ = crate::app::open_outside(&account.server);
                     }
                     if item(ui, t("arch.another_account", "Sign in as somebody else…"), "") {
                         self.begin_sign_in(&ctx, &account.server, true);
@@ -1205,8 +1258,8 @@ impl App {
 
     fn send_landscape(&mut self, ctx: &Context, a: &Account, organization: &str, body: Value) {
         let (a, path) = (a.clone(), format!("/organizations/{organization}/landscapes"));
-        self.architecture.sharing.sending = Some(crate::ai::aside(ctx, move || {
-            let b = a.send("POST", &path, Some(("application/json", body.to_string().as_bytes())), 300)?;
+        self.architecture.sharing.sending = Some(asking(ctx, move || async move {
+            let b = a.send("POST", &path, Some(("application/json", body.to_string().as_bytes())), 300).await?;
             serde_json::from_slice(&b).map_err(|e| Trouble::Away(e.to_string()))
         }));
     }
@@ -1283,7 +1336,7 @@ impl App {
                     ui.label(RichText::new(visual(format!("{}  {field}  {now}", o.name).trim())).size(12.0).weak());
                 }
                 ui.horizontal(|ui| {
-                    if may_keep && ui.small_button(t("arch.keep_mine", "Open mine as a file of its own")).clicked() {
+                    if may_keep && ui.small_button(if crate::IN_A_PAGE { t("arch.save_mine", "Save mine as a file") } else { t("arch.keep_mine", "Open mine as a file of its own") }).clicked() {
                         keep_as = Some(a.clone());
                     }
                     if ui.small_button(t("arch.let_go", "Let go of it")).clicked() {
@@ -1309,7 +1362,7 @@ impl App {
             let mut mine = Project { id: new_id(), model: a.mine.clone(), files, ..empty };
             let name = fill("arch.my_name", "{name}, mine", &[("name", &mine.model.landscape.name)]);
             Arc::make_mut(&mut mine.model.landscape).name = name;
-            self.show_project(Session::new(mine));
+            self.show_copy(mine);
             return false;
         }
         ui.add_space(8.0);
@@ -1447,6 +1500,13 @@ impl App {
         } else if item(ui, t("arch.publish_more", "Publish to a server…"), "") {
             self.ask_publish(&ctx);
         }
+        #[cfg(target_arch = "wasm32")]
+        if crate::IN_A_PAGE {
+            if item(ui, t("arch.to_all_landscapes", "To your landscapes"), "") {
+                crate::web::go("/");
+            }
+            return;
+        }
         if item(ui, t("arch.shared_landscapes_more", "Shared landscapes…"), "") {
             self.ask_sharing(&ctx, What::Choose);
         }
@@ -1488,10 +1548,18 @@ impl App {
 }
 
 /// Asks a server whether AI may be used on a landscape, and with that model. No answer is a no.
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn ask_whether_ai_may(a: &Account, landscape: &str, model: &str) -> Result<(), String> {
     let model: String = model.bytes().map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
-    let v = a.ask("GET", &format!("/landscapes/{landscape}/ai?model={model}"), None).map_err(|e| e.to_string())?;
+    let path = format!("/landscapes/{landscape}/ai?model={model}");
+    let v = crate::shared::now(a.ask("GET", &path, None)).map_err(|e| e.to_string())?;
     if v["allowed"] == true { Ok(()) } else { Err(v["why"].as_str().unwrap_or("The organization doesn't allow AI on this landscape.").into()) }
+}
+
+/// A page has no key of somebody's AI service, so it's never asked.
+#[cfg(target_arch = "wasm32")]
+pub(super) fn ask_whether_ai_may(_: &Account, _: &str, _: &str) -> Result<(), String> {
+    Err("AI isn't there in a browser.".into())
 }
 
 /// The images that the server and this computer have.

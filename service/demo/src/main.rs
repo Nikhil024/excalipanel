@@ -120,6 +120,8 @@ fn main() {
     config.provider = Some(Provider { issuer: issuer.clone(), client: "excalipanel".into(), secret: "demo".into(), name: "the demo".into() });
     // what single sign-on and the log can be tried with, see docs/architecture/single-sign-on.md
     config.outside.inside = vec!["http://localhost:8181".into(), "http://localhost:9000".into()];
+    // editing in a browser can be tried with what service/editor/build.sh makes
+    config.editor = std::env::var_os("EXCALIPANEL_EDITOR").map(|d| Arc::new(excalipanel_service::browser::Editor::open(d.as_ref()).unwrap()));
     let s = Service::open(config, real_clock()).unwrap();
     let r = api::router(s.clone());
     run.spawn(async move { axum::serve(web, r.into_make_service_with_connect_info::<std::net::SocketAddr>()).await });

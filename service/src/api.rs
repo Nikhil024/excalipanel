@@ -41,6 +41,10 @@ pub async fn me(s: &App, headers: &HeaderMap, method: &Method) -> Result<Me> {
         if changes && me.by_cookie && headers.get("x-excalipanel").is_none() {
             return Err(Error::NotAllowed("The header X-Excalipanel is missing.".into()));
         }
+        // a page that somebody edits on is for them alone, even if somebody else signs in with the same browser
+        if headers.get("x-excalipanel-as").is_some_and(|u| u.as_bytes() != me.user.as_bytes()) {
+            return Err(Error::SignIn);
+        }
         is_asking(&me);
         Ok(me)
     }).await
@@ -99,6 +103,7 @@ pub fn router(s: App) -> Router {
         .route("/sign-in/back", get(signed_in))
         .nest("/api", api)
         .merge(crate::pages::routes())
+        .merge(crate::browser::routes())
         .merge(crate::sso::routes())
         .merge(crate::assistants::routes())
         .merge(crate::mcp::routes())

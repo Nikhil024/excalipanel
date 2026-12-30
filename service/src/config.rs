@@ -28,6 +28,8 @@ pub struct Config {
     pub ai: Option<Arc<crate::suggest::Assistant>>,
     /// Where it's looked up whether a domain is somebody's.
     pub dns: Arc<dyn crate::joining::Dns>,
+    /// The app for browsers, as `service/editor/build.sh` makes it. Without it nobody can edit in one, and it isn't offered.
+    pub editor: Option<Arc<crate::browser::Editor>>,
     /// Where webhooks may be sent.
     pub outside: crate::outside::Outside,
 }
@@ -51,7 +53,7 @@ impl std::fmt::Debug for Provider {
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default() }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default() }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -98,7 +100,9 @@ impl Config {
             Some(l) => crate::outside::Outside::parse(&l).ok_or_else(|| format!("EXCALIPANEL_WEBHOOKS_INSIDE has to be like https://hooks.internal,http://localhost:9000, and {l} isn't"))?,
             None => vec![],
         };
+        let editor = get("EDITOR").map(|d| crate::browser::Editor::open(d.as_ref())).transpose()?.map(Arc::new);
         Ok(Config {
+            editor,
             outside: crate::outside::Outside { inside, ..Default::default() },
             limits,
             ai,

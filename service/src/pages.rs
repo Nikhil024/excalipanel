@@ -71,11 +71,11 @@ async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Re
         Err(e) => return Err(e),
     };
     apart(move || {
-        Ok(Json(json!({ "provider": provider, "sso": sso, "signedIn": true, "address": s.config.address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
+        Ok(Json(json!({ "provider": provider, "sso": sso, "signedIn": true, "address": s.config.address, "mail": s.has_mail(), "operator": s.is_operator(&me), "editor": s.config.editor.is_some(), "version": env!("CARGO_PKG_VERSION") })))
     }).await
 }
 
-fn escaped(s: &str) -> String {
+pub(crate) fn escaped(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 

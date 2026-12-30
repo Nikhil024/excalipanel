@@ -167,6 +167,9 @@ function openButton(l, name, main) {
   } }, 'Open in the app');
 }
 
+/** Only there if the server has what it takes, and for whoever may change it. */
+const editButton = (l, name) => about.editor && l.access === 'edit' && h('a', { class: 'button', href: '/edit/' + l.id, 'aria-label': `Edit ${name} in the browser` }, 'Edit in the browser');
+
 function withoutApp(l, isHere) {
   return h('div', { class: 'note', id: 'no-app' },
     h('p', {}, 'Nothing happened? Excalipanel isn’t on this computer yet, or it’s too old to know such links.'),
@@ -344,7 +347,7 @@ function landscapeList(landscapes, o, short) {
     isAdmin && act('Copy…', { 'aria-label': `Copy ${l.name} to another organization` }, () => copyTo(l, o)),
     isAdmin && act('Delete…', { class: 'danger', 'aria-label': `Delete ${l.name}` }, () => ask(`Delete ${l.name}?`,
       h('p', {}, 'Nobody can open it any more. For 30 days whoever runs the server can still get it back.'), 'Delete', async () => { await api('DELETE', '/landscapes/' + l.id); await render(); }, true)),
-    openButton(l.id, l.name))));
+    editButton(l, l.name), openButton(l.id, l.name))));
 }
 
 async function landscapesPage({ o, to, isAdmin }) {
@@ -701,8 +704,8 @@ async function landscapePage(id) {
   const l = await get('/landscapes/' + id);
   const o = me.organizations.find(x => x.id === l.organization);
   show(l.name, h('div', {}, o && h('p', {}, h('a', { href: '/o/' + o.id }, o.name)), h('h1', {}, l.name)), h('p', {}, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${within(when(l.changed))}.`),
-    h('section', { 'aria-label': 'Open it' }, h('div', {}, openButton(l.id, l.name, true)),
-      h('p', { class: 'weak' }, 'Landscapes open in the desktop app. If it isn’t on this computer yet, ', h('a', { href: HOME, rel: 'noreferrer' }, 'get it for Windows or Linux'), ', and come back to this page.')),
+    h('section', { 'aria-label': 'Open it' }, h('div', { class: 'row' }, openButton(l.id, l.name, true), editButton(l, l.name)),
+      h('p', { class: 'weak' }, about.editor && l.access === 'edit' ? 'In the browser it’s the same as in the desktop app, but for a few things. If the app' : 'Landscapes open in the desktop app. If it', ' isn’t on this computer yet, ', h('a', { href: HOME, rel: 'noreferrer' }, 'get it for Windows or Linux'), ', and come back to this page.')),
     toCopy('To go on at another computer, or for others who may see it', location.origin + '/landscapes/' + l.id));
 }
 

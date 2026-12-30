@@ -6,6 +6,7 @@ pub mod asked;
 pub mod assistants;
 pub mod audit;
 pub mod backups;
+pub mod browser;
 pub mod comments;
 pub mod config;
 pub mod copies;

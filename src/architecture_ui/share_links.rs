@@ -99,7 +99,7 @@ impl App {
         let Some(x) = self.shared() else { return };
         let (a, path) = (x.account.clone(), format!("/landscapes/{}/links{path}", x.landscape));
         self.architecture.links.problem = None;
-        self.architecture.links.asked = Some((crate::ai::aside(ctx, move || a.ask(method, &path, body.as_ref())), doing));
+        self.architecture.links.asked = Some((crate::shared::asking(ctx, move || async move { a.ask(method, &path, body.as_ref()).await }), doing));
     }
 
     fn hear_of_links(&mut self, ctx: &Context) {

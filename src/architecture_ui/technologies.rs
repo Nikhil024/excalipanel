@@ -213,11 +213,11 @@ impl App {
         // not even read if it's too large
         let failed = |e: std::io::Error| crate::app::cant_open(&crate::app::file_name(path), &e.to_string());
         let read = || -> Result<_, String> {
-            let size = std::fs::metadata(path).map_err(failed)?.len();
-            if size > technologies::MOST_BYTES as u64 {
+            let heavy = std::fs::metadata(path).is_ok_and(|m| m.len() > technologies::MOST_BYTES as u64);
+            if heavy {
                 return Err(bad(BadPicture::TooHeavy).into());
             }
-            technologies::picture(&std::fs::read(path).map_err(failed)?).map_err(|e| bad(e).into())
+            technologies::picture(&crate::app::read_file(path).map_err(failed)?).map_err(|e| bad(e).into())
         };
         match read() {
             Err(e) => self.tell(e),

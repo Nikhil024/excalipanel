@@ -75,10 +75,12 @@ impl App {
                 }
                 ui.separator();
             }
-            if item(ui, t("arch.duplicate_landscape", "Duplicate as a new landscape"), "") {
-                self.duplicate_landscape();
+            if !crate::IN_A_PAGE {
+                if item(ui, t("arch.duplicate_landscape", "Duplicate as a new landscape"), "") {
+                    self.duplicate_landscape();
+                }
+                ui.separator();
             }
-            ui.separator();
             if !self.view && self.may("replace") && item(ui, t("arch.import_model", "Import a model…"), "") {
                 self.ask_import();
             }

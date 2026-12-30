@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 pub const GRID: f64 = 20.0;
 const MIN_ZOOM: f64 = 0.1;

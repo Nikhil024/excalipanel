@@ -1,12 +1,15 @@
-//! A native port of Excalidraw, for Windows and Linux.
+//! A native port of Excalidraw, for Windows and Linux. In a browser it runs as well, with what's in `web` for what a page can't do.
+
+/// Whether it runs in a browser, where some things can't be. What of those would be shown asks this.
+pub const IN_A_PAGE: bool = cfg!(target_arch = "wasm32");
 
 pub mod agent;
 pub mod ai;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 #[path = "linux/alt.rs"]
 pub mod alt;
 pub mod app;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 #[path = "linux/appimage.rs"]
 pub mod appimage;
 pub mod architecture;
@@ -45,6 +48,7 @@ pub mod lang;
 pub mod layout;
 pub mod library;
 pub mod link;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
 pub mod mermaid;
 pub mod minimap;
@@ -59,13 +63,15 @@ pub mod present;
 pub mod raster;
 pub mod recognize;
 pub mod rough;
-#[cfg_attr(not(windows), path = "linux/secret.rs")]
+#[cfg_attr(not(any(windows, target_arch = "wasm32")), path = "linux/secret.rs")]
+#[cfg_attr(target_arch = "wasm32", path = "web/secret.rs")]
 pub mod secret;
 #[cfg(windows)]
 pub mod savewindow;
 pub mod shape;
 pub mod shared;
 pub mod side;
+#[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(not(windows), path = "linux/single.rs")]
 pub mod single;
 pub mod snapping;
@@ -74,6 +80,8 @@ pub mod trail;
 pub mod typing;
 pub mod ui;
 pub mod update;
+#[cfg(target_arch = "wasm32")]
+pub mod web;
 #[cfg_attr(not(windows), path = "linux/window.rs")]
 pub mod window;
 pub mod convert;

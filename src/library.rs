@@ -23,7 +23,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Instant;
+use web_time::Instant;
 
 const MISSING: &str = "The full image is missing from the library folder";
 const COLUMNS: usize = 3;

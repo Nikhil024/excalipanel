@@ -1,0 +1,171 @@
+//! Editing in a browser: the app itself, made for browsers and put onto a page. The server only hands it out, to whoever may change the
+//! landscape in the address. All that's done there is asked for by `api` like from the app on a computer, with the cookie of whoever is
+//! signed in, so nobody can do more with it than without. How it's made is in `docs/architecture/browser.md`.
+
+use crate::api::{App, on_landscape};
+use crate::error::{Error, checked};
+use crate::pages::escaped;
+use crate::policy::Right;
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::get;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+
+/// Only what's from this server. It's `wasm-unsafe-eval` that lets the app itself run, and nothing else gets anything of it.
+const POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+const TYPES: [(&str, &str); 5] = [("js", "text/javascript; charset=utf-8"), ("wasm", "application/wasm"), ("css", "text/css; charset=utf-8"), ("svg", "image/svg+xml"), ("ttf", "font/ttf")];
+
+struct File {
+    mime: &'static str,
+    gzip: Vec<u8>,
+    /// Smaller still, if whoever built it had what makes these.
+    brotli: Option<Vec<u8>>,
+}
+
+/// What `service/editor/build.sh` made. It's read once, so that a page never gets half of an older one.
+pub struct Editor {
+    page: String,
+    files: HashMap<String, File>,
+    /// Another one for other files, so that browsers can keep these for good.
+    edition: String,
+}
+
+impl std::fmt::Debug for Editor {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{} files, {}", self.files.len(), self.edition)
+    }
+}
+
+impl Editor {
+    pub fn open(dir: &std::path::Path) -> Result<Editor, String> {
+        let odd = |e: String| format!("EXCALIPANEL_EDITOR has to be a folder with what service/editor/build.sh made, and {} isn't: {e}", dir.display());
+        let read = |name: &str| std::fs::read(dir.join(name)).map_err(|e| odd(format!("{name}: {e}")));
+        let page = String::from_utf8(read("index.html")?).map_err(|e| odd(e.to_string()))?;
+        let mut names: Vec<String> = std::fs::read_dir(dir).map_err(|e| odd(e.to_string()))?.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        let (mut files, mut hash) = (HashMap::new(), Sha256::new());
+        hash.update(&page);
+        for n in &names {
+            // the large ones may only be there packed
+            let name = n.strip_suffix(".gz").unwrap_or(n);
+            let Some((_, mime)) = TYPES.iter().find(|t| name.rsplit_once('.').is_some_and(|x| x.1 == t.0)) else { continue };
+            if files.contains_key(name) {
+                continue;
+            }
+            let there = |end: &str| names.contains(&format!("{name}{end}")).then(|| read(&format!("{name}{end}"))).transpose();
+            let gzip = match there(".gz")? {
+                Some(z) => z,
+                None => {
+                    let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::default());
+                    z.write_all(&read(name)?).and_then(|()| z.finish()).map_err(|e| odd(e.to_string()))?
+                }
+            };
+            hash.update(name);
+            hash.update(&gzip);
+            files.insert(name.to_string(), File { mime, gzip, brotli: there(".br")? });
+        }
+        if !files.keys().any(|n| n.ends_with(".wasm")) || !page.contains("{edition}") {
+            return Err(odd("the app is missing".into()));
+        }
+        let edition = crate::hex(&hash.finalize())[..16].to_string();
+        Ok(Editor { page: page.replace("{edition}", &edition), files, edition })
+    }
+}
+
+pub fn routes() -> Router<App> {
+    Router::new().route("/edit/{l}", get(page)).route("/edit/{l}/signed-in", get(signed_in)).route("/editor/{edition}/{file}", get(file))
+}
+
+fn framed(mut r: Response, status: StatusCode) -> Response {
+    *r.status_mut() = status;
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+/// A page that only says something. The first link is what most want next.
+fn says(status: StatusCode, title: &str, text: &str, links: &[(&str, &str)]) -> Response {
+    let links: String = links.iter().enumerate().map(|(i, (to, name))| format!("<a class=\"button{}\" href=\"{}\">{}</a> ", if i == 0 { " main" } else { "" }, escaped(to), escaped(name))).collect();
+    let page = format!(
+        "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n<title>{title} · Excalipanel</title>\n\
+         <link rel=\"stylesheet\" href=\"/admin/app.css\">\n<link rel=\"icon\" href=\"/admin/icon.svg\">\n<main class=\"alone\">\n<h1>{title}</h1>\n<p>{}</p>\n<p>{links}</p>\n</main>\n</html>\n",
+        escaped(text)
+    );
+    framed(Html(page).into_response(), status)
+}
+
+/// Whatever the reason, there's nothing here.
+fn nothing() -> Response {
+    says(StatusCode::NOT_FOUND, "There’s nothing here", "It was deleted, or it isn’t for the account that you’re signed in with.", &[("/", "To the first page")])
+}
+
+/// Leads to where people say who they are, and back.
+async fn to_sign_in(s: &App, landscape: &str, next: &str, other: bool) -> Response {
+    let t = s.clone();
+    let choice = crate::api::apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active)", [], |r| r.get::<_, bool>(0))?)).await;
+    if choice.unwrap_or(true) || s.identity.provider().is_none() {
+        // that page knows all the ways to sign in, and leads on to here
+        return Redirect::to(&format!("/landscapes/{landscape}")).into_response();
+    }
+    Redirect::to(&format!("/sign-in?{}next={next}", if other { "other=1&" } else { "" })).into_response()
+}
+
+async fn page(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let (Some(e), Ok(l)) = (s.config.editor.clone(), checked(&l)) else { return nothing() };
+    match on_landscape(&s, &headers, &method, &l, Right::Change).await {
+        Ok(_) => framed(Html(e.page.clone()).into_response(), StatusCode::OK),
+        Err(Error::SignIn) => {
+            let thread = q.get("thread").and_then(|t| checked(t).ok()).map(|t| format!("%3Fthread%3D{t}")).unwrap_or_default();
+            to_sign_in(&s, &l, &format!("/edit/{l}{thread}"), false).await
+        }
+        Err(Error::Sso(o)) => Redirect::to(&format!("/sign-in/saml/{o}?next=/edit/{l}")).into_response(),
+        Err(Error::NotAllowed(_)) => says(StatusCode::FORBIDDEN, "You may only look at this", "Your account can’t change this landscape. Whoever looks after your organization can let it.", &[(&format!("/landscapes/{l}"), "To the landscape")]),
+        Err(Error::NotFound) => nothing(),
+        Err(e) => e.into_response(),
+    }
+}
+
+/// Where somebody ends up who signed in again for a page that's open in another tab, and still has what they did.
+async fn signed_in(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let (Some(_), Ok(l), Some(Ok(who))) = (&s.config.editor, checked(&l), q.get("as").map(|w| checked(w))) else { return nothing() };
+    let here = format!("/edit/{l}/signed-in%3Fas%3D{who}");
+    match on_landscape(&s, &headers, &method, &l, Right::Browse).await {
+        Ok((me, _)) if me.user == who => says(StatusCode::OK, "You’re signed in", "You can close this tab now, and go back to the one with your landscape.", &[]),
+        Err(Error::SignIn) => to_sign_in(&s, &l, &here, false).await,
+        Err(Error::Sso(o)) => Redirect::to(&format!("/sign-in/saml/{o}?next={here}")).into_response(),
+        // it's somebody else
+        _ if q.contains_key("other") => to_sign_in(&s, &l, &here, true).await,
+        _ => says(StatusCode::OK, "This is another account", "The landscape in your other tab was opened with another account than the one that you’re signed in with now.", &[(&format!("/edit/{l}/signed-in?as={who}&other=1"), "Sign in with the other one")]),
+    }
+}
+
+async fn file(State(s): State<App>, headers: HeaderMap, Path((edition, name)): Path<(String, String)>) -> Response {
+    let Some(f) = s.config.editor.as_ref().filter(|e| e.edition == edition).and_then(|e| e.files.get(&name)) else { return Error::NotFound.into_response() };
+    let reads = |what: &str| headers.get(header::ACCEPT_ENCODING).and_then(|h| h.to_str().ok()).is_some_and(|h| h.split(',').any(|e| e.split(';').next().is_some_and(|e| e.trim() == what)));
+    let (bytes, how) = match &f.brotli {
+        Some(b) if reads("br") => (b.clone(), Some("br")),
+        _ if reads("gzip") => (f.gzip.clone(), Some("gzip")),
+        _ => {
+            let mut out = vec![];
+            if let Err(e) = flate2::read::GzDecoder::new(&*f.gzip).read_to_end(&mut out) {
+                return Error::Broken(format!("{name}: {e}")).into_response();
+            }
+            (out, None)
+        }
+    };
+    let mut r = Response::new(Body::from(bytes));
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(f.mime));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    h.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+    if let Some(how) = how {
+        h.insert(header::CONTENT_ENCODING, HeaderValue::from_static(how));
+    }
+    r
+}

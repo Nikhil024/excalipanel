@@ -15,6 +15,11 @@ use std::sync::atomic::Ordering;
 impl Page {
     pub const ALL: [Page; 6] = [Page::Appearance, Page::General, Page::Shortcuts, Page::Ai, Page::Language, Page::Updates];
 
+    /// A page has no keys for AI services, and the server has its newest version by itself.
+    pub fn is_there(self) -> bool {
+        !crate::IN_A_PAGE || !matches!(self, Page::Ai | Page::Updates)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Page::Appearance => t("labels.theme", "Appearance"),
@@ -41,7 +46,7 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(170.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                for p in Page::ALL {
+                for p in Page::ALL.into_iter().filter(|p| p.is_there()) {
                     let b = egui::Button::selectable(*page == p, p.name()).min_size(vec2(170.0, 30.0)).wrap();
                     if ui.add(b).clicked() {
                         *page = p;
@@ -696,7 +701,7 @@ impl App {
             (t("helpDialog.view", "View"), Section::View, &view),
             (t("helpDialog.editor", "Editor"), Section::Editor, &editor),
         ] {
-            let actions: Vec<Action> = SHORTCUTS.iter().filter(|s| s.section == section).map(|s| s.action).collect();
+            let actions: Vec<Action> = SHORTCUTS.iter().filter(|s| s.section == section && s.action.is_there()).map(|s| s.action).collect();
             let actions: Vec<Action> = actions.into_iter().filter(|a| wanted.has(a.plain_name(), &self.all_keys(*a))).collect();
             let rows: Vec<Fixed> = rows.iter().filter(|r| !r.2.is_empty() && wanted.has(plain(r.0, r.1), r.2)).copied().collect();
             if actions.is_empty() && rows.is_empty() {
