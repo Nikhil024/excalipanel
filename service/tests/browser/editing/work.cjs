@@ -16,20 +16,20 @@ module.exports = ({ scenario, api, values, named, shot, add, rename, connect, in
     const steps = (m) => all(m.flows[f.id].steps);
     await c.click('Introduction');
     await c.type('Buying something');
-    await c.press('Enter');
+    await c.press('Tab');
     // what's selected on the diagram is what a step is about
     await c.select('Shopper');
     await c.select('Shop', { more: true });
     await c.click('Add “');
     await c.type('Orders');
-    await c.press('Enter');
+    await c.press('Tab');
     await x.has(c, 'a message', (m) => steps(m).some((s) => s.kind === 'message' && s.title === 'Orders' && s.connection === 'buys'));
     await c.click('Conclusion');
     await c.type('Done');
-    await c.press('Enter');
+    await c.press('Tab');
     await c.click('Step 2:');
     await c.click('Add alternatives to this step');
-    await x.has(c, 'two ways', (m) => steps(m).some((s) => s.paths?.length === 2));
+    await x.has(c, 'two ways', (m) => steps(m).some((s) => s.paths?.length === 2 && s.paths[0].steps[0].title === 'Orders'));
     await shot(c, '502-a-flow');
     await c.press('Control+z');
     await x.has(c, 'one way again', (m) => !steps(m).some((s) => s.paths));

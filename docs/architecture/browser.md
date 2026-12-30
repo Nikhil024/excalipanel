@@ -11,6 +11,9 @@ filters, import and export. Others see what you do at once, wherever they are, a
 as in the app.
 
 ![In the dark, as the computer has it](screenshots/501-in-the-dark.png)
+![A flow is told](screenshots/503-a-flow-is-told.png)
+![A proposal](screenshots/509-a-proposal.png)
+![Something to decide before it's merged](screenshots/510-to-decide.png)
 
 ## What's different
 
@@ -57,7 +60,7 @@ What can't be in a page isn't shown, instead of failing once it's clicked.
 
 Keys are called by their names on Windows and Linux. On a Mac it's `Cmd` where it says `Ctrl`.
 
-It was only tried with Chromium. It needs WebAssembly and WebGL 2, which Firefox and Safari have too, but nobody has looked at it there yet, nor with a real phone or tablet.
+It was only tried with Chromium. It needs WebAssembly and WebGL, which Firefox and Safari have too, but nobody has looked at it there yet, nor with a real phone or tablet.
 
 ## For whoever runs the server
 
@@ -75,11 +78,11 @@ the files are packed even smaller. It takes about ten minutes and 4 GB of memory
 
 | | Size |
 |---|---|
-| The program | SIZE_RAW |
-| As it's sent, with Brotli | SIZE_BR |
-| With gzip | SIZE_GZ |
+| The program | 16.9 MB |
+| As it's sent, with Brotli | 4.7 MB |
+| With gzip | 6.6 MB |
 
-It's fetched once for each version, and comes from the browser's memory after that. Half a megabyte of it are fonts, which are in it so that everybody sees the same.
+It's fetched once for each version, and comes from the browser's memory after that. One and a half megabytes of the program are fonts, which are in it so that everybody sees the same.
 
 If people reach your server at home without `https`, all but what's in the table above works.
 
