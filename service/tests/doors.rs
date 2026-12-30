@@ -80,6 +80,8 @@ impl Browser<'_> {
 #[test]
 fn an_organization_is_at_its_own_name() {
     let c = company("names");
+    // from the first name on that somebody has, all others lead nowhere
+    proven(&c, &c.dan, &c.other, "other.example");
     // until it's shown to be theirs it leads nowhere
     let h = c.ann.send("POST", &c.at("/hosts"), Some(json!({ "host": "Diagrams.Acme.Example." }))).ok();
     assert_eq!((h["host"].as_str(), h["record"].as_str()), (Some(HOST), Some("_excalipanel.diagrams.acme.example")));
@@ -181,6 +183,8 @@ fn strangers_stay_strangers_at_a_name() {
 #[test]
 fn a_name_goes_with_the_domain() {
     let c = company("moved");
+    proven(&c, &c.dan, &c.other, "other.example");
+    let kept = c.dns.all.lock().unwrap().clone();
     proven(&c, &c.ann, &c.o, HOST);
     for bad in ["127.0.0.1", "localhost", "gmail.com", "a b.example", ""] {
         assert_eq!(c.ann.send("POST", &c.at("/hosts"), Some(json!({ "host": bad }))).status, 400, "{bad}");
@@ -193,7 +197,7 @@ fn a_name_goes_with_the_domain() {
     let ask = |d: &str| http("GET", &format!("{}/certificates/allowed?domain={d}", c.s.address), &[], None).status;
     assert_eq!((ask(HOST), ask("nobody.example"), ask("127.0.0.1")), (200, 404, 200), "that's what a proxy asks before it gets a certificate");
     // the record goes, and three days later so does the name
-    c.dns.all.lock().unwrap().as_mut().unwrap().clear();
+    *c.dns.all.lock().unwrap() = kept;
     c.s.pass(8 * DAY);
     c.s.s.look_at_hosts().unwrap();
     assert_eq!(ask(HOST), 200);
@@ -204,7 +208,7 @@ fn a_name_goes_with_the_domain() {
     assert_eq!((ask(HOST), at(&c, HOST, "", "GET", "/", &[], None).status), (404, 421));
     // Dan has the domain now, so the name is his
     let dan = c.s.user("Dan");
-    let v = dan.get(&format!("/organizations/{}/doors", c.other)).ok()["hosts"][0].clone();
+    let v = dan.get(&format!("/organizations/{}/doors", c.other)).ok()["hosts"].as_array().unwrap().iter().find(|h| h["host"] == HOST).unwrap().clone();
     c.dns.all.lock().unwrap().as_mut().unwrap().insert(v["record"].as_str().unwrap().into(), vec![v["value"].as_str().unwrap().into()]);
     dan.send("POST", &format!("/organizations/{}/hosts/{id}/check", c.other), Some(json!({}))).ok();
     assert_eq!(ask(HOST), 200);
