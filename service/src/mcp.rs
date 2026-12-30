@@ -9,7 +9,7 @@ use crate::error::{Error, checked};
 use crate::keys::{Key, Level, Meter};
 use crate::orgs::caller;
 use crate::policy::Right;
-use crate::{Service, new_id};
+use crate::{request, Service, new_id};
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -122,7 +122,7 @@ async fn asked(State(s): State<App>, headers: HeaderMap, b: Body) -> Response {
         return r;
     }
     let Ok(_turn) = s.asked.turn().await else { return Error::TooMany.into_response() };
-    let done = tokio::task::spawn_blocking(move || answer(&s, &k, &method, &m["params"]).map_or_else(|(code, e)| fail(&id, code, &e), |v| json!({ "jsonrpc": "2.0", "id": id, "result": v }))).await;
+    let done = tokio::task::spawn_blocking(request::carried(move || answer(&s, &k, &method, &m["params"]).map_or_else(|(code, e)| fail(&id, code, &e), |v| json!({ "jsonrpc": "2.0", "id": id, "result": v })))).await;
     match done {
         Ok(v) => Json(v).into_response(),
         Err(e) => Error::Broken(format!("an assistant's call: {e}")).into_response(),
@@ -189,12 +189,15 @@ impl Seen {
 impl Service {
     fn tool(&self, k: &Key, tool: &str, args: &Value) -> Result<Value, String> {
         if tool == "list_projects" {
+            request::note(|n| n.action = Some("organization.searched"));
             return self.projects(k).map_err(said);
         }
         let l = checked(args["project"].as_str().map(str::trim).unwrap_or_default()).map_err(|_| "project has to be the id of a landscape from list_projects".to_string())?;
         let changes = only_reads(tool) == Some(false);
+        request::note(|n| (n.action, n.landscape, n.denied) = (Some("landscape.read"), Some(l.clone()), true));
         let c = caller(&self.store.db(), &l, &k.id).map_err(said)?;
         c.check(if changes { Right::Change } else { Right::Browse }).map_err(said)?;
+        request::note(|n| n.denied = false);
         if tool == "undo_model_change" {
             return self.undo_for(k, &l).map_err(said)?.ok_or_else(|| "There's nothing of yours to take back, or somebody changed the landscape since".into());
         }

@@ -148,7 +148,8 @@ pub(crate) fn enter(t: &Connection, organization: &str, user: &str, g: &Given, b
     )?;
     let mut q = t.prepare_cached("UPDATE invitations SET used = ?1, used_by = ?2 WHERE organization = ?3 AND used IS NULL AND revoked IS NULL AND email = (SELECT email FROM users WHERE id = ?2) RETURNING id")?;
     let settled: Vec<Id> = q.query_map(params![now, user, organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    settled.iter().try_for_each(|i| mail::take_back(t, &format!("invitation/{i}/")))
+    settled.iter().try_for_each(|i| mail::take_back(t, &format!("invitation/{i}/")))?;
+    crate::audit::joined(t, organization, user, g.role, by, now)
 }
 
 /// What somebody invited others to is off, as they may do less than they did then.
@@ -354,6 +355,10 @@ impl Service {
 
     /// Those that wait for whoever asks.
     pub fn my_invitations(&self, me: &Me) -> Result<Vec<Value>> {
+        if me.alone {
+            // whoever says who they are is only believed in one organization, where they are already
+            return Ok(vec![]);
+        }
         let db = self.store.db();
         let q = "SELECT i.id, i.role, i.ends, o.name, u.name FROM invitations i JOIN organizations o ON o.id = i.organization JOIN names u ON u.id = i.made_by
             WHERE i.email = ? AND i.used IS NULL AND i.revoked IS NULL AND i.ends > ? ORDER BY i.created";
@@ -375,6 +380,9 @@ impl Service {
             Ok((o, r.get::<_, String>(4)?, state_of(r.get(8)?, r.get(9)?, r.get(10)?, now), r.get::<_, Option<String>>(11)?))
         }).optional()?;
         let no = |state, s: String| Ok(Err((state, s)));
+        if me.alone {
+            return no("other-address", "You signed in with the single sign-on of an organization, which counts only there. Sign in the other way to take this.".into());
+        }
         let Some((o, email, state, used_by)) = found else {
             return no("unknown", "There's no such invitation. Look whether the whole address was copied, or ask for a new one.".into());
         };
@@ -406,6 +414,7 @@ impl Service {
                 return Err(Error::Conflict("This invitation was used already.".into()));
             }
             mail::take_back(t, &format!("invitation/{}/", o.id))?;
+            crate::request::note(|n| n.organization = Some(o.organization.clone()));
             if !already {
                 enter(t, &o.organization, &me.user, &Given { role: o.role, everywhere: o.everywhere, grants: &o.grants }, None, now)?;
             }

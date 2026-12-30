@@ -18,6 +18,8 @@ const PAGE: &str = include_str!("../web/admin/index.html");
 const SCRIPT: &str = include_str!("../web/admin/app.js");
 const STYLE: &str = include_str!("../web/admin/app.css");
 const PROGRAMS: &str = include_str!("../web/admin/programs.js");
+const SIGN_IN: &str = include_str!("../web/admin/sso.js");
+const AUDIT: &str = include_str!("../web/admin/audit.js");
 const ASSISTANTS: &str = include_str!("../web/admin/assistants.js");
 const REFERENCE: &str = include_str!("../web/admin/reference.js");
 const ICON: &str = include_str!("../web/admin/icon.svg");
@@ -27,18 +29,20 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes()];
+    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 
 pub fn routes() -> Router<App> {
     let mut r = Router::new();
     // which page it is, is up to the script
-    for p in ["/", "/account", "/proposals", "/assistants/new", "/reference", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
+    for p in ["/", "/account", "/proposals", "/assistants/new", "/reference", "/sign-in/choose", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
         r = r.route(p, get(page));
     }
     r.route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
         .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
+        .route("/admin/sso.js", get(async || file("text/javascript; charset=utf-8", SIGN_IN)))
+        .route("/admin/audit.js", get(async || file("text/javascript; charset=utf-8", AUDIT)))
         .route("/admin/assistants.js", get(async || file("text/javascript; charset=utf-8", ASSISTANTS)))
         .route("/admin/reference.js", get(async || file("text/javascript; charset=utf-8", REFERENCE)))
         .route("/admin/app.css", get(async || file("text/css; charset=utf-8", STYLE)))
@@ -59,13 +63,15 @@ async fn page() -> Response {
 /// What a page has to know of the server. Who one signs in with isn't a secret, the rest is for those who are signed in.
 async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Result<Json<Value>> {
     let provider = s.identity.provider().map(str::to_string);
+    let t = s.clone();
+    let sso = apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active)", [], |r| r.get::<_, bool>(0))?)).await?;
     let me = match who {
         Ok(Who(me)) => me,
-        Err(Error::SignIn) => return Ok(Json(json!({ "provider": provider, "signedIn": false }))),
+        Err(Error::SignIn) => return Ok(Json(json!({ "provider": provider, "sso": sso, "signedIn": false }))),
         Err(e) => return Err(e),
     };
     apart(move || {
-        Ok(Json(json!({ "provider": provider, "signedIn": true, "address": s.config.address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
+        Ok(Json(json!({ "provider": provider, "sso": sso, "signedIn": true, "address": s.config.address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
     }).await
 }
 
@@ -75,7 +81,7 @@ fn escaped(s: &str) -> String {
 
 /// Whoever comes back from signing in with a browser gets a page if it went wrong, and not what programs are told.
 pub async fn told(r: Request, next: Next) -> Response {
-    let html = r.uri().path().starts_with("/sign-in") && r.headers().get(header::ACCEPT).and_then(|h| h.to_str().ok()).is_some_and(|a| a.contains("text/html"));
+    let html = ["/sign-in", "/saml"].iter().any(|p| r.uri().path().starts_with(p)) && r.headers().get(header::ACCEPT).and_then(|h| h.to_str().ok()).is_some_and(|a| a.contains("text/html"));
     let a = next.run(r).await;
     if !html || a.status().is_success() || a.status().is_redirection() {
         return a;

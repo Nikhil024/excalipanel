@@ -98,7 +98,7 @@ impl std::fmt::Display for Trouble {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str(match self {
             Trouble::Away(e) => e,
-            Trouble::SignedOut => "You aren't signed in there any more",
+            Trouble::SignedOut => "You have to sign in there again",
             Trouble::NotThere => "It isn't there any more, or it isn't for you any more",
             Trouble::No(_, m, _) => m,
         })
@@ -169,6 +169,8 @@ pub(crate) fn trouble(status: u16, body: &[u8]) -> Trouble {
     // something else than the server may answer, such as a proxy
     match status {
         401 if v["error"] == "sign-in" => Trouble::SignedOut,
+        // an organization needs its single sign-on, which hasn't been done yet or is too long ago
+        403 if v["error"] == "sso" => Trouble::SignedOut,
         404 if v["error"] == "not-found" => Trouble::NotThere,
         500.. | 429 => Trouble::Away(if said.is_empty() { format!("The server answered with error {status}") } else { said }),
         _ => Trouble::No(status, if said.is_empty() { format!("The server answered with error {status}") } else { said }, v),

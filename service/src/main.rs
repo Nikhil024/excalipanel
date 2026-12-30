@@ -13,6 +13,11 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
   excalipanel-server recover <file> <landscape> <time> <to>
                                               writes a landscape as it was at a time, such as 2026-12-29T15:00:00Z, to an
                                               .excalipanel file. Nothing on the server changes
+  excalipanel-server without-sso <organization>
+                                              lets the people of an organization in again without its single sign-on, if
+                                              that fails and nobody there can. Its id is in the address of its page
+  excalipanel-server make-admin <organization> <address>
+                                              makes a member an admin, if there's none left who gets in
 
 What's set is in service/README.md.";
 
@@ -57,6 +62,17 @@ fn run(args: &[&str]) -> Result<(), String> {
             let (p, seq) = backups::as_it_was(&PathBuf::from(file), landscape, time).map_err(said)?;
             excalidraw_rs::app::write_file(&to, p.to_file().as_bytes()).map_err(|e| e.to_string())?;
             println!("Written as it was after change {seq}, with {} objects and {} diagrams. The server wasn't changed.", p.model.objects.len(), p.model.diagrams.len());
+            Ok(())
+        }
+        ["without-sso", organization] => {
+            let s = Service::open(config()?, real_clock()).map_err(said)?;
+            s.lift_sso(organization).map_err(said)?;
+            println!("People get in without single sign-on again. It can still be used, and an admin can have it be needed once more.");
+            Ok(())
+        }
+        ["make-admin", organization, email] => {
+            Service::open(config()?, real_clock()).map_err(said)?.make_admin(organization, email).map_err(said)?;
+            println!("{email} is an admin now.");
             Ok(())
         }
         _ => {

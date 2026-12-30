@@ -250,7 +250,9 @@ impl Service {
             if now as u64 != seq {
                 return Err(Error::Conflict("The landscape was changed just now. Look at it again before you copy it.".into()));
             }
-            add_landscape(t, &c.to, by.there, Some(&format!("copy-{}", c.request)), &p, self.now())
+            let id = add_landscape(t, &c.to, by.there, Some(&format!("copy-{}", c.request)), &p, self.now())?;
+            crate::audit::arrived(t, &c.to, by.there, &id, self.now())?;
+            Ok(id)
         })
     }
 }

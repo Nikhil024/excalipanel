@@ -47,6 +47,8 @@ pub enum Refused {
     NoAddress,
     NoConnection,
     TooSlow,
+    /// It answered with something else than what was asked for.
+    Answered,
 }
 
 impl Refused {
@@ -55,6 +57,7 @@ impl Refused {
             Refused::NoAddress => "no-address",
             Refused::NoConnection => "no-connection",
             Refused::TooSlow => "too-slow",
+            Refused::Answered => "answered",
         }
     }
 }
@@ -154,20 +157,35 @@ impl Outside {
         Ok(u)
     }
 
+    fn client(&self, known: Known, excepted: bool) -> std::result::Result<Client, Refused> {
+        // it goes to the very addresses that were looked at. Asked anew, the name could stand for something else a moment later
+        Client::builder().dns_resolver(Arc::new(known)).no_proxy().redirect(redirect::Policy::none()).https_only(!excepted).connect_timeout(CONNECTING).timeout(ALL).user_agent("Excalipanel")
+            .build().map_err(|_| Refused::NoConnection)
+    }
+
+    /// Loads a text that isn't longer than it may be.
+    pub async fn get(&self, url: &str, most: usize) -> std::result::Result<String, Refused> {
+        let (u, excepted) = self.read(url).map_err(|_| Refused::NoAddress)?;
+        let client = self.client(Known(self.addresses(&u, excepted).await?), excepted)?;
+        let failed = |e: reqwest::Error| if e.is_timeout() { Refused::TooSlow } else { Refused::NoConnection };
+        let mut a = client.get(u).send().await.map_err(failed)?;
+        if !a.status().is_success() {
+            return Err(Refused::Answered);
+        }
+        let mut out = vec![];
+        while let Some(c) = a.chunk().await.map_err(failed)? {
+            if out.len() + c.len() > most {
+                return Err(Refused::Answered);
+            }
+            out.extend_from_slice(&c);
+        }
+        String::from_utf8(out).map_err(|_| Refused::Answered)
+    }
+
     /// Sends something, and gives the status of the answer. Nothing else of it is looked at, and nothing it leads to.
     pub async fn post(&self, url: &str, headers: [(&'static str, String); 3], body: String) -> std::result::Result<u16, Refused> {
         let (u, excepted) = self.read(url).map_err(|_| Refused::NoAddress)?;
-        let known = Known(self.addresses(&u, excepted).await?);
-        let client = Client::builder()
-            // it goes to the very addresses that were looked at. Asked anew, the name could stand for something else a moment later
-            .dns_resolver(Arc::new(known))
-            .no_proxy()
-            .redirect(redirect::Policy::none())
-            .https_only(!excepted)
-            .connect_timeout(CONNECTING)
-            .timeout(ALL)
-            .user_agent("Excalipanel")
-            .build().map_err(|_| Refused::NoConnection)?;
+        let client = self.client(Known(self.addresses(&u, excepted).await?), excepted)?;
         let r = headers.into_iter().fold(client.post(u), |r, (k, v)| r.header(k, v)).header("content-type", "application/json").body(body);
         r.send().await.map(|a| a.status().as_u16()).map_err(|e| if e.is_timeout() { Refused::TooSlow } else { Refused::NoConnection })
     }

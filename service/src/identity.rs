@@ -3,7 +3,8 @@
 
 use crate::config::{Config, Provider};
 use crate::error::{Error, Result};
-use crate::{Service, new_id, print_of, secret};
+use crate::sso::{Proof, only_here};
+use crate::{Service, audit, new_id, print_of, secret};
 use axum::http::{HeaderMap, header};
 use excalidraw_rs::architecture::Id;
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
@@ -32,6 +33,9 @@ pub struct Me {
     pub name: String,
     pub email: String,
     pub session: Id,
+    /// Whether they came by the single sign-on of an organization and by nothing else, so that they're nobody outside of it.
+    #[serde(skip)]
+    pub alone: bool,
     /// Whether it came with a cookie, which a browser sends by itself.
     #[serde(skip)]
     pub by_cookie: bool,
@@ -68,6 +72,7 @@ struct Begun {
 struct Handoff {
     user: Id,
     app: Waiting,
+    proof: Option<Proof>,
     time: i64,
 }
 
@@ -122,12 +127,13 @@ impl Identity {
         let (url, state, nonce) = ask.url();
         let mut begun = self.begun.lock().unwrap_or_else(|e| e.into_inner());
         begun.retain(|_, b| now - b.time < PATIENCE);
-        if begun.len() > 10_000 {
-            return Err(Error::TooMany);
+        if begun.len() >= 20_000
+            && let Some(oldest) = begun.iter().min_by_key(|(_, b)| b.time).map(|(k, _)| k.clone())
+        {
+            // whoever comes in large numbers doesn't keep all others out
+            begun.remove(&oldest);
         }
-        // only to a page of this server. Browsers leave out some characters, which would make another address of it
-        let next = if next.starts_with('/') && !next.starts_with("//") && next.bytes().all(|b| b.is_ascii_graphic() && b != b'\\') { next } else { "/" };
-        begun.insert(state.secret().clone(), Begun { nonce, verifier, next: next.into(), app, time: now });
+        begun.insert(state.secret().clone(), Begun { nonce, verifier, next: only_here(next).into(), app, time: now });
         Ok((url.to_string(), state.secret().clone()))
     }
 }
@@ -168,25 +174,36 @@ impl Service {
         let name = claims.name().and_then(|n| n.get(None)).map(|n| n.as_str().trim().to_string()).filter(|n| !n.is_empty());
         let user = self.known_user(claims.issuer().as_str(), claims.subject().as_str(), &email, name.as_deref())?;
         if let Some(app) = begun.app {
-            let code = secret();
-            let to = format!("http://127.0.0.1:{}/signed-in?code={code}&state={}", app.port, app.state);
-            let mut all = self.identity.handoffs.lock().unwrap_or_else(|e| e.into_inner());
-            all.retain(|_, h| now - h.time < HANDOFF);
-            all.insert(print_of(&code), Handoff { user, app, time: now });
-            return Ok(Signed::App(to));
+            return Ok(Signed::App(self.hand_over(user, app, None)));
         }
         let token = self.add_session(&user, device)?;
         Ok(Signed::Browser { token, next: begun.next })
     }
 
-    /// The app fetches its session, once, with what only it knows.
-    pub fn hand_off(&self, code: &str, verifier: &str) -> Result<String> {
+    /// Gives where the app waits for somebody who's signed in now, with something to fetch the session with.
+    pub(crate) fn hand_over(&self, user: Id, app: Waiting, proof: Option<Proof>) -> String {
+        let (code, now) = (secret(), self.now());
+        let to = format!("http://127.0.0.1:{}/signed-in?code={code}&state={}", app.port, app.state);
+        let mut all = self.identity.handoffs.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|_, h| now - h.time < HANDOFF);
+        all.insert(print_of(&code), Handoff { user, app, proof, time: now });
+        to
+    }
+
+    /// The app fetches its session, once, with what only it knows. If it has one of the same person already, as `had`, single sign-on only
+    /// makes that good for more.
+    pub fn hand_off(&self, code: &str, verifier: &str, had: Option<&str>) -> Result<String> {
         use base64::Engine;
         use sha2::Digest;
         let h = self.identity.handoffs.lock().unwrap_or_else(|e| e.into_inner()).remove(&print_of(code));
         let made = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(verifier.as_bytes()));
         let h = h.filter(|h| self.now() - h.time < HANDOFF && h.app.challenge == made).ok_or(Error::SignIn)?;
-        self.add_session(&h.user, &h.app.device)
+        let Some(p) = &h.proof else { return self.add_session(&h.user, &h.app.device) };
+        if let Some((token, me)) = had.and_then(|t| Some((t, self.who_has(t, false).ok()?))).filter(|x| x.1.user == h.user) {
+            self.prove(&me, p)?;
+            return Ok(token.into());
+        }
+        self.add_proven_session(&h.user, &h.app.device, p)
     }
 
     /// Somebody who was here before is found by what the provider calls them, and never by their address, which can become
@@ -195,9 +212,28 @@ impl Service {
         let now = self.now();
         self.store.all(|t| {
             let known: Option<String> = t.query_row("SELECT id FROM users WHERE issuer = ? AND subject = ?", params![issuer, subject], |r| r.get(0)).optional()?;
+            // they were only known by the single sign-on of an organization, which doesn't use that any more. Else they'd be strangers to it now
+            let q = "SELECT u.id FROM users u JOIN members m ON m.user = u.id JOIN domains d ON d.organization = m.organization AND d.proven IS NOT NULL
+                WHERE u.email = ?1 COLLATE NOCASE AND u.issuer = 'saml:' || m.organization AND d.domain = ?2
+                AND NOT EXISTS (SELECT 1 FROM sso s WHERE s.organization = m.organization AND s.active)";
+            let left: Vec<Id> = t.prepare_cached(q)?.query_map([email, crate::mail::domain_of(email)], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             if let Some(id) = known {
                 t.execute("UPDATE users SET email = ? WHERE id = ?", params![email, id])?;
+                // they're in there as somebody else, whom nobody can be any more. What they may do goes over to who they are now
+                for other in left {
+                    let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND NOT EXISTS (SELECT 1 FROM members x WHERE x.organization = m.organization AND x.user = ?2)";
+                    let all: Vec<Id> = t.prepare_cached(q)?.query_map([&other, &id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                    for o in all {
+                        t.execute("UPDATE OR IGNORE team_members SET user = ?1 WHERE user = ?2 AND team IN (SELECT id FROM teams WHERE organization = ?3)", params![id, other, o])?;
+                        t.execute("UPDATE OR IGNORE grants SET user = ?1 WHERE user = ?2 AND landscape IN (SELECT id FROM landscapes WHERE organization = ?3)", params![id, other, o])?;
+                        t.execute("UPDATE members SET user = ?1 WHERE user = ?2 AND organization = ?3", params![id, other, o])?;
+                    }
+                }
                 return Ok(id);
+            }
+            if let [id] = &left[..] {
+                t.execute("UPDATE users SET issuer = ?, subject = ?, email = ? WHERE id = ?", params![issuer, subject, email, id])?;
+                return Ok(id.clone());
             }
             let id = new_id();
             let name: String = name.unwrap_or(email.split('@').next().unwrap_or(email)).chars().filter(|c| !c.is_control()).take(80).collect();
@@ -207,13 +243,45 @@ impl Service {
     }
 
     pub fn add_session(&self, user: &str, device: &str) -> Result<String> {
-        let (token, now) = (secret(), self.now());
+        self.begin_session(user, device, None)
+    }
+
+    /// A session for somebody who came by the single sign-on of an organization. It's good for nothing else.
+    pub(crate) fn add_proven_session(&self, user: &str, device: &str, p: &Proof) -> Result<String> {
+        self.begin_session(user, device, Some(p))
+    }
+
+    fn begin_session(&self, user: &str, device: &str, proof: Option<&Proof>) -> Result<String> {
+        let (token, id, now) = (secret(), new_id(), self.now());
         let device: String = device.chars().filter(|c| !c.is_control()).take(120).collect();
-        let db = self.store.db();
-        db.execute("DELETE FROM sessions WHERE ends < ?1 OR seen < ?1 - ?2", params![now, UNUSED])?;
-        db.execute("INSERT INTO sessions (print, id, user, device, created, seen, ends) VALUES (?, ?, ?, ?, ?, ?, ?)", params![print_of(&token), new_id(), user, device, now, now, now + LONGEST])?;
-        db.execute("UPDATE members SET seen = ? WHERE user = ?", params![now, user])?;
+        self.store.all(|t| {
+            t.execute("DELETE FROM sessions WHERE ends < ?1 OR seen < ?1 - ?2", params![now, UNUSED])?;
+            let ends = proof.map_or(i64::MAX, |p| p.ends).min(now + LONGEST);
+            let q = "INSERT INTO sessions (print, id, user, device, created, seen, ends, alone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+            t.execute(q, params![print_of(&token), id, user, device, now, now, ends, proof.is_some()])?;
+            if let Some(p) = proof {
+                t.execute("INSERT INTO proofs (session, organization, ends) VALUES (?, ?, ?)", params![id, p.organization, p.ends])?;
+            }
+            let only = proof.map(|p| p.organization.as_str());
+            t.execute("UPDATE members SET seen = ?1 WHERE user = ?2 AND (?3 IS NULL OR organization = ?3)", params![now, user, only])?;
+            audit::signed_in(t, user, only, &device, now)
+        })?;
         Ok(token)
+    }
+
+    /// Has a session that's there already be good for an organization that needs its single sign-on.
+    pub(crate) fn prove(&self, me: &Me, p: &Proof) -> Result<()> {
+        let now = self.now();
+        self.store.all(|t| {
+            t.execute("INSERT INTO proofs (session, organization, ends) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET ends = excluded.ends", params![me.session, p.organization, p.ends])?;
+            if me.alone {
+                t.execute("UPDATE sessions SET ends = max(ends, min(?, created + ?)) WHERE id = ?", params![p.ends, LONGEST, me.session])?;
+            }
+            let device: String = t.query_row("SELECT device FROM sessions WHERE id = ?", [&me.session], |r| r.get(0))?;
+            audit::signed_in(t, &me.user, Some(&p.organization), &device, now)
+        })?;
+        self.hub.rights_changed(&p.organization, Some(&me.user));
+        Ok(())
     }
 
     /// Who a request comes from.
@@ -227,13 +295,14 @@ impl Service {
     pub fn who_has(&self, token: &str, by_cookie: bool) -> Result<Me> {
         let (now, print) = (self.now(), print_of(token));
         let db = self.store.db();
-        let q = "SELECT s.user, u.name, u.email, s.id, s.seen FROM sessions s JOIN users u ON u.id = s.user WHERE s.print = ?1 AND s.ends > ?2 AND s.seen > ?2 - ?3";
-        let found = db.query_row(q, params![print, now, UNUSED], |r| Ok((Me { user: r.get(0)?, name: r.get(1)?, email: r.get(2)?, session: r.get(3)?, by_cookie }, r.get::<_, i64>(4)?))).optional()?;
+        let q = "SELECT s.user, u.name, u.email, s.id, s.seen, s.alone FROM sessions s JOIN users u ON u.id = s.user WHERE s.print = ?1 AND s.ends > ?2 AND s.seen > ?2 - ?3";
+        let found = db.query_row(q, params![print, now, UNUSED], |r| Ok((Me { user: r.get(0)?, name: r.get(1)?, email: r.get(2)?, session: r.get(3)?, alone: r.get(5)?, by_cookie }, r.get::<_, i64>(4)?))).optional()?;
         let (me, seen) = found.ok_or(Error::SignIn)?;
         // not with every request
         if now - seen > 5 * 60 * 1000 {
             db.execute("UPDATE sessions SET seen = ? WHERE print = ?", params![now, print])?;
-            db.execute("UPDATE members SET seen = ? WHERE user = ?", params![now, me.user])?;
+            let q = "UPDATE members SET seen = ?1 WHERE user = ?2 AND (NOT ?3 OR organization IN (SELECT organization FROM proofs WHERE session = ?4))";
+            db.execute(q, params![now, me.user, me.alone, me.session])?;
         }
         Ok(me)
     }
@@ -247,8 +316,8 @@ impl Service {
 
     pub fn sessions(&self, me: &Me) -> Result<Vec<SessionInfo>> {
         let db = self.store.db();
-        let mut q = db.prepare_cached("SELECT id, device, created, seen FROM sessions WHERE user = ? AND ends > ? ORDER BY seen DESC, id")?;
-        let rows = q.query_map(params![me.user, self.now()], |r| {
+        let mut q = db.prepare_cached("SELECT id, device, created, seen FROM sessions WHERE user = ?1 AND ends > ?2 AND (NOT ?3 OR id = ?4) ORDER BY seen DESC, id")?;
+        let rows = q.query_map(params![me.user, self.now(), me.alone, me.session], |r| {
             let id: String = r.get(0)?;
             Ok(SessionInfo { this_one: id == me.session, id, device: r.get(1)?, created: r.get(2)?, seen: r.get(3)? })
         })?;
@@ -257,6 +326,10 @@ impl Service {
 
     /// Ends a session of one's own, or all but this one.
     pub fn end_session(&self, me: &Me, id: Option<&str>) -> Result<()> {
+        if me.alone && id != Some(me.session.as_str()) {
+            // where else somebody is signed in isn't for the organization that says who they are
+            return if id.is_some() { Err(Error::NotFound) } else { Ok(()) };
+        }
         let n = match id {
             Some(id) => self.store.db().execute("DELETE FROM sessions WHERE user = ? AND id = ?", params![me.user, id])?,
             None => self.store.db().execute("DELETE FROM sessions WHERE user = ? AND id <> ?", params![me.user, me.session])?.max(1),
@@ -267,6 +340,12 @@ impl Service {
     }
 
     pub fn change_me(&self, me: &Me, name: Option<&str>, preferences: Option<&serde_json::Value>) -> Result<()> {
+        if me.alone {
+            let own: bool = self.store.db().query_row("SELECT issuer LIKE 'saml:%' FROM users WHERE id = ?", [&me.user], |r| r.get(0))?;
+            if !own {
+                return Err(Error::NotAllowed("This is for all that you do here, and not only for this organization. Sign in without single sign-on to change it.".into()));
+            }
+        }
         let name = name.map(crate::orgs::named).transpose()?;
         if preferences.is_some_and(|p| !p.is_object() || p.to_string().len() > 20_000) {
             return Err(Error::Bad("These preferences can't be kept.".into()));

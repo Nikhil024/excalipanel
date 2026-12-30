@@ -21,7 +21,7 @@ fn pages_are_only_from_here() {
         assert!(csp.contains("default-src 'none'") && csp.contains("script-src 'self';") && csp.contains("style-src 'self';") && csp.contains("frame-ancestors 'none'") && !csp.contains("unsafe"), "{csp}");
         assert_eq!((a.header("x-content-type-options"), a.header("referrer-policy")), (Some("nosniff"), Some("no-referrer")));
     }
-    assert!(!first.contains("style=") && !first.contains("onclick") && !first.contains("<style") && first.matches("<script").count() == 4);
+    assert!(!first.contains("style=") && !first.contains("onclick") && !first.contains("<style") && first.matches("<script").count() == 6);
     let (js, css) = (get("/admin/app.js"), get("/admin/app.css"));
     let programs = get("/admin/programs.js").text + &get("/admin/assistants.js").text + &get("/admin/reference.js").text;
     assert_eq!((js.header("content-type"), css.header("content-type"), get("/admin/icon.svg").status), (Some("text/javascript; charset=utf-8"), Some("text/css; charset=utf-8"), 200));
@@ -42,7 +42,7 @@ fn pages_are_only_from_here() {
 fn a_page_knows_little_before_signing_in() {
     let c = company("about");
     let a = http("GET", &format!("{}/api/about", c.s.address), &[], None).ok();
-    assert_eq!(a, json!({ "provider": "Test", "signedIn": false }));
+    assert_eq!(a, json!({ "provider": "Test", "signedIn": false, "sso": false }));
     let olga = c.s.user("Olga");
     let of = |u: &User| u.get("/about").ok();
     assert_eq!((of(&c.ann)["operator"].as_bool(), of(&olga)["operator"].as_bool(), of(&c.ann)["mail"].as_bool()), (Some(false), Some(true), Some(true)));

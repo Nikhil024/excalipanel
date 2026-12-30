@@ -132,7 +132,7 @@ CREATE INDEX link_sessions_of ON link_sessions (link);
 CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 ", crate::keys::TABLES, crate::assistants::TABLES, crate::logs::TABLES, crate::hooks::TABLES, crate::v1::jobs::TABLES, "
 ALTER TABLE links ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;
-"];
+", crate::sso::TABLES, crate::audit::TABLES, crate::stream::TABLES];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
 pub const BETWEEN: u64 = 200;
@@ -252,7 +252,7 @@ impl Store {
             if d.seq.is_multiple_of(BETWEEN) {
                 checkpoint(t, landscape, d.seq, p, d.time)?;
             }
-            Ok(())
+            crate::audit::changed(t, landscape, user, d, &p.model.landscape.name)
         })
     }
 

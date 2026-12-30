@@ -143,6 +143,7 @@ C22, editing in a browser, is left out: the backlog has it as something to decid
 | Tickets | Where |
 |---|---|
 | I01 to I18: the API, clients, pipelines, webhooks, assistants | [Table](status-api.md), [for other programs](api.md), [assistants](assistants.md) |
+| E01, E02, E03, E10: single sign-on, links that need it, the audit log and sending it on | [Table](status-enterprise.md), [single sign-on](single-sign-on.md), [audit log](audit-log.md) |
 
 ## Later phases
 

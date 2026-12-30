@@ -1,13 +1,15 @@
 //! Links that show a landscape, or a part of it, to people who aren't members. Who makes them, what's kept of them, and [`reach`],
 //! which every request with one goes through. `docs/architecture/links.md` tells what they can and can't show.
 //!
-//! Nothing here asks who's signed in when a link is used: whoever has it sees the same.
+//! Nothing here asks who's signed in when a link is used: whoever has it sees the same. An organization can have everybody say who they are
+//! first (E02). They're a guest then, with a session for this one link, and still nobody in the organization.
 
 use crate::api::{App, apart, on_landscape};
 use crate::error::{Error, checked};
 use crate::orgs::{Caller, named, settings_of};
 use crate::policy::Right;
 use crate::shown::{Label, Shown, View};
+use crate::request::{self, Guest};
 use crate::{Service, new_id, print_of, secret};
 use argon2::password_hash::{PasswordHash, SaltString};
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
@@ -115,6 +117,8 @@ pub enum Shut {
     Ended,
     /// It has a password, which wasn't given yet or doesn't count any more.
     Password,
+    /// Whoever wants to look has to say who they are first, or somebody may who isn't them.
+    Sso,
     Wrong,
     TooMany,
     /// What it was for isn't there any more. How things are now is never shown instead.
@@ -149,6 +153,7 @@ impl IntoResponse for Shut {
             Shut::Unknown => (StatusCode::NOT_FOUND, "unknown", format!("This link doesn't work, or not any more. {ASK}")),
             Shut::Ended => (StatusCode::GONE, "ended", format!("This link was only for some time, and that's over. {ASK}")),
             Shut::Password => (StatusCode::UNAUTHORIZED, "password", "This link needs a password.".into()),
+            Shut::Sso => (StatusCode::UNAUTHORIZED, "sso", "Whoever looks at this has to sign in first, with the single sign-on of the organization that it's from.".into()),
             Shut::Wrong => (StatusCode::UNAUTHORIZED, "wrong-password", "That isn't the password.".into()),
             Shut::TooMany => (StatusCode::TOO_MANY_REQUESTS, "too-many", "That was tried too often. Try again in a quarter of an hour.".into()),
             Shut::Gone(m) => (StatusCode::GONE, "gone", format!("{m} {ASK}")),
@@ -298,6 +303,7 @@ pub fn known(s: &Service, token: &str) -> Result<Link, Shut> {
     if l.ends.is_some_and(|e| e <= s.now()) {
         return Err(Shut::Ended);
     }
+    request::note(|n| (n.organization, n.landscape, n.target) = (Some(l.organization.clone()), Some(l.landscape.clone()), Some(("link", l.id.clone(), l.name.clone()))));
     Ok(l)
 }
 
@@ -320,10 +326,27 @@ fn model_of(p: &Project, of: &Source) -> Result<(Model, Option<Label>), Shut> {
 /// out of what this gives. `session` is what somebody got for the password.
 pub fn reach(s: &Service, gate: &Gate, token: &str, session: Option<&str>) -> Result<(Link, Arc<Shown>), Shut> {
     let l = known(s, token)?;
-    if l.password.is_some() {
-        let q = "SELECT 1 FROM link_sessions WHERE print = ? AND link = ? AND ends > ?";
-        let fine = session.map(|x| s.store.db().query_row(q, params![print_of(x), l.id, s.now()], |_| Ok(())).optional()).transpose()?.flatten();
-        fine.ok_or(Shut::Password)?;
+    let mut guest = Guest::default();
+    {
+        let db = s.store.db();
+        let named = settings_of(&db, &l.organization)?.links_sso;
+        if named || l.password.is_some() {
+            let has = session.map(|x| said(&db, &l.id, x, s.now())).transpose()?.flatten();
+            if named {
+                // it's asked each time, as the organization can have thought better of somebody
+                let who = has.as_ref().and_then(|h| h.0.as_ref()).ok_or(Shut::Sso)?;
+                if !crate::sso::is_active(&db, &l.organization)? || !crate::sso::is_guest(&db, &l.organization, who)? {
+                    return Err(Shut::Sso);
+                }
+                guest.email = Some(who.clone());
+            }
+            if l.password.is_some() && !has.is_some_and(|h| h.1) {
+                return Err(Shut::Password);
+            }
+        }
+    }
+    if let Some(r) = request::now() {
+        let _ = r.guest.set(guest);
     }
     if l.gone {
         return Err(Shut::Gone(if matches!(l.source, Source::Version(_)) { VERSION_GONE } else { DRAFT_GONE }));
@@ -349,10 +372,38 @@ pub fn reach(s: &Service, gate: &Gate, token: &str, session: Option<&str>) -> Re
     Ok((l, x))
 }
 
-/// Gives a session for the right password. `from` is the address that it's tried from.
-pub fn enter(s: &Service, gate: &Gate, token: &str, password: &str, from: &str) -> Result<String, Shut> {
+/// What a session for a link stands for: who that is, if they said so, and whether they know the password.
+fn said(db: &rusqlite::Connection, link: &str, session: &str, now: i64) -> Result<Option<(Option<String>, bool)>> {
+    let q = "SELECT who, password FROM link_sessions WHERE print = ? AND link = ? AND ends > ?";
+    Ok(db.query_row(q, params![print_of(session), link, now], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+}
+
+/// Gives a session to somebody who said who they are. They aren't in the organization by that, and have no account.
+pub(crate) fn enter_as(s: &Service, token: &str, email: &str, until: Option<i64>) -> Result<String> {
+    let l = known(s, token).map_err(|e| match e {
+        Shut::Else(e) => e,
+        _ => Error::Conflict("This link doesn't work, or not any more. Ask whoever gave it to you for a new one.".into()),
+    })?;
+    let (now, session) = (s.now(), secret());
+    s.store.all(|t| {
+        if !crate::sso::is_guest(t, &l.organization, email)? {
+            return Err(Error::NotAllowed(format!("{email} isn't an address that this is shared with. Ask whoever gave you the link.")));
+        }
+        t.execute("DELETE FROM link_sessions WHERE ends <= ?", [now])?;
+        let ends = until.unwrap_or(i64::MAX).min(now + SESSION);
+        t.execute("INSERT INTO link_sessions (print, link, ends, who, password) VALUES (?, ?, ?, ?, 0)", params![print_of(&session), l.id, ends, email])?;
+        Ok(())
+    })?;
+    Ok(session)
+}
+
+/// Gives a session for the right password. `from` is the address that it's tried from. If they said who they are before, as `had`, that still counts.
+pub fn enter(s: &Service, gate: &Gate, token: &str, password: &str, from: &str, had: Option<&str>) -> Result<String, Shut> {
     let l = known(s, token)?;
     let now = s.now();
+    if let Some(r) = request::now() {
+        let _ = r.guest.set(Guest::default());
+    }
     let Some(hash) = &l.password else { return Err(Shut::Unknown) };
     gate.count_try(&l.id, from, now)?;
     let hash_ = PasswordHash::new(hash).map_err(|e| Error::Broken(format!("the password of a link: {e}")))?;
@@ -364,7 +415,9 @@ pub fn enter(s: &Service, gate: &Gate, token: &str, password: &str, from: &str) 
     let added = s.store.all(|t| {
         t.execute("DELETE FROM link_sessions WHERE ends <= ?", [now])?;
         // it can have been changed while this was worked out
-        Ok(t.execute("INSERT INTO link_sessions (print, link, ends) SELECT ?, id, ? FROM links WHERE id = ? AND password = ?", params![print_of(&session), now + SESSION, l.id, hash])?)
+        let q = "INSERT INTO link_sessions (print, link, ends, who) SELECT ?1, k.id, min(?2, COALESCE(h.ends, ?2)), h.who FROM links k LEFT JOIN link_sessions h ON h.print = ?5 AND h.link = k.id AND h.ends > ?6
+            WHERE k.id = ?3 AND k.password = ?4";
+        Ok(t.execute(q, params![print_of(&session), now + SESSION, l.id, hash, had.map(print_of), now])?)
     })?;
     if added == 1 { Ok(session) } else { Err(Shut::Wrong) }
 }

@@ -53,6 +53,21 @@ A link never shows something else instead, and least of all how things are now.
 | It's past its end | That it was only for some time |
 | It was revoked, never was there, links are turned off, or the landscape was deleted | That it doesn't work. Which of these it is isn't told |
 
+## Only for people who sign in
+
+An organization can have everybody who uses a link say who they are, with its [single sign-on](single-sign-on.md). **Whoever has a link has to sign in too** is in the settings, for its admins.
+
+![A link that asks who one is](screenshots/441-a-link-asks.png)
+
+- It goes for **all links**, also for those that are out already and those that people have open. Whoever looked without it sees nothing more, from that moment
+- People with an address at one of the organization's own domains can use links then, and those at other domains that are named there, such as those of a partner. The identity provider has to know them too, as
+  guests for example. Everybody else is refused
+- They're guests: they get no account, are in no list of people, and see what this one link shows and nothing else. For another link they sign in again, which most providers do without asking
+- It counts for eight hours, or for as long as the provider says. If a domain is taken out, its people are out at once
+- A link with a password still needs that too
+- Who looked at what is in the [audit log](audit-log.md)
+- In a page of somebody else there's only a button that opens the link in a tab, as nobody can sign in inside of another page
+
 ## Making and revoking them
 
 In the app: **Links for others…** in the menu next to the name of a shared landscape.

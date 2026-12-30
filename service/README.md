@@ -22,6 +22,9 @@ To try it first, without setting up anything: `cargo run --release -p excalipane
     EXCALIPANEL_DATA=/var/lib/excalipanel \
     target/release/excalipanel-server
 
+Besides this one, each organization can have a [single sign-on](../docs/architecture/single-sign-on.md) of its own, by SAML. This one is still needed: for whoever makes an organization, and for getting in if the other fails.
+If that happens and nobody in the organization can help, `excalipanel-server without-sso <organization>` lets its people in without it again, and `excalipanel-server make-admin <organization> <address>` names an admin.
+
 At the provider, add a client for a web application, with `https://diagrams.example.com/sign-in/back` as the address to come back to.
 
 | Variable | |
@@ -39,7 +42,7 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept |
 | `EXCALIPANEL_API_LIMITS` | How many requests the keys of an organization have in a minute: `read=600,write=180,import=10,export=30`, if nothing is said |
 | `EXCALIPANEL_AI`, `_AI_MODEL`, `_AI_KEY` | An AI that suggests descriptions, see [below](#ai). Without it there are no suggestions, and nothing goes out |
-| `EXCALIPANEL_WEBHOOKS_INSIDE` | Servers in your own network that [webhooks](../docs/architecture/api-events.md) may be sent to, with commas: `https://hooks.internal,http://localhost:9000`. All others have to be on the internet |
+| `EXCALIPANEL_WEBHOOKS_INSIDE` | Servers in your own network that [webhooks](../docs/architecture/api-events.md) and the [audit log](../docs/architecture/audit-log.md#sending-it-on) may be sent to, and the [metadata of identity providers](../docs/architecture/single-sign-on.md) loaded from, with commas: `https://hooks.internal,http://localhost:9000`. All others have to be on the internet |
 | `EXCALIPANEL_INSECURE` | `yes` to start without `https`, which only makes sense where nobody else can listen in |
 
 For Caddy, this is all:
@@ -87,7 +90,7 @@ Programs with a key can [have descriptions of connections suggested](../docs/arc
 - `excalipanel-server backup <file>` writes one while the server runs, and looks at whether it's whole. So does what's made each day. **Keep
   some on another computer**
 - `excalipanel-server check <file>` says whether one is whole
-- Secrets of [webhooks](../docs/architecture/api-events.md#how-the-secret-is-kept) aren't in it. They're made with the file `webhooks.key` in the data folder. Keep a copy of that somewhere else,
+- Secrets of [webhooks](../docs/architecture/api-events.md#how-the-secret-is-kept), and of where the audit log is sent, aren't in it. They're made with the file `webhooks.key` in the data folder. Keep a copy of that somewhere else,
   apart from the backups. Without it each webhook needs a new secret
 - To go back with everything: stop the server, put the file into the data folder as `server.db`, delete `server.db-wal` and `server.db-shm`, and
   start it
@@ -104,5 +107,5 @@ kept:
 
 ## What it's been tried with
 
-Linux, one process, a small identity provider that's part of the tests, and people made up by the tests. **No real identity provider, no
+Linux, one process, a small identity provider that's part of the tests, and people made up by the tests. A real Keycloak, for the single sign-on of an organization. **No other real identity provider, no
 proxy, and no load of many people.** Tests: `cargo test -p excalipanel-service`.

@@ -142,3 +142,7 @@ td code, td.end button { white-space: nowrap; }
 .operation h4 { margin: .5rem 0 0; font-size: 1rem; }
 .operation td, .operation th { vertical-align: top; }
 .method { display: inline-block; min-width: 4.2rem; font: 650 .8rem ui-monospace, monospace; }
+.stack { display: grid; gap: .9rem; }
+.how { list-style: decimal; padding-left: 1.4rem; display: grid; gap: .3rem; }
+.log td { vertical-align: top; }
+.log time { white-space: nowrap; }

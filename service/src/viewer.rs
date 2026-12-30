@@ -7,6 +7,7 @@ use crate::api::App;
 use crate::error::Error;
 use crate::hub::Event;
 use crate::links::{self, Gate, Shut};
+use crate::request;
 use crate::shown::Shown;
 use crate::store::digest;
 use axum::body::Bytes;
@@ -61,6 +62,7 @@ pub fn routes() -> Router<App> {
         .route("/view/{token}/model", get(model))
         .route("/view/{token}/diagrams/{d}", get(picture))
         .route("/view/{token}/events", get(events))
+        .route("/view/{token}/sso", get(leave).post(come_back))
         .route("/view/{token}/password", post(password).layer(DefaultBodyLimit::max(4096)))
         .route("/viewer/{edition}/{file}", get(file))
         .layer(Extension(Arc::new(Gate::default())))
@@ -102,11 +104,11 @@ async fn with<T: Send + 'static>(s: App, gate: Arc<Gate>, token: String, headers
     let session = headers.get(SESSION).and_then(|h| h.to_str().ok()).map(str::to_string);
     // however many ask, they leave room for the people who work here
     let Ok(_turn) = gate.clone().work.clone().acquire_owned().await else { return Err(Shut::TooMany) };
-    let done = tokio::task::spawn_blocking(move || {
+    let done = tokio::task::spawn_blocking(request::carried(move || {
         let (l, x) = links::reach(&s, &gate, &token, session.as_deref())?;
         // something that isn't in it isn't there, whatever else it may be
         f(&s, &l, &x).map_err(|e| if e == Error::NotFound { Shut::Else(e) } else { e.into() })
-    });
+    }));
     done.await.unwrap_or_else(|e| Err(Shut::Else(Error::Broken(format!("a task: {e}")))))
 }
 
@@ -198,10 +200,35 @@ pub(crate) fn from(e: &Extensions, headers: &HeaderMap) -> String {
 async fn password(State(s): State<App>, e: Extensions, Extension(g): Gated, Extension(few): Extension<Arc<Few>>, headers: HeaderMap, Path(t): Path<String>, b: Bytes) -> Response {
     let Ok(p) = serde_json::from_slice::<Password>(&b) else { return answer(Err::<(), _>(Shut::Else(Error::Bad("The password is missing.".into())))) };
     let from = from(&e, &headers);
+    let had = headers.get(SESSION).and_then(|h| h.to_str().ok()).map(str::to_string);
     let Ok(_one) = few.0.acquire().await else { return answer(Err::<(), _>(Shut::TooMany)) };
-    let done = tokio::task::spawn_blocking(move || links::enter(&s, &g, &t, &p.password, &from)).await;
+    let done = tokio::task::spawn_blocking(request::carried(move || links::enter(&s, &g, &t, &p.password, &from, had.as_deref()))).await;
     let done = done.unwrap_or_else(|e| Err(Shut::Else(Error::Broken(format!("a task: {e}")))));
     answer(done.map(|session| Json(json!({ "session": session }))))
+}
+
+/// Leads to where people say who they are.
+async fn leave(State(s): State<App>, Path(t): Path<String>) -> Response {
+    let (s2, t2) = (s.clone(), t.clone());
+    let found = tokio::task::spawn_blocking(request::carried(move || links::known(&s2, &t2))).await.unwrap_or_else(|e| Err(Shut::Else(Error::Broken(format!("a task: {e}")))));
+    fresh(match found {
+        Ok(l) => crate::sso::for_link(s, l.organization, t).await.unwrap_or_else(IntoResponse::into_response),
+        Err(e) => e.into_response(),
+    })
+}
+
+#[derive(Deserialize)]
+struct Code {
+    code: String,
+}
+
+/// Gives the page the session that somebody came back with. It was only told where to get it, as addresses are kept in many places.
+async fn come_back(State(s): State<App>, Path(t): Path<String>, Json(c): Json<Code>) -> Response {
+    let done = crate::api::apart(move || {
+        links::known(&s, &t).map_err(|_| Error::NotFound)?;
+        crate::sso::fetch(&s, &c.code)
+    }).await;
+    fresh(done.map_or_else(IntoResponse::into_response, |session| Json(json!({ "session": session })).into_response()))
 }
 
 /// Tells when something that this link shows was changed, and when it doesn't show anything any more. It never tells what it was, nor

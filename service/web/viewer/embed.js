@@ -23,8 +23,13 @@ function offer(title, about, label) {
 
 async function begin() {
   const r = await get('/about');
-  if (r.status === 401) return offer('This diagram needs a password', '', 'Enter it here');
   const a = await r.json();
+  if (r.status === 401 && a.error === 'sso') {
+    // nobody signs in inside of another page
+    words.replaceChildren(el('strong', {}, 'Sign in to look at this diagram'));
+    return cover.append(el('div', { class: 'row' }, inTab()));
+  }
+  if (r.status === 401) return offer('This diagram needs a password', '', 'Enter it here');
   if (!r.ok) {
     words.textContent = a.message;
     return;

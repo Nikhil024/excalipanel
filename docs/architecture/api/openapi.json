@@ -7230,6 +7230,13 @@
             "description": "What assistants may do in the name of whoever lets them in: `off`, `read` or `write`.",
             "type": "string"
           },
+          "auditDays": {
+            "default": 90,
+            "description": "For how many days it's kept who did what.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "editorsInvite": {
             "default": false,
             "description": "Whether editors may invite people. Admins always do.",
@@ -7238,6 +7245,14 @@
           "editorsShare": {
             "default": false,
             "type": "boolean"
+          },
+          "guestDomains": {
+            "default": [],
+            "description": "People with an address at one of these may use links then, besides those at the domains of the organization.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "integrations": {
             "default": false,
@@ -7252,6 +7267,11 @@
           "links": {
             "default": false,
             "description": "Whether there can be links to landscapes at all, and whether editors make them.",
+            "type": "boolean"
+          },
+          "linksSso": {
+            "default": false,
+            "description": "Whether whoever has a link also has to say who they are, by the single sign-on of the organization.",
             "type": "boolean"
           }
         },

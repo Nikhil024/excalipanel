@@ -749,9 +749,11 @@ function shut(e) {
   canvas.clear();
   document.querySelectorAll('header, main').forEach((x) => { x.hidden = true; });
   ['tree', 'side', 'way', 'tools', 'left', 'bar', 'title', 'label', 'said', 'zoom'].forEach((i) => $(i).replaceChildren());
+  if (e.word === 'sso') return signIn(!!session);
   if (e.word === 'password') {
-    const again = !!session;
-    keep(null);
+    // whoever said who they are just now hasn't been asked for it yet
+    const again = !!session && !signedIn;
+    signedIn = false;
     return password(again ? 'Enter the password again. It was changed, or it’s been a while.' : '');
   }
   message('Nothing to see here', e.message);
@@ -761,6 +763,43 @@ function message(title, text, ...more) {
   document.body.classList.add('waiting');
   $('message').hidden = false;
   $('message').replaceChildren(el('h1', {}, title), el('p', {}, text), ...more);
+}
+
+// ------------------------------------------------------- saying who one is
+
+let signedIn = false;
+const kept = place + '-view';
+
+/** What was in view is kept while somebody is away to sign in, as the address comes back with something else. */
+function leave() {
+  try {
+    sessionStorage.setItem(kept, location.hash);
+  } catch { /* then it begins with what comes first */ }
+  location.href = base + '/sso';
+}
+
+function signIn(again) {
+  keep(null);
+  const go = framed
+    ? el('a', { href: base + location.hash, target: '_blank', rel: 'noopener', class: 'button first' }, 'Open it in a tab')
+    : button('Sign in', { class: 'first', onclick: leave }, 'Sign in');
+  message('Sign in to look at this', (again ? 'It’s been a while, or it isn’t shared with everybody any more. ' : '')
+    + 'Whoever shares it wants to know who looks. You get no account by it, and see only this.' + (framed ? ' That can’t be done inside of another page.' : ''), el('p', {}, go));
+}
+
+/** Somebody comes back from signing in. What's in the address says where to get the session, once. */
+async function comeBack() {
+  const code = new URLSearchParams(location.hash.slice(1)).get('sso');
+  if (!code) return;
+  let hash = '';
+  try {
+    hash = sessionStorage.getItem(kept) || '';
+    sessionStorage.removeItem(kept);
+  } catch { /* as before */ }
+  history.replaceState(null, '', base + hash);
+  const r = await asked('/sso', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+  keep((await r.json()).session);
+  signedIn = true;
 }
 
 function password(why) {
@@ -910,4 +949,4 @@ addEventListener('keydown', (e) => {
 });
 
 paintTheme();
-begin();
+comeBack().catch(() => {}).then(begin);

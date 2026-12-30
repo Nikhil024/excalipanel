@@ -37,6 +37,16 @@ public final class Settings extends Thing {
         return this;
     }
 
+    /** For how many days it's kept who did what. */
+    public Long auditDays() {
+        return read("auditDays", Long.class);
+    }
+
+    public Settings auditDays(Long value) {
+        put("auditDays", value);
+        return this;
+    }
+
     /** Whether editors may invite people. Admins always do. */
     public Boolean editorsInvite() {
         return read("editorsInvite", Boolean.class);
@@ -53,6 +63,16 @@ public final class Settings extends Thing {
 
     public Settings editorsShare(Boolean value) {
         put("editorsShare", value);
+        return this;
+    }
+
+    /** People with an address at one of these may use links then, besides those at the domains of the organization. */
+    public List<String> guestDomains() {
+        return readList("guestDomains", String.class);
+    }
+
+    public Settings guestDomains(List<String> value) {
+        put("guestDomains", value);
         return this;
     }
 
@@ -83,6 +103,16 @@ public final class Settings extends Thing {
 
     public Settings links(Boolean value) {
         put("links", value);
+        return this;
+    }
+
+    /** Whether whoever has a link also has to say who they are, by the single sign-on of the organization. */
+    public Boolean linksSso() {
+        return read("linksSso", Boolean.class);
+    }
+
+    public Settings linksSso(Boolean value) {
+        put("linksSso", value);
         return this;
     }
 }
