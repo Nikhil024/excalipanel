@@ -136,7 +136,7 @@ runs anywhere, and signing in goes by OpenID Connect, which nearly all providers
 | C06 to C08, C11, C17, C18: organizations, people, teams, what's used | [Table](status-organizations.md), [what it does](organizations.md) |
 | S01 to S08: links, and the viewer in the browser | [Table](status-web.md), [what a link shows](links.md) |
 
-C22, editing in a browser, is left out: the backlog has it as something to decide on.
+C22, editing in a browser, was made along with phase 5: [what it does, and what shows it](browser.md).
 
 ## Phase 4
 

@@ -44,6 +44,8 @@ For an ARM processor it's `linux/arm64`. Copy the file to the NAS, have it read 
 
 ![The first page](screenshots/470-at-home.png)
 
+The page of a landscape also has **Edit in the browser**, for a computer that doesn't have the app. See [what's different there](browser.md).
+
 ### Others at home
 
 `./excalipanel.sh person` asks for a mail address, a name and a password, and they can sign in from then on. Then invite them on the page of your

@@ -30,7 +30,7 @@ real server over a connection that they cut. S are the ones in `service/tests/la
 | N05 Apart from versions | T `proposals_are_talked_about_by_themselves`; `talk_is_apart_from_the_landscape` | [386](screenshots/386-what-it-was-on-is-gone.png) |
 
 C06, C07, C08, C11, C17 and C18 are in [organizations](status-organizations.md), and S01 to S08 in [the web viewer](status-web.md). C22,
-editing in a browser, is only for if you want that: nothing was made for it. The web viewer shows, and the app edits.
+editing in a browser, was made later: [what it does, and what shows it](browser.md).
 
 ## After a review
 
