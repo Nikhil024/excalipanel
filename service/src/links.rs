@@ -300,6 +300,7 @@ pub fn known(s: &Service, token: &str) -> Result<Link, Shut> {
     if !settings_of(&db, &l.organization)?.links {
         return Err(Shut::Unknown);
     }
+    crate::doors::fits(&db, &l.organization)?;
     if l.ends.is_some_and(|e| e <= s.now()) {
         return Err(Shut::Ended);
     }
@@ -604,8 +605,14 @@ impl Service {
         all.into_iter().map(|l| self.info(l, on)).collect()
     }
 
-    fn address(&self, token: &str, view: &str) -> [String; 2] {
-        ["view", "embed"].map(|p| format!("{}/{p}/{token}{}{view}", self.config.address, if view.is_empty() { "" } else { "#" }))
+    /// At the name of the organization, if it has one.
+    fn address(&self, id: &str, token: &str, view: &str) -> Result<[String; 2]> {
+        let at = {
+            let db = self.store.db();
+            let o: Id = db.query_row("SELECT l.organization FROM landscapes l JOIN links k ON k.landscape = l.id WHERE k.id = ?", [id], |r| r.get(0))?;
+            self.address_of(&db, &o)?
+        };
+        Ok(["view", "embed"].map(|p| format!("{at}/{p}/{token}{}{view}", if view.is_empty() { "" } else { "#" })))
     }
 
     /// Makes a link, and gives it with its address. That's the only time anybody sees the address.
@@ -649,7 +656,7 @@ impl Service {
     }
 
     fn with_address(&self, info: &LinkInfo, token: &str, view: &str, title: &str) -> Result<Value> {
-        let [address, embed] = self.address(token, view);
+        let [address, embed] = self.address(&info.id, token, view)?;
         Ok(json!({ "link": info, "address": address, "embed": snippet(&embed, title) }))
     }
 

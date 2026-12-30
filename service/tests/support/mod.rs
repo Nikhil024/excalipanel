@@ -48,7 +48,7 @@ fn listen(r: axum::Router) -> SocketAddr {
 fn listen_until(r: axum::Router) -> (SocketAddr, tokio::task::AbortHandle) {
     let l = runtime().block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
     let at = l.local_addr().unwrap();
-    (at, runtime().spawn(async move { axum::serve(l, r).await }).abort_handle())
+    (at, runtime().spawn(async move { axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>()).await }).abort_handle())
 }
 
 // --------------------------------------------------------------- the identity provider

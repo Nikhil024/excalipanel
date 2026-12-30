@@ -126,7 +126,7 @@ pub struct Joinable {
 }
 
 /// A domain as it's kept. Only as it's in the DNS, so that one that only looks like another never passes for it.
-fn domain(s: &str) -> Result<String> {
+pub(crate) fn domain(s: &str) -> Result<String> {
     let s = s.trim().trim_start_matches('@').trim_end_matches('.').to_lowercase();
     if !s.is_ascii() {
         return Err(Error::Bad("Write the domain as it's in the DNS, which begins with xn-- if it has other letters than a to z.".into()));
@@ -153,11 +153,11 @@ pub(crate) fn guests(l: &[String]) -> Result<Vec<String>> {
     Ok(out)
 }
 
-fn record_of(domain: &str) -> String {
+pub(crate) fn record_of(domain: &str) -> String {
     format!("_excalipanel.{domain}")
 }
 
-fn value_of(word: &str) -> String {
+pub(crate) fn value_of(word: &str) -> String {
     format!("excalipanel={word}")
 }
 

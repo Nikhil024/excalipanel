@@ -220,7 +220,7 @@ impl Service {
                 Ok(()) => {}
                 // that they're in there isn't news to them, but nothing else is told
                 Err(Error::Sso(id)) => (o.settings, o.sign_in) = (Settings::default(), Some(format!("/sign-in/saml/{id}"))),
-                Err(Error::NotFound) => continue,
+                Err(Error::NotFound | Error::Place) => continue,
                 Err(e) => return Err(e),
             }
             fitting.push(o);
@@ -234,6 +234,9 @@ impl Service {
     }
 
     pub fn organization(&self, id: &str, user: &str) -> Result<Organization> {
+        if role(&self.store.db(), id, user) == Err(Error::Place) {
+            return Err(Error::Place);
+        }
         let o = self.organizations(user)?.into_iter().find(|o| o.id == id).ok_or(Error::NotFound)?;
         if o.sign_in.is_some() { Err(Error::Sso(o.id)) } else { Ok(o) }
     }

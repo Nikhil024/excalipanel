@@ -17,6 +17,8 @@ pub enum Error {
     NotAllowed(String),
     /// They're in the organization, but have to come in by its single sign-on first.
     Sso(Id),
+    /// The organization can't be opened from where they are.
+    Place,
     /// What was sent makes no sense.
     Bad(String),
     /// It can't be done as things are.
@@ -80,6 +82,7 @@ impl Error {
             Error::NotFound => (StatusCode::NOT_FOUND, "not-found", s("This isn't there, or it isn't for you.")),
             Error::NotAllowed(m) => (StatusCode::FORBIDDEN, "not-allowed", m.clone()),
             Error::Sso(_) => (StatusCode::FORBIDDEN, "sso", s("This organization needs its single sign-on. Sign in with that first.")),
+            Error::Place => (StatusCode::FORBIDDEN, "place", s("This can't be opened from where you are. The organization has said from where it can be.")),
             Error::Bad(m) => (StatusCode::BAD_REQUEST, "bad-request", m.clone()),
             Error::Conflict(m) => (StatusCode::CONFLICT, "conflict", m.clone()),
             Error::Wrong(e) => (StatusCode::UNPROCESSABLE_ENTITY, "wrong", e.message.clone()),

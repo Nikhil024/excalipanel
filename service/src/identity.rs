@@ -36,6 +36,10 @@ pub struct Me {
     /// Whether they came by the single sign-on of an organization and by nothing else, so that they're nobody outside of it.
     #[serde(skip)]
     pub alone: bool,
+    /// The only organization that they're here for, if they came by its own name. Then `alone` is so as well, but that they're who they are
+    /// was found out in the usual way.
+    #[serde(skip)]
+    pub only: Option<Id>,
     /// Whether it came with a cookie, which a browser sends by itself.
     #[serde(skip)]
     pub by_cookie: bool,
@@ -73,6 +77,8 @@ struct Handoff {
     user: Id,
     app: Waiting,
     proof: Option<Proof>,
+    /// The only organization that the session is for, if so.
+    only: Option<Id>,
     time: i64,
 }
 
@@ -188,11 +194,15 @@ impl Service {
 
     /// Gives where the app waits for somebody who's signed in now, with something to fetch the session with.
     pub(crate) fn hand_over(&self, user: Id, app: Waiting, proof: Option<Proof>) -> String {
+        self.hand_over_in(user, app, proof, None)
+    }
+
+    pub(crate) fn hand_over_in(&self, user: Id, app: Waiting, proof: Option<Proof>, only: Option<Id>) -> String {
         let (code, now) = (secret(), self.now());
         let to = format!("http://127.0.0.1:{}/signed-in?code={code}&state={}", app.port, app.state);
         let mut all = self.identity.handoffs.lock().unwrap_or_else(|e| e.into_inner());
         all.retain(|_, h| now - h.time < HANDOFF);
-        all.insert(print_of(&code), Handoff { user, app, proof, time: now });
+        all.insert(print_of(&code), Handoff { user, app, proof, only, time: now });
         to
     }
 
@@ -204,6 +214,13 @@ impl Service {
         let h = self.identity.handoffs.lock().unwrap_or_else(|e| e.into_inner()).remove(&print_of(code));
         let made = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(verifier.as_bytes()));
         let h = h.filter(|h| self.now() - h.time < HANDOFF && h.app.challenge == made).ok_or(Error::SignIn)?;
+        if h.only != crate::request::now().and_then(|r| r.only.clone()) {
+            // it's fetched where it's good
+            return Err(Error::SignIn);
+        }
+        if let Some(o) = &h.only {
+            return self.begin_session_in(&h.user, &h.app.device, h.proof.as_ref(), o);
+        }
         let Some(p) = &h.proof else { return self.add_session(&h.user, &h.app.device) };
         if let Some((token, me)) = had.and_then(|t| Some((t, self.who_has(t, false).ok()?))).filter(|x| x.1.user == h.user) {
             self.prove(&me, p)?;
@@ -249,26 +266,31 @@ impl Service {
     }
 
     pub fn add_session(&self, user: &str, device: &str) -> Result<String> {
-        self.begin_session(user, device, None)
+        self.begin_session(user, device, None, None)
     }
 
     /// A session for somebody who came by the single sign-on of an organization. It's good for nothing else.
     pub(crate) fn add_proven_session(&self, user: &str, device: &str, p: &Proof) -> Result<String> {
-        self.begin_session(user, device, Some(p))
+        self.begin_session(user, device, Some(p), None)
     }
 
-    fn begin_session(&self, user: &str, device: &str, proof: Option<&Proof>) -> Result<String> {
+    /// A session that's only good for one organization, at a name of its own.
+    pub(crate) fn begin_session_in(&self, user: &str, device: &str, proof: Option<&Proof>, organization: &str) -> Result<String> {
+        self.begin_session(user, device, proof, Some(organization))
+    }
+
+    fn begin_session(&self, user: &str, device: &str, proof: Option<&Proof>, only_in: Option<&str>) -> Result<String> {
         let (token, id, now) = (secret(), new_id(), self.now());
         let device: String = device.chars().filter(|c| !c.is_control()).take(120).collect();
         self.store.all(|t| {
             t.execute("DELETE FROM sessions WHERE ends < ?1 OR seen < ?1 - ?2", params![now, UNUSED])?;
             let ends = proof.map_or(i64::MAX, |p| p.ends).min(now + LONGEST);
-            let q = "INSERT INTO sessions (print, id, user, device, created, seen, ends, alone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-            t.execute(q, params![print_of(&token), id, user, device, now, now, ends, proof.is_some()])?;
+            let q = "INSERT INTO sessions (print, id, user, device, created, seen, ends, alone, only_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            t.execute(q, params![print_of(&token), id, user, device, now, now, ends, proof.is_some() && only_in.is_none(), only_in])?;
             if let Some(p) = proof {
                 t.execute("INSERT INTO proofs (session, organization, ends) VALUES (?, ?, ?)", params![id, p.organization, p.ends])?;
             }
-            let only = proof.map(|p| p.organization.as_str());
+            let only = only_in.or(proof.map(|p| p.organization.as_str()));
             t.execute("UPDATE members SET seen = ?1 WHERE user = ?2 AND (?3 IS NULL OR organization = ?3)", params![now, user, only])?;
             audit::signed_in(t, user, only, &device, now)
         })?;
@@ -301,14 +323,18 @@ impl Service {
     pub fn who_has(&self, token: &str, by_cookie: bool) -> Result<Me> {
         let (now, print) = (self.now(), print_of(token));
         let db = self.store.db();
-        let q = "SELECT s.user, u.name, u.email, s.id, s.seen, s.alone FROM sessions s JOIN users u ON u.id = s.user WHERE s.print = ?1 AND s.ends > ?2 AND s.seen > ?2 - ?3";
-        let found = db.query_row(q, params![print, now, UNUSED], |r| Ok((Me { user: r.get(0)?, name: r.get(1)?, email: r.get(2)?, session: r.get(3)?, alone: r.get(5)?, by_cookie }, r.get::<_, i64>(4)?))).optional()?;
+        let q = "SELECT s.user, u.name, u.email, s.id, s.seen, s.alone OR s.only_in IS NOT NULL, s.only_in FROM sessions s JOIN users u ON u.id = s.user WHERE s.print = ?1 AND s.ends > ?2 AND s.seen > ?2 - ?3";
+        let found = db.query_row(q, params![print, now, UNUSED], |r| Ok((Me { user: r.get(0)?, name: r.get(1)?, email: r.get(2)?, session: r.get(3)?, alone: r.get(5)?, only: r.get(6)?, by_cookie }, r.get::<_, i64>(4)?))).optional()?;
         let (me, seen) = found.ok_or(Error::SignIn)?;
+        // one that was begun at the name of an organization is good there and nowhere else, and no other one is good there
+        if crate::request::now().is_some_and(|r| r.only != me.only) {
+            return Err(Error::SignIn);
+        }
         // not with every request
         if now - seen > 5 * 60 * 1000 {
             db.execute("UPDATE sessions SET seen = ? WHERE print = ?", params![now, print])?;
-            let q = "UPDATE members SET seen = ?1 WHERE user = ?2 AND (NOT ?3 OR organization IN (SELECT organization FROM proofs WHERE session = ?4))";
-            db.execute(q, params![now, me.user, me.alone, me.session])?;
+            let q = "UPDATE members SET seen = ?1 WHERE user = ?2 AND (NOT ?3 OR organization = ?5 OR organization IN (SELECT organization FROM proofs WHERE session = ?4))";
+            db.execute(q, params![now, me.user, me.alone, me.session, me.only])?;
         }
         Ok(me)
     }

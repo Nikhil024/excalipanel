@@ -100,11 +100,13 @@ pub fn router(s: App) -> Router {
         .nest("/api", api)
         .merge(crate::pages::routes())
         .merge(crate::sso::routes())
+        .merge(crate::doors::routes())
         .merge(crate::assistants::routes())
         .merge(crate::mcp::routes())
         .layer(middleware::from_fn(crate::pages::told))
         .merge(crate::viewer::routes())
         .layer(middleware::from_fn_with_state(s.clone(), audit::kept))
+        .layer(middleware::from_fn_with_state(s.clone(), crate::doors::gate))
         .layer(middleware::from_fn_with_state(s.clone(), locked))
         .layer(middleware::from_fn(careful))
         .with_state(s)
@@ -576,7 +578,7 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         // nothing if they're only to sign in once more
         let still = async |s: &App| -> Option<bool> {
             let (s, l, user, session) = (s.clone(), l.clone(), me.user.clone(), me.session.clone());
-            let r = Arc::new(request::Request { time: s.now(), me: asking.as_ref().map(|a| a.me.clone()).unwrap_or_default(), ..Default::default() });
+            let r = request::later(asking.as_ref(), s.now());
             let t = s.clone();
             let done = request::within(r, apart(move || {
                 if !s.is_session(&session)? {

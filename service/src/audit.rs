@@ -164,6 +164,11 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "invitations", "*", "again"]) => Do("invitation.sent"),
         ("DELETE", ["organizations", "*", "invitations", "*"]) => Do("invitation.withdrawn"),
         ("POST", ["organizations", "*", "requests", "*"]) => Do("request.settled"),
+        ("GET", ["organizations", "*", "doors"]) => Skip,
+        ("PUT", ["organizations", "*", "doors"]) => Do("doors.rules-changed"),
+        ("POST", ["organizations", "*", "hosts"]) => Do("doors.name-added"),
+        ("POST", ["organizations", "*", "hosts", "*", "check"]) => Do("doors.name-checked"),
+        ("DELETE", ["organizations", "*", "hosts", "*"]) => Do("doors.name-removed"),
         ("POST", ["organizations", "*", "domains"]) => Do("domain.added"),
         ("POST", ["organizations", "*", "domains", "*", "check"]) => Do("domain.checked"),
         ("PATCH", ["organizations", "*", "domains", "*"]) => Do("domain.changed"),
@@ -534,7 +539,8 @@ fn told(v: &Value) -> Map<String, Value> {
 pub async fn kept(State(s): State<App>, mut asked: Asked, next: Next) -> Response {
     let pattern = asked.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string()).unwrap_or_default();
     let rule = rule(asked.method(), &pattern);
-    let r = Arc::new(Request { address: crate::viewer::from(asked.extensions(), asked.headers()), time: s.now(), ..Default::default() });
+    let d = asked.extensions().get::<Arc<crate::doors::Door>>().cloned().unwrap_or_default();
+    let r = Arc::new(Request { address: crate::viewer::line_of(d.ip), ip: d.ip, country: d.country.clone(), only: d.only.clone(), time: s.now(), ..Default::default() });
     if rule == Rule::Skip {
         return request::within(r, next.run(asked)).await;
     }

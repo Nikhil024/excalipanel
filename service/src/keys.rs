@@ -214,6 +214,7 @@ fn standing(db: &Connection, id: &str) -> Result<Option<Standing>> {
 /// The role that a key has in an organization. One for some landscapes only is never an admin of all of it.
 pub fn role(db: &Connection, organization: &str, id: &str) -> Result<Role> {
     let k = standing(db, id)?.filter(|k| k.organization == organization).ok_or(Error::NotFound)?;
+    crate::doors::fits(db, organization)?;
     let role = match k.level {
         Level::Admin if k.everywhere => Role::Admin,
         Level::Read => Role::Viewer,
@@ -233,6 +234,7 @@ pub fn caller(db: &Connection, landscape: &str, id: &str) -> Result<Caller> {
     if organization != k.organization || !k.everywhere && !named {
         return Err(Error::NotFound);
     }
+    crate::doors::fits(db, &organization)?;
     let (role, access) = match k.level {
         Level::Read => (Role::Viewer, Access::View),
         Level::Write => (Role::Editor, Access::Edit),
@@ -276,6 +278,7 @@ impl Service {
         let s = standing(&db, &k.id)?.ok_or_else(|| Error::NotAllowed("The organization doesn't let other programs in.".into()))?;
         k.level = s.level;
         is_asking(&k);
+        crate::doors::fits(&db, &k.organization)?;
         if used.is_none_or(|u| now - u > 5 * 60 * 1000) {
             db.execute("UPDATE keys SET used = ? WHERE id = ?", params![now, k.id])?;
         }

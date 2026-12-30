@@ -437,10 +437,11 @@ impl Service {
     /// `thread` has all of one be seen, and nothing has all there is be.
     pub fn seen(&self, user: &str, thread: Option<&str>) -> Result<()> {
         // only what they were shown. Whoever came by the single sign-on of an organization wasn't shown anything of others
-        let only = crate::request::now().and_then(|r| r.me.get().filter(|m| m.alone).map(|m| m.session.clone()));
+        let (session, only): (Option<String>, Option<Option<Id>>) = crate::request::now().and_then(|r| r.me.get().filter(|m| m.alone).map(|m| (m.session.clone(), m.only.clone()))).unzip();
         let q = "UPDATE notices SET seen = ?1 WHERE user = ?2 AND seen IS NULL AND (?3 IS NULL OR thread = ?3)
-            AND (?4 IS NULL OR landscape IN (SELECT l.id FROM landscapes l JOIN proofs p ON p.organization = l.organization WHERE p.session = ?4))";
-        self.store.db().execute(q, params![self.now(), user, thread, only])?;
+            AND (?4 IS NULL OR landscape IN (SELECT l.id FROM landscapes l JOIN proofs p ON p.organization = l.organization WHERE p.session = ?4)
+                OR landscape IN (SELECT id FROM landscapes WHERE organization = ?5))";
+        self.store.db().execute(q, params![self.now(), user, thread, session, only.flatten()])?;
         Ok(())
     }
 
@@ -465,7 +466,7 @@ impl Service {
                         "reply" => format!("{by} answered a comment on {about} in {within}."),
                         _ => format!("{by} resolved a comment on {about} in {within}."),
                     };
-                    let text = format!("{what}\n\nLook at it in Excalipanel, or here:\n{}/landscapes/{landscape}\n\nYou can turn off these mails in your account.\n", self.config.address);
+                    let text = format!("{what}\n\nLook at it in Excalipanel, or here:\n{}/landscapes/{landscape}\n\nYou can turn off these mails in your account.\n", self.address_of(t, &organization)?);
                     let m = crate::mail::Mail { to: email, subject: what.trim_end_matches('.').into(), text };
                     crate::mail::put(t, &format!("comment/{organization}/{user}/{landscape}/{id}"), &m, now)?;
                     sent += 1;

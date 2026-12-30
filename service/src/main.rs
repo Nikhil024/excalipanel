@@ -18,6 +18,8 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
   excalipanel-server without-sso <organization>
                                               lets the people of an organization in again without its single sign-on, if
                                               that fails and nobody there can. Its id is in the address of its page
+  excalipanel-server without-rules <organization>
+                                              lets an organization be opened from everywhere again, if its rules keep everybody out
   excalipanel-server make-admin <organization> <address>
                                               makes a member an admin, if there's none left who gets in
 
@@ -99,6 +101,11 @@ fn run(args: &[&str]) -> Result<(), String> {
         ["without-sso", organization] => {
             service()?.lift_sso(organization).map_err(said)?;
             println!("People get in without single sign-on again. It can still be used, and an admin can have it be needed once more.");
+            Ok(())
+        }
+        ["without-rules", organization] => {
+            service()?.lift_rules(organization).map_err(said)?;
+            println!("The organization can be opened from everywhere again.");
             Ok(())
         }
         ["make-admin", organization, email] => {

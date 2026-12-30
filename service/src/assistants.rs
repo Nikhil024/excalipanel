@@ -11,7 +11,7 @@ use crate::policy::Access;
 use crate::{Service, new_id, print_of, secret};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::{Extensions, HeaderMap, Method, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -334,9 +334,9 @@ async fn server(State(s): State<App>) -> Json<Value> {
     }))
 }
 
-async fn register(State(s): State<App>, e: Extensions, headers: HeaderMap, b: Bytes) -> Result<Response, No> {
+async fn register(State(s): State<App>, b: Bytes) -> Result<Response, No> {
     // whoever has a line has many addresses there: what's given out to one begins with the same three groups
-    let from = crate::viewer::from(&e, &headers);
+    let from = crate::viewer::from();
     let from = if from.ends_with(':') { from.split_inclusive(':').take(3).collect() } else { from };
     let n: NewClient = serde_json::from_slice(&b[..b.len().min(64 << 10)]).map_err(|e| No("invalid_client_metadata", format!("It can't be read: {e}.")))?;
     if n.redirect_uris.is_empty() || n.redirect_uris.len() > 10 || !n.redirect_uris.iter().all(|u| can_go_back(u)) {

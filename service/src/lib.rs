@@ -10,6 +10,7 @@ pub mod comments;
 pub mod config;
 pub mod copies;
 pub mod crypt;
+pub mod doors;
 pub mod error;
 pub mod hooks;
 pub mod hub;
@@ -60,6 +61,8 @@ pub struct Service {
     pub audited: audit::Lately,
     /// Whether the key of the data can still be had.
     pub watch: crypt::Watch,
+    pub hosts: doors::Hosts,
+    pub countries: doors::Countries,
     _in_use: crypt::Alone,
     /// In milliseconds since 1970. Another one in tests.
     pub clock: Clock,
@@ -92,7 +95,7 @@ impl Service {
         let store = Arc::new(store);
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
-        let s = Service { hub, store, identity, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default() };
+        let s = Service { hub, store, identity, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
         s.has_key_since(s.now(), why);
         if !s.store.is_locked() {
             s.begin()?;
@@ -105,7 +108,11 @@ impl Service {
         // whoever began with a weekly version before this server was started never finished it
         self.store.db().execute("DELETE FROM due WHERE done = 0", [])?;
         v1::jobs::after_restart(&self.store, self.now())?;
-        self.note_version()
+        self.note_version()?;
+        if let Err(e) = self.look_at_doors() {
+            eprintln!("{e}");
+        }
+        Ok(())
     }
 
     pub fn now(&self) -> i64 {
