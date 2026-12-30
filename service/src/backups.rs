@@ -99,6 +99,42 @@ pub fn keep(store: &Store, dir: &Path, now: i64, most: usize) -> Result<PathBuf>
     Ok(to)
 }
 
+/// Puts a copy into the place of the database, with the server stopped. What was there stays next to it, under the name that's given back.
+/// That's for going back to the version before after an update, or to a backup after something worse.
+pub fn go_back(data: &Path, copy: &Path, by: Keys, now: i64) -> Result<String> {
+    let _alone = crypt::alone(data)?;
+    check(copy, by)?;
+    let at = data.join("server.db");
+    let aside = data.join(format!("replaced-{}.db", day(now)));
+    let new = data.join("server.new");
+    std::fs::copy(copy, &new)?;
+    std::fs::File::open(&new)?.sync_all()?;
+    let encrypted = crypt::is_plain(copy)? == Some(false);
+    let new_key = if encrypted { Some(std::fs::read(crypt::key_file(copy))?) } else { None };
+    if at.exists() {
+        // what's still in the other files goes into the one that's put aside. If its key can't be had these go along as they are
+        if let Ok(db) = crypt::for_file(&at, by).and_then(|k| connect(&at, k.as_ref(), false)) {
+            db.pragma_update(None, "journal_mode", "DELETE")?;
+        }
+        for end in ["", "-wal", "-shm", ".key"] {
+            let (a, b) = (format!("{}{end}", at.display()), format!("{}{end}", aside.display()));
+            if Path::new(&a).exists() {
+                std::fs::rename(a, b)?;
+            }
+        }
+    }
+    if let Some(k) = new_key {
+        std::fs::write(crypt::key_file(&at), k)?;
+    }
+    std::fs::rename(&new, &at)?;
+    // the older one has no place to write that down. It's done when a newer one runs again
+    let note = serde_json::json!({ "time": now, "to": copy.file_name().unwrap_or_default().to_string_lossy(), "putAside": aside.file_name().unwrap_or_default().to_string_lossy() });
+    std::fs::write(data.join(WENT_BACK), note.to_string())?;
+    Ok(aside.file_name().unwrap_or_default().to_string_lossy().into_owned())
+}
+
+pub(crate) const WENT_BACK: &str = "went-back.json";
+
 /// A landscape as it was at a moment, with its images, out of a backup or of the database that's in use. Neither is changed.
 pub fn as_it_was(file: &Path, by: Keys, landscape: &str, time: i64) -> Result<(Project, u64)> {
     let db = open(file, by)?;

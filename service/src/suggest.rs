@@ -57,6 +57,10 @@ impl Assistant {
         Ok(Assistant { access, turns: Semaphore::new(AT_ONCE) })
     }
 
+    pub fn at(&self) -> &str {
+        &self.access.address
+    }
+
     pub fn model(&self) -> &str {
         &self.access.model
     }

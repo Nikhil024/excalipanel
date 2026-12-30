@@ -240,7 +240,7 @@ async fn sign_out(State(s): State<App>, method: Method, headers: HeaderMap) -> R
 async fn who_am_i(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
     let me = me(&s, &headers, &method).await?;
     apart(move || {
-        let founder = !me.alone && (s.config.founders.is_empty() || s.config.founders.contains(&me.email.to_lowercase()));
+        let founder = !me.alone && (s.config.founders.is_empty() || s.config.founders.contains(&me.email.to_lowercase())) && s.has_room(&s.store.db())?;
         Ok(Json(json!({
             "user": me.user, "name": me.name, "email": me.email, "session": me.session, "alone": me.alone, "preferences": s.preferences(&me)?,
             "organizations": s.organizations(&me.user)?, "canAddOrganizations": founder,

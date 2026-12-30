@@ -26,7 +26,10 @@ pub mod logs;
 pub mod orgs;
 pub mod outside;
 pub mod pages;
+pub mod place;
 pub mod policy;
+pub mod record;
+pub mod releases;
 pub mod request;
 pub mod saml;
 pub mod shown;
@@ -101,7 +104,8 @@ impl Service {
     fn begin(&self) -> Result<()> {
         // whoever began with a weekly version before this server was started never finished it
         self.store.db().execute("DELETE FROM due WHERE done = 0", [])?;
-        v1::jobs::after_restart(&self.store, self.now())
+        v1::jobs::after_restart(&self.store, self.now())?;
+        self.note_version()
     }
 
     pub fn now(&self) -> i64 {

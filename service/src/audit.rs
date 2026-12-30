@@ -141,7 +141,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["joinable", "*"]) => Do("request.made"),
         ("DELETE", ["joinable", "*"]) => Do("request.withdrawn"),
         // what operators of the server do isn't an organization's
-        (_, ["proposals", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
+        (_, ["proposals" | "operations" | "releases", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
 
         ("POST", ["organizations"]) => Do("organization.created"),
         ("PATCH", ["organizations", "*"]) => Do("organization.changed"),
@@ -154,6 +154,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("GET", ["organizations", "*", "search" | "owners"]) | ("GET", ["search"]) => Look("organization.searched"),
         ("GET", ["organizations", "*", "news" | "activity" | "removal"]) | ("GET", ["organizations", "*", "teams", "*", "owns"]) => Look("organization.read"),
         ("GET", ["organizations", "*", "history", ..]) => Look("landscape.read"),
+        ("GET", ["organizations", "*", "whereabouts"]) => Look("organization.read"),
 
         ("POST", ["organizations", "*", "teams"]) => Do("team.created"),
         ("DELETE", ["organizations", "*", "teams", "*"]) => Do("team.deleted"),

@@ -9,6 +9,8 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
   excalipanel-server                          runs, with what's set in the environment
   excalipanel-server backup <file>            writes a copy of the database, also while the server runs
   excalipanel-server check <file>             says whether a copy is whole
+  excalipanel-server rehearse <file>          gets everything back from a copy, only to see whether that works
+  excalipanel-server evidence                 tells what there is to show to somebody who has to look into security, as JSON
   excalipanel-server list <file>              lists the landscapes in a database or a copy
   excalipanel-server recover <file> <landscape> <time> <to>
                                               writes a landscape as it was at a time, such as 2026-12-29T15:00:00Z, to an
@@ -19,7 +21,12 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
   excalipanel-server make-admin <organization> <address>
                                               makes a member an admin, if there's none left who gets in
 
-  With the server stopped, for encryption, which docs/architecture/encryption.md explains:
+  With the server stopped:
+
+  excalipanel-server go-back <file>           puts a copy into the place of the database, after an update that didn't work out, or if it's
+                                              damaged. What was there stays next to it
+
+  And for encryption, which docs/architecture/encryption.md explains:
 
   excalipanel-server new-key <file>           puts a new key into a file, before those that are in it
   excalipanel-server encrypt | decrypt        encrypts all data with what's in EXCALIPANEL_KEY, or the other way round
@@ -97,6 +104,22 @@ fn run(args: &[&str]) -> Result<(), String> {
         ["make-admin", organization, email] => {
             service()?.make_admin(organization, email).map_err(said)?;
             println!("{email} is an admin now.");
+            Ok(())
+        }
+        ["go-back", file] => {
+            let aside = backups::go_back(&config()?.data, &PathBuf::from(file), key()?.as_deref(), now).map_err(said)?;
+            println!("The server has what's in {file} from now on. What was there is in {aside}, next to it. Start the version of the server now that this is of.");
+            Ok(())
+        }
+        ["rehearse", file] => {
+            // whether or not the server runs, as nothing of it is touched
+            let c = config()?;
+            let r = excalipanel_service::place::rehearse(&PathBuf::from(file), &c.data, c.key.as_deref(), &*real_clock()).map_err(said)?;
+            println!("All of it can be got back: {} landscapes with {} changes and {} pictures, and {} people, in {} seconds.", r.landscapes, r.changes, r.images, r.people, (r.took + 999) / 1000);
+            Ok(())
+        }
+        ["evidence"] => {
+            println!("{}", serde_json::to_string_pretty(&service()?.evidence().map_err(said)?).map_err(|e| e.to_string())?);
             Ok(())
         }
         ["new-key", to] => {

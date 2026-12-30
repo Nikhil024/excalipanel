@@ -34,6 +34,14 @@ pub struct Config {
     pub key_grace: std::time::Duration,
     /// Certificates of whom to trust for signing in and for the key, if this computer doesn't.
     pub ca: Option<PathBuf>,
+    /// Where the server stands, as whoever runs it says.
+    pub place: Option<String>,
+    /// Whether it's for one organization only.
+    pub dedicated: bool,
+    /// How many hours before an update people are told of it.
+    pub notice: u32,
+    /// What sends mail, for telling who gets something.
+    pub mail_host: Option<String>,
     /// Where webhooks may be sent.
     pub outside: crate::outside::Outside,
 }
@@ -74,7 +82,7 @@ pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&st
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -134,6 +142,14 @@ impl Config {
             key,
             key_grace,
             ca,
+            place: get("PLACE"),
+            dedicated: match get("DEDICATED").as_deref() {
+                None | Some("no") => false,
+                Some("yes") => true,
+                _ => return Err("EXCALIPANEL_DEDICATED is yes or no".into()),
+            },
+            notice: get("NOTICE_HOURS").map_or(Ok(48), |n| n.parse::<u32>().ok().filter(|n| *n <= 24 * 90).ok_or("EXCALIPANEL_NOTICE_HOURS is a number of hours, 2160 at most"))?,
+            mail_host: get("SMTP").map(|s| s.rsplit_once(':').map_or(s.clone(), |h| h.0.into())),
             outside: crate::outside::Outside { inside, ..Default::default() },
             limits,
             ai,

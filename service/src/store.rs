@@ -135,7 +135,7 @@ CREATE INDEX link_sessions_of ON link_sessions (link);
 CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 ", crate::keys::TABLES, crate::assistants::TABLES, crate::logs::TABLES, crate::hooks::TABLES, crate::v1::jobs::TABLES, "
 ALTER TABLE links ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;
-", crate::sso::TABLES, crate::audit::TABLES, crate::stream::TABLES];
+", crate::sso::TABLES, crate::audit::TABLES, crate::stream::TABLES, crate::record::TABLES, crate::releases::TABLES];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
 pub const BETWEEN: u64 = 200;
@@ -226,8 +226,35 @@ impl Store {
     }
 }
 
+/// Copies a database as it is before it's brought up to date, so that the version before can be gone back to. Gives the name of the copy.
+fn kept_before(db: &Connection, path: &Path, key: Option<&DataKey>, at: usize) -> Result<String> {
+    let to = path.with_file_name(format!("before-{at}.db"));
+    let half = to.with_extension("half");
+    let _ = std::fs::remove_file(&half);
+    let mut copy = connect(&half, key, false)?;
+    rusqlite::backup::Backup::new(db, &mut copy)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
+    copy.pragma_update(None, "journal_mode", "DELETE")?;
+    crate::backups::whole(&copy, &half)?;
+    drop(copy);
+    if key.is_some() {
+        crate::crypt::copy_key(path, &to)?;
+    }
+    std::fs::rename(&half, &to)?;
+    Ok(to.file_name().unwrap_or_default().to_string_lossy().into_owned())
+}
+
 /// Opens it and brings it up to date.
 fn opened(path: &Path, key: Option<&DataKey>) -> Result<Connection> {
+    up_to(path, key, STEPS)
+}
+
+/// A database as an older server made it, for tests of getting from there to here and back.
+#[doc(hidden)]
+pub fn older(path: &Path, key: Option<&DataKey>, steps: usize) -> Result<Connection> {
+    up_to(path, key, &STEPS[..steps])
+}
+
+fn up_to(path: &Path, key: Option<&DataKey>, all: &[&str]) -> Result<Connection> {
     if let Some(dir) = path.parent() {
         excalidraw_rs::app::private_dir(dir)?;
     }
@@ -235,16 +262,22 @@ fn opened(path: &Path, key: Option<&DataKey>) -> Result<Connection> {
     // what's committed is on the disk, also if the power goes
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")?;
     let at = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
-    if at > STEPS.len() {
+    if at > all.len() {
         return Err(Error::Broken(format!("{} is from a newer version of the server", path.display())));
     }
-    for (i, step) in STEPS.iter().enumerate().skip(at) {
+    let before = if at > 0 && at < all.len() { Some(kept_before(&db, path, key, at).map_err(|e| Error::Broken(format!("there has to be a copy before the database is brought up to date, and that didn't work: {e}")))?) } else { None };
+    for (i, step) in all.iter().enumerate().skip(at) {
         let t = db.transaction()?;
         t.execute_batch(step)?;
         t.pragma_update(None, "user_version", i as i64 + 1)?;
         t.commit()?;
     }
-    renamed(&db, false)?;
+    if all.len() > 5 {
+        renamed(&db, false)?;
+    }
+    if let Some(b) = before {
+        db.execute("INSERT OR REPLACE INTO about (key, value) VALUES ('before', ?)", [b])?;
+    }
     Ok(db)
 }
 

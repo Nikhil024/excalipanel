@@ -249,6 +249,9 @@ impl Service {
             if !self.config.founders.is_empty() && !self.config.founders.contains(&email.to_lowercase()) {
                 return Err(Error::NotAllowed("Whoever runs this server decides who can make organizations. Ask them, or have somebody invite you.".into()));
             }
+            if !self.has_room(t)? {
+                return Err(Error::NotAllowed("This server is for one organization only, which is there already. Have somebody invite you.".into()));
+            }
             let id = new_id();
             t.execute("INSERT INTO organizations (id, name, created) VALUES (?, ?, ?)", params![id, name, now])?;
             request::note(|n| n.organization = Some(id.clone()));

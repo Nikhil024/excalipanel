@@ -29,14 +29,14 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes()];
+    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 
 pub fn routes() -> Router<App> {
     let mut r = Router::new();
     // which page it is, is up to the script
-    for p in ["/", "/account", "/proposals", "/assistants/new", "/reference", "/sign-in/choose", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
+    for p in ["/", "/account", "/proposals", "/operations", "/assistants/new", "/reference", "/sign-in/choose", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
         r = r.route(p, get(page));
     }
     r.route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
@@ -71,7 +71,8 @@ async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Re
         Err(e) => return Err(e),
     };
     apart(move || {
-        Ok(Json(json!({ "provider": provider, "sso": sso, "signedIn": true, "address": s.config.address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
+        let planned = s.planned()?.map(|r| json!({ "version": r.version, "starts": r.starts, "minutes": r.minutes, "about": r.about }));
+        Ok(Json(json!({ "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": s.config.address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
     }).await
 }
 

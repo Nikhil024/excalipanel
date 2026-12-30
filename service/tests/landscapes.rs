@@ -511,10 +511,10 @@ fn any_moment_can_be_made_again() {
     let head = jobs::counts(&a.s.s.store, &a.l, None).unwrap();
     let dir = folder("moment-backups");
     let file = backups::keep(&a.s.s.store, &dir, a.s.s.now(), 2).unwrap();
-    backups::check(&file).unwrap();
+    backups::check(&file, None).unwrap();
     let bytes = std::fs::read(&file).unwrap();
     for from in [&file, &a.s.s.store.path] {
-        let (p, seq) = backups::as_it_was(from, &a.l, moment).unwrap();
+        let (p, seq) = backups::as_it_was(from, None, &a.l, moment).unwrap();
         assert_eq!((p.model.objects[&shop].name.as_str(), p.versions.len(), seq), ("What was lost", 1, wanted.seq));
         assert_eq!(p.files["pic"].bytes().unwrap(), b"pixels");
         // the same as it was then, and it opens as a file
@@ -528,7 +528,7 @@ fn any_moment_can_be_made_again() {
     }
     assert_eq!(jobs::counts(&a.s.s.store, &a.l, None).unwrap(), head, "what's in use is as it was");
     assert_eq!(std::fs::read(&file).unwrap(), bytes);
-    assert_eq!(backups::as_it_was(&file, &a.l, START - DAY).unwrap_err(), excalipanel_service::Error::NotFound);
+    assert_eq!(backups::as_it_was(&file, None, &a.l, START - DAY).unwrap_err(), excalipanel_service::Error::NotFound);
     // only so many are kept, and a damaged one is noticed
     for _ in 0..3 {
         a.s.pass(1000);
@@ -539,7 +539,7 @@ fn any_moment_can_be_made_again() {
     let mut b = bytes.clone();
     b[4096..8192].fill(7);
     std::fs::write(&broken, b).unwrap();
-    assert!(backups::check(&broken).is_err());
+    assert!(backups::check(&broken, None).is_err());
 }
 
 /// C20's first half: what's published is there once, however often it's sent.
