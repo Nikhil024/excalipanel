@@ -29,7 +29,7 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes(), crate::doors::api_routes()];
+    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes(), crate::doors::api_routes(), crate::plans::routes(), crate::recap::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 
@@ -74,7 +74,7 @@ async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Re
         let only = crate::request::now().and_then(|r| r.only.clone());
         let address = only.map_or_else(|| Ok(s.config.address.clone()), |o| s.address_of(&s.store.db(), &o))?;
         let planned = s.planned()?.map(|r| json!({ "version": r.version, "starts": r.starts, "minutes": r.minutes, "about": r.about }));
-        Ok(Json(json!({ "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
+        Ok(Json(json!({ "plans": s.config.plans.is_some(), "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": address, "mail": s.has_mail(), "operator": s.is_operator(&me), "version": env!("CARGO_PKG_VERSION") })))
     }).await
 }
 

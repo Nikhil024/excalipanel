@@ -387,6 +387,9 @@ impl Service {
                 t.execute("UPDATE users SET name = ? WHERE id = ?", params![n, me.user])?;
             }
             if let Some(p) = preferences {
+                if p["recap"] != true {
+                    crate::recap::forget_whose(t, &me.user)?;
+                }
                 t.execute("UPDATE users SET preferences = ? WHERE id = ?", params![p.to_string(), me.user])?;
             }
             Ok(())

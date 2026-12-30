@@ -38,6 +38,9 @@ pub struct Config {
     pub proxies: Vec<ipnet::IpNet>,
     /// A file that tells which address is in which country.
     pub countries: Option<PathBuf>,
+    /// What organizations can choose and pay for, if whoever runs the server wants to be paid. Without it nothing has a limit.
+    pub plans: Option<Arc<crate::plans::Offer>>,
+    pub till: Arc<dyn crate::plans::Till>,
     /// Where the server stands, as whoever runs it says.
     pub place: Option<String>,
     /// Whether it's for one organization only.
@@ -86,7 +89,7 @@ pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&st
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, proxies: vec![], countries: None }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -146,6 +149,15 @@ impl Config {
             key,
             key_grace,
             ca,
+            plans: match (get("PLANS"), get("BILLING").as_deref()) {
+                (None, None) => None,
+                (Some(p), Some("sandbox")) => {
+                    let text = std::fs::read_to_string(&p).map_err(|e| format!("EXCALIPANEL_PLANS: {p} can't be read: {e}"))?;
+                    Some(Arc::new(crate::plans::Offer::read(&text).map_err(|e| format!("EXCALIPANEL_PLANS: {p} can't be used: {e}"))?))
+                }
+                _ => return Err("EXCALIPANEL_PLANS needs EXCALIPANEL_BILLING=sandbox, which takes play money. There's nothing yet that takes real one".into()),
+            },
+            till: Arc::new(crate::plans::Sandbox),
             place: get("PLACE"),
             countries: get("COUNTRIES").map(Into::into),
             proxies: get("PROXIES").unwrap_or_default().split(',').map(str::trim).filter(|p| !p.is_empty())

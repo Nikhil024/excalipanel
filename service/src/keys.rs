@@ -241,7 +241,9 @@ pub fn caller(db: &Connection, landscape: &str, id: &str) -> Result<Caller> {
         Level::Admin => (Role::Admin, Access::Edit),
     };
     let settings = settings_of(db, &organization)?;
-    let mut c = Caller { user: id.into(), name: k.name, organization, role, access, teams: Default::default(), settings };
+    let over = crate::plans::is_over(db, &organization, crate::request::now().map_or(0, |r| r.time))?;
+    let access = if over { access.min(Access::View) } else { access };
+    let mut c = Caller { user: id.into(), name: k.name, organization, role, access, teams: Default::default(), settings, over };
     if let Some(p) = &k.person {
         let p = crate::orgs::member(db, landscape, p)?;
         (c.role, c.access, c.teams) = (c.role.min(p.role), c.access.min(p.access), p.teams);

@@ -154,6 +154,12 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("GET", ["organizations", "*", "search" | "owners"]) | ("GET", ["search"]) => Look("organization.searched"),
         ("GET", ["organizations", "*", "news" | "activity" | "removal"]) | ("GET", ["organizations", "*", "teams", "*", "owns"]) => Look("organization.read"),
         ("GET", ["organizations", "*", "history", ..]) => Look("landscape.read"),
+        ("GET", ["organizations", "*", "recap"]) => Skip,
+        ("GET", ["organizations", "*", "bills"]) => Look("bills.read"),
+        ("PUT", ["organizations", "*", "bills", "plan"]) => Do("bills.plan-chosen"),
+        ("DELETE", ["organizations", "*", "bills", "plan"]) | ("POST", ["organizations", "*", "bills", "plan", "keep"]) => Do("bills.plan-changed"),
+        ("PUT", ["organizations", "*", "bills", "card"]) => Do("bills.card-changed"),
+        ("PUT", ["organizations", "*", "bills", "people"]) => Do("bills.people-changed"),
         ("GET", ["organizations", "*", "whereabouts"]) => Look("organization.read"),
 
         ("POST", ["organizations", "*", "teams"]) => Do("team.created"),

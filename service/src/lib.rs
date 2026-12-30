@@ -28,7 +28,9 @@ pub mod orgs;
 pub mod outside;
 pub mod pages;
 pub mod place;
+pub mod plans;
 pub mod policy;
+pub mod recap;
 pub mod record;
 pub mod releases;
 pub mod request;
@@ -109,6 +111,7 @@ impl Service {
         self.store.db().execute("DELETE FROM due WHERE done = 0", [])?;
         v1::jobs::after_restart(&self.store, self.now())?;
         self.note_version()?;
+        self.look_at_plans()?;
         if let Err(e) = self.look_at_doors() {
             eprintln!("{e}");
         }

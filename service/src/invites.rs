@@ -128,6 +128,7 @@ pub(crate) struct Given<'a> {
 
 /// Puts somebody into an organization. `by` is whoever let them in, if they didn't come by themselves. Whatever else they had open there is settled by it: invitations, and having asked.
 pub(crate) fn enter(t: &Connection, organization: &str, user: &str, g: &Given, by: Option<&str>, now: i64) -> Result<()> {
+    crate::plans::needs_seat(t, organization, user, g.role, now)?;
     t.execute(
         "INSERT INTO members (organization, user, role, everywhere, joined, seen) VALUES (?, ?, ?, ?, ?, ?)",
         // unless somebody else let them in, they're there right now
