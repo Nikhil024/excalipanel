@@ -44,7 +44,7 @@ pub struct Share {
 impl Share {
     fn percent(n: usize, all: usize) -> usize {
         // what isn't whole is never called so
-        if all == 0 { 100 } else { n * 100 / all }
+        (n * 100).checked_div(all).unwrap_or(100)
     }
 
     /// How many of a hundred have an owner of their own, or with `inside` also those that are in something owned.

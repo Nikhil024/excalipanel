@@ -34,8 +34,11 @@ pub struct OwnershipPage {
     pub search: String,
     pub chosen: Option<About>,
     table: Table,
-    made: Option<(Arc<Graph>, Option<Id>, bool, Arc<Map>)>,
+    made: Option<Made>,
 }
+
+/// The map, and of what, for which domain and whether with what's inside that was.
+type Made = (Arc<Graph>, Option<Id>, bool, Arc<Map>);
 
 impl Default for OwnershipPage {
     fn default() -> Self {

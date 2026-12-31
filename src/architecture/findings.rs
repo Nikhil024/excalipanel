@@ -240,13 +240,16 @@ struct Line<'a> {
     to: Vec<&'a Arc<Object>>,
 }
 
+/// An object, what it's in, what that is in, and so on.
+type Chain<'a> = Vec<&'a Arc<Object>>;
+
 impl<'a> Line<'a> {
     fn outer(&self) -> (&'a Arc<Object>, &'a Arc<Object>) {
         (self.from[self.from.len() - 1], self.to[self.to.len() - 1])
     }
 
     /// The ways that something is needed: along it, and back as well if it goes both ways. None if it has no direction.
-    fn ways(&self) -> Vec<(&[&'a Arc<Object>], &[&'a Arc<Object>])> {
+    fn ways(&self) -> Vec<(&Chain<'a>, &Chain<'a>)> {
         match self.c.direction {
             Direction::Outgoing => vec![(&self.from, &self.to)],
             Direction::Both => vec![(&self.from, &self.to), (&self.to, &self.from)],
@@ -501,7 +504,8 @@ impl<'a> Looker<'a> {
     fn stores(&mut self) {
         let mut outside: BTreeMap<&str, (Vec<Id>, Vec<Id>)> = BTreeMap::new();
         // who's known to write, who might, and by what
-        let mut writing: BTreeMap<&str, (BTreeSet<&str>, BTreeSet<&str>, Vec<Id>)> = BTreeMap::new();
+        type Writers<'a> = (BTreeSet<&'a str>, BTreeSet<&'a str>, Vec<Id>);
+        let mut writing: BTreeMap<&str, Writers> = BTreeMap::new();
         for l in &self.lines {
             for (a, b, along) in [(&l.from, &l.to, true), (&l.to, &l.from, false)] {
                 let store = b[0];
@@ -738,7 +742,7 @@ fn is_lettered(name: &str) -> bool {
 }
 
 /// What two chains don't have in common, or nothing if one is in the other.
-fn sides<'a>(mut a: Vec<&'a Arc<Object>>, mut b: Vec<&'a Arc<Object>>) -> Option<(Vec<&'a Arc<Object>>, Vec<&'a Arc<Object>>)> {
+fn sides<'a>(mut a: Chain<'a>, mut b: Chain<'a>) -> Option<(Chain<'a>, Chain<'a>)> {
     while let (Some(x), Some(y)) = (a.last(), b.last()) {
         if x.id != y.id {
             break;

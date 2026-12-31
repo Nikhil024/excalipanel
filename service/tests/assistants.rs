@@ -306,7 +306,7 @@ fn a_key_does_as_well() {
     let a = Assistant { address: p.s.address.clone(), client: String::new(), token: k.key.clone(), next: String::new() };
     assert_eq!(a.tools().len(), 10);
     p.policy("read");
-    assert_eq!(a.tools().len(), 5);
+    assert_eq!(a.tools().len(), 6);
     p.policy("off");
     assert_eq!(a.send(json!({}), &[]).status, 403);
     // the key itself still does what it did

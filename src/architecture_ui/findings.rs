@@ -33,8 +33,11 @@ pub struct FindingsPage {
     pub limits: bool,
     pub table: Table,
     reason: String,
-    made: Option<(Arc<Graph>, Option<Id>, Arc<Vec<Finding>>)>,
+    made: Option<Made>,
 }
+
+/// What's found, and in what and for which domain that was.
+type Made = (Arc<Graph>, Option<Id>, Arc<Vec<Finding>>);
 
 impl Default for FindingsPage {
     fn default() -> Self {

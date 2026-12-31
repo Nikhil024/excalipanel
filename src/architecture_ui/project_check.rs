@@ -306,10 +306,10 @@ impl App {
                 self.tell(fill("arch.were_added", "Added to {name}", &[("name", &name)]));
             }
         }
-        if let Some(o) = self.architecture.radar.check.object.clone() {
-            if Self::way(ui, Page::Objects.icon(), t("arch.show_object", "Show the object"), true) {
-                self.show_row(Kind::Object, &o);
-            }
+        if let Some(o) = self.architecture.radar.check.object.clone()
+            && Self::way(ui, Page::Objects.icon(), t("arch.show_object", "Show the object"), true)
+        {
+            self.show_row(Kind::Object, &o);
         }
     }
 }
