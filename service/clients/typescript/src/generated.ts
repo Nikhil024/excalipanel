@@ -30,8 +30,36 @@ export type Anchor = {
   y: number;
 };
 
+/** The same, or one that a newer version of the app made. That's kept and not checked. */
+export type AnyRuleCheck = RuleCheck | unknown;
+
 /** What a technology is for, as far as the radar tells it apart. */
 export type Area = "languages" | "frameworks" | "data" | "infrastructure";
+
+/** Something that isn't as a rule wants it. It's worked out from the model by fixed rules, so asking again gives the same. */
+export type Breach = {
+  connections: Array<string>;
+  /** Stays the same for as long as it's about the same. */
+  key: string;
+  /** Why it's left as it is. */
+  left?: RuleException | null;
+  /** What the rule is called. */
+  name: string;
+  objects: Array<RuleObject>;
+  rule: string;
+  severity: Severity;
+  /** In one line. */
+  title: string;
+  /** Why the rule is there. */
+  why: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type BreachPage = {
+  items: Array<Breach>;
+  /** Missing at the end. */
+  next?: string | null;
+};
 
 /** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
 export type ByType = {
@@ -87,6 +115,18 @@ export type ChangedLink = {
   inside?: boolean | null;
   name?: string | null;
   password?: string | null;
+};
+
+/** Where something is in the code. */
+export type CodePlace = {
+  /** Only if it's another one than that of the repository. */
+  branch?: string;
+  /** Counted from 1. */
+  line?: number | null;
+  /** A folder or a file, from the top of the repository on and with `/`. Empty for all of it. */
+  path?: string;
+  /** One of the repositories of the landscape, by its id. */
+  repository: string;
 };
 
 /** Something that somebody said about a landscape. Its answers are a list of their own. */
@@ -885,7 +925,7 @@ export type Exists = {
   exists: boolean;
 };
 
-export type ExportFormat = "pdf" | "html" | "markdown" | "objects-csv" | "connections-csv" | "dependencies" | "json" | "yaml" | "excalipanel" | "llms";
+export type ExportFormat = "pdf" | "html" | "markdown" | "objects-csv" | "connections-csv" | "dependencies" | "json" | "yaml" | "by-hand" | "structurizr" | "excalipanel" | "llms";
 
 /** Objects and connections that have any of these. */
 export type Facets = {
@@ -925,6 +965,8 @@ export type FieldChange = {
 
 /** Something about a part of a file. */
 export type FileIssue = {
+  /** Which file it's in, if several were sent. */
+  file?: string;
   /** Counted from 1, if it's known. */
   line?: number | null;
   message: string;
@@ -1125,11 +1167,15 @@ export type ImportCheck = {
   nothing: boolean;
   /** What's in the file and isn't imported, such as diagrams. */
   skipped: Array<LeftOut>;
+  /** Which other tool it was written for: `Structurizr`, `LikeC4` or `Backstage`. */
+  writtenFor?: string | null;
 };
 
 /** How many records of a file are new, change something, or are there already. */
 export type ImportCounts = {
   changed: number;
+  /** Those that are in none of the files any more, and are taken out. Only for what's written by hand. */
+  gone?: number;
   new: number;
   same: number;
 };
@@ -1275,6 +1321,46 @@ export type LandscapeFields = {
   name?: string | null;
 };
 
+/** A repository that things of the landscape are in. Where it is on somebody's computer isn't said here, ever. */
+export type LandscapeRepository = {
+  /** The branch that places are in if they don't say another one. `main` if it isn't said. */
+  branch?: string;
+  id: string;
+  name: string;
+  /** Where it is on the web, such as `https://github.com/example/shop`. */
+  url?: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LandscapeRepositoryPage = {
+  items: Array<LandscapeRepository>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** A rule with its id. */
+export type LandscapeRule = {
+  check: AnyRuleCheck;
+  /** What's left as it is: objects and connections by their ids, and files by globs. */
+  except?: Record<string, RuleException>;
+  /** The collection that it was taken from, and which of that it is, as in `basics/owner`. */
+  from?: string;
+  id: string;
+  name: string;
+  off?: boolean;
+  order?: number;
+  severity: Severity;
+  /** Why it's there. Whoever breaks it reads this. */
+  why?: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LandscapeRulePage = {
+  items: Array<LandscapeRule>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** A landscape, without what's in it. */
 export type LandscapeSummary = {
   changed: number;
@@ -1317,6 +1403,9 @@ export type LeftOut = {
 };
 
 export type Level = "landscape" | "context" | "app" | "component" | "code" | "deployment";
+
+/** Something that can be said of a connection. */
+export type LineNeed = "name" | "technology" | "description" | "relation";
 
 export type Link = {
   id: string;
@@ -1390,8 +1479,11 @@ export type MergedDraft = {
   version?: VersionInfo | null;
 };
 
-/** JSON, YAML or Mermaid, up to 8 MB. */
+/** JSON, YAML, Mermaid, Structurizr's DSL, LikeC4 or a catalogue of Backstage, up to 8 MB. Several files that belong together come as a ZIP. */
 export type ModelText = string;
+
+/** Something that can be said of an object. */
+export type Need = "description" | "caption" | "technology" | "tag" | "link" | "owner" | "place" | "diagram";
 
 export type NewComment = {
   anchor: Place;
@@ -1500,6 +1592,8 @@ export type NewExport = {
   /** What the steps of a flow are about. */
   flow?: string | null;
   format: ExportFormat;
+  /** Whether everything has its id beside its name. Only for `by-hand`. */
+  ids?: boolean | null;
   /** An object with all that's in it. */
   object?: string | null;
   /** How the pages of a PDF lie. */
@@ -1602,6 +1696,8 @@ export type NewObject = {
   of?: string | null;
   /** What it's in: a domain's root, a system, an app or store, or a component. Without it it's in the first domain. A node or infrastructure is in an environment or on another node, and an instance is on a node. */
   parent?: string | null;
+  /** Where it is in the code. */
+  places?: Array<CodePlace>;
   status?: Status;
   /** What kind of an app, a store, code or a node it is. Which ones fit goes by `kind`. */
   subtype?: Subtype | null;
@@ -1679,6 +1775,18 @@ export type NewRevert = {
   version: string;
 };
 
+export type NewRule = {
+  check: AnyRuleCheck;
+  except?: Record<string, RuleException>;
+  /** Up to 64 letters, digits, `-` and `_`. One is made up without it. */
+  id?: string | null;
+  name: string;
+  off?: boolean;
+  order?: number | null;
+  severity: Severity;
+  why?: string;
+};
+
 export type NewStep = {
   at?: Spot;
   step: StepFields;
@@ -1743,6 +1851,8 @@ export type Object = {
   of?: string | null;
   /** What it's part of. Only a root has none. For what isn't on another node it's the environment. */
   parent?: string | null;
+  /** Where it is in the code. Links to code say so as well. */
+  places?: Array<CodePlace>;
   status?: Status;
   /** What kind of an app, a store and so on it is, if somebody said so. */
   subtype?: Subtype | null;
@@ -1779,6 +1889,7 @@ export type ObjectFields = {
   locked?: boolean | null;
   name?: string | null;
   parent?: string | null;
+  places?: Array<CodePlace> | null;
   status?: Status | null;
   subtype?: Subtype | null;
   tags?: Array<string> | null;
@@ -2031,6 +2142,16 @@ export type ReplyPage = {
   next?: string | null;
 };
 
+export type RepositoryFields = {
+  branch?: string;
+  name: string;
+  /** Where it is on the web. */
+  url?: string;
+};
+
+/** What becomes of what's in none of the files, where they have the list that it'd be in. */
+export type RestWord = "keep" | "remove" | "force";
+
 /** Once that somebody went back to a version. */
 export type Revert = {
   author: string;
@@ -2073,6 +2194,118 @@ export type Route = "curved" | "straight" | "orthogonal";
 
 /** What's looked for. */
 export type Rule = "many-in" | "many-out" | "no-description" | "ring" | "single-point" | "outside-at-data" | "still-needed" | "shared-store" | "many-in-all" | "alone" | "almost-the-same";
+
+/** What's checked. */
+export type RuleCheck = {
+  kind: "names";
+  like: string;
+  not?: boolean;
+  of?: WhichObjects;
+} | {
+  from?: WhichObjects;
+  kind: "uses";
+  only?: boolean;
+  /** Only connections of these kinds. All of them if there are none. */
+  relations?: Array<Relation>;
+  to?: WhichObjects;
+} | {
+  kind: "shared";
+  most: number;
+  of?: WhichObjects;
+} | {
+  kind: "has";
+  needs: Array<Need>;
+  of?: WhichObjects;
+} | {
+  from?: WhichObjects;
+  kind: "lines-have";
+  needs: Array<LineNeed>;
+  to?: WhichObjects;
+} | {
+  group?: string | null;
+  kind: "tagged";
+  of?: WhichObjects;
+  tags?: Array<string>;
+} | {
+  kind: "made-with";
+  of?: WhichObjects;
+  only?: boolean;
+  rings?: Array<Ring>;
+  technologies?: Array<string>;
+} | {
+  kind: "no-rings";
+  of?: WhichObjects;
+} | {
+  kind: "levels";
+  most: number;
+  of?: WhichObjects;
+} | {
+  kind: "at-most";
+  most: number;
+  of?: WhichObjects;
+  what?: WhatIsCounted;
+} | {
+  /** Is in each of them. */
+  always?: string;
+  files?: string;
+  kind: "text";
+  /** Is in none of them. */
+  never?: string;
+} | {
+  files?: string;
+  kind: "file-names";
+  like: string;
+  not?: boolean;
+} | {
+  files?: string;
+  kind: "imports";
+  modules?: Array<string>;
+  only?: boolean;
+  paths?: string;
+};
+
+/** Why something is left as it is. */
+export type RuleException = {
+  author?: string;
+  reason: string;
+  /** In milliseconds since 1970. */
+  time?: number;
+};
+
+/** Only what's given changes. A new `check` takes the place of the whole one before. An exception that's null is taken away. */
+export type RuleFields = {
+  check?: AnyRuleCheck | null;
+  except?: Record<string, RuleException | null> | null;
+  name?: string | null;
+  off?: boolean | null;
+  order?: number | null;
+  severity?: Severity | null;
+  why?: string | null;
+};
+
+export type RuleObject = {
+  id: string;
+  name: string;
+};
+
+/** How a rule came out. */
+export type RuleState = {
+  /** How often it's broken, without what's left as it is. */
+  broken: number;
+  name: string;
+  /** Why it can't be told. */
+  problem?: string | null;
+  rule: string;
+  /** `kept`, `broken`, `off`, `unclear`, or `no-code` for a rule about files, which a server has none of. */
+  state: string;
+};
+
+/** What was looked at, and how each rule came out. */
+export type RulesSummary = {
+  connections: number;
+  objects: number;
+  rules: Array<RuleState>;
+};
 
 export type Running = "runs" | "within" | "missing" | "unknown";
 
@@ -2596,6 +2829,32 @@ export type Wanted = {
   value: string;
 };
 
+export type WhatIsCounted = "parts" | "uses" | "used-by";
+
+/** Some objects. All that's said has to fit, and of each list one. If no kinds are said it's about systems, apps, stores and components. */
+export type WhichObjects = {
+  domains?: Array<string>;
+  /** Only what's external, or only what isn't. */
+  external?: boolean | null;
+  /** The same. */
+  groups?: Array<string>;
+  kinds?: Array<ObjectKind>;
+  /** A regular expression that's somewhere in the name. */
+  name?: string;
+  /** These, and what's in them. */
+  objects?: Array<string>;
+  /** Live if nothing is said here, with what's deprecated. What was removed is never looked at. */
+  status?: Array<Status>;
+  subtypes?: Array<Subtype>;
+  /** It has one of them, or something that it's in does. */
+  tags?: Array<string>;
+  /** Who owns it, or the nearest thing that it's in and that has an owner. */
+  teams?: Array<string>;
+  technologies?: Array<string>;
+  /** Only what somebody or something from outside uses: a person, or what's external. */
+  usedFromOutside?: boolean;
+};
+
 /** A webhook with what signatures are checked with. It's told this once. */
 export type WithSecret = {
   active: boolean;
@@ -2635,6 +2894,8 @@ export type Wrong = {
 
 /** What there is to call, by name. */
 export const operations = {
+  'breaches.list': { method: 'GET', path: '/landscapes/{landscape}/breaches', file: false, body: null },
+  'breaches.summary': { method: 'GET', path: '/landscapes/{landscape}/breaches/summary', file: false, body: null },
   'catalog.get': { method: 'GET', path: '/technologies/{technology}', file: false, body: null },
   'catalog.list': { method: 'GET', path: '/technologies', file: false, body: null },
   'catalog.picture': { method: 'GET', path: '/technologies/{technology}/picture', file: true, body: null },
@@ -2770,9 +3031,17 @@ export const operations = {
   'replies.get': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: null },
   'replies.list': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}/replies', file: false, body: null },
   'replies.update': { method: 'PATCH', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: 'application/json' },
+  'repositories.delete': { method: 'DELETE', path: '/landscapes/{landscape}/repositories/{repository}', file: false, body: null },
+  'repositories.list': { method: 'GET', path: '/landscapes/{landscape}/repositories', file: false, body: null },
+  'repositories.put': { method: 'PUT', path: '/landscapes/{landscape}/repositories/{repository}', file: false, body: 'application/json' },
   'reverts.create': { method: 'POST', path: '/landscapes/{landscape}/reverts', file: false, body: 'application/json' },
   'reverts.get': { method: 'GET', path: '/landscapes/{landscape}/reverts/{revert}', file: false, body: null },
   'reverts.list': { method: 'GET', path: '/landscapes/{landscape}/reverts', file: false, body: null },
+  'rules.create': { method: 'POST', path: '/landscapes/{landscape}/rules', file: false, body: 'application/json' },
+  'rules.delete': { method: 'DELETE', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: null },
+  'rules.get': { method: 'GET', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: null },
+  'rules.list': { method: 'GET', path: '/landscapes/{landscape}/rules', file: false, body: null },
+  'rules.update': { method: 'PATCH', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: 'application/json' },
   'search.all': { method: 'GET', path: '/search', file: false, body: null },
   'search.landscape': { method: 'GET', path: '/landscapes/{landscape}/search', file: false, body: null },
   'statistics.byEntity': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-entity', file: false, body: null },
@@ -2818,6 +3087,25 @@ export const operations = {
   'webhooks.secret': { method: 'POST', path: '/webhooks/{webhook}/secret', file: false, body: 'application/json' },
   'webhooks.update': { method: 'PATCH', path: '/webhooks/{webhook}', file: false, body: 'application/json' },
 } as const;
+
+export class Breaches {
+  constructor(private readonly call: Call) {}
+
+  /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+  list(at: { landscape: string; domain?: string; left?: boolean; rule?: string; severity?: Severity; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<BreachPage> {
+    return this.call.one('breaches.list', at, undefined, options) as Promise<BreachPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; domain?: string; left?: boolean; rule?: string; severity?: Severity; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Breach> {
+    return this.call.all('breaches.list', at, options) as AsyncIterable<Breach>;
+  }
+
+  /** Says how each rule came out, and what was looked at. Needs a key that can read. */
+  summary(at: { landscape: string; draft?: string; version?: string }, options?: Looking): Promise<RulesSummary> {
+    return this.call.one('breaches.summary', at, undefined, options) as Promise<RulesSummary>;
+  }
+}
 
 export class Catalog {
   constructor(private readonly call: Call) {}
@@ -3374,12 +3662,12 @@ export class Imports {
   constructor(private readonly call: Call) {}
 
   /** Begins to import a file into a landscape, or into a proposal. With Expected-Revision only if nothing was changed since. Needs a key that can write. */
-  begin(at: { landscape: string; known?: KnownWord; draft?: string }, body: Sent, options?: Changing): Promise<Job> {
+  begin(at: { landscape: string; known?: KnownWord; rest?: RestWord; draft?: string }, body: Sent, options?: Changing): Promise<Job> {
     return this.call.one('imports.begin', at, body, options) as Promise<Job>;
   }
 
   /** Says what importing a file would change, and what's wrong with it. Nothing is changed. Needs a key that can read. */
-  check(at: { landscape: string; known?: KnownWord; draft?: string }, body: Sent, options?: Changing): Promise<ImportCheck> {
+  check(at: { landscape: string; known?: KnownWord; rest?: RestWord; draft?: string }, body: Sent, options?: Changing): Promise<ImportCheck> {
     return this.call.one('imports.check', at, body, options) as Promise<ImportCheck>;
   }
 }
@@ -3747,6 +4035,30 @@ export class Replies {
   }
 }
 
+export class Repositories {
+  constructor(private readonly call: Call) {}
+
+  /** Deletes a repository, and takes it off all that says it's in there. Needs a key that can write. */
+  delete(at: { landscape: string; repository: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('repositories.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+  list(at: { landscape: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<LandscapeRepositoryPage> {
+    return this.call.one('repositories.list', at, undefined, options) as Promise<LandscapeRepositoryPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<LandscapeRepository> {
+    return this.call.all('repositories.list', at, options) as AsyncIterable<LandscapeRepository>;
+  }
+
+  /** Adds a repository, or changes the one with this id. Needs a key that can write. */
+  put(at: { landscape: string; repository: string; draft?: string }, body: RepositoryFields, options?: Changing): Promise<LandscapeRepository> {
+    return this.call.one('repositories.put', at, body, options) as Promise<LandscapeRepository>;
+  }
+}
+
 export class Reverts {
   constructor(private readonly call: Call) {}
 
@@ -3768,6 +4080,40 @@ export class Reverts {
   /** The same, one after the other, however many pages that takes. */
   all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<Revert> {
     return this.call.all('reverts.list', at, options) as AsyncIterable<Revert>;
+  }
+}
+
+export class Rules {
+  constructor(private readonly call: Call) {}
+
+  /** Adds a rule. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewRule, options?: Changing): Promise<LandscapeRule> {
+    return this.call.one('rules.create', at, body, options) as Promise<LandscapeRule>;
+  }
+
+  /** Deletes a rule. Needs a key that can write. */
+  delete(at: { landscape: string; rule: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('rules.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a rule. Needs a key that can read. */
+  get(at: { landscape: string; rule: string; draft?: string; version?: string }, options?: Looking): Promise<LandscapeRule> {
+    return this.call.one('rules.get', at, undefined, options) as Promise<LandscapeRule>;
+  }
+
+  /** Lists the rules of a landscape in their order. Needs a key that can read. */
+  list(at: { landscape: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<LandscapeRulePage> {
+    return this.call.one('rules.list', at, undefined, options) as Promise<LandscapeRulePage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<LandscapeRule> {
+    return this.call.all('rules.list', at, options) as AsyncIterable<LandscapeRule>;
+  }
+
+  /** Changes some fields of a rule. Needs a key that can write. */
+  update(at: { landscape: string; rule: string; draft?: string }, body: RuleFields, options?: Changing): Promise<LandscapeRule> {
+    return this.call.one('rules.update', at, body, options) as Promise<LandscapeRule>;
   }
 }
 
@@ -4089,6 +4435,7 @@ export class Webhooks {
 
 /** Everything, in groups. */
 export abstract class Groups {
+  readonly breaches: Breaches;
   readonly catalog: Catalog;
   readonly comments: Comments;
   readonly connections: Connections;
@@ -4116,7 +4463,9 @@ export abstract class Groups {
   readonly organizations: Organizations;
   readonly pictures: Pictures;
   readonly replies: Replies;
+  readonly repositories: Repositories;
   readonly reverts: Reverts;
+  readonly rules: Rules;
   readonly search: Search;
   readonly statistics: Statistics;
   readonly tagGroups: TagGroups;
@@ -4128,6 +4477,7 @@ export abstract class Groups {
   readonly webhooks: Webhooks;
 
   constructor(call: Call) {
+    this.breaches = new Breaches(call);
     this.catalog = new Catalog(call);
     this.comments = new Comments(call);
     this.connections = new Connections(call);
@@ -4155,7 +4505,9 @@ export abstract class Groups {
     this.organizations = new Organizations(call);
     this.pictures = new Pictures(call);
     this.replies = new Replies(call);
+    this.repositories = new Repositories(call);
     this.reverts = new Reverts(call);
+    this.rules = new Rules(call);
     this.search = new Search(call);
     this.statistics = new Statistics(call);
     this.tagGroups = new TagGroups(call);

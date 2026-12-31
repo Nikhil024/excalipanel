@@ -84,7 +84,7 @@ fn look(a: &Ask, around: &Around, l: &Loaded, g: &Graph) -> Result<Found> {
                     out.items.push(Item {
                         check: "code/gone".into(), title: "Places in the code that lead nowhere".into(), why: "Whoever looks for it by the model doesn't find it. Say where it is now, or that it was removed.".into(), severity: Severity::Medium,
                         message: format!("“{path}” says that it's at {}, and there's nothing", d.place.told()), file: l.places.get(&d.object).cloned().map(|(f, n)| (f, Some(n))), objects: vec![(d.object.clone(), m.name_of(Kind::Object, &d.object))],
-                        key: format!("code/gone:{}:{}", d.object, d.place.told()), left: None,
+                        key: format!("code/gone:{path}:{}", d.place.told()), left: None,
                     });
                 }
                 out.against = Some(x);

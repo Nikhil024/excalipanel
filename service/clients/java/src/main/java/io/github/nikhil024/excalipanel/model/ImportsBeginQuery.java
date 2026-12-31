@@ -17,6 +17,16 @@ public final class ImportsBeginQuery extends Thing {
         return this;
     }
 
+    /** What becomes of what's no longer in it. It stays if nothing is said. Only for models that are written by hand. */
+    public RestWord rest() {
+        return read("rest", RestWord.class);
+    }
+
+    public ImportsBeginQuery rest(RestWord value) {
+        put("rest", value);
+        return this;
+    }
+
     /** A proposal. */
     public String draft() {
         return read("draft", String.class);

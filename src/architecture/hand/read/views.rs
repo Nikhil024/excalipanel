@@ -873,7 +873,7 @@ impl<'a> Reader<'a, '_> {
                 let of = count(*k);
                 if l.len() >= MANY && l.len() * PART > of {
                     let word = crate::architecture::history::kind_id(*k);
-                    self.out.issues.push(Issue { message: format!("This would take out {} of {of} records of the kind {word}, more than a part of {PART}. Is a file missing, or cut off? If it's meant, it has to be forced.", l.len()), ..Default::default() });
+                    self.out.issues.push(Issue { message: format!("This would take out {} of {of} records of the kind {word}, which is more than a quarter. Is a file missing, or cut off? If it's meant, it has to be forced.", l.len()), ..Default::default() });
                 }
             }
         }

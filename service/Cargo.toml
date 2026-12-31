@@ -60,6 +60,8 @@ zeroize = "1.9"
 rustix = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
+# as builds use it, against a real server
+excalipanel-cli = { path = "../cli" }
 # another implementation than the one that checks signatures, so that both would have to be wrong in the same way
 bergshamra-dsig = { version = "0.12", default-features = false, features = ["rustcrypto"] }
 bergshamra-keys = { version = "0.12", default-features = false, features = ["rustcrypto"] }

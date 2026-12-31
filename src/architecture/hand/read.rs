@@ -182,8 +182,10 @@ fn inner(r: &impl serde::Serialize) -> Value {
 
 impl<'a> Reader<'a, '_> {
     fn wrong(&mut self, n: &Node, message: impl Into<String>) {
-        if self.out.issues.len() < 1000 {
-            self.out.issues.push(n.issue(message.into()));
+        let i = n.issue(message.into());
+        // some are looked at twice
+        if self.out.issues.len() < 1000 && !self.out.issues.iter().rev().take(100).any(|x| *x == i) {
+            self.out.issues.push(i);
         }
     }
 

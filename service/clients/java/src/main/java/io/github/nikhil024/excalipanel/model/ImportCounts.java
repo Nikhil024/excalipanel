@@ -16,6 +16,16 @@ public final class ImportCounts extends Thing {
         return this;
     }
 
+    /** Those that are in none of the files any more, and are taken out. Only for what's written by hand. */
+    public Long gone() {
+        return read("gone", Long.class);
+    }
+
+    public ImportCounts gone(Long value) {
+        put("gone", value);
+        return this;
+    }
+
     public Long new_() {
         return read("new", Long.class);
     }

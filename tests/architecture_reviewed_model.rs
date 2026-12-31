@@ -123,7 +123,7 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
     let planned = |p: Plan| p.blocked.is_empty().then_some(p.commands);
     let kinds = ["actor", "system", "app", "store", "component", "code", "group", "node", "infrastructure", "instance"];
     let subtypes = Subtype::ALL;
-    Some(match d.roll(40) {
+    Some(match d.roll(46) {
         0 => ("environment", false, vec![put("environment", json!({ "id": id, "name": format!("{name}{}", n % 5), "order": (n % 7) as f64 - 3.0, "color": "#2f9e44" }))]),
         1 | 2 => {
             let (p, e) = place(d)?;
@@ -197,6 +197,19 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
         36 => ("key", true, vec![patch(Kind::Diagram, &d.any(&m.diagrams)?.id, json!({ "key": ([json!(null), json!({ "x": n, "y": -5 })][n % 2].clone()) }))]),
         37 => ("goes", false, vec![delete([Kind::Technology, Kind::Team, Kind::TagGroup, Kind::DiagramGroup, Kind::Flow, Kind::Domain][n % 6], match n % 6 { 0 => &d.any(&m.technologies)?.id, 1 => &d.any(&m.teams)?.id, 2 => &d.any(&m.tag_groups)?.id, 3 => &d.any(&m.diagram_groups)?.id, 4 => &d.any(&m.flows)?.id, _ => &d.any(&m.domains)?.id })]),
         38 => ("belongs", false, vec![patch(Kind::Object, &object(d)?.id, json!({ "teams": [d.any(&m.teams)?.id], "technologies": [d.any(&m.technologies)?.id], "external": n.is_multiple_of(2) }))]),
+        39 => {
+            let set = &rules::SETS[n % rules::SETS.len()];
+            let all: serde_json::Map<_, _> = rules::from_set(set.key, None, m.landscape.rules.values(), &mut new_id).into_iter().map(|(id, r)| (id, json!(r))).collect();
+            ("rules of a collection", true, vec![patch(Kind::Landscape, &m.landscape.id, json!({ "rules": all }))])
+        }
+        40 => {
+            // what a folder with a few apps in it has more than the model
+            let r = m.landscape.code.repositories.keys().next()?.clone();
+            let files: Vec<String> = (0..4).flat_map(|i| [format!("apps/part{}/package.json", (n + i) % 9), format!("apps/part{}/src/a.ts", (n + i) % 9)]).collect();
+            let a = code::against(m, &BTreeMap::from([(r, Arc::new(code::Tree::new(files)))]));
+            ("taken from the code", true, code::taken(m, &Graph::new(m), &a.new, &BTreeMap::new(), &mut new_id).0)
+        }
+        41 => ("repository goes", true, code::without_repository(m, m.landscape.code.repositories.keys().next()?)),
         _ => ("anything", false, vec![anything(m, d, mark)?]),
     })
 }
@@ -234,6 +247,16 @@ fn looked_at(m: &Model) {
     }
     let _ = report::report(m, &g, &Scope::Landscape, false).map(|r| (r.markdown(), r.html(m, &files)));
     let _ = objects_csv(m, &g, &Scope::Landscape, false);
+    let _ = rules::check_model(m, &g, &Default::default());
+    let _ = (hand::write(m, hand::Ways::default()), foreign::structurizr(m, &g, true));
+    let p = Project { model: m.clone(), ..Project::empty("", "") };
+    for o in m.objects.keys() {
+        let _ = brief::page(&p, &g, o, &Default::default());
+    }
+    for r in m.landscape.code.repositories.keys() {
+        let _ = brief::codeowners(m, r, "acme");
+        let _ = brief::why(&p, &g, r, "src/3", Some(4));
+    }
     let _ = connections_csv(m, &g, &Scope::Landscape, true);
 }
 

@@ -297,6 +297,18 @@ fn act(a: &Ask, around: &Around, key: &str, out: &mut String) -> Result<u8> {
     if matches!(a.what.as_str(), "diff" | "apply") {
         return change(a, around, key, &ink, out);
     }
+    // how it was called comes first, as the model may be far away
+    let of = match a.what.as_str() {
+        "search" => Some("words to look for"),
+        "show" | "needs" => Some("a name"),
+        "belongs" => Some("a file or a folder"),
+        "why" => Some("a file"),
+        "page" => Some("a name or a file"),
+        _ => None,
+    };
+    if let Some(of) = of {
+        words(a, of)?;
+    }
     let l = load::load(a, around, key)?;
     let (m, g) = (&l.project.model, Graph::new(&l.project.model));
     match a.what.as_str() {
@@ -644,6 +656,9 @@ fn change(a: &Ask, around: &Around, key: &str, ink: &Ink, out: &mut String) -> R
         return s.change(a, &load::packed(&path)?, gone, ink, out);
     }
     let l = load::load(a, around, key)?;
+    if a.what == "apply" && !matches!(l.origin, Origin::Project(_)) {
+        return Err(wrongly("Only a project (.excalipanel) or a landscape on a server can be changed. Say which with --model or --server."));
+    }
     let mut s = Session::new(l.project.clone());
     let i: Import = load::read_into(s.model(), &l.project.id, &path, if a.keep { Known::Keep } else { Known::Update }, gone)?;
     if !i.issues.is_empty() {
@@ -663,9 +678,7 @@ fn change(a: &Ask, around: &Around, key: &str, ink: &Ink, out: &mut String) -> R
     if nothing {
         return Ok(0);
     }
-    let Origin::Project(p) = &l.origin else {
-        return Err(wrongly("Only a project (.excalipanel) or a landscape on a server can be changed. Say which with --model or --server."));
-    };
+    let Origin::Project(p) = &l.origin else { unreachable!("it was looked at") };
     s.author = (around.env)("EXCALIPANEL_AUTHOR").unwrap_or_default();
     s.run("Apply a model from files", None, commands).map_err(|e| bad_file(e.message))?;
     excalidraw_rs::app::write_file(p, s.text().as_bytes()).map_err(|e| bad_file(format!("{} can't be written: {e}.", p.display())))?;

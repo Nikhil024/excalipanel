@@ -35,3 +35,17 @@ excalipanel-sync import landscape.yaml   # there's nothing to change
 - Diagrams are drawn in the app, and what's in the file doesn't change where things are
 - Texts of the file are in the log of the build, so who can read that can read these
 - A pull request from a fork gets no secrets, so it's only looked at whether the file is right by itself
+
+## Check the code against the model
+
+[github-check.yml](github-check.yml) and [gitlab-check.yml](gitlab-check.yml) look at each pull request with `excalipanel-cli`, which is in the same image.
+They need no server and no key, as the model is in the repository: whether its [rules](../../../docs/architecture/code.md#rules) are kept, how much of the
+model is in the code, and whether `CODEOWNERS` is as the model says. Everything is only read, and with GitHub without any network.
+
+```bash
+excalipanel-cli check                       # what a build would say
+excalipanel-cli codeowners --write          # mends CODEOWNERS
+excalipanel-cli diff excalipanel.yaml --server   # with a key: what a landscape would get from the file
+```
+
+These two files were read by a program that knows their format, and what they run was run by hand. No run at GitHub or GitLab was tried.

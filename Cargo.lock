@@ -2113,6 +2113,7 @@ dependencies = [
  "egui_kittest",
  "egui_system_font_provider",
  "excalidraw-rs",
+ "excalipanel-cli",
  "flate2",
  "futures-util",
  "hickory-resolver",

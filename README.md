@@ -22,6 +22,8 @@ of Excalidraw RS, the Excalidraw team, or IcePanel. If the drawing is what you n
   step
 - Examples to start from, tables of all there is, search, import, and export as pictures, tables, documents and JSON
 - [What the model tells you](docs/architecture/insights.md): a radar of technologies, who owns what, rings and other findings, and how complete it is
+- [The code and the model](docs/architecture/code.md) held against each other, with rules for both, in the app and with a program for the command line
+- [The model as YAML](docs/architecture/by-hand.md) to write by hand, and import from Structurizr, LikeC4 and Backstage
 - Versions to look at and go back to, proposals that are worked out on a copy and merged field by field, and a record of
   decisions
 - AI only if you turn it on: texts and explanations with a preview of what's sent, and tools with which AI apps such as

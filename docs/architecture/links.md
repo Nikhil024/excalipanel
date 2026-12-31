@@ -29,7 +29,7 @@ and use a password or an end where that's not enough.
 ### Never in it
 
 Comments, who's there now, names and addresses of people, who changed what and when, the history, decisions, other versions and proposals,
-notes of a version, ids of other programs, names that AI apps gave to things, settings, and fields that this version doesn't know.
+notes of a version, ids of other programs, names that AI apps gave to things, where things are in the code, rules, settings, and fields that this version doesn't know.
 
 - **Links and addresses in texts**: only those to web pages. Paths of files, mail addresses, and links with a key or a password are taken out,
   also out of names, captions and what's drawn. That goes by how things are written, as for an [export](exchange.md#leaving-out-whats-private). It can't

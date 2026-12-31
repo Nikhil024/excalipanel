@@ -47,7 +47,18 @@ pub fn items(m: &Model, o: &Outcome, files: &dyn Fn(&Id) -> Option<(String, usiz
             message: b.text.plain(),
             file: b.file.clone().map(|(_, f, l)| (f, l)).or(there.map(|(f, l)| (f, Some(l)))),
             objects: b.objects.iter().map(|i| (i.clone(), m.name_of(Kind::Object, i))).collect(),
-            key: b.key.clone(),
+            key: {
+                // by names, as a model that's read from files has other ids each time
+                let mut key = b.key.replace(&b.rule, &check_name(m, &b.rule));
+                b.objects.iter().for_each(|o| key = key.replace(o.as_str(), &m.path_of(o)));
+                for c in b.connections.iter().filter_map(|c| m.connections.get(c)) {
+                    key = key.replace(&c.id, &format!("{} -> {}: {}", m.path_of(&c.from), m.path_of(&c.to), c.name));
+                }
+                if let Some((r, ..)) = b.file.as_ref().filter(|f| !f.0.is_empty()) {
+                    key = key.replace(r.as_str(), m.landscape.code.repositories.get(r).map_or("", |r| &r.name));
+                }
+                key
+            },
             left: b.except.as_ref().map(|e| e.reason.clone()),
         }
     }).collect()

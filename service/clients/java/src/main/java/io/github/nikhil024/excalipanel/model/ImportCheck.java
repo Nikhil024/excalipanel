@@ -95,4 +95,14 @@ public final class ImportCheck extends Thing {
         put("skipped", value);
         return this;
     }
+
+    /** Which other tool it was written for: `Structurizr`, `LikeC4` or `Backstage`. */
+    public String writtenFor() {
+        return read("writtenFor", String.class);
+    }
+
+    public ImportCheck writtenFor(String value) {
+        put("writtenFor", value);
+        return this;
+    }
 }
