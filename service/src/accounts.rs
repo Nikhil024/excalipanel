@@ -671,7 +671,11 @@ async fn forgot(State(s): State<App>, headers: HeaderMap, Json(q): Json<Forgot>)
     own_page(&headers)?;
     let (t, email) = (s.clone(), q.email.clone());
     apart(move || t.may_forget(&q.email, &from())).await?;
-    tokio::task::spawn_blocking(move || s.forgot(&email).unwrap_or_else(|e| eprintln!("a new password: {e}")));
+    tokio::spawn(async move {
+        // long after the answer, so that it doesn't show in how long that takes
+        tokio::time::sleep(std::time::Duration::from_millis(rand::random_range(100..600))).await;
+        let _ = tokio::task::spawn_blocking(move || s.forgot(&email).unwrap_or_else(|e| eprintln!("a new password: {e}"))).await;
+    });
     Ok(StatusCode::NO_CONTENT)
 }
 

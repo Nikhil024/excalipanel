@@ -41,7 +41,7 @@ that for half a year. The answer is always the same, whether there's such an acc
 
 If a proxy is before the server, say which one in `EXCALIPANEL_PROXIES`. Otherwise somebody on the same network can say they're somewhere else each time. On a NAS that's set already.
 
-The address in an invitation is a page of its own, so a proxy that writes a log has it in there. It's good for one account, and only until it's used. Addresses for choosing a password are in no log.
+An invitation is in the path of its address, so a proxy that writes a log has it in there. It's good for one account, and only until it's used. Addresses for choosing a password are in no log.
 
 There's **no second factor**. If the server can be reached from the internet, and that worries you, use an identity provider that has one.
 

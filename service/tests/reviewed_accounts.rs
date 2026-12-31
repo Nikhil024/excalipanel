@@ -1,5 +1,5 @@
-//! What a review of accounts, Postgres and what's new in links and the API looked for. Those that say `open:` show a defect, and fail until
-//! it's gone. The others held, and two only measure.
+//! What a review of accounts, Postgres and what's new in links and the API looked for. Most of them showed
+//! a defect that's gone since. The others held, and two only measure.
 
 mod support;
 use base64::Engine;
@@ -88,7 +88,7 @@ fn redeems(s: &Server, code: &str) -> Answer {
 
 // ------------------------------------------------------------------ turned off
 
-/// open: a code for the app from before still becomes a session after the account was turned off, and that's good for a month and more.
+/// Mended: a code for the app from before still becomes a session after the account was turned off, and that's good for a month and more.
 #[test]
 fn a_code_for_the_app_is_no_good_once_the_account_is_off() {
     let s = server("review-off-code", |_| {});
@@ -108,7 +108,7 @@ fn a_code_for_the_app_is_no_good_once_the_account_is_off() {
     }
 }
 
-/// open: the same with another password. Whoever had the old one gets a session by it that the change should have ended.
+/// Mended: the same with another password. Whoever had the old one gets a session by it that the change should have ended.
 #[test]
 fn a_code_for_the_app_is_no_good_after_another_password() {
     let s = server("review-password-code", |_| {});
@@ -119,7 +119,7 @@ fn a_code_for_the_app_is_no_good_after_another_password() {
     assert_eq!(redeems(&s, &code).status, 401, "whoever knew the old password is in with a new session");
 }
 
-/// open: an assistant goes on reading and writing in the name of somebody who's turned off.
+/// Mended: an assistant goes on reading and writing in the name of somebody who's turned off.
 #[test]
 fn an_assistant_ends_with_the_account() {
     let s = server("review-off-assistant", |_| {});
@@ -148,7 +148,7 @@ fn an_assistant_ends_with_the_account() {
     assert!(next.status != 200 && a.status == 401 && !made, "refreshing gives {}, changing gives {}, and it was made: {made}", next.status, a.status);
 }
 
-/// open: by the single sign-on of an organization somebody who's turned off is the same person again.
+/// Mended: by the single sign-on of an organization somebody who's turned off is the same person again.
 #[test]
 fn single_sign_on_is_no_way_around_being_turned_off() {
     let c = company_with("review-off-sso", |c| c.accounts = true);
@@ -166,7 +166,7 @@ fn single_sign_on_is_no_way_around_being_turned_off() {
 
 // ------------------------------------------------------------------ who has an account
 
-/// open: whoever may invite finds out who has an account on this server, in whatever organization.
+/// Mended: whoever may invite finds out who has an account on this server, in whatever organization.
 #[test]
 fn an_invitation_does_not_tell_who_has_an_account() {
     let s = server("review-who", |_| {});
@@ -206,7 +206,7 @@ fn how_long_asking_for_a_password_takes() {
 
 // ------------------------------------------------------------------ guessing
 
-/// open: whoever has many addresses keeps somebody out for as long as they like, also from where that one always is.
+/// Mended: whoever has many addresses keeps somebody out for as long as they like, also from where that one always is.
 #[test]
 fn others_cannot_keep_somebody_out() {
     let s = server("review-kept-out", |_| {});
@@ -298,7 +298,7 @@ fn a_link_that_is_raced_works_once() {
 
 // ------------------------------------------------------------------ next to a provider
 
-/// open: an account is made for an address that somebody uses with the provider. From then on there are two of them, and it can't be undone.
+/// Mended: an account is made for an address that somebody uses with the provider. From then on there are two of them, and it can't be undone.
 #[test]
 fn an_account_does_not_make_a_second_person() {
     let s = Server::with(folder("review-two"), |c| {
@@ -320,7 +320,7 @@ fn an_account_does_not_make_a_second_person() {
     }
 }
 
-/// open: somebody whom the provider calls something else by now is there twice, which ends moving to accounts for all, without a way on.
+/// Mended: somebody whom the provider calls something else by now is there twice, which ends moving to accounts for all, without a way on.
 #[test]
 fn moving_to_accounts_gets_past_somebody_who_is_there_twice() {
     let s = Server::with(folder("review-twice"), |c| c.accounts = true);
@@ -350,7 +350,7 @@ fn a_password_does_not_get_around_required_single_sign_on() {
 
 // ------------------------------------------------------------------ Postgres
 
-/// open: what's after an @ in the password is said, as if it were of the name of the computer.
+/// Mended: what's after an @ in the password is said, as if it were of the name of the computer.
 #[test]
 fn a_wrong_address_of_a_database_never_tells_the_password() {
     let mut told = vec![];
@@ -363,7 +363,7 @@ fn a_wrong_address_of_a_database_never_tells_the_password() {
     assert!(told.is_empty(), "{told:#?}");
 }
 
-/// open: a database at an address of IPv6 is taken for one right next to the server, so nobody is told that it isn't looked at who answers.
+/// Mended: a database at an address of IPv6 is taken for one right next to the server, so nobody is told that it isn't looked at who answers.
 #[test]
 fn a_database_far_away_by_ipv6_is_not_trusted_silently() {
     for at in ["postgres://ann:x@198.51.100.7/x?sslmode=require", "postgres://ann:x@[2001:db8::7]/x?sslmode=require", "postgres://ann:x@[2001:db8::7]/x?sslmode=disable"] {
@@ -373,7 +373,7 @@ fn a_database_far_away_by_ipv6_is_not_trusted_silently() {
 
 // ------------------------------------------------------------------ what goes to a server
 
-/// open: a key goes along if it's written into something that's called `id`, such as a label with that name, and then everywhere else too.
+/// Mended: a key goes along if it's written into something that's called `id`, such as a label with that name, and then everywhere else too.
 #[test]
 fn a_key_in_a_label_called_id_does_not_go_along() {
     let mut p = example();
