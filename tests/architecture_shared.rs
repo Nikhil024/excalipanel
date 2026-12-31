@@ -40,12 +40,15 @@ fn a_copy_stays_the_same_as_the_original() {
     for seed in 1..=60u64 {
         let mut dice = Dice(seed * 104729);
         let mut s = open();
+        s.user = "ann".into();
         let mut copy = s.project().clone();
+        // Ben is told of all but what only Ann sees
+        let mut bens = s.project().clone();
         for n in 0..40 {
             let p = s.project().clone();
             let v = p.versions.get(dice.roll(p.versions.len())).map(|v| v.id.clone());
             let d = p.drafts.get(dice.roll(p.drafts.len())).cloned();
-            let deed = match (dice.roll(16), v, d) {
+            let deed = match (dice.roll(18), v, d) {
                 (0, ..) => Deed::KeepVersion { id: None, name: format!("V{n}"), notes: String::new() },
                 (1, ..) => Deed::NewDraft { id: None, name: format!("D{n}"), description: "Why".into() },
                 (2, Some(version), _) => Deed::DescribeVersion { version, name: format!("W{n}"), notes: "x".into() },
@@ -56,6 +59,8 @@ fn a_copy_stays_the_same_as_the_original() {
                 (7, _, Some(d)) if n % 3 == 0 => Deed::DeleteDraft { draft: d.id },
                 (7, _, Some(d)) => Deed::DescribeDraft { draft: d.id, name: format!("E{n}"), description: String::new() },
                 (8, ..) => Deed::Plan { schedule: Schedule { on: true, hour: (n % 24) as u32, ..Default::default() } },
+                (16, ..) => Deed::NewPrivateDraft { id: None, name: format!("P{n}"), description: String::new() },
+                (17, _, Some(d)) => Deed::ShowDraft { draft: d.id },
                 (9 | 10, _, Some(d)) => match anything(&d.model, &mut dice, &format!("d{n}")) {
                     Some(c) => change(Some(&d.id), vec![c]),
                     None => continue,
@@ -68,7 +73,7 @@ fn a_copy_stays_the_same_as_the_original() {
             // as it's sent
             let deed: Deed = serde_json::from_str(&serde_json::to_string(&deed).unwrap()).unwrap();
             let done = shared::carry_out(&mut s, &deed, "Ann", 5000 + n);
-            let delta = Delta::between(&p, s.project());
+            let delta = Delta { time: 5000 + n, ..Delta::between(&p, s.project()) };
             if done.is_err() {
                 assert!(delta.is_empty(), "{seed}/{n}: it said no, and did something: {deed:?}");
                 continue;
@@ -77,10 +82,21 @@ fn a_copy_stays_the_same_as_the_original() {
             let text = serde_json::to_string(&delta).unwrap();
             serde_json::from_str::<Delta>(&text).unwrap().apply(&mut copy).unwrap_or_else(|e| panic!("{seed}/{n}: {e:?} after {deed:?}"));
             assert_eq!(told(&copy), told(s.project()), "{seed}/{n}: {deed:?}");
+            let for_ben = review::seen_by(s.project(), Some("ben")).unwrap_or_else(|| s.project().clone());
+            assert!(for_ben.drafts.iter().all(|d| review::private_to(d).is_none()));
+            match review::told_to(&delta, Some("ben")) {
+                review::Told::All => delta.apply(&mut bens).unwrap(),
+                review::Told::Some(d) => {
+                    assert!(!serde_json::to_string(&d).unwrap().contains("\"private\""), "{seed}/{n}: {deed:?}");
+                    d.apply(&mut bens).unwrap();
+                }
+                review::Told::Anew => bens = for_ben.clone(),
+            }
+            assert_eq!(told(&bens), told(&for_ben), "{seed}/{n}: what Ben has after {deed:?}");
         }
     }
     println!("{kinds:?}");
-    assert_eq!(kinds.len(), 11, "each was done at least once: {kinds:?}");
+    assert_eq!(kinds.len(), 13, "each was done at least once: {kinds:?}");
     // a version and a proposal don't send all of the model
     let mut s = open();
     let before = s.project().clone();
