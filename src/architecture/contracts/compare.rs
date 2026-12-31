@@ -583,7 +583,7 @@ impl Compares<'_> {
     fn typed(&mut self, at: &[String], x: &Type, y: &Type, u: Used) {
         use Weight::*;
         self.out.texts += usize::from(x.about != y.about);
-        self.old(x.old, y.old, &at);
+        self.old(x.old, y.old, at);
         if x.sort != y.sort {
             return self.say(u.weight(Breaks, Breaks), How::Changed, at, text("arch.diff_kind", "It was {before} and is {after}", &[("before", &x.sort), ("after", &y.sort)]));
         }
@@ -599,7 +599,7 @@ impl Compares<'_> {
         if before != after {
             self.say(u.weight(Look, Look), How::Changed, at, text("arch.diff_limits", "Its limits were: {before}. They are: {after}", &[("before", or(before, "none")), ("after", or(after, "none"))]));
         }
-        self.fields(&x.fields, &y.fields, u, &at);
+        self.fields(&x.fields, &y.fields, u, at);
         if x.values.iter().chain(&y.values).any(|v| v.number.is_some()) {
             // by their numbers, which is what's sent
             let of = |t: &Type| t.values.iter().map(|v| (v.number, v.name.clone())).collect::<BTreeMap<_, _>>();
@@ -610,14 +610,14 @@ impl Compares<'_> {
                 }
             }
             let left = |l: &BTreeMap<Option<i64>, String>, o: &BTreeMap<Option<i64>, String>| l.iter().map(|(n, v)| if o.contains_key(n) { format!("{}", n.unwrap_or_default()) } else { v.clone() }).collect::<BTreeSet<_>>();
-            self.values(&left(&a, &b), &left(&b, &a), u, &at);
+            self.values(&left(&a, &b), &left(&b, &a), u, at);
         } else {
             let of = |t: &Type| t.values.iter().map(|v| v.name.clone()).collect::<BTreeSet<_>>();
-            self.values(&of(x), &of(y), u, &at);
+            self.values(&of(x), &of(y), u, at);
         }
         let of = |t: &Type| t.of.iter().cloned().collect::<BTreeSet<_>>();
         if x.sort == "union" {
-            self.values(&of(x), &of(y), u, &at);
+            self.values(&of(x), &of(y), u, at);
         } else if self.kind == ContractKind::Graphql {
             // it can be asked for by what it has in common with others
             for n in of(x).difference(&of(y)) {
