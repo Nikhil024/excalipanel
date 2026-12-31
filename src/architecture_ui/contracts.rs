@@ -179,13 +179,20 @@ impl App {
             return None;
         }
         let project = self.session()?.path.clone();
-        let p = links::full_path(file, project.as_deref())?.canonicalize().ok().filter(|p| p.is_file())?;
-        let within = project.as_deref().and_then(Path::parent).and_then(|f| f.canonicalize().ok()).is_some_and(|f| p.starts_with(f));
+        let folder = project.as_deref().and_then(Path::parent);
+        let p = links::full_path(file, project.as_deref())?;
+        // by how it's written first, as looking whether a file is there already tells another computer that somebody asks
+        if !folder.is_some_and(|f| p.starts_with(f)) && !self.architecture.known_files.contains(&p) {
+            return None;
+        }
+        let p = p.canonicalize().ok().filter(|p| p.is_file())?;
+        let within = folder.and_then(|f| f.canonicalize().ok()).is_some_and(|f| p.starts_with(f));
         (within || self.architecture.known_files.contains(&p)).then_some(p)
     }
 
     fn know_file(&mut self, p: &Path) {
         self.architecture.known_files.extend(p.canonicalize());
+        self.architecture.known_files.insert(p.to_path_buf());
     }
 
     /// Takes in a contract from a file. What it's called and where it answers is said in it.

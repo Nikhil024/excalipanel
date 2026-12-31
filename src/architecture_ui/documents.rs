@@ -337,7 +337,8 @@ impl App {
     /// Whether a page takes what's dropped on it, and does so.
     pub(crate) fn take_dropped_here(&mut self, paths: &[std::path::PathBuf]) -> bool {
         // then another project can still be opened like that, and nothing else is taken
-        if self.view {
+        let opens = |p: &std::path::PathBuf| p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["excalipanel", "excalidraw"].contains(&e.to_lowercase().as_str()));
+        if self.view || !paths.is_empty() && paths.iter().all(opens) {
             return false;
         }
         match self.page() {

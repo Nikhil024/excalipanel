@@ -259,7 +259,7 @@ A build can stop if a change would break others: send the new text to `compare`,
 | Differences | 2,000 |
 | Text of a document | 256 kB |
 | A file | 10 MB |
-| All attached files of a landscape | 50 MB |
+| All attached files of a landscape | 50 MB, as the documents say how large they are. A server doesn't count again, as with images: who may change a landscape is trusted with that |
 | A folder of Markdown | 500 pages, 8 folders deep, and 20,000 files looked at |
 
 ## How it's built

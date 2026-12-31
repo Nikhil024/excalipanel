@@ -405,6 +405,21 @@ impl egui::DroppedFile for Dropped {
     }
 }
 
+/// A project that's dropped on the page of contracts is opened, and doesn't become a contract.
+#[test]
+fn a_project_does_not_become_a_contract() {
+    let (mut h, _) = writing("review-drop-contract");
+    press(&mut h, Key::Escape);
+    h.state_mut().turn_to(excalidraw_rs::architecture_ui::Page::Contracts);
+    h.run_steps(3);
+    let before = model(&h).contracts.len();
+    let other = folder("review-dropped-contract").join("other.excalipanel");
+    std::fs::write(&other, Project::empty("Quite another", "Sales").to_file()).unwrap();
+    h.input_mut().dropped_files.push(Arc::new(Dropped(other)));
+    h.run_steps(5);
+    assert_eq!((model(&h).landscape.name.as_str(), before), ("Quite another", 0));
+}
+
 /// Whoever only looks can still drop another project on any page to open it.
 #[test]
 fn a_project_is_opened_by_dropping_it_while_only_looking() {
