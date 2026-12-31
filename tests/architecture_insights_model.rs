@@ -660,6 +660,7 @@ fn whatever_is_done_to_a_model_what_is_found_is_so() {
 #[test]
 fn it_is_quick_for_large_models() {
     let p = scale::project(5000);
+    println!("{} objects and {} connections", p.model.objects.len(), p.model.connections.len());
     let (m, g) = (&p.model, Graph::new(&p.model));
     let time = |what: &str, most: u128, f: &mut dyn FnMut() -> usize| {
         let mut all: Vec<_> = (0..5).map(|_| { let t = Instant::now(); let n = f(); (t.elapsed(), n) }).collect();

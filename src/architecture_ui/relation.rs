@@ -1,7 +1,7 @@
 //! What kind of a connection something is, where it's looked at and changed.
 
 use super::fields;
-use super::inspector::{head, pick};
+use super::inspector::{STATUSES, head, pick, status_word};
 use super::objects::tint;
 use crate::app::App;
 use crate::architecture::inventory::Want;
@@ -39,11 +39,18 @@ fn offer(ui: &mut Ui, label: String) -> bool {
 }
 
 impl App {
-    /// What kind of a connection it is. What it looks like is offered, and never set by itself.
-    pub(super) fn relation_part(&mut self, ui: &mut Ui, c: &Connection) {
-        let title = t("arch.relation", "Kind of connection");
-        head(ui, title);
-        let mut wanted = pick(ui, "relation", title, &c.relation, &all(t("arch.not_said", "Not said")));
+    /// What kind of a connection it is, next to its status. What it looks like is offered, and never set by itself.
+    pub(super) fn relation_and_status(&mut self, ui: &mut Ui, c: &Connection) {
+        let (title, state) = (t("arch.relation", "Kind of connection"), t("arch.status", "Status"));
+        let (mut wanted, status) = ui.columns(2, |ui| {
+            head(&mut ui[0], title);
+            head(&mut ui[1], state);
+            let kind = pick(&mut ui[0], "relation", title, &c.relation, &all(t("arch.not_said", "Not said")));
+            (kind, pick(&mut ui[1], "status", state, &c.status, &STATUSES.map(|s| (s, status_word(s).to_string()))))
+        });
+        if let Some(v) = status {
+            self.patch("Change status of a connection", Kind::Connection, &c.id, json!({ "status": v }));
+        }
         let looks = self.session().and_then(|s| likely(s.model(), c));
         if let Some(r) = looks
             && offer(ui, fill("arch.looks_like", "Looks like: {kind}. Set it", &[("kind", relation_word(r))]))

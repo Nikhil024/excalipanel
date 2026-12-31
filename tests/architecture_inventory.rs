@@ -324,8 +324,6 @@ fn hidden_lines_stay_and_counts_follow() {
     assert_eq!(model(&h), was);
     // a reference leads to its diagram, with the line selected and in view
     shot(&mut h, "88-references");
-    h.get_by_label("Show on Support").scroll_to_me();
-    h.run_steps(20);
     push(&mut h, "Show on Support");
     assert_eq!((h.state().page(), h.state().diagram().unwrap().name.as_str()), (None, "Support"));
     assert_eq!(h.state().selected_parts().1, std::slice::from_ref(&pays));

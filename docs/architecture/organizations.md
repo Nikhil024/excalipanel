@@ -106,6 +106,9 @@ Admins can add technologies that the app doesn't know, with a picture. Only the 
 SVG with up to 4 MB, and is made a PNG of 256 dots. An SVG is drawn once on the server, and nobody gets the SVG itself. Those with scripts,
 filters, patterns or other pictures in them, or with more than 256 KB, aren't taken.
 
+Admins can also say what the organization [decided about a technology](insights.md#the-radar-of-technologies), with a reason. All its
+landscapes show that on their radar, unless something else was decided there. It isn't told to other organizations.
+
 You can **propose one for all** organizations of the server. You have to say yes to that each time, and it's sent as it is then. Whoever runs the
 server looks at it, sees which organization it's from, and takes it or says why not.
 

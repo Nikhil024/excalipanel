@@ -137,6 +137,7 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
             date(c.updated),
         ];
         row.extend(more);
+        row.push(c.relation.map(|r| r.id().to_string()).unwrap_or_default());
         row
     });
     Some(table(&head, rows.collect()))

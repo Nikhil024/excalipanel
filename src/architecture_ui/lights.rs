@@ -4,6 +4,7 @@
 use crate::app::App;
 use crate::architecture::ownership::{color_of, owners};
 use crate::architecture::{Id, Kind, ObjectKind};
+use crate::geom::Bounds;
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{icon_button, island};
@@ -16,6 +17,8 @@ pub struct Lights {
     on: Option<Lit>,
     /// The placements and lines that were lit in the last frame, for tests.
     pub lit: BTreeSet<Id>,
+    /// How high what's told about it was in the last frame.
+    bar: f32,
 }
 
 struct Lit {
@@ -65,7 +68,7 @@ impl App {
         let dark = self.prefs.dark;
         let zoom = self.canvas.zoom as f32;
         let mut lit = BTreeSet::new();
-        let on_screen = |b: crate::geom::Bounds| Rect::from_two_pos(self.canvas.to_screen([b.x1, b.y1]), self.canvas.to_screen([b.x2, b.y2]));
+        let on_screen = |b: Bounds| Rect::from_two_pos(self.canvas.to_screen([b.x1, b.y1]), self.canvas.to_screen([b.x2, b.y2]));
         if let Some(l) = &self.architecture.lights.on {
             let color = super::knowledge::shade(l.color, dark);
             for id in &l.parts {
@@ -97,6 +100,7 @@ impl App {
     /// What's in the light, which colour is whose, and the way out of it. Gives how high it is.
     pub(super) fn show_lights_bar(&mut self, ctx: &Context, at: Pos2) -> f32 {
         let mut high = 0.0;
+        let mut wide: f32 = 0.0;
         let mut off = (false, false);
         let dark = self.prefs.dark;
         if let Some(l) = &self.architecture.lights.on {
@@ -124,10 +128,18 @@ impl App {
                 });
             });
             high += shown.response.rect.height() + 8.0;
+            wide = shown.response.rect.width();
         }
         if self.architecture.filters.overlay.by_owner && !self.is_playing() {
-            high += self.owners_bar(ctx, at + vec2(0.0, high));
+            let r = self.owners_bar(ctx, at + vec2(0.0, high));
+            high += r.height() + 8.0;
+            wide = wide.max(r.width());
         }
+        self.canvas.head += high;
+        if self.architecture.lights.bar == 0.0 && high > 0.0 {
+            self.clear_from(Rect::from_min_size(at, vec2(wide, high)));
+        }
+        self.architecture.lights.bar = high;
         if off.0 {
             self.lights_off();
         }
@@ -137,7 +149,20 @@ impl App {
         high
     }
 
-    fn owners_bar(&mut self, ctx: &Context, at: Pos2) -> f32 {
+    /// Moves the drawing once if some of it is below what has just come up there.
+    fn clear_from(&mut self, bar: Rect) {
+        let drawn: Vec<_> = self.ed.elements().iter().map(|e| crate::shape::scene_bounds(e)).collect();
+        let place = |b: &Bounds| Rect::from_two_pos(self.canvas.to_screen([b.x1, b.y1]), self.canvas.to_screen([b.x2, b.y2]));
+        let Some(top) = drawn.iter().map(place).filter(|r| r.intersects(bar)).map(|r| r.top()).min_by(f32::total_cmp) else { return };
+        let all = drawn.iter().fold(Bounds::EMPTY, |a, b| a.union(*b));
+        if self.canvas.shows(&all) {
+            self.canvas.fit(all);
+        } else {
+            self.canvas.move_by([0.0, -((bar.bottom() - top) as f64) / self.canvas.zoom]);
+        }
+    }
+
+    fn owners_bar(&mut self, ctx: &Context, at: Pos2) -> Rect {
         let dark = self.prefs.dark;
         let mut there: BTreeMap<(String, Id), Color32> = BTreeMap::new();
         let mut nobody = 0;
@@ -174,6 +199,6 @@ impl App {
         if done {
             self.architecture.filters.overlay.by_owner = false;
         }
-        shown.response.rect.height() + 8.0
+        shown.response.rect
     }
 }

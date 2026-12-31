@@ -631,6 +631,11 @@ fn routes_are_of_one_diagram() {
         }
         assert_eq!(edge(&h).route, route);
     }
+    // it's further down at the side
+    let p = h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Kind of connection").rect().center();
+    h.event(egui::Event::PointerMoved(p));
+    h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, -200.0), phase: egui::TouchPhase::Move, modifiers: Default::default(), source: egui::MouseWheelSource::Unknown });
+    h.run_steps(20);
     let slider = h.get_by_role_and_label(egui::accesskit::Role::Slider, "Place of the name").rect();
     drag(&mut h, slider.center(), slider.right_center() - vec2(slider.width() * 0.25, 0.0));
     let at = edge(&h).label_at;

@@ -25,11 +25,13 @@ A connection can have a kind: a word that stands between what it starts from and
 | Depends on | `depends-on` | Names that begin with *depends* |
 | Implements, Extends | `implements`, `extends` | A piece of code and an interface, or names that say so |
 
-- **It's never set by itself.** Nobody has to say it. What's likely by the ends and the name is on a button below, and nothing happens before you click it
+- **It's never set by itself.** Nobody has to say it. What's likely by the ends and the name is on a button below, and nothing happens before you
+  click it
 - For several at once, choose rows in the table of connections. **Set what it looks like** does it for all of them that have none, as one step
-- On diagrams it's a small round mark next to the name, in the middle of the line if there's none. The [key](c4.md#the-key) says what each on the diagram means. Colours and
-  dashes stay for what they meant before
-- It's in the table with a filter, in **Filters** on the diagram, where the ends of what fits stay in sight, in the search, in reports, and in everything that's [exported](exchange.md)
+- On diagrams it's a small round mark next to the name, in the middle of the line if there's none. The [key](c4.md#the-key) says what each on the
+  diagram means. Colours and dashes stay for what they meant before
+- It's in the table with a filter, in **Filters** on the diagram, where the ends of what fits stay in sight, in the search, in reports, and in
+  everything that's [exported](exchange.md)
 
 ![Kinds on a diagram, with the key](screenshots/701-kinds-on-the-diagram.png)
 
@@ -59,21 +61,24 @@ A connection can have a kind: a word that stands between what it starts from and
   | Rarely | 1 |
   | Not used | 0 |
 
-  A fixed number would have everything in the middle of a large landscape, and a share alone nothing outside of it in a small one. The page says what the numbers are for yours
-- **By decision**: **Adopt** for the usual choice, **Trial** to be tried where it does little harm, **Assess** to be looked at, and **Hold** for nothing new. What nobody decided about is outside of the
-  rings
+  A fixed number would have everything in the middle of a large landscape, and a share alone nothing outside of it in a small one. The page says what
+  the numbers are for yours
+- **By decision**: **Adopt** for the usual choice, **Trial** to be tried where it does little harm, **Assess** to be looked at, and **Hold** for
+  nothing new. What nobody decided about is outside of the rings
 
 ![Vue.js is on hold](screenshots/707-one-on-hold.png)
 
 - Click one to see why it's where it is, what uses it, and what's often used along with it: how many objects and connections have both
 - Decide at the side, with a reason. Who it was and when is kept with it. A new decision takes the place of the whole one before, and history has both
-- Names are only written where they're on nothing else. The numbers lead to the list at the side, also with all 193 technologies of the catalog at once
+- Names are only written where they're on nothing else. The numbers lead to the list at the side, also with all 193 technologies of the catalog at
+  once
 - **Table** has the same for the keyboard and for screen readers
 
 ![A crowded radar](screenshots/710-a-crowded-radar.png)
 
-**On a server** an admin can decide **for the whole organization**. That's kept with the organization's technologies, where it has one by that name or gets one, and all its landscapes go by it. What's
-decided in a landscape goes before it there. Others than admins only decide for landscapes that they can change. If a technology is proposed for all organizations, the decision doesn't go along.
+**On a server** an admin can decide **for the whole organization**. That's kept with the organization's technologies, where it has one by that name or
+gets one, and all its landscapes go by it. What's decided in a landscape goes before it there. Others than admins only decide for landscapes that they
+can change. If a technology is proposed for all organizations, the decision doesn't go along.
 
 ![For the whole organization](screenshots/728-for-the-whole-organization.png)
 
@@ -98,10 +103,12 @@ decided in a landscape goes before it there. Others than admins only decide for 
 | `*.csproj`, `*.fsproj` | Packages, and ASP.NET Core by the kind of project |
 | `Gemfile`, `composer.json` | Gems with their groups, `require` and `require-dev` |
 
-**How names are told apart:** without case and signs, without the scope of npm, by the last part of a path in Go, by the group or the name in Java, and without words such as `client`, `js` or `driver`. Drivers count for
-what they're for: `pg`, `psycopg2`, `pgx`, `Npgsql` and `org.postgresql:postgresql` are all PostgreSQL. What fits nothing is **not known**, and that's no fault.
+**How names are told apart:** without case and signs, without the scope of npm, by the last part of a path in Go, by the group or the name in Java,
+and without words such as `client`, `js` or `driver`. Drivers count for what they're for: `pg`, `psycopg2`, `pgx`, `Npgsql` and
+`org.postgresql:postgresql` are all PostgreSQL. What fits nothing is **not known**, and that's no fault.
 
-**Limits:** 60 files, 1 MB each, 5,000 names, 6 folders deep and 20,000 entries looked at. Folders such as `node_modules`, `target` and `vendor` and those that begin with a dot are passed over. If there's more, it says so.
+**Limits:** 60 files, 1 MB each, 5,000 names, 6 folders deep and 20,000 entries looked at. Folders such as `node_modules`, `target` and `vendor` and
+those that begin with a dot are passed over. If there's more, it says so.
 
 Tick what an object is made with and add it. What the landscape doesn't have yet is added along with it, as one step.
 
@@ -111,19 +118,23 @@ Tick what an object is made with and add it. What the landscape doesn't have yet
 
 ![Who owns what](screenshots/714-who-owns-what.png)
 
-- **What's counted:** systems, apps, stores and components. Not people, groups, code and nodes, not what's external or in something external, and not what's removed
+- **What's counted:** systems, apps, stores and components. Not people, groups, code and nodes, not what's external or in something external, and not
+  what's removed
 - **What nobody owns** has a circle as well, unless you leave it out. That's what has no owner, and is in nothing that has one
 - **With what's inside of what's owned** also counts what's in something that a team owns and has no owner itself
-- **Lines** are connections between what two teams own, thicker for more of them. An end without an owner counts for that of what it's in. If a team owns both ends it's no line, also if others own one of them too
+- **Lines** are connections between what two teams own, thicker for more of them. An end without an owner counts for that of what it's in. If a team
+  owns both ends it's no line, also if others own one of them too
 - Something with several owners counts for each of them
 - Point at a circle to see only what's between it and others. Click a circle or a number for a list, with the way to each thing
 
 ![What lies between](screenshots/717-what-lies-between.png)
 
-**How much has an owner:** those that have one of their own, out of all that's counted. The lighter part of the bars is what only has one by what it's in. Hundredths are rounded down, so 100 % is only there if it's all of it.
+**How much has an owner:** those that have one of their own, out of all that's counted. The lighter part of the bars is what only has one by what it's
+in. Hundredths are rounded down, so 100 % is only there if it's all of it.
 
-**Table** has the same numbers. And **Colour by owner** in **Filters** on a diagram shows everything there in the colour of its team. With two owners the ground is that of the first and the line that of the second. What nobody owns is
-grey. It's a way to look at it: nothing changes, and a picture has it if you export it as it's filtered.
+**Table** has the same numbers. And **Colour by owner** in **Filters** on a diagram shows everything there in the colour of its team. With two owners
+the ground is that of the first and the line that of the second. What nobody owns is grey. It's a way to look at it: nothing changes, and a picture
+has it if you export it as it's filtered.
 
 ![In the colours of owners](screenshots/719-coloured-by-owner.png)
 
@@ -133,14 +144,15 @@ grey. It's a way to look at it: nothing changes, and a picture has it if you exp
 
 ![Findings](screenshots/721-findings.png)
 
-Each has a severity with the reason for it, what it's about, and what one can do. **Show it on a diagram** opens the one that shows most of it, with that in the light.
+Each has a severity with the reason for it, what it's about, and what one can do. **Show it on a diagram** opens the one that shows most of it, with
+that in the light.
 
 ![A ring on the diagram](screenshots/723-a-ring-on-the-diagram.png)
 
 ### The rules
 
-Something in a system stands for that system towards all that's outside of it. So a connection between two apps of different systems is looked at as one between these systems, and between two apps of the same one as one between the apps.
-What's removed isn't looked at.
+Something in a system stands for that system towards all that's outside of it. So a connection between two apps of different systems is looked at as
+one between these systems, and between two apps of the same one as one between the apps. What's removed isn't looked at.
 
 | Finding | When | Severity |
 |---|---|---|
@@ -157,26 +169,29 @@ What's removed isn't looked at.
 
 If something in a system is told of as a single point or for its many connections, the system isn't told of as well.
 
-**Why these numbers:** five that wait for one thing are more than a team usually has in mind. Eight connections are about as many as one keeps apart at a glance, and twelve are what's left between "none of the two is much" and "both together
-are". They're a start, and not a law.
+**Why these numbers:** five that wait for one thing are more than a team usually has in mind. Eight connections are about as many as one keeps apart
+at a glance, and twelve are what's left between "none of the two is much" and "both together are". They're a start, and not a law.
 
 ### Limits
 
 ![Limits](screenshots/725-limits.png)
 
-**Limits…** has the numbers for this landscape, and switches off what you don't want to know. They're kept in the project, so all see the same. Only what isn't as usual is kept. For descriptions it says how far down they're looked for.
+**Limits…** has the numbers for this landscape, and switches off what you don't want to know. They're kept in the project, so all see the same. Only
+what isn't as usual is kept. For descriptions it says how far down they're looked for.
 
 ### Leaving something as it is
 
-- **Leave it** with a reason takes it off the list. Who said so and when is kept in the project. **Also those left as they are** shows it, and **Look at it again** brings it back
-- It comes back by itself once there's something new about it: one more that depends on it, another connection in the ring, another name. If there's less of it than there was, it stays left
+- **Leave it** with a reason takes it off the list. Who said so and when is kept in the project. **Also those left as they are** shows it, and **Look
+  at it again** brings it back
+- It comes back by itself once there's something new about it: one more that depends on it, another connection in the ring, another name. If there's
+  less of it than there was, it stays left
 - **Looked after by** gives it to a team. That stays, also if it comes back
 - Choose several rows with `Ctrl` or `Shift` to do it for all of them
 
 ![Left as it is](screenshots/724-left-as-it-is.png)
 
-**As a report…** has them at the end of what's [exported to read](exchange.md), with those that were left and why. **With findings** in the window for exports does the same. They're only in there if you say so.
-The [health check](comments.md) says how many there are.
+**As a report…** has them at the end of what's [exported to read](exchange.md), with those that were left and why. **With findings** in the window for
+exports does the same. They're only in there if you say so. The [health check](comments.md) says how many there are.
 
 All of this goes into history and proposals like everything else. If two people say something about different findings, both stay.
 
@@ -198,21 +213,25 @@ n=$(curl -sf -H "Authorization: Bearer $EXCALIPANEL_KEY" "$server/api/v1/landsca
 
 ## How it's built
 
-- `src/architecture/relation.rs`, `radar.rs`, `manifests/`, `ownership.rs` and `findings.rs` have all that's worked out, without an interface and without files. `manifests::check` takes texts, so that a program for the command line can use it as well
-- In the project it's `relation` of a connection, `area` and `verdict` of a technology, and `checks` of the landscape. All of them can be left out, and then the file is what it was before, letter by letter. An older app keeps what it doesn't know, so they need no other `schema`
+- `src/architecture/relation.rs`, `radar.rs`, `manifests/`, `ownership.rs` and `findings.rs` have all that's worked out, without an interface and
+  without files. `manifests::check` takes texts, so that a program for the command line can use it as well
+- In the project it's `relation` of a connection, `area` and `verdict` of a technology, and `checks` of the landscape. All of them can be left out,
+  and then the file is what it was before, letter by letter. An older app keeps what it doesn't know, so they need no other `schema`
 - On a server two columns were added to the organization's technologies
-- Rings are strongly connected parts (Tarjan). The shortest one in each is looked for in steps from everything that leads to more than one other, and never longer than the best so far
+- Rings are strongly connected parts (Tarjan). The shortest one in each is looked for in steps from everything that leads to more than one other, and
+  never longer than the best so far
 - Circles are put in place by a fixed number of steps from a fixed start, so that a map is the same each time
 
-How long it takes for 5,000 objects and 7,500 connections, in the middle of five times, on a computer with 4 cores and with a program that isn't optimized:
+How long it takes for 5,000 objects and 7,500 connections, in the middle of five times, on a computer with 4 cores and with a program that isn't
+optimized:
 
 | | |
 |---|---|
-| All findings (1,231 of them) | 205 ms |
+| All findings (1,231 of them) | 210 ms |
 | One ring of 5,000 | 195 ms |
-| 5,000 in a row that go both ways | 195 ms |
-| Who owns what | 55 ms |
-| The radar | 6 ms |
+| 5,000 in a row that go both ways | 205 ms |
+| Who owns what | 60 ms |
+| The radar | 7 ms |
 
 It's worked out once for each change of the model, and only while the page is open.
 
@@ -223,4 +242,5 @@ It's worked out once for each change of the model, and only while the page is op
 - The radar isn't exported as a picture, and neither is the map of owners
 - A [link for others](links.md) leaves out a filter by kinds of connections that's on when it's made. The kinds themselves are there
 - What was decided for an organization reaches others who have a landscape open when they open it the next time
-- Reading `libs.versions.toml`, lock files, `Directory.Packages.props` and files that include others isn't done. A requirements file that says `-r other.txt` is read, and the other one only if it's chosen too
+- Reading `libs.versions.toml`, lock files, `Directory.Packages.props` and files that include others isn't done. A requirements file that says `-r
+  other.txt` is read, and the other one only if it's chosen too
