@@ -57,9 +57,12 @@ pub struct Technology {
     pub description: String,
     pub url: String,
     pub picture: bool,
+    pub area: Option<crate::architecture::radar::Area>,
+    /// What the organization decided about it.
+    pub verdict: Option<crate::architecture::radar::Verdict>,
     /// Where that is.
     #[serde(skip)]
-    at: String,
+    pub(super) at: String,
 }
 
 /// A technology that waits for its picture, and what gets it then.
@@ -119,7 +122,7 @@ impl Shared {
         }
     }
 
-    fn is_admin(&self) -> bool {
+    pub(super) fn is_admin(&self) -> bool {
         self.info.role == "admin"
     }
 
@@ -129,7 +132,7 @@ impl Shared {
 }
 
 /// An answer of a server that's waited for.
-type Coming<T> = Receiver<Result<T, Trouble>>;
+pub(super) type Coming<T> = Receiver<Result<T, Trouble>>;
 
 /// Somebody signs in with their browser: what comes of it, how to give up, and where the browser goes.
 type Signing = (Receiver<Result<Account, String>>, Arc<std::sync::atomic::AtomicBool>, String);
@@ -995,7 +998,7 @@ impl App {
             s.add_files(&[(p.id.clone(), p)].into_iter().collect());
         }
         let custom = !icon.is_empty();
-        let record = crate::architecture::Technology { id: t.id.clone(), name: t.name.clone(), description: t.description, url: t.url, icon, custom, ..Default::default() };
+        let record = crate::architecture::Technology { id: t.id.clone(), name: t.name.clone(), description: t.description, url: t.url, icon, custom, area: t.area, ..Default::default() };
         let Some(m) = self.session().map(|s| s.model()) else { return };
         let mut commands = vec![Command::Put { record: Record::Technology(Arc::new(record)) }];
         commands.extend(inventory::assign(m, b.kind, &b.ids, inventory::List::Technologies, &t.id, true));

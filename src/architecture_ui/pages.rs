@@ -21,10 +21,16 @@ pub enum Page {
     Flows,
     Tags,
     Technologies,
+    /// These by use and by decision.
+    Radar,
     Teams,
+    /// Who owns what, and what lies between.
+    Ownership,
     Decisions,
     Drafts,
     History,
+    /// What's worth a look in how things are put together.
+    Findings,
     /// What isn't right with it, or isn't known.
     Health,
     /// What people say. Only of a landscape on a server.
@@ -48,10 +54,13 @@ impl Page {
         Page::Environments,
         Page::Tags,
         Page::Technologies,
+        Page::Radar,
         Page::Teams,
+        Page::Ownership,
         Page::Decisions,
         Page::Drafts,
         Page::History,
+        Page::Findings,
         Page::Health,
     ];
 
@@ -68,6 +77,9 @@ impl Page {
             Page::Tags => t("arch.tags", "Tags"),
             Page::Technologies => t("arch.technologies", "Technologies"),
             Page::Teams => t("arch.teams", "Teams"),
+            Page::Radar => t("arch.radar", "Radar"),
+            Page::Ownership => t("arch.ownership", "Ownership"),
+            Page::Findings => t("arch.findings", "Findings"),
             Page::Decisions => t("arch.decisions", "Decisions"),
             Page::Drafts => t("arch.proposals", "Proposals"),
             Page::History => t("arch.history", "History"),
@@ -93,6 +105,9 @@ impl Page {
             Page::Environments => super::environments::RUNS,
             Page::Told => super::told::SEQUENCE,
             Page::Flows => super::flows::FLOWS,
+            Page::Radar => super::radar::RADAR,
+            Page::Ownership => super::ownership::OWNERS,
+            Page::Findings => super::findings::LOOK,
             Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
             Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
             Page::Decisions => super::decisions::DECISION,
@@ -172,6 +187,9 @@ impl App {
             Page::Tags => self.tags_page(ui),
             Page::Technologies => self.technologies_page(ui),
             Page::Teams => self.teams_page(ui),
+            Page::Radar => self.radar_page(ui),
+            Page::Ownership => self.ownership_page(ui),
+            Page::Findings => self.findings_page(ui),
             Page::Decisions => self.decisions_page(ui),
             Page::Drafts => self.drafts_page(ui),
             Page::History => self.history_page(ui),

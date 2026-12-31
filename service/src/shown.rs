@@ -300,7 +300,7 @@ fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
     }
     for (id, t) in &a.connections {
         let Some(c) = m.connections.get(id) else { continue };
-        let mut n = Connection { id: c.id.clone(), name: say(&c.name), from: c.from.clone(), to: c.to.clone(), direction: c.direction, status: c.status, ..Default::default() };
+        let mut n = Connection { id: c.id.clone(), name: say(&c.name), from: c.from.clone(), to: c.to.clone(), direction: c.direction, relation: c.relation, status: c.status, ..Default::default() };
         n.via = c.via.clone().filter(|v| a.objects.contains_key(v));
         (n.tags, n.technologies) = (c.tags.clone(), c.technologies.clone());
         if *t == Told::All {
@@ -520,6 +520,9 @@ struct PConnection {
     #[serde(skip_serializing_if = "Option::is_none")]
     via_name: Option<String>,
     direction: Direction,
+    /// What kind of a connection it is, in words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relation: Option<&'static str>,
     status: Status,
     description: Vec<Block>,
     links: Vec<PLink>,
@@ -748,6 +751,7 @@ impl Maker<'_> {
             via: c.via.as_ref().and_then(at),
             via_name: c.via.as_ref().map(|v| self.name(v)).filter(|n| !n.is_empty()),
             direction: c.direction,
+            relation: c.relation.map(|r| r.name()),
             status: c.status,
             description: blocks(&c.description),
             links: c.links.iter().map(|l| PLink { name: l.name.clone(), url: l.url.clone() }).collect(),

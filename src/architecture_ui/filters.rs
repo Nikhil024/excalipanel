@@ -5,7 +5,7 @@ use super::knowledge::shade;
 use super::table::cell;
 use super::{App, Page};
 use crate::architecture::overlay::{About, Facet, Overlay, Seen, facets, shown_on};
-use crate::architecture::{Id, Kind, Model, Status, Subtype, plain_name, view};
+use crate::architecture::{Id, Kind, Model, Relation, Status, Subtype, plain_name, view};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{accent, icon_button, island};
@@ -50,6 +50,7 @@ fn facet_name(m: &Model, f: &Facet) -> String {
         About::Team => m.name_of(Kind::Team, &f.value),
         About::Type => Subtype::ALL.into_iter().find(|s| s.id() == f.value).map(super::subtype_word).unwrap_or_default().into(),
         About::Status => STATUSES.into_iter().find(|s| Facet::status(*s) == *f).map(status_word).unwrap_or_default().into(),
+        About::Relation => Relation::read(&f.value).map(super::relation_word).unwrap_or_default().into(),
     }
 }
 
@@ -69,6 +70,7 @@ fn category(a: About) -> &'static str {
         About::Status => t("arch.status", "Status"),
         About::Team => t("arch.teams", "Teams"),
         About::Type => t("arch.kinds", "Kinds"),
+        About::Relation => t("arch.relations", "Kinds of connections"),
     }
 }
 
@@ -141,8 +143,9 @@ impl App {
         // the key on a diagram tells of what's in focus
         let focus = self.architecture.filters.overlay.clone();
         if self.architecture.filters.keyed != focus {
+            let colors = self.architecture.filters.keyed.by_owner != focus.by_owner;
             self.architecture.filters.keyed = focus;
-            if self.diagram().is_some_and(|d| d.key.is_some()) && !self.canvas.busy() {
+            if self.diagram().is_some_and(|d| d.key.is_some() || colors) && !self.canvas.busy() {
                 self.settle();
                 if let Some(v) = &mut self.arch {
                     v.forget();
@@ -172,7 +175,7 @@ impl App {
         }
         icons::paint(ui.painter(), Rect::from_center_size(r.left_center() + vec2(14.0, 0.0), vec2(16.0, 16.0)), FILTER, v.text_color(), 1.3);
         ui.painter().galley(pos2(r.left() + 26.0, r.center().y - text.size().y / 2.0), text, v.text_color());
-        if resp.on_hover_text(t("arch.filters_about", "Focus or hide by tag, technology, status and team")).clicked() {
+        if resp.on_hover_text(t("arch.filters_about", "Focus or hide by tag, technology, status, team and kind")).clicked() {
             self.architecture.filters.open = !open;
             self.architecture.viewer.see_all();
         }
@@ -230,6 +233,7 @@ impl App {
             false => fill("arch.filters_some", "What fits: objects {objects}, connections {connections}", &values),
         };
         ui.label(RichText::new(text).size(12.0).weak());
+        self.owner_switch(ui);
         let mut there = facets(m, objects.iter(), connections.iter());
         // what's chosen stays in the list where nothing has it
         for f in now.focus.iter().chain(&now.hide) {
@@ -242,7 +246,7 @@ impl App {
             self.ask_new_tag("", on);
         }
         let height = height - if self.view { 0.0 } else { 28.0 };
-        egui::ScrollArea::vertical().max_height(height - 70.0).min_scrolled_height(height - 70.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(height - 92.0).min_scrolled_height(height - 92.0).show(ui, |ui| {
             for a in About::ALL {
                 let mut all: Vec<(&Facet, (usize, usize))> = there.iter().filter(|f| f.0.about == a).map(|(f, n)| (f, *n)).collect();
                 if all.is_empty() {
@@ -289,6 +293,11 @@ impl App {
             About::Type => {
                 if let Some(s) = Subtype::ALL.into_iter().find(|s| s.id() == f.value) {
                     icons::paint(ui.painter(), Rect::from_center_size(at, vec2(15.0, 15.0)), view::path_of(s), ui.visuals().text_color(), 1.2);
+                }
+            }
+            About::Relation => {
+                if let Some(r) = Relation::read(&f.value) {
+                    icons::paint(ui.painter(), Rect::from_center_size(at, vec2(15.0, 15.0)), r.path(), ui.visuals().text_color(), 1.2);
                 }
             }
             About::Technology => match m.technologies.get(&f.value).and_then(|t| self.technology_icon(ui.ctx(), t)) {

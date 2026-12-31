@@ -270,8 +270,10 @@ fn a_part_that_went_wrong_is_never_said_to_be_kept() {
 #[test]
 fn what_was_said_to_be_kept_is_there() {
     needs_postgres!();
+    // a name of its own, as others may run the same against the same Postgres
+    let name = format!("storm-{}", std::process::id());
     let c = company_with("storm", |c| {
-        c.database = Some(Address::read(&format!("{}&application_name=storm", database_at(&c.data).unwrap()), None).unwrap());
+        c.database = Some(Address::read(&format!("{}&application_name={name}", database_at(&c.data).unwrap()), None).unwrap());
     });
     let (stop, cuts) = (AtomicBool::new(false), AtomicUsize::new(0));
     let shop = c.ben.open(&c.l).id("Shop");
@@ -281,7 +283,7 @@ fn what_was_said_to_be_kept_is_there() {
             let by = Connection::to(&database(&folder("storm-by")).unwrap(), How::Beside).unwrap();
             while !stop.load(Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(23));
-                let n: i64 = by.query_row("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name = 'storm'", [], |r| r.get(0)).unwrap();
+                let n: i64 = by.query_row("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name = ?", [&name], |r| r.get(0)).unwrap();
                 cuts.fetch_add(n as usize, Ordering::SeqCst);
             }
         });

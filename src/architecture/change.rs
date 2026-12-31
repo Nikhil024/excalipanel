@@ -153,6 +153,7 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             let r = Arc::make_mut(r);
             one(&mut r.id);
             some(&mut r.default_domain);
+            r.checks.remap(ids);
         }
         Record::Domain(r) => {
             let r = Arc::make_mut(r);

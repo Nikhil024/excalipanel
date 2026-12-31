@@ -146,6 +146,9 @@ The pages at the side show the whole model in several ways:
 | Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside. **Details** changes what's selected |
 | Health check | [How complete it is, and how right it's thought to be](comments.md#health-check) |
 | Tags, Technologies, Teams | [What's known of things](knowledge.md) |
+| Radar | [Technologies by use and by decision](insights.md#the-radar-of-technologies), and what a project depends on |
+| Ownership | [Who owns what](insights.md#who-owns-what), and what lies between teams |
+| Findings | [What's worth a look](insights.md#findings) in how things are put together |
 
 ![What goes through a queue](screenshots/681-through-a-queue.png)
 ![Changed in the model viewer](screenshots/682-changed-in-the-viewer.png)
@@ -162,7 +165,8 @@ Who worked on something is taken from the history. How often something was opene
 
 ## Focusing and hiding
 
-**Filters**, next to the way at the top, or `Alt+Shift+F`, lists the tags, technologies, status and teams on the diagram.
+**Filters**, next to the way at the top, or `Alt+Shift+F`, lists the tags, technologies, status, teams and [kinds of connections](insights.md#kinds-of-connections) on the diagram. **Colour by owner** has
+everything there in the colour of its [team](insights.md#who-owns-what).
 
 ![Future objects of Payments, without a risk](screenshots/132-focused-and-hidden.png)
 
@@ -230,6 +234,7 @@ same one, and is still where it was on diagrams.
 - [AI apps](agents.md) that read your models, propose parts, or change them if you allow it
 - [Tables of all objects and connections](inventory.md), to find, change and tidy up many at once
 - [Documentation, links, tags, technologies and teams](knowledge.md)
+- [What the model tells you](insights.md): kinds of connections, a radar of technologies, who owns what, and findings
 
 ## Not there yet
 

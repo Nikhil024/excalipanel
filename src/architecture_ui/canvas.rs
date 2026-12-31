@@ -135,6 +135,7 @@ impl App {
             below = strip.response.rect.bottom() + 8.0;
         }
         below += self.show_reach_bar(ctx, pos2(left + 12.0, below));
+        below += self.show_lights_bar(ctx, pos2(left + 12.0, below));
         self.show_filters(ctx, pos2(left + 12.0, below), 76.0, None);
         if !self.view {
             let width = ctx.content_rect().width() - left - right;
@@ -340,6 +341,7 @@ impl App {
         self.architecture.marks.clear();
         self.rename_clicked(ui);
         self.show_differences(ui);
+        self.show_lights(ui);
         self.show_cursors(ui);
         if self.show_flow_marks(ui) {
             return;

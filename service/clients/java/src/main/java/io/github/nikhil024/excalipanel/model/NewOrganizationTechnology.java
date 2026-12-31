@@ -7,6 +7,16 @@ import java.util.Map;
 
 /** One that the organization has for itself. */
 public final class NewOrganizationTechnology extends Thing {
+    /** What it's for, if that isn't known by its name. */
+    public Area area() {
+        return read("area", Area.class);
+    }
+
+    public NewOrganizationTechnology area(Area value) {
+        put("area", value);
+        return this;
+    }
+
     public String description() {
         return read("description", String.class);
     }
@@ -35,6 +45,16 @@ public final class NewOrganizationTechnology extends Thing {
         return this;
     }
 
+    /** What the organization decided about it. */
+    public Ring ring() {
+        return read("ring", Ring.class);
+    }
+
+    public NewOrganizationTechnology ring(Ring value) {
+        put("ring", value);
+        return this;
+    }
+
     /** A page about it. */
     public String url() {
         return read("url", String.class);
@@ -42,6 +62,16 @@ public final class NewOrganizationTechnology extends Thing {
 
     public NewOrganizationTechnology url(String value) {
         put("url", value);
+        return this;
+    }
+
+    /** Why it was decided. Only along with `ring`. */
+    public String why() {
+        return read("why", String.class);
+    }
+
+    public NewOrganizationTechnology why(String value) {
+        put("why", value);
         return this;
     }
 }

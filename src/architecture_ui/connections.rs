@@ -1,6 +1,7 @@
 //! The page with all connections of the model, also those that are on no diagram.
 
-use super::objects::{looker, all_or, clear_button, count_line, listed, nothing_here, paint_status, paint_text, status_filter, text_filters, tint, wanted};
+use super::objects::{looker, all_or, clear_button, count_line, listed, nothing_here, paint_status, paint_text, square, status_filter, text_filters, tint, wanted};
+use super::relation_word;
 use super::table::{Col, Pressed, Table, cell, ground};
 use crate::app::App;
 use crate::architecture::inventory::{self, Column, Filter, Gap, List, Sort};
@@ -95,6 +96,7 @@ impl App {
                 let words = (t("arch.any_via", "Through anything"), t("arch.no_via", "Through nothing"));
                 wanted(ui, "f via", t("arch.via_filter", "Filter by what it goes through"), &mut f.via, words, all, 140.0);
             }
+            self.relation_filter(ui, &mut f.relation);
             status_filter(ui, &mut f);
             self.want_pick(ui, List::Tags, &mut f.tag, 110.0);
             self.want_pick(ui, List::Technologies, &mut f.technology, 134.0);
@@ -151,6 +153,7 @@ impl App {
             Col { name: t("arch.from", "From"), width: -1.5, sort: Some(Column::From) },
             Col { name: "", width: 28.0, sort: None },
             Col { name: t("arch.to", "To"), width: -1.5, sort: Some(Column::To) },
+            Col { name: t("arch.kind", "Kind"), width: 146.0, sort: Some(Column::Type) },
             Col { name: t("arch.through_short", "Through"), width: -1.3, sort: Some(Column::Via) },
             Col { name: t("arch.status", "Status"), width: 92.0, sort: Some(Column::Status) },
             Col { name: t("arch.tags", "Tags"), width: -1.4, sort: Some(Column::Tags) },
@@ -187,13 +190,17 @@ impl App {
             if cells[2].is_positive() {
                 icons::paint(ui.painter(), Rect::from_center_size(cells[2].center(), vec2(14.0, 14.0)), icon, weak, 1.2);
             }
-            if let Some(v) = &c.via {
-                cell(ui.painter(), cells[4], &visual(&name(v)), ink, 13.0);
+            if let Some(r) = c.relation.filter(|_| cells[4].is_positive()) {
+                icons::paint(ui.painter(), square(cells[4].left() + 8.0, cells[4], 14.0), r.path(), weak, 1.2);
+                cell(ui.painter(), cells[4].with_min_x(cells[4].left() + 21.0), relation_word(r), ink, 13.0);
             }
-            paint_status(ui, cells[5], c.status, ink, dark);
-            self.paint_tags(ui, cells[6], &c.tags);
-            cell(ui.painter(), cells[7], &shown.to_string(), if shown == 0 { weak } else { ink }, 13.0);
-            paint_text(ui, cells[8], &c.description, ink);
+            if let Some(v) = &c.via {
+                cell(ui.painter(), cells[5], &visual(&name(v)), ink, 13.0);
+            }
+            paint_status(ui, cells[6], c.status, ink, dark);
+            self.paint_tags(ui, cells[7], &c.tags);
+            cell(ui.painter(), cells[8], &shown.to_string(), if shown == 0 { weak } else { ink }, 13.0);
+            paint_text(ui, cells[9], &c.description, ink);
             if resp.double_clicked() {
                 show = Some(c.id.clone());
             } else if resp.clicked() {

@@ -324,7 +324,7 @@ impl App {
         for pair in self.pages().chunks(2) {
             ui.horizontal(|ui| {
                 for p in pair {
-                    let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(vec2(width, 23.0), Sense::click());
                     let on = now == Some(*p);
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, p.name()));
                     let v = ui.visuals();

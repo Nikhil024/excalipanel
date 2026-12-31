@@ -963,7 +963,7 @@ fn versions_are_told_as_a_film() {
         }
         assert!(f.chapters.len() == 4 && f.chapters.windows(2).all(|w| (w[0].start + w[0].length - w[1].start).abs() < 1e-9));
         let told: Vec<_> = f.chapters[1..].iter().map(|c| (c.count.objects, c.count.connections, c.count.changed, c.count.removed)).collect();
-        assert_eq!(told, [(1, 2, 1, 0), (0, 0, 0, 3), (1, 1, 1, 0)], "each has something to tell");
+        assert_eq!(told, [(1, 2, 1, 0), (0, 2, 9, 3), (1, 1, 1, 0)], "each has something to tell");
         (f.chapters.iter().map(|c| c.start).collect::<Vec<_>>(), f.end(), f.length)
     };
     let at = |h: &mut H| h.state_mut().timelapse().unwrap().at;

@@ -279,6 +279,8 @@ struct Exporting {
     version: Option<Id>,
     /// Whether paths, mail addresses and links with keys are left out. They are if nothing is said.
     redact: Option<bool>,
+    /// Whether a report also has what was found in how things are put together. Only for `pdf`, `html`, `markdown` and `llms`.
+    findings: Option<bool>,
     /// How the pages of a PDF lie.
     orientation: Option<Orientation>,
     /// The size of the pages of a PDF, A4 if nothing is said.
@@ -504,6 +506,9 @@ impl Exporting {
         if (self.orientation.is_some() || self.paper.is_some()) && self.format != Kinds::Pdf {
             return Err(Error::Bad("Only a PDF has pages.".into()));
         }
+        if self.findings.is_some() && !matches!(self.format, Kinds::Pdf | Kinds::Html | Kinds::Markdown | Kinds::Llms) {
+            return Err(Error::Bad("Only what's to read can have findings in it.".into()));
+        }
         if self.format == Kinds::Excalipanel && (scope != Scope::Landscape || self.draft.is_some() || self.version.is_some() || self.redact.is_some()) {
             return Err(Error::Bad("An .excalipanel file always has all of a landscape.".into()));
         }
@@ -526,6 +531,9 @@ impl Exporting {
         let report = || {
             let mut r = report::report(m, g, &scope, redact).ok_or(Error::NotFound)?;
             r.source = if label.is_empty() { format!("Revision {}", of.revision) } else { label.clone() };
+            if self.findings == Some(true) {
+                r.add_findings(m, g, &scope);
+            }
             Ok::<_, Error>(r)
         };
         let files = || -> Result<_> {

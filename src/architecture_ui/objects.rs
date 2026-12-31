@@ -148,6 +148,7 @@ impl App {
             (a.objects, a.connections, a.tags) = Default::default();
             (a.technologies, a.teams, a.flow_index, a.paged) = (Default::default(), Default::default(), Default::default(), front);
             (a.history, a.drafts, a.decisions) = Default::default();
+            (a.radar, a.ownership, a.findings, a.lights) = Default::default();
             a.pictures.borrow_mut().clear();
         }
     }

@@ -156,6 +156,9 @@ pub struct Landscape {
     /// What the kinds of things are called everywhere.
     #[serde(default, skip_serializing_if = "unset")]
     pub words: Words,
+    /// Limits for what's worth a look in it, and what became of that.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub checks: super::findings::Checks,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -380,6 +383,9 @@ pub struct Connection {
     pub via: Option<Id>,
     #[serde(default, skip_serializing_if = "unset")]
     pub direction: Direction,
+    /// What kind of a connection it is, if somebody said so.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub relation: Option<super::Relation>,
     #[serde(default, skip_serializing_if = "unset")]
     pub status: Status,
     /// Markdown.
@@ -844,6 +850,12 @@ pub struct Technology {
     pub icon: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub custom: bool,
+    /// What it's for, if that isn't what the catalog says. See `radar::area_of`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub area: Option<super::radar::Area>,
+    /// What was decided about it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub verdict: Option<super::radar::Verdict>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

@@ -128,7 +128,7 @@ fn print(m: &Model, d: &crate::architecture::Diagram, part: &str) -> Option<Stri
         return Some(format!("{:?}", (&o.name, o.kind, o.external, o.status, &o.caption, &o.description, known)));
     }
     let c: &Connection = m.connections.get(&d.edges.get(part)?.connection)?;
-    Some(format!("{:?}", (&c.name, &c.from, &c.to, &c.via, c.direction, c.status, &c.description, names(Kind::Tag, &c.tags), names(Kind::Technology, &c.technologies))))
+    Some(format!("{:?}", (&c.name, &c.from, &c.to, &c.via, c.direction, c.relation, c.status, &c.description, names(Kind::Tag, &c.tags), names(Kind::Technology, &c.technologies))))
 }
 
 fn prints(m: &Model, diagram: &str) -> BTreeMap<Id, String> {

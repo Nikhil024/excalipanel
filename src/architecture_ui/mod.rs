@@ -20,6 +20,7 @@ mod edges;
 mod everybody;
 pub mod film;
 mod environments;
+pub mod findings;
 mod filters;
 mod flow_index;
 mod flows;
@@ -31,14 +32,19 @@ mod import;
 mod inspector;
 mod knowledge;
 mod landscapes;
+mod lights;
 mod links;
 mod mend;
 pub mod motion;
 mod navigator;
 mod objects;
 mod overview;
+pub mod ownership;
 mod pages;
 mod playback;
+mod project_check;
+pub mod radar;
+mod relation;
 mod relations;
 mod review;
 mod scores;
@@ -59,6 +65,7 @@ mod ways;
 mod worked;
 
 pub(crate) use c4::{speak, subtype_word};
+pub(crate) use relation::relation_word;
 pub(crate) use canvas::{kind_icon, kind_word, shown_icon};
 pub use environments::{Environments, NewEnvironment};
 pub use told::Telling;
@@ -215,6 +222,10 @@ pub struct Panels {
     pub tags: tags::Tags,
     pub technologies: technologies::Technologies,
     pub teams: teams::Teams,
+    pub radar: radar::RadarPage,
+    pub ownership: ownership::OwnershipPage,
+    pub findings: findings::FindingsPage,
+    pub lights: lights::Lights,
     /// The documentation that's being written.
     pub writing: Option<docs::Writing>,
     /// Whether the row that's chosen is to be in view next.

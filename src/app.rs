@@ -172,6 +172,9 @@ pub enum Ask {
     Image,
     /// For the icon of a technology.
     Picture,
+    /// Files, or a folder with some, that say what a project depends on.
+    Manifests,
+    ManifestFolder,
     ExportPng,
     ExportSvg,
     ExportPdf,
@@ -192,7 +195,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -203,6 +206,8 @@ impl Ask {
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
             Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
+            // these have all kinds of names
+            Ask::Manifests | Ask::ManifestFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
             Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
@@ -1144,7 +1149,8 @@ impl App {
             d = d.set_file_name(self.name_for(ask));
         }
         let run = move || match ask {
-            Ask::Image => d.pick_files().unwrap_or_default(),
+            Ask::Image | Ask::Manifests => d.pick_files().unwrap_or_default(),
+            Ask::ManifestFolder => d.pick_folder().into_iter().collect(),
             _ if ask.saves() => d.save_file().map(|p| with_ending(p, endings[0])).into_iter().collect(),
             _ => d.pick_file().into_iter().collect(),
         };
@@ -1232,6 +1238,9 @@ impl App {
         if paths.is_empty() && matches!(ask, Ask::SaveAs | Ask::SaveProjectAs) {
             self.after_save = None;
         }
+        if matches!(ask, Ask::Manifests | Ask::ManifestFolder) && !paths.is_empty() {
+            return self.check_paths(&paths);
+        }
         for p in paths {
             match ask {
                 Ask::Open => self.open_path(ctx, &p),
@@ -1247,6 +1256,7 @@ impl App {
                     self.insert_image_file(ctx, &p, at);
                 }
                 Ask::Picture => self.take_picture(&p),
+                Ask::Manifests | Ask::ManifestFolder => {}
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);

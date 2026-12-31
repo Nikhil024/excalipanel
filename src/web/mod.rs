@@ -194,7 +194,9 @@ pub(crate) fn choose(endings: &[&str], several: bool) -> Receiver<Vec<PathBuf>> 
         // those from before were read
         p.files.clear();
     });
-    js::choose(&endings.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(","), several);
+    // nothing is for all of them
+    let endings: Vec<String> = endings.iter().filter(|_| !endings.contains(&"*")).map(|e| format!(".{e}")).collect();
+    js::choose(&endings.join(","), several);
     rx
 }
 

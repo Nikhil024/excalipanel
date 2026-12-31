@@ -180,7 +180,7 @@ impl App {
                 About::Technology => Some("technology"),
                 About::Team => Some("team"),
                 About::Status => Some("status"),
-                About::Type => None,
+                About::Type | About::Relation => None,
             };
             l.iter().filter_map(|f| Some(json!({ "about": about(f.about)?, "value": f.value }))).collect()
         };

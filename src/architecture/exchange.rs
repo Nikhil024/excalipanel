@@ -226,6 +226,9 @@ pub struct XConnection {
     pub via: Option<Id>,
     #[serde(default, skip_serializing_if = "unset")]
     pub direction: Direction,
+    /// What kind of a connection it is, such as `reads-from`. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub relation: Option<super::Relation>,
     #[serde(default, skip_serializing_if = "unset")]
     pub status: Status,
     #[serde(default, skip_serializing_if = "unset")]
@@ -708,6 +711,7 @@ impl Export<'_> {
             to: c.to.clone(),
             via: c.via.clone(),
             direction: c.direction,
+            relation: c.relation,
             status: c.status,
             description: self.text(&c.description),
             links: self.links(&c.links, left),
@@ -866,7 +870,7 @@ impl Export<'_> {
         left.out("unknown fields", if all { m.extra.len() + m.landscape.extra.len() } else { 0 });
         let new_level = |l: super::Level| matches!(l, super::Level::Landscape | super::Level::Code | super::Level::Deployment);
         let new_kind = |o: &XObject| o.kind == ObjectKind::Code || o.kind.is_deployed() || o.subtype.is_some();
-        let newer = !environments.is_empty() || objects.iter().any(new_kind) || diagrams.iter().any(|d| new_level(d.level));
+        let newer = !environments.is_empty() || connections.iter().any(|c| c.relation.is_some()) || objects.iter().any(new_kind) || diagrams.iter().any(|d| new_level(d.level));
         Some(Exchange {
             format: FORMAT.into(),
             version: if newer { 2 } else { 1 },

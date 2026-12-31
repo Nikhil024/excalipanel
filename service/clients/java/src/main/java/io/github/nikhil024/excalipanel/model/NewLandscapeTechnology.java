@@ -7,6 +7,16 @@ import java.util.Map;
 
 /** One that a landscape gets for itself. It has no picture. */
 public final class NewLandscapeTechnology extends Thing {
+    /** What it's for, if that isn't known by its name. */
+    public Area area() {
+        return read("area", Area.class);
+    }
+
+    public NewLandscapeTechnology area(Area value) {
+        put("area", value);
+        return this;
+    }
+
     public String description() {
         return read("description", String.class);
     }
@@ -60,6 +70,16 @@ public final class NewLandscapeTechnology extends Thing {
 
     public NewLandscapeTechnology url(String value) {
         put("url", value);
+        return this;
+    }
+
+    /** What was decided about it for this landscape. */
+    public Verdict verdict() {
+        return read("verdict", Verdict.class);
+    }
+
+    public NewLandscapeTechnology verdict(Verdict value) {
+        put("verdict", value);
         return this;
     }
 }

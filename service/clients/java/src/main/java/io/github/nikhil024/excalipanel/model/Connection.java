@@ -101,6 +101,16 @@ public final class Connection extends Thing {
         return this;
     }
 
+    /** What kind of a connection it is, if somebody said so. */
+    public Relation relation() {
+        return read("relation", Relation.class);
+    }
+
+    public Connection relation(Relation value) {
+        put("relation", value);
+        return this;
+    }
+
     public Status status() {
         return read("status", Status.class);
     }

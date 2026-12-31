@@ -55,6 +55,8 @@ pub struct Filter {
     pub from: Option<Id>,
     pub to: Option<Id>,
     pub via: Want,
+    /// What kind of a connection it is, by the word for it in files.
+    pub relation: Want,
 }
 
 impl Filter {
@@ -216,6 +218,11 @@ impl<'a> Finder<'a> {
             && f.tag.fits(&c.tags)
             && f.technology.fits(&c.technologies)
             && f.via.fits(c.via.as_slice())
+            && match &f.relation {
+                Want::Any => true,
+                Want::None => c.relation.is_none(),
+                Want::One(r) => c.relation.is_some_and(|x| x.id() == r),
+            }
             && (is(&self.within, &c.from) || is(&self.within, &c.to))
             && is(&self.from, &c.from)
             && is(&self.to, &c.to)
@@ -388,7 +395,9 @@ pub fn connection_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort) -> Vec<Id> 
     let number = |n: usize| (n, String::new(), vec![]);
     let places = if sort.by == Column::Tags { tag_places(m) } else { HashMap::new() };
     let key = |id: &Id| match sort.by {
-        Column::Name | Column::Type | Column::Place | Column::Steps | Column::Changed | Column::People | Column::Opened | Column::Edits => number(0),
+        // those without one go last
+        Column::Type => number(c(id).relation.map_or(usize::MAX, |r| r as usize)),
+        Column::Name | Column::Place | Column::Steps | Column::Changed | Column::People | Column::Opened | Column::Edits => number(0),
         Column::Tags => {
             let (none, l) = tag_key(&places, &c(id).tags, sort.down);
             (none, String::new(), l)

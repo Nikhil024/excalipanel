@@ -643,8 +643,8 @@ fn tables_say_more_at_their_end() {
     assert!(at.lines().any(|l| l.ends_with(&format!(",https://diagrams.example.com/landscapes/l1?object={bank}"))));
     let lines = connections_csv(&m, &g, &Scope::Landscape, true).unwrap();
     let head = lines.lines().next().unwrap();
-    assert!(head.ends_with(",updated,sender_external,sender_tags,sender_technologies,receiver_external,receiver_tags,receiver_technologies"));
-    assert!(lines.lines().any(|l| l.contains("Authorizes payment") && l.ends_with(",no,,,yes,Risky,")), "{lines}");
+    assert!(head.ends_with(",updated,sender_external,sender_tags,sender_technologies,receiver_external,receiver_tags,receiver_technologies,relation"));
+    assert!(lines.lines().any(|l| l.contains("Authorizes payment") && l.ends_with(",no,,,yes,Risky,,")), "{lines}");
 }
 
 // ------------------------------------------------------------------------------------------ flows

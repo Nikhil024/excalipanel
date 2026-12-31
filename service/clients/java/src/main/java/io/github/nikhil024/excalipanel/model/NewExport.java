@@ -37,6 +37,16 @@ public final class NewExport extends Thing {
         return this;
     }
 
+    /** Whether a report also has what was found in how things are put together. Only for `pdf`, `html`, `markdown` and `llms`. */
+    public Boolean findings() {
+        return read("findings", Boolean.class);
+    }
+
+    public NewExport findings(Boolean value) {
+        put("findings", value);
+        return this;
+    }
+
     /** What the steps of a flow are about. */
     public String flow() {
         return read("flow", String.class);

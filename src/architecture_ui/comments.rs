@@ -847,6 +847,7 @@ impl App {
                         self.complete_part(ui, s);
                         ui.add_space(4.0);
                     }
+                    self.findings_way(ui);
                     for (kind, title) in [(Kind::Object, t("arch.objects", "Objects")), (Kind::Connection, t("arch.connections", "Connections"))] {
                         let gaps = inventory::gaps(&m, &g, kind, domain.as_ref());
                         let n: usize = gaps.iter().map(|g| g.1).sum();

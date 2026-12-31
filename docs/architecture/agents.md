@@ -60,6 +60,7 @@ version or a proposal that you look at: it's always about how things are now.
 | `search_model` | Finds these by words, with who owns what | |
 | `get_record` | All about one of them, by its id | |
 | `get_dependencies` | What an object needs and what needs it, also further along | |
+| `list_findings` | [What's worth a look](insights.md#findings), such as rings, with the severity and what one can do | |
 | `get_modeling_workflow` | [How to make a model of code](agent-workflow.md). It's also there as the prompt `model_architecture` | |
 | `propose_model` | Shows you objects and connections it found, to accept or leave out | |
 | `change_model` | Creates and changes objects, connections, diagrams and what's on them, flows and decisions | Yes |

@@ -82,6 +82,8 @@ pub struct Narrow {
     pub subtype: Option<Subtype>,
     pub environment: Option<Id>,
     pub status: Option<Value>,
+    /// For connections, what kind they are.
+    pub relation: Option<super::Relation>,
 }
 
 fn object_row(m: &Model, o: &Object) -> Value {
@@ -98,7 +100,7 @@ fn object_row(m: &Model, o: &Object) -> Value {
 fn connection_row(m: &Model, c: &Connection) -> Value {
     brief(json!({
         "id": c.id, "name": c.name, "from": named(m, Kind::Object, &c.from), "to": named(m, Kind::Object, &c.to),
-        "via": c.via.as_ref().map(|v| named(m, Kind::Object, v)), "direction": kebab(c.direction), "status": kebab(c.status),
+        "via": c.via.as_ref().map(|v| named(m, Kind::Object, v)), "direction": kebab(c.direction), "relation": c.relation, "status": kebab(c.status),
     }))
 }
 
@@ -160,6 +162,7 @@ pub fn listed(m: &Model, kind: Kind, n: &Narrow) -> Vec<Id> {
                     && shown.is_none_or(|d| d.edges.values().any(|e| e.connection == c.id))
                     && has(&n.tag, &c.tags)
                     && has(&n.technology, &c.technologies)
+                    && n.relation.is_none_or(|r| c.relation == Some(r))
                     && status(kebab(c.status))
             };
             m.connections.values().filter(fits).map(|c| (plain_name(&m.path_of(&c.from)) + &plain_name(&c.name), c.id.clone())).collect()
@@ -284,7 +287,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             let mut v = connection_row(m, c);
             let more = json!({
                 "description": c.description, "links": links_of(&c.links), "technologies": all_named(m, Kind::Technology, &c.technologies),
-                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "known_as": c.handles, "labels": c.labels, "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
+                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "known_as": c.handles, "labels": c.labels, "looks_like": super::likely(m, c), "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
                 "flows": super::inventory::told_in(m, id).iter().map(|f| named(m, Kind::Flow, f)).collect::<Vec<_>>(),
             });
             v.as_object_mut().zip(more.as_object()).into_iter().for_each(|(v, more)| v.extend(more.clone()));
@@ -398,7 +401,7 @@ pub fn fields_of(kind: Kind) -> &'static [&'static str] {
         Kind::Object => &[
             "name", "type", "subtype", "of", "count", "parent", "external", "status", "caption", "description", "links", "tags", "technologies", "teams", "groups", "group_parent", "external_id",
         ],
-        Kind::Connection => &["name", "from", "to", "via", "direction", "status", "description", "links", "tags", "technologies", "external_id"],
+        Kind::Connection => &["name", "from", "to", "via", "direction", "relation", "status", "description", "links", "tags", "technologies", "external_id"],
         Kind::Diagram => &["name", "scope", "level", "environment", "key", "description", "objects"],
         Kind::Flow => &["name", "diagram", "description", "steps"],
         Kind::Decision => &["title", "status", "summary", "context", "decision", "notes", "date", "author", "links", "objects", "diagrams", "decisions"],
@@ -573,7 +576,7 @@ impl Asking<'_> {
                 out.insert(to.into(), if s.is_empty() { Value::Null } else { json!(s) });
             }
         }
-        for (k, v) in [("status", f.get("status")), ("direction", f.get("direction")), ("external", f.get("external")), ("count", f.get("count")), ("subtype", f.get("subtype"))] {
+        for (k, v) in [("status", f.get("status")), ("direction", f.get("direction")), ("external", f.get("external")), ("count", f.get("count")), ("subtype", f.get("subtype")), ("relation", f.get("relation"))] {
             if let Some(v) = v {
                 out.insert(k.into(), v.clone());
             }

@@ -366,6 +366,7 @@ impl App {
         if connections.is_empty() {
             self.knowledge(ui, Kind::Object, objects);
         } else if objects.is_empty() {
+            self.relation_of_many(ui, connections);
             self.knowledge(ui, Kind::Connection, connections);
         }
     }
@@ -547,10 +548,7 @@ impl App {
                 self.turn_around(id);
             }
         });
-        head(ui, t("arch.status", "Status"));
-        if let Some(v) = pick(ui, "status", t("arch.status", "Status"), &c.status, &STATUSES.map(|s| (s, status_word(s).to_string()))) {
-            self.patch("Change status of a connection", Kind::Connection, id, json!({ "status": v }));
-        }
+        self.relation_and_status(ui, &c);
         head(ui, t("arch.via", "Goes through"));
         let m = self.session().map(|s| s.model().clone()).unwrap_or_default();
         let listed = egui::Popup::is_any_open(ui.ctx());

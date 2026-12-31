@@ -240,6 +240,7 @@ fn full_model() -> Model {
         to: s("bank"),
         via: id("queue"),
         direction: Direction::Both,
+        relation: Some(Relation::Calls),
         status: Status::Deprecated,
         description: s("Text"),
         links: links(),
@@ -377,6 +378,11 @@ fn full_model() -> Model {
         description: s("Text"),
         default_domain: id("d"),
         words: Words::C4,
+        checks: findings::Checks {
+            limits: [("many-in".to_string(), 9)].into(),
+            notes: [("ring:shop".to_string(), findings::Note { team: id("team"), left: Some(findings::Left { reason: s("Fine"), author: s("Ann"), time: 1, extra: later() }), about: vec![s("shop")], extra: later() })].into(),
+            extra: later(),
+        },
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -394,6 +400,8 @@ fn full_model() -> Model {
         url: s("https://example.com"),
         icon: s("picture"),
         custom: true,
+        area: Some(radar::Area::Data),
+        verdict: Some(radar::Verdict { ring: radar::Ring::Hold, reason: s("Slow"), author: s("Ann"), time: 1, extra: later() }),
         extra: extra.clone(),
     };
     let team =

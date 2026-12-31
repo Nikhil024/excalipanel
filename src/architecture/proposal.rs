@@ -3,7 +3,7 @@
 
 use super::context::{cleaned, cleaned_line, json_in};
 use super::{
-    Command, Connection, Diagram, Direction, exchange, Id, Kind, Level, Link, Model, Object, ObjectKind, Record, Technology, domain_records, lay_out, links, plain_name,
+    Command, Connection, Diagram, Direction, exchange, Id, Kind, Level, Link, Model, Object, ObjectKind, Record, Relation, Technology, domain_records, lay_out, links, plain_name,
     technologies, tried,
 };
 use serde::Deserialize;
@@ -52,7 +52,7 @@ pub enum What {
     Domain,
     /// The parent is a handle, or the id of something in the model. It's empty if it's not known.
     Object { kind: ObjectKind, parent: String },
-    Connection { from: String, to: String, direction: Direction },
+    Connection { from: String, to: String, direction: Direction, relation: Option<Relation> },
 }
 
 /// One thing that's proposed.
@@ -361,7 +361,7 @@ impl Proposal {
                 }
                 if names.insert((spot, is_group, name)) { Seen::New } else { Seen::Waits(Why::Twice) }
             }
-            What::Connection { from, to, direction } => {
+            What::Connection { from, to, direction, .. } => {
                 if let Some(id) = x.find(self, Kind::Connection, &item.handle) {
                     return Seen::Known(id, By::ExternalId);
                 }
@@ -551,7 +551,7 @@ impl Proposal {
                     created.push(id.clone());
                     ids.insert(i, id);
                 }
-                What::Connection { from, to, direction } => {
+                What::Connection { from, to, direction, relation } => {
                     let (Some(from), Some(to)) = (at(self.spot(&x, &seen, from), &ids), at(self.spot(&x, &seen, to), &ids)) else { continue };
                     let c = Connection {
                         id: new_id(),
@@ -559,6 +559,7 @@ impl Proposal {
                         from,
                         to,
                         direction: *direction,
+                        relation: *relation,
                         description: item.description.clone(),
                         links,
                         technologies,
@@ -669,6 +670,7 @@ pub fn read_proposal(v: &Value) -> Result<Proposal, String> {
         to: String,
         #[serde(default)]
         direction: Direction,
+        relation: Option<Relation>,
         #[serde(default)]
         caption: String,
         #[serde(default)]
@@ -713,7 +715,7 @@ pub fn read_proposal(v: &Value) -> Result<Proposal, String> {
                     What::Object { kind, parent: short(&r.parent) }
                 }
                 _ if r.from.is_empty() || r.to.is_empty() => return Err(fault("from and to are needed".into())),
-                _ => What::Connection { from: short(&r.from), to: short(&r.to), direction: r.direction },
+                _ => What::Connection { from: short(&r.from), to: short(&r.to), direction: r.direction, relation: r.relation },
             };
             let evidence: Vec<Evidence> =
                 r.evidence.into_iter().take(MOST_EVIDENCE).map(|e| Evidence { path: short(&e.path), line: e.line, quote: long(&e.quote).chars().take(400).collect() }).collect();
@@ -802,7 +804,7 @@ pub fn read_picture(source: &str, answer: &str) -> Option<Proposal> {
                 let kind = if one.kind.as_deref().and_then(kind_of) == Some(ObjectKind::Actor) { ObjectKind::Actor } else { ObjectKind::System };
                 What::Object { kind, parent: short(one.domain.as_deref().unwrap_or_default()) }
             }
-            _ => What::Connection { from: short(&one.from), to: short(&one.to), direction: Direction::Outgoing },
+            _ => What::Connection { from: short(&one.from), to: short(&one.to), direction: Direction::Outgoing, relation: None },
         };
         let name = short(one.name.as_deref().unwrap_or_default());
         // signs that stand for something that can't be read aren't a name

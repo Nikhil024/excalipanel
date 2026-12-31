@@ -6,6 +6,16 @@ import java.util.List;
 import java.util.Map;
 
 public final class OrganizationTechnology extends Thing {
+    /** What it's for, if that was said. */
+    public Area area() {
+        return read("area", Area.class);
+    }
+
+    public OrganizationTechnology area(Area value) {
+        put("area", value);
+        return this;
+    }
+
     public Long changed() {
         return read("changed", Long.class);
     }
@@ -78,6 +88,16 @@ public final class OrganizationTechnology extends Thing {
 
     public OrganizationTechnology url(String value) {
         put("url", value);
+        return this;
+    }
+
+    /** What the organization decided about it. Those that all have don't have any. */
+    public Verdict verdict() {
+        return read("verdict", Verdict.class);
+    }
+
+    public OrganizationTechnology verdict(Verdict value) {
+        put("verdict", value);
         return this;
     }
 }

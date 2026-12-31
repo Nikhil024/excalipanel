@@ -382,6 +382,23 @@
             ],
             "default": "outgoing"
           },
+          "relation": {
+            "description": "What kind of a connection it is.",
+            "enum": [
+              "uses",
+              "calls",
+              "reads-from",
+              "writes-to",
+              "reads-and-writes",
+              "sends-to",
+              "receives-from",
+              "publishes-to",
+              "consumes-from",
+              "depends-on",
+              "implements",
+              "extends"
+            ]
+          },
           "status": {
             "enum": [
               "live",

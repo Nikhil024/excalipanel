@@ -10,6 +10,7 @@ use crate::library::{NewTechnology, Own};
 use crate::teams::{self, NewTeam, Owned, TeamInfo, is_color};
 use axum::http::Method;
 use base64::Engine;
+use excalidraw_rs::architecture::radar::{Area, Ring, Verdict};
 use excalidraw_rs::architecture::technologies::{self, CATALOG, Known, in_model};
 use excalidraw_rs::architecture::{Command, Id, Kind, Model, ObjectKind, Record, Tag, TagGroup, Technology, plain_name};
 use excalidraw_rs::model::FileData;
@@ -67,7 +68,7 @@ pub fn bring(c: &Call, landscape: &str, m: &Model, technologies: &[Id], teams: &
         for id in new {
             let theirs = own.iter().find(|t| t.id == *id).map(|t| (t, Some((c.key.organization.as_str(), c.key.id.as_str()))));
             if let Some((t, whose)) = theirs.or_else(|| common.iter().find(|t| t.id == *id).map(|t| (t, None))) {
-                let mut r = Technology { id: t.id.clone(), name: t.name.clone(), description: t.description.clone(), url: t.url.clone(), ..Default::default() };
+                let mut r = Technology { id: t.id.clone(), name: t.name.clone(), description: t.description.clone(), url: t.url.clone(), area: t.area, ..Default::default() };
                 if t.picture {
                     // it's there before what shows it
                     let f = FileData::from_bytes("image/png", &c.s.technology_picture(whose, id)?);
@@ -332,6 +333,12 @@ struct NewOrganizationTechnology {
     /// In base64: a PNG, JPEG, GIF, WebP, BMP or SVG of up to 4 MB. It can also be sent as it is, to `…/picture`.
     #[serde(default)]
     picture: String,
+    /// What it's for, if that isn't known by its name.
+    area: Option<Area>,
+    /// What the organization decided about it.
+    ring: Option<Ring>,
+    /// Why it was decided. Only along with `ring`.
+    why: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
@@ -342,6 +349,12 @@ struct OrganizationTechnologyFields {
     url: Option<String>,
     /// In base64. Null or empty takes it away.
     picture: Option<String>,
+    /// What it's for. Null to go by what's known of it.
+    area: Option<Area>,
+    /// What the organization decided about it. Null takes it back.
+    ring: Option<Ring>,
+    /// Why it was decided. Only along with `ring`.
+    why: Option<String>,
 }
 
 /// The bytes of a PNG, JPEG, GIF, WebP, BMP or SVG.
@@ -365,6 +378,10 @@ struct NewLandscapeTechnology {
     /// Where it says what's new in it.
     #[serde(default)]
     news: String,
+    /// What it's for, if that isn't known by its name.
+    area: Option<Area>,
+    /// What was decided about it for this landscape.
+    verdict: Option<Verdict>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
@@ -376,6 +393,8 @@ struct LandscapeTechnologyFields {
     url: Option<String>,
     docs: Option<String>,
     news: Option<String>,
+    area: Option<Area>,
+    verdict: Option<Verdict>,
 }
 
 fn says(text: &Option<String>, texts: &[&str]) -> bool {
@@ -424,7 +443,7 @@ fn technology_operations() -> Vec<Operation> {
         op(Method::POST, "/organizations/{organization}/technologies", "technologies.create", "Adds a technology that only the organization has").like(&["organizations/technologies/create"])
             .needs(Level::Admin).body::<NewOrganizationTechnology>().gives::<Own>().most(8).does(|c| {
                 let (o, n) = (c.id("organization")?, c.body::<NewOrganizationTechnology>()?);
-                let id = c.s.add_technology(&o, &c.key.id, &NewTechnology { name: Some(n.name), description: Some(n.description), url: Some(n.url), picture: Some(n.picture) })?;
+                let id = c.s.add_technology(&o, &c.key.id, &NewTechnology { name: Some(n.name), description: Some(n.description), url: Some(n.url), picture: Some(n.picture), area: n.area.map(|a| a.id().into()), ring: n.ring.map(|r| r.id().into()), why: n.why })?;
                 Answer::made(own(c, &o, &id)?)
             }),
         op(Method::PATCH, "/organizations/{organization}/technologies/{technology}", "technologies.update", "Changes some fields of a technology. Landscapes that have it keep it as it was")
@@ -433,7 +452,7 @@ fn technology_operations() -> Vec<Operation> {
                 let n: OrganizationTechnologyFields = c.body()?;
                 // null is what's there by default, which is nothing
                 let of = |k: &str, v: Option<String>| v.or_else(|| given.contains_key(k).then(String::new));
-                change_own(c, NewTechnology { name: of("name", n.name), description: of("description", n.description), url: of("url", n.url), picture: of("picture", n.picture) })
+                change_own(c, NewTechnology { name: of("name", n.name), description: of("description", n.description), url: of("url", n.url), picture: of("picture", n.picture), area: of("area", n.area.map(|a| a.id().into())), ring: of("ring", n.ring.map(|r| r.id().into())), why: n.why })
             }),
         op(Method::DELETE, "/organizations/{organization}/technologies/{technology}", "technologies.delete", "Takes a technology out of the list. Landscapes that have it keep it")
             .like(&["organizations/technologies/delete"]).needs(Level::Admin).does(|c| {
@@ -465,7 +484,7 @@ fn technology_operations() -> Vec<Operation> {
                 let n: NewLandscapeTechnology = c.body()?;
                 records::create(c, Kind::Technology, n.id.as_deref(), &format!("Add technology {}", n.name), |m, id| {
                     free(&n.name, &id, m.technologies.values().map(|t| (&t.id, &t.name)))?;
-                    let t = Technology { id, name: n.name.clone(), description: n.description.clone(), url: n.url.clone(), docs: n.docs.clone(), news: n.news.clone(), ..Default::default() };
+                    let t = Technology { id, name: n.name.clone(), description: n.description.clone(), url: n.url.clone(), docs: n.docs.clone(), news: n.news.clone(), area: n.area, verdict: n.verdict.clone(), ..Default::default() };
                     Ok(vec![Command::Put { record: Record::Technology(t.into()) }])
                 })
             }),

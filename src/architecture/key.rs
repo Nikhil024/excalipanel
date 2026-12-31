@@ -3,7 +3,7 @@
 
 use super::overlay::{About, Overlay, Seen};
 use super::view::{FAINT, FONT, INK, colors, element, kind_name, label, pill, status_mark, type_name};
-use super::{Diagram, Direction, Id, Level, Model, Object, ObjectKind, Status, Words, forms};
+use super::{Diagram, Direction, Id, Level, Model, Object, ObjectKind, Relation, Status, Words, forms};
 use crate::editor::set_global_points;
 use crate::geom::Pt;
 use crate::model::{Element, Kind, Roundness};
@@ -32,6 +32,8 @@ pub enum Swatch {
     Line { style: &'static str, heads: [bool; 2], faint: bool },
     /// What's written on a coloured ground: a status or a tag. The words are in it, and what it is comes next to it.
     Chip { text: String, ink: String, fill: String },
+    /// The mark on a line that says what kind of a connection it is.
+    Mark(Relation),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,6 +61,8 @@ pub fn entries(m: &Model, d: &Diagram, look: &Overlay) -> Vec<Entry> {
         let of = m.meant(o);
         (o.kind == ObjectKind::Group, !d.level.kinds().contains(&o.kind), o.kind, of.external, of.kind, of.subtype, o.id.clone())
     });
+    // the colours are those of the owners then, and say nothing about what something is
+    let colors = |o: &Object| if look.by_owner { ("#868e96", "#f1f3f5") } else { colors(o) };
     let plain = |stroke: &str, fill: &str| Swatch::Box { stroke: stroke.into(), fill: fill.into(), icon: None, dashed: false, faint: false, frame: false };
     for (p, o) in &on {
         let open = p.inside.as_ref().is_some_and(|i| i.open);
@@ -110,6 +114,16 @@ pub fn entries(m: &Model, d: &Diagram, look: &Overlay) -> Vec<Entry> {
     if direct(Status::Removed) {
         put(Entry { words: "No longer connected".into(), swatch: line("solid", [false, true], true) });
     }
+    let kinds: BTreeSet<Relation> = lines.iter().filter_map(|(_, c)| c.relation).collect();
+    for r in kinds {
+        put(Entry { words: r.name().into(), swatch: Swatch::Mark(r) });
+    }
+    if look.by_owner {
+        let teams: BTreeSet<(String, String)> = on.iter().flat_map(|(_, o)| super::ownership::owners(m, m.meant(o)).0).filter_map(|t| m.teams.get(t)).map(|t| (t.name.clone(), super::ownership::color_of(t))).collect();
+        for (text, fill) in teams {
+            out.push(Entry { words: "Owns what has this colour".into(), swatch: Swatch::Chip { text, ink: super::view::ink_on(&fill).into(), fill } });
+        }
+    }
     // what's looked at
     for f in &look.focus {
         let (text, color, words) = match f.about {
@@ -125,7 +139,7 @@ pub fn entries(m: &Model, d: &Diagram, look: &Overlay) -> Vec<Entry> {
                 Some(t) => (t.name.clone(), t.color.clone(), "Team, in focus".into()),
                 None => continue,
             },
-            About::Status | About::Type => continue,
+            About::Status | About::Type | About::Relation => continue,
         };
         let fill = if color.is_empty() { "#e9ecef".to_string() } else { color };
         out.push(Entry { words, swatch: Swatch::Chip { text, ink: super::view::ink_on(&fill).into(), fill } });
@@ -234,6 +248,14 @@ pub(super) fn elements(m: &Model, d: &Diagram, look: &Overlay, at: Pt) -> Vec<El
                             out.push(h);
                         }
                     }
+                }
+                Swatch::Mark(r) => {
+                    let (i, _) = id("line");
+                    let mut all = super::view::relation_mark(*r, KEY_ID, [x + SHOWN / 2.0, middle]);
+                    for e in &mut all {
+                        e.id = format!("{i}-{}", e.id);
+                    }
+                    out.extend(all);
                 }
                 Swatch::Chip { text, ink, fill } => {
                     let w = pill(&mut out, KEY_ID, &format!("chip{from}-{i}"), text, (ink, fill), [x, middle - 9.5], false);

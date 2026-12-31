@@ -6,6 +6,15 @@ import java.util.List;
 import java.util.Map;
 
 public final class LandscapeTechnologyFields extends Thing {
+    public Area area() {
+        return read("area", Area.class);
+    }
+
+    public LandscapeTechnologyFields area(Area value) {
+        put("area", value);
+        return this;
+    }
+
     public String description() {
         return read("description", String.class);
     }
@@ -48,6 +57,15 @@ public final class LandscapeTechnologyFields extends Thing {
 
     public LandscapeTechnologyFields url(String value) {
         put("url", value);
+        return this;
+    }
+
+    public Verdict verdict() {
+        return read("verdict", Verdict.class);
+    }
+
+    public LandscapeTechnologyFields verdict(Verdict value) {
+        put("verdict", value);
         return this;
     }
 }
