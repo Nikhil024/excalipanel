@@ -9,6 +9,155 @@
       "name": "Online store, to explore",
       "description": "Begin here. A store that has been worked on for months: with versions to compare, a proposal and decisions.",
       "defaultDomain": "zrjFH7NFg__CA8Rh-Jxip",
+      "code": {
+        "repositories": {
+          "rK2vQm8LxT4nBc7YhZp1d": {
+            "name": "shop",
+            "url": "https://github.com/example/shop"
+          },
+          "wT9sHb3NfE6jUq1XaRk5o": {
+            "name": "warehouse",
+            "url": "https://github.com/example/warehouse"
+          }
+        },
+        "days": {
+          "2026-03-02": {
+            "found": 9,
+            "counted": 18
+          },
+          "2026-03-30": {
+            "found": 11,
+            "counted": 19
+          },
+          "2026-05-04": {
+            "found": 14,
+            "counted": 21
+          },
+          "2026-06-01": {
+            "found": 17,
+            "counted": 21
+          },
+          "2026-06-22": {
+            "found": 18,
+            "counted": 22
+          }
+        },
+        "passed": {
+          "rK2vQm8LxT4nBc7YhZp1d:tools/load-test": {
+            "reason": "It only puts load on the test server, and nobody deploys it.",
+            "author": "Ben",
+            "time": 1780304400000
+          }
+        }
+      },
+      "rules": {
+        "a7Rf4UbLyOi6XsVe8DhGp": {
+          "name": "Prices know nothing of pages",
+          "why": "They are worked out the same way for the storefront and for whoever calls.",
+          "severity": "low",
+          "check": {
+            "kind": "imports",
+            "files": "orders/src/prices/**",
+            "paths": "orders/src/{checkout,payment}/**"
+          },
+          "order": 6.0
+        },
+        "c8Zt1HfRmUe5KaXo3WvQj": {
+          "name": "Pages only use services",
+          "why": "A page that reads a store by itself breaks whenever that store changes, and nobody is told.",
+          "severity": "medium",
+          "check": {
+            "kind": "uses",
+            "from": {
+              "kinds": [
+                "app"
+              ],
+              "subtypes": [
+                "web-app",
+                "mobile-app"
+              ]
+            },
+            "to": {
+              "kinds": [
+                "store"
+              ]
+            }
+          },
+          "order": 2.0
+        },
+        "e5Mw2QxKpHt9ZlFj1CnRv": {
+          "name": "No keys in the code",
+          "why": "Whoever can read the repository could use them.",
+          "severity": "high",
+          "check": {
+            "kind": "text",
+            "files": "**/*.{kt,go,ts,tsx,yaml}",
+            "never": "(?i)(api[_-]?key|secret)\\s*[:=]\\s*[\"'][A-Za-z0-9_-]{16,}"
+          },
+          "order": 5.0
+        },
+        "h3Vk8JrNaWo7BuSd5GyTc": {
+          "name": "A database belongs to one system",
+          "why": "With two of them nobody can change a table any more.",
+          "severity": "medium",
+          "check": {
+            "kind": "shared",
+            "of": {
+              "kinds": [
+                "store"
+              ],
+              "subtypes": [
+                "database"
+              ]
+            },
+            "most": 1
+          },
+          "order": 4.0
+        },
+        "n4Gx7PdVwJq2MsLk9RbYt": {
+          "name": "Whatever runs has an owner",
+          "why": "When something is down at night, it has to be clear whom to call.",
+          "severity": "high",
+          "check": {
+            "kind": "has",
+            "of": {
+              "kinds": [
+                "app",
+                "store"
+              ],
+              "external": false
+            },
+            "needs": [
+              "owner"
+            ]
+          },
+          "order": 1.0
+        },
+        "q6Lb9YsDgCi4TnPz2ExFm": {
+          "name": "Nothing new with what is on hold",
+          "why": "What is on hold is looked after until it is gone, and no more is made with it.",
+          "severity": "medium",
+          "check": {
+            "kind": "made-with",
+            "of": {
+              "kinds": [
+                "app"
+              ]
+            },
+            "rings": [
+              "hold"
+            ]
+          },
+          "except": {
+            "obF-aOzADLaTXIfvy8EDI": {
+              "reason": "It is written anew with Next.js until autumn. See the radar.",
+              "author": "Ann",
+              "time": 1782118800000
+            }
+          },
+          "order": 3.0
+        }
+      },
       "created": 1775124000000,
       "updated": 1775124000000
     },
@@ -83,6 +232,12 @@
         "parent": "mnsxSLHfX09dQANS0hlsQ",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "Makes pick lists of orders",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o",
+            "path": "cmd/intake"
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -100,6 +255,12 @@
         "parent": "mnsxSLHfX09dQANS0hlsQ",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "What lies where, and how many",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o",
+            "path": "cmd/stock"
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -155,6 +316,12 @@
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Turns baskets into orders",
         "description": "Turns a basket into an order, and is the only one that knows what an order costs.\n\n## What it promises\n\n- An order is only accepted once its payment is\n- Goods are held for 15 minutes until then\n- Every paid order is told exactly once\n\n## If it's down\n\nCustomers can look around, but not buy. The warehouse goes on with what it has. Call the **Orders** team, day and night.",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders"
+          }
+        ],
         "tags": [
           "HXozkCrq4A-qOOGcujbKU"
         ],
@@ -188,6 +355,12 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Works out discounts and tax",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices"
+          }
+        ],
         "created": 1775124000000,
         "updated": 1775124000000
       },
@@ -199,6 +372,12 @@
         "parent": "mnsxSLHfX09dQANS0hlsQ",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "Leads packers through the aisles",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o",
+            "path": "apps/picking"
+          }
+        ],
         "tags": [
           "SQ47csffuFQL84XkXvrwA"
         ],
@@ -219,6 +398,11 @@
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Shows goods and takes orders",
         "description": "The store is what customers see: goods, prices, baskets and orders. It hands over to the warehouse once an order is paid.",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d"
+          }
+        ],
         "tags": [
           "HXozkCrq4A-qOOGcujbKU"
         ],
@@ -283,6 +467,13 @@
             "url": "./orders/src/prices/PriceList.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/PriceList.kt",
+            "line": 6
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -318,6 +509,13 @@
             "url": "./orders/src/prices/Basket.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/Basket.kt",
+            "line": 9
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -337,6 +535,13 @@
             "id": "Lhno4pjuaXovXbBBDOfJG",
             "name": "PriceCheck.kt:58",
             "url": "./orders/src/prices/PriceCheck.kt"
+          }
+        ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/PriceCheck.kt",
+            "line": 58
           }
         ],
         "technologies": [
@@ -403,6 +608,13 @@
             "url": "./orders/src/prices/StoredPrices.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/StoredPrices.kt",
+            "line": 11
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -449,6 +661,13 @@
             "url": "./orders/src/prices/Discount.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/Discount.kt",
+            "line": 3
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -463,6 +682,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Pages, basket and checkout",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "storefront"
+          }
+        ],
         "technologies": [
           "86kvUcjSkR7LKwomeQPEE"
         ],
@@ -506,6 +731,13 @@
             "id": "gogo0CWq1T9itXclzDe1n",
             "name": "PriceCheck.kt:14",
             "url": "./orders/src/prices/PriceCheck.kt"
+          }
+        ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/PriceCheck.kt",
+            "line": 14
           }
         ],
         "technologies": [
@@ -588,6 +820,12 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Talks to the provider",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/payment"
+          }
+        ],
         "tags": [
           "bbAzGN6zZYuFWE23ch1lM"
         ],
@@ -644,6 +882,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Goods, texts and prices",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "catalogue"
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -670,6 +914,13 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Sends events, and never twice",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/outbox/Outbox.kt",
+            "line": 14
+          }
+        ],
         "created": 1775124000000,
         "updated": 1775124000000
       },
@@ -680,6 +931,11 @@
         "parent": "wW2JMpBCGfJ62qaW8RbYl",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "Knows where everything lies",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o"
+          }
+        ],
         "tags": [
           "SQ47csffuFQL84XkXvrwA"
         ],
@@ -705,6 +961,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Where goods get texts and prices",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "range-desk"
+          }
+        ],
         "technologies": [
           "p9EA41tzRm2Gc0JB_rOec"
         ],
@@ -801,6 +1063,12 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Takes basket and address",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/checkout"
+          }
+        ],
         "created": 1775124000000,
         "updated": 1775124000000
       },
@@ -812,6 +1080,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Goods and price lists",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "catalogue/migrations"
+          }
+        ],
         "technologies": [
           "Lculhdk7HrDSj47A5tg_a"
         ],

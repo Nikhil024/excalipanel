@@ -71,7 +71,7 @@ impl App {
         let drawing = || super::read(p).is_ok_and(|b| crate::embed::can_have(p) && crate::embed::drawing(&b).is_some());
         match &*ending {
             _ if self.view => self.tell_no_right(),
-            "yaml" | "yml" | "json" | "mmd" | "mermaid" => {
+            "yaml" | "yml" | "json" | "mmd" | "mermaid" | "dsl" | "c4" | "likec4" | "zip" => {
                 if self.may("replace") { self.import_file(ctx, p) } else { self.tell_no_right() }
             }
             "excalidraw" => self.bring_in(ctx, p),

@@ -8,8 +8,10 @@
 !installer
 !linux
 !service
+!cli
 # these are in the program
 !docs/architecture/exchange-2.json
+!docs/architecture/by-hand-1.json
 !docs/architecture/agent-workflow.md
 service/deploy/nas
 service/clients/*/target

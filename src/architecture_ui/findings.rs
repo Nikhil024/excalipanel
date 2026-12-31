@@ -31,6 +31,8 @@ pub struct FindingsPage {
     pub with_left: bool,
     /// Whether the limits are at the side.
     pub limits: bool,
+    /// Whether it's what breaks the rules of the landscape that's listed.
+    pub rules: bool,
     pub table: Table,
     reason: String,
     made: Option<Made>,
@@ -43,7 +45,7 @@ impl Default for FindingsPage {
     fn default() -> Self {
         let mut table = Table::default();
         table.sort = Sort { by: Column::Status, down: false };
-        FindingsPage { search: String::new(), severity: None, rule: None, team: Want::Any, with_left: false, limits: false, table, reason: String::new(), made: None }
+        FindingsPage { search: String::new(), severity: None, rule: None, team: Want::Any, with_left: false, limits: false, rules: false, table, reason: String::new(), made: None }
     }
 }
 
@@ -82,7 +84,7 @@ pub(super) fn severity_color(s: Severity) -> &'static str {
 }
 
 /// Another shape for each, so that it isn't only the colour that tells them apart.
-fn severity_icon(s: Severity) -> &'static str {
+pub(super) fn severity_icon(s: Severity) -> &'static str {
     match s {
         Severity::High => "M10 2.5 L18 16.5 L2 16.5 Z M10 7.5 L10 11.8 M10 13.8 L10 14.2",
         Severity::Medium => "M10 2 L18 10 L10 18 L2 10 Z M10 6.5 L10 11 M10 13 L10 13.4",
@@ -125,6 +127,24 @@ impl App {
 
     pub(super) fn findings_page(&mut self, ui: &mut Ui) {
         let all = self.found_here();
+        // what stands out by itself, and what isn't as somebody wants it
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let rules = self.breaches_here().iter().filter(|b| b.except.is_none()).count();
+            let found = all.iter().filter(|f| f.left.is_none()).count();
+            for (is, name, n) in [(false, t("arch.what_stands_out", "What stands out"), found), (true, t("arch.broken_rules", "Broken rules"), rules)] {
+                let on = self.architecture.findings.rules == is;
+                let b = ui.selectable_label(on, format!("{name}  {n}"));
+                b.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, format!("{name}, {n}")));
+                if b.clicked() {
+                    self.architecture.findings.rules = is;
+                }
+            }
+        });
+        ui.add_space(2.0);
+        if self.architecture.findings.rules {
+            return self.breaches_part(ui);
+        }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
             looker(ui, &mut self.architecture.findings.search, t("arch.search_findings", "Search findings..."));

@@ -132,7 +132,7 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
     let planned = |p: Plan| p.blocked.is_empty().then_some(p.commands);
     let kinds = ["actor", "system", "app", "store", "component", "code", "group", "node", "infrastructure", "instance"];
     let subtypes = Subtype::ALL;
-    Some(match d.roll(52) {
+    Some(match d.roll(55) {
         0 => ("environment", false, vec![put("environment", json!({ "id": id, "name": format!("{name}{}", n % 5), "order": (n % 7) as f64 - 3.0, "color": "#2f9e44" }))]),
         1 | 2 => {
             let (p, e) = place(d)?;
@@ -239,6 +239,19 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
             }
             ("channels of it", true, channels::taken(all.iter()))
         }
+        51 => {
+            let set = &rules::SETS[n % rules::SETS.len()];
+            let all: serde_json::Map<_, _> = rules::from_set(set.key, None, m.landscape.rules.values(), &mut new_id).into_iter().map(|(id, r)| (id, json!(r))).collect();
+            ("rules of a collection", true, vec![patch(Kind::Landscape, &m.landscape.id, json!({ "rules": all }))])
+        }
+        52 => {
+            // what a folder with a few apps in it has more than the model
+            let r = m.landscape.code.repositories.keys().next()?.clone();
+            let files: Vec<String> = (0..4).flat_map(|i| [format!("apps/part{}/package.json", (n + i) % 9), format!("apps/part{}/src/a.ts", (n + i) % 9)]).collect();
+            let a = code::against(m, &BTreeMap::from([(r, Arc::new(code::Tree::new(files)))]));
+            ("taken from the code", true, code::taken(m, &Graph::new(m), &a.new, &BTreeMap::new(), &mut new_id).0)
+        }
+        53 => ("repository goes", true, code::without_repository(m, m.landscape.code.repositories.keys().next()?)),
         _ => ("anything", false, vec![anything(m, d, mark)?]),
     })
 }
@@ -276,6 +289,16 @@ fn looked_at(m: &Model) {
     }
     let _ = report::report(m, &g, &Scope::Landscape, false).map(|r| (r.markdown(), r.html(m, &files)));
     let _ = objects_csv(m, &g, &Scope::Landscape, false);
+    let _ = rules::check_model(m, &g, &Default::default());
+    let _ = (hand::write(m, hand::Ways::default()), foreign::structurizr(m, &g, true));
+    let p = Project { model: m.clone(), ..Project::empty("", "") };
+    for o in m.objects.keys() {
+        let _ = brief::page(&p, &g, o, &Default::default());
+    }
+    for r in m.landscape.code.repositories.keys() {
+        let _ = brief::codeowners(m, r, "acme");
+        let _ = brief::why(&p, &g, r, "src/3", Some(4));
+    }
     let _ = connections_csv(m, &g, &Scope::Landscape, true);
     let _ = (contracts_csv(m, &Scope::Landscape, true), channels_csv(m, &Scope::Landscape, false), mentions::lost(m), channels::told(m, &mut counter("t".into())));
     let all: Vec<_> = m.contracts.values().collect();

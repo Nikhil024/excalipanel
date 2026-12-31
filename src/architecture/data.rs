@@ -170,6 +170,12 @@ pub struct Landscape {
     /// Limits for what's worth a look in it, and what became of that.
     #[serde(default, skip_serializing_if = "unset")]
     pub checks: super::findings::Checks,
+    /// Its repositories, and how much of it was found in them.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub code: super::code::CodeNotes,
+    /// What somebody wants to be so, by their ids.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub rules: BTreeMap<Id, super::rules::Rule>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -319,6 +325,9 @@ pub struct Object {
     pub description: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub links: Vec<Link>,
+    /// Where it is in the code. Links to code say so as well.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub places: Vec<super::code::Place>,
     #[serde(default, skip_serializing_if = "unset")]
     pub tags: Vec<Id>,
     #[serde(default, skip_serializing_if = "unset")]

@@ -1,0 +1,38 @@
+# Goes to .github/workflows/architecture-check.yml. The model is in the repository: excalipanel.yaml, or a .excalipanel file.
+#
+# It needs no server and no secret, so it's also for pull requests from forks. To set up, under Settings of the repository:
+#   Variable   EXCALIPANEL_IMAGE
+name: Architecture check
+on:
+  pull_request:
+permissions:
+  contents: read
+env:
+  IMAGE: ${{ vars.EXCALIPANEL_IMAGE }}
+defaults:
+  run:
+    # so that a step fails if anything in it does
+    shell: bash
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          # for what was changed since the branch began
+          fetch-depth: 0
+      # marks the lines in the pull request, and fails for what's severe
+      - name: Are the rules kept in what was changed?
+        run: |
+          git diff --name-only --diff-filter=d "origin/$GITHUB_BASE_REF...HEAD" > "$RUNNER_TEMP/changed.txt"
+          docker run --rm -i --network none -v "$PWD:/work:ro" -w /work "$IMAGE" excalipanel-cli check --rules --as github --changed - < "$RUNNER_TEMP/changed.txt"
+      - name: Is the model still what the code is?
+        if: always()
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work "$IMAGE" excalipanel-cli check --code --least 80 | tee check.txt
+      - name: Is CODEOWNERS as the model says?
+        if: always()
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work "$IMAGE" excalipanel-cli codeowners --check --organization "$GITHUB_REPOSITORY_OWNER"

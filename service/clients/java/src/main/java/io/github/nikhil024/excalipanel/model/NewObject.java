@@ -164,6 +164,16 @@ public final class NewObject extends Thing {
         return this;
     }
 
+    /** Where it is in the code. */
+    public List<CodePlace> places() {
+        return readList("places", CodePlace.class);
+    }
+
+    public NewObject places(List<CodePlace> value) {
+        put("places", value);
+        return this;
+    }
+
     public Status status() {
         return read("status", Status.class);
     }

@@ -32,6 +32,9 @@ the file is in [`schema-1.json`](schema-1.json), [`schema-2.json`](schema-2.json
   record's own `id`. Lists are only used where the order matters or there's just an id.
 - `relation` of a connection, `area` and `verdict` of a technology and `checks` of the landscape came later. They're only there if somebody
   said something, and older apps keep them, so `schema` stays what it is. See [what the model tells you](insights.md#how-its-built).
+- `places` of an object and `code` and `rules` of the landscape came the same way. A place names one of `code.repositories` by its id, and what
+  a rule is about is there by ids. None of that has to be there: a rule about something that's gone says so, and isn't an error. Which folder
+  of a computer a repository is in is never in the file. See [the code and the model](code.md).
 - Every record keeps the fields it doesn't know in `extra` and writes them again. That's also so for the project, the
   model, steps, links and the like.
 - Numbers have to be finite, as JSON has no others.

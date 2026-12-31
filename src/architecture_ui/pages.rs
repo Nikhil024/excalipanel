@@ -38,6 +38,10 @@ pub enum Page {
     History,
     /// What's worth a look in how things are put together.
     Findings,
+    /// What's to be so, in the model and in the code.
+    Rules,
+    /// Where things are in the code, and what of the model is there.
+    Code,
     /// What isn't right with it, or isn't known.
     Health,
     /// What people say. Only of a landscape on a server.
@@ -72,6 +76,8 @@ impl Page {
         Page::Drafts,
         Page::History,
         Page::Findings,
+        Page::Rules,
+        Page::Code,
         Page::Health,
     ];
 
@@ -91,6 +97,8 @@ impl Page {
             Page::Radar => t("arch.radar", "Radar"),
             Page::Ownership => t("arch.ownership", "Ownership"),
             Page::Findings => t("arch.findings", "Findings"),
+            Page::Rules => t("arch.rules", "Rules"),
+            Page::Code => t("arch.code_page", "Code"),
             Page::Decisions => t("arch.decisions", "Decisions"),
             Page::Contracts => t("arch.contracts", "Contracts"),
             Page::Channels => t("arch.channels", "Channels"),
@@ -124,6 +132,8 @@ impl Page {
             Page::Radar => super::radar::RADAR,
             Page::Ownership => super::ownership::OWNERS,
             Page::Findings => super::findings::LOOK,
+            Page::Rules => super::rules::RULES,
+            Page::Code => super::code::CODE,
             Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
             Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
             Page::Decisions => super::decisions::DECISION,
@@ -148,6 +158,7 @@ impl App {
         // from anywhere else it's about all of the landscape
         self.architecture.scored.diagram = None;
         self.settle();
+        self.keep_rule();
         self.fresh_pages();
         self.ed.selected.clear();
         self.architecture.chooser = None;
@@ -210,6 +221,8 @@ impl App {
             Page::Radar => self.radar_page(ui),
             Page::Ownership => self.ownership_page(ui),
             Page::Findings => self.findings_page(ui),
+            Page::Rules => self.rules_page(ui),
+            Page::Code => self.code_page(ui),
             Page::Decisions => self.decisions_page(ui),
             Page::Contracts => self.contracts_page(ui),
             Page::Channels => self.channels_page(ui),

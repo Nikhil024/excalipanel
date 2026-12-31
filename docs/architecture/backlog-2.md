@@ -41,7 +41,7 @@ in `service/tests/gaps.rs`:
 | G18 | What's pinned is so for everybody on a shared landscape | done: [how](working-together.md#what-everybody-does), `pins_are_for_everybody` |
 | G19 | What everybody saw and changed most is on the overview in the app | done: [how](working-together.md#what-everybody-does), `the_overview_has_what_everybody_did` |
 | G20, G21, D05 | A number for how complete and how right a landscape is | done: [how](comments.md#two-numbers), `it_is_said_how_complete_and_how_right_it_is` |
-| G22 | Links to code are checked, and it's said when what they lead to is gone | later, with D01 |
+| G22 | [Links to code are checked](code.md#links-that-lead-nowhere), and it's said when what they lead to is gone. Those on the web only if somebody asks for it | done |
 | G23 | `Esc` and `Shift` in tables | done: [how](inventory.md#finding-things), `the_table_of_objects_goes_by_tags_and_keys` |
 | G24 | What's selected in the model viewer can be changed there | done: [how](guide.md#finding-things), `the_model_viewer_changes_what_is_selected` |
 | G25 | What a domain is about is in the list of domains | done: [how](guide.md#finding-things), `domains_say_what_they_are_about` |
@@ -81,11 +81,11 @@ in `service/tests/gaps.rs`:
 | A08 | [Documents of their own](contracts-and-documents.md#documents) with attachments, at objects. [Names in texts](contracts-and-documents.md#names-in-a-text) that link all of these, and a folder of Markdown taken in | done |
 | A09 | [Proposals are reviewed](releases-and-reviews.md#reviews-of-proposals): approved, or changes asked for, and [nothing goes in without](releases-and-reviews.md#only-by-proposals), if that's wanted | done: `service/tests/reviews.rs`, `tests/architecture_standing.rs` |
 | A10 | [Tasks from comments](releases-and-reviews.md#tasks), [following](releases-and-reviews.md#following), and [a digest by mail](releases-and-reviews.md#the-digest) | done: `service/tests/following.rs`, `service/tests/digests.rs` |
-| D01 | What the model says against what's in the code: a number, what's gone, what's new, over time | next |
-| D02 | Rules for the model and for code, with collections of these, checked by a program that CI can run | next |
-| D03 | The whole model as YAML to write by hand, in several files, with what's gone taken out | next |
-| D04 | Import from Structurizr, LikeC4 and Backstage | next |
-| D06 | A program for the command line: search, impact, why a file is there, who to ask, `CODEOWNERS` | next |
+| D01 | [What the model says against what's in the code](code.md#the-model-against-the-code): a number, what's gone, what's new, over time | done |
+| D02 | [Rules](code.md#rules) for the model and for code, with collections of these, checked by a program that CI can run | done |
+| D03 | [The whole model as YAML](by-hand.md) to write by hand, in several files, with what's gone taken out | done |
+| D04 | [Import from Structurizr, LikeC4 and Backstage](by-hand.md#from-other-tools), and export to Structurizr | done |
+| D06 | [A program for the command line](code.md#at-the-command-line): search, what needs what, why a file is there, who to ask, `CODEOWNERS` | done |
 | D07 | What runs in Kubernetes against what the model says | later |
 | D08 | A memory at objects: what one has to know, with a map and a review | later |
 | D09 | Sessions of coding agents: who works on what, what they have to know, and what they left | later |

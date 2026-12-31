@@ -175,6 +175,8 @@ pub enum Ask {
     /// Files, or a folder with some, that say what a project depends on.
     Manifests,
     ManifestFolder,
+    /// The folder of a repository, to hold the model against it.
+    CodeFolder,
     ExportPng,
     ExportSvg,
     ExportPdf,
@@ -204,7 +206,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder | Ask::Contract | Ask::ContractAgainst | Ask::Attach | Ask::Pages | Ask::PagesFolder)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder | Ask::CodeFolder | Ask::Contract | Ask::ContractAgainst | Ask::Attach | Ask::Pages | Ask::PagesFolder)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -214,9 +216,9 @@ impl Ask {
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
-            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
+            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md", "dsl", "c4", "likec4", "zip"]),
             // these have all kinds of names
-            Ask::Manifests | Ask::ManifestFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
+            Ask::Manifests | Ask::ManifestFolder | Ask::CodeFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
             Ask::Contract | Ask::ContractAgainst => (plain("arch.contract_files", "Contracts"), &["yaml", "yml", "json", "proto", "graphql", "graphqls", "gql", "txt"]),
             Ask::Attach | Ask::SaveAttachment => (plain("app.all_files", "All files"), &["*"]),
             Ask::Pages | Ask::PagesFolder => ("Markdown", &["md", "markdown"]),
@@ -1163,7 +1165,7 @@ impl App {
         }
         let run = move || match ask {
             Ask::Image | Ask::Manifests | Ask::Attach | Ask::Pages => d.pick_files().unwrap_or_default(),
-            Ask::ManifestFolder | Ask::PagesFolder => d.pick_folder().into_iter().collect(),
+            Ask::ManifestFolder | Ask::CodeFolder | Ask::PagesFolder => d.pick_folder().into_iter().collect(),
             // it has its own ending, whatever that is
             Ask::SaveAttachment => d.save_file().into_iter().collect(),
             _ if ask.saves() => d.save_file().map(|p| with_ending(p, endings[0])).into_iter().collect(),
@@ -1287,6 +1289,7 @@ impl App {
                 Ask::ContractAgainst => self.contract_against(&p),
                 Ask::SaveAttachment => self.save_attachment_to(&p),
                 Ask::Manifests | Ask::ManifestFolder | Ask::Attach | Ask::Pages | Ask::PagesFolder => {}
+                Ask::CodeFolder => self.code_folder_chosen(&p),
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);
@@ -1516,7 +1519,7 @@ impl App {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid") || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid" | "dsl" | "c4" | "likec4") || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }

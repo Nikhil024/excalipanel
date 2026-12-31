@@ -191,6 +191,16 @@ public final class ModelObject extends Thing {
         return this;
     }
 
+    /** Where it is in the code. Links to code say so as well. */
+    public List<CodePlace> places() {
+        return readList("places", CodePlace.class);
+    }
+
+    public ModelObject places(List<CodePlace> value) {
+        put("places", value);
+        return this;
+    }
+
     public Status status() {
         return read("status", Status.class);
     }

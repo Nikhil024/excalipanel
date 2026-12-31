@@ -61,6 +61,10 @@ version or a proposal that you look at: it's always about how things are now.
 | `get_record` | All about one of them, by its id | |
 | `get_dependencies` | What an object needs and what needs it, also further along | |
 | `list_findings` | [What's worth a look](insights.md#findings), such as rings, with the severity and what one can do | |
+| `check_rules` | What isn't as the [rules](code.md#rules) of the project want it, with why each is there. Those about code are only told of | |
+| `find_by_code` | [Which objects a file is of](code.md#where-things-are), who owns them, what was decided, and which rules it has to keep | |
+| `get_brief` | One page about an object for whoever changes its code | |
+| `compare_with_code` | [What of the model is in the code](code.md#the-model-against-the-code), what isn't, and what the model doesn't have. Only in the app, and only with folders that you chose | |
 | `get_modeling_workflow` | [How to make a model of code](agent-workflow.md). It's also there as the prompt `model_architecture` | |
 | `propose_model` | Shows you objects and connections it found, to accept or leave out | |
 | `compare_contract` | [What's different](contracts-and-documents.md#what-breaks-others) between a contract and how it was in a version, or another text of it, and what of that breaks others | |

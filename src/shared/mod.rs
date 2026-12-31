@@ -13,6 +13,8 @@ mod wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub use wire::now;
 pub use wire::asking;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use wire::agent_for_pages;
 
 use crate::app::{private_dir, write_file};
 use crate::architecture::Id;

@@ -3,6 +3,9 @@
 Four things that a model knows once it's there: what connections mean, which technologies are used and wanted, who owns what, and what's worth a look
 in how things are put together. All of it is worked out on your computer by fixed rules, and without AI. The same model always gives the same.
 
+What you want to be so yourself is said with [rules](code.md#rules). What breaks them is on the page of findings too. And whether the code is as the
+model says is on [a page of its own](code.md).
+
 - [Kinds of connections](#kinds-of-connections)
 - [The radar of technologies](#the-radar-of-technologies), and [what a project depends on](#what-a-project-depends-on)
 - [Who owns what](#who-owns-what)

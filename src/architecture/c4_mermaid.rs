@@ -25,6 +25,8 @@ pub struct C4 {
     /// What isn't read, but does no harm to leave out.
     pub notes: Vec<Issue>,
     pub views: Vec<View>,
+    /// In which file the rows are, if there are several.
+    pub files: HashMap<String, String>,
 }
 
 /// One diagram in the code.
@@ -194,25 +196,36 @@ fn is_look(word: &str) -> bool {
     word.starts_with("Update") || word.starts_with("LAYOUT_") || word.starts_with("SHOW_") || word.starts_with("Lay_") || word.starts_with("Add") && word.ends_with("Tag")
 }
 
+/// Something as other formats have it, before it's written as ours.
 #[derive(Clone, Debug, Default)]
-struct Thing {
-    name: String,
-    kind: ObjectKind,
-    external: bool,
-    text: String,
-    technology: String,
-    link: String,
-    parent: Option<String>,
-    groups: Vec<String>,
-    group_parent: Option<String>,
-    line: usize,
+pub(super) struct Thing {
+    pub(super) name: String,
+    pub(super) kind: ObjectKind,
+    pub(super) external: bool,
+    pub(super) text: String,
+    pub(super) technology: String,
+    pub(super) link: String,
+    pub(super) parent: Option<String>,
+    pub(super) groups: Vec<String>,
+    pub(super) group_parent: Option<String>,
+    pub(super) line: usize,
     /// It was only named by a boundary, so its own line says more.
-    slight: bool,
-    subtype: Option<Subtype>,
+    pub(super) slight: bool,
+    pub(super) subtype: Option<Subtype>,
     /// For what's in an environment.
-    of: Option<String>,
-    count: Option<u32>,
-    environment: Option<String>,
+    pub(super) of: Option<String>,
+    pub(super) count: Option<u32>,
+    pub(super) environment: Option<String>,
+    pub(super) status: Option<super::Status>,
+    /// By their names.
+    pub(super) tags: Vec<String>,
+    pub(super) teams: Vec<String>,
+    /// The name of a link and where it leads.
+    pub(super) links: Vec<(String, String)>,
+    /// The id of a domain, if there are several.
+    pub(super) domain: Option<String>,
+    /// Which file it's in.
+    pub(super) file: String,
 }
 
 type NodeType = (ObjectKind, Option<Subtype>, String, Option<u32>, String);
@@ -256,14 +269,19 @@ struct Opened {
     line: usize,
 }
 
-struct Rel {
-    id: String,
-    from: String,
-    to: String,
-    name: String,
-    technology: String,
-    both: bool,
-    line: usize,
+#[derive(Clone, Debug, Default)]
+pub(super) struct Rel {
+    pub(super) id: String,
+    pub(super) from: String,
+    pub(super) to: String,
+    pub(super) name: String,
+    pub(super) technology: String,
+    pub(super) both: bool,
+    pub(super) line: usize,
+    pub(super) tags: Vec<String>,
+    pub(super) relation: Option<super::Relation>,
+    pub(super) links: Vec<(String, String)>,
+    pub(super) file: String,
 }
 
 /// Reads all diagrams in a text. `known` tells what the model has under a name already.
@@ -278,10 +296,10 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
             lines.extend(b);
         } else if let Some((n, l)) = first_line(&b) {
             let word = l.split_whitespace().next().unwrap_or_default().to_string();
-            out.notes.push(Issue { message: format!("This is a `{word}` and not C4, so it's passed over. It can be drawn as shapes."), path: word, line: Some(n) });
+            out.notes.push(Issue { message: format!("This is a `{word}` and not C4, so it's passed over. It can be drawn as shapes."), path: word, line: Some(n), ..Default::default() });
         }
     }
-    let bad = |out: &mut C4, line: usize, what: &str, message: String| out.issues.push(Issue { path: what.into(), line: Some(line), message });
+    let bad = |out: &mut C4, line: usize, what: &str, message: String| out.issues.push(Issue { path: what.into(), line: Some(line), message, ..Default::default() });
     if lines.len() > MOST_LINES {
         bad(&mut out, MOST_LINES, "", format!("It has more than {MOST_LINES} lines."));
         return out;
@@ -411,7 +429,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
         }
         let word = word_of(l);
         if is_look(&word) || ["accTitle", "accDescr", "direction"].contains(&&*word) {
-            out.notes.push(Issue { path: word.clone(), line: Some(n), message: format!("`{word}` isn't read. How it looks is up to the diagram here.") });
+            out.notes.push(Issue { path: word.clone(), line: Some(n), message: format!("`{word}` isn't read. How it looks is up to the diagram here."), ..Default::default() });
             continue;
         }
         let counted = word == "RelIndex";
@@ -481,7 +499,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
             }
             let id = format!("{from} -> {to}: {name}");
             if !relations.iter().any(|r| r.id == id) {
-                relations.push(Rel { id: id.clone(), from, to, name, technology, both, line: n });
+                relations.push(Rel { id: id.clone(), from, to, name, technology, both, line: n, ..Default::default() });
             }
             view.connections.push(id);
             continue;
@@ -594,7 +612,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
             }
             Some(was) => {
                 // the first one counts where both say something
-                let mut note = |what: &str| out.notes.push(Issue { path: id.clone(), line: Some(n), message: format!("“{id}” has another {what} in line {}, so this one isn't read.", was.line) });
+                let mut note = |what: &str| out.notes.push(Issue { path: id.clone(), line: Some(n), message: format!("“{id}” has another {what} in line {}, so this one isn't read.", was.line), ..Default::default() });
                 for (a, b, what) in [(&was.text, &t.text, "description"), (&was.technology, &t.technology, "technology"), (&was.link, &t.link, "link")] {
                     if !a.is_empty() && !b.is_empty() && a != b {
                         note(what);
@@ -635,7 +653,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
         if !there {
             let (from, to) = if answers { (to, from) } else { (from, to) };
             let id = format!("{from} -> {to}: {name}");
-            relations.push(Rel { id, from, to, name, technology, both: false, line });
+            relations.push(Rel { id, from, to, name, technology, both: false, line, ..Default::default() });
         }
     }
     for v in views.iter_mut().filter(|v| v.steps.is_some()) {
@@ -681,7 +699,8 @@ pub(super) fn environment_in(title: &str) -> String {
     from.filter(|n| !n.is_empty()).unwrap_or("Live").to_string()
 }
 
-fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, relations: &[Rel]) {
+/// Writes what was read in the format for other programs.
+pub(super) fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, relations: &[Rel]) {
     let mut technologies: BTreeMap<String, String> = BTreeMap::new();
     let mut used = |s: &str| -> Vec<String> {
         let names = s.split(',').map(str::trim).filter(|s| !s.is_empty());
@@ -689,6 +708,10 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
     };
     let mut objects = vec![];
     let mut environments: Vec<String> = vec![];
+    let (mut tags, mut teams): (Vec<String>, Vec<String>) = (vec![], vec![]);
+    let ids = |all: &mut Vec<String>, l: &[String], of: &str| -> Value {
+        l.iter().map(|t| { if !all.contains(t) { all.push(t.clone()) } json!(format!("{of} {}", plain_name(t))) }).collect()
+    };
     for id in order {
         let t = &things[id];
         let mut o = json!({ "id": id, "name": t.name, "type": t.kind });
@@ -722,8 +745,24 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
         if !t.technology.is_empty() {
             put("technologies", json!(used(&t.technology)));
         }
-        if !t.link.is_empty() {
-            put("links", json!([{ "url": t.link }]));
+        let links: Vec<Value> = t.links.iter().map(|(n, u)| json!({ "name": n, "url": u })).chain((!t.link.is_empty()).then(|| json!({ "url": t.link }))).collect();
+        if !links.is_empty() {
+            put("links", json!(links));
+        }
+        if let Some(s) = t.status {
+            put("status", json!(s));
+        }
+        if !t.tags.is_empty() {
+            put("tags", ids(&mut tags, &t.tags, "tag"));
+        }
+        if !t.teams.is_empty() {
+            put("teams", ids(&mut teams, &t.teams, "team"));
+        }
+        if let Some(d) = &t.domain {
+            put("domain", json!(d));
+        }
+        if !t.file.is_empty() {
+            out.files.insert(format!("objects[{}]", objects.len()), t.file.clone());
         }
         if !t.groups.is_empty() {
             put("groups", json!(t.groups));
@@ -740,6 +779,18 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
         if !r.technology.is_empty() {
             c["technologies"] = json!(used(&r.technology));
         }
+        if !r.tags.is_empty() {
+            c["tags"] = ids(&mut tags, &r.tags, "tag");
+        }
+        if let Some(k) = r.relation {
+            c["relation"] = json!(k);
+        }
+        if !r.links.is_empty() {
+            c["links"] = r.links.iter().map(|(n, u)| json!({ "name": n, "url": u })).collect();
+        }
+        if !r.file.is_empty() {
+            out.files.insert(format!("connections[{}]", connections.len()), r.file.clone());
+        }
         out.lines.insert(format!("connections[{}]", connections.len()), r.line);
         connections.push(c);
     }
@@ -750,7 +801,18 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
     });
     let technologies: Vec<Value> = technologies.collect();
     let environments: Vec<Value> = environments.into_iter().map(|e| json!({ "id": e, "name": e })).collect();
+    tags.sort_by_key(|t| plain_name(t));
+    tags.dedup_by_key(|t| plain_name(t));
+    teams.sort_by_key(|t| plain_name(t));
+    teams.dedup_by_key(|t| plain_name(t));
     out.file = json!({ "format": FORMAT, "version": FORMAT_VERSION, "technologies": technologies, "environments": environments, "objects": objects, "connections": connections });
+    if !tags.is_empty() {
+        let all: Vec<Value> = tags.iter().map(|t| json!({ "id": format!("tag {}", plain_name(t)), "name": t })).collect();
+        out.file["tagGroups"] = json!([{ "id": "tags of the file", "name": "Imported", "tags": all }]);
+    }
+    if !teams.is_empty() {
+        out.file["teams"] = teams.iter().map(|t| json!({ "id": format!("team {}", plain_name(t)), "name": t })).collect();
+    }
 }
 
 /// A diagram that's there or is to be made, with what goes on it.

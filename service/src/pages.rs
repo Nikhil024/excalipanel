@@ -42,6 +42,7 @@ pub fn routes() -> Router<App> {
         r = r.route(p, get(page));
     }
     r.route("/schemas/landscape.json", get(schema))
+        .route("/schemas/by-hand.json", get(async || described(excalidraw_rs::architecture::hand::SCHEMA)))
         .route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
         .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
         .route("/admin/accounts.js", get(async || file("text/javascript; charset=utf-8", ACCOUNTS)))
@@ -61,7 +62,11 @@ fn file(mime: &'static str, text: &'static str) -> Response {
 
 /// What a file for an import looks like, for editors that help with writing one. It says nothing about anybody, so it's for all pages.
 async fn schema() -> Response {
-    ([(header::CONTENT_TYPE, "application/schema+json"), (header::CACHE_CONTROL, "public, max-age=3600"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], excalidraw_rs::architecture_ui::import_schema()).into_response()
+    described(excalidraw_rs::architecture_ui::import_schema())
+}
+
+fn described(schema: &'static str) -> Response {
+    ([(header::CONTENT_TYPE, "application/schema+json"), (header::CACHE_CONTROL, "public, max-age=3600"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], schema).into_response()
 }
 
 async fn page() -> Response {

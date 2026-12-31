@@ -127,12 +127,18 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
             ids.entry(id.clone()).or_insert_with(&mut *new_id);
         }
     }
+    let (repositories, more) = repositories_for(target, source);
     let mut taken: BTreeSet<String> = target.domains.values().map(|d| plain_name(&d.name)).collect();
     let order = target.domains.values().map(|d| d.order + 1.0).fold(0.0, f64::max);
     let mut commands = vec![];
     for r in records {
         let mut r = r;
         remap(&mut r, &ids);
+        if let Record::Object(o) = &mut r
+            && !o.places.is_empty()
+        {
+            Arc::make_mut(o).places.iter_mut().for_each(|p| if let Some(n) = repositories.get(&p.repository) { p.repository = n.clone() });
+        }
         if let Record::Decision(d) = &mut r {
             // they go on counting where the others are
             let before = source.decisions.values().filter(|s| (s.number, &s.id) < (d.number, &d.id) && ids.get(&s.id) != Some(&d.id)).count() as u32;
@@ -156,8 +162,27 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
         }
         commands.push(Command::Put { record: r });
     }
+    commands.extend(more);
     ids.remove(&source.landscape.id);
     (commands, ids)
+}
+
+/// Which of its repositories another landscape has already, and what adds the others that something in there is in.
+fn repositories_for(target: &Model, source: &Model) -> (HashMap<Id, Id>, Option<Command>) {
+    let (mut same, mut more) = (HashMap::new(), Map::new());
+    let used: BTreeSet<&Id> = source.objects.values().flat_map(|o| &o.places).map(|p| &p.repository).collect();
+    for (id, r) in used.into_iter().filter_map(|id| Some((id, source.landscape.code.repositories.get(id)?))) {
+        let there = super::code::repository_named(target, if r.url.is_empty() { &r.name } else { &r.url });
+        match there {
+            Some(t) => drop(same.insert(id.clone(), t)),
+            None => drop(more.insert(id.clone(), serde_json::to_value(r).unwrap_or_default())),
+        }
+    }
+    // one that has no id yet gets them along with all else that's of it
+    let add = !more.is_empty() && !target.landscape.id.is_empty();
+    let fields = || Map::from_iter([("code".to_string(), serde_json::json!({ "repositories": more }))]);
+    let command = add.then(|| Command::Patch { kind: super::Kind::Landscape, id: target.landscape.id.clone(), fields: fields() });
+    (same, command)
 }
 
 /// The images that a model shows and the files that are attached in it, whether they're there or not.
@@ -197,6 +222,10 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
             d.transitions.iter_mut().for_each(|t| t.author.clear());
         }
         let same: std::collections::HashMap<Id, &super::Team> = m.teams.values().filter_map(|t| Some((t.id.clone(), teams.iter().find(|x| plain_name(&x.name) == plain_name(&t.name))?))).collect();
+        if !m.landscape.rules.is_empty() {
+            let ids = same.iter().map(|(old, new)| (old.clone(), new.id.clone())).collect();
+            Arc::make_mut(&mut m.landscape).rules.values_mut().for_each(|r| r.remap(&ids));
+        }
         for (old, new) in &same {
             m.teams.remove(old);
             m.teams.insert(new.id.clone(), Arc::new((*new).clone()));
@@ -339,6 +368,8 @@ impl Project {
             description: l.description.clone(),
             words: l.words,
             checks: { let mut c = l.checks.clone(); c.remap(&ids); c },
+            code: l.code.clone(),
+            rules: { let mut r = l.rules.clone(); r.values_mut().for_each(|r| r.remap(&ids)); r },
             default_domain,
             created: time,
             updated: time,
@@ -388,6 +419,7 @@ fn found<'a>(v: &'a Value, tell: &mut dyn FnMut(&'a str, &'a Value)) {
 
 /// Other ids wherever they stand, and all times later by so much.
 fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
+    let day = |d: &str| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().and_then(|d| d.checked_add_signed(chrono::TimeDelta::try_milliseconds(later)?)).map(|d| d.format("%Y-%m-%d").to_string());
     match v {
         Value::String(s) => {
             match ids.get(s) {
@@ -401,11 +433,12 @@ fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
                 match (&*k, &v) {
                     (k, Value::Number(n)) if TIMES.contains(&k) => v = n.as_i64().filter(|t| *t > 0).map_or(0, |t| t + later).into(),
                     ("date", Value::String(d)) => {
-                        let moved = chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().and_then(|d| d.checked_add_signed(chrono::TimeDelta::try_milliseconds(later)?));
-                        if let Some(d) = moved {
-                            v = d.format("%Y-%m-%d").to_string().into();
+                        if let Some(d) = day(d) {
+                            v = d.into();
                         }
                     }
+                    // numbers that are kept by the day
+                    ("days", Value::Object(l)) => v = Value::Object(l.iter().map(|(d, x)| (day(d).unwrap_or_else(|| d.clone()), x.clone())).collect()),
                     _ => renewed(&mut v, ids, later),
                 }
                 // some have an id after what it's about, such as `ring:…`

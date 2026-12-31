@@ -23,7 +23,8 @@ curl -H "Authorization: Bearer $EXCALIPANEL_KEY" -o landscape.pdf $at/jobs/<job>
 
 ## Importing
 
-The body is the file as it is: JSON or YAML of [our schema](exchange-3.json), files of IcePanel, or C4 diagrams of Mermaid, up to 8 MB. All that's said about
+The body is the file as it is: JSON or YAML of [our schema](exchange-3.json), files of IcePanel, C4 diagrams of Mermaid, a [model by hand](by-hand.md), or one
+of [Structurizr, LikeC4 or Backstage](by-hand.md#from-other-tools), up to 8 MB. If it's in several files, send a ZIP with them. All that's said about
 [importing in the app](exchange.md#import) is so here too.
 
 `POST /imports/check` says what would come of it and changes nothing, so a key that reads is enough. `changes` has it field by field, `issues` what's
@@ -33,6 +34,9 @@ wrong with its line, and `nothing` is `true` if all of it is there already.
 result of the job is the same as that of the check.
 
 - `known=keep` leaves what's there already as it is
+- `rest=remove` takes out what's no longer in a model by hand, and refuses if that's [more than a quarter](by-hand.md#again-and-again). `rest=force` does it
+  however much it is. If nothing is said it's `keep`, and other formats have nothing else. `counts` says how much is `gone`
+- `issues` and `notes` say the `file` if there are several
 - What was left out of an export as private isn't taken for a change when it comes back: such texts and links stay as they are
 - A file can have 20,000 rows, and objects can be in 100 others at most
 - **The same file again changes nothing**, as things are known by the ids in the file. The same `Idempotency-Key` gives the same job
@@ -50,6 +54,7 @@ result of the job is the same as that of the check.
 | `excalipanel` | All there is, with versions, proposals and images. Only of a whole landscape as it is now |
 | `pdf`, `html`, `markdown`, `llms` | Documents. A PDF can have a `paper` and an `orientation` |
 | `objects-csv`, `connections-csv`, `dependencies` | Tables |
+| `by-hand`, `structurizr` | [The whole model as a text](by-hand.md), to go on with by hand or in another tool. `ids` puts an id beside each name |
 
 `domain`, `object`, `diagram` or `flow` export a part of it, and `draft` or `version` how it is there. `redact` is on if nothing is said, as in
 [the app](exchange.md#leaving-out-whats-private).
@@ -102,6 +107,9 @@ excalipanel-sync import <file>    says it too, and imports it if there's somethi
 
 It's a program of its own rather than a script because it reads a file by the same code as the app and the server. So what's wrong is found before there's a
 server or a key, and there's nothing else to keep in line with. It isn't a part of the server's program, as a build has no use for that.
+
+[`excalipanel-cli`](code.md#at-the-command-line) can do that and much more: what's in several files, what's to be taken out, rules, and the code against the
+model. `excalipanel-sync` stays for what it does.
 
 ## Where it is
 

@@ -2041,6 +2041,7 @@ dependencies = [
  "open",
  "rand 0.10.5",
  "raw-window-handle",
+ "regex",
  "resvg",
  "rfd",
  "rustybuzz",
@@ -2064,6 +2065,16 @@ dependencies = [
  "x11rb",
  "yaml-rust2",
  "zip",
+]
+
+[[package]]
+name = "excalipanel-cli"
+version = "1.7.0"
+dependencies = [
+ "excalidraw-rs",
+ "jsonschema",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]
@@ -2103,6 +2114,7 @@ dependencies = [
  "egui_kittest",
  "egui_system_font_provider",
  "excalidraw-rs",
+ "excalipanel-cli",
  "flate2",
  "futures-util",
  "hickory-resolver",

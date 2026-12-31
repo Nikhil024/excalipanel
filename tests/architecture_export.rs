@@ -333,7 +333,7 @@ fn parts_and_formats_go_together() {
             }
         }
     }
-    assert_eq!(had, 5 * 10 + 1 + 3 * 2);
+    assert_eq!(had, 5 * 10 + 1 + 3 * 2 + 2);
     let md = String::from_utf8(h.state().given(&Giving::new(scopes[1].clone(), Format::Markdown)).unwrap()).unwrap();
     let after = md.split("## Not in here").nth(1).unwrap();
     assert!(after.contains("- Bank") && !md.contains("Takes the money"), "it's named, and nothing is said about it");

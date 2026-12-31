@@ -15,6 +15,8 @@ public enum ExportFormat {
     DEPENDENCIES("dependencies"),
     JSON("json"),
     YAML("yaml"),
+    BY_HAND("by-hand"),
+    STRUCTURIZR("structurizr"),
     EXCALIPANEL("excalipanel"),
     LLMS("llms"),
     /** Something that this version of the client doesn't know yet. It can't be sent. */

@@ -66,6 +66,16 @@ public final class NewExport extends Thing {
         return this;
     }
 
+    /** Whether everything has its id beside its name. Only for `by-hand`. */
+    public Boolean ids() {
+        return read("ids", Boolean.class);
+    }
+
+    public NewExport ids(Boolean value) {
+        put("ids", value);
+        return this;
+    }
+
     /** An object with all that's in it. */
     public String object() {
         return read("object", String.class);

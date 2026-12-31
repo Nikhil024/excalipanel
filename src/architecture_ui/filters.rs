@@ -234,6 +234,7 @@ impl App {
         };
         ui.label(RichText::new(text).size(12.0).weak());
         self.owner_switch(ui);
+        self.rules_switch(ui);
         let mut there = facets(m, objects.iter(), connections.iter());
         // what's chosen stays in the list where nothing has it
         for f in now.focus.iter().chain(&now.hide) {

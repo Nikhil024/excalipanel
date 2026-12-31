@@ -15,6 +15,7 @@ what. The window only offers what goes together, and never gives more than you a
 | Drawing (Excalidraw) | | | | Yes | |
 | Model (JSON) | Yes | Yes | Yes | Yes | Yes |
 | Tables (CSV), dependencies (JSON) | Yes | Yes | Yes | Yes | Yes |
+| [Model by hand (YAML)](by-hand.md), Structurizr DSL | Yes | | | | |
 
 - A domain or an object has all that's inside it, the diagrams of these, and each connection with an end in it
 - A diagram has what's shown on it. A flow has what its steps are about
@@ -80,7 +81,8 @@ this version of the app never go along, and names in pictures stay as they are.
 
 | Format | Is lost |
 |---|---|
-| Model (JSON) | What's only drawn, routes that were bent by hand, colours, pictures, decisions, versions, and files attached to documents. `omitted` in the file counts these |
+| Model (JSON) | What's only drawn, routes that were bent by hand, colours, pictures, decisions, versions, files attached to documents, where things are in the code, and rules. `omitted` in the file counts most of these |
+| Model by hand, Structurizr DSL | [See there](by-hand.md#what-isnt-in-it) |
 | CSV | Diagrams, flows and links of technologies. Contracts and channels have tables of their own, without the texts of contracts and schemas. A table is flat, with several values in a cell apart by `;` |
 | Drawing | What it means: elsewhere there are only shapes, arrows and texts. With **Have this project know its objects again**, this project still does |
 | PNG, SVG, PDF, PowerPoint | The same, and texts are shapes in SVG and PowerPoint shapes in PowerPoint |
@@ -94,7 +96,9 @@ this version of the app never go along, and names in pictures stay as they are.
 
 ![What an import would do](screenshots/125-import.png)
 
-**Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. First you see what would be added and
+**Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. That can also be a
+[model that's written by hand](by-hand.md), or one of [Structurizr, LikeC4 or Backstage](by-hand.md#from-other-tools). What follows is about our
+format for programs. First you see what would be added and
 changed, and what's wrong, each with its line. If anything is wrong, nothing is done. An import is one step to undo.
 
 - `exchange-3.json` is the [schema](exchange-3.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with

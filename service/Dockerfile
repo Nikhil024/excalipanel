@@ -8,7 +8,7 @@ COPY . .
 ENV CARGO_HTTP_CAINFO=/etc/ssl/certs/ca-certificates.crt
 # what was built before is kept, so that it's quick the next time
 RUN --mount=type=cache,target=/src/target --mount=type=cache,target=/usr/local/cargo/registry \
-    cargo build --release --locked -p excalipanel-service && mkdir /out && cp target/release/excalipanel-server target/release/excalipanel-sync /out/
+    cargo build --release --locked -p excalipanel-service -p excalipanel-cli && mkdir /out && cp target/release/excalipanel-server target/release/excalipanel-sync target/release/excalipanel-cli /out/
 
 # the app for browsers. Whoever doesn't want it leaves out this stage, and the two lines with "editor" below
 FROM rust:1.100-bookworm AS editor

@@ -11,6 +11,7 @@ mod c4;
 mod canvas;
 pub mod channels;
 mod choose;
+pub mod code;
 mod connections;
 pub mod contracts;
 mod decisions;
@@ -58,6 +59,7 @@ mod relation;
 mod relations;
 mod review;
 pub mod reviews;
+pub mod rules;
 mod scores;
 mod search;
 mod shapes;
@@ -256,6 +258,8 @@ pub struct Panels {
     pub delivery: delivery::DeliveryPage,
     pub reviewing: reviews::Reviewing,
     pub tasks: tasks::TaskList,
+    pub rules: rules::RulesPage,
+    pub code: code::CodePage,
     pub lights: lights::Lights,
     /// The documentation that's being written.
     pub writing: Option<docs::Writing>,

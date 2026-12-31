@@ -150,7 +150,9 @@ The pages at the side show the whole model in several ways:
 | Tags, Technologies, Teams | [What's known of things](knowledge.md) |
 | Radar | [Technologies by use and by decision](insights.md#the-radar-of-technologies), and what a project depends on |
 | Ownership | [Who owns what](insights.md#who-owns-what), and what lies between teams |
-| Findings | [What's worth a look](insights.md#findings) in how things are put together |
+| Findings | [What's worth a look](insights.md#findings) in how things are put together, and what breaks rules |
+| Rules | [What you want to be so](code.md#rules), in the model and in the code |
+| Code | [What of the model is in the code](code.md#the-model-against-the-code), and what isn't |
 
 ![What goes through a queue](screenshots/681-through-a-queue.png)
 ![Changed in the model viewer](screenshots/682-changed-in-the-viewer.png)
@@ -241,6 +243,8 @@ same one, and is still where it was on diagrams.
 - [Documentation, links, tags, technologies and teams](knowledge.md)
 - [Contracts, channels and documents](contracts-and-documents.md), with files, and names in texts that follow what they name
 - [What the model tells you](insights.md): kinds of connections, a radar of technologies, who owns what, and findings
+- [The code and the model](code.md): where things are, rules, and a program for the command line
+- [Models as files](by-hand.md) to write by hand, and of Structurizr, LikeC4 and Backstage
 
 ## Not there yet
 

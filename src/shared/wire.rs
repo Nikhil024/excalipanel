@@ -86,6 +86,12 @@ pub(super) fn agent(timeout: Option<u64>, here: bool) -> ureq::Agent {
     c.build().into()
 }
 
+/// For asking whether pages are there, without anything that says who asks. Nothing is followed further than a few steps.
+pub(crate) fn agent_for_pages() -> ureq::Agent {
+    let c = ureq::Agent::config_builder().tls_config(crate::ai::tls()).http_status_as_error(false).max_redirects(4).max_redirects_will_error(false);
+    c.timeout_connect(Some(Duration::from_secs(6))).timeout_global(Some(Duration::from_secs(12))).build().into()
+}
+
 fn away(e: ureq::Error) -> String {
     match e {
         ureq::Error::Timeout(_) => "The server took too long to answer".into(),
