@@ -7,7 +7,7 @@ use crate::architecture::overlay::Overlay;
 use crate::architecture::dynamic::{self, Told};
 use crate::architecture::picture::{self, Look, Shown};
 use crate::architecture::{flow_text, flows, mermaid_dynamic, mermaid_of, report, report_pdf};
-use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKind, Scope, Session, Showing, as_drawing, connections_csv, dependencies_json, objects_csv_at};
+use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKind, Scope, Session, Showing, as_drawing, channels_csv, connections_csv, contracts_csv, dependencies_json, objects_csv_at};
 use crate::export::Paper;
 use crate::lang::{fill, t, visual};
 use crate::model::now_ms;
@@ -20,6 +20,8 @@ pub enum Format {
     Model,
     Objects,
     Connections,
+    Contracts,
+    Channels,
     Dependencies,
     Drawing,
     Svg,
@@ -36,7 +38,7 @@ pub enum Format {
 const GROUPS: [(&str, &str, &[Format]); 3] = [
     ("arch.for_reading", "To read", &[Format::Pdf, Format::Html, Format::Markdown, Format::Llms]),
     ("arch.for_showing", "As a picture", &[Format::Png, Format::Svg, Format::Drawing]),
-    ("arch.for_programs", "For other programs", &[Format::Model, Format::Objects, Format::Connections, Format::Dependencies, Format::Mermaid]),
+    ("arch.for_programs", "For other programs", &[Format::Model, Format::Objects, Format::Connections, Format::Contracts, Format::Channels, Format::Dependencies, Format::Mermaid]),
 ];
 
 impl Format {
@@ -44,6 +46,8 @@ impl Format {
         Format::Model,
         Format::Objects,
         Format::Connections,
+        Format::Contracts,
+        Format::Channels,
         Format::Dependencies,
         Format::Drawing,
         Format::Svg,
@@ -60,6 +64,8 @@ impl Format {
             Format::Model => t("arch.format_model", "Model (JSON)"),
             Format::Objects => t("arch.format_objects", "Table of objects (CSV)"),
             Format::Connections => t("arch.format_connections", "Table of connections (CSV)"),
+            Format::Contracts => t("arch.format_contracts", "Table of contracts (CSV)"),
+            Format::Channels => t("arch.format_channels", "Table of channels (CSV)"),
             Format::Dependencies => t("arch.format_dependencies", "Dependencies (JSON)"),
             Format::Drawing => t("arch.format_drawing", "Drawing (Excalidraw)"),
             Format::Svg => t("arch.format_svg", "SVG, sharp at any size"),
@@ -75,7 +81,7 @@ impl Format {
     pub fn ending(self) -> &'static str {
         match self {
             Format::Model | Format::Dependencies => "json",
-            Format::Objects | Format::Connections => "csv",
+            Format::Objects | Format::Connections | Format::Contracts | Format::Channels => "csv",
             Format::Drawing => "excalidraw",
             Format::Svg => "svg",
             Format::Png => "png",
@@ -281,6 +287,8 @@ impl App {
             }
             Format::Objects => objects_csv_at(m, graph, &g.scope, g.redact, self.address_of().as_deref()).ok_or_else(no_such)?,
             Format::Connections => connections_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
+            Format::Contracts => contracts_csv(m, &g.scope, g.redact).ok_or_else(no_such)?,
+            Format::Channels => channels_csv(m, &g.scope, g.redact).ok_or_else(no_such)?,
             Format::Dependencies => {
                 let mut v = dependencies_json(m, graph, &g.scope, g.redact).ok_or_else(no_such)?;
                 v["source"] = serde_json::json!({ "revision": revision, "label": label });

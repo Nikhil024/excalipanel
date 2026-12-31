@@ -5,6 +5,7 @@
 
 use super::links::{self, Target};
 use super::markdown::{self, Block, Span};
+use super::mentions;
 use super::picture::{self, Look, Shown};
 use super::{Decision, DecisionStatus, Direction, Graph, Id, Kind, Link, Model, Object, ObjectKind, Scope, Status, Step, StepKind, exchange, flows, plain_name, select, view};
 use crate::export::escape;
@@ -105,22 +106,22 @@ fn slug(s: &str) -> String {
     out.trim_end_matches('-').to_string()
 }
 
-struct Maker<'a> {
-    m: &'a Model,
+pub(super) struct Maker<'a> {
+    pub m: &'a Model,
     g: &'a Graph,
-    redact: bool,
-    here: BTreeSet<(Kind, Id)>,
+    pub redact: bool,
+    pub here: BTreeSet<(Kind, Id)>,
     outside: BTreeMap<(Kind, Id), String>,
     /// The flows that tell of each.
     told: HashMap<Id, Vec<Id>>,
 }
 
 impl Maker<'_> {
-    fn say(&self, s: &str) -> String {
+    pub fn say(&self, s: &str) -> String {
         if self.redact { exchange::redacted(s) } else { s.into() }
     }
 
-    fn name(&self, kind: Kind, id: &str) -> String {
+    pub fn name(&self, kind: Kind, id: &str) -> String {
         let n = match kind {
             Kind::Connection => self.m.connections.get(id).map(|c| c.name.clone()).unwrap_or_default(),
             _ => self.m.name_of(kind, id),
@@ -139,7 +140,7 @@ impl Maker<'_> {
         Bit::Text(name)
     }
 
-    fn all(&mut self, kind: Kind, ids: &[Id]) -> Vec<Bit> {
+    pub fn all(&mut self, kind: Kind, ids: &[Id]) -> Vec<Bit> {
         let mut out = vec![];
         for id in ids {
             if !out.is_empty() {
@@ -151,16 +152,34 @@ impl Maker<'_> {
         out
     }
 
-    fn written(&self, s: &str) -> Option<Piece> {
+    pub fn written(&mut self, s: &str) -> Option<Piece> {
         let s = self.say(&if self.redact { markdown::without_local_links(s) } else { s.into() });
-        (!s.trim().is_empty()).then(|| Piece::Written(markdown::parse(&s)))
+        if s.trim().is_empty() {
+            return None;
+        }
+        let mut b = markdown::parse(&s);
+        for (k, i) in mentions::of(&s) {
+            // so that it's among what's outside if it isn't in here
+            if mentions::name(self.m, k, &i).is_some() && !self.is_private(k, &i) {
+                self.to(k, &i);
+            }
+        }
+        // what others mustn't know of has no name here either
+        let name = |k: Kind, i: &str| mentions::name(self.m, k, i).map(|n| if self.is_private(k, i) { "something that isn't in here".into() } else { self.say(&n) });
+        mentions::resolve(&mut b, &name, &|n| n.into());
+        Some(Piece::Written(b))
+    }
+
+    /// What's still thought about, or was turned down.
+    fn is_private(&self, kind: Kind, id: &str) -> bool {
+        kind == Kind::Decision && self.redact && !self.here.contains(&(kind, id.to_string()))
     }
 
     fn links(&self, l: &[Link]) -> Vec<Vec<Bit>> {
         l.iter().filter_map(|l| web_address(&l.url, self.redact).map(|to| vec![Bit::Web(to.clone(), self.say(if l.name.trim().is_empty() { &to } else { &l.name }))])).collect()
     }
 
-    fn known(&self, kind: Kind, ids: &[Id]) -> String {
+    pub fn known(&self, kind: Kind, ids: &[Id]) -> String {
         ids.iter().map(|i| self.name(kind, i)).collect::<Vec<_>>().join(", ")
     }
 
@@ -235,6 +254,7 @@ impl Maker<'_> {
             at.extend((count > 1).then(|| Bit::Text(format!(", {count} of it"))));
             facts.push(("Runs on", at));
         }
+        self.parts_in(&o.id, &mut facts);
         for l in self.links(&o.links) {
             facts.push(("Link", l));
         }
@@ -313,6 +333,7 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     let mut decisions: Vec<_> = m.decisions.values().filter(|d| is_told(d, &s, scope, redact)).collect();
     decisions.sort_by_key(|d| (d.number, &d.id));
     here.extend(decisions.iter().map(|d| (Kind::Decision, d.id.clone())));
+    here.extend(super::report_written::told_of(m, scope, &s.objects, &s.diagrams));
     if *scope == Scope::Landscape {
         here.extend(m.environments.keys().map(|e| (Kind::Environment, e.clone())));
     }
@@ -443,6 +464,7 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
         body.extend(x.written(&c.description));
         sections.push(Section { level: 2, title: x.name(Kind::Connection, &c.id), about: Some((Kind::Connection, c.id.clone())), body });
     }
+    x.written_chapters(&mut sections);
     if !decisions.is_empty() {
         sections.push(chapter("Decisions"));
     }
@@ -502,6 +524,9 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
             Kind::Diagram => "diagram",
             Kind::Decision => "decision",
             Kind::Environment => "environment",
+            Kind::Contract => "contract",
+            Kind::Channel => "channel",
+            Kind::Document => "document",
             _ => "flow",
         };
         let first = format!("{word}-{}", slug(&s.title)).trim_end_matches('-').to_string();
@@ -552,6 +577,14 @@ impl Report {
         self.anchors.get(&(kind, id.to_string())).map(|s| s.as_str())
     }
 
+    /// Where a link in a text leads: to something else in here, or to a page.
+    pub(super) fn way(&self, link: &str) -> Option<String> {
+        match mentions::read(link) {
+            Some((k, i)) => self.anchor(k, &i).map(|a| format!("#{a}")),
+            None => web_address(link, self.redact),
+        }
+    }
+
     /// All records that there's something about.
     pub fn records(&self) -> BTreeSet<(Kind, Id)> {
         self.anchors.keys().cloned().collect()
@@ -585,7 +618,7 @@ impl Report {
                     t = format!("{}{sign}{}{sign}{}", &t[..a], &t[a..b], &t[b..]);
                 }
             }
-            match s.link.as_ref().and_then(|l| web_address(l, self.redact)) {
+            match s.link.as_ref().and_then(|l| self.way(l)) {
                 Some(u) => drop(write!(out, "[{t}]({})", address(&u))),
                 None => out.push_str(&t),
             }
@@ -749,7 +782,7 @@ impl Report {
                     t = format!("<{tag}>{t}</{tag}>");
                 }
             }
-            match s.link.as_ref().and_then(|l| web_address(l, self.redact)) {
+            match s.link.as_ref().and_then(|l| self.way(l)) {
                 Some(u) => drop(write!(out, "<a href=\"{}\" rel=\"noopener noreferrer\">{t}</a>", escape(&u))),
                 None => out.push_str(&t),
             }

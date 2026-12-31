@@ -241,6 +241,17 @@ impl Model {
         }
     }
 
+    /// A contract, a channel or a document by its name.
+    pub(super) fn records_named(&self, kind: Kind, name: &str) -> Option<Record> {
+        let name = plain_name(name);
+        match kind {
+            Kind::Contract => self.contracts.values().find(|c| plain_name(&c.name) == name).cloned().map(Record::Contract),
+            Kind::Channel => self.channels.values().find(|c| plain_name(&c.name) == name).cloned().map(Record::Channel),
+            Kind::Document => self.documents.values().find(|d| plain_name(&d.title) == name).cloned().map(Record::Document),
+            _ => None,
+        }
+    }
+
     fn by_id(&self) -> HashMap<&str, &Arc<Object>> {
         self.objects.iter().map(|(id, o)| (id.as_str(), o)).collect()
     }

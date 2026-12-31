@@ -137,6 +137,14 @@ pub fn as_names(m: &Model, text: &str) -> String {
     })
 }
 
+/// The same with what each was called when it was written, for whoever mustn't get to know more of it than the text says.
+pub fn as_written(text: &str) -> String {
+    if !text.contains(BEGINS) {
+        return text.into();
+    }
+    markdown::with_links(text, &mut |label, a| read(a).map(|_| label.into()))
+}
+
 /// The same text for records and files with other ids.
 pub(super) fn remap(text: &mut String, ids: &HashMap<Id, Id>) {
     if text.contains(BEGINS) || text.contains(ATTACHED) {

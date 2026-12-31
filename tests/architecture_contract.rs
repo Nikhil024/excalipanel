@@ -416,6 +416,18 @@ fn full_model() -> Model {
         updated: 2,
         extra: later(),
     };
+    let contract = Contract {
+        id: s("con"), name: s("Orders API"), kind: ContractKind::Grpc, version: s("2.1"), description: s("Text"), text: s("message A {}"), file: s("api/orders.proto"), read: 3, url: s("https://example.com/orders"),
+        servers: vec![Address { url: s("https://api.example.com"), description: s("Live"), extra: later() }], providers: vec![s("shop")], consumers: vec![s("shop")], created: 1, updated: 2, extra: later(),
+    };
+    let channel = Channel {
+        id: s("cha"), name: s("Orders"), broker: Broker::Kafka, topic: s("orders.placed"), format: MessageFormat::Avro, schema: s("\"string\""), description: s("Text"), object: id("shop"),
+        producers: vec![s("shop")], consumers: vec![s("shop")], created: 1, updated: 2, extra: later(),
+    };
+    let document = Document {
+        id: s("doc"), title: s("How to deploy"), text: s("Text"), tags: vec![s("t")], objects: vec![s("shop")], diagrams: vec![s("dia")], decisions: vec![s("adr")],
+        attachments: [(s("picture"), Attachment { name: s("a.png"), size: 3, extra: later() })].into(), created: 1, updated: 2, extra: later(),
+    };
     fn one<T>(id: &str, v: T) -> Shared<T> {
         BTreeMap::from([(id.into(), Arc::new(v))]).into()
     }
@@ -433,6 +445,9 @@ fn full_model() -> Model {
         teams: one("team", team),
         decisions: one("adr", decision),
         environments: one("live", environment),
+        contracts: one("con", contract),
+        channels: one("cha", channel),
+        documents: one("doc", document),
         extra,
     }
 }
@@ -503,11 +518,11 @@ fn full_project() -> Project {
 fn every_field_is_in_the_schema_and_survives() {
     let p = full_project();
     let v = value(&p.to_file());
-    let c = Checker::of(2, true).run(&v);
+    let c = Checker::of(3, true).run(&v);
     assert!(c.errors.is_empty(), "{:#?}", c.errors);
 
     // the schema has nothing that isn't written, and all records can hold what's unknown
-    let schema = value(&text("docs/architecture/schema-2.json"));
+    let schema = value(&text("docs/architecture/schema-3.json"));
     let mut defs = schema["$defs"].as_object().unwrap().clone();
     defs.insert("project".into(), schema);
     for (name, def) in &defs {
@@ -547,7 +562,7 @@ fn defaults_are_left_out() {
 fn newer_schemas_are_refused() {
     let mut v = value(&two_views());
     v["schema"] = json!(SCHEMA + 1);
-    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(3));
+    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(4));
     // also if nothing else in it makes sense to this version
     let odd = r#"{"schema": 7, "model": [], "type": "excalipanel"}"#;
     assert_eq!(Project::parse(odd).unwrap_err(), ReadError::Newer(7));
@@ -578,6 +593,10 @@ fn only_what_is_new_makes_a_file_of_the_next_schema() {
     assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).key = Some(KeyPlace::default())), 2);
     assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).level = Level::Landscape), 2);
     assert_eq!(written(|m| drop(m.environments.insert(s("live"), Arc::new(Environment { id: s("live"), name: s("Live"), ..Default::default() })))), 2);
+    // and the third for what's written next to the objects
+    assert_eq!(written(|m| drop(m.contracts.insert(s("c"), Arc::new(Contract { id: s("c"), name: s("C"), ..Default::default() })))), 3);
+    assert_eq!(written(|m| drop(m.channels.insert(s("c"), Arc::new(Channel { id: s("c"), name: s("C"), ..Default::default() })))), 3);
+    assert_eq!(written(|m| drop(m.documents.insert(s("c"), Arc::new(Document { id: s("c"), title: s("C"), ..Default::default() })))), 3);
     // what's only in a version or a proposal counts too
     let mut p = Project::parse(&two_views()).unwrap();
     let mut m = p.model.clone();
@@ -659,7 +678,7 @@ fn invalid_projects_say_what_to_expect() {
 #[test]
 fn any_record_can_be_taken_and_put_back() {
     let full = full_model();
-    let ids = ["land", "d", "shop", "c", "dia", "dg", "f", "tg", "t", "rust", "team", "adr", "live"];
+    let ids = ["land", "d", "shop", "c", "dia", "dg", "f", "tg", "t", "rust", "team", "adr", "live", "con", "cha", "doc"];
     assert_eq!(ids.len(), Kind::ALL.len());
     let mut m = Model::default();
     for (kind, id) in Kind::ALL.iter().zip(ids) {

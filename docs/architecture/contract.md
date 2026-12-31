@@ -1,7 +1,7 @@
 # Architecture projects
 
 What every part of the app can rely on. The types are in [`src/architecture`](../../src/architecture), the shape of
-the file is in [`schema-1.json`](schema-1.json) and, with all that came later, [`schema-2.json`](schema-2.json). An example is
+the file is in [`schema-1.json`](schema-1.json), [`schema-2.json`](schema-2.json) and, with all that came later, [`schema-3.json`](schema-3.json). An example is
 [`two-views.excalipanel`](../../tests/data/architecture/two-views.excalipanel).
 `tests/architecture_contract.rs` keeps these and this page in step.
 
@@ -22,11 +22,11 @@ the file is in [`schema-1.json`](schema-1.json) and, with all that came later, [
 ## The file
 
 ```text
-{ "type": "excalipanel", "schema": 1 or 2, "id", "revision", "model", "files", "versions", "drafts", "journal", "schedule" }
+{ "type": "excalipanel", "schema": 1, 2 or 3, "id", "revision", "model", "files", "versions", "drafts", "journal", "schedule" }
 ```
 
-- `model` is all that a version or a draft has its own copy of. `files` has the images of all of them, so one is only
-  left out when no model uses it.
+- `model` is all that a version or a draft has its own copy of. `files` has the images of all of them and what's attached to documents, so
+  one is only left out when no model uses it.
 - Names are in camelCase, and values that are one of a few are in kebab-case. Times are milliseconds since 1970.
 - Defaults are left out. Collections, placements and edges are objects with the id as the key, which has to be the
   record's own `id`. Lists are only used where the order matters or there's just an id.
@@ -86,6 +86,12 @@ domain, and its name isn't shown.
 - `subtype` is what kind of an app, a store, code or a node something is. Which ones fit is in `ObjectKind::subtypes`. A change of `kind` clears one that
   doesn't fit any more
 - Code right in an app that has components isn't refused. The health check tells of it
+
+- `contracts`, `channels` and `documents` are records of their own: see [what's written next to the objects](contracts-and-documents.md). `providers`,
+  `consumers` and `producers` are any objects but a root, and so is `object` of a channel. An attached file is in `files` of the project under the id
+  that it has in `attachments`
+- A text can name an object, a diagram, a decision, a document, a contract or a channel: `[Shop](record:object/x)`. What's shown is the name that this
+  has now. Copies lead to the copy. One that's gone is shown as that, and is no invalid reference. `attachment:` with an id is a file of the same document
 
 - `labels` of an object or a connection is what other programs noted about it, by names of their own. They come and go one by one, and are left out of
   copies, exchange files and links
@@ -162,6 +168,7 @@ Nothing else writes to a model.
 | Connection | Its edges | |
 | Diagram | Its flows | |
 | Diagram group, team, technology, tag | | `group`, `teams`, `technologies`, `tags` |
+| Any that contracts, channels and documents refer to | | `providers`, `consumers`, `producers`, `object`, `objects`, `diagrams`, `decisions`, `tags` |
 | Tag group | Its tags | As for those tags |
 
 The last domain, and a root by itself, can't be deleted: `in-use`.
@@ -250,7 +257,8 @@ counts, with records in the order of their ids and fields in that of the schema.
 | For the environment of a diagram | `diagram-without-environment`, `environment-on-other-level` |
 | `already-placed` | `object-twice`, `connection-twice` |
 | `detached-edge` | `detached-edge` |
-| `missing-reference`, for others | `missing-tag-group`, `missing-flow-diagram` |
+| `missing-reference`, for others | `missing-tag-group`, `missing-flow-diagram`, `missing-provider`, `missing-producer`, `missing-channel-object`, `document-about-nothing` |
+| `wrong-target`, for others | `contract-of-root` |
 
 A project with any of these isn't opened for editing. The user is told what's wrong, and the file stays as it is.
 
@@ -278,6 +286,9 @@ transaction can't add new ones: that's a `missing-reference`. What's in more tha
   write. The first save keeps the old file next to it as a backup.
 - **Schema 2** has `code`, `node`, `infrastructure` and `instance` as kinds, `landscape`, `code` and `deployment` as levels, `environments`, `subtype`, `of`,
   `count`, `environment`, `key` and `words`, and groups of landscape diagrams. Nothing of schema 1 changed, so there's no step between them
+- **Schema 3** has `contracts`, `channels` and `documents`. Nothing else changed
+- On a server an app says which schema it reads, in the header `Excalipanel-Schema`. One that's too old for a landscape is told so when it opens it or
+  listens to it, in place of getting what it can't read. What it did and couldn't send stays on its computer
 - A project is written with the oldest schema that has all that's in it (`Project::schema`), with its versions and proposals. So files that use nothing new
   stay as they are and open in older apps, and those say of the others that they're from a newer version
 - Transactions, change sets and errors aren't stored, so they can get new values at any time. The journal is stored, and

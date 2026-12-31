@@ -78,7 +78,11 @@ impl Rich {
     fn of_spans(l: &[Span], redact: bool) -> Rich {
         let mut r = Rich::default();
         for s in l {
-            r.push(&s.text, s.link.as_ref().and_then(|l| super::report::web_address(l, redact)).map(Target::Web));
+            let to = s.link.as_ref().and_then(|l| match super::mentions::read(l) {
+                Some((k, i)) => Some(Target::Here(k, i)),
+                None => super::report::web_address(l, redact).map(Target::Web),
+            });
+            r.push(&s.text, to);
         }
         r
     }

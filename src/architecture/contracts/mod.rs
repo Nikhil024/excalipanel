@@ -188,7 +188,7 @@ struct Budget {
 
 impl Default for Budget {
     fn default() -> Self {
-        Budget { items: MOST_ITEMS, fields: MOST_FIELDS, steps: 2_000_000, cut: false }
+        Budget { items: MOST_ITEMS, fields: MOST_FIELDS, steps: 500_000, cut: false }
     }
 }
 

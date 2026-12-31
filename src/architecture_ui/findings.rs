@@ -60,6 +60,8 @@ pub(super) fn rule_word(r: Rule) -> &'static str {
         Rule::Alone => t("arch.rule_alone", "Without any connection"),
         Rule::AlmostTheSame => t("arch.rule_alike", "Almost the same name"),
         Rule::NoDescription => t("arch.rule_undescribed", "Without a description"),
+        Rule::NobodyConsumes => t("arch.rule_no_consumer", "Channels that nobody takes from"),
+        Rule::NobodyProduces => t("arch.rule_no_producer", "Channels that nobody puts into"),
     }
 }
 
@@ -302,6 +304,11 @@ impl App {
         head(ui, t("arch.what_to_do", "What one can do"));
         wrapped(ui, &said(&f.advice()), |t| t);
         ui.add_space(6.0);
+        if let Some(c) = &f.channel
+            && Self::way(ui, super::channels::CHANNEL, &visual(&fill("arch.show_channel", "Show the channel {name}", &[("name", &m.name_of(Kind::Channel, c))])), true)
+        {
+            return self.show_written(Kind::Channel, c);
+        }
         let on = best_diagram(&m, &g, f);
         let label = t("arch.show_finding", "Show it on a diagram");
         let b = ui.add_enabled_ui(on.is_some(), |ui| first_button(ui, label, vec2(ui.available_width(), 28.0))).inner;

@@ -219,7 +219,7 @@ impl MarkedEventReceiver for Reader {
                     "" | "~" | "null" if plain => Value::Null,
                     "true" | "yes" if plain && FLAGS.contains(&&*key) => json!(true),
                     "false" | "no" if plain && FLAGS.contains(&&*key) => json!(false),
-                    n if plain && NUMBERS.contains(&&*key) => {
+                    n if plain && NUMBERS.contains(&&*key) && (key != "version" || self.stack.len() == 1) => {
                         n.parse::<i64>().map(|n| json!(n)).or_else(|_| n.parse::<f64>().map(|n| json!(n))).unwrap_or(Value::String(s))
                     }
                     _ => Value::String(s),
@@ -344,12 +344,12 @@ impl Lists<'_> {
                     *r = known.id().into();
                 }
                 // ids that look like numbers are still ids
-                for k in ["id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent", "of", "environment"] {
+                for k in ["version", "id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent", "of", "environment"] {
                     if let Some(n @ Value::Number(_)) = o.get_mut(k) {
                         *n = Value::String(n.to_string());
                     }
                 }
-                if let Some(k) = o.iter().find(|(_, v)| v.as_str().is_some_and(|s| s.len() > MOST_TEXT)).map(|(k, _)| k.clone()) {
+                if let Some(k) = o.iter().find(|(k, v)| v.as_str().is_some_and(|s| s.len() > super::exchange_written::longest(name, k).unwrap_or(MOST_TEXT))).map(|(k, _)| k.clone()) {
                     self.issue(&format!("{path}.{k}"), "This text is too long.".into());
                     continue;
                 }
@@ -435,7 +435,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     }
     let fields = [
         "format", "version", "name", "description", "scope", "source", "domains", "tagGroups", "technologies", "teams", "environments", "objects", "connections",
-        "diagrams", "flows", "references", "omitted",
+        "diagrams", "flows", "contracts", "channels", "documents", "references", "omitted",
     ];
     for k in file.keys().filter(|k| !fields.contains(&k.as_str())) {
         l.issue(k, format!("There's nothing called `{k}`."));
@@ -849,6 +849,52 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             }
         }
     }
+    // a tag is found as an object is
+    let tag = |s: &str| ids.get(s).cloned().or_else(|| m.tags.get(s).filter(|_| own).map(|t| t.id.clone()));
+    let mut rows: Vec<(String, Kind, Id, String, Vec<String>, super::exchange_written::Read)> = vec![];
+    rows.extend(l.rows::<super::XContract>("contracts").into_iter().map(|(p, x, k)| { let f = x.fields(&find); (p, Kind::Contract, x.id, x.name, k, f) }));
+    rows.extend(l.rows::<super::XChannel>("channels").into_iter().map(|(p, x, k)| { let f = x.fields(&find); (p, Kind::Channel, x.id, x.name, k, f) }));
+    rows.extend(l.rows::<super::XDocument>("documents").into_iter().map(|(p, x, k)| { let f = x.fields(m, &tag, &find); (p, Kind::Document, x.id, x.title, k, f) }));
+    let mut new_ids: HashMap<Id, Id> = HashMap::new();
+    for (path, kind, id, name, keys, fields) in rows {
+        if id.is_empty() || ids.contains_key(&id) || new_ids.contains_key(&id) {
+            l.issue(&format!("{path}.id"), format!("The id `{id}` is there twice, or is empty."));
+            continue;
+        }
+        let f = match fields {
+            Ok(f) => f,
+            Err((field, why)) => {
+                l.issue(&format!("{path}.{field}"), why);
+                continue;
+            }
+        };
+        // the one of this project, or else one of the same kind that's called the same
+        let same = |k: Kind| m.records_named(k, &name);
+        let there = m.get(kind, &id).filter(|_| own).or_else(|| same(kind));
+        let act = match there {
+            Some(x) => {
+                new_ids.insert(id, x.id().into());
+                let was = serde_json::to_value(&x).ok().and_then(|v| v.as_object()?.values().next().cloned()).unwrap_or_default();
+                let known_keys: Vec<String> = keys.iter().map(|k| if k == "type" { "kind".to_string() } else { k.clone() }).collect();
+                let changes = pick(&f, &known_keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
+                from.insert(x.id().into(), path.clone());
+                act_on(&mut commands, kind, x.id(), changes, known)
+            }
+            None => {
+                let new = new_id();
+                new_ids.insert(id, new.clone());
+                from.insert(new.clone(), path.clone());
+                match super::exchange_written::record(kind, &new, f) {
+                    Some(record) => commands.push(Command::Put { record }),
+                    None => l.issue(&path, "This can't be read.".into()),
+                }
+                Action::New
+            }
+        };
+        row(&mut out, &path, kind, &name, act);
+    }
+    let all_ids: HashMap<Id, Id> = ids.iter().map(|(a, b)| (a.clone(), b.clone())).chain(new_ids).collect();
+    super::exchange_written::renamed(&mut commands, &all_ids);
     // addresses that would do something else than open a page or a file
     for (path, o, _) in &objects {
         for (i, x) in o.links.iter().enumerate().filter(|(_, x)| !is_plain_link(&x.url)) {
@@ -960,7 +1006,7 @@ fn usual_of(v: &Value) -> Value {
 fn pick(now: &Value, keys: &[String], was: impl Fn(&str) -> Value) -> Map<String, Value> {
     let fields = now.as_object().into_iter().flatten().filter(|(k, _)| keys.iter().any(|x| x == *k));
     // a text that comes back from an export without what's private is the one that's there
-    let same = |a: &Value, b: &Value| a == b || matches!((a, b), (Value::String(a), Value::String(b)) if super::redacted(a) == *b);
+    let same = |a: &Value, b: &Value| a == b || matches!((a, b), (Value::String(a), Value::String(b)) if super::redacted(a) == *b || super::redacted_source(a) == *b);
     fields.filter(|(k, v)| !same(&was(k), v)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
