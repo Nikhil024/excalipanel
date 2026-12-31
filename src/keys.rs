@@ -88,6 +88,8 @@ pub enum Action {
     Diagrams,
     /// The flows of the diagram, and what's focused and hidden on it.
     Flows,
+    /// From writing a flow to playing it, and back.
+    PlayFlow,
     Filters,
     /// The documentation of what's selected, or of the diagram.
     WriteDocs,
@@ -135,7 +137,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 114] = {
+pub const SHORTCUTS: [Shortcut; 115] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -208,6 +210,7 @@ pub const SHORTCUTS: [Shortcut; 114] = {
         view(A::SearchModel, "search_model", "arch.search_model_action", "Search the architecture model", "Ctrl+Shift+F"),
         view(A::Diagrams, "diagrams", "arch.all_diagrams", "All diagrams", "Alt+D"),
         view(A::Flows, "flows", "arch.flows_here", "Flows of this diagram", "Alt+F"),
+        view(A::PlayFlow, "play_flow", "arch.play_or_edit", "Play the flow, or go back to its steps", "Alt+P"),
         view(A::Filters, "filters", "arch.filters_here", "Filters of this diagram", "Alt+Shift+F"),
         view(A::WriteDocs, "write_docs", "arch.write_docs", "Documentation of what's selected", "Ctrl+Alt+D"),
         view(A::GoInto, "go_into", "arch.go_into_selected", "Go into the selected object", "Ctrl+Alt+Down"),
@@ -358,7 +361,7 @@ impl Action {
     /// These are only of use in an architecture project.
     pub fn is_for_projects(self) -> bool {
         use Action::*;
-        matches!(self, Model | AddObject | AddKind(_) | Key | FillDiagram | LandscapeDiagram | SearchModel | Connect | GoInto | GoBack | Diagrams | Flows | Filters | WriteDocs)
+        matches!(self, Model | AddObject | AddKind(_) | Key | FillDiagram | LandscapeDiagram | SearchModel | Connect | GoInto | GoBack | Diagrams | Flows | PlayFlow | Filters | WriteDocs)
     }
 
     /// Other words that people know these by.
@@ -378,6 +381,7 @@ impl Action {
             Action::Key => "legend notation colours",
             Action::FillDiagram => "add everything all systems",
             Action::Connect => "relationship dependency line arrow",
+            Action::PlayFlow => "sequence story steps present edit",
             Action::GoInto => "drill down zoom in",
             Action::GoBack => "drill up zoom out",
             _ => "",
@@ -388,7 +392,7 @@ impl Action {
     pub fn works_in_view_mode(self) -> bool {
         use Action::*;
         let tool = matches!(self, Tool(crate::app::Tool::Hand | crate::app::Tool::Laser));
-        let view = matches!(self, Model | SearchModel | Diagrams | Flows | Filters | WriteDocs | GoInto | GoBack | ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
+        let view = matches!(self, Model | SearchModel | Diagrams | Flows | PlayFlow | Filters | WriteDocs | GoInto | GoBack | ZoomIn | ZoomOut | ResetZoom | Fit | FitSelection | Grid | Zen | View | Minimap | Present | Page(..) | Numbers);
         let file = matches!(self, Save | SaveAs | Close | NextTab | PreviousTab | Export | CopyPng | CopySvg);
         tool || view || file || self.works_without_drawing()
     }

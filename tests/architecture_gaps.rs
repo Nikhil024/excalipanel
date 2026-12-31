@@ -646,3 +646,45 @@ fn tables_say_more_at_their_end() {
     assert!(head.ends_with(",updated,sender_external,sender_tags,sender_technologies,receiver_external,receiver_tags,receiver_technologies"));
     assert!(lines.lines().any(|l| l.contains("Authorizes payment") && l.ends_with(",no,,,yes,Risky,")), "{lines}");
 }
+
+// ------------------------------------------------------------------------------------------ flows
+
+/// G31 and G32: titles are next to the numbers on the diagram, and one key goes from writing a flow to playing it and back.
+#[test]
+fn a_flow_has_titles_on_the_diagram_and_a_key() {
+    let mut h = shop();
+    let (shop_id, bank) = (object(&h, "Shop").id.clone(), object(&h, "Bank").id.clone());
+    let pays = model(&h).connections.values().find(|c| c.name == "Pays").unwrap().id.clone();
+    let business = diagram(&h, "Business").id.clone();
+    let step = |id: &str, title: &str, kind: StepKind| Step { id: id.into(), title: title.into(), detail: String::new(), kind, extra: Default::default() };
+    let message = |response| StepKind::Message { connection: Some(pays.clone()), from: Some(if response { bank.clone() } else { shop_id.clone() }), to: Some(if response { shop_id.clone() } else { bank.clone() }), response };
+    let steps = vec![
+        step("a", "The basket is checked", StepKind::Process { object: Some(shop_id.clone()) }),
+        step("b", "Asks for the money", message(false)),
+        step("c", "Says whether that worked, and what the customer is told about it", message(true)),
+    ];
+    // there's none yet
+    key(&mut h, Key::P, Modifiers::ALT);
+    assert!(!h.state().is_playing() && says(&h, "There's no flow on this diagram yet"));
+    h.state_mut().toast = None;
+    run(&mut h, vec![Command::Put { record: Record::Flow(Arc::new(Flow { id: "buy".into(), name: "Buying".into(), diagram: business, steps, ..Default::default() })) }]);
+    h.state_mut().edit_flow("buy");
+    h.run_steps(3);
+    push(&mut h, "Show step 2");
+    let was = model(&h);
+    key(&mut h, Key::P, Modifiers::ALT);
+    assert_eq!(h.state().told_step().unwrap().id, "b", "from the step that was chosen");
+    assert!(says(&h, "Show step 2: Asks for the money") && !says(&h, "Show step 1: "));
+    shot(&mut h, "692-the-title-of-a-step");
+    push(&mut h, "Show everything");
+    assert!(says(&h, "Show step 1: The basket is checked") && says(&h, "Show step 3: Says whether"));
+    shot(&mut h, "693-all-titles");
+    dark(&mut h, "look-titles-dark");
+    push(&mut h, "Titles on the diagram");
+    assert!(!says(&h, "Show step 1: "));
+    press(&mut h, Key::ArrowRight);
+    key(&mut h, Key::P, Modifiers::ALT);
+    assert!(!h.state().is_playing() && !h.state().view);
+    assert_eq!((h.state().architecture.flows.editing.as_deref(), &h.state().architecture.flows.chosen), (Some("buy"), &Some(excalidraw_rs::architecture_ui::Chosen::Step("c".into()))));
+    assert_eq!(model(&h), was);
+}

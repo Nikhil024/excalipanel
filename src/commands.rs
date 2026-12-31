@@ -102,7 +102,7 @@ fn makes_sense(a: Action, app: &App) -> bool {
         Action::Connect => app.selected_object().is_some(),
         Action::AddKind(k) => app.diagram().is_some_and(|d| d.level.shows(k)),
         Action::LandscapeDiagram => app.arch.is_some(),
-        Action::Flows | Action::Filters | Action::WriteDocs | Action::Key | Action::FillDiagram => app.diagram().is_some() && app.page().is_none(),
+        Action::Flows | Action::PlayFlow | Action::Filters | Action::WriteDocs | Action::Key | Action::FillDiagram => app.diagram().is_some() && app.page().is_none(),
         a if a.is_for_projects() => app.arch.is_some(),
         Action::Undo => app.can_undo(),
         Action::Redo => app.can_redo(),

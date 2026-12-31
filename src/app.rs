@@ -1893,6 +1893,7 @@ impl App {
             Action::SearchModel => self.ask_search(),
             Action::Diagrams => self.turn_to(architecture_ui::Page::Diagrams),
             Action::Flows => self.open_flows(!self.shows_flows()),
+            Action::PlayFlow => self.play_or_edit(),
             Action::Filters => self.architecture.filters.open ^= true,
             Action::WriteDocs => self.write_about_selected(),
             Action::Connect => self.ask_other_end(),
