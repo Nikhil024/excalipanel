@@ -11,9 +11,9 @@ it isn't needed. The behaviour is described here in other words, and is built an
 | | What | State |
 |---|---|---|
 | P01 | [Accounts with a password](accounts.md), without an identity provider | done |
-| P02 | PostgreSQL in place of the file, if that's wanted. Moving there and back | being made |
-| P03 | C4: system landscape, code, deployment with environments, dynamic and sequence diagrams, kinds of apps and stores, a key | being made |
-| P04 | Motion: connections that drift, soft focus, gliding, flows that play by themselves, a time-lapse of versions | being made |
+| P02 | [PostgreSQL](postgres.md) in place of the file, if that's wanted. Moving there and back | done |
+| P03 | [C4](c4.md): system landscape, code, deployment with environments, dynamic and sequence diagrams, kinds of apps and stores, a key | done |
+| P04 | [Motion](motion.md): connections that drift, soft focus, gliding, flows that play by themselves, a time-lapse of versions | done |
 
 ### What IcePanel has and this hadn't
 
