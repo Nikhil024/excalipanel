@@ -1039,7 +1039,7 @@ impl App {
                 if let Some((c, (from, to))) = gone.and_then(|c| Some((c, place(&c.from).zip(place(&c.to))?)))
                     && ui.button(t("arch.put_back", "Put it back on the diagram")).clicked()
                 {
-                    let edge = crate::architecture::EdgeView { id: new_id(), connection: c.id.clone(), from, to, ..Default::default() };
+                    let edge = crate::architecture::EdgeView { id: new_id(), connection: c.id.clone(), from, to, route: self.new_line(), ..Default::default() };
                     self.carry_out(&format!("Show {}", c.name), vec![Command::Show { diagram: d.id.clone(), edge }]);
                 }
                 let who = about(m, &s.kind);

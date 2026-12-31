@@ -21,7 +21,7 @@ About 450 things that its documentation says were looked for. About 400 were her
 
 | | What | State |
 |---|---|---|
-| G01 | The shape of new lines that an admin sets is what new lines get. It was kept, and nothing used it | next |
+| G01 | The shape of new lines that an admin sets is what new lines get. It was kept, and nothing used it | done |
 | G02 | An object of another domain says on the diagram which one that is | next |
 | G03 | Round buttons at the edges of an object, to draw a connection from there | next |
 | G04 | Pointing at the mark for going in lists the diagrams in there | next |
@@ -52,15 +52,15 @@ About 450 things that its documentation says were looked for. About 400 were her
 | G32 | A key goes from changing a flow to playing it and back | next |
 | G33, G34 | An import is offered where there's little yet, and at the tables | next |
 | G35 | Files made with IcePanel's own instructions have their technologies and icons | next |
-| G36 | The server hands out the schema, for editors of YAML | next |
+| G36 | The server hands out the schema, for editors of YAML: [where](exchange.md) | done |
 | G37, G38 | More columns in CSV: links, and more of both ends of a connection | next |
 | G39 | How many comments are open on a diagram, in its bar | next |
 | G40 | A pinned comment shows its text on the diagram | next |
 | G41 | A new link opens where whoever made it was looking | next |
 | G42, G43 | The people of a team at an object, and inviting somebody from a landscape | next |
-| G44 | Somebody who isn't an admin can look after bills | next |
-| G45 | People are filtered by more than their name | next |
-| G46 | A shared landscape is copied within its organization with one button | next |
+| G44 | Somebody who isn't an admin can look after bills | done |
+| G45 | People are filtered by more than their name | done |
+| G46 | A shared landscape is copied within its organization with one button | done |
 | G47 | Suggested texts also work in the browser | later |
 | G48 | Skills to install for coding agents | with D09 |
 | G27 | Logos of products | not: they're others' marks. Own pictures can be used |

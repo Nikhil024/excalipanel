@@ -37,6 +37,17 @@ fn pages_are_only_from_here() {
     assert_eq!(get("/nothing").status, 404);
 }
 
+/// Editors get what a file for an import looks like, without anybody being signed in.
+#[test]
+fn the_schema_for_imports_is_there() {
+    let s = Server::start("schema");
+    let a = http("GET", &format!("{}/schemas/landscape.json", s.address), &[], None);
+    assert_eq!((a.status, a.header("content-type"), a.header("access-control-allow-origin")), (200, Some("application/schema+json"), Some("*")));
+    let checks = jsonschema::validator_for(&a.json).unwrap();
+    assert!(checks.is_valid(&json!({ "format": "excalipanel-model", "version": 1 })));
+    assert!(!checks.is_valid(&json!({ "format": "excalipanel-model", "version": 1, "objects": 3 })));
+}
+
 /// What a page is told of the server before anybody is signed in is who to sign in with.
 #[test]
 fn a_page_knows_little_before_signing_in() {

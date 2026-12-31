@@ -69,7 +69,7 @@ Prices are for each person and 30 days, in cents. Whoever only looks costs nothi
 - **After it nothing is lost.** Everything can be looked at and exported, only not changed, until there's a plan
 - More seats or a dearer plan begin at once, and what's left of the 30 days is paid. Fewer begin with the next 30 days
 - If a payment fails it's tried again each day for two weeks. Until then everything goes on
-- Admins choose. They can name others who also see invoices. That changes nothing about what these may do with landscapes
+- Admins choose. They can name others who also see invoices, or who look after all of it in their place. That changes nothing about what these may do with landscapes
 
 ![Bills](screenshots/475-bills.png)
 

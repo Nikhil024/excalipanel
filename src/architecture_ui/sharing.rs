@@ -233,6 +233,11 @@ impl App {
         self.shared().is_none_or(|x| x.info.may(what))
     }
 
+    /// How new lines go, as the organization of the landscape in front has it. In a file of one's own they're curved.
+    pub(crate) fn new_line(&self) -> crate::architecture::Route {
+        self.shared().and_then(|x| serde_json::from_value(x.info.settings["line"].clone()).ok()).unwrap_or_default()
+    }
+
     /// Whether an organization lets AI be used on a landscape of its own, and that model. For files it's the user's choice alone.
     pub(crate) fn ai_may(&self, project: u64, model: Option<&str>) -> Result<(), String> {
         let Some(x) = self.projects.iter().find(|p| p.key == project).and_then(|p| p.shared.as_deref()) else { return Ok(()) };

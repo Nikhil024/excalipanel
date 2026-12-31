@@ -315,8 +315,19 @@ impl Service {
     }
 }
 
+#[derive(Deserialize)]
+struct Another {
+    request: Id,
+    name: Option<String>,
+}
+
+async fn duplicate(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(n): Json<Another>) -> Result<(StatusCode, Json<Value>)> {
+    let (l, r) = (checked(&l)?, checked(&n.request)?);
+    apart(move || Ok((StatusCode::CREATED, Json(json!({ "id": s.duplicate_landscape(&l, &me.user, &r, n.name.as_deref(), None)? }))))).await
+}
+
 pub fn routes() -> Router<App> {
-    Router::new().route("/landscapes/{l}/copy/preview", post(preview)).route("/landscapes/{l}/copy", post(copy))
+    Router::new().route("/landscapes/{l}/copy/preview", post(preview)).route("/landscapes/{l}/copy", post(copy)).route("/landscapes/{l}/duplicate", post(duplicate))
 }
 
 async fn preview(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(c): Json<Copying>) -> Result<Json<Value>> {

@@ -355,6 +355,7 @@ function landscapeList(landscapes, o, short) {
   const isAdmin = o.role === 'admin' && !short;
   return h('ul', { class: 'list' }, landscapes.map(l => h('li', {},
     h('div', { class: 'what' }, h('a', { href: '/landscapes/' + l.id }, l.name), h('p', { class: 'weak' }, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${within(when(l.changed))}`)),
+    isAdmin && act('Duplicate…', { 'aria-label': `Duplicate ${l.name}` }, () => duplicate(l)),
     isAdmin && act('Copy…', { 'aria-label': `Copy ${l.name} to another organization` }, () => copyTo(l, o)),
     isAdmin && act('Delete…', { class: 'danger', 'aria-label': `Delete ${l.name}` }, () => ask(`Delete ${l.name}?`,
       h('p', {}, 'Nobody can open it any more. For 30 days whoever runs the server can still get it back.'), 'Delete', async () => { await api('DELETE', '/landscapes/' + l.id); await render(); }, true)),
@@ -396,6 +397,14 @@ const LEFT = {
   links: 'Links that let somebody in, or only work on one computer', texts: 'Mail addresses, keys and such links in texts',
 };
 
+function duplicate(l) {
+  const name = h('input', { value: `${l.name} copy`, required: true, maxLength: 120 }), request = newId();
+  ask(`Duplicate ${l.name}?`, [h('p', {}, 'Another landscape in this organization, with all that’s in this one now. Its history, versions, proposals and comments stay behind. The same people can see it.'), field('Name of the new one', name)], 'Duplicate it', async () => {
+    const r = await api('POST', `/landscapes/${l.id}/duplicate`, { request, name: name.value });
+    location.href = '/landscapes/' + r.id;
+  });
+}
+
 function copyTo(l, o) {
   const others = me.organizations.filter(x => x.role === 'admin' && x.id !== o.id);
   if (others.length === 0) return say('For this you have to be an admin of another organization too.', true);
@@ -426,9 +435,15 @@ async function peoplePage({ o, to, isAdmin }) {
   const teamName = id => (teams.find(t => t.id === id) || {}).name;
   const box = h('div', {});
   const search = h('input', { type: 'search', oninput: () => { clearTimeout(search.wait); search.wait = setTimeout(() => load().catch(failed), 200); } });
+  const again = { onchange: () => load().catch(failed) };
+  const ofRole = pick([['', 'Any role'], ...ROLES], '', again), ofTeam = pick([['', 'Any team'], ['-', 'In no team'], ...teams.map(t => [t.id, t.name])], '', again);
+  const mayOn = pick([['', 'Any landscape'], ...landscapes.map(l => [l.id, `Can edit ${l.name}`])], '', again), gone = pick([['', 'Whenever'], ['30', 'Not for 30 days'], ['90', 'Not for 90 days']], '', again);
+  const edits = (p, l) => p.role === 'admin' || p.role === 'editor' && ((p.grants && p.grants[l]) || p.everywhere) === 'edit';
+  const fits = p => (!ofRole.value || p.role === ofRole.value) && (!ofTeam.value || (ofTeam.value === '-' ? p.teams.length === 0 : p.teams.includes(ofTeam.value)))
+    && (!isAdmin || !mayOn.value || edits(p, mayOn.value)) && (!isAdmin || !gone.value || (p.seen || 0) < Date.now() - gone.value * DAY);
   const change = async (p, what) => { await api('PATCH', `${to}/members/${p.user}`, what); say(`${p.name} was changed`); };
   const load = async () => {
-    const people = await get(`${to}/people?q=${encodeURIComponent(search.value)}`);
+    const people = (await get(`${to}/people?q=${encodeURIComponent(search.value)}`)).filter(fits);
     const row = p => {
       const role = isAdmin && pick(ROLES, p.role, { 'aria-label': `Role of ${p.name}`, onchange: async () => {
         try { await change(p, { role: role.value }); p.role = role.value; } catch (e) { role.value = p.role; failed(e); }
@@ -455,7 +470,7 @@ async function peoplePage({ o, to, isAdmin }) {
             location.href = '/';
           }, true))));
     };
-    box.replaceChildren(people.length === 0 ? nothing('Nobody is called that.') : h('table', {},
+    box.replaceChildren(people.length === 0 ? nothing('Nobody fits.') : h('table', {},
       h('thead', {}, h('tr', {}, ['Name', 'Role', 'Teams', ...(isAdmin ? ['Landscapes', 'Last here'] : []), ''].map(t => h('th', { scope: 'col' }, t || h('span', { class: 'hidden' }, 'Remove'))))),
       h('tbody', {}, people.map(row))));
   };
@@ -468,7 +483,8 @@ async function peoplePage({ o, to, isAdmin }) {
   };
   await load();
   return h('section', { 'aria-label': 'People' }, h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field(isAdmin ? 'Search by name or address' : 'Search by name', search)),
-    isAdmin && h('a', { class: 'button main', href: `/o/${o.id}/invitations` }, 'Invite people')), box, isAdmin && h('p', { class: 'weak' }, ROLE_ABOUT));
+    isAdmin && h('a', { class: 'button main', href: `/o/${o.id}/invitations` }, 'Invite people')),
+    h('div', { class: 'row ends' }, field('Role', ofRole), teams.length > 0 && field('Team', ofTeam), isAdmin && landscapes.length > 0 && field('Landscape', mayOn), isAdmin && field('Last here', gone)), box, isAdmin && h('p', { class: 'weak' }, ROLE_ABOUT));
 }
 
 const THEN = { 'admins-only': 'only admins can change it', 'other-teams': 'others who own it still can', open: 'everybody who edits can change it' };

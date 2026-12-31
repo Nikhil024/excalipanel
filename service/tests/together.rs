@@ -652,3 +652,28 @@ assert_eq!(all(ann.state().session().unwrap().current()), all(ben.state().sessio
     until(&mut ben, "that it's refused", |h| h.state().session().unwrap().mirror().unwrap().aside.len() == 1 && is_quiet(h));
     assert_eq!((t.ann.open(&empty).seq, ben.state().session().unwrap().current().objects[&bank].caption.as_str()), (was, "Only pays out"));
 }
+
+/// G01: how new lines go is up to the organization. Those that are there stay as they are.
+#[test]
+fn new_lines_are_as_the_organization_has_them() {
+    let t = team("lines");
+    let mut ben = at_a_computer(&t.s, "Ben", None);
+    open(&mut ben, &t.s, &t.l);
+    app::show(&mut ben, "Business");
+    let routes = |h: &H| {
+        let m = model(h);
+        let d = m.diagrams.values().find(|d| d.name == "Business").unwrap().clone();
+        d.edges.values().map(|e| (m.connections[&e.connection].name.clone(), e.route)).collect::<std::collections::HashMap<_, _>>()
+    };
+    let before = routes(&ben);
+    assert!(before.values().all(|r| *r == Route::Curved));
+    assert_eq!(t.ann.send("PATCH", &format!("/organizations/{}", t.o), Some(json!({ "settings": { "line": "orthogonal" } }))).status, 200);
+    until(&mut ben, "the setting", |h| h.state().shared().is_some_and(|x| x.info.settings["line"] == "orthogonal"));
+    app::connect(&mut ben, "Shopper", "Mail service", "Reads mail");
+    until(&mut ben, "being sent", is_quiet);
+    let after = routes(&ben);
+    assert_eq!((after["Reads mail"], after.len()), (Route::Orthogonal, before.len() + 1));
+    assert!(before.keys().all(|k| after[k] == Route::Curved));
+    let there = t.ann.open(&t.l).p.model;
+    assert!(there.diagrams.values().flat_map(|d| d.edges.values()).any(|e| e.route == Route::Orthogonal), "others have it too");
+}

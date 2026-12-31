@@ -323,7 +323,7 @@ impl App {
             }
             let show = |r: &architecture::Way| Command::Show {
                 diagram: d.id.clone(),
-                edge: EdgeView { id: new_id(), connection: r.connection.clone(), from: r.from.clone(), to: r.to.clone(), lower: r.lower, ..Default::default() },
+                edge: EdgeView { id: new_id(), connection: r.connection.clone(), from: r.from.clone(), to: r.to.clone(), lower: r.lower, route: self.new_line(), ..Default::default() },
             };
             let hide = |r: &architecture::Way| r.shown.clone().map(|edge| Command::Hide { diagram: d.id.clone(), edge });
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {

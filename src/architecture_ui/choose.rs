@@ -431,7 +431,9 @@ impl App {
             }
             (row @ (Row::Connection(..) | Row::NewConnection), Goal::Connection { from, to, first, instead_of }) => {
                 let mut commands = first;
+                let route = self.new_line();
                 let edge = |connection: &str, a: &End, b: &End| EdgeView {
+                    route,
                     id: new_id(),
                     connection: connection.into(),
                     from: a.placement.clone(),

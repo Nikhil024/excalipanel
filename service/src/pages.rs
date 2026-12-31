@@ -41,7 +41,8 @@ pub fn routes() -> Router<App> {
     for p in ["/", "/account", "/proposals", "/operations", "/assistants/new", "/reference", "/sign-in/choose", "/sign-in/password", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
         r = r.route(p, get(page));
     }
-    r.route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
+    r.route("/schemas/landscape.json", get(schema))
+        .route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
         .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
         .route("/admin/accounts.js", get(async || file("text/javascript; charset=utf-8", ACCOUNTS)))
         .route("/admin/sso.js", get(async || file("text/javascript; charset=utf-8", SIGN_IN)))
@@ -56,6 +57,11 @@ pub fn routes() -> Router<App> {
 fn file(mime: &'static str, text: &'static str) -> Response {
     // asked for again each time, so that a new version of the server has its own at once
     ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], text).into_response()
+}
+
+/// What a file for an import looks like, for editors that help with writing one. It says nothing about anybody, so it's for all pages.
+async fn schema() -> Response {
+    ([(header::CONTENT_TYPE, "application/schema+json"), (header::CACHE_CONTROL, "public, max-age=3600"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], excalidraw_rs::architecture_ui::import_schema()).into_response()
 }
 
 async fn page() -> Response {

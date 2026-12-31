@@ -81,6 +81,16 @@ fn whoever_sees_bills_sees_nothing_else_by_that() {
         assert_eq!(c.each(m, &c.at(p), Some(b))[1..], [403, 403, 404], "{m} {p}");
     }
     assert_eq!(c.cleo.get(&c.at("/audit")).status, 403);
+    // looking after them is one more thing, and still nothing else: neither models, nor naming others
+    c.ann.send("PUT", &c.at("/bills/people"), Some(json!({ "people": [c.cleo.id], "managers": [c.cleo.id] })));
+    let v = c.bills(&c.cleo);
+    assert_eq!((&v["mayChange"], &v["mayName"], &v["managers"]), (&json!(true), &json!(false), &json!([c.cleo.id])));
+    // the one that was tried above is declined
+    c.card("works");
+    let a = c.cleo.send("PUT", &c.at("/bills/plan"), Some(json!({ "plan": "small", "editors": 2, "admins": 1 })));
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(c.cleo.send("PUT", &c.at("/bills/people"), Some(json!({ "people": [c.cleo.id, c.ben.id] }))).status, 403);
+    assert_eq!((c.change(&c.cleo), c.cleo.get(&c.at("/audit")).status), (403, 403));
     // whoever leaves doesn't see them any more
     c.ann.send("DELETE", &c.at(&format!("/members/{}", c.cleo.id)), None);
     assert_eq!(c.cleo.get(&c.at("/bills")).status, 404);

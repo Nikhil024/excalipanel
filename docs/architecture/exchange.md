@@ -86,7 +86,8 @@ this version of the app never go along, and names in pictures stay as they are.
 **Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. First you see what would be added and
 changed, and what's wrong, each with its line. If anything is wrong, nothing is done. An import is one step to undo.
 
-- `exchange-1.json` is the [schema](exchange-1.json), and **Show an example** shows what it looks like
+- `exchange-1.json` is the [schema](exchange-1.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with
+  `# yaml-language-server: $schema=https://diagrams.example.com/schemas/landscape.json`. And **Show an example** shows what it looks like
 - What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
 - If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first
 - If something with the same `id` is in another place here, it's listed that it moves, as it may be something else

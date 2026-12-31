@@ -22,6 +22,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Added once there were servers with the ones below.
+pub const MORE: &str = "ALTER TABLE billers ADD COLUMN manages INTEGER NOT NULL DEFAULT 0;";
+
 pub const TABLES: &str = "
 CREATE TABLE subscriptions (
   organization TEXT PRIMARY KEY REFERENCES organizations ON DELETE CASCADE, plan TEXT, editors INTEGER NOT NULL DEFAULT 0, admins INTEGER NOT NULL DEFAULT 0,
@@ -243,8 +246,8 @@ impl Service {
 
     fn may_see_bills(&self, t: &Connection, organization: &str, user: &str) -> Result<bool> {
         let r = member_role(t, organization, user)?;
-        let named = t.query_row("SELECT 1 FROM billers WHERE organization = ? AND user = ?", [organization, user], |_| Ok(())).optional()?.is_some();
-        if r == Role::Admin || named { Ok(r == Role::Admin) } else { Err(Error::NotAllowed("Only an admin, or somebody they named for that, sees bills.".into())) }
+        let named: Option<bool> = t.query_row("SELECT manages FROM billers WHERE organization = ? AND user = ?", [organization, user], |r| r.get(0)).optional()?;
+        if r == Role::Admin || named.is_some() { Ok(r == Role::Admin || named == Some(true)) } else { Err(Error::NotAllowed("Only an admin, or somebody they named for that, sees bills.".into())) }
     }
 
     /// What an organization has, what there is, and all invoices. For its admins, and for whoever they named for it.
@@ -259,18 +262,22 @@ impl Service {
         let invoices: Vec<Value> = q.query_map([organization], |r| {
             Ok(json!({ "id": r.get::<_, String>(0)?, "number": r.get::<_, i64>(1)?, "time": r.get::<_, i64>(2)?, "currency": r.get::<_, String>(3)?, "lines": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or_default(), "total": r.get::<_, i64>(5)?, "paid": r.get::<_, i64>(6)? }))
         })?.collect::<rusqlite::Result<_>>()?;
-        let mut q = db.prepare_cached("SELECT user FROM billers WHERE organization = ?")?;
-        let billers: Vec<Id> = q.query_map([organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut q = db.prepare_cached("SELECT user, manages FROM billers WHERE organization = ? ORDER BY user")?;
+        let billers: Vec<(Id, bool)> = q.query_map([organization], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        let managers: Vec<&Id> = billers.iter().filter(|b| b.1).map(|b| &b.0).collect();
         Ok(json!({
             "till": self.config.till.about(), "offer": o, "state": state, "plan": s.plan, "seats": { "editors": s.editors, "admins": s.admins }, "used": { "editors": editors, "admins": admins },
-            "trialEnds": s.trial_ends, "paidUntil": s.paid_until, "next": s.next, "ends": s.ends, "hasCard": s.card.is_some(), "invoices": invoices, "mayChange": changes, "billers": billers,
+            "trialEnds": s.trial_ends, "paidUntil": s.paid_until, "next": s.next, "ends": s.ends, "hasCard": s.card.is_some(), "invoices": invoices, "mayChange": changes, "mayName": member_role(&db, organization, user)? == Role::Admin,
+            "billers": billers.iter().map(|b| &b.0).collect::<Vec<_>>(), "managers": managers,
         }))
     }
 
     fn change_bills<T>(&self, organization: &str, user: &str, f: impl FnOnce(&Connection, Sub, &Offer) -> Result<T>) -> Result<T> {
         let o = self.offer()?.clone();
         let done = self.store.all(|t| {
-            admin(t, organization, user)?;
+            if !self.may_see_bills(t, organization, user)? {
+                return Err(Error::NotAllowed("You can look at the bills. Only an admin, or somebody they named to look after these, changes something.".into()));
+            }
             people_only(t, user, "Only a person decides what's paid for.")?;
             f(t, sub(t, organization)?.ok_or(Error::NotFound)?, &o)
         })?;
@@ -278,18 +285,20 @@ impl Service {
         Ok(done)
     }
 
-    /// Who also sees bills, whatever their role is. They can't do anything else by that.
-    pub fn name_billers(&self, organization: &str, user: &str, all: &[Id]) -> Result<()> {
+    /// Who also sees bills, whatever their role is, and which of them look after these too. They can't do anything else by that, nor name others.
+    pub fn name_billers(&self, organization: &str, user: &str, all: &[Id], managers: &[Id]) -> Result<()> {
         self.change_bills(organization, user, |t, _, _| {
+            admin(t, organization, user)?;
             t.execute("DELETE FROM billers WHERE organization = ?", [organization])?;
             for u in all {
                 // whoever isn't in there has nothing to look for in there
-                let q = "INSERT OR IGNORE INTO billers (organization, user) SELECT organization, user FROM members WHERE organization = ? AND user = ?";
-                if t.execute(q, params![organization, u])? == 0 {
+                let q = "INSERT OR IGNORE INTO billers (organization, user, manages) SELECT organization, user, ? FROM members WHERE organization = ? AND user = ?";
+                if t.execute(q, params![managers.contains(u), organization, u])? == 0 {
                     return Err(Error::Bad("Only somebody who's in the organization can be named.".into()));
                 }
             }
             request::detail("people", json!(all));
+            request::detail("managers", json!(managers));
             Ok(())
         })
     }
@@ -507,11 +516,14 @@ async fn card(State(s): State<App>, Who(me): Who, Path(o): Path<String>, Json(c)
 #[derive(Deserialize)]
 struct Named {
     people: Vec<Id>,
+    /// Those of them who choose the plan and how it's paid as well.
+    #[serde(default)]
+    managers: Vec<Id>,
 }
 
 async fn people(State(s): State<App>, Who(me): Who, Path(o): Path<String>, Json(n): Json<Named>) -> Result<StatusCode> {
     let o = checked(&o)?;
-    apart(move || s.name_billers(&o, &me.user, &n.people)).await?;
+    apart(move || s.name_billers(&o, &me.user, &n.people, &n.managers)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

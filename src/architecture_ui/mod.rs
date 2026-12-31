@@ -869,6 +869,11 @@ fn first_diagram(m: &Model) -> Option<Id> {
 pub const ENDING: &str = "excalipanel";
 
 /// Whether a text is a project rather than a drawing, whatever its file is called.
+/// What a file for an import looks like, as a JSON schema.
+pub fn import_schema() -> &'static str {
+    import::SCHEMA
+}
+
 pub fn is_project(text: &str) -> bool {
     #[derive(serde::Deserialize)]
     struct Head {
