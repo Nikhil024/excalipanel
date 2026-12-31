@@ -5,6 +5,7 @@
 
 mod ai_settings;
 mod assist;
+mod autoplay;
 mod canvas;
 mod choose;
 mod connections;
@@ -50,6 +51,7 @@ pub(crate) use canvas::{kind_icon, kind_word};
 pub use ai_settings::AiSettings;
 pub(crate) use assist::ASSISTS;
 pub use assist::{Asking, Assist, Purpose};
+pub use autoplay::{SPEEDS, time_for};
 pub use choose::{Chooser, Goal};
 pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;

@@ -41,6 +41,7 @@ pub(crate) struct Playing {
     names: bool,
     /// Nothing is dimmed, and all numbers are the same.
     all: bool,
+    pub(super) by_itself: super::autoplay::ByItself,
     before: Before,
 }
 
@@ -68,7 +69,7 @@ impl App {
         };
         let project = v.project;
         self.architecture.chooser = None;
-        self.architecture.flows.playing = Some(Playing { player, project, look: true, smaller: None, height: 140.0, details: true, names: true, all: false, before });
+        self.architecture.flows.playing = Some(Playing { player, project, look: true, smaller: None, height: 140.0, details: true, names: true, all: false, by_itself: Default::default(), before });
         self.ed.selected.clear();
         self.tool = Tool::Select;
         self.view = true;
@@ -128,17 +129,18 @@ impl App {
     }
 
     /// Moves in the flow. Does nothing if that isn't possible.
-    fn move_player(&mut self, f: impl FnOnce(&mut Player, &Model) -> bool) {
+    pub(super) fn move_player(&mut self, f: impl FnOnce(&mut Player, &Model) -> bool) {
         let Some(m) = self.session().map(|s| s.model().clone()) else { return };
         if let Some(p) = &mut self.architecture.flows.playing
             && f(&mut p.player, &m)
         {
             p.look = true;
+            p.by_itself.begin();
             self.follow_player();
         }
     }
 
-    pub(super) fn jump_to_step(&mut self, id: &str) {
+    pub fn jump_to_step(&mut self, id: &str) {
         self.move_player(|p, m| p.jump(m, id));
     }
 
@@ -155,6 +157,8 @@ impl App {
     pub(super) fn playing_key(&mut self, key: Key, physical: Option<Key>, m: egui::Modifiers) -> bool {
         if m.is_none() {
             match key {
+                Key::P => self.set_playing_by_itself(!self.plays_by_itself()),
+                Key::Space if self.plays_by_itself() => self.set_playing_by_itself(false),
                 Key::ArrowRight | Key::ArrowDown | Key::PageDown | Key::Space => self.move_player(|p, m| p.next(m)),
                 Key::ArrowLeft | Key::ArrowUp | Key::PageUp => self.move_player(|p, _| p.previous()),
                 Key::Enter => {
@@ -178,6 +182,7 @@ impl App {
     // ---------------------------------------------------------------- bar
 
     pub(super) fn show_playback(&mut self, ctx: &Context, left: f32, right: f32) {
+        self.run_flow(ctx);
         let Some(m) = self.session().map(|s| s.model().clone()) else { return };
         let Some(p) = &self.architecture.flows.playing else { return };
         let Some((f, s)) = m.flows.get(p.player.flow()).cloned().zip(p.player.step(&m).cloned()) else { return };
@@ -210,6 +215,7 @@ impl App {
             if icon_button(ui, icons::CHEVRON, &with_keys(t("arch.next_step", "Next step"), "Right"), false, has_next, 30.0, "").clicked() {
                 self.move_player(|p, m| p.next(m));
             }
+            self.by_itself_buttons(ui, m, s);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 1.0;
                 if icon_button(ui, icons::CLOSE, &with_keys(t("arch.stop_playing", "Stop playing"), "Escape"), false, true, 30.0, "").clicked() {
@@ -310,6 +316,7 @@ impl App {
             let parallel = matches!(s.kind, StepKind::Parallel { .. });
             let about = match parallel {
                 true => t("arch.all_taken", "These happen at once. Look at them one by one:"),
+                false if self.waits_for_a_choice() => t("arch.choose_to_go_on", "Choose one, and it goes on by itself:"),
                 false => t("arch.one_taken", "One of these is taken:"),
             };
             ui.label(RichText::new(about).size(12.5).weak());
@@ -424,6 +431,9 @@ impl App {
             // at the start and end that's the whole journey, where frames around all would be too much
             let frames = !step.is_some_and(|s| matches!(s.kind, StepKind::Introduction | StepKind::Conclusion));
             self.paint_lit(ui, &lit, frames, dims, names);
+            if let Some(s) = step.filter(|_| playing) {
+                self.paint_message(ui, &lit, s);
+            }
         }
         // those of the starting steps count as well, where several start at once
         let mut on: Vec<Id> = now.into_iter().collect();
