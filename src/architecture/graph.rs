@@ -248,7 +248,8 @@ impl Model {
         c.connections();
         c.about = About::Diagrams;
         self.diagrams.values().for_each(|d| c.diagram(d));
-        self.diagram_groups.values().for_each(|g| {
+        // those of landscape diagrams are in no object
+        self.diagram_groups.values().filter(|g| g.scope != self.landscape.id).for_each(|g| {
             c.there(&g.id, &g.name, "scope", Kind::Object, &g.scope);
         });
         c.about = About::Rest;
@@ -358,7 +359,7 @@ impl Check<'_> {
         let is = if kind == Kind::Object { self.at.contains_key(wanted) } else { self.m.get(kind, wanted).is_some() };
         if !is {
             let kind = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-            self.no(Code::MissingReference, id, field, format!("“{who}” refers to a {kind} that isn't there ({wanted})."));
+            self.no(Code::MissingReference, id, field, format!("“{who}” refers to {} {kind} that isn't there ({wanted}).", if kind.starts_with(['a', 'e', 'i', 'o']) { "an" } else { "a" }));
         }
         is
     }

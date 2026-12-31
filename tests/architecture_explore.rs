@@ -58,7 +58,7 @@ impl Ids {
 /// Has a new diagram with all that belongs on it.
 fn full(m: &Model, before: &[Command], v: Value) -> Vec<Command> {
     let new = put(Kind::Diagram, v.clone());
-    let after = tried(m, &[before, &[new.clone()]].concat(), 0).unwrap_or_else(|e| panic!("{e:?}"));
+    let after = tried(m, &[before, std::slice::from_ref(&new)].concat(), 0).unwrap_or_else(|e| panic!("{e:?}"));
     let mut out = vec![new];
     out.extend(filled(&after, &after.diagrams[v["id"].as_str().unwrap()], &mut new_id));
     out.extend(refit(&tried(m, &[before, &out].concat(), 0).unwrap()));

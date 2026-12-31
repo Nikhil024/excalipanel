@@ -35,6 +35,7 @@ public final class DiagramInfo extends Thing {
         return this;
     }
 
+    /** Empty for a landscape diagram. */
     public String domain() {
         return read("domain", String.class);
     }
@@ -51,6 +52,16 @@ public final class DiagramInfo extends Thing {
 
     public DiagramInfo drawn(Long value) {
         put("drawn", value);
+        return this;
+    }
+
+    /** What a deployment diagram shows. */
+    public String environment() {
+        return read("environment", String.class);
+    }
+
+    public DiagramInfo environment(String value) {
+        put("environment", value);
         return this;
     }
 
@@ -79,6 +90,16 @@ public final class DiagramInfo extends Thing {
 
     public DiagramInfo id(String value) {
         put("id", value);
+        return this;
+    }
+
+    /** Where the key is, if it has one. */
+    public KeyPlace key() {
+        return read("key", KeyPlace.class);
+    }
+
+    public DiagramInfo key(KeyPlace value) {
+        put("key", value);
         return this;
     }
 
@@ -130,7 +151,7 @@ public final class DiagramInfo extends Thing {
         return this;
     }
 
-    /** The object it looks into. For a whole domain that's its root. */
+    /** The object it looks into. For a whole domain that's its root, and for a landscape diagram it's an id that no object has. */
     public String scope() {
         return read("scope", String.class);
     }

@@ -46,7 +46,7 @@ result of the job is the same as that of the check.
 
 | | |
 |---|---|
-| `json`, `yaml` | The model by our schema. `schemaVersion` says which version you need. There's only 1 so far |
+| `json`, `yaml` | The model by our schema. `schemaVersion` says up to which version you can read, 1 or 2. Without anything of [the diagrams of C4](c4.md) in it, it's always 1. If it needs more, the export fails and says so |
 | `excalipanel` | All there is, with versions, proposals and images. Only of a whole landscape as it is now |
 | `pdf`, `html`, `markdown`, `llms` | Documents. A PDF can have a `paper` and an `orientation` |
 | `objects-csv`, `connections-csv`, `dependencies` | Tables |

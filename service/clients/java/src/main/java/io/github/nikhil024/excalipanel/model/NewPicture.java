@@ -47,6 +47,16 @@ public final class NewPicture extends Thing {
         return this;
     }
 
+    /** Shows the flow as a diagram of its own, in place of on this one. */
+    public FlowAs flowAs() {
+        return read("flowAs", FlowAs.class);
+    }
+
+    public NewPicture flowAs(FlowAs value) {
+        put("flowAs", value);
+        return this;
+    }
+
     /** All else is dimmed. If several kinds are said, it has to fit one of each. */
     public Facets focus() {
         return read("focus", Facets.class);
@@ -73,6 +83,16 @@ public final class NewPicture extends Thing {
 
     public NewPicture hide(Facets value) {
         put("hide", value);
+        return this;
+    }
+
+    /** Whether there's a key for what's on it. A diagram that has one always takes it along. */
+    public Boolean key() {
+        return read("key", Boolean.class);
+    }
+
+    public NewPicture key(Boolean value) {
+        put("key", value);
         return this;
     }
 
