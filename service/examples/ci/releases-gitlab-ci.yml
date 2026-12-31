@@ -1,0 +1,29 @@
+# Goes to .gitlab-ci.yml, or is included there. It tells the landscape of each release with one request of plain curl, whether it went well or not.
+#
+# To set up, under Settings > CI/CD > Variables:
+#   EXCALIPANEL_ADDRESS, EXCALIPANEL_LANDSCAPE
+#   EXCALIPANEL_RELEASE_KEY   masked and protected: a key that only tells of releases, and only for this landscape
+stages: [release]
+
+release:
+  stage: release
+  image: alpine:3
+  environment: live
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v/
+  variables:
+    # what it brings, and to where, as they're called in the landscape
+    OBJECTS: '["Storefront"]'
+    PLACE: Live
+  script:
+    # what you do for that already
+    - ./deploy.sh
+  after_script:
+    # this is run whatever came of it, as what went wrong counts too
+    - apk add --quiet curl jq
+    - |
+      jq -n --arg id "gitlab-$CI_JOB_ID" --arg version "$CI_COMMIT_TAG" --argjson objects "$OBJECTS" --arg environment "$PLACE" \
+        --arg status "$([ "$CI_JOB_STATUS" = success ] && echo live || echo failed)" --arg commit "$CI_COMMIT_SHA" --arg committed "$CI_COMMIT_TIMESTAMP" \
+        --arg author "$GITLAB_USER_NAME" --arg url "$CI_PIPELINE_URL" '$ARGS.named' |
+      curl --fail-with-body --silent --show-error --retry 3 --max-time 30 -H "Authorization: Bearer $EXCALIPANEL_RELEASE_KEY" -H 'Content-Type: application/json' \
+        --data-binary @- "$EXCALIPANEL_ADDRESS/api/v1/landscapes/$EXCALIPANEL_LANDSCAPE/releases"

@@ -180,7 +180,7 @@ pub fn project(n: usize) -> Project {
         let f = Flow { id: format!("flow{i}"), name: format!("Flow {i}"), diagram: d.id.clone(), steps: steps.collect(), ..Default::default() };
         m.flows.insert(f.id.clone(), Arc::new(f));
     }
-    Project { id: format!("scale-{n}"), revision: 0, model: m, files: Files::new(), versions: vec![], drafts: vec![], journal: vec![], schedule: None, extra: Map::new() }
+    Project { id: format!("scale-{n}"), revision: 0, model: m, files: Files::new(), versions: vec![], drafts: vec![], journal: vec![], schedule: None, releases: vec![], extra: Map::new() }
 }
 
 /// What has happened to a project that people have worked on for some years: so many entries, 6 versions and an open proposal.

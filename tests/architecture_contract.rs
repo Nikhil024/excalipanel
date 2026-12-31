@@ -494,6 +494,10 @@ fn full_project() -> Project {
         versions: vec![version],
         drafts: vec![draft],
         journal: vec![entry],
+        releases: vec![delivery::Release {
+            id: s("r-1"), version: s("4.2.0"), objects: vec![delivery::Named { extra: later(), ..delivery::Named::of("shop", "Shop") }], environment: delivery::Named::of("live", "Live"), status: delivery::ReleaseStatus::TakenBack, time: 3, back: Some(4), notes: s("Went wrong"),
+            author: s("Ann"), source: delivery::ReportedBy::Github, commit: s("9f2c1e7"), committed: Some(2), url: s("https://example.com/4.2.0"), created: 3, updated: 4, extra: later(),
+        }],
         schedule: Some(Schedule { on: true, last: Some(s("2026-12-25")), extra: later(), ..Default::default() }),
         extra: later(),
     }
@@ -503,11 +507,11 @@ fn full_project() -> Project {
 fn every_field_is_in_the_schema_and_survives() {
     let p = full_project();
     let v = value(&p.to_file());
-    let c = Checker::of(2, true).run(&v);
+    let c = Checker::of(3, true).run(&v);
     assert!(c.errors.is_empty(), "{:#?}", c.errors);
 
     // the schema has nothing that isn't written, and all records can hold what's unknown
-    let schema = value(&text("docs/architecture/schema-2.json"));
+    let schema = value(&text("docs/architecture/schema-3.json"));
     let mut defs = schema["$defs"].as_object().unwrap().clone();
     defs.insert("project".into(), schema);
     for (name, def) in &defs {
@@ -522,6 +526,7 @@ fn every_field_is_in_the_schema_and_survives() {
     assert_eq!(p.versions, again.versions);
     assert_eq!(p.drafts, again.drafts);
     assert_eq!(p.journal, again.journal);
+    assert_eq!(p.releases, again.releases);
     assert_eq!(p.extra, again.extra, "without `type` and `schema`");
     assert_eq!(v, value(&again.to_file()));
 }
@@ -547,7 +552,7 @@ fn defaults_are_left_out() {
 fn newer_schemas_are_refused() {
     let mut v = value(&two_views());
     v["schema"] = json!(SCHEMA + 1);
-    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(3));
+    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(4));
     // also if nothing else in it makes sense to this version
     let odd = r#"{"schema": 7, "model": [], "type": "excalipanel"}"#;
     assert_eq!(Project::parse(odd).unwrap_err(), ReadError::Newer(7));
@@ -578,6 +583,12 @@ fn only_what_is_new_makes_a_file_of_the_next_schema() {
     assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).key = Some(KeyPlace::default())), 2);
     assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).level = Level::Landscape), 2);
     assert_eq!(written(|m| drop(m.environments.insert(s("live"), Arc::new(Environment { id: s("live"), name: s("Live"), ..Default::default() })))), 2);
+    // releases came later than that
+    let mut p = Project::parse(&two_views()).unwrap();
+    p.releases.push(delivery::Release { id: s("r"), environment: delivery::Named::of("live", ""), ..Default::default() });
+    let v = value(&p.to_file());
+    agrees(&v, true);
+    assert_eq!(v["schema"], json!(3));
     // what's only in a version or a proposal counts too
     let mut p = Project::parse(&two_views()).unwrap();
     let mut m = p.model.clone();

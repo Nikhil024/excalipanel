@@ -1,6 +1,6 @@
 {
   "type": "excalipanel",
-  "schema": 2,
+  "schema": 3,
   "id": "yAcBCm8hlnPdqjUTBBQj8",
   "revision": 13,
   "model": {
@@ -15700,6 +15700,1966 @@
         "id": "mfn3Yz_Ct98JUjQy9nUF3",
         "name": "Gift cards"
       }
+    }
+  ],
+  "releases": [
+    {
+      "id": "ExploreRelease0000Store",
+      "version": "3.5.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1772560800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "3f0b5c44bc2619d86980fffe05ab8f9da19c0627",
+      "committed": 1772528400000,
+      "created": 1772560800000,
+      "updated": 1772560800000
+    },
+    {
+      "id": "ExploreRelease0001Store",
+      "version": "3.5.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1772766000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "9467e1f3ff2efccd94e56ce3f80dd147cd591380",
+      "committed": 1772528400000,
+      "created": 1772766000000,
+      "updated": 1772766000000
+    },
+    {
+      "id": "ExploreRelease0002Store",
+      "version": "3.6.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1773644400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "dde1ff614623a7c9a70d99430a1e2ce10d121242",
+      "committed": 1773612000000,
+      "created": 1773644400000,
+      "updated": 1773644400000
+    },
+    {
+      "id": "ExploreRelease0003Store",
+      "version": "3.6.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1773896400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "a985059738766c693173a26ae76e715ef66f0337",
+      "committed": 1773612000000,
+      "created": 1773896400000,
+      "updated": 1773896400000
+    },
+    {
+      "id": "ExploreRelease0004Store",
+      "version": "1.8.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1773975600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "991008544a55ed0e98b4e83ceb288c8a2d7d9816",
+      "committed": 1773903600000,
+      "created": 1773975600000,
+      "updated": 1773975600000
+    },
+    {
+      "id": "ExploreRelease0005Store",
+      "version": "1.8.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1774249200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "603610e8a3b71d5d27e5796f83ab8ec2bd24548d",
+      "committed": 1773903600000,
+      "created": 1774249200000,
+      "updated": 1774249200000
+    },
+    {
+      "id": "ExploreRelease0006Store",
+      "version": "0.9.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1774677600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "87319fdbafaa3f902e0c5e19af1a61f149dbee2d",
+      "committed": 1774656000000,
+      "created": 1774677600000,
+      "updated": 1774677600000
+    },
+    {
+      "id": "ExploreRelease0007Store",
+      "version": "3.7.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1774728000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "7cb89f55082130a1e38a57880e90d2a4f8881e5e",
+      "committed": 1774695600000,
+      "created": 1774728000000,
+      "updated": 1774728000000
+    },
+    {
+      "id": "ExploreRelease0008Store",
+      "version": "0.9.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1774764000000,
+      "author": "Ann",
+      "source": "hand",
+      "created": 1774764000000,
+      "updated": 1774764000000
+    },
+    {
+      "id": "ExploreRelease0009Store",
+      "version": "1.20.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1774789200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "f001217d941f5a169b6d977bcba0a674fa593450",
+      "committed": 1774749600000,
+      "created": 1774789200000,
+      "updated": 1774789200000
+    },
+    {
+      "id": "ExploreRelease0010Store",
+      "version": "1.20.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1774922400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "5453a57ddfa2e04b0d995de8a359b131512045f6",
+      "committed": 1774749600000,
+      "created": 1774922400000,
+      "updated": 1774922400000
+    },
+    {
+      "id": "ExploreRelease0011Store",
+      "version": "3.7.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1775026800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bea2296339bddc05cf11b2f1d6cf08f69f84f2ed",
+      "committed": 1774695600000,
+      "created": 1775026800000,
+      "updated": 1775026800000
+    },
+    {
+      "id": "ExploreRelease0012Store",
+      "version": "1.9.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1775725200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "2d834220bde51f210efca6a2263867fe4ad6fc6f",
+      "committed": 1775653200000,
+      "created": 1775725200000,
+      "updated": 1775725200000
+    },
+    {
+      "id": "ExploreRelease0013Store",
+      "version": "3.8.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1775890800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "0b1a4505dbfe3f3787485b9f16bd93931b0cbf59",
+      "committed": 1775858400000,
+      "created": 1775890800000,
+      "updated": 1775890800000
+    },
+    {
+      "id": "ExploreRelease0014Store",
+      "version": "1.9.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776045600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "6aefcb648e90311bfe3eaf16a9a9648a181d9c81",
+      "committed": 1775653200000,
+      "created": 1776045600000,
+      "updated": 1776045600000
+    },
+    {
+      "id": "ExploreRelease0015Store",
+      "version": "3.8.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776132000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "58fbceb562c9d5a51058fe41967474f33144ca8c",
+      "committed": 1775858400000,
+      "created": 1776132000000,
+      "updated": 1776132000000
+    },
+    {
+      "id": "ExploreRelease0016Store",
+      "version": "4.12.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776157200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "d3bf5006730550ba6b9fe878c62fa90dc89ae2a4",
+      "committed": 1776142800000,
+      "created": 1776157200000,
+      "updated": 1776157200000
+    },
+    {
+      "id": "ExploreRelease0017Store",
+      "version": "1.21.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776218400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "4707cf2eff0375162383286c833f7cddca6bf896",
+      "committed": 1776178800000,
+      "created": 1776218400000,
+      "updated": 1776218400000
+    },
+    {
+      "id": "ExploreRelease0018Store",
+      "version": "4.12.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776222000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "c64850f8e030899578efaa98f7c7f33c3b78452c",
+      "committed": 1776142800000,
+      "created": 1776222000000,
+      "updated": 1776222000000
+    },
+    {
+      "id": "ExploreRelease0019Store",
+      "version": "2.31.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776283200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "3990d3216c2eb30a30d2ea8cb4d7c70c3d495b1e",
+      "committed": 1776258000000,
+      "created": 1776283200000,
+      "updated": 1776283200000
+    },
+    {
+      "id": "ExploreRelease0020Store",
+      "version": "1.21.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776398400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "21a0d6b5f9d0e20ff4b08b1b45e68a6dded2edd7",
+      "committed": 1776178800000,
+      "created": 1776398400000,
+      "updated": 1776398400000
+    },
+    {
+      "id": "ExploreRelease0021Store",
+      "version": "2.31.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776402000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "a0e1557fdafdf1754a1d0d47ba6f00cc4fdf3a6d",
+      "committed": 1776258000000,
+      "created": 1776402000000,
+      "updated": 1776402000000
+    },
+    {
+      "id": "ExploreRelease0022Store",
+      "version": "4.13.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776636000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "f041de72d76f63fe2744c6915114ecef03feac75",
+      "committed": 1776621600000,
+      "created": 1776636000000,
+      "updated": 1776636000000
+    },
+    {
+      "id": "ExploreRelease0023Store",
+      "version": "4.13.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776747600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "59116314bbe4839d94a5fff36d9b3172b47bf298",
+      "committed": 1776621600000,
+      "created": 1776747600000,
+      "updated": 1776747600000
+    },
+    {
+      "id": "ExploreRelease0024Store",
+      "version": "0.10.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776798000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "4e98628e145b74ae4a23fe61cd11aaa4632822c9",
+      "committed": 1776776400000,
+      "created": 1776798000000,
+      "updated": 1776798000000
+    },
+    {
+      "id": "ExploreRelease0025Store",
+      "version": "0.10.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776931200000,
+      "author": "Ben",
+      "source": "hand",
+      "created": 1776931200000,
+      "updated": 1776931200000
+    },
+    {
+      "id": "ExploreRelease0026Store",
+      "version": "3.9.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776974400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "a9f0e82265fbcd28c4d4f9e41b3039568682cb74",
+      "committed": 1776942000000,
+      "created": 1776974400000,
+      "updated": 1776974400000
+    },
+    {
+      "id": "ExploreRelease0027Store",
+      "version": "4.14.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777114800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "0cc46cdf3bd97742e2e9a4a9dbfa30d13f627645",
+      "committed": 1777100400000,
+      "created": 1777114800000,
+      "updated": 1777114800000
+    },
+    {
+      "id": "ExploreRelease0028Store",
+      "version": "2.32.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777194000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "fc4f6f7385b8f7e7491b0f7bdfb4547cf6710b25",
+      "committed": 1777168800000,
+      "created": 1777194000000,
+      "updated": 1777194000000
+    },
+    {
+      "id": "ExploreRelease0029Store",
+      "version": "3.9.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777262400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "6e18f2589c114541ace733c885d5150a5a5aba42",
+      "committed": 1776942000000,
+      "created": 1777262400000,
+      "updated": 1777262400000
+    },
+    {
+      "id": "ExploreRelease0030Store",
+      "version": "4.14.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777273200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "ebda7207cf98788caf4c7a4de36e7827ad7fa004",
+      "committed": 1777100400000,
+      "created": 1777273200000,
+      "updated": 1777273200000
+    },
+    {
+      "id": "ExploreRelease0031Store",
+      "version": "2.32.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777359600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "d9e675816bd21d16c276a478d039801146a6ce0e",
+      "committed": 1777168800000,
+      "created": 1777359600000,
+      "updated": 1777359600000
+    },
+    {
+      "id": "ExploreRelease0032Store",
+      "version": "1.10.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777500000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "3cb9fa3e41afc730e08b4f3e9103778cff8678e0",
+      "committed": 1777428000000,
+      "created": 1777500000000,
+      "updated": 1777500000000
+    },
+    {
+      "id": "ExploreRelease0033Store",
+      "version": "1.22.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777647600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "9e0e7fb7a1e7952faa88de5d3ade5bc51a7ebcdd",
+      "committed": 1777608000000,
+      "created": 1777647600000,
+      "updated": 1777647600000
+    },
+    {
+      "id": "ExploreRelease0034Store",
+      "version": "4.15.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777672800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "18d1fddfea230b2b04bfe8946a998fdf31d4d4f5",
+      "committed": 1777658400000,
+      "created": 1777672800000,
+      "updated": 1777672800000
+    },
+    {
+      "id": "ExploreRelease0035Store",
+      "version": "4.15.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777773600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "03e002d29b10f77f6fbbe071298679c48f2d3557",
+      "committed": 1777658400000,
+      "created": 1777773600000,
+      "updated": 1777773600000
+    },
+    {
+      "id": "ExploreRelease0036Store",
+      "version": "1.10.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "failed",
+      "time": 1777867200000,
+      "notes": "Half of the handhelds didn't start it.",
+      "author": "Ann",
+      "source": "hand",
+      "commit": "f06d0408c1a4bad52ecef3f4ff6276eb8a6cfc8d",
+      "committed": 1777428000000,
+      "created": 1777867200000,
+      "updated": 1777867200000
+    },
+    {
+      "id": "ExploreRelease0037Store",
+      "version": "1.22.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777874400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "eeee04c54bfedebadab7d34de8735b2aec8595b9",
+      "committed": 1777608000000,
+      "created": 1777874400000,
+      "updated": 1777874400000
+    },
+    {
+      "id": "ExploreRelease0038Store",
+      "version": "2.33.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778079600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "444a8d9d5707c6c8072c2033dad59cd49842a312",
+      "committed": 1778054400000,
+      "created": 1778079600000,
+      "updated": 1778079600000
+    },
+    {
+      "id": "ExploreRelease0039Store",
+      "version": "4.16.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778151600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "35548f4c4e8d2388c064c6acf57ed3c16d389ec6",
+      "committed": 1778137200000,
+      "created": 1778151600000,
+      "updated": 1778151600000
+    },
+    {
+      "id": "ExploreRelease0040Store",
+      "version": "3.10.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778162400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "b3160efb821456d3c2ca0d32531836dec05d8487",
+      "committed": 1778130000000,
+      "created": 1778162400000,
+      "updated": 1778162400000
+    },
+    {
+      "id": "ExploreRelease0041Store",
+      "version": "2.33.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778292000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "98281409246acda2de797172b648cb3c26184997",
+      "committed": 1778054400000,
+      "created": 1778292000000,
+      "updated": 1778292000000
+    },
+    {
+      "id": "ExploreRelease0042Store",
+      "version": "4.16.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "failed",
+      "time": 1778299200000,
+      "notes": "The pages came up without pictures.",
+      "author": "Ben",
+      "source": "hand",
+      "commit": "96a911ee76c4ec6e8b7235cb9f59b7fa0830e2c3",
+      "committed": 1778137200000,
+      "created": 1778299200000,
+      "updated": 1778299200000
+    },
+    {
+      "id": "ExploreRelease0043Store",
+      "version": "4.16.1",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778310000000,
+      "notes": "Pictures are found again.",
+      "author": "Ben",
+      "source": "hand",
+      "commit": "96a911ee76c4ec6e8b7235cb9f59b7fa0830e2c3",
+      "committed": 1778306400000,
+      "created": 1778310000000,
+      "updated": 1778310000000
+    },
+    {
+      "id": "ExploreRelease0044Store",
+      "version": "3.10.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778392800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "833615fbd558b4dd4975694f7535b5218370a9f9",
+      "committed": 1778130000000,
+      "created": 1778392800000,
+      "updated": 1778392800000
+    },
+    {
+      "id": "ExploreRelease0045Store",
+      "version": "4.17.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778734800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bc25a19e0d1232863d81f9ceb3d96f68f701158e",
+      "committed": 1778720400000,
+      "created": 1778734800000,
+      "updated": 1778734800000
+    },
+    {
+      "id": "ExploreRelease0046Store",
+      "version": "4.17.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778824800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "297223e18a78e676a618ab26152cf6300134902f",
+      "committed": 1778720400000,
+      "created": 1778824800000,
+      "updated": 1778824800000
+    },
+    {
+      "id": "ExploreRelease0047Store",
+      "version": "0.11.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778893200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "9b3ba6c6a0d133d009e4cf72bb4db6be651e3f4c",
+      "committed": 1778871600000,
+      "created": 1778893200000,
+      "updated": 1778893200000
+    },
+    {
+      "id": "ExploreRelease0048Store",
+      "version": "0.11.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779073200000,
+      "author": "Ann",
+      "source": "hand",
+      "created": 1779073200000,
+      "updated": 1779073200000
+    },
+    {
+      "id": "ExploreRelease0049Store",
+      "version": "2.34.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779094800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "7157adac02ad075fdfdcba2c392782091fcf0010",
+      "committed": 1779069600000,
+      "created": 1779094800000,
+      "updated": 1779094800000
+    },
+    {
+      "id": "ExploreRelease0050Store",
+      "version": "1.23.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779181200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "5f63b1259ee6abe9f306e95725f29272b8f62e1b",
+      "committed": 1779141600000,
+      "created": 1779181200000,
+      "updated": 1779181200000
+    },
+    {
+      "id": "ExploreRelease0051Store",
+      "version": "4.18.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779213600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "d8a8300a717c45caf926d7e73ebeb34a3264df5f",
+      "committed": 1779199200000,
+      "created": 1779213600000,
+      "updated": 1779213600000
+    },
+    {
+      "id": "ExploreRelease0052Store",
+      "version": "3.11.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779246000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "51ecb2180c11e4c40056ab77578adca12bd390a3",
+      "committed": 1779213600000,
+      "created": 1779246000000,
+      "updated": 1779246000000
+    },
+    {
+      "id": "ExploreRelease0053Store",
+      "version": "2.34.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "taken-back",
+      "time": 1779249600000,
+      "back": 1779252600000,
+      "notes": "Orders with two addresses were refused.",
+      "author": "Ann",
+      "source": "hand",
+      "commit": "d12d310ab53ef42a56d30da3cc1353001cdfdd39",
+      "committed": 1779069600000,
+      "created": 1779249600000,
+      "updated": 1779252600000
+    },
+    {
+      "id": "ExploreRelease0054Store",
+      "version": "4.18.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779350400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bc3b35fd662ce07ec1cf00808b0034667a383d9a",
+      "committed": 1779199200000,
+      "created": 1779350400000,
+      "updated": 1779350400000
+    },
+    {
+      "id": "ExploreRelease0055Store",
+      "version": "1.23.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779350400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bc3b35fd662ce07ec1cf00808b0034667a383d9a",
+      "committed": 1779141600000,
+      "created": 1779350400000,
+      "updated": 1779350400000
+    },
+    {
+      "id": "ExploreRelease0056Store",
+      "version": "1.11.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779379200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "b63f361857956af9728271e42f43e75e829aa249",
+      "committed": 1779307200000,
+      "created": 1779379200000,
+      "updated": 1779379200000
+    },
+    {
+      "id": "ExploreRelease0057Store",
+      "version": "3.11.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779523200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "985339c7d6a02479e71379d664964cb92c8699b0",
+      "committed": 1779213600000,
+      "created": 1779523200000,
+      "updated": 1779523200000
+    },
+    {
+      "id": "ExploreRelease0058Store",
+      "version": "1.11.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779688800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "75ea3facf4b949a85f5f33d3551b80cdfcbc5c9a",
+      "committed": 1779307200000,
+      "created": 1779688800000,
+      "updated": 1779688800000
+    },
+    {
+      "id": "ExploreRelease0059Store",
+      "version": "4.19.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779771600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "e4b5c433e7c5decc1c0d00d1cd5e1ad7a4d73e0f",
+      "committed": 1779757200000,
+      "created": 1779771600000,
+      "updated": 1779771600000
+    },
+    {
+      "id": "ExploreRelease0060Store",
+      "version": "4.19.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779850800000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "d440c3c831a55a58823e6ba3d1183e825be5d2ee",
+      "committed": 1779757200000,
+      "created": 1779850800000,
+      "updated": 1779850800000
+    },
+    {
+      "id": "ExploreRelease0061Store",
+      "version": "2.35.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780005600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "341649fe1c374c3cf824da1b640406fad8f6b016",
+      "committed": 1779980400000,
+      "created": 1780005600000,
+      "updated": 1780005600000
+    },
+    {
+      "id": "ExploreRelease0062Store",
+      "version": "2.35.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780207200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "0a3250e37e131fcbce1cc4d4e1ddd24593a770da",
+      "committed": 1779980400000,
+      "created": 1780207200000,
+      "updated": 1780207200000
+    },
+    {
+      "id": "ExploreRelease0063Store",
+      "version": "4.20.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780250400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "013852a04c2ff210d7b1d9ea5843563ae03b07df",
+      "committed": 1780236000000,
+      "created": 1780250400000,
+      "updated": 1780250400000
+    },
+    {
+      "id": "ExploreRelease0064Store",
+      "version": "4.20.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780376400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "6709d5bb455954609ce4e0fe46eb7cb854e98059",
+      "committed": 1780236000000,
+      "created": 1780376400000,
+      "updated": 1780376400000
+    },
+    {
+      "id": "ExploreRelease0065Store",
+      "version": "3.12.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780408800000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "e04e57c8dfeef35aa414af8e5fb79d904e58319d",
+      "committed": 1780376400000,
+      "created": 1780408800000,
+      "updated": 1780408800000
+    },
+    {
+      "id": "ExploreRelease0066Store",
+      "version": "1.24.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780585200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "3ba6dd5d318f4bd41ec5ab10add62c4271b2da49",
+      "committed": 1780545600000,
+      "created": 1780585200000,
+      "updated": 1780585200000
+    },
+    {
+      "id": "ExploreRelease0067Store",
+      "version": "3.12.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780628400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "32acdf19ffac1e19285ac526243bb8b6be46714e",
+      "committed": 1780376400000,
+      "created": 1780628400000,
+      "updated": 1780628400000
+    },
+    {
+      "id": "ExploreRelease0068Store",
+      "version": "1.24.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780801200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "0ec4e2e4701f62144d9f3e7bfdd1d1097094cd63",
+      "committed": 1780545600000,
+      "created": 1780801200000,
+      "updated": 1780801200000
+    },
+    {
+      "id": "ExploreRelease0069Store",
+      "version": "4.21.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780833600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "880964f20ab5010e54cf120c169dfa606a037ea7",
+      "committed": 1780819200000,
+      "created": 1780833600000,
+      "updated": 1780833600000
+    },
+    {
+      "id": "ExploreRelease0070Store",
+      "version": "4.21.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780902000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "f9d2e7d7210d4e68b89b3658bcbebaeecded2dc5",
+      "committed": 1780819200000,
+      "created": 1780902000000,
+      "updated": 1780902000000
+    },
+    {
+      "id": "ExploreRelease0071Store",
+      "version": "2.36.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781020800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "61236a358fdc8cd3d1e55413c255ec2fe0830d14",
+      "committed": 1780995600000,
+      "created": 1781020800000,
+      "updated": 1781020800000
+    },
+    {
+      "id": "ExploreRelease0072Store",
+      "version": "0.12.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781118000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "ccf0ed35979d64a8e664e4c40cba57364ccf20e0",
+      "committed": 1781096400000,
+      "created": 1781118000000,
+      "updated": 1781118000000
+    },
+    {
+      "id": "ExploreRelease0073Store",
+      "version": "1.12.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781154000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "c575ee35db60130844111a809a0ef6ec374a1eba",
+      "committed": 1781082000000,
+      "created": 1781154000000,
+      "updated": 1781154000000
+    },
+    {
+      "id": "ExploreRelease0074Store",
+      "version": "2.36.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781164800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "433770e50ee74b6c46766105f7a85a098a6f047b",
+      "committed": 1780995600000,
+      "created": 1781164800000,
+      "updated": 1781164800000
+    },
+    {
+      "id": "ExploreRelease0075Store",
+      "version": "0.12.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781240400000,
+      "author": "Ann",
+      "source": "hand",
+      "created": 1781240400000,
+      "updated": 1781240400000
+    },
+    {
+      "id": "ExploreRelease0076Store",
+      "version": "4.22.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781287200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "29c8720d5ee3993db52d00ed71c801a90e113060",
+      "committed": 1781272800000,
+      "created": 1781287200000,
+      "updated": 1781287200000
+    },
+    {
+      "id": "ExploreRelease0077Store",
+      "version": "4.22.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781402400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "11d875a1ec85c842790a9c7c02d6bc8baf9ac319",
+      "committed": 1781272800000,
+      "created": 1781402400000,
+      "updated": 1781402400000
+    },
+    {
+      "id": "ExploreRelease0078Store",
+      "version": "3.13.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781492400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "7f24fae569ec814be1a14dd3642a4353b9ce3db9",
+      "committed": 1781460000000,
+      "created": 1781492400000,
+      "updated": 1781492400000
+    },
+    {
+      "id": "ExploreRelease0079Store",
+      "version": "1.12.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781510400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "fb677b5127cdd87b8fef73b1aad48aaf6f0bbca6",
+      "committed": 1781082000000,
+      "created": 1781510400000,
+      "updated": 1781510400000
+    },
+    {
+      "id": "ExploreRelease0080Store",
+      "version": "3.13.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781758800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "47ca02bd38f38db5c4e8faad139c58cde75c6105",
+      "committed": 1781460000000,
+      "created": 1781758800000,
+      "updated": 1781758800000
+    },
+    {
+      "id": "ExploreRelease0081Store",
+      "version": "4.23.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781766000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "464b03a28b4db19a71e1bf05fcad458bc974fa30",
+      "committed": 1781751600000,
+      "created": 1781766000000,
+      "updated": 1781766000000
+    },
+    {
+      "id": "ExploreRelease0082Store",
+      "version": "2.37.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781906400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "a91e885f612b5bb48ff664cbbd7734878254a502",
+      "committed": 1781881200000,
+      "created": 1781906400000,
+      "updated": 1781906400000
+    },
+    {
+      "id": "ExploreRelease0083Store",
+      "version": "4.23.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781928000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "a4a187950039c24a93b111d678a9fac1a89e7084",
+      "committed": 1781751600000,
+      "created": 1781928000000,
+      "updated": 1781928000000
+    },
+    {
+      "id": "ExploreRelease0084Store",
+      "version": "2.37.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1782097200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "01790c6cc77ff6df62792dffddb7a53469e08004",
+      "committed": 1781881200000,
+      "created": 1782097200000,
+      "updated": 1782097200000
+    },
+    {
+      "id": "ExploreRelease0085Store",
+      "version": "1.25.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1782118800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "fcfc0ecb2e8e628e6743b60a98ea62ef102a4b87",
+      "committed": 1782079200000,
+      "created": 1782118800000,
+      "updated": 1782118800000
+    },
+    {
+      "id": "ExploreRelease0086Store",
+      "version": "1.25.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1782277200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "dc12141c8a4d63d834b66baea05eaa45fe477545",
+      "committed": 1782079200000,
+      "created": 1782277200000,
+      "updated": 1782277200000
+    },
+    {
+      "id": "ExploreRelease0087Store",
+      "version": "4.24.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1782349200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "cd1c15cb81d2c098edef1227bb07e132d33d70f8",
+      "committed": 1782334800000,
+      "created": 1782349200000,
+      "updated": 1782349200000
+    },
+    {
+      "id": "ExploreRelease0088Store",
+      "version": "3.14.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        },
+        {
+          "id": "AHBEsVNh7nCzmAl3KF0El",
+          "name": "Goods index"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "under-way",
+      "time": 1782550800000,
+      "notes": "Goods are found by what they're made of too.\n\nThe index is built anew, which takes until the evening.",
+      "author": "Ann",
+      "source": "hand",
+      "created": 1782550800000,
+      "updated": 1782550800000
     }
   ]
 }
