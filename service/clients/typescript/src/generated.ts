@@ -1259,7 +1259,9 @@ export type LandscapeSummaryPage = {
 
 export type LandscapeTechnologyFields = {
   description?: string | null;
+  docs?: string | null;
   name?: string | null;
+  news?: string | null;
   url?: string | null;
 };
 
@@ -1502,8 +1504,12 @@ export type NewLandscape = {
 /** One that a landscape gets for itself. It has no picture. */
 export type NewLandscapeTechnology = {
   description?: string;
+  /** Where its documentation is. */
+  docs?: string;
   id?: string | null;
   name: string;
+  /** Where it says what's new in it. */
+  news?: string;
   url?: string;
 };
 
@@ -2338,10 +2344,14 @@ export type TeamMember = {
 export type Technology = {
   custom?: boolean;
   description?: string;
+  /** Where its documentation is. */
+  docs?: string;
   /** A file id if it's custom, and else the name of an icon that comes with the app. */
   icon?: string;
   id: string;
   name: string;
+  /** Where it says what's new in it. */
+  news?: string;
   url?: string;
 };
 

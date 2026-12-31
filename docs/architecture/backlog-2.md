@@ -17,47 +17,48 @@ it isn't needed. The behaviour is described here in other words, and is built an
 
 ### What IcePanel has and this hadn't
 
-About 450 things that its documentation says were looked for. About 400 were here. These weren't, or only partly:
+About 450 things that its documentation says were looked for. About 400 were here. These weren't, or only partly. The tests are in `tests/architecture_gaps.rs`, and those with a server
+in `service/tests/gaps.rs`:
 
 | | What | State |
 |---|---|---|
 | G01 | The shape of new lines that an admin sets is what new lines get. It was kept, and nothing used it | done |
-| G02 | An object of another domain says on the diagram which one that is | next |
-| G03 | Round buttons at the edges of an object, to draw a connection from there | next |
-| G04 | Pointing at the mark for going in lists the diagrams in there | next |
-| G05 | The connections of an object at its side: direct, lower, in and out | next |
-| G06 | Sender and receiver can be changed at the side, also of a connection that's on no diagram | next |
-| G07 | The dependencies of a queue or topic have what goes through it | next |
-| G08 | What's known of a dependency can be changed where it's shown | next |
-| G09 | The list for adding objects can be narrowed: on this diagram, inside of this, other domains | next |
-| G10 | Diagrams that were seen or changed last, in the menu on a diagram | next |
-| G11 | A diagram's own menu makes a copy of it, moves it, and says when it was changed | next |
-| G12 | Another click on the name of what's selected renames it | next |
-| G13 | The short text says when it gets too long for a diagram | next |
-| G14 | Objects in order of their tags | next |
-| G15, G16 | Diagrams and flows in order of who worked on them, and of how often they were seen and changed in a time | next |
-| G17 | A flow is copied as text, PlantUML or Mermaid from the list | next |
-| G18 | What's pinned is so for everybody on a shared landscape | next |
-| G19 | What everybody saw and changed most is on the overview in the app | next |
-| G20, G21, D05 | A number for how complete and how right a landscape is | next |
+| G02 | An object of another domain says on the diagram which one that is | done: [how](guide.md#objects), `others_say_which_domain_they_are_of` |
+| G03 | Round buttons at the edges of an object, to draw a connection from there | done: [how](guide.md#connections), `a_line_begins_beside_an_object` |
+| G04 | Pointing at the mark for going in lists the diagrams in there | done: [how](guide.md#going-into-things), `the_diagrams_inside_are_listed_at_the_mark` |
+| G05 | The connections of an object at its side: direct, lower, in and out | done: [how](guide.md#the-side), `the_connections_of_an_object_are_at_its_side` |
+| G06 | Sender and receiver can be changed at the side, also of a connection that's on no diagram | done: [how](guide.md#the-side), `the_ends_of_a_connection_are_chosen_at_its_side` |
+| G07 | The dependencies of a queue or topic have what goes through it | done: [how](guide.md#finding-things), `a_queue_has_what_goes_through_it` |
+| G08 | What's known of a dependency can be changed where it's shown | done: [how](guide.md#finding-things), `a_queue_has_what_goes_through_it` |
+| G09 | The list for adding objects can be narrowed: on this diagram, inside of this, other domains | done: [how](guide.md#objects), `others_say_which_domain_they_are_of` |
+| G10 | Diagrams that were seen or changed last, in the menu on a diagram | done: [how](guide.md#going-into-things), `the_menu_on_a_diagram_leads_on` |
+| G11 | A diagram's own menu makes a copy of it, moves it, and says when it was changed | done: [how](guide.md#going-into-things), `the_menu_on_a_diagram_leads_on` |
+| G12 | Another click on the name of what's selected renames it | done: [how](guide.md#the-side), `another_click_on_the_name_renames` |
+| G13 | The short text says when it gets too long for a diagram | done: [how](guide.md#the-side), `a_caption_says_when_it_is_too_long` |
+| G14 | Objects in order of their tags | done: [how](inventory.md#finding-things), `the_table_of_objects_goes_by_tags_and_keys` |
+| G15, G16 | Diagrams and flows in order of who worked on them, and of how often they were seen and changed in a time | done: [how](guide.md#by-use-and-people), `diagrams_and_flows_go_by_use_and_people` |
+| G17 | A flow is copied as text, PlantUML or Mermaid from the list | done: [how](flows.md#all-flows), `diagrams_and_flows_go_by_use_and_people` |
+| G18 | What's pinned is so for everybody on a shared landscape | done: [how](working-together.md#what-everybody-does), `pins_are_for_everybody` |
+| G19 | What everybody saw and changed most is on the overview in the app | done: [how](working-together.md#what-everybody-does), `the_overview_has_what_everybody_did` |
+| G20, G21, D05 | A number for how complete and how right a landscape is | done: [how](comments.md#two-numbers), `it_is_said_how_complete_and_how_right_it_is` |
 | G22 | Links to code are checked, and it's said when what they lead to is gone | later, with D01 |
-| G23 | `Esc` and `Shift` in tables | next |
-| G24 | What's selected in the model viewer can be changed there | next |
-| G25 | What a domain is about is in the list of domains | next |
-| G26 | Tags and groups are made where they're used | next |
-| G28 | A technology has addresses for its documentation and its news as well | next |
-| G29 | It asks when a technology is odd at that level | next |
+| G23 | `Esc` and `Shift` in tables | done: [how](inventory.md#finding-things), `the_table_of_objects_goes_by_tags_and_keys` |
+| G24 | What's selected in the model viewer can be changed there | done: [how](guide.md#finding-things), `the_model_viewer_changes_what_is_selected` |
+| G25 | What a domain is about is in the list of domains | done: [how](guide.md#finding-things), `domains_say_what_they_are_about` |
+| G26 | Tags and groups are made where they're used | done: [how](knowledge.md#tags), `tags_and_groups_are_made_where_they_are_used` |
+| G28 | A technology has addresses for its documentation and its news as well | done: [how](knowledge.md#technologies), `technologies_have_addresses_and_a_place` |
+| G29 | It asks when a technology is odd at that level | done: [how](knowledge.md#technologies), `technologies_have_addresses_and_a_place` |
 | G30 | A technology is filled in from its web page | later |
-| G31 | The titles of all steps are on the diagram, if that's wanted | next |
-| G32 | A key goes from changing a flow to playing it and back | next |
-| G33, G34 | An import is offered where there's little yet, and at the tables | next |
-| G35 | Files made with IcePanel's own instructions have their technologies and icons | next |
+| G31 | The titles of all steps are on the diagram, if that's wanted | done: [how](flows.md#playing), `a_flow_has_titles_on_the_diagram_and_a_key` |
+| G32 | A key goes from changing a flow to playing it and back | done: [how](flows.md#playing), `a_flow_has_titles_on_the_diagram_and_a_key` |
+| G33, G34 | An import is offered where there's little yet, and at the tables | done: [how](exchange.md#where-theres-little-yet), `an_import_is_offered_and_has_its_technologies` |
+| G35 | Files made with IcePanel's own instructions have their technologies and icons | done: [how](exchange.md#icepanel), `an_import_is_offered_and_has_its_technologies` |
 | G36 | The server hands out the schema, for editors of YAML: [where](exchange.md) | done |
-| G37, G38 | More columns in CSV: links, and more of both ends of a connection | next |
-| G39 | How many comments are open on a diagram, in its bar | next |
-| G40 | A pinned comment shows its text on the diagram | next |
-| G41 | A new link opens where whoever made it was looking | next |
-| G42, G43 | The people of a team at an object, and inviting somebody from a landscape | next |
+| G37, G38 | More columns in CSV: links, and more of both ends of a connection | done: [how](exchange.md#tables), `tables_say_more_at_their_end`, `links_to_objects_lead_there` |
+| G39 | How many comments are open on a diagram, in its bar | done: [how](comments.md#on-a-diagram), `open_comments_are_counted_and_pinned_ones_are_read` |
+| G40 | A pinned comment shows its text on the diagram | done: [how](comments.md#on-a-diagram), `open_comments_are_counted_and_pinned_ones_are_read` |
+| G41 | A new link opens where whoever made it was looking | done: [how](links.md#making-and-revoking-them), `a_new_link_opens_where_its_maker_is` |
+| G42, G43 | The people of a team at an object, and inviting somebody from a landscape | done: [how](working-together.md#people-of-a-team), `teams_have_people_and_others_are_invited` |
 | G44 | Somebody who isn't an admin can look after bills | done |
 | G45 | People are filtered by more than their name | done |
 | G46 | A shared landscape is copied within its organization with one button | done |
@@ -90,5 +91,8 @@ About 450 things that its documentation says were looked for. About 400 were her
 | D09 | Sessions of coding agents: who works on what, what they have to know, and what they left | later |
 | D10 | Boards that several people draw on, on the server | later |
 | D11 | Messages for Slack, Teams and Discord | later. Their own bots need accounts there |
+
+**What's left of those that are done:** pins and the two numbers aren't in the API yet. The technologies of an organization have one address each, and only those of a landscape have three. Whether files from IcePanel's own
+instructions are read as they are wasn't tried, as [their schema isn't known](exchange.md#icepanel).
 
 **Not made here:** agents that are run by the server and pay-as-you-go for AI, which are the business of whoever hosts it for others. Datadog, New Relic, PagerDuty and the like can only be tried with accounts there.

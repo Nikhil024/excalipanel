@@ -16,6 +16,8 @@ mod diagrams;
 mod dialogs;
 mod docs;
 mod drafts;
+mod edges;
+mod everybody;
 pub mod film;
 mod environments;
 mod filters;
@@ -39,6 +41,7 @@ mod pages;
 mod playback;
 mod relations;
 mod review;
+mod scores;
 mod search;
 mod shapes;
 pub mod share_links;
@@ -52,6 +55,8 @@ mod templates;
 pub mod timelapse;
 mod told;
 mod viewer;
+mod ways;
+mod worked;
 
 pub(crate) use c4::{speak, subtype_word};
 pub(crate) use canvas::{kind_icon, kind_word, shown_icon};
@@ -64,6 +69,7 @@ pub use autoplay::{SPEEDS, time_for};
 pub use choose::{Chooser, Goal};
 pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;
+pub use everybody::Inviting;
 pub use drafts::{DraftDialog, DraftsPage, Merging};
 pub use history::{HistoryDialog, HistoryPage, Which};
 pub use give::{Format, Giving};
@@ -157,6 +163,13 @@ pub struct Panels {
     pub timelapse: timelapse::Timelapses,
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
+    pub(crate) worked: worked::Worked,
+    /// The team whose people are shown at an object.
+    pub(crate) open_team: Option<Id>,
+    /// How complete and how right it was the last time.
+    pub(crate) scored: scores::Scored,
+    /// An invitation that's on its way.
+    inviting: Option<everybody::Coming>,
     pub importing: Importing,
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,
@@ -189,6 +202,12 @@ pub struct Panels {
     pub(crate) differed: std::cell::RefCell<HashMap<String, Arc<Vec<crate::architecture::history::Difference>>>>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
+    /// The diagrams inside an object, while its mark is pointed at.
+    pub inside_list: edges::InsideList,
+    /// The name that was clicked once more, where, and when.
+    pub(crate) name_clicked: Option<(Id, egui::Pos2, f64)>,
+    /// Whether the line that's drawn began at a button beside an object, so that the tool is only for that one.
+    pub(crate) from_edge: bool,
     /// Whether the copies that turn up on the diagram are to be objects of their own.
     pub(crate) cloning: bool,
     pub objects: objects::Objects,

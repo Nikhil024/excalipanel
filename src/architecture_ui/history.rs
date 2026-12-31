@@ -140,6 +140,8 @@ pub(super) fn field_word(f: &str) -> String {
         "teams" => t("arch.teams", "Teams").into(),
         "technologies" => t("arch.technologies", "Technologies").into(),
         "links" => t("arch.links", "Links").into(),
+        "docs" => t("arch.its_docs", "Address of its documentation").into(),
+        "news" => t("arch.its_news", "Address of what's new").into(),
         "groups" => t("arch.groups", "Groups").into(),
         "from" | "to" => t("arch.ends", "Ends").into(),
         "via" => t("arch.via", "Goes through").into(),

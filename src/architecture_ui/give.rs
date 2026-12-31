@@ -7,7 +7,7 @@ use crate::architecture::overlay::Overlay;
 use crate::architecture::dynamic::{self, Told};
 use crate::architecture::picture::{self, Look, Shown};
 use crate::architecture::{flow_text, flows, mermaid_dynamic, mermaid_of, report, report_pdf};
-use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKind, Scope, Session, Showing, as_drawing, connections_csv, dependencies_json, objects_csv};
+use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKind, Scope, Session, Showing, as_drawing, connections_csv, dependencies_json, objects_csv_at};
 use crate::export::Paper;
 use crate::lang::{fill, t, visual};
 use crate::model::now_ms;
@@ -274,7 +274,7 @@ impl App {
                 let e = Export { model: m, project: &s.project().id, revision, label: if other { label.clone() } else { String::new() }, scope: g.scope.clone(), redact: g.redact, time: now_ms() };
                 serde_json::to_string_pretty(&e.run().ok_or_else(no_such)?).map_err(|e| e.to_string())?
             }
-            Format::Objects => objects_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
+            Format::Objects => objects_csv_at(m, graph, &g.scope, g.redact, self.address_of().as_deref()).ok_or_else(no_such)?,
             Format::Connections => connections_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
             Format::Dependencies => {
                 let mut v = dependencies_json(m, graph, &g.scope, g.redact).ok_or_else(no_such)?;

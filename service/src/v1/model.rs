@@ -13,7 +13,7 @@ use excalidraw_rs::architecture::context::About;
 use excalidraw_rs::architecture::inventory::{Filter, Finder, Want};
 use excalidraw_rs::architecture::{
     Code, Command, Connection, Direction, Domain, Error as Wrong, Graph, Id, Kind, Link, Model, Object, ObjectKind, Cell, Environment, Record, Scope, Status, Subtype, compared, connections_csv, dependencies,
-    dependencies_json, objects_csv, plain_name, plan, retarget, tools::effect,
+    dependencies_json, objects_csv_at, plain_name, plan, retarget, tools::effect,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -505,6 +505,11 @@ fn table(c: &Call, mime: &'static str, name: &str, f: impl Fn(&Model, &Graph, &S
     Ok(Answer::file(mime, name, f(&m, &Graph::new(&m), &scope).ok_or(Error::NotFound)?).of_revision(r))
 }
 
+/// Where the landscape that's asked about is, for people who may see it.
+fn at_landscape(c: &Call) -> String {
+    format!("{}/landscapes/{}", c.s.config.address, c.id("landscape").unwrap_or_default())
+}
+
 /// What an AI would write about a connection. Who may, and whether the organization wants that, comes before anything else, so that's
 /// the same whatever is asked about.
 fn suggest(c: &Call) -> Result<Answer> {
@@ -683,7 +688,7 @@ pub fn operations() -> Vec<Operation> {
             .like(&["model/connections/generate-description"]).body::<SuggestDescription>().gives::<SuggestedDescription>().at().does(suggest),
         // ---------------------------------------------------------------- tables
         op(Method::GET, "/landscapes/{landscape}/objects.csv", "objects.csv", "Gives a table with a row for each object").like(&["model/objects/export/csv"]).counts_as(Meter::Export)
-            .query::<TablePart>().gives_file(&["text/csv"]).at().does(|c| table(c, "text/csv", "objects.csv", |m, g, s| objects_csv(m, g, s, true).map(String::into_bytes))),
+            .query::<TablePart>().gives_file(&["text/csv"]).at().does(|c| table(c, "text/csv", "objects.csv", |m, g, s| objects_csv_at(m, g, s, true, Some(&at_landscape(c))).map(String::into_bytes))),
         op(Method::GET, "/landscapes/{landscape}/connections.csv", "connections.csv", "Gives a table with a row for each connection").like(&["model/connections/export/csv"]).counts_as(Meter::Export)
             .query::<TablePart>().gives_file(&["text/csv"]).at().does(|c| table(c, "text/csv", "connections.csv", |m, g, s| connections_csv(m, g, s, true).map(String::into_bytes))),
         op(Method::GET, "/landscapes/{landscape}/dependencies.json", "objects.dependenciesJson", "Gives what each object needs and what needs it, all at once")

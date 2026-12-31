@@ -58,6 +58,27 @@ Teams and technologies of [your organization](organizations.md) are offered alon
 **Open in the app** on the pages of the server is a link that begins with `excalipanel://`. If you aren't signed in at that server, the app shows you its address and
 asks first. Any page can have such a link, so look at the address.
 
+### People of a team
+
+A click on a team at an object shows who's in it, with what they may do. Admins also see the mail addresses, to copy one. On the page **Teams**, admins put people in and take them out.
+A team that's only a name in this landscape has nobody in it.
+
+![Who's in a team](screenshots/699-who-is-in-a-team.png)
+
+### Inviting somebody
+
+**Invite somebody…**, in the menu next to the name of the landscape, asks for a mail address and what they may do. They only get this landscape. If the server sends no mail, there's an address
+to pass on. It's there for admins, and for editors if the organization lets them.
+
+## What everybody does
+
+- **Pins** are for everybody. Whoever may change the landscape says what's pinned and in which order, and others see it at once. It's kept beside the landscape: it's no change of it, isn't in its history, and
+  needs a connection. A file has the pins of whoever uses this computer. What you had pinned yourself on a shared landscape before stays on your computer, and is only used with a server that's older
+- **Used most** on the overview is what everybody opened and changed in the time that's chosen, and by how many people. Diagrams and flows can be sorted by it
+
+![Pinned for everybody](screenshots/697-pinned-for-everybody.png)
+![What everybody did](screenshots/698-what-everybody-did.png)
+
 ## Getting a file there, and back
 
 **Publish to a server…** in the menu next to the name shows what goes where before anything is sent. Your file stays as it is, and goes on by itself.

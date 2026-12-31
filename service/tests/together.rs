@@ -434,7 +434,7 @@ fn links_for_others_are_made() {
     app::push(&mut ann, "Make the link");
     until(&mut ann, "its address", |h| h.state().architecture.links.address().is_some() && h.state().architecture.links.list().len() == 1);
     app::shot(&mut ann, "389-its-address");
-    let address = ann.state().architecture.links.address().unwrap().to_string();
+    let address = ann.state().architecture.links.address().unwrap().split('#').next().unwrap().to_string();
     assert!(address.starts_with(&format!("{}/view/", t.s.address)));
     let ask = |p: &str| http("GET", &format!("{address}{p}"), &[], None).status;
     assert_eq!((ask(""), ask("/about")), (200, 401), "the page is there, and asks for the password");

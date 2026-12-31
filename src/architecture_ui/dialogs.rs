@@ -29,6 +29,8 @@ pub enum ArchitectureDialog {
     /// Servers, and the landscapes that are shared there.
     Sharing(super::sharing::SharingDialog),
     Draft(super::DraftDialog),
+    /// Somebody who's to come to the organization that has the landscape.
+    Invite(super::Inviting),
     /// What becomes of the steps that a change harms.
     Mend(super::mend::Mending),
     /// What to export, and how.
@@ -185,6 +187,7 @@ impl App {
             ArchitectureDialog::History(d) => self.history_dialog(ui, d),
             ArchitectureDialog::Sharing(d) => self.sharing_dialog(ui, d),
             ArchitectureDialog::Draft(d) => self.draft_dialog(ui, d),
+            ArchitectureDialog::Invite(d) => self.invite_dialog(ui, d),
             ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
             ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),
             ArchitectureDialog::Templates(t) => self.templates_dialog(ui, t),

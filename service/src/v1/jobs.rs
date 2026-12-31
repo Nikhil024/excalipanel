@@ -19,7 +19,7 @@ use axum::http::Method;
 use excalidraw_rs::architecture::overlay::{About, Facet, Overlay};
 use excalidraw_rs::architecture::shared::{Deed, Request};
 use excalidraw_rs::architecture::{
-    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, connections_csv, dependencies_json, history, objects_csv, picture,
+    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, connections_csv, dependencies_json, history, objects_csv_at, picture,
     read_import, redacted, report, report_pdf, tried, would,
 };
 use excalidraw_rs::export::Paper;
@@ -556,7 +556,7 @@ impl Exporting {
             Kinds::Html => ("text/html; charset=utf-8", "html", report()?.html(m, &files()?).into_bytes()),
             Kinds::Markdown => ("text/markdown; charset=utf-8", "md", report()?.markdown().into_bytes()),
             Kinds::Llms => ("text/plain; charset=utf-8", "txt", report()?.llms().into_bytes()),
-            Kinds::ObjectsCsv => ("text/csv; charset=utf-8", "csv", objects_csv(m, g, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
+            Kinds::ObjectsCsv => ("text/csv; charset=utf-8", "csv", objects_csv_at(m, g, &scope, redact, Some(&format!("{}/landscapes/{landscape}", s.config.address))).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::ConnectionsCsv => ("text/csv; charset=utf-8", "csv", connections_csv(m, g, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::Dependencies => {
                 let mut v = dependencies_json(m, g, &scope, redact).ok_or(Error::NotFound)?;

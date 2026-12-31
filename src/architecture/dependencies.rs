@@ -16,6 +16,8 @@ pub struct Dependency {
     pub outgoing: bool,
     /// Whether it's of something in the object, and not of the object itself.
     pub lower: bool,
+    /// Whether it only goes through the object, such as a queue. See [`through`].
+    pub through: bool,
 }
 
 /// All connections of an object with something outside of it, each once. Direct ones are first, and then it goes by name.
@@ -38,11 +40,37 @@ pub fn dependencies(m: &Model, g: &Graph, object: &str) -> Vec<Dependency> {
                 incoming: !from || two,
                 outgoing: from || two,
                 lower: near != object,
+                through: false,
                 connection: c.clone(),
             });
         }
     }
-    out.sort_by_cached_key(|d| (d.lower, m.path_of(&d.far).to_lowercase(), d.connection.name.to_lowercase(), d.connection.id.clone()));
+    sort(m, &mut out);
+    out
+}
+
+fn sort(m: &Model, all: &mut [Dependency]) {
+    all.sort_by_cached_key(|d| (d.lower, m.path_of(&d.far).to_lowercase(), d.connection.name.to_lowercase(), d.connection.id.clone()));
+}
+
+/// The connections that go through an object, or through something in it, such as those of a queue or a topic. Each is there
+/// twice: as it comes in from its sender, and as it goes out to its receiver.
+pub fn through(m: &Model, g: &Graph, object: &str) -> Vec<Dependency> {
+    let mut out = vec![];
+    for near in g.with_inside(object) {
+        for c in g.through(&near).iter().filter_map(|c| m.connections.get(c)) {
+            // those that begin or end here are listed as such
+            if m.is_within(&c.from, object) || m.is_within(&c.to, object) {
+                continue;
+            }
+            let two = c.direction != Direction::Outgoing;
+            for (far, incoming) in [(&c.from, true), (&c.to, false)] {
+                let (incoming, outgoing) = (incoming || two, !incoming || two);
+                out.push(Dependency { near: near.clone(), far: far.clone(), incoming, outgoing, lower: near != object, through: true, connection: c.clone() });
+            }
+        }
+    }
+    sort(m, &mut out);
     out
 }
 

@@ -11,7 +11,7 @@ use crate::architecture::inventory::{Column, leading_to};
 use crate::architecture::{Flow, Id, Kind, Model, Range, plain_name};
 use crate::icons;
 use crate::lang::{fill, t, visual};
-use crate::ui::{BAD, danger_item, first_button, icon_button, wrapped};
+use crate::ui::{BAD, danger_item, first_button, wrapped};
 use egui::{Rect, RichText, Sense, Ui, vec2};
 use std::sync::Arc;
 
@@ -33,6 +33,12 @@ pub struct FlowIndex {
     pub used: Used,
     /// When it was changed last, by this user.
     pub changed: Range,
+}
+
+/// The domain that a flow's diagram is about.
+fn domain_of(m: &Model, f: &Flow) -> String {
+    let d = m.diagrams.get(&f.diagram).and_then(|d| m.objects.get(&d.scope));
+    d.map(|o| m.place_name(&o.domain)).unwrap_or_default()
 }
 
 impl App {
@@ -72,6 +78,7 @@ impl App {
                     f.changed = r;
                 }
             });
+            self.range_pick(ui, "time of flows");
         });
         ui.add_space(4.0);
         self.split(ui, Self::flows_table, Self::about_flow);
@@ -102,12 +109,20 @@ impl App {
         let Some(m) = self.session().map(|s| s.model().clone()) else { return };
         table.chosen.keep(|id| m.flows.contains_key(id));
         let mut rows = self.listed_flows(&m);
+        let ids: Vec<Id> = rows.iter().map(|f| f.id.clone()).collect();
+        let (people, often) = (self.people_at(), self.how_often(&ids));
+        let often = |id: &Id| often.get(id).copied().unwrap_or_default();
+        let n_people = |id: &Id| people.get(id).map_or(0, |l| l.len());
         rows.sort_by_cached_key(|f| {
             let by = match table.sort.by {
                 Column::Place => plain_name(&m.name_of(Kind::Diagram, &f.diagram)),
                 Column::Steps => format!("{:09}", flows::all(&f.steps).len()),
                 Column::Usage => format!("{:09}", leading_to(&m, &f.id).len()),
                 Column::Changed => format!("{:020}", f.updated.max(f.created).max(0)),
+                Column::Type => plain_name(&domain_of(&m, f)),
+                Column::People => format!("{:09}", n_people(&f.id)),
+                Column::Opened => format!("{:09}", often(&f.id).opened),
+                Column::Edits => format!("{:09}", often(&f.id).changed),
                 _ => String::new(),
             };
             (by, plain_name(&f.name), f.id.clone())
@@ -139,6 +154,10 @@ impl App {
             Col { name: t("arch.steps", "Steps"), width: 62.0, sort: Some(Column::Steps) },
             Col { name: t("arch.used_by", "Used by"), width: 76.0, sort: Some(Column::Usage) },
             Col { name: t("arch.last_change", "Changed"), width: 104.0, sort: Some(Column::Changed) },
+            Col { name: t("arch.people_n", "People"), width: 66.0, sort: Some(Column::People) },
+            Col { name: t("arch.opened_n", "Opened"), width: 68.0, sort: Some(Column::Opened) },
+            Col { name: t("arch.edits_n", "Edits"), width: 58.0, sort: Some(Column::Edits) },
+            Col { name: t("arch.domain", "Domain"), width: -1.0, sort: Some(Column::Type) },
         ];
         let mut chosen = std::mem::take(&mut table.chosen);
         let mut open = None;
@@ -154,12 +173,20 @@ impl App {
             let n = leading_to(&m, &f.id).len();
             cell(ui.painter(), cells[3], &if n == 0 { String::new() } else { n.to_string() }, weak, 12.5);
             cell(ui.painter(), cells[4], &ago(f.updated.max(f.created)), weak, 12.5);
+            for (i, n) in [(5, n_people(&f.id) as u32), (6, often(&f.id).opened), (7, often(&f.id).changed)] {
+                cell(ui.painter(), cells[i], &if n == 0 { String::new() } else { n.to_string() }, weak, 12.5);
+            }
+            cell(ui.painter(), cells[8], &visual(&domain_of(&m, f)), weak, 12.5);
             if resp.clicked() {
                 chosen.only(&f.id);
             }
             if resp.double_clicked() {
                 open = Some(f.id.clone());
             }
+            resp.context_menu(|ui| {
+                ui.set_width(220.0);
+                self.copy_flow_entries(ui, &f.id);
+            });
         });
         table.chosen = chosen;
         self.architecture.flow_index.table = table;
@@ -179,11 +206,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t("arch.flow", "Flow")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let on = self.is_pinned(&f.id);
-                let label = if on { fill("arch.unpin", "Unpin {name}", &[("name", &f.name)]) } else { fill("arch.pin", "Pin {name}", &[("name", &f.name)]) };
-                if icon_button(ui, if on { icons::STAR_FULL } else { icons::STAR }, &label, false, true, 26.0, "").clicked() {
-                    self.toggle_pin(&f.id);
-                }
+                self.pin_button(ui, &f.id, &f.name);
             });
         });
         if self.view {
@@ -201,7 +224,15 @@ impl App {
                 self.show_flow(&f.id, None);
                 self.play_flow(&f.id, None);
             }
+            ui.menu_button(t("arch.copy_as", "Copy as…"), |ui| {
+                ui.set_width(220.0);
+                self.copy_flow_entries(ui, &f.id);
+            });
         });
+        let who = super::worked::names_of(self.people_at().get(&f.id));
+        if !who.is_empty() {
+            wrapped(ui, &visual(&fill("arch.by_people", "By {names}", &[("names", &who)])), |t| t.size(12.0).weak());
+        }
         if let Some(d) = m.diagrams.get(&f.diagram) {
             head(ui, t("arch.diagram", "Diagram"));
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 130.0), Sense::click());

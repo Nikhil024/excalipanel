@@ -49,6 +49,8 @@ enum Out {
     GetImages(Vec<Id>),
     /// A diagram or a flow was opened.
     View(Id),
+    /// It's pinned for everybody, before another one or at the end, or isn't any more.
+    Pin(Id, Option<Id>, bool),
 }
 
 pub struct Line {
@@ -186,7 +188,12 @@ impl Shared {
         let organization = self.organization.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let technologies = self.if_there(&format!("/organizations/{organization}/technologies")).await?;
         let teams = self.if_there(&self.path("/teams")).await?;
-        self.say(Said::Other("talk".into(), json!({ "threads": threads, "people": people, "technologies": technologies, "teams": teams })));
+        // an older server has none, and then everybody has their own
+        let pins = match self.account.ask("GET", &self.path("/pins"), None).await {
+            Err(Trouble::NotThere | Trouble::No(..)) => Value::Null,
+            r => r?,
+        };
+        self.say(Said::Other("talk".into(), json!({ "threads": threads, "people": people, "technologies": technologies, "teams": teams, "pins": pins })));
         Ok(())
     }
 
@@ -245,6 +252,19 @@ impl Shared {
             Out::View(id) => {
                 // it's only counted, so nobody has to know if it isn't
                 let _ = self.account.ask("POST", &self.path("/views"), Some(&json!({ "item": id }))).await;
+                Ok(())
+            }
+            Out::Pin(id, before, off) => {
+                let path = self.path(&format!("/pins/{id}"));
+                let done = if *off { self.account.ask("DELETE", &path, None).await } else { self.account.ask("PUT", &path, Some(&json!({ "before": before }))).await };
+                match done {
+                    Ok(v) => self.say(Said::Other("pins".into(), v)),
+                    Err(e) => {
+                        // as it is there, as it was shown otherwise already
+                        self.say(Said::Other("pins".into(), self.account.ask("GET", &self.path("/pins"), None).await?));
+                        return Err(e);
+                    }
+                }
                 Ok(())
             }
             Out::GetImages(ids) => {
@@ -355,6 +375,10 @@ impl Line {
 
     pub fn view(&self, id: &str) {
         let _ = self.out.send(Out::View(id.into()));
+    }
+
+    pub fn pin(&self, id: &str, before: Option<&str>, off: bool) {
+        let _ = self.out.send(Out::Pin(id.into(), before.map(Into::into), off));
     }
 
     pub fn place(&self, mut v: Value) {

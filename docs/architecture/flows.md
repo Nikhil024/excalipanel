@@ -53,7 +53,14 @@ step has nothing chosen, as nothing new may lead nowhere.
 ![A response while a flow is told](screenshots/76-in-the-dark.png)
 
 `Right` and `Left` go on and back, `Escape` ends it. With `P` it [plays by itself](motion.md#flows), and waits where you have to choose. Any step can be clicked in the list, or by its number on the
-diagram. Buttons show everything instead of dimming the rest, and hide the details and the names of connections.
+diagram. Buttons show everything instead of dimming the rest, and hide the details, the names of connections and the titles on the diagram.
+
+The title of the step is next to its number on the diagram. With everything shown, those of all steps are.
+
+![The title of a step](screenshots/692-the-title-of-a-step.png)
+![All titles](screenshots/693-all-titles.png)
+
+`Alt+P` goes from the steps to playing, beginning at the chosen one, and back to the one that's told. The pencil in the bar does that too. If no flow is open, it plays the first one of the diagram.
 
 - At a choice, take one of the paths. Going on without it takes the one that was taken last, or else the first. The same
   comes after each
@@ -75,8 +82,11 @@ need** shows it as long as the flow is told. Your filters stay as they are, and 
 ![The list of flows](screenshots/140-flow-index.png)
 
 The page **Flows** at the side has those of all diagrams. Sort them, look for those that nothing leads to or that have to be
-mended, or for those you changed lately. Pin one to have it on the overview. The side of an object or a connection lists the
+mended, or for those you changed lately. They also go by the domain, by how many people worked on them, and by how often they were opened and changed in a time.
+**Copy as…** gives one as text, PlantUML or Mermaid. Pin one to have it on the overview. The side of an object or a connection lists the
 flows that tell of it, each leading to the first step that does.
+
+![Copying a flow from the list](screenshots/691-copy-a-flow-from-the-list.png)
 
 ## As a diagram of its own
 

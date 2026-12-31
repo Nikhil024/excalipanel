@@ -140,7 +140,7 @@ impl Cleaner {
             let gone = all - l.len();
             self.out("links", gone);
         }
-        for key in ["url", "link"] {
+        for key in ["url", "docs", "news", "link"] {
             if m.get(key).and_then(Value::as_str).is_some_and(|u| self.text(u) != u) {
                 m.remove(key);
                 self.out("links", 1);

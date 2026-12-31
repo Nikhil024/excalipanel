@@ -78,7 +78,8 @@ async function begin() {
   window.addEventListener("unhandledrejection", (e) => broken(e.reason));
   at("app").hidden = false;
   hear();
-  await app.start(at("app"), landscape, new URLSearchParams(location.search).get("thread") ?? undefined, me.user, me.name, me.email);
+  const asked = new URLSearchParams(location.search);
+  await app.start(at("app"), landscape, asked.get("thread") ?? undefined, asked.get("object") ?? undefined, me.user, me.name, me.email);
   at("message").hidden = true;
   at("app").focus();
 }

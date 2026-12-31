@@ -140,6 +140,8 @@ impl App {
                 self.text_field(ui, of, "name", &tech.name, t("arch.name", "Name"), 1);
                 self.text_field(ui, of, "description", &tech.description, t("arch.description", "Description"), 3);
                 self.text_field(ui, of, "url", &tech.url, t("arch.address", "Address"), 1);
+                self.text_field(ui, of, "docs", &tech.docs, t("arch.docs_address", "Address of its documentation"), 1);
+                self.text_field(ui, of, "news", &tech.news, t("arch.news_address", "Address of what's new"), 1);
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(t("arch.choose_picture", "Choose a picture…")).clicked() {
                         self.architecture.technologies.picture_for = Some(tech.id.clone());
@@ -152,9 +154,7 @@ impl App {
             } else {
                 ui.label(visual(&tech.description));
             }
-            if !tech.url.trim().is_empty() && Self::way(ui, icons::OPEN_LINK, t("arch.open_page", "Open its page"), true) {
-                self.ask_open(&tech.url);
-            }
+            self.technology_ways(ui, tech);
             self.use_ways(ui, &tech.id, Filter { technology: Want::One(tech.id.clone()), ..Default::default() });
             if edit {
                 self.replace_part(ui, tech);
@@ -180,6 +180,15 @@ impl App {
                 if self.carry_out(&format!("Add technology {name}"), vec![Command::Put { record: Record::Technology(Arc::new(new)) }]) {
                     self.architecture.technologies.table.chosen.only(&id);
                 }
+            }
+        }
+    }
+
+    /// Its pages, as far as their addresses are known.
+    fn technology_ways(&mut self, ui: &mut Ui, tech: &Technology) {
+        for (url, name) in [(&tech.url, t("arch.open_page", "Open its page")), (&tech.docs, t("arch.open_docs", "Open its documentation")), (&tech.news, t("arch.open_news", "See what's new"))] {
+            if !url.trim().is_empty() && Self::way(ui, icons::OPEN_LINK, name, true) {
+                self.ask_open(url);
             }
         }
     }

@@ -21,6 +21,14 @@ what. The window only offers what goes together, and never gives more than you a
 - What's outside is only named, and only where something inside leads to it: `references` in the JSON, **Not in here** in a
   document. Everything else is left out
 
+### Tables
+
+Each object has a row, and so has each connection. New columns only ever come at the end:
+
+- Objects end with `link`. On a server it's where people who may see the landscape find the object: `https://…/landscapes/{id}?object={id}`. That page hands it on to the app or
+  the editor in the browser, which go to where it's drawn, or to its row. A file has no address, so the column is empty
+- Connections end with what's known of both ends: `sender_external`, `sender_tags`, `sender_technologies`, and the same for `receiver`
+
 ## Documents
 
 ![A report on paper](screenshots/147-printed.png)
@@ -140,5 +148,22 @@ A file with `modelObjects` and `modelConnections` is read as one of IcePanel's, 
 format.
 
 **That was only tried with files made up for the tests, never with a real one.** So compare the outcome. Domains, objects,
-groups, connections, tags, technologies and teams are taken over. Diagrams and flows aren't, as there's no layout to go by:
+groups, connections, tags (also those within their groups), technologies and teams are taken over. Diagrams and flows aren't, as there's no layout to go by:
 the page counts them, and all fields that it doesn't know.
+
+Files that somebody had an AI make with IcePanel's own instructions name technologies by the ids of IcePanel's catalog, and an icon by `icon.technologyId`:
+
+- A technology that the file describes, in `technologies` or `catalogTechnologies`, has its name and addresses
+- An id that reads like something in our own catalog, such as `NodeJS`, is that
+- Any other id becomes a technology that's called by the id, so that all that use the same one still do. Rename it once, or **replace it everywhere** by another one. The page says how many there are
+- The technology of the icon comes first at the object, which is what gives it its icon here. An icon with a picture is counted and left out
+
+**What isn't known:** what these ids look like, and the schema itself, as its text isn't in the documentation. The field names are those that the documentation mentions, and what its API has in public.
+
+![Technologies by their ids](screenshots/696-technologies-by-their-ids.png)
+
+## Where there's little yet
+
+The overview offers an import as long as a landscape has fewer than 20 objects, 10 connections and 3 diagrams, and you may import. Close it, and it isn't offered there again.
+
+![An import is offered](screenshots/695-an-import-is-offered.png)

@@ -486,6 +486,11 @@ impl Canvas {
         self.edit_text_at(ed, id, Caret::End);
     }
 
+    /// The same, with the cursor where somebody clicked.
+    pub(crate) fn edit_text_from(&mut self, ed: &mut Editor, id: &str, at: Pos2) {
+        self.edit_text_at(ed, id, Caret::At(at));
+    }
+
     /// Edits what a frame is called.
     fn edit_name(&mut self, ed: &mut Editor, id: &str) {
         if let Some(e) = ed.get(id) {
@@ -769,7 +774,7 @@ impl App {
 
     fn rotation_handle(&self) -> Option<Pt> {
         let (b, a) = self.selection_box()?;
-        if self.box_handles().is_empty() || self.ed.selection().iter().any(|e| e.kind == Kind::Frame) {
+        if self.box_handles().is_empty() || self.ed.selection().iter().any(|e| e.kind == Kind::Frame) || self.selected_object().is_some() {
             return None;
         }
         Some(rotate([b.center()[0], b.y1 - self.canvas.px(16.0)], b.center(), a))
@@ -1031,6 +1036,15 @@ impl App {
                     Gesture::Create { id, start: at, from: self.ed.scene.elements.clone() }
                 };
             }
+        }
+    }
+
+    /// Begins what the tool does at a place, for a button that was pressed there and is dragged by now.
+    pub(crate) fn press_at(&mut self, from: Pos2, m: egui::Modifiers, now: Option<Pos2>) {
+        self.press(from, m);
+        if let Some(p) = now {
+            self.canvas.pointer = Some(p);
+            self.drag(p, m);
         }
     }
 
@@ -1652,7 +1666,9 @@ impl App {
                         self.ed.selected = group;
                         if let Some(t) = text.filter(|_| alone && !m.command && !m.alt) {
                             let at = self.canvas.to_screen(start);
-                            self.canvas.edit_text_at(&mut self.ed, &t, Caret::At(at));
+                            if !self.note_name_clicked(&t, at) {
+                                self.canvas.edit_text_at(&mut self.ed, &t, Caret::At(at));
+                            }
                         }
                     }
                     None if !m.shift => self.ed.selected.clear(),

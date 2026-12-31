@@ -386,6 +386,8 @@ fn full_model() -> Model {
     let tag =
         Tag { id: s("t"), name: s("High"), group: s("tg"), color: s("#e03131"), order: 1.0, extra: later() };
     let technology = Technology {
+        docs: "https://docs.example.com".into(),
+        news: "https://example.com/news".into(),
         id: s("rust"),
         name: s("Rust"),
         description: s("Text"),

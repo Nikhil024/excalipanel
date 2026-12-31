@@ -77,6 +77,7 @@ impl App {
             looker(ui, &mut f.text, t("arch.search_connections", "Search connections..."));
             self.domain_pick(ui, "domain of the page");
             f.domain = self.chosen_domain();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.import_button(ui));
         });
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
@@ -152,7 +153,7 @@ impl App {
             Col { name: t("arch.to", "To"), width: -1.5, sort: Some(Column::To) },
             Col { name: t("arch.through_short", "Through"), width: -1.3, sort: Some(Column::Via) },
             Col { name: t("arch.status", "Status"), width: 92.0, sort: Some(Column::Status) },
-            Col { name: t("arch.tags", "Tags"), width: -1.4, sort: None },
+            Col { name: t("arch.tags", "Tags"), width: -1.4, sort: Some(Column::Tags) },
             Col { name: t("arch.diagrams", "Diagrams"), width: 84.0, sort: Some(Column::Usage) },
             Col { name: t("arch.description", "Description"), width: -1.8, sort: Some(Column::Description) },
         ];

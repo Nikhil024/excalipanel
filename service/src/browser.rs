@@ -121,8 +121,8 @@ async fn page(State(s): State<App>, method: Method, headers: HeaderMap, Path(l):
     match on_landscape(&s, &headers, &method, &l, Right::Change).await {
         Ok(_) => framed(Html(e.page.clone()).into_response(), StatusCode::OK),
         Err(Error::SignIn) => {
-            let thread = q.get("thread").and_then(|t| checked(t).ok()).map(|t| format!("%3Fthread%3D{t}")).unwrap_or_default();
-            to_sign_in(&s, &l, &format!("/edit/{l}{thread}"), false).await
+            let about = ["thread", "object"].into_iter().find_map(|k| Some(format!("%3F{k}%3D{}", checked(q.get(k)?).ok()?))).unwrap_or_default();
+            to_sign_in(&s, &l, &format!("/edit/{l}{about}"), false).await
         }
         Err(Error::Sso(o)) => Redirect::to(&format!("/sign-in/saml/{o}?next=/edit/{l}")).into_response(),
         Err(Error::NotAllowed(_)) => says(StatusCode::FORBIDDEN, "You may only look at this", "Your account can’t change this landscape. Whoever looks after your organization can let it.", &[(&format!("/landscapes/{l}"), "To the landscape")]),

@@ -409,6 +409,12 @@ fn all_of<'a>(o: &'a Object, of: &'a Object, list: impl Fn(&'a Object) -> &'a Ve
     own.iter().chain(more.iter().filter(|t| !own.contains(t))).collect()
 }
 
+/// The domain of an object that isn't in the one the diagram is about.
+fn elsewhere<'a>(m: &'a Model, d: &Diagram, o: &Object) -> Option<&'a str> {
+    let here = &m.objects.get(&d.scope)?.domain;
+    m.domains.get(&o.domain).filter(|x| x.id != *here).map(|x| x.name.as_str())
+}
+
 /// What's shown on an object besides its name. Can't be selected, and follows it.
 fn details(m: &Model, files: &Files, o: &Object, has_inside: bool, r: &Element, name: &Element) -> Vec<Element> {
     let mut out: Vec<Element> = vec![];
@@ -435,6 +441,11 @@ fn details(m: &Model, files: &Files, o: &Object, has_inside: bool, r: &Element, 
     let curve = crate::shape::corner_radius(r.width.min(r.height), r);
     let (side, low) = (10.0 + curve * 0.25, 8.0 + curve * 0.0625);
     let lowest = bottom - low - 19.0;
+    if let Some(s) = r.custom(KEY).and_then(|k| k.get("elsewhere")?.as_str()) {
+        // above it, as everything inside is about the object itself
+        let s = format!("in {}", cut(s, 12.0, inner, 1));
+        out.push(text_at("domain", &s, 12.0, FAINT, &|_, h| [r.x + side, r.y - h - 8.0]));
+    }
     // a frame has its name in the corner
     let frame = name.vertical_align.as_deref() == Some("top");
     if frame && o.kind != ObjectKind::Group {
@@ -688,6 +699,14 @@ fn projected(m: &Model, d: &Diagram, files: &Files) -> Scene {
     for p in from_the_back(m, d) {
         if let Some(o) = m.objects.get(&p.object) {
             let mut n = node(m, o, p);
+            // what's in something that says so needn't say it again, and groups only hold others together
+            let told = |f: &Id| d.placements.get(f).and_then(|f| m.objects.get(&f.object)).is_some_and(|f| f.kind != ObjectKind::Group && f.domain == o.domain);
+            let inside = members.iter().any(|(f, i)| i.contains(&p.id) && told(f));
+            if let Some(name) = elsewhere(m, d, o).filter(|_| !inside && o.kind != ObjectKind::Group) {
+                let mut mark = n[0].custom(KEY).cloned().unwrap_or_default();
+                mark["elsewhere"] = json!(name);
+                n[0].set_custom(KEY, mark);
+            }
             let within: Vec<&Id> = members.iter().filter(|(_, i)| i.contains(&p.id)).map(|(b, _)| b).collect();
             if !within.is_empty() {
                 let mut mark = n[0].custom(KEY).cloned().unwrap_or_default();

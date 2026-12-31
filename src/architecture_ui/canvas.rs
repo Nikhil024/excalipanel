@@ -217,12 +217,15 @@ impl App {
                 icons::paint(ui.painter(), r, icons::CHEVRON, ui.visuals().weak_text_color(), 1.3);
             }
             ui.menu_button(RichText::new(visual(&d.name)).size(13.0).strong(), |ui| {
-                ui.set_min_width(200.0);
+                ui.set_width(230.0);
                 for (id, name) in &others {
                     if ui.selectable_label(*id == d.id, visual(name)).clicked() {
                         go = Some(id.clone());
                         ui.close();
                     }
+                }
+                if let Some(id) = self.last_diagrams(ui, &d.id) {
+                    go = Some(id);
                 }
                 if crate::ui::item(ui, t("arch.its_history", "Its history"), "") {
                     self.show_history_of(crate::architecture::Kind::Diagram, &d.id);
@@ -238,6 +241,8 @@ impl App {
                             self.ask_new_diagram(&o, d.level);
                         }
                     }
+                    self.own_entries(ui, &d);
+                    ui.separator();
                     self.fill_entry(ui);
                     let key = if d.key.is_some() { t("arch.key_off", "Take the key off the diagram") } else { t("arch.key_on", "Put a key on the diagram") };
                     if crate::ui::item(ui, key, "") {
@@ -261,6 +266,9 @@ impl App {
                     }
                     self.assist_entries(ui, &d.id);
                 }
+                ui.separator();
+                self.scores_line(ui, &crate::architecture::score::About::Diagram(d.id.clone()));
+                ui.label(RichText::new(self.last_changed(&d)).size(12.0).weak());
             });
             let about = t("arch.about_diagram", "Documentation of this diagram");
             if icon_button(ui, super::links::FILE, about, !d.description.is_empty(), true, 28.0, "").clicked() {
@@ -271,6 +279,7 @@ impl App {
             self.flows_button(ui);
             self.filters_button(ui);
             self.comment_button(ui);
+            self.open_comments_button(ui, &d.id);
             if let Some(id) = go {
                 self.go_up_to(&id);
             }
@@ -329,6 +338,7 @@ impl App {
     /// The marks on objects that have something inside, with how many. Painted with the drawing.
     pub(crate) fn show_marks(&mut self, ui: &mut Ui) {
         self.architecture.marks.clear();
+        self.rename_clicked(ui);
         self.show_differences(ui);
         self.show_cursors(ui);
         if self.show_flow_marks(ui) {
@@ -425,11 +435,19 @@ impl App {
             ui.painter().rect(r, 11.0 * k, v.panel_fill, line, egui::StrokeKind::Inside);
             icons::paint(ui.painter(), Rect::from_center_size(pos2(r.left() + 12.0 * k, r.center().y), vec2(14.0, 14.0) * k), INTO, color, 1.4 * k);
             ui.painter().galley(pos2(r.left() + 22.0 * k, r.center().y - text.size().y / 2.0), text, color);
-            self.architecture.marks.push((placement, r));
-            if resp.on_hover_text(label).clicked() {
+            self.architecture.marks.push((placement.clone(), r));
+            self.note_mark(ui, &resp, &placement);
+            let clicked = resp.clicked();
+            if self.architecture.inside_list.open.is_none() {
+                resp.on_hover_text(label);
+            }
+            if clicked {
                 go = Some(object);
+            } else {
+                self.show_inside_list(&ui.ctx().clone(), &placement, &object, r);
             }
         }
+        self.show_plus(ui);
         if let Some(o) = go {
             self.go_into(&o);
         }

@@ -155,7 +155,9 @@ function toCopy(label, text) {
 
 // ------------------------------------------------------------------------------------ in the app
 
-const inApp = l => `excalipanel://open?server=${encodeURIComponent(about.address || location.origin)}&landscape=${encodeURIComponent(l)}`;
+/** The object that an address is about, such as those in the table of objects have. It goes along to wherever the landscape is opened. */
+const objectHere = () => { const o = location.pathname.startsWith('/landscapes/') && new URLSearchParams(location.search).get('object'); return o && /^[\w-]{1,64}$/.test(o) ? o : ''; };
+const inApp = l => `excalipanel://open?server=${encodeURIComponent(about.address || location.origin)}&landscape=${encodeURIComponent(l)}` + (objectHere() && '&object=' + objectHere());
 
 /** Browsers don't tell whether there's an app for a link, so what to do without one is said once it's clicked. */
 function openButton(l, name, main) {
@@ -168,7 +170,7 @@ function openButton(l, name, main) {
 }
 
 /** Only there if the server has what it takes, and for whoever may change it. */
-const editButton = (l, name) => about.editor && l.access === 'edit' && h('a', { class: 'button', href: '/edit/' + l.id, 'aria-label': `Edit ${name} in the browser` }, 'Edit in the browser');
+const editButton = (l, name) => about.editor && l.access === 'edit' && h('a', { class: 'button', href: '/edit/' + l.id + (objectHere() && '?object=' + objectHere()), 'aria-label': `Edit ${name} in the browser` }, 'Edit in the browser');
 
 function withoutApp(l, isHere) {
   return h('div', { class: 'note', id: 'no-app' },
@@ -734,7 +736,8 @@ async function landscapePage(id) {
   show(l.name, h('div', {}, o && h('p', {}, h('a', { href: '/o/' + o.id }, o.name)), h('h1', {}, l.name)), h('p', {}, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${within(when(l.changed))}.`),
     h('section', { 'aria-label': 'Open it' }, h('div', { class: 'row' }, openButton(l.id, l.name, true), editButton(l, l.name)),
       h('p', { class: 'weak' }, about.editor && l.access === 'edit' ? 'In the browser it’s the same as in the desktop app, but for a few things. If the app' : 'Landscapes open in the desktop app. If it', ' isn’t on this computer yet, ', h('a', { href: HOME, rel: 'noreferrer' }, 'get it for Windows or Linux'), ', and come back to this page.')),
-    toCopy('To go on at another computer, or for others who may see it', location.origin + '/landscapes/' + l.id));
+    objectHere() && h('p', { class: 'weak' }, 'This address is about one object in it. The landscape opens there.'),
+    toCopy('To go on at another computer, or for others who may see it', location.origin + '/landscapes/' + l.id + (objectHere() && '?object=' + objectHere())));
 }
 
 // a name of a month stays as it is

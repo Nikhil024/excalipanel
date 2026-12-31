@@ -41,10 +41,11 @@ its code without a diagram of its own. The menu after a link changes it and its 
 ## Tags
 
 A tag is in a group, such as High in Risk. The **Tags** page makes and orders them, and gives groups an icon and tags a
-colour. You can also type a new name where you add a tag: it goes in the first group. The numbers tell what has a tag, and
-lead to it.
+colour. You can also type a new name where you add a tag: `Enter` puts it in the first group, and **in another group…** asks for one, which can be
+new. The numbers tell what has a tag, and lead to it.
 
 ![Tags](screenshots/100-tags.png)
+![A tag in a new group](screenshots/684-a-tag-in-a-new-group.png)
 
 If you delete a group, its tags go with it, and are taken off everything. You see first what that is.
 
@@ -57,6 +58,15 @@ has several, click another to have its icon instead. It's the same on all diagra
 
 The **Technologies** page has those of the project, the most used first, and a catalog of about 200 with what each is and
 its address. AWS, Azure, Google Cloud and Kubernetes are in it. It comes with the app and needs no network.
+
+Each can have three addresses: its page, its documentation, and where it says what's new. The catalog only has the first, so the others are yours to fill in.
+
+![Addresses of a technology](screenshots/686-addresses-of-a-technology.png)
+
+It asks before something gets a technology that's unusual there, and adds it if you say so. That's a language, a framework or a client library on a system or an actor, something that
+others run on (operations, network, platforms) on a component or code, and on a connection what isn't about how two things talk. It only knows that of the catalog.
+
+![Odd at that level](screenshots/685-odd-at-that-level.png)
 
 **About the icons:** they're the app's own, letters on a colour that stands for the category. They aren't the logos of the
 products, as these have licences and trademark rules of their own. If you may use a logo, give the technology a picture:
@@ -72,4 +82,4 @@ How much one is used is counted in objects and connections, however many diagram
 
 The **Teams** page has the teams and what each owns. An object can have several. What's inside it isn't theirs because of that.
 
-Teams are only names. They give nobody access to anything.
+Teams are only names. They give nobody access to anything. Those of an organization on a server [have people in them](working-together.md#people-of-a-team).
