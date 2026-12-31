@@ -1191,3 +1191,40 @@ fn ask_pages(all: &[String]) -> Vec<(String, Answer)> {
     }
 }
 
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// A page that's there, one that's gone, one that only answers to the usual way, one for whoever is signed in, and nobody at all.
+    #[test]
+    fn pages_are_asked_for_and_nothing_is_said_about_who_asks() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", l.local_addr().unwrap());
+        let (send, seen) = channel();
+        std::thread::spawn(move || {
+            for s in l.incoming().take(5) {
+                let (mut s, mut b, mut n) = (s.unwrap(), [0u8; 4096], 0);
+                while !b[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                    n += s.read(&mut b[n..]).unwrap();
+                }
+                let text = String::from_utf8_lossy(&b[..n]).into_owned();
+                let status = match text.split(' ').take(2).collect::<Vec<_>>()[..] {
+                    [_, "/there"] | ["GET", "/odd"] => "200 OK",
+                    [_, "/odd"] => "405 Method Not Allowed",
+                    [_, "/closed"] => "401 Unauthorized",
+                    _ => "404 Not Found",
+                };
+                write!(s, "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").unwrap();
+                let _ = send.send(text);
+            }
+        });
+        let of = |p: &str| ask_pages(&[format!("{at}{p}")]).remove(0).1;
+        assert_eq!([of("/there"), of("/gone"), of("/odd")], [Answer::There, Answer::Gone, Answer::There]);
+        assert!(matches!(of("/closed"), Answer::Unclear(_)));
+        assert!(matches!(ask_pages(&["http://127.0.0.1:9/".into()])[0].1, Answer::Unclear(_)));
+        let said: String = seen.try_iter().collect::<String>().to_lowercase();
+        assert!(!said.contains("cookie") && !said.contains("authorization") && !said.contains("referer"), "{said}");
+    }
+}
