@@ -53,6 +53,7 @@ mod templates;
 pub mod timelapse;
 mod told;
 mod viewer;
+mod ways;
 
 pub(crate) use c4::{speak, subtype_word};
 pub(crate) use canvas::{kind_icon, kind_word, shown_icon};

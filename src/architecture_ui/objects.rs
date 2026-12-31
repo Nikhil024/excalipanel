@@ -152,6 +152,8 @@ impl App {
             Page::Tags => a.tags.table.chosen.one(),
             Page::Technologies => a.technologies.table.chosen.one(),
             Page::Teams => a.teams.table.chosen.one(),
+            Page::Dependencies => a.dependencies.chosen.as_ref(),
+            Page::Viewer => a.viewer.chosen(),
             _ => None,
         }
         .cloned()

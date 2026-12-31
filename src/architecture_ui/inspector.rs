@@ -31,6 +31,9 @@ pub struct Inspector {
     problem: Option<(Id, &'static str, String)>,
     /// Whether the look on this diagram is shown as well.
     look: bool,
+    /// Whether it's the connections of an object that are shown, and which of them.
+    pub(super) connections: bool,
+    pub(super) ways: super::ways::Ways,
 }
 
 impl Inspector {
@@ -79,6 +82,8 @@ pub(super) enum Picked {
     Nothing,
     /// Something with this name, which isn't there yet.
     New(String),
+    /// The same, where it's asked first what it belongs to.
+    NewIn(String),
 }
 
 /// A button with what's chosen now, that opens a list with a search. `nothing` is what's there without a choice, and
@@ -95,6 +100,11 @@ pub(super) fn search_pick(
     pick_from(ui, salt, label, now, nothing, all, (new, true))
 }
 
+/// The same as [`pick_from`] for something new that belongs to one of several, with `elsewhere` for the line that asks which.
+pub(super) fn pick_placed(ui: &mut Ui, salt: &str, label: &str, all: Vec<(Id, String)>, elsewhere: &str) -> Option<Picked> {
+    pick_as(ui, salt, label, None, label, all, (true, false), Some(elsewhere))
+}
+
 /// The same, where `clears` is whether nothing can be chosen as well. If not, it's only what the button says.
 pub(super) fn pick_from(
     ui: &mut Ui,
@@ -102,8 +112,22 @@ pub(super) fn pick_from(
     label: &str,
     now: Option<&Id>,
     nothing: &str,
+    all: Vec<(Id, String)>,
+    how: (bool, bool),
+) -> Option<Picked> {
+    pick_as(ui, salt, label, now, nothing, all, how, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pick_as(
+    ui: &mut Ui,
+    salt: &str,
+    label: &str,
+    now: Option<&Id>,
+    nothing: &str,
     mut all: Vec<(Id, String)>,
     (new, clears): (bool, bool),
+    elsewhere: Option<&str>,
 ) -> Option<Picked> {
     all.sort_by_cached_key(|a| crate::architecture::plain_name(&a.1));
     let shown = now.and_then(|n| all.iter().find(|a| a.0 == *n)).map_or(nothing.to_string(), |a| a.1.clone());
@@ -149,6 +173,10 @@ pub(super) fn pick_from(
                 let make = fill("arch.create_this", "Create “{name}”", &[("name", &name)]);
                 if ui.selectable_label(fits.is_empty(), make).clicked() || enter && fits.is_empty() {
                     out = Some(Picked::New(name));
+                } else if let Some(line) = elsewhere
+                    && ui.selectable_label(false, line.replace("{name}", &visual(&name))).clicked()
+                {
+                    out = Some(Picked::NewIn(name));
                 }
             } else if fits.is_empty() {
                 ui.label(RichText::new(t("search.noMatch", "No matches found...")).weak());
@@ -357,6 +385,12 @@ impl App {
             ui.add(egui::Label::new(RichText::new(words).strong()).truncate());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Object, id, placement));
         });
+        if o.kind != ObjectKind::Group {
+            let n = self.session().map_or(0, |s| super::ways::all_ways(s.model(), s.graph(), &s.model().meant(&o).id).len());
+            if self.side_tabs(ui, n) {
+                return self.ways_part(ui, id);
+            }
+        }
         self.object_fields(ui, id);
         self.references(ui, Kind::Object, id);
     }
@@ -492,11 +526,10 @@ impl App {
     fn connection_fields_open(&mut self, ui: &mut Ui, id: &str) {
         let Some(s) = self.session() else { return };
         let Some(c) = s.model().connections.get(id).cloned() else { return };
-        let ends = [&c.from, &c.to].map(|o| s.model().objects.get(o).map(|o| o.name.clone()).unwrap_or_default());
-        ui.add(egui::Label::new(RichText::new(super::from_to(&ends[0], &ends[1])).size(12.0).weak()).truncate());
         self.text_field(ui, (Kind::Connection, id), "name", &c.name, t("arch.name", "Name"), 1);
         self.text_field(ui, (Kind::Connection, id), "description", &c.description, t("arch.description", "Description"), 3);
         self.write_button(ui, Kind::Connection, id);
+        self.ends_part(ui, &c);
         head(ui, t("arch.direction", "Direction"));
         ui.horizontal(|ui| {
             let all = [

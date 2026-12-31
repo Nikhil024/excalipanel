@@ -543,7 +543,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         ids.insert(t.id.clone(), id.clone());
         if there.is_none() {
             from.insert(id.clone(), path.clone());
-            let n = Technology { id, name: t.name.clone(), description: t.description.clone(), url: t.url.clone(), icon: t.icon.clone(), ..Default::default() };
+            let n = Technology { id, name: t.name.clone(), description: t.description.clone(), url: t.url.clone(), docs: t.docs.clone(), news: t.news.clone(), icon: t.icon.clone(), ..Default::default() };
             commands.push(Command::Put { record: Record::Technology(Arc::new(n)) });
         }
         row(&mut out, &path, Kind::Technology, &t.name, if there.is_some() { Action::Keep } else { Action::New });

@@ -363,6 +363,8 @@
         "name": { "type": "string" },
         "description": { "type": "string" },
         "url": { "type": "string" },
+        "docs": { "type": "string", "description": "Where its documentation is." },
+        "news": { "type": "string", "description": "Where it says what's new in it." },
         "icon": {
           "type": "string",
           "description": "A file id if it's custom, and else the name of an icon that comes with the app."

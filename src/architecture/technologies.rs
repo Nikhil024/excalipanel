@@ -3,7 +3,7 @@
 //! The icons are the app's own: a badge with a few letters, in the colour of its kind. No logo of anybody is in here,
 //! nor in the colours. Users can bring pictures of their own, which are kept in the project.
 
-use super::{Id, Model, Object, Technology, plain_name};
+use super::{Id, Model, Object, ObjectKind, Technology, plain_name};
 use crate::model::{FileData, Files};
 use crate::raster::Images;
 use std::sync::Arc;
@@ -60,6 +60,30 @@ impl Known {
 
     pub fn fits(&self, text: &str) -> bool {
         text.split_whitespace().all(|w| [self.name, self.category, self.about].iter().any(|s| s.to_lowercase().contains(w)))
+    }
+}
+
+/// What's said to be rare: a technology that's of another level than what it's put on. What the app doesn't know can be anywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Odd {
+    /// What code is written in or with, on a system or an actor. It's of the apps in there.
+    AppsHaveIt,
+    /// What things run on, on a component or code. It's of the app or the node.
+    ItRunsThere,
+    /// What isn't about how things talk to each other, on a connection.
+    NotAWay,
+}
+
+/// Whether a technology of the catalog is odd on an object of this kind, or on a connection if there's none.
+pub fn odd_on(key: &str, kind: Option<ObjectKind>) -> Option<Odd> {
+    let category = find(key)?.category;
+    let written = matches!(category, "Language" | "Framework" | "Client");
+    let runs = matches!(category, "Operations" | "Network" | "Platform");
+    match kind {
+        None if written || matches!(category, "Operations" | "Monitoring") => Some(Odd::NotAWay),
+        Some(ObjectKind::System | ObjectKind::Actor) if written => Some(Odd::AppsHaveIt),
+        Some(ObjectKind::Component | ObjectKind::Code) if runs => Some(Odd::ItRunsThere),
+        _ => None,
     }
 }
 

@@ -288,3 +288,218 @@ fn a_caption_says_when_it_is_too_long() {
     run(&mut h, vec![patch(Kind::Object, &id, json!({ "caption": "Sells things of all kinds to people who like them and to others too" }))]);
     assert!(says(&h, "Cut in this box"));
 }
+
+// -------------------------------------------------------------------------- at the side and in the pages
+
+/// Chooses in a list with a search.
+fn find(h: &mut H, label: &str, search: &str) {
+    let r = h.get_all_by_role_and_label(Role::ComboBox, label).last().unwrap_or_else(|| panic!("no {label}")).rect();
+    click(h, r.center());
+    write(h, search);
+    press(h, Key::Enter);
+    h.run_steps(3);
+}
+
+/// G05: the connections of an object are at its side, narrowed as one likes, and are drawn from there.
+#[test]
+fn the_connections_of_an_object_are_at_its_side() {
+    let mut h = shop();
+    select(&mut h, "Shop");
+    push(&mut h, "Connections (2)");
+    let rows = |h: &H| ["Pays (Shop to Bank)", "Authorizes payment (API to Bank)"].map(|n| h.query_by_label(n).is_some());
+    assert_eq!(rows(&h), [true, true]);
+    shot(&mut h, "677-connections-at-the-side");
+    dark(&mut h, "678-connections-in-the-dark");
+    push(&mut h, "Of what's inside");
+    assert_eq!(rows(&h), [true, false]);
+    push(&mut h, "Of what's inside");
+    push(&mut h, "Direct");
+    assert_eq!(rows(&h), [false, true]);
+    push(&mut h, "Direct");
+    push(&mut h, "Outgoing");
+    assert_eq!(rows(&h), [false, false], "nothing comes in");
+    push(&mut h, "Outgoing");
+    // one of those inside is drawn, and taken off again. What's selected stays
+    push(&mut h, "Show Authorizes payment (API to Bank) on this diagram");
+    let drawn = |h: &H| diagram(h, "Business").edges.values().any(|e| e.connection == "charges" && e.lower);
+    assert!(drawn(&h) && h.state().selected_object().is_some_and(|o| o.name == "Shop"));
+    push(&mut h, "Take Authorizes payment (API to Bank) off this diagram");
+    assert!(!drawn(&h));
+    undo(&mut h);
+    assert!(drawn(&h));
+    undo(&mut h);
+    push(&mut h, "Pays (Shop to Bank)");
+    assert!(matches!(h.state().selected_part(), Some(view::Part::Edge { .. })), "a click goes to it");
+    // the next object shows the same
+    select(&mut h, "Bank");
+    assert!(says(&h, "Pays (Shop to Bank)"));
+    push(&mut h, "Details");
+    assert!(h.query_all_by_label("Caption").count() > 0);
+}
+
+/// G06: a connection gets another sender or receiver at its side, also if it's on no diagram.
+#[test]
+fn the_ends_of_a_connection_are_chosen_at_its_side() {
+    let mut h = shop();
+    let pays = model(&h).connections.values().find(|c| c.name == "Pays").unwrap().clone();
+    select_line(&mut h, "Pays");
+    shot(&mut h, "679-from-and-to");
+    find(&mut h, "To", "stock");
+    // it can't be drawn where Stock isn't, which is told before
+    assert!(matches!(h.state().dialog, Some(Dialog::Architecture(ArchitectureDialog::Plan(_)))));
+    shot(&mut h, "look-what-comes");
+    push(&mut h, "Do it");
+    assert_eq!((&model(&h).connections[&pays.id].from, model(&h).connections[&pays.id].to.as_str()), (&pays.from, "stock"));
+    undo(&mut h);
+    assert_eq!(model(&h).connections[&pays.id], pays);
+    // one that's nowhere, in the table
+    h.state_mut().show_row(Kind::Connection, "keeps");
+    h.run_steps(3);
+    find(&mut h, "From", "website");
+    let c = model(&h).connections["keeps"].clone();
+    assert_eq!((c.from.as_str(), c.to.as_str()), ("site", "db"));
+}
+
+/// G07 and G08: a queue has what goes through it, and what's known of a dependency is changed where it's shown.
+#[test]
+fn a_queue_has_what_goes_through_it() {
+    let mut h = shop();
+    let shop_id = object(&h, "Shop").id.clone();
+    let m = model(&h);
+    run(&mut h, vec![thing(&m, "queue", "Order events", ObjectKind::Store, &shop_id)]);
+    run(&mut h, vec![patch(Kind::Connection, "calls", json!({ "via": "queue" }))]);
+    h.state_mut().show_dependencies("queue");
+    h.run_steps(3);
+    assert!(says(&h, "Comes in (1)") && says(&h, "Goes out (1)") && says(&h, "Go through it: 1"));
+    let name = "Calls (Website to API)";
+    let left = h.get_all_by_label(name).map(|n| n.rect()).min_by(|a, b| a.left().total_cmp(&b.left())).unwrap();
+    click(&mut h, left.right_center() - vec2(30.0, 0.0));
+    h.run_steps(3);
+    shot(&mut h, "681-through-a-queue");
+    retype(&mut h, "Name", "Orders something");
+    press(&mut h, Key::Enter);
+    assert_eq!(model(&h).connections["calls"].name, "Orders something");
+    push(&mut h, "Through it");
+    assert!(says(&h, "Comes in (0)") && says(&h, "Goes out (0)"));
+    push(&mut h, "Through it");
+    undo(&mut h);
+    assert_eq!(model(&h).connections["calls"].name, "Calls");
+    // at the side of the queue it's told as well
+    let s = h.state().session().unwrap();
+    assert_eq!(through(s.model(), s.graph(), "queue").len(), 2);
+    assert_eq!(through(s.model(), s.graph(), &shop_id).len(), 0, "what stays inside of it isn't about anything else");
+}
+
+/// G24: what's selected in the model viewer is changed there.
+#[test]
+fn the_model_viewer_changes_what_is_selected() {
+    let mut h = shop();
+    h.state_mut().show_in_viewer("api");
+    h.run_steps(3);
+    push(&mut h, "Details");
+    retype(&mut h, "Name", "Web API");
+    press(&mut h, Key::Enter);
+    assert_eq!(model(&h).objects["api"].name, "Web API");
+    h.run_steps(3);
+    shot(&mut h, "682-changed-in-the-viewer");
+    undo(&mut h);
+    push(&mut h, "At a glance");
+    push(&mut h, "Calls (Website to API)");
+    push(&mut h, "Details");
+    find(&mut h, "Goes through", "orders");
+    assert_eq!(model(&h).connections["calls"].via.as_deref(), Some("db"));
+}
+
+/// G25: what a domain is about is in the list of domains.
+#[test]
+fn domains_say_what_they_are_about() {
+    let mut h = shop();
+    push(&mut h, "Objects");
+    h.run_steps(3);
+    let r = h.get_all_by_role_and_label(Role::ComboBox, "Domain").map(|n| n.rect()).min_by(|a, b| a.left().total_cmp(&b.left())).unwrap();
+    click(&mut h, r.center());
+    h.run_steps(3);
+    assert!(says(&h, "Where things are kept until they are sent"));
+    shot(&mut h, "683-what-domains-are-about");
+    // a click there is one on the domain
+    let p = at(&h, "Where things are kept until they are sent");
+    click(&mut h, p);
+    assert_eq!(h.state().chosen_domain().as_deref(), Some("ware"));
+}
+
+/// G26: tags and their groups are made where they're used.
+#[test]
+fn tags_and_groups_are_made_where_they_are_used() {
+    let mut h = shop();
+    select(&mut h, "Shop");
+    find(&mut h, "Add a tag", "Risky");
+    let general = model(&h).tag_groups.values().next().unwrap().name.clone();
+    // the next one goes in a group of its own
+    let r = h.get_all_by_role_and_label(Role::ComboBox, "Add a tag").last().unwrap().rect();
+    click(&mut h, r.center());
+    write(&mut h, "Team A");
+    push(&mut h, "Create “Team A” in another group…");
+    h.run_steps(3);
+    let g = h.get_by_role_and_label(Role::ComboBox, "Tag group").rect();
+    click(&mut h, g.center());
+    h.run_steps(3);
+    push(&mut h, "A new group");
+    h.run_steps(3);
+    shot(&mut h, "684-a-tag-in-a-new-group");
+    push(&mut h, "Create");
+    assert!(says(&h, "It needs a name"));
+    retype(&mut h, "Name of the group", "Who looks after it");
+    press(&mut h, Key::Enter);
+    let m = model(&h);
+    let tag = m.tags.values().find(|t| t.name == "Team A").unwrap();
+    assert_eq!(m.tag_groups[&tag.group].name, "Who looks after it");
+    assert_eq!((m.tag_groups.len(), object(&h, "Shop").tags.len(), general.as_str()), (2, 2, "General"));
+    undo(&mut h);
+    assert_eq!((model(&h).tag_groups.len(), object(&h, "Shop").tags.len()), (1, 1), "one step");
+    // and from the filters
+    push(&mut h, "Filters");
+    push(&mut h, "New tag…");
+    h.run_steps(2);
+    write(&mut h, "Busy");
+    press(&mut h, Key::Enter);
+    let busy = model(&h).tags.values().find(|t| t.name == "Busy").unwrap().id.clone();
+    assert!(object(&h, "Shop").tags.contains(&busy), "what's selected gets it");
+}
+
+/// G28 and G29: a technology has more addresses, and it's asked when one is odd where it's put.
+#[test]
+fn technologies_have_addresses_and_a_place() {
+    let mut h = shop();
+    select(&mut h, "Shop");
+    find(&mut h, "Add a technology", "rust");
+    assert!(matches!(h.state().dialog, Some(Dialog::Architecture(ArchitectureDialog::Knowledge(KnowledgeDialog::Odd { .. })))));
+    shot(&mut h, "685-odd-at-that-level");
+    push(&mut h, "Cancel");
+    assert!(object(&h, "Shop").technologies.is_empty());
+    find(&mut h, "Add a technology", "rust");
+    push(&mut h, "Add it anyway");
+    let rust = object(&h, "Shop").technologies[0].clone();
+    // on an app it's nothing to ask about
+    h.set_size(vec2(1440.0, 1000.0));
+    h.state_mut().show_row(Kind::Object, "api");
+    h.run_steps(3);
+    find(&mut h, "Add a technology", "rust");
+    assert!(h.state().dialog.is_none() && model(&h).objects["api"].technologies == [rust.clone()]);
+    let p = in_tree(&h, "Technologies");
+    click(&mut h, p);
+    h.run_steps(3);
+    push(&mut h, "Rust, technology");
+    retype(&mut h, "Address of its documentation", "https://doc.rust-lang.org");
+    press(&mut h, Key::Enter);
+    retype(&mut h, "Address of what's new", "https://blog.rust-lang.org");
+    press(&mut h, Key::Enter);
+    let m = model(&h);
+    assert_eq!((m.technologies[&rust].docs.as_str(), m.technologies[&rust].news.as_str()), ("https://doc.rust-lang.org", "https://blog.rust-lang.org"));
+    shot(&mut h, "686-addresses-of-a-technology");
+    push(&mut h, "See what's new");
+    assert!(says(&h, "blog.rust-lang.org"));
+    press(&mut h, Key::Escape);
+    // they're in what's exported, and come back. Whoever has none writes none
+    let text = h.state().session().unwrap().text();
+    assert!(text.contains("\"docs\"") && !Session::new(Project::empty("A", "B")).text().contains("\"docs\""));
+}
