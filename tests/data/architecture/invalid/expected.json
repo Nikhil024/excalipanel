@@ -45,5 +45,20 @@
   "soft-step-object": { "code": "missing-reference", "id": "story", "field": "steps.s.object", "soft": true },
   "soft-step-connection": { "code": "missing-reference", "id": "story", "field": "steps.s.connection", "soft": true },
   "soft-step-flow": { "code": "missing-reference", "id": "story", "field": "steps.s.flow", "soft": true },
-  "soft-decision": { "code": "missing-reference", "id": "adr", "field": "diagrams", "soft": true }
+  "soft-decision": { "code": "missing-reference", "id": "adr", "field": "diagrams", "soft": true },
+  "missing-environment": { "code": "missing-reference", "id": "eu", "field": "domain" },
+  "wrong-environment": { "code": "wrong-target", "id": "eu", "field": "domain" },
+  "instance-off-nodes": { "code": "wrong-target", "id": "web-1", "field": "parent" },
+  "instance-of-nothing": { "code": "missing-reference", "id": "web-1", "field": "of" },
+  "missing-original": { "code": "missing-reference", "id": "web-1", "field": "of" },
+  "wrong-original": { "code": "wrong-target", "id": "web-1", "field": "of" },
+  "wrong-subtype": { "code": "invalid-field", "id": "web", "field": "subtype" },
+  "wrong-count": { "code": "invalid-field", "id": "web", "field": "count" },
+  "instances-connected": { "code": "wrong-target", "id": "calls", "field": "to" },
+  "across-environments": { "code": "wrong-target", "id": "calls", "field": "to" },
+  "half-deployed": { "code": "wrong-target", "id": "calls", "field": "to" },
+  "diagram-without-environment": { "code": "missing-reference", "id": "where", "field": "environment" },
+  "environment-on-other-level": { "code": "invalid-field", "id": "where", "field": "environment" },
+  "landscape-of-domain": { "code": "wrong-target", "id": "all", "field": "scope" },
+  "node-of-other-environment": { "code": "wrong-target", "id": "where", "field": "placements.p.object" }
 }

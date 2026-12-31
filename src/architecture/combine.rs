@@ -67,8 +67,11 @@ fn forget_unknown(r: &mut Record) {
 /// All of a model as new records with new ids, to be put into another one. Its tags, technologies and teams are used
 /// where they have the same names there. Gives the new id of each as well.
 pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> Id) -> (Vec<Command>, HashMap<Id, Id>) {
-    let mut ids: HashMap<Id, Id> = HashMap::new();
+    // a diagram of the whole landscape is one of the other landscape then
+    let mut ids: HashMap<Id, Id> = HashMap::from([(source.landscape.id.clone(), target.landscape.id.clone())]);
     let mut known: BTreeSet<Id> = BTreeSet::new();
+    let mut environments: BTreeSet<String> = target.environments.values().map(|e| plain_name(&e.name)).collect();
+    let later = target.environments.values().map(|e| e.order + 1.0).fold(0.0, f64::max);
     // these belong to nobody, so there's no use in having them twice
     for g in source.tag_groups.values() {
         if let Some(t) = target.tag_groups.values().find(|t| plain_name(&t.name) == plain_name(&g.name)) {
@@ -112,7 +115,7 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
             })*
         };
     }
-    all!(TagGroup tag_groups, Tag tags, Technology technologies, Team teams, Domain domains, Object objects, Connection connections);
+    all!(TagGroup tag_groups, Tag tags, Technology technologies, Team teams, Domain domains, Environment environments, Object objects, Connection connections);
     all!(DiagramGroup diagram_groups, Diagram diagrams, Flow flows, Decision decisions);
     for d in source.diagrams.values() {
         let inside = d.placements.values().filter_map(|p| p.inside.as_ref());
@@ -139,6 +142,14 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
             }
             d.order += order;
             taken.insert(plain_name(&d.name));
+        }
+        if let Record::Environment(e) = &mut r {
+            let e = Arc::make_mut(e);
+            if environments.contains(&plain_name(&e.name)) {
+                e.name = super::free_name(&e.name, |n| environments.contains(n));
+            }
+            e.order += later;
+            environments.insert(plain_name(&e.name));
         }
         commands.push(Command::Put { record: r });
     }
@@ -265,13 +276,15 @@ impl Project {
     /// A landscape of its own with all that's in this one.
     pub fn duplicate(&self, name: &str, new_id: &mut dyn FnMut() -> Id, time: i64) -> Project {
         let empty = Model::default();
+        let empty = Model { landscape: Arc::new(Landscape { id: new_id(), ..Default::default() }), ..empty };
         let (commands, ids) = copied_into(&empty, &self.model, new_id);
         let l = &self.model.landscape;
         let default_domain = l.default_domain.as_ref().and_then(|d| ids.get(d)).cloned();
         let landscape = Landscape {
-            id: new_id(),
+            id: empty.landscape.id.clone(),
             name: name.into(),
             description: l.description.clone(),
+            words: l.words,
             default_domain,
             created: time,
             updated: time,
@@ -352,8 +365,8 @@ pub fn amounts(m: &Model, domain: Option<&str>) -> [usize; 3] {
     let in_domain = |o: &Object| domain.is_none_or(|d| o.domain == d);
     let object = |id: &Id| m.objects.get(id).is_some_and(|o| in_domain(o));
     [
-        m.objects.values().filter(|o| o.parent.is_some() && in_domain(o)).count(),
+        m.objects.values().filter(|o| o.parent.is_some() && !o.kind.is_deployed() && in_domain(o)).count(),
         m.connections.values().filter(|c| object(&c.from) || object(&c.to)).count(),
-        m.diagrams.values().filter(|d| object(&d.scope)).count(),
+        m.diagrams.values().filter(|d| domain.is_none() || object(&d.scope)).count(),
     ]
 }

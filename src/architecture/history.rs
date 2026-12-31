@@ -1,7 +1,7 @@
 //! What was done to a project, what differs between two models, and going back. Entries are only ever added: undoing
 //! something is one more of them.
 
-use super::{Change, ChangeSet, FieldChange, Id, JournalEntry, Kind, Model, Record, Subject, exchange, flows, plain_name};
+use super::{Change, ChangeSet, FieldChange, Id, JournalEntry, Kind, Model, ObjectKind, Record, Subject, exchange, flows, plain_name};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,8 +38,8 @@ pub fn name_in(m: &Model, id: &str) -> Option<String> {
 /// Fields that only change along with others.
 const QUIET: [&str; 3] = ["updated", "created", "camera"];
 /// Fields that hold ids, which mean nothing to people once what they're of is gone.
-const IDS: [&str; 17] = [
-    "parent", "domain", "tags", "technologies", "teams", "groups", "groupParent", "icon", "from", "to", "via", "scope", "group", "diagram", "objects",
+const IDS: [&str; 19] = [
+    "of", "environment", "parent", "domain", "tags", "technologies", "teams", "groups", "groupParent", "icon", "from", "to", "via", "scope", "group", "diagram", "objects",
     "diagrams", "decisions",
 ];
 
@@ -122,6 +122,10 @@ pub fn told(before: &Model, after: &Model, set: &ChangeSet) -> Vec<FieldChange> 
         }
         let mut fields = vec![];
         t.fields(&c.before.as_ref().map(inner).unwrap_or_default(), &c.after.as_ref().map(inner).unwrap_or_default(), "", &mut fields);
+        // the name of an instance only follows that of what it's of
+        if matches!(r, Record::Object(o) if o.kind == ObjectKind::Instance) {
+            fields.retain(|f| f.0 != "name");
+        }
         // what it is on the diagram, as the id of a place says nothing
         let what = |field: &str| {
             let id = field.strip_prefix("placements.").or(field.strip_prefix("edges."))?;

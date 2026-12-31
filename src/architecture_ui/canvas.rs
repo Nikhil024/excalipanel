@@ -3,8 +3,8 @@
 use super::{Carried, kinds_for};
 use crate::app::App;
 use crate::architecture::Showing;
-use crate::architecture::view::Part;
-use crate::architecture::{Id, ObjectKind};
+use crate::architecture::view::{self, Part};
+use crate::architecture::{Id, Model, Object, ObjectKind, Words};
 use crate::icons;
 use crate::keys::Action;
 use crate::lang::{fill, t, visual};
@@ -29,11 +29,30 @@ pub fn kind_icon(k: ObjectKind) -> &'static str {
         ObjectKind::Component => COMPONENT,
         ObjectKind::Group => GROUP,
         ObjectKind::Root => icons::FOLDER,
+        k => view::kind_path(k),
     }
 }
 
+/// The icon of what kind of an app or a store something is, or else that of its kind.
+pub fn shown_icon(m: &Model, o: &Object) -> &'static str {
+    let of = m.meant(o);
+    of.subtype.map_or(kind_icon(o.kind), view::path_of)
+}
+
+/// What a kind is called, in the words of the landscape in front.
 pub fn kind_word(k: ObjectKind) -> &'static str {
+    let c4 = super::c4::words() == Words::C4;
     match k {
+        ObjectKind::Actor if c4 => t("arch.c4_person", "Person"),
+        ObjectKind::System if c4 => t("arch.c4_system", "Software system"),
+        ObjectKind::App if c4 => t("arch.c4_container", "Container"),
+        ObjectKind::Store if c4 => t("arch.c4_data_container", "Data container"),
+        ObjectKind::Node if c4 => t("arch.c4_node", "Deployment node"),
+        ObjectKind::Infrastructure if c4 => t("arch.c4_infrastructure", "Infrastructure node"),
+        ObjectKind::Code => t("arch.code", "Code"),
+        ObjectKind::Node => t("arch.node", "Node"),
+        ObjectKind::Infrastructure => t("arch.infrastructure", "Infrastructure"),
+        ObjectKind::Instance => t("arch.instance", "Instance"),
         ObjectKind::Actor => t("arch.actor", "Actor"),
         ObjectKind::System => t("arch.system", "System"),
         ObjectKind::App => t("arch.app", "App"),
@@ -44,15 +63,27 @@ pub fn kind_word(k: ObjectKind) -> &'static str {
     }
 }
 
+/// A button with an icon and a word, of which one of several is on.
+pub(super) fn word_button_on(ui: &mut Ui, icon: &str, label: &str, on: bool) -> egui::Response {
+    let resp = word_button_as(ui, icon, label, Sense::click(), on);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+    resp
+}
+
 /// A button with an icon and a word.
 fn word_button(ui: &mut Ui, icon: &str, label: &str, sense: Sense) -> egui::Response {
+    let resp = word_button_as(ui, icon, label, sense, false);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    resp
+}
+
+fn word_button_as(ui: &mut Ui, icon: &str, label: &str, sense: Sense, on: bool) -> egui::Response {
     let font = FontId::proportional(13.0);
     let text = ui.painter().layout_no_wrap(label.into(), font, ui.visuals().text_color());
     let (r, resp) = ui.allocate_exact_size(vec2(text.size().x + 34.0, 30.0), sense);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let v = ui.visuals();
-    if resp.hovered() || resp.has_focus() {
-        ui.painter().rect_filled(r, 6.0, v.widgets.inactive.bg_fill);
+    if on || resp.hovered() || resp.has_focus() {
+        ui.painter().rect_filled(r, 6.0, if on { v.widgets.active.bg_fill } else { v.widgets.inactive.bg_fill });
     }
     icons::paint(ui.painter(), Rect::from_center_size(r.left_center() + vec2(15.0, 0.0), vec2(17.0, 17.0)), icon, v.text_color(), 1.3);
     ui.painter().galley(pos2(r.left() + 27.0, r.center().y - text.size().y / 2.0), text, v.text_color());
@@ -109,6 +140,7 @@ impl App {
             let up = if width < 1050.0 { -60.0 } else { -12.0 };
             area("objects to add", Align2::CENTER_BOTTOM, (left - right) / 2.0, up).show(ctx, |ui| island(ui).show(ui, |ui| self.palette(ui)));
         }
+        self.offer_to_fill(ctx, left, right);
         self.carry(ctx);
         self.show_comments(ctx);
         self.show_chooser(ctx);
@@ -154,6 +186,9 @@ impl App {
             let m = s.model();
             let mut way: Vec<(Id, String)> = m.above(&d.scope).iter().rev().map(|o| (o.id.clone(), o.name.clone())).collect();
             way.extend(m.objects.get(&d.scope).map(|o| (o.id.clone(), o.name.clone())));
+            if d.scope == m.landscape.id {
+                way.push((d.scope.clone(), m.landscape.name.clone()));
+            }
             for w in &mut way {
                 if let Some(domain) = m.domains.values().find(|d| d.root == w.0) {
                     w.1 = domain.name.clone();
@@ -193,10 +228,18 @@ impl App {
                 if !self.view {
                     ui.separator();
                     if crate::ui::item(ui, t("arch.new_diagram", "New diagram…"), "") {
+                        if self.session().is_some_and(|s| s.model().landscape.id == d.scope) {
+                            self.ask_landscape_diagram();
+                        }
                         let scope = self.session().and_then(|s| s.model().objects.get(&d.scope).cloned());
                         if let Some(o) = scope {
                             self.ask_new_diagram(&o, d.level);
                         }
+                    }
+                    self.fill_entry(ui);
+                    let key = if d.key.is_some() { t("arch.key_off", "Take the key off the diagram") } else { t("arch.key_on", "Put a key on the diagram") };
+                    if crate::ui::item(ui, key, "") {
+                        self.toggle_key();
                     }
                     if crate::ui::item(ui, t("arch.bring_in", "Bring in a drawing…"), "") {
                         self.ask = Some(crate::app::Ask::BringIn);
@@ -222,6 +265,7 @@ impl App {
                 self.write_about(crate::architecture::Kind::Diagram, &d.id);
             }
             self.connections_button(ui);
+            self.key_button(ui);
             self.flows_button(ui);
             self.filters_button(ui);
             self.comment_button(ui);
@@ -296,11 +340,12 @@ impl App {
         for e in self.ed.elements() {
             let Some(Part::Node { placement, object }) = crate::architecture::view::part(e).filter(|_| !self.ed.is_veiled(e)) else { continue };
             let Some(o) = s.model().objects.get(&object) else { continue };
-            if o.kind.level_inside().is_none() {
+            let of = s.model().meant(o);
+            if of.kind.level_inside().is_none() {
                 continue;
             }
-            let count = s.graph().children(&object).len();
-            let some = count > 0 || !s.graph().diagrams(&object).is_empty();
+            let count = s.graph().children(&of.id).len();
+            let some = count > 0 || !s.graph().inside(s.model(), &of.id).is_empty();
             let corner = self.canvas.to_screen([e.x + e.width, e.y + e.height]);
             let selected = self.ed.selected.contains(&e.id);
             // too small to be hit
@@ -413,12 +458,12 @@ impl App {
         });
         match hit.as_deref().and_then(|id| self.part_of_element(id)) {
             Some(Part::Node { object, .. }) => {
-                let inside = self.session().and_then(|s| s.model().objects.get(&object)?.kind.level_inside());
-                if inside.is_some() {
+                let inside = self.goes_in(&object);
+                if inside {
                     self.go_into(&object);
                 }
                 // the name of the others is what can be changed on them
-                inside.is_some() || self.view
+                inside || self.view
             }
             Some(_) => self.view,
             None if hit.is_none() => {

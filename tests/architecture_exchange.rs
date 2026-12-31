@@ -131,7 +131,7 @@ fn mistakes_are_told_with_their_place() {
     issue(&with("caption: Sells", "captoin: Sells"), "objects[1]", "captoin");
     issue(&with("id: bank\n    name", "id: shop\n    name"), "objects[3].id", "twice");
     issue(&with("name: Bank", "name: Shop\n    domain: commerce"), "", "twice");
-    issue(&with("version: 1", "version: 2"), "version", "newer");
+    issue(&with("version: 1", "version: 3"), "version", "newer");
     issue(&with("excalipanel-model", "something"), "format", "excalipanel-model");
     issue("{ \"format\": ", "", "valid JSON");
     issue("a: [1, 2", "", "valid YAML");

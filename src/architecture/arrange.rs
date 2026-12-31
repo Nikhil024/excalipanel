@@ -1,6 +1,6 @@
 //! Finds places for objects on a diagram when nobody says where they go: in layers, as their connections lead.
 
-use super::{Command, Connection, Diagram, EdgeView, Id, Kind, Model, ObjectKind, Placement, view};
+use super::{Command, Connection, Diagram, EdgeView, Id, Kind, Level, Model, ObjectKind, Placement, view};
 use crate::geom::{Bounds, Pt, add, mul, sub};
 use crate::layout::{Direction, Plan, layered};
 use crate::text;
@@ -27,7 +27,7 @@ fn outer_group(m: &Model, id: &str) -> Option<Id> {
     Some(m.groups_above(&of).last().cloned().unwrap_or(of))
 }
 
-type Line<'a> = (&'a Connection, (usize, usize));
+pub(super) type Along<'a> = (&'a Connection, (usize, usize));
 
 /// More than this isn't put in layers, as nobody could follow the lines and it'd take too long.
 const MOST_BOXES: usize = 250;
@@ -50,7 +50,7 @@ fn rows(sizes: &[Pt]) -> (Vec<Pt>, Pt) {
 }
 
 /// The middles of boxes in layers, starting from the top left corner, and the size of it all.
-fn layers(sizes: &[Pt], lines: &[Line]) -> (Vec<Pt>, Pt) {
+pub(super) fn layers(sizes: &[Pt], lines: &[Along]) -> (Vec<Pt>, Pt) {
     if sizes.len() > MOST_BOXES || lines.len() > MOST_LINES {
         return rows(sizes);
     }
@@ -83,7 +83,7 @@ fn places(m: &Model, ids: &[Id], size: &dyn Fn(&Id) -> Pt, used: &dyn Fn(&Connec
     for (group, all) in &parts {
         let index: HashMap<&Id, usize> = all.iter().enumerate().map(|(i, a)| (a, i)).collect();
         let at = |id: &Id| index.get(id).copied();
-        let mine: Vec<Line> = lines.iter().filter_map(|c| Some((*c, (at(&c.from)?, at(&c.to)?)))).collect();
+        let mine: Vec<Along> = lines.iter().filter_map(|c| Some((*c, (at(&c.from)?, at(&c.to)?)))).collect();
         let sizes: Vec<Pt> = all.iter().map(size).collect();
         let (mut centers, mut whole) = layers(&sizes, &mine);
         if group.is_some() {
@@ -92,7 +92,7 @@ fn places(m: &Model, ids: &[Id], size: &dyn Fn(&Id) -> Pt, used: &dyn Fn(&Connec
         }
         inner.push((centers, whole));
     }
-    let between: Vec<Line> = lines.iter().filter_map(|c| Some((*c, (*part.get(&c.from)?, *part.get(&c.to)?)))).filter(|l| l.1.0 != l.1.1).collect();
+    let between: Vec<Along> = lines.iter().filter_map(|c| Some((*c, (*part.get(&c.from)?, *part.get(&c.to)?)))).filter(|l| l.1.0 != l.1.1).collect();
     let sizes: Vec<Pt> = inner.iter().map(|i| i.1).collect();
     let (centers, _) = layers(&sizes, &between);
     let mut out = HashMap::new();
@@ -117,6 +117,7 @@ pub fn lay_out(m: &Model, d: &Diagram, objects: &[Id], used: &dyn Fn(&Connection
     let (frames, boxes): (Vec<Id>, Vec<Id>) = new.into_iter().partition(|id| is_frame(m, id));
     let size = |id: &Id| view::first_size(m.objects[id].kind);
     let at = places(m, &boxes, &size, used);
+    let deployed = d.level == Level::Deployment;
     let b = d.placements.values().fold(Bounds::EMPTY, |b, p| b.union(Bounds::from_corners([p.x, p.y], [p.x + p.width, p.y + p.height])));
     let drawn = d.under.iter().chain(&d.drawing).fold(b, |b, e| b.union(crate::shape::scene_bounds(e)));
     let corner = if drawn.is_empty() { [0.0, 0.0] } else { [drawn.x1, drawn.y2 + 100.0] };
@@ -132,12 +133,26 @@ pub fn lay_out(m: &Model, d: &Diagram, objects: &[Id], used: &dyn Fn(&Connection
         now.placements.insert(p.id.clone(), p.clone());
         out.push(Command::Place { diagram: d.id.clone(), placement: p });
     }
-    out.extend(draw_lines(m, &now, used, new_id));
+    let lines = draw_lines(m, &now, used, new_id);
+    if deployed {
+        // nodes go around what's on them, so nothing can be told of one without the others
+        now.edges.extend(lines.iter().filter_map(|c| if let Command::Show { edge, .. } = c { Some((edge.id.clone(), edge.clone())) } else { None }));
+        out.extend(lines);
+        out.extend(super::deployment::moved_to(&now, &super::deployment::nested_places(m, &now)));
+        return out;
+    }
+    out.extend(lines);
     out
 }
 
 /// Draws the connections that are `used` and between what's on a diagram, as far as they aren't on it.
 pub fn draw_lines(m: &Model, d: &Diagram, used: &dyn Fn(&Connection) -> bool, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
+    if d.level == Level::Deployment {
+        let mut all: Vec<_> = m.routes_on(d).into_iter().filter(|w| !w.lower && w.shown.is_none() && m.connections.get(&w.connection).is_some_and(|c| used(c))).collect();
+        all.sort_by_cached_key(|w| (m.name_of(Kind::Connection, &w.connection).to_lowercase(), w.connection.clone(), w.from.clone(), w.to.clone()));
+        let edge = |w: super::Way, id: Id| EdgeView { id, connection: w.connection, from: w.from, to: w.to, ..Default::default() };
+        return all.into_iter().map(|w| Command::Show { diagram: d.id.clone(), edge: edge(w, new_id()) }).collect();
+    }
     let at: HashMap<&Id, &Id> = d.placements.values().map(|p| (&p.object, &p.id)).collect();
     let drawn: HashSet<&Id> = d.edges.values().map(|e| &e.connection).collect();
     let mut all: Vec<&Connection> = m.connections.values().map(|c| &**c).filter(|c| used(c) && !drawn.contains(&c.id) && at.contains_key(&c.from) && at.contains_key(&c.to)).collect();
@@ -148,6 +163,9 @@ pub fn draw_lines(m: &Model, d: &Diagram, used: &dyn Fn(&Connection) -> bool, ne
 
 /// Arranges all of a diagram anew. Lines that were bent by hand are straight again.
 pub fn arranged(m: &Model, d: &Diagram) -> Option<Command> {
+    if d.level == Level::Deployment {
+        return super::deployment::moved_to(d, &super::deployment::nested_places(m, d));
+    }
     let drawn = |c: &Connection| d.edges.values().any(|e| e.connection == c.id);
     let ids: Vec<Id> = d.placements.values().filter(|p| !is_frame(m, &p.object) && !p.inside.as_ref().is_some_and(|i| i.open)).map(|p| p.object.clone()).collect();
     let size = |id: &Id| d.placements.values().find(|p| p.object == *id).map_or(view::SIZE, |p| [p.width, p.height]);

@@ -3,7 +3,7 @@
 use super::flows::FLOWS;
 use super::objects::square;
 use super::table::cell;
-use super::{App, ArchitectureDialog, Page, kind_icon};
+use super::{App, ArchitectureDialog, Page};
 use crate::app::Dialog;
 use crate::architecture::Kind;
 use crate::architecture::search::{Hit, Target, search};
@@ -46,6 +46,7 @@ impl App {
             Target::Flow(id) => self.show_flow(id, None),
             Target::Step { flow, step } => self.show_flow(flow, Some(step)),
             Target::Decision(id) => self.show_decision(id),
+            Target::Environment(id) => self.show_environments(Some(id)),
             Target::Draft { draft, diagram } => {
                 if self.show_state(crate::architecture::Showing::Draft(draft.clone())) {
                     self.show_diagram(diagram);
@@ -149,7 +150,11 @@ impl App {
         match &h.target {
             Target::Object(id) => {
                 let (o, n) = s.and_then(|s| Some((s.model().objects.get(id)?, s.graph().shown_in(id).len()))).unzip();
-                (o.map_or("", |o| kind_icon(o.kind)), nowhere(n.unwrap_or(0), o.map_or(String::new(), |o| crate::architecture::view::kind_name(o).into())))
+                {
+                    let m = s.map(|s| s.model());
+                    let words = o.zip(m).map_or(String::new(), |(o, m)| crate::architecture::view::type_name(m, o));
+                    (o.zip(m).map_or("", |(o, m)| super::shown_icon(m, o)), nowhere(n.unwrap_or(0), words))
+                }
             }
             Target::Connection(id) => (Page::Connections.icon(), nowhere(s.map_or(0, |s| s.graph().drawn_in(id).len()), t("arch.connection", "Connection").into())),
             Target::Diagram(_) => (icons::DIAGRAM, t("arch.diagram", "Diagram").into()),
@@ -157,6 +162,7 @@ impl App {
             Target::Decision(_) => (super::decisions::DECISION, t("arch.decision", "Decision").into()),
             Target::Flow(_) => (FLOWS, t("arch.flow", "Flow").into()),
             Target::Step { .. } => (FLOWS, t("arch.step", "Step").into()),
+            Target::Environment(_) => (super::environments::RUNS, t("arch.environment", "Environment").into()),
             Target::Domain(_) => (icons::FOLDER, t("arch.domain", "Domain").into()),
         }
     }

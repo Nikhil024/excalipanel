@@ -73,6 +73,10 @@ pub enum Action {
     AddObject,
     /// The same for one kind.
     AddKind(crate::architecture::ObjectKind),
+    /// The key of a diagram.
+    Key,
+    FillDiagram,
+    LandscapeDiagram,
     /// Finds something in the architecture model.
     SearchModel,
     /// Draws a line from the selected object to another.
@@ -131,7 +135,7 @@ pub struct Shortcut {
 }
 
 /// Everything that can have a shortcut, in the order it's listed.
-pub const SHORTCUTS: [Shortcut; 107] = {
+pub const SHORTCUTS: [Shortcut; 114] = {
     const fn tool(tool: Tool, id: &'static str, keys: &'static str) -> Shortcut {
         Shortcut { action: Action::Tool(tool), section: Section::Tools, id, name: ("", ""), keys }
     }
@@ -226,6 +230,13 @@ pub const SHORTCUTS: [Shortcut; 107] = {
         edit(A::AddKind(K::Store), "add_store", "arch.add_store", "Add a store", "Alt+4"),
         edit(A::AddKind(K::Component), "add_component", "arch.add_component", "Add a component", "Alt+5"),
         edit(A::AddKind(K::Group), "add_group", "arch.add_group", "Add a group", "Alt+6"),
+        edit(A::AddKind(K::Code), "add_code", "arch.add_code", "Add code", "Alt+7"),
+        edit(A::AddKind(K::Node), "add_node", "arch.add_node", "Add a deployment node", "Alt+8"),
+        edit(A::AddKind(K::Infrastructure), "add_infrastructure", "arch.add_infrastructure", "Add an infrastructure node", "Alt+9"),
+        edit(A::AddKind(K::Instance), "add_instance", "arch.add_instance", "Add something that runs on a node", "Alt+0"),
+        edit(A::Key, "diagram_key", "arch.key_toggle", "Put a key on the diagram, or take it off", "Alt+K"),
+        edit(A::FillDiagram, "fill_diagram", "arch.fill_command", "Put all that belongs on the diagram on it", ""),
+        edit(A::LandscapeDiagram, "landscape_diagram", "arch.new_landscape_diagram", "New landscape diagram", ""),
         edit(A::Connect, "connect", "arch.connect", "Connect the selected object", "C"),
         edit(A::Open, "open", "buttons.load", "Open", "Ctrl+O"),
         edit(A::Save, "save", "buttons.save", "Save", "Ctrl+S"),
@@ -347,7 +358,7 @@ impl Action {
     /// These are only of use in an architecture project.
     pub fn is_for_projects(self) -> bool {
         use Action::*;
-        matches!(self, Model | AddObject | AddKind(_) | SearchModel | Connect | GoInto | GoBack | Diagrams | Flows | Filters | WriteDocs)
+        matches!(self, Model | AddObject | AddKind(_) | Key | FillDiagram | LandscapeDiagram | SearchModel | Connect | GoInto | GoBack | Diagrams | Flows | Filters | WriteDocs)
     }
 
     /// Other words that people know these by.
@@ -360,6 +371,12 @@ impl Action {
             Action::AddKind(K::Store) => "add database queue topic bucket cache storage",
             Action::AddKind(K::Component) => "add module class package code",
             Action::AddKind(K::Group) => "add boundary region cluster zone",
+            Action::AddKind(K::Code) => "add class interface function struct table",
+            Action::AddKind(K::Node) => "add server cluster cloud kubernetes deployment",
+            Action::AddKind(K::Infrastructure) => "add load balancer firewall dns",
+            Action::AddKind(K::Instance) => "add container instance deploy run",
+            Action::Key => "legend notation colours",
+            Action::FillDiagram => "add everything all systems",
             Action::Connect => "relationship dependency line arrow",
             Action::GoInto => "drill down zoom in",
             Action::GoBack => "drill up zoom out",

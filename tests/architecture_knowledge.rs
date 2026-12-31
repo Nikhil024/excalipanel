@@ -219,8 +219,7 @@ fn links_lead_to_pages_and_files_and_nowhere_else() {
     assert_eq!(of(&h)[0], ("Code".to_string(), "https://github.com/acme/shop/tree/main/cart".to_string()));
     let ids: Vec<Id> = object(&h, "Cart").links.iter().map(|l| l.id.clone()).collect();
     shot(&mut h, "96-links");
-    // the component has its code without a level of its own
-    assert_eq!(object(&h, "Cart").kind.level_inside(), None);
+    // the component has its code without a diagram of it
     assert_eq!(model(&h).diagrams.len(), levels);
     // another name and place, with the same id
     push(&mut h, "Change Ticket");

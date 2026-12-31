@@ -106,7 +106,8 @@ impl Writer<'_> {
     }
 
     fn may_object(&mut self, id: &str) -> bool {
-        self.m.objects.get(id).cloned().is_some_and(|o| o.kind != ObjectKind::Root && self.may(&o.domain))
+        // an instance says what it's an instance of
+        self.m.objects.get(id).map(|o| self.m.meant(o).clone()).is_some_and(|o| o.kind != ObjectKind::Root && self.may(&o.domain))
     }
 
     fn may_connection(&mut self, c: &Connection) -> bool {
@@ -116,7 +117,8 @@ impl Writer<'_> {
     }
 
     fn may_diagram(&mut self, d: &Diagram) -> bool {
-        self.m.objects.get(&d.scope).cloned().is_some_and(|o| self.may(&o.domain))
+        // one of the whole landscape is of all domains, and what's on it is asked about one by one
+        d.scope == self.m.landscape.id || self.m.objects.get(&d.scope).cloned().is_some_and(|o| self.may(&o.domain))
     }
 
     fn name(&mut self, kind: Kind, id: &str) -> String {
@@ -148,12 +150,16 @@ impl Writer<'_> {
     fn head(&mut self, o: &Object) {
         let place = o.parent.as_ref().and_then(|p| self.m.objects.get(p)).filter(|p| p.kind != ObjectKind::Root).cloned();
         let place = match place {
-            Some(p) => format!(" in {}, domain {}", self.name(Kind::Object, &p.id), quoted(&self.m.name_of(Kind::Domain, &o.domain))),
+            Some(p) => {
+                let what = if o.kind.is_deployed() { "environment" } else { "domain" };
+                format!(" in {}, {what} {}", self.name(Kind::Object, &p.id), quoted(&self.m.place_name(&o.domain)))
+            }
+            None if o.kind.is_deployed() => format!(" in the environment {}", quoted(&self.m.place_name(&o.domain))),
             None => format!(" in the domain {}", quoted(&self.m.name_of(Kind::Domain, &o.domain))),
         };
         let more = if o.status == Status::Live { String::new() } else { format!(". Status: {}", status_name(o.status).to_lowercase()) };
         let n = self.name(Kind::Object, &o.id);
-        self.line(&format!("{n}: {}{place}{more}", view::kind_name(o).to_lowercase()));
+        self.line(&format!("{n}: {}{place}{more}", view::type_name(self.m, o).to_lowercase()));
     }
 
     /// All that's known of an object.
@@ -169,6 +175,9 @@ impl Writer<'_> {
         self.list("Has inside", inside);
         let groups: Vec<Id> = o.groups.iter().filter(|g| self.may_object(g)).cloned().collect();
         self.list("In the groups", self.names(Kind::Object, &groups));
+        let runs = super::runs_on(self.m, self.g, &o.id);
+        let runs = runs.iter().take(MOST_AROUND).map(|i| quoted(&format!("{} / {}", self.m.place_name(&self.m.objects[i].domain), self.m.nodes_of(i)))).collect::<BTreeSet<_>>();
+        self.list("Runs on", runs.into_iter().collect());
     }
 
     fn connection(&mut self, c: &Connection) {
@@ -225,8 +234,9 @@ pub fn context(m: &Model, g: &Graph, about: &About, withheld: &BTreeSet<Id>) -> 
                 let d = m.diagrams[id].clone();
                 let n = w.name(Kind::Diagram, id);
                 let of = m.objects.get(&d.scope).cloned();
+                let whole = (d.scope == m.landscape.id).then(|| "the whole landscape".to_string());
                 let of = of.map(|o| if o.kind == ObjectKind::Root { format!("the domain {}", quoted(&m.name_of(Kind::Domain, &o.domain))) } else { w.name(Kind::Object, &o.id) });
-                w.line(&format!("{n}: a diagram that looks into {}", of.unwrap_or_default()));
+                w.line(&format!("{n}: a diagram that looks into {}", of.or(whole).unwrap_or_default()));
                 w.field("Description", &d.description);
                 let mut on: Vec<Id> = d.placements.values().map(|p| p.object.clone()).filter(|o| w.may_object(o)).collect();
                 on.sort_by_cached_key(|o| m.path_of(o));
@@ -555,6 +565,10 @@ pub fn missing(m: &Model, g: &Graph, c: &Context) -> Vec<(Id, Vec<Missing>)> {
     for (kind, id) in c.about.iter().filter_map(|n| c.refs.get(n)) {
         let Some(o) = m.objects.get(id).filter(|o| *kind == Kind::Object && o.kind != ObjectKind::Group) else { continue };
         let is_built = matches!(o.kind, ObjectKind::App | ObjectKind::Store | ObjectKind::Component) && !o.external;
+        // all that's known of an instance is known of what it's of
+        if o.kind == ObjectKind::Instance {
+            continue;
+        }
         let mut l = vec![];
         let mut note = |on: bool, what| if on { l.push(what) };
         note(o.description.trim().is_empty() && o.caption.trim().is_empty(), Missing::Description);

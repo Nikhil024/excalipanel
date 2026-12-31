@@ -109,7 +109,7 @@ impl App {
         ui.label(RichText::new(t("arch.shapes_about", about)).size(12.0).weak());
         ui.add_space(4.0);
         let (Some(m), Some(d)) = (self.session().map(|s| s.model().clone()), self.diagram()) else { return false };
-        let usual = if d.level == crate::architecture::Level::Context { ObjectKind::System } else { kinds_for(d.level)[0] };
+        let usual = super::c4::usual_kind(d.level);
         let ways = [
             (As::Sketch, t("arch.stays_sketch", "Stays a sketch").to_string()),
             (As::New, t("arch.new_object", "New object").into()),
@@ -176,7 +176,7 @@ impl App {
                                 }
                             }
                             Choice::Known(o) => {
-                                let fits = m.objects.values().filter(|x| x.kind != ObjectKind::Root && x.kind.depth() <= d.level.depth() && x.id != d.scope);
+                                let fits = m.objects.values().filter(|x| d.level.shows(x.kind) && x.id != d.scope && d.environment.as_ref().is_none_or(|e| x.domain == *e));
                                 let all = fits.map(|x| (x.id.clone(), parent_name(&m, x))).collect();
                                 let none = t("arch.choose_one", "Choose one");
                                 if let Some(Picked::One(x)) = search_pick(ui, &format!("known {}", c.element), &fill("arch.object_for", "Object for {name}", &[("name", &c.text)]), Some(o), none, all, false) {

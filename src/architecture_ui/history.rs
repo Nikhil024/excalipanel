@@ -116,6 +116,7 @@ pub(super) fn kind_word(k: Kind) -> &'static str {
         Kind::Technology => t("arch.technology", "Technology"),
         Kind::Team => t("arch.team", "Team"),
         Kind::Decision => t("arch.decision", "Decision"),
+        Kind::Environment => t("arch.environment", "Environment"),
     }
 }
 
@@ -126,6 +127,12 @@ pub(super) fn field_word(f: &str) -> String {
         "name" | "title" => t("arch.name", "Name").into(),
         "kind" => t("arch.type", "Type").into(),
         "parent" => t("arch.parent", "Part of").into(),
+        "subtype" => t("arch.kind_of_it", "Kind of it").into(),
+        "of" => t("arch.instance_of", "Instance of").into(),
+        "count" => t("arch.count", "How many").into(),
+        "environment" => t("arch.environment", "Environment").into(),
+        "key" => t("arch.key", "Key").into(),
+        "words" => t("arch.words", "Words for kinds").into(),
         "caption" => t("arch.caption", "Caption").into(),
         "description" => t("arch.description", "Description").into(),
         "status" => t("arch.status", "Status").into(),

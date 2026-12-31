@@ -156,7 +156,7 @@ struct Look {
 impl Look {
     fn new(m: &Model, overlay: Overlay) -> Look {
         let hidden = overlay.hidden(m);
-        let fits = if overlay.focus.is_empty() { HashSet::new() } else { m.objects.values().filter(|o| overlay.fits_object(o)).map(|o| o.id.clone()).collect() };
+        let fits = if overlay.focus.is_empty() { HashSet::new() } else { m.objects.values().filter(|o| overlay.fits_object(m, o)).map(|o| o.id.clone()).collect() };
         Look { overlay, hidden, fits }
     }
 
@@ -332,7 +332,7 @@ impl App {
             let width = r.width() / zoom - if inside > 0 { 52.0 } else { 20.0 };
             p.galley(r.min + vec2(10.0, 9.0) * zoom, text(visual(&title), 14.0, width), ink);
             if !open {
-                p.galley(r.min + vec2(10.0, 32.0) * zoom, text(view::kind_name(o).into(), 11.0, 150.0), ink);
+                p.galley(r.min + vec2(10.0, 32.0) * zoom, text(view::type_name(m, o), 11.0, 150.0), ink);
             }
             if inside > 0 {
                 let b = Rect::from_min_size(pos2(r.right() - 40.0 * zoom, r.top() + 6.0 * zoom), vec2(34.0, 22.0) * zoom);
@@ -414,7 +414,7 @@ impl App {
         }
         if let Some(o) = selected.as_ref().and_then(|s| m.objects.get(s)) {
             ui.label(RichText::new(visual(&o.name)).size(17.0).strong());
-            ui.label(RichText::new(format!("{} · {}", view::kind_name(o), visual(&parent_name(m, o)))).size(12.0).weak());
+            ui.label(RichText::new(format!("{} · {}", view::type_name(m, o), visual(&parent_name(m, o)))).size(12.0).weak());
             if !o.caption.is_empty() {
                 ui.label(visual(&o.caption));
             }

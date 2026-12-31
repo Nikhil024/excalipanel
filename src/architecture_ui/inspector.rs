@@ -1,7 +1,7 @@
 //! What's known of the selected object or connection, to be changed. It's the same on every diagram, except for what
 //! says that it's only for this one.
 
-use super::{fields, kind_icon, kind_word};
+use super::{fields, kind_word};
 use crate::app::App;
 use crate::architecture::view::{Part, name_id};
 use crate::architecture::{Command, Direction, EdgeView, Id, Kind, Object, ObjectKind, Route, Status, would};
@@ -325,8 +325,10 @@ impl App {
         let Some(o) = s.model().objects.get(id).cloned() else { return };
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
-            icons::paint(ui.painter(), r, kind_icon(o.kind), ui.visuals().text_color(), 1.3);
-            ui.label(RichText::new(crate::architecture::view::kind_name(&o)).strong());
+            let named = self.session().map(|s| (super::shown_icon(s.model(), &o), crate::architecture::view::type_name(s.model(), &o)));
+            let (icon, words) = named.unwrap_or_default();
+            icons::paint(ui.painter(), r, icon, ui.visuals().text_color(), 1.3);
+            ui.add(egui::Label::new(RichText::new(words).strong()).truncate());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Object, id, placement));
         });
         self.object_fields(ui, id);
@@ -348,32 +350,49 @@ impl App {
         // long lists are only made when they're looked at
         let listed = egui::Popup::is_any_open(ui.ctx());
         let of = (Kind::Object, id);
-        self.text_field(ui, of, "name", &o.name, t("arch.name", "Name"), 1);
+        let deployed = o.kind.is_deployed();
+        if o.kind == ObjectKind::Instance {
+            self.instance_section(ui, &o);
+        } else {
+            self.text_field(ui, of, "name", &o.name, t("arch.name", "Name"), 1);
+        }
         if o.kind != ObjectKind::Group {
             self.text_field(ui, of, "caption", &o.caption, t("arch.caption", "Caption"), 2);
         }
         self.text_field(ui, of, "description", &o.description, t("arch.description", "Description"), 3);
         self.write_button(ui, Kind::Object, id);
-        if o.kind != ObjectKind::Group {
-            let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component];
-            let kinds: Vec<_> = kinds.into_iter().map(|k| (k, kind_word(k).to_string())).collect();
+        if !matches!(o.kind, ObjectKind::Group | ObjectKind::Instance) {
+            let kinds: &[ObjectKind] = if deployed {
+                &[ObjectKind::Node, ObjectKind::Infrastructure]
+            } else {
+                &[ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component, ObjectKind::Code]
+            };
+            let kinds: Vec<_> = kinds.iter().map(|k| (*k, kind_word(*k).to_string())).collect();
             head(ui, t("arch.type", "Type"));
             if let Some(k) = pick(ui, "type", t("arch.type", "Type"), &o.kind, &kinds) {
                 self.change_kind(id, k);
             }
+            self.subtype_part(ui, &o);
+        }
+        if matches!(o.kind, ObjectKind::Node | ObjectKind::Instance) {
+            self.count_part(ui, &o);
         }
         if o.kind == ObjectKind::Group {
             self.group_section(ui, id);
         } else if let Some(now) = &o.parent {
-            head(ui, t("arch.parent", "Part of"));
+            let label = if deployed { t("arch.is_on", "Is on") } else { t("arch.parent", "Part of") };
+            head(ui, label);
             let mut parents: Vec<(Id, String)> = m
                 .objects
                 .values()
                 .filter(|p| (listed || p.id == *now) && o.kind.fits_in(p.kind) && !m.is_within(&p.id, id))
                 .map(|p| (p.id.clone(), visual(&parent_name(&m, p))))
                 .collect();
+            // nodes can be right in an environment too
+            let places = m.environments.values().filter(|_| matches!(o.kind, ObjectKind::Node | ObjectKind::Infrastructure)).filter(|e| listed || e.id == *now);
+            parents.extend(places.map(|e| (e.id.clone(), visual(&e.name))));
             parents.sort_by(|a, b| a.1.cmp(&b.1));
-            if let Some(p) = pick(ui, "parent", t("arch.parent", "Part of"), now, &parents) {
+            if let Some(p) = pick(ui, "parent", label, now, &parents) {
                 self.move_object(id, &p);
             }
         }
@@ -384,12 +403,18 @@ impl App {
             }
             let mut external = o.external;
             ui.add_space(3.0);
-            if ui.checkbox(&mut external, t("arch.external", "External")).on_hover_text(t("arch.external_about", "It isn't yours: others build or run it")).changed() {
+            if !deployed && ui.checkbox(&mut external, t("arch.external", "External")).on_hover_text(t("arch.external_about", "It isn't yours: others build or run it")).changed() {
                 self.patch(&format!("Edit {}", o.name), Kind::Object, id, json!({ "external": external }));
             }
         }
+        self.runs_section(ui, id);
         self.landing_section(ui, id);
-        self.groups_section(ui, &[id.to_string()]);
+        if !deployed {
+            self.groups_section(ui, &[id.to_string()]);
+        }
+        if o.kind == ObjectKind::Code && !self.view {
+            self.source_button(ui, &o);
+        }
         self.knowledge(ui, Kind::Object, &[id.to_string()]);
         let through: Vec<(Id, String)> = {
             let l = self.session().map(|s| s.graph().through(id).to_vec()).unwrap_or_default();
@@ -540,7 +565,9 @@ impl App {
         use crate::ui::item;
         if kind == Kind::Object {
             let o = self.session().and_then(|s| s.model().objects.get(id).cloned());
-            if let Some(o) = o.filter(|o| o.kind.level_inside().is_some())
+            let instance = o.as_ref().is_some_and(|o| o.kind == ObjectKind::Instance);
+            let inside = |o: &Arc<Object>| self.session().is_some_and(|s| s.model().meant(o).kind.level_inside().is_some());
+            if let Some(o) = o.filter(inside)
                 && item(ui, t("arch.open_inside", "Go into it"), "")
             {
                 return self.go_into(&o.id);
@@ -557,7 +584,7 @@ impl App {
             if item(ui, t("arch.duplicate", "Duplicate"), "Ctrl+D") {
                 return self.duplicate_selected();
             }
-            if item(ui, t("arch.rename", "Rename"), "Enter") {
+            if !instance && item(ui, t("arch.rename", "Rename"), "Enter") {
                 self.settle();
                 return self.canvas.edit_text(&mut self.ed, &name_id(part));
             }
@@ -596,7 +623,7 @@ pub(super) fn connection_name(m: &crate::architecture::Model, id: &str) -> Strin
 }
 
 pub(super) fn parent_name(m: &crate::architecture::Model, p: &Arc<Object>) -> String {
-    let domain = m.domains.get(&p.domain).map(|d| d.name.clone()).unwrap_or_default();
+    let domain = m.place_name(&p.domain);
     match p.kind {
         ObjectKind::Root => domain,
         _ => format!("{domain} / {}", m.path_of(&p.id)),

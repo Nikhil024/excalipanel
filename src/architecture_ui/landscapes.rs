@@ -73,6 +73,13 @@ impl App {
                 if item(ui, t("arch.new_domain_more", "New domain…"), "") {
                     self.ask_new_domain();
                 }
+                if item(ui, t("arch.new_landscape_more", "New landscape diagram…"), "") {
+                    self.ask_landscape_diagram();
+                }
+                if item(ui, t("arch.new_environment_more", "New environment…"), "") {
+                    self.ask_new_environment();
+                }
+                self.words_entry(ui);
                 ui.separator();
             }
             if !crate::IN_A_PAGE {

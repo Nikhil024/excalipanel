@@ -3,7 +3,7 @@
 use super::markdown::{Block, Span};
 use super::picture::{self, Shown};
 use super::report::{Bit, Piece, Report, said};
-use super::{Kind, Model, ObjectKind, Status, view};
+use super::{Kind, Model, Status, view};
 use crate::color::{Rgba, resolve};
 use crate::export::{Page, Paper, Settings};
 use crate::geom::*;
@@ -311,19 +311,28 @@ impl Layout<'_> {
 
     /// The colours of what's on a diagram, and what they mean.
     fn legend(&mut self, m: &Model, d: &super::Diagram) {
+        // one that's on the diagram says all of it
+        if d.key.is_some() {
+            return;
+        }
         let mut all: Vec<(String, String, String, bool)> = vec![];
-        let mut objects: Vec<_> = d.placements.values().filter(|p| p.style.is_none()).filter_map(|p| m.objects.get(&p.object)).collect();
-        objects.sort_by_key(|o| (o.kind, o.external));
-        for o in objects.into_iter().filter(|o| o.kind != ObjectKind::Group) {
-            let (stroke, fill) = view::colors(o);
-            // what's external looks the same, whatever it is
-            let name = if o.external { "External" } else { view::kind_name(o) };
-            if !all.iter().any(|a| a.0 == name) {
-                all.push((name.into(), stroke.into(), fill.into(), false));
+        for e in view::entries(m, d, &Default::default()) {
+            match e.swatch {
+                view::Swatch::Box { stroke, fill, dashed, .. } => {
+                    // what's external looks the same, whatever it is
+                    let name = if e.words.starts_with("External") { "External".to_string() } else { e.words };
+                    if !all.iter().any(|a| a.0 == name) {
+                        all.push((name, stroke, fill, dashed));
+                    }
+                }
+                view::Swatch::Chip { text, .. } if text == "Future" => all.push((text, "#1e1e1e".into(), "#ffffff".into(), true)),
+                _ => {}
             }
         }
-        let future = d.placements.values().filter_map(|p| m.objects.get(&p.object)).any(|o| o.status == Status::Future);
-        if future || d.edges.values().filter_map(|e| m.connections.get(&e.connection)).any(|c| c.status == Status::Future) {
+        if d.placements.is_empty() {
+            all.clear();
+        }
+        if !all.iter().any(|a| a.0 == "Future") && d.edges.values().filter_map(|e| m.connections.get(&e.connection)).any(|c| c.status == Status::Future) {
             all.push(("Future".into(), "#1e1e1e".into(), "#ffffff".into(), true));
         }
         let mut x = MARGIN;

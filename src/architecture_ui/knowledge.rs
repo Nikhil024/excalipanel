@@ -468,11 +468,17 @@ impl App {
                 let Some(o) = m.objects.get(id).cloned() else { return };
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                    icons::paint(ui.painter(), r, kind_icon(o.kind), ui.visuals().text_color(), 1.3);
-                    ui.label(RichText::new(crate::architecture::view::kind_name(&o)).strong());
+                    let named = self.session().map(|s| (super::shown_icon(s.model(), &o), crate::architecture::view::type_name(s.model(), &o)));
+                    let (icon, words) = named.unwrap_or_default();
+                    icons::paint(ui.painter(), r, icon, ui.visuals().text_color(), 1.3);
+                    ui.label(RichText::new(words).strong());
                     self.row_buttons(ui, kind, ids);
                 });
                 if self.view { self.read_about(ui, kind, id, &o.name, &o.description) } else { self.object_fields(ui, id) }
+                if self.view {
+                    self.instance_section(ui, &o);
+                    self.runs_section(ui, id);
+                }
                 self.references(ui, kind, id);
                 let Some(s) = self.session() else { return };
                 let g = s.graph();
@@ -654,7 +660,7 @@ impl App {
                 ui.set_width(360.0);
                 ui.heading(t("arch.new_object", "New object"));
                 let edit = super::dialogs::field(ui, t("arch.name", "Name"), name, Some(fresh));
-                let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component, ObjectKind::Group];
+                let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component, ObjectKind::Code, ObjectKind::Group];
                 head(ui, t("arch.type", "Type"));
                 let other = pick(ui, "new kind", t("arch.type", "Type"), kind, &kinds.map(|k| (k, kind_word(k).to_string())));
                 let Some(m) = self.session().map(|s| s.model()) else { return false };

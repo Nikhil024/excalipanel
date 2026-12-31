@@ -1,7 +1,7 @@
 # Architecture projects
 
 What every part of the app can rely on. The types are in [`src/architecture`](../../src/architecture), the shape of
-the file is in [`schema-1.json`](schema-1.json), and an example is
+the file is in [`schema-1.json`](schema-1.json) and, with all that came later, [`schema-2.json`](schema-2.json). An example is
 [`two-views.excalipanel`](../../tests/data/architecture/two-views.excalipanel).
 `tests/architecture_contract.rs` keeps these and this page in step.
 
@@ -22,7 +22,7 @@ the file is in [`schema-1.json`](schema-1.json), and an example is
 ## The file
 
 ```text
-{ "type": "excalipanel", "schema": 1, "id", "revision", "model", "files", "versions", "drafts", "journal", "schedule" }
+{ "type": "excalipanel", "schema": 1 or 2, "id", "revision", "model", "files", "versions", "drafts", "journal", "schedule" }
 ```
 
 - `model` is all that a version or a draft has its own copy of. `files` has the images of all of them, so one is only
@@ -65,12 +65,25 @@ domain, and its name isn't shown.
 
 | Kind | `parent` | Can be on a diagram of the level | Diagrams that look into it |
 |---|---|---|---|
-| `root` | None | None | `context` |
-| `actor` | A root | All | None |
-| `system` | A root | All | `app` |
-| `app`, `store` | A system | `app`, `component` | `component` |
-| `component` | An app or a store | `component` | None |
-| `group` | A root | All | None |
+| `root` | None | None | `context`, `deployment` |
+| `actor` | A root | All but `deployment` | None |
+| `system` | A root | All but `deployment` | `app`, `deployment` |
+| `app`, `store` | A system | `app`, `component`, `code` | `component`, `code` |
+| `component` | An app or a store | `component`, `code` | `code` |
+| `code` | A component, an app or a store | `code` | None |
+| `group` | A root | All but `deployment` | None |
+| `node`, `infrastructure` | An environment or a `node` | `deployment` | None |
+| `instance` | A `node` | `deployment` | None |
+
+- A diagram of the level `landscape` has the id of the landscape as its `scope`, which no object has
+- `node`, `infrastructure` and `instance` say where things run. For these `domain` is the environment they're in, and `parent` is that too for
+  what's not on another node. An environment is a record of its own, in `environments`, and `deployment` diagrams name theirs in
+  `environment`. Everything on such a diagram is of that environment
+- An `instance` has `of`, the system, app or store that it's one of. Its `name` is always that of this: `run` and merging keep it so, and it can't be
+  changed by itself. Several on a node can have the same name. `count` is how many of an instance or a node there are, one if it's not said
+- `subtype` is what kind of an app, a store, code or a node something is. Which ones fit is in `ObjectKind::subtypes`. A change of `kind` clears one that
+  doesn't fit any more
+- Code right in an app that has components isn't refused. The health check tells of it
 
 - `labels` of an object or a connection is what other programs noted about it, by names of their own. They come and go one by one, and are left out of
   copies, exchange files and links
@@ -83,6 +96,11 @@ domain, and its name isn't shown.
   status, and not the same as deleting.
 - A connection goes between two different objects, neither inside the other, that aren't a root or a group. `via` can
   be a system, app, store or component. Two objects can have any number of connections.
+- A node or infrastructure has connections of its own, with others of its environment and with instances there. Two instances can't be
+  connected: what's between them is what's between the things they're instances of. A deployment diagram draws those as edges
+  whose ends are the placements of instances. The same connection can be on it several times, for different instances.
+- A node is always a frame around what's on it that's on the diagram, without `inside`.
+- `key` of a diagram is where the key is. What it says is made from what's shown, and isn't stored.
 - A frame goes around what's in it: a group around its members on that diagram, and an object whose placement has
   `inside.open` around what it has inside there. The stored size of a frame always fits, with nested ones included, so
   whoever changes a model has `refit` add what's needed to the same transaction. `Session::run` does. An empty one has
@@ -93,7 +111,7 @@ domain, and its name isn't shown.
 
 Names are compared without the spaces around them, with any run of spaces as one, and without regard to case. They're
 kept as typed. Objects can't be without a name, can't have the name of another with the same parent, and can't have the
-name of something they're inside of. Roots don't count. Groups are only compared with groups in the same `groupParent`.
+name of something they're inside of. Roots and instances don't count. Groups are only compared with groups in the same `groupParent`. Environments have names of their own too.
 
 ## Changing a model
 
@@ -137,7 +155,8 @@ Nothing else writes to a model.
 | Deleted | Goes too | Is cleared |
 |---|---|---|
 | Domain | All its objects | `defaultDomain` |
-| Object | What's inside it, their connections, placements, and the diagrams and diagram groups that look into them | `via`, `groups`, `groupParent` |
+| Object | What's inside it, the instances of all of these, their connections, placements, and the diagrams and diagram groups that look into them | `via`, `groups`, `groupParent` |
+| Environment | Its nodes with what's on them, and its deployment diagrams | |
 | Connection | Its edges | |
 | Diagram | Its flows | |
 | Diagram group, team, technology, tag | | `group`, `teams`, `technologies`, `tags` |
@@ -218,10 +237,15 @@ counts, with records in the order of their ids and fields in that of the schema.
 | `cycle` | `parent-cycle`, `group-cycle` |
 | `missing-reference`, for an object | `missing-domain`, `no-parent`, `missing-parent`, `missing-group`, `missing-group-parent`, `missing-tag`, `missing-technology`, `missing-team` |
 | `wrong-target`, for an object | `second-root`, `wrong-domain`, `wrong-parent`, `wrong-group`, `wrong-group-parent` |
+| `missing-reference`, for where something runs | `missing-environment`, `instance-of-nothing`, `missing-original` |
+| `wrong-target`, for where something runs | `wrong-environment`, `instance-off-nodes`, `wrong-original` |
+| `invalid-field`, for an object | `wrong-subtype`, `wrong-count` |
+| `wrong-target`, for a connection between nodes | `instances-connected`, `across-environments`, `half-deployed` |
 | `missing-reference`, for a connection | `missing-end`, `missing-via` |
 | `wrong-target`, for a connection | `wrong-end`, `same-ends`, `nested-ends`, `wrong-via` |
 | `missing-reference`, for a diagram or diagram group | `missing-scope`, `missing-diagram-group`, `missing-group-scope`, `missing-object`, `missing-connection`, `missing-placement` |
-| `wrong-target`, for a diagram | `wrong-scope`, `wrong-diagram-group`, `wrong-object` |
+| `wrong-target`, for a diagram | `wrong-scope`, `wrong-diagram-group`, `wrong-object`, `landscape-of-domain`, `node-of-other-environment` |
+| For the environment of a diagram | `diagram-without-environment`, `environment-on-other-level` |
 | `already-placed` | `object-twice`, `connection-twice` |
 | `detached-edge` | `detached-edge` |
 | `missing-reference`, for others | `missing-tag-group`, `missing-flow-diagram` |
@@ -250,8 +274,10 @@ transaction can't add new ones: that's a `missing-reference`.
 - An app reads all older schemas, and never writes to a newer one.
 - Older files are brought up to date in memory, one step per schema, before they're read into the types. Opening doesn't
   write. The first save keeps the old file next to it as a backup.
-- The next schema comes with its own `schema-2.json`, the step from 1 to 2, and a test that the example of schema 1 still
-  opens. What's here for schema 1 then stays as it is.
+- **Schema 2** has `code`, `node`, `infrastructure` and `instance` as kinds, `landscape`, `code` and `deployment` as levels, `environments`, `subtype`, `of`,
+  `count`, `environment`, `key` and `words`. Nothing of schema 1 changed, so there's no step between them
+- A project is written with the oldest schema that has all that's in it (`Project::schema`), with its versions and proposals. So files that use nothing new
+  stay as they are and open in older apps, and those say of the others that they're from a newer version
 - Transactions, change sets and errors aren't stored, so they can get new values at any time. The journal is stored, and
   has free text where it names an operation or a kind.
 

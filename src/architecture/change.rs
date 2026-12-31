@@ -1,7 +1,7 @@
 //! Changes that touch more than what they're about, with what comes of them, to be looked at before they're made.
 
 use super::{
-    Command, Connection, Diagram, EdgeView, Error, Id, Kind, Model, Object, ObjectKind, Placement, Record, Step, StepKind,
+    Command, Connection, Diagram, EdgeView, Error, Id, Kind, Level, Model, Object, ObjectKind, Placement, Record, Step, StepKind,
     plain_name, reattach, tried,
 };
 use serde_json::{Map, Value, json};
@@ -54,7 +54,8 @@ pub fn plan(m: &Model, mut commands: Vec<Command>, time: i64) -> Plan {
                 continue;
             }
             if mine.iter().any(|e| e.field == "scope") {
-                match after.objects.get(&d.scope).and_then(|o| o.kind.level_inside()) {
+                // a system that's no longer one isn't deployed as a whole either
+                match after.objects.get(&d.scope).and_then(|o| o.kind.level_inside()).filter(|_| d.level != Level::Deployment) {
                     Some(l) if l != d.level => {
                         more.push(Command::Patch { kind: Kind::Diagram, id: d.id.clone(), fields: fields(json!({ "level": l })) });
                     }
@@ -115,7 +116,9 @@ pub fn retarget(m: &Model, connection: &str, from: &str, to: &str, time: i64) ->
 
 /// Has a diagram look into something else.
 pub fn move_diagram(m: &Model, diagram: &str, scope: &str, time: i64) -> Plan {
-    let Some(level) = m.objects.get(scope).and_then(|o| o.kind.level_inside()) else {
+    let kept = m.diagrams.get(diagram).map(|d| d.level).filter(|l| *l == Level::Deployment || m.objects.get(scope).is_some_and(|o| o.kind.levels().contains(l)));
+    let level = m.objects.get(scope).and_then(|o| o.kind.level_inside()).map(|l| kept.unwrap_or(l));
+    let Some(level) = level else {
         let e = tried(m, &[Command::Patch { kind: Kind::Diagram, id: diagram.into(), fields: fields(json!({ "scope": scope })) }], time);
         let blocked = e.map_or_else(|e| vec![e], |m| m.problems());
         return Plan { blocked, ..Default::default() };
@@ -160,7 +163,7 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             let r = Arc::make_mut(r);
             one(&mut r.id);
             one(&mut r.domain);
-            [&mut r.parent, &mut r.icon, &mut r.group_parent].into_iter().for_each(some);
+            [&mut r.parent, &mut r.icon, &mut r.group_parent, &mut r.of].into_iter().for_each(some);
             [&mut r.tags, &mut r.technologies, &mut r.teams, &mut r.groups].into_iter().for_each(all);
         }
         Record::Connection(r) => {
@@ -172,7 +175,7 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
         Record::Diagram(r) => {
             let r = Arc::make_mut(r);
             [&mut r.id, &mut r.scope].into_iter().for_each(one);
-            some(&mut r.group);
+            [&mut r.group, &mut r.environment].into_iter().for_each(some);
             remap_places(&mut r.placements, ids);
             remap_lines(&mut r.edges, ids);
             r.landings = std::mem::take(&mut r.landings).into_iter().map(|(mut o, mut d)| {
@@ -199,6 +202,7 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
         }
         Record::Technology(r) => one(&mut Arc::make_mut(r).id),
         Record::Team(r) => one(&mut Arc::make_mut(r).id),
+        Record::Environment(r) => one(&mut Arc::make_mut(r).id),
         Record::Decision(r) => {
             let r = Arc::make_mut(r);
             one(&mut r.id);
@@ -324,7 +328,8 @@ pub fn clones(m: &Model, objects: &[Id], connections: &[Id], new_id: &mut dyn Fn
     for o in objects.iter().filter_map(|o| m.objects.get(o)).filter(|o| o.kind != ObjectKind::Root) {
         let parent = o.parent.clone().unwrap_or_default();
         let above: Vec<String> = m.above(&o.id).iter().map(|a| plain_name(&a.name)).collect();
-        let name = free_name(&o.name, |n| taken.contains(&(parent.clone(), n.into())) || above.iter().any(|a| a == n));
+        let instance = o.kind == ObjectKind::Instance;
+        let name = if instance { o.name.clone() } else { free_name(&o.name, |n| taken.contains(&(parent.clone(), n.into())) || above.iter().any(|a| a == n)) };
         taken.insert((parent, plain_name(&name)));
         // in the copy of a group rather than in the group, if that's copied as well
         let other = |g: &Id| ids.get(g).unwrap_or(g).clone();

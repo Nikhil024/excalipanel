@@ -1,7 +1,7 @@
 //! Objects that only their teams change. A server knows who's in a team and says no; the app asks the same here, so that nobody
 //! has to find out from the server. For a file it means nothing.
 
-use super::{ChangeSet, Code, Error, Id, Model, Object, Record};
+use super::{ChangeSet, Code, Error, Id, Model, Object, ObjectKind, Record};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -17,6 +17,8 @@ fn owns(o: &Object, teams: &BTreeSet<Id>) -> bool {
 /// Fields that change along with others, and don't count as changing something.
 fn differs(a: &Record, b: &Record) -> bool {
     let bare = |r: &Record| match r.clone() {
+        // an instance gets another name along with what it's of, which nobody has to be asked about
+        Record::Object(o) if o.kind == ObjectKind::Instance => Record::Object(Object { updated: 0, name: String::new(), ..(*o).clone() }.into()),
         Record::Object(o) => Record::Object(Object { updated: 0, ..(*o).clone() }.into()),
         Record::Connection(mut c) => {
             Arc::make_mut(&mut c).updated = 0;

@@ -146,7 +146,8 @@ fn models_are_read_whatever_is_in_front() {
     assert!(v["record"]["decision"].as_str().unwrap().contains("Order events"));
 
     // every kind can be listed and read
-    for (kind, _) in tools::KINDS {
+    // but for environments, which this one has none of
+    for (kind, _) in tools::KINDS.into_iter().filter(|k| k.1 != Kind::Environment) {
         let l = ok(&mut h, "list_records", json!({ "project": project, "kind": kind }));
         let first = l["records"][0]["id"].as_str().unwrap_or_else(|| panic!("no {kind}")).to_string();
         let v = ok(&mut h, "get_record", json!({ "project": project, "kind": kind, "id": first }));
@@ -765,8 +766,9 @@ fn c4_mistakes_are_told() {
     one("C4Context\nSystem(a, \"A\"", 2, "missing");
     one("C4Context\nBoundary(x, \"X\") {\nSystem(a, \"A\")", 2, "isn't closed");
     one("C4Context\nSystem(a, \"A\")\n}", 3, "nothing open");
-    one("C4Deployment\nDeployment_Node(a, \"A\")", 1, "C4Deployment");
-    one("C4Context\nSystem(a, \"A\")\nC4Dynamic\nRelIndex(1, a, b, \"x\")", 3, "C4Dynamic");
+    one("C4Deployment\nDeployment_Node(a, \"A\") {\nSystem(s, \"S\")", 2, "isn't closed");
+    one("C4Deployment\nSystem(s, \"S\")", 2, "node");
+    one("C4Context\nSystem(a, \"A\")\nC4Dynamic\nRelIndex(1, a, b, \"x\")", 4, "nothing called “b”");
     one("C4Context\nSystem(a, \"A\")\nPerson(a, \"A\")", 3, "something else here");
     one("C4Context\nSystem(a, \"A\")\nSystem(a, \"B\")", 3, "is called “A” in line 2");
     // either of the two can be the one that's too many

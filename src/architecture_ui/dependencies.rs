@@ -123,7 +123,7 @@ impl App {
             icons::paint(ui.painter(), r, kind_icon(o.kind), v.text_color(), 1.3);
             ui.add(egui::Label::new(RichText::new(visual(&o.name)).size(16.0).strong()).truncate());
         });
-        inner.label(RichText::new(view::kind_name(&o)).weak());
+        inner.label(RichText::new(view::type_name(&m, &o)).weak());
         let direct = all.iter().filter(|d| !d.lower).count();
         let count = |n: usize| n.to_string();
         let line = fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &count(direct)), ("lower", &count(all.len() - direct))]);

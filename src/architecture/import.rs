@@ -2,9 +2,9 @@
 //!
 //! The ids in a file are only handles. They're kept as `externalId`, so that the same file can be read again.
 
-use super::exchange::{FORMAT, FORMAT_VERSION, XConnection, XDomain, XObject, XTagGroup, XTeam, XTechnology};
+use super::exchange::{FORMAT, FORMAT_VERSION, XConnection, XDomain, XEnvironment, XObject, XTagGroup, XTeam, XTechnology};
 use super::{
-    Command, Connection, Domain, Id, Kind, Link, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name,
+    Command, Connection, Domain, Environment, Id, Kind, Link, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -131,7 +131,7 @@ struct Reader {
     values: usize,
 }
 
-const NUMBERS: [&str; 9] = ["version", "created", "updated", "exported", "revision", "x", "y", "width", "height"];
+const NUMBERS: [&str; 10] = ["count", "version", "created", "updated", "exported", "revision", "x", "y", "width", "height"];
 const FLAGS: [&str; 2] = ["external", "response"];
 
 impl Reader {
@@ -284,6 +284,10 @@ fn kind_of(s: &str) -> &str {
         "software-system" | "softwareSystem" => "system",
         "container" | "application" | "service" => "app",
         "database" | "queue" => "store",
+        "deployment-node" | "deploymentNode" => "node",
+        "infrastructure-node" | "infrastructureNode" => "infrastructure",
+        "container-instance" | "containerInstance" | "software-system-instance" | "softwareSystemInstance" => "instance",
+        "class" | "code-element" => "code",
         s => s,
     }
 }
@@ -337,7 +341,7 @@ impl Lists<'_> {
                     *k = kind_of(k).to_string();
                 }
                 // ids that look like numbers are still ids
-                for k in ["id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent"] {
+                for k in ["id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent", "of", "environment"] {
                     if let Some(n @ Value::Number(_)) = o.get_mut(k) {
                         *n = Value::String(n.to_string());
                     }
@@ -363,7 +367,11 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     let of = |id: &str| m.objects.values().find(|o| o.external_id.as_deref() == Some(id) && o.kind != ObjectKind::Root);
     let mut c4 = None;
     let read = if super::is_c4(text) && text.len() <= MOST_BYTES {
-        let mut c = super::read_c4(text, &|id| of(id).map(|o| o.kind));
+        let joined = |a: &str, b: &str| {
+            let (Some(a), Some(b)) = (of(a), of(b)) else { return false };
+            m.connections.values().any(|c| c.from == a.id && c.to == b.id || c.from == b.id && c.to == a.id)
+        };
+        let mut c = super::read_c4(text, &|id| of(id).map(|o| o.kind), &joined);
         out.notes = std::mem::take(&mut c.notes);
         if !c.issues.is_empty() {
             out.issues = c.issues;
@@ -404,6 +412,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     let tag_groups = first(m.tag_groups.values().map(|x| (plain_name(&x.name), x)));
     let known_tags = first(m.tags.values().map(|x| ((x.group.clone(), plain_name(&x.name)), x)));
     let known_technologies = first(m.technologies.values().map(|x| (plain_name(&x.name), x)));
+    let known_environments = first(m.environments.values().map(|x| (plain_name(&x.name), x)));
     let known_teams = first(m.teams.values().map(|x| (plain_name(&x.name), x)));
     let objects_elsewhere = first(m.objects.values().filter_map(|x| Some((x.external_id.as_deref()?, x))));
     let connections_elsewhere = first(m.connections.values().filter_map(|x| Some((x.external_id.as_deref()?, x))));
@@ -417,12 +426,12 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         None => l.issue("format", format!("It has to begin with `format: {FORMAT}`.")),
     }
     match file.get("version").and_then(Value::as_u64) {
-        Some(n) if n == u64::from(FORMAT_VERSION) => {}
+        Some(n) if (1..=u64::from(FORMAT_VERSION)).contains(&n) => {}
         Some(n) if n > u64::from(FORMAT_VERSION) => l.issue("version", format!("Version {n} is newer than what this app reads ({FORMAT_VERSION}).")),
-        _ => l.issue("version", format!("`version` has to be {FORMAT_VERSION}.")),
+        _ => l.issue("version", format!("`version` has to be a number up to {FORMAT_VERSION}.")),
     }
     let fields = [
-        "format", "version", "name", "description", "scope", "source", "domains", "tagGroups", "technologies", "teams", "objects", "connections",
+        "format", "version", "name", "description", "scope", "source", "domains", "tagGroups", "technologies", "teams", "environments", "objects", "connections",
         "diagrams", "flows", "references", "omitted",
     ];
     for k in file.keys().filter(|k| !fields.contains(&k.as_str())) {
@@ -554,6 +563,37 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         row(&mut out, &path, Kind::Team, &t.name, if there.is_some() { Action::Keep } else { Action::New });
     }
 
+    let mut new_places: HashSet<Id> = HashSet::new();
+    let mut places_in_file: Vec<Id> = vec![];
+    for (path, e, keys) in l.rows::<XEnvironment>("environments") {
+        if !handle!(l, path, e.id) {
+            continue;
+        }
+        let there = m.environments.get(&e.id).filter(|_| own).or_else(|| known_environments.get(&plain_name(&e.name)).copied());
+        let act = match there {
+            Some(x) => {
+                ids.insert(e.id.clone(), x.id.clone());
+                places_in_file.push(x.id.clone());
+                let was = serde_json::to_value(&**x).unwrap_or_default();
+                let f = json!({ "name": e.name, "description": e.description, "color": e.color });
+                let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| json!("")));
+                act_on(&mut commands, Kind::Environment, &x.id, changes, known)
+            }
+            None => {
+                let id = new_id();
+                ids.insert(e.id.clone(), id.clone());
+                from.insert(id.clone(), path.clone());
+                new_places.insert(id.clone());
+                places_in_file.push(id.clone());
+                let order = m.environments.values().map(|e| e.order + 1.0).fold(0.0, f64::max) + places_in_file.len() as f64;
+                let n = Environment { id, name: e.name.clone(), description: e.description.clone(), color: e.color.clone(), order, ..Default::default() };
+                commands.push(Command::Put { record: Record::Environment(Arc::new(n)) });
+                Action::New
+            }
+        };
+        row(&mut out, &path, Kind::Environment, &e.name, act);
+    }
+
     let objects = l.rows::<XObject>("objects");
     let connections = l.rows::<XConnection>("connections");
     // two that are called the same elsewhere would be one the next time
@@ -585,6 +625,13 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     let outside = |s: &str| [m.objects.get(s).filter(|_| own), objects_elsewhere.get(s).copied()].into_iter().flatten().map(|o| o.id.clone()).min();
     let find = |s: &str| ids.get(s).cloned().or_else(|| outside(s));
     let is_domain = |id: &Id| m.domains.contains_key(id) || roots.contains_key(id);
+    let is_environment = |id: &Id| m.environments.contains_key(id) || new_places.contains(id);
+    // the only one there is needn't be said
+    let usual_place = match (&places_in_file[..], m.environments.len()) {
+        ([one], _) => Some(one.clone()),
+        ([], 1) => m.environments.keys().next().cloned(),
+        _ => None,
+    };
     let root_of = |domain: &Id| roots.get(domain).cloned().or_else(|| m.domains.get(domain).map(|d| d.root.clone()));
     let by_handle: HashMap<&str, &XObject> = objects.iter().map(|(_, o, _)| (o.id.as_str(), o)).collect();
     let parents = chains(&objects, &by_handle, |o| o.parent.as_deref());
@@ -611,6 +658,10 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         let groups = list(&mut l, "groups", &o.groups);
         let group_parent = o.group_parent.as_ref().and_then(|g| need(&mut l, "groupParent", g));
         let parent = o.parent.as_ref().and_then(|p| need(&mut l, "parent", p));
+        let of = o.of.as_ref().and_then(|p| need(&mut l, "of", p));
+        // nodes and what's on them are in an environment in place of a domain
+        let deployed = o.kind.is_deployed();
+        let is_place = |id: &Id| if deployed { is_environment(id) } else { is_domain(id) };
         // the domain is that of the topmost one it's in
         let mut top = o;
         match parents.get(o.id.as_str()) {
@@ -630,15 +681,16 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             fine.set(false);
         }
         let outer = top.parent.as_ref().and_then(|p| find(p));
-        let domain = match (&outer, &top.domain) {
-            (Some(p), _) if is_domain(p) => Some(p.clone()),
+        let (field, said) = if deployed { ("environment", &top.environment) } else { ("domain", &top.domain) };
+        let domain = match (&outer, said) {
+            (Some(p), _) if is_place(p) => Some(p.clone()),
             (Some(p), _) => m.objects.get(p).map(|o| o.domain.clone()),
-            (None, Some(d)) => need(&mut l, "domain", d).filter(|d| is_domain(d)),
-            (None, None) => usual.clone(),
+            (None, Some(d)) => need(&mut l, field, d).filter(is_place),
+            (None, None) => if deployed { usual_place.clone() } else { usual.clone() },
         };
         let Some(domain) = domain else {
             if fine.get() {
-                l.issue(&format!("{path}.domain"), "It has to say which domain it's in.".into());
+                l.issue(&format!("{path}.{field}"), format!("It has to say which {field} it's in."));
             }
             continue;
         };
@@ -646,8 +698,9 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             l.issue(&format!("{path}.domain"), "This is another domain than that of what it's in.".into());
             continue;
         }
-        let parent = match parent.filter(|p| !is_domain(p)) {
+        let parent = match parent.filter(|p| !is_place(p)) {
             Some(p) => Some(p),
+            None if deployed => Some(domain.clone()),
             None => root_of(&domain),
         };
         if !fine.get() {
@@ -661,12 +714,13 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                 let f = json!({
                     "name": name, "kind": o.kind, "external": o.external, "status": o.status, "caption": o.caption,
                     "description": o.description, "tags": tags, "technologies": technologies, "teams": teams, "groups": groups,
-                    "groupParent": group_parent,
+                    "groupParent": group_parent, "subtype": o.subtype, "of": of, "count": o.count,
                 });
                 let was = serde_json::to_value(&**x).unwrap_or_default();
                 let mut keys: Vec<String> = keys.iter().map(|k| if k == "type" { "kind".into() } else { k.clone() }).collect();
                 let keys_said = keys.clone();
-                keys.retain(|k| f.get(k).is_some());
+                // the name of an instance is that of what it's of
+                keys.retain(|k| f.get(k).is_some() && !(k == "name" && o.kind == ObjectKind::Instance));
                 let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
                 let changes = with_links(changes, &keys_said, &o.links, &x.links, new_id);
                 let mut note = |message: String| out.notes.push(Issue { path: path.clone(), line: lines.of(path), message });
@@ -695,8 +749,11 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                     id: id.clone(),
                     name: o.name.split_whitespace().collect::<Vec<_>>().join(" "),
                     kind: o.kind,
+                    subtype: o.subtype,
                     parent,
                     domain,
+                    of,
+                    count: o.count,
                     external: o.external,
                     status: o.status,
                     caption: o.caption.clone(),

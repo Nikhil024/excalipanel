@@ -318,6 +318,7 @@ impl App {
             Kind::Tag | Kind::TagGroup => self.turn_to(Page::Tags),
             Kind::Technology => self.turn_to(Page::Technologies),
             Kind::Team => self.turn_to(Page::Teams),
+            Kind::Environment => self.show_environments(Some(&d.id)),
             Kind::Decision => self.show_decision(&d.id),
             Kind::DiagramGroup | Kind::Domain | Kind::Landscape => self.turn_to(Page::Diagrams),
         }
