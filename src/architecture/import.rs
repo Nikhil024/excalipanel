@@ -75,6 +75,8 @@ pub struct Import {
     pub effects: Vec<super::Effect>,
     /// It's one of IcePanel's, which was never tried with a real one.
     pub from_icepanel: bool,
+    /// It was written for another tool.
+    pub from: Option<super::foreign::Foreign>,
     /// It's one that somebody wrote by hand, see [`super::hand`].
     pub by_hand: bool,
     /// The objects that are new, by their ids in the model.
@@ -117,7 +119,7 @@ pub(super) fn further(from: u64, s: &str) -> u64 {
 pub(super) const NOTHING: u64 = 0xcbf2_9ce4_8422_2325;
 
 impl Lines {
-    fn of(&self, path: &str) -> Option<usize> {
+    pub(super) fn of(&self, path: &str) -> Option<usize> {
         self.0.get(&further(NOTHING, path)).map(|l| *l as usize)
     }
 
@@ -406,7 +408,15 @@ impl Lists<'_> {
 pub fn read_import_from(m: &Model, project: &str, source: &super::hand::Source, known: Known, gone: super::hand::Gone, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
     match source.shelf.text(source.main) {
         Ok(t) if super::hand::is_by_hand(&t) => super::hand::read(m, source, known, gone, new_id, time),
-        Ok(t) => read_import(m, project, &t, known, new_id, time),
+        Ok(t) => match super::foreign::which(source.main, &t) {
+            Some(what) => {
+                let c = super::foreign::read(what, source.main, source.shelf);
+                let mut out = imported(m, project, "", Some(c), known, new_id, time);
+                out.from = Some(what);
+                out
+            }
+            None => read_import(m, project, &t, known, new_id, time),
+        },
         Err(e) => Import { issues: vec![Issue { file: source.main.into(), message: format!("It can't be read: {e}."), ..Default::default() }], ..Default::default() },
     }
 }
@@ -417,10 +427,41 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         let own = super::hand::alone("", text);
         return super::hand::read(m, &super::hand::Source { main: "", shelf: &own }, known, super::hand::Gone::Keep, new_id, time);
     }
+    if text.len() <= MOST_BYTES && super::foreign::which("", text).is_some() {
+        let own = super::hand::alone("", text);
+        return read_import_from(m, project, &super::hand::Source { main: "", shelf: &own }, known, super::hand::Gone::Keep, new_id, time);
+    }
+    imported(m, project, text, None, known, new_id, time)
+}
+
+/// The same for a text in our own format, that of IcePanel or Mermaid, or for what was read of another one.
+fn imported(m: &Model, project: &str, text: &str, read: Option<super::C4>, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
+    let mut files = HashMap::new();
+    let mut out = looked_at(m, project, text, read, known, new_id, time, &mut files);
+    // which file it was in, for several
+    for i in out.issues.iter_mut().chain(&mut out.notes).filter(|i| i.file.is_empty()) {
+        let row = i.path.find(']').map_or(i.path.as_str(), |e| &i.path[..=e]);
+        i.file = files.get(row).cloned().unwrap_or_default();
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn looked_at(m: &Model, project: &str, text: &str, read: Option<super::C4>, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64, files: &mut HashMap<String, String>) -> Import {
     let mut out = Import::default();
     let of = |id: &str| m.objects.values().find(|o| o.external_id.as_deref() == Some(id) && o.kind != ObjectKind::Root);
     let mut c4 = None;
-    let read = if super::is_c4(text) && text.len() <= MOST_BYTES {
+    let read = if let Some(mut c) = read {
+        out.notes = std::mem::take(&mut c.notes);
+        if !c.issues.is_empty() {
+            out.issues = c.issues;
+            return out;
+        }
+        *files = std::mem::take(&mut c.files);
+        let read = (std::mem::take(&mut c.file), Lines::from(std::mem::take(&mut c.lines)));
+        c4 = Some(c.views);
+        Ok(read)
+    } else if super::is_c4(text) && text.len() <= MOST_BYTES {
         let joined = |a: &str, b: &str| {
             let (Some(a), Some(b)) = (of(a), of(b)) else { return false };
             m.connections.values().any(|c| c.from == a.id && c.to == b.id || c.from == b.id && c.to == a.id)

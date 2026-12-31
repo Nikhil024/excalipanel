@@ -23,6 +23,7 @@ pub mod findings;
 mod findings_told;
 pub mod flow_text;
 pub mod flows;
+pub mod foreign;
 mod graph;
 mod icepanel;
 mod import;

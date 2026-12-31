@@ -339,7 +339,10 @@ impl<'a> Looker<'a> {
         let place = |r: &Id, path: &str| Some(Place { repository: r.clone(), path: path.into(), ..Default::default() });
         let none = HashSet::new();
         if let Some(p) = around {
-            let found = self.names.get(&p.repository).and_then(|n| n.find(&o.name, &p.path, 12, small, self.at.get(&p.repository).unwrap_or(&none)));
+            // beside a file that something begins in
+            let file = self.trees.get(&p.repository).is_some_and(|t| t.is_file(&p.path));
+            let within = if file { p.path.rsplit_once('/').map_or("", |x| x.0) } else { &p.path };
+            let found = self.names.get(&p.repository).and_then(|n| n.find(&o.name, within, 12, small, self.at.get(&p.repository).unwrap_or(&none)));
             return match found {
                 Some(f) => row(State::Found(By::Name), place(&p.repository, f)),
                 None => row(State::Unknown, None),
