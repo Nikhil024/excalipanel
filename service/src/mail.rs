@@ -128,7 +128,7 @@ pub fn name(s: &str) -> String {
 
 /// A version, in which what's behind a dot is mostly a number, and that leads nowhere.
 pub fn version(s: &str) -> String {
-    let s: Vec<char> = s.chars().filter(|c| !c.is_control()).take(60).collect();
+    let s: Vec<char> = s.chars().filter(|c| is_seen(*c)).take(60).collect();
     let letter = |i: usize| s.get(i + 1).is_some_and(|c| c.is_alphabetic());
     s.iter().enumerate().map(|(i, c)| match c {
         '.' | ':' if letter(i) => '·',
@@ -137,9 +137,14 @@ pub fn version(s: &str) -> String {
     }).collect()
 }
 
+/// Whether a letter is one that's seen, and doesn't have others be read in another order.
+fn is_seen(c: char) -> bool {
+    !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// The same as `name` for something longer.
 pub fn said(s: &str, most: usize) -> String {
-    let s: Vec<char> = s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).take(most).collect();
+    let s: Vec<char> = s.chars().filter(|c| is_seen(*c)).take(most).collect();
     let next = |i: usize| s.get(i + 1).is_some_and(|c| c.is_alphanumeric());
     s.iter().enumerate().map(|(i, c)| match c {
         '.' | ':' if next(i) => '·',

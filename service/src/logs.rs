@@ -515,6 +515,7 @@ fn note(t: &Connection, landscape: &str, seq: i64, user: Option<String>, time: i
     // of what only its maker sees nobody else reads here
     let seen = told_to(d, None);
     let d = if let Seen::Some(d) = &seen { d } else { d };
+    let user = user.filter(|_| !d.is_empty());
     let x = told(d);
     // what the server does in somebody's name has it in the journal
     let name = Some(&d.author).filter(|a| !a.is_empty()).or(d.journal.last().map(|j| &j.author)).cloned().unwrap_or_default();

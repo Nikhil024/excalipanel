@@ -16,7 +16,7 @@ use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::review::{MOST_APPROVALS, OwnersSay, ProposalState, Review, Reviewer, Rules, Standing, Verdict, owners_of, private_to};
 use excalidraw_rs::architecture::shared::{Deed, Delta, DraftNews, Request};
-use excalidraw_rs::architecture::{Draft, DraftStatus, Id, Project};
+use excalidraw_rs::architecture::{Draft, DraftStatus, Id, Model, Project};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -115,8 +115,8 @@ fn kept(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Kept> {
     Ok(k)
 }
 
-/// How it stands with a proposal, from what's kept of it.
-fn standing(db: &Connection, landscape: &str, k: &mut Kept, d: &Draft, rules: &Rules) -> Result<Standing> {
+/// How it stands with a proposal, from what's kept of it. `m` is how the landscape is now.
+fn standing(db: &Connection, landscape: &str, k: &mut Kept, (m, d): (&Model, &Draft), rules: &Rules) -> Result<Standing> {
     let (ready, again) = k.rows.get(&d.id).copied().unwrap_or_default();
     let mut makers = k.makers.remove(&d.id).unwrap_or_default();
     if makers.is_empty() && (!d.author.is_empty() || !d.contributors.is_empty()) {
@@ -129,7 +129,7 @@ fn standing(db: &Connection, landscape: &str, k: &mut Kept, d: &Draft, rules: &R
     let mut owners = vec![];
     if rules.owners && d.status == DraftStatus::InProgress {
         let said = excalidraw_rs::architecture::review::voices(&reviews, &makers, d.revision).0;
-        for team in owners_of(&d.base, &d.model) {
+        for team in owners_of(&d.base, &d.model, m) {
             // one that's only a name here has nobody who could say anything, and so has one that everybody left
             let q = "SELECT x.name, t.user FROM landscapes l JOIN teams x ON x.organization = l.organization JOIN team_members t ON t.team = x.id WHERE l.id = ? AND x.id = ?";
             let people: Vec<(String, Id)> = db.prepare_cached(q)?.query_map([landscape, team.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
@@ -143,8 +143,8 @@ fn standing(db: &Connection, landscape: &str, k: &mut Kept, d: &Draft, rules: &R
     Ok(s.settled(d, rules))
 }
 
-pub fn one(db: &Connection, landscape: &str, d: &Draft) -> Result<Standing> {
-    standing(db, landscape, &mut kept(db, landscape, Some(&d.id))?, d, &rules_of(db, landscape)?)
+pub fn one(db: &Connection, landscape: &str, m: &Model, d: &Draft) -> Result<Standing> {
+    standing(db, landscape, &mut kept(db, landscape, Some(&d.id))?, (m, d), &rules_of(db, landscape)?)
 }
 
 /// Whether a change may be made as the landscape has its rules. It goes by what came of it, and not by what was asked for, so it's the same for
@@ -157,7 +157,7 @@ pub(crate) fn fits(db: &Connection, landscape: &str, c: &Caller, deed: &Deed, (b
     }
     let held = match deed {
         Deed::Merge { draft, .. } => match before.drafts.iter().find(|x| x.id == *draft) {
-            Some(d) => one(db, landscape, d)?.held.map(|h| format!("This can't be merged yet. {h}")),
+            Some(d) => one(db, landscape, &before.model, d)?.held.map(|h| format!("This can't be merged yet. {h}")),
             None => return Err(Error::NotFound),
         },
         _ => Some(ONLY_PROPOSALS.into()),
@@ -181,8 +181,8 @@ fn record(d: &Draft, s: &Standing) -> Map<String, Value> {
 }
 
 /// Works out how it stands with a proposal now, and tells of it if that's another state than before.
-fn settle(t: &Connection, landscape: &str, d: &Draft, by: Option<&str>, now: i64) -> Result<Standing> {
-    let s = one(t, landscape, d)?;
+fn settle(t: &Connection, landscape: &str, (m, d): (&Model, &Draft), by: Option<&str>, now: i64) -> Result<Standing> {
+    let s = one(t, landscape, m, d)?;
     if s.private {
         return Ok(s);
     }
@@ -248,7 +248,7 @@ pub(crate) fn after(t: &Connection, landscape: &str, user: Option<&str>, d: &Del
         if was.as_deref() == Some("closed") && x.status == DraftStatus::InProgress {
             t.execute("UPDATE proposals SET ready = NULL, again = ? WHERE landscape = ? AND draft = ?", params![d.time, landscape, id])?;
         }
-        settle(t, landscape, x, user, d.time)?;
+        settle(t, landscape, (&p.model, x), user, d.time)?;
     }
     Ok(())
 }
@@ -259,6 +259,8 @@ fn forget(t: &Connection, landscape: &str, draft: &str) -> Result<Option<String>
     for table in ["proposals", "proposal_makers", "reviewers", "reviews"] {
         t.execute(&format!("DELETE FROM {table} WHERE landscape = ? AND draft = ?"), [landscape, draft])?;
     }
+    // nobody has to look at it any more
+    t.execute("DELETE FROM tidings WHERE landscape = ? AND kind = 'review-asked' AND item = ? AND seen IS NULL", [landscape, draft])?;
     Ok(was)
 }
 
@@ -266,7 +268,7 @@ fn forget(t: &Connection, landscape: &str, draft: &str) -> Result<Option<String>
 pub(crate) fn arrived(t: &Connection, landscape: &str, user: &str, p: &Project, now: i64) -> Result<()> {
     for d in &p.drafts {
         t.execute("INSERT OR IGNORE INTO proposal_makers (landscape, draft, user, since) VALUES (?, ?, ?, ?)", params![landscape, d.id, person(t, user)?, now])?;
-        settle(t, landscape, d, Some(user), now)?;
+        settle(t, landscape, (&p.model, d), Some(user), now)?;
     }
     Ok(())
 }
@@ -325,37 +327,41 @@ pub(crate) fn begins(s: &crate::store::Store) -> Result<()> {
 impl Service {
     /// The rules of a landscape, and how it stands with each proposal that somebody sees.
     pub fn standings(&self, landscape: &str, user: &str) -> Result<(Rules, Vec<Standing>)> {
-        let drafts = self.hub.look(landscape, |l| l.project_for(user).drafts)?;
+        let p = self.hub.look(landscape, |l| l.project_for(user))?;
         let db = self.store.db();
         caller(&db, landscape, user)?.check(Right::Browse)?;
         let (rules, mut k) = (rules_of(&db, landscape)?, kept(&db, landscape, None)?);
-        let all = drafts.iter().map(|d| standing(&db, landscape, &mut k, d, &rules)).collect::<Result<_>>()?;
+        let all = p.drafts.iter().map(|d| standing(&db, landscape, &mut k, (&p.model, d), &rules)).collect::<Result<_>>()?;
         Ok((rules, all))
     }
 
     /// Looks at who asks, does something to what's kept of a proposal, and tells of it. Whoever asks has to see the proposal, and to be able to change it.
-    fn with_proposal(&self, landscape: &str, user: &str, draft: &str, f: impl FnOnce(&Connection, &Caller, &Draft, i64) -> Result<()>) -> Result<Standing> {
-        let found = self.hub.look(landscape, |l| l.project_for(user).drafts.into_iter().find(|d| d.id == draft))?;
-        let d = found.ok_or(Error::NotFound)?;
-        let now = self.now();
-        let (s, told) = self.store.all(|t| {
-            let c = caller(t, landscape, user)?;
-            c.check(Right::Change)?;
-            if d.status != DraftStatus::InProgress {
-                return Err(Error::Conflict("This proposal is closed.".into()));
-            }
-            if private_to(&d).is_none() {
-                let q = "INSERT OR IGNORE INTO proposals (landscape, draft, state, created) VALUES (?, ?, 'working', ?)";
-                t.execute(q, params![landscape, draft, now])?;
-            }
-            f(t, &c, &d, now)?;
-            Ok((settle(t, landscape, &d, Some(user), now)?, crate::following::just_told(t, landscape, now)?))
-        })?;
+    /// Nobody changes or merges it meanwhile.
+    fn with_proposal(&self, landscape: &str, user: &str, draft: &str, f: impl FnOnce(&Connection, &Model, &Draft, i64) -> Result<()>) -> Result<Standing> {
+        let (s, told) = self.hub.look(landscape, |l| {
+            let p = l.project_for(user);
+            let d = p.drafts.iter().find(|d| d.id == draft).ok_or(Error::NotFound)?;
+            self.store.all(|t| self.do_with(t, landscape, user, (&p.model, d), f))
+        })??;
         if !s.private {
             self.hub.tell(landscape, "proposals", json!({ "draft": draft }), None);
             told.into_iter().for_each(|u| self.hub.tell(landscape, "notice", json!({}), Some(u)));
         }
         Ok(s)
+    }
+
+    fn do_with(&self, t: &Connection, landscape: &str, user: &str, (m, d): (&Model, &Draft), f: impl FnOnce(&Connection, &Model, &Draft, i64) -> Result<()>) -> Result<(Standing, Vec<Id>)> {
+        let now = self.now();
+        caller(t, landscape, user)?.check(Right::Change)?;
+        if d.status != DraftStatus::InProgress {
+            return Err(Error::Conflict("This proposal is closed.".into()));
+        }
+        if private_to(d).is_none() {
+            let q = "INSERT OR IGNORE INTO proposals (landscape, draft, state, created) VALUES (?, ?, 'working', ?)";
+            t.execute(q, params![landscape, d.id, now])?;
+        }
+        f(t, m, d, now)?;
+        Ok((settle(t, landscape, (m, d), Some(user), now)?, crate::following::just_told(t, landscape, now)?))
     }
 
     /// Says that others are to look at a proposal, or that it's being worked on again. One that nobody else saw is shown to them by that.
@@ -375,7 +381,7 @@ impl Service {
 
     /// Asks somebody to look at a proposal, or doesn't any more.
     pub fn ask_reviewer(&self, landscape: &str, user: &str, draft: &str, whom: &str, on: bool) -> Result<Standing> {
-        self.with_proposal(landscape, user, draft, |t, _, d, now| {
+        self.with_proposal(landscape, user, draft, |t, m, d, now| {
             if !on {
                 t.execute("DELETE FROM reviewers WHERE landscape = ? AND draft = ? AND user = ?", [landscape, draft, whom])?;
                 crate::following::take_back(t, whom, landscape, "review-asked", draft)?;
@@ -389,7 +395,7 @@ impl Service {
             if !fits {
                 return Err(Error::Bad("Only people who may change this landscape can be asked.".into()));
             }
-            if one(t, landscape, d)?.makers.iter().any(|m| m == whom) {
+            if one(t, landscape, m, d)?.makers.iter().any(|m| m == whom) {
                 return Err(Error::Bad("They worked on it themselves.".into()));
             }
             if t.query_row("SELECT count(*) FROM reviewers WHERE landscape = ? AND draft = ?", [landscape, draft], |r| r.get::<_, i64>(0))? >= MOST_ASKED {
@@ -411,7 +417,7 @@ impl Service {
         if text.is_empty() && n.verdict != Verdict::Approve {
             return Err(Error::Bad("Say what it's about.".into()));
         }
-        self.with_proposal(landscape, user, draft, |t, _, d, now| {
+        self.with_proposal(landscape, user, draft, |t, m, d, now| {
             if private_to(d).is_some() {
                 return Err(Error::Conflict("Nobody else sees this proposal. Show it first.".into()));
             }
@@ -423,7 +429,7 @@ impl Service {
             if n.revision != d.revision {
                 return Err(Error::Conflict("The proposal was changed since you looked. Look at it again.".into()));
             }
-            let s = one(t, landscape, d)?;
+            let s = one(t, landscape, m, d)?;
             let own = s.makers.contains(&person(t, user)?);
             if n.verdict == Verdict::Approve && own {
                 return Err(Error::NotAllowed("Nobody approves what they worked on themselves.".into()));
@@ -456,8 +462,9 @@ impl Service {
             return Err(Error::Bad(format!("There can be {MOST_APPROVALS} approvals at most.")));
         }
         let (r, now) = (r.tidy(), self.now());
-        let drafts = self.hub.look(landscape, |l| l.project().drafts.clone())?;
-        self.store.all(|t| {
+        // nothing is changed by the old ones while the new ones are kept
+        self.hub.look(landscape, |l| self.store.all(|t| {
+            let p = l.project();
             caller(t, landscape, user)?.check(Right::Manage)?;
             people_only(t, user, "Only a person decides how this landscape is changed.")?;
             t.execute("DELETE FROM landscape_rules WHERE landscape = ?", [landscape])?;
@@ -465,11 +472,11 @@ impl Service {
                 t.execute("INSERT INTO landscape_rules (landscape, approvals, owners, by, changed) VALUES (?, ?, ?, ?, ?)", params![landscape, r.approvals, r.owners, user, now])?;
             }
             request::detail("rules", json!(r));
-            for d in drafts.iter().filter(|d| d.status == DraftStatus::InProgress) {
-                settle(t, landscape, d, Some(user), now)?;
+            for d in p.drafts.iter().filter(|d| d.status == DraftStatus::InProgress) {
+                settle(t, landscape, (&p.model, d), Some(user), now)?;
             }
             Ok(())
-        })?;
+        }))??;
         self.hub.tell(landscape, "proposals", json!({}), None);
         Ok(r)
     }

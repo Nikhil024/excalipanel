@@ -2180,6 +2180,7 @@ export type ReleaseEvent = {
 export type ReleaseFields = {
   back?: When | null;
   commit?: string | null;
+  /** Null takes one out that was wrong. */
   committed?: When | null;
   environment?: string | null;
   notes?: string | null;

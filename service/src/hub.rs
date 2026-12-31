@@ -10,7 +10,7 @@ use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, Request, j
 use excalidraw_rs::architecture::{ChangeSet, Id, Kind, Model, Project, Session, Showing, files_of};
 pub use excalidraw_rs::architecture::images_of;
 use serde_json::Value;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::broadcast;
 
@@ -73,6 +73,25 @@ impl Live {
         review::seen_by(p, Some(user)).unwrap_or_else(|| p.clone())
     }
 
+    /// The images that are only in proposals that somebody doesn't see.
+    pub fn images_hidden_from(&self, user: &str) -> BTreeSet<Id> {
+        let p = self.session.project();
+        let (hidden, seen): (Vec<_>, Vec<_>) = p.drafts.iter().partition(|d| review::private_to(d).is_some_and(|u| u != user));
+        let mut out: BTreeSet<Id> = hidden.iter().flat_map(|d| images_of(&d.model)).collect();
+        if !out.is_empty() {
+            let models = std::iter::once(&p.model).chain(p.versions.iter().map(|v| &*v.model)).chain(seen.iter().flat_map(|d| [&*d.base, &d.model]));
+            for i in models.flat_map(images_of) {
+                out.remove(&i);
+            }
+        }
+        out
+    }
+
+    /// Whether something is a proposal that only one person sees.
+    pub fn is_hidden(&self, draft: &str) -> bool {
+        review::is_private(self.session.project(), draft)
+    }
+
     fn remember(&mut self) {
         let p = self.session.project();
         self.open = review::seen_by(p, None);
@@ -83,6 +102,8 @@ impl Live {
         }
     }
 }
+
+const NOT_THEN: &str = "The proposal wasn't there then.";
 
 /// What it was like then, and what was found.
 type Found = (u64, Value);
@@ -177,7 +198,7 @@ impl Hub {
             None => past.model,
             Some(d) => match past.drafts.into_iter().find(|x| x.0 == d) {
                 Some(x) => x.1,
-                None => return Err(Error::Conflict("The proposal wasn't there then.".into())),
+                None => return Err(Error::Conflict(NOT_THEN.into())),
             },
         };
         Ok(f(&m))
@@ -222,7 +243,12 @@ impl Hub {
         // what only its maker sees isn't there for anybody else
         let theirs = |d: &&excalidraw_rs::architecture::Draft| review::private_to(d).is_some_and(|u| u != user);
         if r.deed.draft().is_some_and(|d| l.session.project().drafts.iter().filter(theirs).any(|x| x.id == *d)) {
-            return Err(Error::NotFound);
+            // it's said in the same words as of one that nobody ever made
+            if r.base != l.seq && matches!(r.deed, Deed::Change { .. }) {
+                return Err(Error::Conflict(NOT_THEN.into()));
+            }
+            let done = shared::carry_out(&mut Session::new(l.project_for(user)), &r.deed, &c.name, (self.clock)());
+            return Err(done.err().map_or(Error::NotFound, |e| Refusal::Wrong(e).into()));
         }
         if matches!(r.deed, Deed::NewPrivateDraft { .. }) {
             crate::keys::people_only(&self.store.db(), user, "Only people have proposals that nobody else sees.")?;
@@ -243,7 +269,7 @@ impl Hub {
                         None => Some(p.model.clone()),
                         Some(d) => p.drafts.iter().find(|x| x.0 == *d).map(|x| x.1.clone()),
                     };
-                    let Some(base) = of(past) else { return Err(Error::Conflict("The proposal wasn't there then.".into())) };
+                    let Some(base) = of(past) else { return Err(Error::Conflict(NOT_THEN.into())) };
                     let p = l.session.project();
                     let d = draft.as_ref().map(|d| p.drafts.iter().find(|x| x.id == *d).cloned().ok_or_else(|| Error::Conflict("The proposal isn't there any more.".into()))).transpose()?;
                     let now = d.as_ref().map_or(&p.model, |d| &d.model);
@@ -330,7 +356,7 @@ impl Hub {
 
     /// Images are sent before what shows them, so that nobody ever sees a hole.
     fn has_images(&self, landscape: &str, before: &Project, after: &Project) -> Result<()> {
-        let used = |p: &Project| -> std::collections::BTreeSet<Id> {
+        let used = |p: &Project| -> BTreeSet<Id> {
             let models = [&p.model].into_iter().chain(p.drafts.iter().map(|d| &d.model));
             models.flat_map(images_of).collect()
         };
@@ -396,7 +422,7 @@ impl Hub {
 /// A project with all images that it shows, to be put into a file.
 pub fn with_images(store: &Store, landscape: &str, mut p: Project) -> Result<Project> {
     let models: Vec<&Model> = [&p.model].into_iter().chain(p.versions.iter().map(|v| &*v.model)).chain(p.drafts.iter().flat_map(|d| [&*d.base, &d.model])).collect();
-    let ids: std::collections::BTreeSet<Id> = models.into_iter().flat_map(images_of).collect();
+    let ids: BTreeSet<Id> = models.into_iter().flat_map(images_of).collect();
     for id in ids {
         if let Some(f) = store.image(landscape, &id)? {
             p.files.insert(id, Arc::new(f));

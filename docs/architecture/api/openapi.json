@@ -8374,7 +8374,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Null takes one out that was wrong."
           },
           "environment": {
             "default": null,

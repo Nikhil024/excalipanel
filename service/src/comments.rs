@@ -424,6 +424,7 @@ impl Service {
                 return Err(Error::NotAllowed("Others answered to this, so only an admin can delete it. You can resolve it.".into()));
             }
             t.execute("DELETE FROM threads WHERE id = ?", [id])?;
+            t.execute("DELETE FROM tidings WHERE landscape = ? AND what = 'task' AND item = ?", [landscape, id])?;
             Ok(vec![])
         }).map(drop)
     }

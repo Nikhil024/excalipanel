@@ -190,12 +190,12 @@ impl Standing {
     }
 }
 
-/// The teams that own something of what's changed from one model to another, with how it was and how it is after it. A connection is of whoever owns
-/// what it goes out of, and a diagram of whoever owns what it looks into, as with locks.
-pub fn owners_of(from: &Model, to: &Model) -> BTreeSet<Id> {
+/// The teams that own something of what's changed from one model to another, with how it was, how it is after it, and how it's `now`, as it can be somebody
+/// else's by then. A connection is of whoever owns what it goes out of, and a diagram of whoever owns what it looks into, as with locks.
+pub fn owners_of(from: &Model, to: &Model, now: &Model) -> BTreeSet<Id> {
     let mut out = BTreeSet::new();
     let mut of = |id: &str| {
-        for m in [from, to] {
+        for m in [from, to, now] {
             if let Some(o) = m.objects.get(id) {
                 out.extend(owners(m, m.meant(o)).0.into_iter().cloned());
             }
@@ -299,6 +299,10 @@ pub fn told_to(d: &Delta, user: Option<&str>) -> Told {
     let drafts = d.drafts.iter().filter(|n| known(n)).cloned().collect();
     let mut d = Delta { drafts, ..d.clone() };
     d.hidden.retain(|_, u| Some(&**u) == user);
+    if d.is_empty() {
+        // that somebody works on something is as much as nobody else is to know, and not who
+        (d.author, d.request) = (String::new(), Id::new());
+    }
     Told::Some(Box::new(d))
 }
 

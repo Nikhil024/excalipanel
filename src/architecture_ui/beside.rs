@@ -38,8 +38,8 @@ pub(super) enum Then {
     Again(What),
     /// The dialog that waits for it takes it.
     Dialog,
-    /// Something that was said is on its way no more.
-    Said,
+    /// Something that was said about this proposal is on its way no more.
+    Said(Id),
     Nothing,
 }
 
@@ -63,6 +63,8 @@ pub struct Beside {
     doing: Vec<(Coming, Then)>,
     /// What came for the dialog that's open.
     pub(super) answer: Option<Result<Value, String>>,
+    /// What came of reviews that were sent, by their proposals. They have a place of their own, as somebody can be on another page by then.
+    pub(super) said: Vec<(Id, Result<(), String>)>,
     /// Why an admin changes the landscape without a proposal just now.
     pub(super) around: Option<String>,
     /// Why it couldn't be asked for, until when that counts.
@@ -160,11 +162,11 @@ impl App {
                 (Ok(Ok(_)), Then::Again(w)) => b.want_again(w),
                 (Ok(Ok(v)), Then::Dialog) => b.answer = Some(Ok(v)),
                 (Ok(Err(e)), Then::Dialog) => b.answer = Some(Err(e.to_string())),
-                (Ok(Ok(_)), Then::Said) => {
-                    b.answer = Some(Ok(Value::Null));
+                (Ok(Ok(_)), Then::Said(d)) => {
+                    b.said.push((d, Ok(())));
                     b.want_again(What::Proposals);
                 }
-                (Ok(Err(e)), Then::Said) => b.answer = Some(Err(e.to_string())),
+                (Ok(Err(e)), Then::Said(d)) => b.said.push((d, Err(e.to_string()))),
                 (Ok(Err(e)), then) => {
                     said.push(e.to_string());
                     // so that what was shown already is as it's there
@@ -241,13 +243,19 @@ impl App {
         let Some(x) = self.shared_mut() else { return };
         let a = x.account.clone();
         if x.link != Link::Online {
-            x.beside.answer = Some(Err(crate::lang::t("arch.needs_connection", "That needs a connection to the server").into()));
-            if !matches!(then, Then::Dialog | Then::Said) {
+            let why = crate::lang::t("arch.needs_connection", "That needs a connection to the server").to_string();
+            match then {
+                Then::Said(d) => return x.beside.said.push((d, Err(why))),
+                _ => x.beside.answer = Some(Err(why)),
+            }
+            if then != Then::Dialog {
                 self.tell(crate::lang::t("arch.needs_connection", "That needs a connection to the server"));
             }
             return;
         }
-        x.beside.answer = None;
+        if !matches!(then, Then::Said(_)) {
+            x.beside.answer = None;
+        }
         x.beside.doing.push((asking(ctx, move || async move { a.ask(method, &path, (method != "DELETE").then_some(&body)).await }), then));
     }
 

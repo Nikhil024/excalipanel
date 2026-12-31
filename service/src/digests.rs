@@ -246,7 +246,8 @@ impl Service {
         let (then, by) = {
             let db = self.store.db();
             let seq: Option<i64> = db.query_row("SELECT max(seq) FROM changes WHERE landscape = ? AND time <= ?", params![landscape, from], |r| r.get(0))?;
-            let q = "SELECT n.name FROM changes c JOIN names n ON n.id = c.user WHERE c.landscape = ? AND c.time > ? GROUP BY n.name ORDER BY count(*) DESC, n.name";
+            // who only did something to a proposal changed nothing of this, and it can be one that nobody else is to know of
+            let q = "SELECT n.name FROM changes c JOIN names n ON n.id = c.user WHERE c.landscape = ? AND c.time > ? AND c.delta ->> 'changes' IS NOT NULL GROUP BY n.name ORDER BY count(*) DESC, n.name";
             let by: Vec<String> = db.prepare_cached(q)?.query_map(params![landscape, from], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             // if nothing was done since, it needn't be put together again
             let then = if by.is_empty() { None } else { Some(project_at(&db, landscape, Some(seq.unwrap_or(0) as u64))?.0.model) };
@@ -354,7 +355,7 @@ impl Service {
             for x in all.iter().filter(|x| x.state == ProposalState::Ready) {
                 let Some(d) = drafts.iter().find(|d| d.id == x.draft) else { continue };
                 let asked = x.asked.iter().any(|a| people.contains(&a.user) && !a.answered);
-                if i.all || asked || i.followed.contains(&("proposal".into(), d.id.clone())) || owners_of(&d.base, &d.model).iter().any(|t| i.teams.contains(t)) {
+                if i.all || asked || i.followed.contains(&("proposal".into(), d.id.clone())) || owners_of(&d.base, &d.model, m).iter().any(|t| i.teams.contains(t)) {
                     let since = x.ready.map(|r| format!(", since {}", day(r, tz))).unwrap_or_default();
                     let by = if d.author.is_empty() { String::new() } else { format!(", by {}", mail::name(&d.author)) };
                     lines.push(format!("{}{by}{since}{}", mail::said(&d.name, 100), if x.needed > 0 { format!(", {} of {} approvals", x.approvals, x.needed) } else { String::new() }));
@@ -567,17 +568,18 @@ impl Service {
             return Err(Error::Conflict("This server sends no mail.".into()));
         }
         let (w, now) = (w.tidy()?, self.now());
-        // the hour that's just over isn't made up for
-        let last = w.hours(now, now)?.0;
         self.store.all(|t| {
             self.may_have(t, organization, user, w.team.as_deref())?;
             let own = w.team.is_none().then_some(user);
-            let q = "SELECT id FROM digests WHERE organization = ?1 AND (?2 IS NOT NULL AND team = ?2 OR ?3 IS NOT NULL AND user = ?3)";
-            let there: Option<Id> = t.query_row(q, params![organization, w.team, own], |r| r.get(0)).optional()?;
+            let q = "SELECT id, created FROM digests WHERE organization = ?1 AND (?2 IS NOT NULL AND team = ?2 OR ?3 IS NOT NULL AND user = ?3)";
+            let there: Option<(Id, i64)> = t.query_row(q, params![organization, w.team, own], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+            // the hour that's just over isn't made up for
+            let last = w.hours(now, there.as_ref().map_or(now, |x| x.1))?.0;
             let parts = serde_json::to_string(&w.parts)?;
-            if let Some(id) = there {
-                let q = "UPDATE digests SET rhythm = ?, day = ?, hour = ?, zone = ?, parts = ?, whole = ?, active = 1, last = ? WHERE id = ?";
-                t.execute(q, params![crate::orgs::word(w.rhythm), i64::from(w.day), i64::from(w.hour), w.zone, parts, w.whole, last, id])?;
+            if let Some((id, _)) = there {
+                // after one was ended it begins anew, and what was meanwhile isn't told
+                let q = "UPDATE digests SET rhythm = ?, day = ?, hour = ?, zone = ?, parts = ?, whole = ?, told = CASE WHEN active = 0 THEN ? ELSE told END, active = 1, last = ? WHERE id = ?";
+                t.execute(q, params![crate::orgs::word(w.rhythm), i64::from(w.day), i64::from(w.hour), w.zone, parts, w.whole, now, last, id])?;
                 return Ok(id);
             }
             let id = new_id();

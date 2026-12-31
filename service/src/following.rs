@@ -233,6 +233,10 @@ impl Service {
                             if Some(&u) == own.as_ref() || !*may.entry(u.clone()).or_insert_with(|| caller(t, landscape, &u).is_ok()) {
                                 continue;
                             }
+                            // that's no change of the landscape yet, and once it's merged it's told
+                            if only_as_part && n.what == Followed::Proposal {
+                                continue;
+                            }
                             // of a whole landscape somebody hears that there was something, and not each bit of it
                             if only_as_part || n.what == Followed::Landscape { *whole.entry(u).or_default() += 1 } else { each.entry(u).or_default().push(n.clone()) }
                         }

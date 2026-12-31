@@ -410,9 +410,9 @@ async fn delete_landscape(State(s): State<App>, method: Method, headers: HeaderM
 async fn project(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Response> {
     let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
     apart(move || {
-        let (p, seq) = s.hub.look(&l, |x| (x.project_for(&me.user), x.seq))?;
+        let (p, seq, hidden) = s.hub.look(&l, |x| (x.project_for(&me.user), x.seq, x.images_hidden_from(&me.user)))?;
         let project = String::from_utf8(store::to_json(&p)?).expect("JSON is text");
-        let images = serde_json::to_string(&s.store.image_prints(&l)?.into_iter().map(|i| i.0).collect::<Vec<_>>())?;
+        let images = serde_json::to_string(&s.store.image_prints(&l)?.into_iter().map(|i| i.0).filter(|i| !hidden.contains(i)).collect::<Vec<_>>())?;
         Ok(([(header::CONTENT_TYPE, "application/json")], format!("{{\"seq\":{seq},\"of\":\"{}\",\"images\":{images},\"project\":{project}}}", s.store.name()?)).into_response())
     }).await
 }
@@ -529,7 +529,8 @@ async fn presence(State(s): State<App>, method: Method, headers: HeaderMap, Path
     }
     apart(move || {
         let hidden = s.preferences(&me)?["presence"] == false;
-        let gone = p.gone || hidden;
+        // whoever works on what only they see isn't anywhere for others
+        let gone = p.gone || hidden || p.shown.as_ref().is_some_and(|d| s.hub.look(&l, |x| x.is_hidden(d)).unwrap_or(true));
         let data = if gone { json!({ "at": p.at, "gone": true }) } else { json!({ "at": p.at, "user": me.user, "name": me.name, "diagram": p.diagram, "shown": p.shown, "point": p.point }) };
         s.hub.tell(&l, "presence", data, None);
         Ok(())

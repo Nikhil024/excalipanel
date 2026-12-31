@@ -310,7 +310,7 @@ fn nobody_sees_a_private_proposal() {
             Deed::Change { draft: Some("secret".into()), label: "x".into(), commands: rename(&p.shop, "Mine") }, Deed::DescribeDraft { draft: "secret".into(), name: "x".into(), description: String::new() }, Deed::ShowDraft { draft: "secret".into() },
             Deed::DeleteDraft { draft: "secret".into() }, Deed::ArchiveDraft { draft: "secret".into(), archived: true }, Deed::Merge { id: None, draft: "secret".into(), choices: vec![], reviewed: (0, 1) },
         ] {
-            assert_eq!(x.ask(d).status, 404);
+            assert_eq!(x.ask(d).status, 422, "as if it wasn't there");
         }
         assert_eq!((p.ready(u, "secret", true).status, u.get(&p.at("/export?draft=secret")).status), (404, 404));
         let d = x.p.model.diagrams.keys().next().unwrap();

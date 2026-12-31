@@ -806,6 +806,9 @@ impl App {
                 n
             }
         };
+        if self.there().is_some_and(|b| b.more_releases) {
+            ui.label(RichText::new(t("arch.r_more_numbers", "There are more on the server than are counted here, so for a long time it can say too little.")).size(12.0).weak());
+        }
         ui.add_space(8.0);
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let wide = ui.available_width() - 14.0;

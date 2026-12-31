@@ -389,3 +389,27 @@ fn a_digest_is_set_up() {
     app::push(&mut a, "End it");
     until(&mut a, "that it's over", |h| !has(h, "The next one is due") && has(h, "Send it from now on"));
 }
+
+/// What came of a review is known although somebody turned to another page before the server answered. What they wrote since stays.
+#[test]
+fn a_review_is_sent_from_elsewhere() {
+    let t = team("app-review-elsewhere");
+    let mut a = at_a_computer(&t.s, "Ann", None);
+    t.ben.open(&t.l).ask(shared::Deed::NewDraft { id: Some("d".into()), name: "Another bank".into(), description: String::new() }).ok();
+    ready(&mut a, &t.s, &t.l);
+    a.state_mut().turn_to(Page::Drafts);
+    a.state_mut().architecture.drafts.chosen = Some("d".into());
+    until(&mut a, "how it stands", |h| has(h, "Your review"));
+    type_in(&mut a, "Your review", "Which one?");
+    app::push(&mut a, "Send");
+    // the page about releases waits for answers as well
+    a.state_mut().turn_to(Page::Releases);
+    until(&mut a, "what she said", |h| beside(h).standings["d"].reviews.len() == 1);
+    a.run_steps(3);
+    a.state_mut().turn_to(Page::Drafts);
+    a.run_steps(3);
+    assert_eq!(a.state().architecture.reviewing.text("d"), None);
+    type_in(&mut a, "Your review", "And when?");
+    app::push(&mut a, "Send");
+    until(&mut a, "what else she said", |h| beside(h).standings["d"].reviews.len() == 2);
+}

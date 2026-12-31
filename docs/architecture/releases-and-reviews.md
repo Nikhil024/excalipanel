@@ -32,7 +32,7 @@ That's a way to look at it: it isn't part of the diagram, and isn't in pictures 
 ![The same in the dark](screenshots/764-versions-on-a-diagram-dark.png)
 
 What counts as live is the last release that went live and wasn't taken back or failed. If an app has none of its own, it's that of the system it's in.
-**Behind** counts the different versions that went live elsewhere after this one did there, so that names of versions needn't have an order.
+**Behind** counts the different versions that are live elsewhere now and first went live, wherever that was, after this one did. So names of versions needn't have an order.
 
 In a file, releases are a step like any other, which can be undone. On a server they're seen by all at once, and what's deleted there is gone.
 
@@ -54,7 +54,7 @@ For an object, what brought it, what it's in, or something in it counts. For a t
 | **How often** (deployment frequency) | *went live* / days × 7 | *Went live* is live and taken back. What failed never was live. Planned ones and those under way are nothing yet. *Days* are those since `from`, or since the first release that's known if that's later, but at least 7 |
 | **From commit to live** (lead time for changes) | the median of `time` − `committed` | Of what went live and says when its commit was made. Without that it isn't guessed. A commit that's younger than its release is a mistake, and is left out |
 | **Failed or taken back** (change failure rate) | (failed + taken back) / (live + failed + taken back) | |
-| **Until it's right again** (failed deployment recovery time) | the median of *right again* − `time` | Of what failed or was taken back. *Right again* is when it was taken back, or when all that it was to bring went live after it, by itself or with what it's in, whichever is first. What isn't right yet isn't in it |
+| **Until it's right again** (failed deployment recovery time) | the median of *right again* − `time` | Of what failed or was taken back. *Right again* is when it was taken back, or when all that it was to bring went live after it and stayed so, by itself or with what it's in, whichever is first. What was taken back itself put nothing right. What isn't right yet isn't in it |
 
 The median is the one in the middle, or halfway between the two in the middle, so that one that took weeks doesn't hide all others.
 
@@ -98,7 +98,7 @@ which is shown once. Say which tags count (`v*`), which environment it's for, wh
 | GitHub | `release` when it's published, `push` of a tag. `ping` is answered | `X-Hub-Signature-256`: an HMAC-SHA256 of the raw body with the secret |
 | GitLab | `Release Hook` when it's made or changed, `Tag Push Hook` | `X-Gitlab-Token`: the secret itself |
 
-Both are compared in constant time, before anything in the body is read. What isn't signed right gets the same answer as an address that isn't there. The same release told again changes what it told of, also if it's told both as a tag and as
+Both are compared in constant time, before anything in the body is read. What isn't signed right gets the same answer as an address that isn't there. The same release told again fills in what wasn't known yet and leaves the rest, also if it's told both as a tag and as
 a release. A tag or a release that's deleted there stays here, as it was live all the same. If something can't be noted, such as when its environment
 is gone, the list of addresses says why. The time of a commit is only known if it's told: GitHub has it with both, and GitLab too, unless a tag is pushed without a commit.
 This was tried with bodies as the public documentation of both has them, and not with an account there.
@@ -115,10 +115,11 @@ On a shared landscape a [proposal](history.md) has a state besides that it's ope
 | Ready for review | Whoever made it says so. Those who follow it, and who are asked, are told |
 | Approved | As many approved it as there have to be, or at least one, and nobody wants changes |
 | Changes asked for | Somebody's last word was that |
-| Merged, closed | It can be opened again if it was closed, and then it's ready as before |
+| Merged, closed | It can be opened again if it was closed, and is being worked on then |
 
 **Only I see it for now** when it's made has nobody else know of it: not in the list, not in the history, not over the API, and not for admins. It's shown once it's ready for
-review, or with **Show it to others**, and can't be hidden again. [In a backup](../../service/README.md) it's there as all else is.
+review, or with **Show it to others**, and can't be hidden again. That somebody works on something can still be told: the revision of the landscape goes up, and the [audit log](audit-log.md) has who changed a proposal and when, but not
+which. [In a backup](../../service/README.md) it's there as all else is.
 
 ![A proposal of one's own](screenshots/771-a-proposal-of-ones-own.png)
 
@@ -144,7 +145,7 @@ An admin of a landscape decides how it's changed, with **Change…** above the l
 - **Only by proposals**: how it is now can't be changed directly any more. The server refuses it for everybody: the app, the browser, keys, agents and assistants. An older app
   is told why as well, puts what it couldn't send aside, and goes on. The current state can still be looked at, and says how to begin a proposal
 - **How many others have to approve one**, from none to 5
-- **Also somebody of each team that owns what's changed**, before or after the change. If somebody of the team made it, that's enough. A team with nobody in it is left
+- **Also somebody of each team that owns what's changed**, as it was when the proposal was begun, as it's now, or after the change. If somebody of the team made it, that's enough. A team with nobody in it is left
   out, and that's said
 
 ![How it's changed](screenshots/769-how-it-is-changed.png)

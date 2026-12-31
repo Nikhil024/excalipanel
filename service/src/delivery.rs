@@ -112,7 +112,10 @@ pub struct ReleaseFields {
     pub back: Option<When>,
     pub notes: Option<String>,
     pub commit: Option<String>,
-    pub committed: Option<When>,
+    /// Null takes one out that was wrong.
+    #[serde(deserialize_with = "crate::comments::there")]
+    #[schemars(with = "Option<When>")]
+    pub committed: Option<Option<When>>,
     pub url: Option<String>,
 }
 
@@ -129,6 +132,11 @@ fn release(r: &Row) -> rusqlite::Result<Release> {
 fn one(db: &Connection, landscape: &str, id: &str) -> Result<Option<(Release, String)>> {
     let q = format!("SELECT {FIELDS}, made_by FROM landscape_releases WHERE landscape = ? AND id = ?");
     Ok(db.prepare_cached(&q)?.query_row([landscape, id], |r| Ok((release(r)?, r.get(16)?))).optional()?)
+}
+
+/// The one that GitHub or GitLab told of by a word.
+fn told_as(db: &Connection, landscape: &str, word: &str) -> Result<Option<Id>> {
+    Ok(db.prepare_cached("SELECT id FROM landscape_releases WHERE landscape = ? AND word = ?")?.query_row([landscape, word], |r| r.get(0)).optional()?)
 }
 
 /// Keeps one as it is, whether it was there or not.
@@ -247,6 +255,9 @@ impl Service {
                 let same = |a: &Release| Release { time: 0, back: None, created: 0, updated: 0, ..a.clone() };
                 return if same(&there) == same(&r) { Ok((there, false)) } else { Err(Error::Conflict("There's a release with this id already. Change that one, or use another id.".into())) };
             }
+            if let Some(w) = known_by && told_as(t, landscape, w)?.is_some() {
+                return Err(Error::Behind);
+            }
             keep(t, landscape, &r, by.id, known_by)?;
             thin(t, landscape)?;
             tell_of(t, landscape, by.asks.then_some(by.id), None, Some(&r), now)?;
@@ -266,7 +277,7 @@ impl Service {
         // what isn't there any more stays what it was called, unless it's said anew
         let objects = n.objects.as_ref().map(|l| self.hub.look(landscape, |x| all_of(&x.project().model, l))?.map_err(Error::Bad)).transpose()?;
         let environment = n.environment.as_ref().map(|e| self.hub.look(landscape, |x| find_environment(&x.project().model, e))?.map_err(Error::Bad)).transpose()?;
-        let (time, back, committed) = (n.time.as_ref().map(When::ms).transpose()?, n.back.as_ref().map(When::ms).transpose()?, n.committed.as_ref().map(When::ms).transpose()?);
+        let (time, back, committed) = (n.time.as_ref().map(When::ms).transpose()?, n.back.as_ref().map(When::ms).transpose()?, n.committed.as_ref().map(|c| c.as_ref().map(When::ms).transpose()).transpose()?);
         let (r, other) = self.store.all(|t| {
             self.may_tell(t, landscape, user)?;
             let (was, made_by) = one(t, landscape, id)?.ok_or(Error::NotFound)?;
@@ -281,7 +292,7 @@ impl Service {
             text(&n.url, &mut r.url);
             r.objects = objects.clone().unwrap_or(r.objects);
             r.environment = environment.clone().unwrap_or(r.environment);
-            r.committed = committed.or(r.committed);
+            r.committed = committed.unwrap_or(r.committed);
             if let Some(s) = n.status.filter(|s| *s != was.status) {
                 r.status = s;
                 // it was live since then, and is taken back now
@@ -381,7 +392,11 @@ impl Service {
         if !fits(&h.pattern, &told.version) {
             return Ok("The tag doesn't fit the pattern, so it's left out.");
         }
-        let done = self.note_told(id, &h, told);
+        let done = match self.note_told(id, &h, told.clone()) {
+            // a tag and the release that's made of it come at the same moment, so the other one is there by now
+            Err(Error::Behind) => self.note_told(id, &h, told),
+            r => r,
+        };
         let (now, why) = (self.now(), done.as_ref().err().map(|e| e.to_string()));
         let q = if why.is_some() { "UPDATE release_hooks SET trouble = ?1, trouble_time = ?2 WHERE id = ?3" } else { "UPDATE release_hooks SET worked = ?2, trouble = ?1, trouble_time = NULL WHERE id = ?3" };
         self.store.db().execute(q, params![why, now, id])?;
@@ -394,7 +409,7 @@ impl Service {
         let now = self.now();
         let known_by = format!("{id}/{}", x.version);
         // a tag and the release that's made of it are one
-        let there: Option<Id> = self.store.db().query_row("SELECT id FROM landscape_releases WHERE landscape = ? AND word = ?", [&h.landscape, &known_by], |r| r.get(0)).optional()?;
+        let there = told_as(&self.store.db(), &h.landscape, &known_by)?;
         let source = if h.kind == Forge::Github { ReportedBy::Github } else { ReportedBy::Gitlab };
         let cut = |s: String, n: usize| s.chars().filter(|c| !c.is_control() || *c == '\n').take(n).collect::<String>();
         let line = |s: String, n: usize| cut(s, n).replace('\n', " ");
@@ -464,8 +479,8 @@ impl Service {
         self.may_let_in(&self.store.db(), landscape, user)?;
         let name = named(&n.name)?;
         let pattern = pattern(&n.pattern)?;
-        if !matches!(n.status, ReleaseStatus::Live | ReleaseStatus::Planned) {
-            return Err(Error::Bad("What comes in is live or planned.".into()));
+        if n.status.went_wrong() {
+            return Err(Error::Bad("What comes in is live, under way or planned.".into()));
         }
         let (objects, environment) = self.named_in(landscape, &n.objects, &n.environment)?;
         let (id, (salt, secret), now) = (new_id(), self.new_hook_secret()?, self.now());
@@ -491,8 +506,8 @@ impl Service {
         let name = n.name.as_deref().map_or(Ok(was.name.clone()), named)?;
         let pattern = n.pattern.as_deref().map_or(Ok(was.pattern.clone()), pattern)?;
         let status = n.status.unwrap_or(was.status);
-        if !matches!(status, ReleaseStatus::Live | ReleaseStatus::Planned) {
-            return Err(Error::Bad("What comes in is live or planned.".into()));
+        if status.went_wrong() {
+            return Err(Error::Bad("What comes in is live, under way or planned.".into()));
         }
         let (mut objects, mut environment) = (was.objects.clone(), was.environment.clone());
         if n.objects.is_some() || n.environment.is_some() {
@@ -599,7 +614,7 @@ struct Hook {
     name: String,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Told {
     pub version: String,
     pub notes: String,

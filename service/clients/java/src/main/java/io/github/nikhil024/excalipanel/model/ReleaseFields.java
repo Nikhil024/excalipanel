@@ -25,6 +25,7 @@ public final class ReleaseFields extends Thing {
         return this;
     }
 
+    /** Null takes one out that was wrong. */
     public JsonNode committed() {
         return node("committed");
     }

@@ -29,8 +29,8 @@ const ASKS: &str = "M10 3 L10 12 M10 15.5 L10 16";
 pub struct Reviewing {
     /// The proposal that the text is about. What's written about one is kept while another is looked at.
     texts: HashMap<Id, (Verdict, String)>,
-    /// What's on its way: about which proposal.
-    sending: Option<Id>,
+    /// What's on its way, by the proposal that it's about.
+    sending: HashMap<Id, String>,
     problem: Option<(Id, String)>,
 }
 
@@ -206,18 +206,28 @@ impl App {
 
     /// Takes what came of what was sent. What's written stays until it's there.
     fn look_after_review(&mut self, d: &Draft) {
-        if self.architecture.reviewing.sending.is_none() {
+        if self.architecture.reviewing.sending.is_empty() {
             return;
         }
-        let Some(a) = self.came_back() else { return };
+        let Some(b) = self.beside_mut() else { return };
+        let (all, going) = (std::mem::take(&mut b.said), b.is_doing());
         let r = &mut self.architecture.reviewing;
-        let of = r.sending.take().unwrap_or_else(|| d.id.clone());
-        match a {
-            Ok(_) => {
-                r.texts.remove(&of);
-                r.problem = None;
+        for (of, a) in all {
+            let text = r.sending.remove(&of);
+            match a {
+                Ok(()) => {
+                    // what was written since is something else to say
+                    if r.texts.get(&of).map(|t| &t.1) == text.as_ref() {
+                        r.texts.remove(&of);
+                    }
+                    r.problem = None;
+                }
+                Err(e) => r.problem = Some((of, e)),
             }
-            Err(e) => r.problem = Some((of, e)),
+        }
+        // nobody hears what came of it if the landscape was closed meanwhile
+        if !going {
+            r.sending.remove(&d.id);
         }
     }
 
@@ -241,7 +251,7 @@ impl App {
         let hint = if verdict == Verdict::Approve { t("arch.review_maybe", "Something to add, if you like") } else { t("arch.review_what", "What it's about") };
         let edit = ui.add(egui::TextEdit::multiline(&mut text).id(egui::Id::unique(("review", &d.id))).desired_rows(2).desired_width(f32::INFINITY).hint_text(hint).char_limit(10_000).margin(egui::Margin::symmetric(8, 5)));
         edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("arch.your_review", "Your review")));
-        let ready = (verdict == Verdict::Approve || !text.trim().is_empty()) && self.architecture.reviewing.sending.is_none();
+        let ready = (verdict == Verdict::Approve || !text.trim().is_empty()) && !self.architecture.reviewing.sending.contains_key(&d.id);
         if (verdict, &text) != (was, &said) {
             self.architecture.reviewing.texts.insert(d.id.clone(), (verdict, text.clone()));
         }
@@ -251,9 +261,9 @@ impl App {
         }
         if ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.send_review", "Send"), vec2(76.0, 26.0)).clicked()).inner {
             self.settle();
-            self.architecture.reviewing.sending = Some(d.id.clone());
+            self.architecture.reviewing.sending.insert(d.id.clone(), text.clone());
             let v = json!({ "id": new_id(), "verdict": verdict, "text": text.trim(), "revision": d.revision });
-            self.do_beside(&ui.ctx().clone(), "POST", &format!("/proposals/{}/reviews", d.id), v, Then::Said);
+            self.do_beside(&ui.ctx().clone(), "POST", &format!("/proposals/{}/reviews", d.id), v, Then::Said(d.id.clone()));
         }
     }
 
