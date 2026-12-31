@@ -2,7 +2,7 @@
 // `#` of the address, which isn't sent anywhere, so that it can be passed on.
 
 import { Canvas, parsePicture } from './canvas.js';
-import { hidden, ofConnection, ofObject, seenOn } from './filters.js';
+import { hidden, ofConnection, ofShown, seenOn } from './filters.js';
 import { Player, all as allSteps, around, pathsOf, stepOf } from './play.js';
 import { blocks, button, day, el, icon, iconButton, outside, statusWord, stepName, stepWord } from './words.js';
 
@@ -102,10 +102,11 @@ function partOf(thing) {
 
 function indexed(x) {
   const by = (l) => new Map(l.map((r) => [r.id, r]));
-  x.byId = { objects: by(x.objects), connections: by(x.connections), diagrams: by(x.diagrams), flows: by(x.flows), domains: by(x.domains), tag: by(x.tags), technology: by(x.technologies), team: by(x.teams) };
+  x.environments ||= [];
+  x.byId = { objects: by(x.objects), connections: by(x.connections), diagrams: by(x.diagrams), flows: by(x.flows), domains: by(x.domains), environments: by(x.environments), tag: by(x.tags), technology: by(x.technologies), team: by(x.teams) };
   x.inside = new Map();
   for (const o of x.objects) {
-    const at = o.parent || o.domain || '';
+    const at = o.parent || o.domain || o.environment || '';
     if (!x.inside.has(at)) x.inside.set(at, []);
     x.inside.get(at).push(o);
   }
@@ -125,7 +126,7 @@ const nameOf = (id) => m.byId.objects.get(id)?.name || (m.byId.connections.get(i
 
 function spoken(part) {
   const o = m.byId.objects.get(part.object);
-  if (o) return `${o.name}, ${o.word}${o.status === 'live' ? '' : ', ' + statusWord[o.status]}`;
+  if (o) return `${o.name}, ${o.word}${o.count > 1 ? `, ${o.count} of it` : ''}${o.status === 'live' ? '' : ', ' + statusWord[o.status]}`;
   const c = m.byId.connections.get(part.connection);
   return c ? `${c.name ? c.name + ', ' : ''}${c.fromName} to ${c.toName}` : '';
 }
@@ -430,11 +431,17 @@ function objectRow(o) {
 function treeOf() {
   // those that are on a diagram but from elsewhere are only there
   const top = (l) => (l || []).filter((o) => o.whole);
-  const rest = [...m.inside].filter(([at]) => at && !m.byId.domains.has(at) && !m.byId.objects.has(at)).flatMap((x) => x[1]);
+  const rest = [...m.inside].filter(([at]) => at && !m.byId.domains.has(at) && !m.byId.environments.has(at) && !m.byId.objects.has(at)).flatMap((x) => x[1]);
   const out = m.domains.map((d) => el('section', {}, m.domains.length > 1 || m.what !== 'domain' ? el('h2', {}, d.name) : null, el('ul', {}, (m.into.get(d.id) || []).map(diagramRow), top(m.inside.get(d.id)).map(objectRow))));
+  // what runs where, after what there is
+  for (const e of m.environments) {
+    const nodes = top(m.inside.get(e.id));
+    if (nodes.length) out.push(el('section', {}, el('h2', {}, e.name), el('ul', {}, nodes.map(objectRow))));
+  }
   const loose = top([...(m.inside.get('') || []), ...rest]);
   const free = m.into.get('') || [];
-  if (loose.length || free.length) out.push(el('ul', {}, free.map(diagramRow), loose.map(objectRow)));
+  // a diagram of the whole landscape comes before all else
+  if (loose.length || free.length) out[loose.length ? 'push' : 'unshift'](el('ul', {}, free.map(diagramRow), loose.map(objectRow)));
   return out;
 }
 
@@ -443,7 +450,7 @@ function found(words) {
   const fits = (...texts) => words.split(/\s+/).every((w) => texts.some((t) => t.toLowerCase().includes(w)));
   const row = (name, about, i, act) => el('li', {}, button(name, { class: 'item two', onclick: () => { if (small()) shows = false; act(); } }, icon(i, 15), el('span', {}, name, el('small', {}, about))));
   const out = [
-    ...m.diagrams.filter((d) => fits(d.name)).map((d) => row(d.name, 'Diagram', 'diagram', () => go(d.id))),
+    ...m.diagrams.filter((d) => fits(d.name)).map((d) => row(d.name, m.byId.environments.get(d.environment)?.name || 'Diagram', 'diagram', () => go(d.id))),
     ...m.objects.filter((o) => o.whole && fits(o.name, o.caption)).map((o) => row(o.name, o.word, o.kind, () => goTo(o.id))),
     ...m.flows.filter((f) => fits(f.name)).map((f) => row(f.name, 'Flow', 'flow', () => tell(f.id))),
     ...m.connections.filter((c) => c.name && fits(c.name)).map((c) => row(c.name, `${c.fromName} to ${c.toName}`, 'into', () => goTo(c.id))),
@@ -515,8 +522,13 @@ function thing() {
 const elsewhere = (x) => (x.whole ? null : el('p', { class: 'weak' }, 'It’s not a part of what this link is for, so there’s only what the diagram says about it.'));
 
 function about(o) {
-  const into = m.into.get(o.id) || [];
+  // into an instance is into what it's an instance of. What runs where isn't inside of it
+  const into = (m.into.get(o.of || o.id) || []).filter((d) => d.level !== 'deployment');
   const p = m.byId.objects.get(o.parent);
+  const of = m.byId.objects.get(o.of);
+  // where it runs, as far as this link shows it
+  const runs = m.objects.filter((x) => x.of === o.id && (x.whole || shownOn(x.id).length));
+  const where = (x) => [m.byId.environments.get(x.environment)?.name, m.byId.objects.get(x.parent)?.name].filter(Boolean).join(', ') + (x.count > 1 ? ` ×${x.count}` : '');
   const links = m.connections.filter((c) => c.from === o.id || c.to === o.id);
   const row = (c) => {
     const out = c.from === o.id;
@@ -525,6 +537,8 @@ function about(o) {
   return [
     heading(o.name),
     el('p', { class: 'weak' }, o.word, o.status === 'live' || o.kind === 'group' ? '' : ` · ${statusWord[o.status]}`, p ? [' in ', button(p.name, { class: 'link', onclick: () => goTo(p.id) }, p.name)] : ''),
+    of ? el('p', {}, 'An instance of ', button(of.name, { class: 'link', onclick: () => goTo(of.id) }, of.name)) : null,
+    o.count > 1 ? el('p', { class: 'weak' }, `There are ${o.count} of it.`) : null,
     into.filter((d) => d !== diagram).map((d) => button('Go into it', { class: 'first wide', onclick: () => go(d.id) }, icon('into'), into.length > 1 ? d.name : 'Go into it')),
     o.caption ? el('p', { class: 'caption' }, o.caption) : null,
     el('div', { class: 'text' }, blocks(o.description)),
@@ -532,6 +546,7 @@ function about(o) {
     part('Technologies', pills(o.technologies, 'technology')),
     part('Tags', pills(o.tags, 'tag')),
     part('Teams', pills(o.teams, 'team')),
+    runs.length ? part('Runs on', el('ul', { class: 'plain' }, runs.map((x) => el('li', {}, button(where(x), { class: 'link', onclick: () => goTo(x.id) }, where(x)))))) : null,
     elsewhere(o),
     links.length ? part(`Connections (${links.length})`, el('ul', { class: 'plain' }, links.slice(0, 60).map(row)), links.length > 60 ? el('p', { class: 'weak' }, `and ${links.length - 60} more`) : null) : null,
     tellsOf(o.id),
@@ -665,7 +680,7 @@ function filters() {
   const things = new Map();
   const count = (set) => set.forEach((f) => things.set(f, (things.get(f) || 0) + 1));
   const on = diagram ? [diagram.placements.map((p) => p.object), diagram.edges.map((e) => e.connection)] : [[], []];
-  on[0].forEach((i) => m.byId.objects.has(i) && count(ofObject(m.byId.objects.get(i))));
+  on[0].forEach((i) => m.byId.objects.has(i) && count(ofShown(m.byId.objects.get(i), m.byId.objects)));
   on[1].forEach((i) => m.byId.connections.has(i) && count(ofConnection(m.byId.connections.get(i))));
   const turn = (mine, other, f) => {
     other.delete(f);

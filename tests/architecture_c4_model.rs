@@ -235,6 +235,27 @@ fn environments_are_compared_and_copied() {
 }
 
 #[test]
+fn a_copy_of_all_of_it_is_whole() {
+    let mut s = shop();
+    let land = s.model().landscape.id.clone();
+    diagram(&mut s, "all", "landscape", &land, None);
+    diagram(&mut s, "where", "deployment", "shop", Some("live"));
+    does(&mut s, vec![put("diagram-group", json!({ "id": "maps", "name": "Maps", "scope": land })), patch(Kind::Diagram, "all", json!({ "group": "maps" }))]);
+    let copy = s.project().duplicate("Copy", &mut counter("n"), 5);
+    let m = &copy.model;
+    assert_eq!(m.problems(), vec![]);
+    let old: BTreeSet<&Id> = s.model().objects.keys().chain(s.model().diagrams.keys()).chain(s.model().environments.keys()).collect();
+    assert!(m.objects.keys().chain(m.diagrams.keys()).chain(m.environments.keys()).all(|i| !old.contains(i)));
+    assert!(m.diagrams.values().any(|d| d.scope == m.landscape.id && !d.placements.is_empty()));
+    assert!(m.objects.values().filter(|o| o.kind == ObjectKind::Instance).all(|o| m.objects[o.of.as_ref().unwrap()].name == o.name));
+    // into another landscape that has a Live of its own
+    let (c, ids) = copied_into(s.model(), m, &mut counter("into"));
+    does(&mut s, c);
+    assert_eq!(s.model().environments.len(), 4);
+    assert!(!ids.contains_key(&m.landscape.id), "the landscape itself isn't copied");
+}
+
+#[test]
 fn proposals_merge_with_instances() {
     let mut s = shop();
     let d = s.new_draft("Rename", "");

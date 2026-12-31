@@ -33,7 +33,7 @@ public final class NewGroup extends Thing {
         return this;
     }
 
-    /** What the diagrams in it look into: an object or a domain. */
+    /** What the diagrams in it look into: an object, a domain, or the landscape. */
     public String scope() {
         return read("scope", String.class);
     }

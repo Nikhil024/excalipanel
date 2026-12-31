@@ -384,6 +384,48 @@ fn it_is_said_what_runs_where() {
     reopened(&h);
 }
 
+/// Copies of what runs somewhere, on the same diagram, on one of another environment, and on one that has no nodes.
+#[test]
+fn instances_are_copied_and_locked() {
+    let mut h = start_in(None, None);
+    push(&mut h, "Architecture examples");
+    h.run_steps(20);
+    push(&mut h, "Online store, to explore");
+    h.run_steps(5);
+    show(&mut h, "The store on staging");
+    h.state_mut().canvas.reset();
+    h.run_steps(4);
+    let count = |h: &H| model(h).objects.values().filter(|o| o.name == "Storefront" && o.kind == ObjectKind::Instance).count();
+    let was = model(&h);
+    let p = at_node(&h, "Storefront", 0.5, 0.9);
+    pause(&mut h);
+    click(&mut h, p);
+    assert_eq!(h.state().selected_object().unwrap().kind, ObjectKind::Instance);
+    key(&mut h, Key::D, CTRL);
+    h.run_steps(3);
+    assert_eq!(count(&h), 3, "another one on the same node: {:?}", h.state().toast);
+    let m = model(&h);
+    let new = m.objects.values().find(|o| !was.objects.contains_key(&o.id)).unwrap();
+    assert_eq!((new.kind, new.name.as_str(), m.place_name(&new.domain).as_str()), (ObjectKind::Instance, "Storefront", "Staging"));
+    assert!(m.problems().is_empty());
+    undo(&mut h);
+    assert_eq!(count(&h), 2);
+    // pasted on a diagram of another environment, and on one of the model, it's refused or drawn, and nothing is broken
+    for to in ["The store, live", "Inside the store"] {
+        show(&mut h, "The store on staging");
+        let p = at_node(&h, "Storefront", 0.5, 0.9);
+        pause(&mut h);
+        click(&mut h, p);
+        let text = h.state().ed.selection_scene().to_clipboard();
+        show(&mut h, to);
+        h.event(Event::Paste(text));
+        h.run_steps(4);
+        let m = model(&h);
+        assert!(m.problems().is_empty(), "{to}: {:?}", m.problems());
+        assert_eq!(m.objects.len(), was.objects.len(), "{to}");
+    }
+}
+
 /// Drags something from the bar at the bottom to a node.
 fn drop_in(h: &mut H, kind: &str, name: &str, to: Pos2) {
     let from = in_palette(h, kind);

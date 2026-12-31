@@ -15,12 +15,31 @@ public final class DiagramFields extends Thing {
         return this;
     }
 
+    public String environment() {
+        return read("environment", String.class);
+    }
+
+    public DiagramFields environment(String value) {
+        put("environment", value);
+        return this;
+    }
+
     public String group() {
         return read("group", String.class);
     }
 
     public DiagramFields group(String value) {
         put("group", value);
+        return this;
+    }
+
+    /** Where the key is. `null` takes it off. */
+    public KeyPlace key() {
+        return read("key", KeyPlace.class);
+    }
+
+    public DiagramFields key(KeyPlace value) {
+        put("key", value);
         return this;
     }
 

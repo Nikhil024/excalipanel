@@ -163,8 +163,9 @@ pub fn dynamic(m: &Model, f: &Flow, files: &Files) -> Scene {
     let mut d = Drawing { out: vec![], n: 0 };
     let mut works: BTreeMap<Id, Vec<(String, String)>> = BTreeMap::new();
     type Written = Vec<(String, String)>;
+    type Between = ((usize, usize), [Written; 2], [bool; 2]);
     // for each two the steps there and back, by the way the first one goes
-    let mut lines: Vec<((usize, usize), [Written; 2], [bool; 2])> = vec![];
+    let mut lines: Vec<Between> = vec![];
     let at = |id: &Id| on.iter().position(|o| o == id);
     for s in &steps {
         let n = numbers[&s.id].clone();

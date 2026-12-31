@@ -9,7 +9,7 @@ with mouse and keyboard; the pictures are from the same runs. To make them again
 
 | Ticket | Shown by |
 |---|---|
-| F01 Contract | `architecture_contract`, [contract](contract.md), [schema](schema-1.json) |
+| F01 Contract | `architecture_contract`, [contract](contract.md), [schema 1](schema-1.json), [schema 2](schema-2.json) |
 | F02 Baseline for plain drawings | `plain_drawings`, [baseline](baseline.md) |
 | F03 Graph | `architecture_model`: cycles, missing parents, connections to nowhere, ids used twice, and a model without diagrams |
 | F04 Placements | `architecture_model`; `places_and_sizes_are_of_one_diagram` |
@@ -85,7 +85,7 @@ Flows (W01 to W08, W12 to W14) are in [their own table](status-flows.md), and so
 | W09 Flows with filters | `filters_and_flows_go_together`, `a_flow_is_shown_on_its_diagram`. [135](screenshots/135-a-step-is-hidden.png), [136](screenshots/136-shown-for-now.png), [144](screenshots/144-exported-path.png) |
 | W10 List of flows | `flows_are_listed`, `objects_lead_to_their_flows`. [140](screenshots/140-flow-index.png), [141](screenshots/141-flows-in-the-overview.png) |
 | W11 What flows need | `steps_go_along_with_their_connection`, `what_flows_need_isnt_taken_away_unasked`, `flows_are_copied_with_their_diagram`. [137](screenshots/137-flows-need-this.png) |
-| X01 Exchange format | `what_is_given_away_has_nothing_private`, `mistakes_are_told_with_their_place`, [schema](exchange-1.json) |
+| X01 Exchange format | `what_is_given_away_has_nothing_private`, `mistakes_are_told_with_their_place`, [schema 1](exchange-1.json), [schema 2](exchange-2.json) |
 | X02 Import JSON and YAML | `yaml_and_json_are_read_alike`, `the_same_file_is_read_again`, `mistakes_are_told_with_their_place` |
 | X03 Import page | `models_are_imported`. [125](screenshots/125-import.png) to [127](screenshots/127-imported.png) |
 | X04 Drawings in and out | `drawings_are_mapped_by_hand`, `diagrams_go_out_as_drawings_and_come_back`. [128](screenshots/128-shapes.png), [129](screenshots/129-mapped.png) |

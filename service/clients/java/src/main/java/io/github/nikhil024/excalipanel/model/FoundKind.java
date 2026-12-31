@@ -12,6 +12,7 @@ public enum FoundKind {
     FLOW("flow"),
     DECISION("decision"),
     STEP("step"),
+    ENVIRONMENT("environment"),
     /** Something that this version of the client doesn't know yet. It can't be sent. */
     @JsonEnumDefaultValue
     UNKNOWN_TO_CLIENT("unknown-to-client");

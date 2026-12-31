@@ -153,6 +153,7 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
         }
         commands.push(Command::Put { record: r });
     }
+    ids.remove(&source.landscape.id);
     (commands, ids)
 }
 
@@ -276,12 +277,21 @@ impl Project {
     /// A landscape of its own with all that's in this one.
     pub fn duplicate(&self, name: &str, new_id: &mut dyn FnMut() -> Id, time: i64) -> Project {
         let empty = Model::default();
-        let empty = Model { landscape: Arc::new(Landscape { id: new_id(), ..Default::default() }), ..empty };
-        let (commands, ids) = copied_into(&empty, &self.model, new_id);
+        let (mut commands, ids) = copied_into(&empty, &self.model, new_id);
+        // the server tells the ids of a copy beforehand, so they're made in the order that `copied_into` has
+        let id = new_id();
+        for c in &mut commands {
+            // what's of the whole landscape
+            match c {
+                Command::Put { record: Record::Diagram(d) } if d.scope == empty.landscape.id => Arc::make_mut(d).scope = id.clone(),
+                Command::Put { record: Record::DiagramGroup(g) } if g.scope == empty.landscape.id => Arc::make_mut(g).scope = id.clone(),
+                _ => {}
+            }
+        }
         let l = &self.model.landscape;
         let default_domain = l.default_domain.as_ref().and_then(|d| ids.get(d)).cloned();
         let landscape = Landscape {
-            id: empty.landscape.id.clone(),
+            id,
             name: name.into(),
             description: l.description.clone(),
             words: l.words,

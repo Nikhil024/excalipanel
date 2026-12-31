@@ -1580,6 +1580,56 @@
         ],
         "type": "object"
       },
+      "Deployment": {
+        "description": "Something that can run, and where it does.",
+        "properties": {
+          "environments": {
+            "description": "For each environment, in their order.",
+            "items": {
+              "$ref": "#/components/schemas/RunsIn"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ObjectKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "name",
+          "kind",
+          "environments"
+        ],
+        "type": "object"
+      },
+      "DeploymentPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Deployment"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Diagram": {
         "additionalProperties": true,
         "description": "A view of a part of the model. Nothing gets on it by itself.",
@@ -1622,6 +1672,13 @@
             },
             "type": "object"
           },
+          "environment": {
+            "description": "For a deployment diagram, the environment that it shows.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "group": {
             "type": [
               "string",
@@ -1630,6 +1687,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeyPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the key is, if it's on the diagram. What it says is made from what's shown."
           },
           "landings": {
             "additionalProperties": {
@@ -1656,7 +1724,7 @@
             "type": "object"
           },
           "scope": {
-            "description": "The object it looks into: a root, a system, or an app or store.",
+            "description": "The object it looks into: a root, a system, an app or store, or a component. For the whole landscape it's the id of that.",
             "type": "string"
           },
           "under": {
@@ -1711,11 +1779,28 @@
               "null"
             ]
           },
+          "environment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "group": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeyPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the key is. `null` takes it off."
           },
           "landings": {
             "additionalProperties": {
@@ -1899,6 +1984,7 @@
             "type": "string"
           },
           "domain": {
+            "description": "Empty for a landscape diagram.",
             "type": "string"
           },
           "drawn": {
@@ -1906,6 +1992,13 @@
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "environment": {
+            "description": "What a deployment diagram shows.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "flows": {
             "format": "uint",
@@ -1921,6 +2014,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeyPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the key is, if it has one."
           },
           "landings": {
             "additionalProperties": {
@@ -1947,7 +2051,7 @@
             "type": "number"
           },
           "scope": {
-            "description": "The object it looks into. For a whole domain that's its root.",
+            "description": "The object it looks into. For a whole domain that's its root, and for a landscape diagram it's an id that no object has.",
             "type": "string"
           },
           "updated": {
@@ -2994,6 +3098,95 @@
         ],
         "type": "object"
       },
+      "Environment": {
+        "additionalProperties": true,
+        "description": "A place where things run, such as Live or Staging. Nodes are in it, and it's what `parent` and `domain` of them name.",
+        "properties": {
+          "color": {
+            "description": "A color as in an element.",
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "format": "double",
+            "type": "number"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "EnvironmentFields": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EnvironmentPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Environment"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Event": {
         "description": "Something that was done to a landscape, all at once.",
         "properties": {
@@ -3423,6 +3616,21 @@
         ],
         "type": "object"
       },
+      "FlowAs": {
+        "description": "A flow by itself.",
+        "oneOf": [
+          {
+            "const": "dynamic",
+            "description": "The dynamic diagram of C4: what takes part, with numbered lines.",
+            "type": "string"
+          },
+          {
+            "const": "sequence",
+            "description": "A lane for each that takes part, from top to bottom.",
+            "type": "string"
+          }
+        ]
+      },
       "FlowEvent": {
         "description": "What another program is sent. `R` is the record as it is in the model.",
         "properties": {
@@ -3592,6 +3800,11 @@
           {
             "const": "step",
             "description": "A step of a flow.",
+            "type": "string"
+          },
+          {
+            "const": "environment",
+            "description": "A place where things run.",
             "type": "string"
           }
         ]
@@ -4381,6 +4594,25 @@
           }
         ]
       },
+      "KeyPlace": {
+        "additionalProperties": true,
+        "description": "Where the key of a diagram is, by its top left corner.",
+        "properties": {
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
       "KnownWord": {
         "oneOf": [
           {
@@ -4570,6 +4802,11 @@
       "Level": {
         "oneOf": [
           {
+            "const": "landscape",
+            "description": "The actors and systems of all domains.",
+            "type": "string"
+          },
+          {
             "const": "context",
             "description": "The actors and systems of a domain.",
             "type": "string"
@@ -4582,6 +4819,16 @@
           {
             "const": "component",
             "description": "The components of an app or a store.",
+            "type": "string"
+          },
+          {
+            "const": "code",
+            "description": "The code of a component, or of an app or a store without any.",
+            "type": "string"
+          },
+          {
+            "const": "deployment",
+            "description": "What of a system or a domain runs where, in one environment.",
             "type": "string"
           }
         ]
@@ -5087,6 +5334,18 @@
             "default": "",
             "type": "string"
           },
+          "environment": {
+            "description": "What a deployment diagram shows. No other diagram has it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fill": {
+            "default": false,
+            "description": "Whether all is put on it that belongs there, arranged. For a deployment diagram that's what runs in its environment.",
+            "type": "boolean"
+          },
           "group": {
             "type": [
               "string",
@@ -5098,6 +5357,28 @@
               "string",
               "null"
             ]
+          },
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeyPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the key is to be, for one with a key."
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed for `deployment`, and for `code` right in an app or a store."
           },
           "name": {
             "type": "string"
@@ -5111,7 +5392,7 @@
             ]
           },
           "scope": {
-            "description": "What it looks into: a domain, a system, or an app or store. The level follows from that.",
+            "description": "What it looks into: a domain, a system, an app or store, or a component. The level follows from that, unless it's said. For a\nlandscape diagram it's the id of the landscape.",
             "type": "string"
           }
         },
@@ -5165,6 +5446,40 @@
           },
           "name": {
             "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "NewEnvironment": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "default": "",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "Without it it's the last one.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5244,7 +5559,7 @@
             ]
           },
           "schemaVersion": {
-            "description": "Which version of the schema `json` and `yaml` have to be of. There's only 1 so far.",
+            "description": "The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If\nit needs more than you can read, the export fails and says so.",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -5326,7 +5641,7 @@
             ]
           },
           "scope": {
-            "description": "What the diagrams in it look into: an object or a domain.",
+            "description": "What the diagrams in it look into: an object, a domain, or the landscape.",
             "type": "string"
           }
         },
@@ -5483,6 +5798,15 @@
             "default": "",
             "type": "string"
           },
+          "count": {
+            "description": "How many of a node or an instance there are.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "description": {
             "default": "",
             "type": "string"
@@ -5552,10 +5876,18 @@
             "type": "boolean"
           },
           "name": {
+            "description": "An instance always has the name of what it's an instance of, whatever is said here.",
             "type": "string"
           },
+          "of": {
+            "description": "The system, app or store that an instance is one of.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "parent": {
-            "description": "What it's in: a domain's root, a system, or an app or store. Without it it's in the first domain.",
+            "description": "What it's in: a domain's root, a system, an app or store, or a component. Without it it's in the first domain. A node or\ninfrastructure is in an environment or on another node, and an instance is on a node.",
             "type": [
               "string",
               "null"
@@ -5564,6 +5896,17 @@
           "status": {
             "$ref": "#/components/schemas/Status",
             "default": "live"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Subtype"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What kind of an app, a store, code or a node it is. Which ones fit goes by `kind`."
           },
           "tags": {
             "default": [],
@@ -5675,6 +6018,17 @@
               "null"
             ]
           },
+          "flowAs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowAs"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shows the flow as a diagram of its own, in place of on this one."
+          },
           "focus": {
             "anyOf": [
               {
@@ -5700,6 +6054,13 @@
               }
             ],
             "description": "It's left out, with all that's in it."
+          },
+          "key": {
+            "description": "Whether there's a key for what's on it. A diagram that has one always takes it along.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "orientation": {
             "anyOf": [
@@ -5914,6 +6275,15 @@
             "description": "The short text on the diagrams.",
             "type": "string"
           },
+          "count": {
+            "description": "How many of a node or an instance there are. One if it isn't said.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "created": {
             "format": "int64",
             "type": "integer"
@@ -5923,7 +6293,7 @@
             "type": "string"
           },
           "domain": {
-            "description": "The domain of its parent, kept here to have it at hand.",
+            "description": "The domain of its parent, kept here to have it at hand. For nodes and what's on them it's the environment.",
             "type": "string"
           },
           "external": {
@@ -5990,8 +6360,15 @@
           "name": {
             "type": "string"
           },
+          "of": {
+            "description": "The system, app or store that this is an instance of. An instance has the name of that.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "parent": {
-            "description": "What it's part of. Only a root has none.",
+            "description": "What it's part of. Only a root has none. For what isn't on another node it's the environment.",
             "type": [
               "string",
               "null"
@@ -5999,6 +6376,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/Status"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Subtype"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What kind of an app, a store and so on it is, if somebody said so."
           },
           "tags": {
             "items": {
@@ -6061,6 +6449,14 @@
           "caption": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "count": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -6171,6 +6567,16 @@
               }
             ]
           },
+          "subtype": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Subtype"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -6217,6 +6623,26 @@
           {
             "const": "root",
             "description": "The hidden top of a domain. Never shown on a diagram.",
+            "type": "string"
+          },
+          {
+            "const": "code",
+            "description": "A class, a function, a table and the like, in a component or right in an app or store.",
+            "type": "string"
+          },
+          {
+            "const": "node",
+            "description": "Where something runs, in an environment or in another node: a cloud, a cluster, a server.",
+            "type": "string"
+          },
+          {
+            "const": "infrastructure",
+            "description": "What's needed to run things and is none of them: a load balancer, a firewall, DNS.",
+            "type": "string"
+          },
+          {
+            "const": "instance",
+            "description": "A system, app or store as it runs on a node.",
             "type": "string"
           }
         ]
@@ -7115,6 +7541,54 @@
         ],
         "type": "string"
       },
+      "Running": {
+        "oneOf": [
+          {
+            "enum": [
+              "runs"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "within",
+            "description": "Only with the whole of what it's in.",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "It isn't there, but is in another environment.",
+            "type": "string"
+          },
+          {
+            "const": "unknown",
+            "description": "It isn't said for any environment.",
+            "type": "string"
+          }
+        ]
+      },
+      "RunsIn": {
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "instances": {
+            "description": "The instances of it, or of what it's in.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/Running"
+          }
+        },
+        "required": [
+          "environment",
+          "state",
+          "instances"
+        ],
+        "type": "object"
+      },
       "Scope": {
         "description": "What an export is about. It never has more than that, apart from [`Exchange::references`].",
         "oneOf": [
@@ -7899,6 +8373,49 @@
           "id"
         ],
         "type": "object"
+      },
+      "Subtype": {
+        "description": "What kind of an app, a store, a piece of code or a node something is. Each kind of object has some of its own.",
+        "oneOf": [
+          {
+            "enum": [
+              "web-app",
+              "mobile-app",
+              "desktop-app",
+              "service",
+              "api",
+              "job",
+              "command-line",
+              "database",
+              "cache",
+              "queue",
+              "topic",
+              "file-storage",
+              "search",
+              "class",
+              "interface",
+              "struct",
+              "enum",
+              "table",
+              "type",
+              "cloud",
+              "region",
+              "cluster",
+              "server",
+              "container-runtime",
+              "load-balancer",
+              "firewall",
+              "dns",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "function",
+            "description": "Of an app one that runs when it's called, and else one in the code.",
+            "type": "string"
+          }
+        ]
       },
       "SuggestDescription": {
         "additionalProperties": false,
@@ -11604,6 +12121,115 @@
         "x-needs": "read"
       }
     },
+    "/landscapes/{landscape}/deployments": {
+      "get": {
+        "operationId": "deployments.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what's of this domain.",
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` for only what's missing in an environment while it's in another one.",
+            "in": "query",
+            "name": "missing",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what runs in which environment, and what's missing in one",
+        "tags": [
+          "deployments"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
     "/landscapes/{landscape}/diagram-groups": {
       "get": {
         "operationId": "diagramGroups.list",
@@ -12137,6 +12763,15 @@
             }
           },
           {
+            "description": "What a deployment diagram shows.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "The group it's listed in.",
             "in": "query",
             "name": "group",
@@ -12283,6 +12918,15 @@
           {
             "in": "query",
             "name": "domain",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What a deployment diagram shows.",
+            "in": "query",
+            "name": "environment",
             "required": false,
             "schema": {
               "type": "string"
@@ -12997,6 +13641,166 @@
           }
         },
         "summary": "Whether there's a diagram",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/diagrams/{diagram}/fill": {
+      "post": {
+        "operationId": "diagrams.fill",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Puts all on a diagram that belongs there and isn't on it yet, with the connections",
+        "tags": [
+          "diagrams"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/diagrams/{diagram}/mermaid": {
+      "get": {
+        "operationId": "diagrams.mermaid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "diagram",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain; charset=utf-8": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a diagram as a C4 diagram for Mermaid",
         "tags": [
           "diagrams"
         ],
@@ -14240,6 +15044,509 @@
         "x-needs": "admin"
       }
     },
+    "/landscapes/{landscape}/environments": {
+      "get": {
+        "operationId": "environments.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the environments that things run in, by name",
+        "tags": [
+          "environments"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "environments.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEnvironment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds an environment, such as Live or Staging",
+        "tags": [
+          "environments"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/environments/{environment}": {
+      "delete": {
+        "operationId": "environments.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "environment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes an environment with its nodes, what runs on them and its diagrams",
+        "tags": [
+          "environments"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "environments.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "environment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives an environment",
+        "tags": [
+          "environments"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "environments.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "environment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of an environment",
+        "tags": [
+          "environments"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/environments/{environment}/exists": {
+      "get": {
+        "operationId": "environments.exists",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "environment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exists"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Whether there's an environment",
+        "tags": [
+          "environments"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
     "/landscapes/{landscape}/exports": {
       "post": {
         "operationId": "exports.begin",
@@ -14973,6 +16280,81 @@
           }
         },
         "summary": "Gives a flow as code for PlantUML",
+        "tags": [
+          "flows"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/flows/{flow}/dynamic": {
+      "get": {
+        "operationId": "flows.dynamic",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain; charset=utf-8": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a flow as a dynamic diagram of C4 for Mermaid",
         "tags": [
           "flows"
         ],
@@ -17189,6 +18571,15 @@
             }
           },
           {
+            "description": "Where it runs, for nodes and what's on them.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "external",
             "required": false,
@@ -17224,6 +18615,15 @@
             }
           },
           {
+            "description": "What it's an instance of.",
+            "in": "query",
+            "name": "of",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "What it's directly in.",
             "in": "query",
             "name": "parent",
@@ -17238,6 +18638,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Status"
+            }
+          },
+          {
+            "description": "What kind of an app, a store, code or a node it is.",
+            "in": "query",
+            "name": "subtype",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Subtype"
             }
           },
           {

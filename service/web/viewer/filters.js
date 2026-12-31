@@ -32,13 +32,21 @@ const hides = (hide, has) => [...hide].some((f) => has.has(f));
 export function hidden(objects, hide) {
   const out = new Set();
   if (!hide.size) return out;
-  const own = new Set([...objects.values()].filter((o) => o.kind !== 'group' && hides(hide, ofObject(o))).map((o) => o.id));
+  const own = new Set([...objects.values()].filter((o) => o.kind !== 'group' && hides(hide, ofShown(o, objects))).map((o) => o.id));
   for (const o of objects.values()) {
     let now = o;
     for (let i = 0; now && i < 100 && !own.has(now.id); i++) now = objects.get(now.parent);
-    if ((now && own.has(now.id)) || (o.kind === 'group' && hides(hide, ofObject(o)))) out.add(o.id);
+    if ((now && own.has(now.id)) || (o.kind === 'group' && hides(hide, ofShown(o, objects)))) out.add(o.id);
   }
   return out;
+}
+
+// An instance also has what the thing has that it's an instance of, all but its status.
+export function ofShown(o, objects) {
+  const has = ofObject(o);
+  const of = objects.get(o.of);
+  if (of) ofObject(of).forEach((f) => kindOf(f) !== 'status' && has.add(f));
+  return has;
 }
 
 // How each placement and edge is seen, `dim` or `gone`. Those that aren't in there are clear. `ways` are the edges that go through
@@ -53,7 +61,7 @@ export function seenOn(diagram, objects, connections, focus, hide) {
     const o = objects.get(p.object);
     if (!o) continue;
     if (gone.has(o.id)) seen.set(p.id, 'gone');
-    else if (fits(focus, ofObject(o))) fit.add(p.id);
+    else if (fits(focus, ofShown(o, objects))) fit.add(p.id);
     else seen.set(p.id, 'dim');
   }
   for (const e of diagram.edges) {

@@ -12,7 +12,7 @@ use axum::http::Method;
 use excalidraw_rs::architecture::context::About;
 use excalidraw_rs::architecture::inventory::{Filter, Finder, Want};
 use excalidraw_rs::architecture::{
-    Code, Command, Connection, Direction, Domain, Error as Wrong, Graph, Id, Kind, Link, Model, Object, ObjectKind, Record, Scope, Status, connections_csv, dependencies,
+    Code, Command, Connection, Direction, Domain, Error as Wrong, Graph, Id, Kind, Link, Model, Object, ObjectKind, Cell, Environment, Record, Scope, Status, Subtype, compared, connections_csv, dependencies,
     dependencies_json, objects_csv, plain_name, plan, retarget, tools::effect,
 };
 use schemars::JsonSchema;
@@ -52,6 +52,12 @@ struct Which {
     kind: Option<ObjectKind>,
     status: Option<Status>,
     external: Option<bool>,
+    /// What kind of an app, a store, code or a node it is.
+    subtype: Option<Subtype>,
+    /// Where it runs, for nodes and what's on them.
+    environment: Option<Id>,
+    /// What it's an instance of.
+    of: Option<Id>,
     /// What it's directly in.
     parent: Option<Id>,
     tag: Option<Id>,
@@ -69,12 +75,20 @@ struct Which {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct NewObject {
     id: Option<Id>,
+    /// An instance always has the name of what it's an instance of, whatever is said here.
     name: String,
     /// Not `root`, which only comes with a domain.
     #[serde(rename = "kind")]
     kind: ObjectKind,
-    /// What it's in: a domain's root, a system, or an app or store. Without it it's in the first domain.
+    /// What kind of an app, a store, code or a node it is. Which ones fit goes by `kind`.
+    subtype: Option<Subtype>,
+    /// What it's in: a domain's root, a system, an app or store, or a component. Without it it's in the first domain. A node or
+    /// infrastructure is in an environment or on another node, and an instance is on a node.
     parent: Option<Id>,
+    /// The system, app or store that an instance is one of.
+    of: Option<Id>,
+    /// How many of a node or an instance there are.
+    count: Option<u32>,
     #[serde(default)]
     external: bool,
     #[serde(default)]
@@ -117,6 +131,8 @@ struct Adapt {
 struct ObjectFields {
     name: Option<String>,
     kind: Option<ObjectKind>,
+    subtype: Option<Subtype>,
+    count: Option<u32>,
     parent: Option<Id>,
     external: Option<bool>,
     status: Option<Status>,
@@ -296,6 +312,89 @@ fn labelled(labels: &BTreeMap<String, String>, asked: &str) -> bool {
     }
 }
 
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NewEnvironment {
+    id: Option<Id>,
+    name: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    color: String,
+    /// Without it it's the last one.
+    order: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[allow(dead_code)]
+struct EnvironmentFields {
+    name: Option<String>,
+    description: Option<String>,
+    color: Option<String>,
+    order: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+struct WhichDeployment {
+    /// Only what's of this domain.
+    domain: Option<Id>,
+    /// `true` for only what's missing in an environment while it's in another one.
+    missing: Option<bool>,
+}
+
+/// Something that can run, and where it does.
+#[derive(Serialize, JsonSchema)]
+struct Deployment {
+    object: Id,
+    name: String,
+    kind: ObjectKind,
+    /// For each environment, in their order.
+    environments: Vec<RunsIn>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct RunsIn {
+    environment: Id,
+    state: Running,
+    /// The instances of it, or of what it's in.
+    instances: Vec<Id>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+enum Running {
+    Runs,
+    /// Only with the whole of what it's in.
+    Within,
+    /// It isn't there, but is in another environment.
+    Missing,
+    /// It isn't said for any environment.
+    Unknown,
+}
+
+fn deployments(c: &Call) -> Result<Answer> {
+    let (l, w) = (c.id("landscape")?, c.query::<WhichDeployment>()?);
+    let (all, r) = c.model(&l, |m| {
+        let places = m.environments_in_order();
+        let rows = compared(m, &Graph::new(m), w.domain.as_deref()).into_iter().filter(|x| w.missing.is_none_or(|w| w == x.cells.contains(&Cell::Missing)));
+        Ok(rows.filter_map(|x| {
+            let o = m.objects.get(&x.object)?;
+            let environments = places.iter().zip(x.cells).map(|(e, c)| {
+                let (state, instances) = match c {
+                    Cell::Runs(l) => (Running::Runs, l),
+                    Cell::Within(l) => (Running::Within, l),
+                    Cell::Missing => (Running::Missing, vec![]),
+                    Cell::Nowhere => (Running::Unknown, vec![]),
+                };
+                RunsIn { environment: e.id.clone(), state, instances }
+            }).collect();
+            Some((by_name(&m.path_of(&o.id), &o.id), Deployment { object: o.id.clone(), name: o.name.clone(), kind: o.kind, environments }))
+        }).collect::<Vec<_>>())
+    })?;
+    Ok(c.page(all)?.of_revision(r))
+}
+
 impl Which {
     fn find(&self, m: &Model) -> Result<Vec<Arc<Object>>> {
         let g = Graph::new(m);
@@ -303,6 +402,7 @@ impl Which {
             text: self.text.clone().unwrap_or_default(),
             domain: self.domain.clone(),
             kind: self.kind,
+            subtype: self.subtype,
             status: self.status,
             external: self.external,
             ..Default::default()
@@ -312,6 +412,8 @@ impl Which {
         Ok(m.objects.values().filter(|o| {
             o.kind != ObjectKind::Root
                 && finder.object(o)
+                && self.environment.as_ref().is_none_or(|e| o.domain == *e)
+                && self.of.as_ref().is_none_or(|of| o.of.as_ref() == Some(of))
                 && self.parent.as_ref().is_none_or(|p| o.parent.as_ref() == Some(p))
                 && has(&o.tags, &self.tag)
                 && has(&o.technologies, &self.technology)
@@ -461,6 +563,28 @@ pub fn operations() -> Vec<Operation> {
             .does(|c| records::update::<DomainFields>(c, Kind::Domain, "domain", "Change a domain")),
         op(Method::DELETE, "/landscapes/{landscape}/domains/{domain}", "domains.delete", "Deletes a domain with all that's in it").like(&["domains/delete"]).at()
             .does(|c| records::delete(c, Kind::Domain, "domain", "Delete a domain")),
+        // --------------------------------------------------------- where things run
+        op(Method::GET, "/landscapes/{landscape}/environments", "environments.list", "Lists the environments that things run in, by name").lists::<Environment>().at()
+            .does(|c| records::list(c, |m| Ok(m.environments.values().cloned().collect()), |e: &Environment| (&e.name, &e.id))),
+        op(Method::GET, "/landscapes/{landscape}/environments/{environment}", "environments.get", "Gives an environment").gives::<Environment>().at()
+            .does(|c| records::get(c, Kind::Environment, "environment")),
+        op(Method::GET, "/landscapes/{landscape}/environments/{environment}/exists", "environments.exists", "Whether there's an environment").gives::<Exists>().at()
+            .does(|c| records::exists(c, Kind::Environment, "environment")),
+        op(Method::POST, "/landscapes/{landscape}/environments", "environments.create", "Adds an environment, such as Live or Staging").body::<NewEnvironment>().gives::<Environment>().at()
+            .does(|c| {
+                let n: NewEnvironment = c.body()?;
+                records::create(c, Kind::Environment, n.id.as_deref(), &format!("Add {}", n.name), |m, id| {
+                    let order = n.order.unwrap_or_else(|| m.environments.values().map(|e| e.order + 1.0).fold(0.0, f64::max));
+                    let e = Environment { id, name: n.name.clone(), description: n.description.clone(), color: n.color.clone(), order, ..Default::default() };
+                    Ok(vec![Command::Put { record: Record::Environment(e.into()) }])
+                })
+            }),
+        op(Method::PATCH, "/landscapes/{landscape}/environments/{environment}", "environments.update", "Changes some fields of an environment").body::<EnvironmentFields>().gives::<Environment>().at()
+            .does(|c| records::update::<EnvironmentFields>(c, Kind::Environment, "environment", "Change an environment")),
+        op(Method::DELETE, "/landscapes/{landscape}/environments/{environment}", "environments.delete", "Deletes an environment with its nodes, what runs on them and its diagrams").at()
+            .does(|c| records::delete(c, Kind::Environment, "environment", "Delete an environment")),
+        op(Method::GET, "/landscapes/{landscape}/deployments", "deployments.list", "Lists what runs in which environment, and what's missing in one").query::<WhichDeployment>().lists::<Deployment>().at()
+            .does(deployments),
         // --------------------------------------------------------------- objects
         op(Method::GET, "/landscapes/{landscape}/objects", "objects.list", "Lists objects by name").like(&["model/objects/list"]).query::<Which>().lists::<Object>().at()
             .does(|c| {
@@ -478,11 +602,11 @@ pub fn operations() -> Vec<Operation> {
                     let parent = n.parent.clone().map_or_else(|| first_root(m), Ok)?;
                     // without it there's no domain either, and that isn't what was sent
                     let missing = || Wrong { code: Code::MissingReference, message: format!("“{}” is in something that isn't there.", n.name), id: id.clone(), field: "parent".into() };
-                    let domain = m.objects.get(&parent).ok_or_else(missing)?.domain.clone();
+                    let domain = m.objects.get(&parent).map(|p| p.domain.clone()).or_else(|| m.environments.get(&parent).map(|e| e.id.clone())).ok_or_else(missing)?;
                     let n = n.clone();
                     let b = bring(c, &l, m, &n.technologies, &n.teams)?;
                     let o = Object {
-                        id, parent: Some(parent), domain, name: n.name, kind: n.kind, external: n.external, status: n.status, caption: n.caption, description: n.description, links: n.links,
+                        id, parent: Some(parent), domain, name: n.name, kind: n.kind, subtype: n.subtype, of: n.of, count: n.count, external: n.external, status: n.status, caption: n.caption, description: n.description, links: n.links,
                         tags: n.tags, technologies: b.all(n.technologies), icon: n.icon.map(|i| b.one(m, i)), teams: n.teams, locked: n.locked, groups: n.groups, group_parent: n.group_parent, external_id: n.external_id,
                         handles: n.handles, labels: n.labels, ..Default::default()
                     };

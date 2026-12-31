@@ -384,7 +384,7 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
         }).map(|c| c.object).collect();
         if !missing.is_empty() {
             let l = x.all(Kind::Object, &missing);
-            body.push(Piece::Facts(vec![("Runs elsewhere, but not here", l)]));
+            body.push(Piece::Facts(vec![("Missing here", l)]));
         }
         sections.push(Section { level: 2, title: x.name(Kind::Environment, &e.id), about: Some((Kind::Environment, e.id.clone())), body });
         let mut on: Vec<_> = deployed.iter().filter(|o| o.domain == e.id).collect();
