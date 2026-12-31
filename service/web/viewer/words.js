@@ -43,6 +43,10 @@ const ICONS = {
   app: 'M3 5h18v14H3zM3 9.500h18',
   store: 'M5 6c0-3 14-3 14 0v12c0 3-14 3-14 0zM5 6c0 3 14 3 14 0',
   component: 'M8 4h12v16H8zM4 8h7v3H4zM4 13h7v3H4z',
+  code: 'M9 7l-5 5 5 5M15 7l5 5-5 5',
+  node: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9',
+  infrastructure: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM12 8v5M12 16v.500',
+  instance: 'M4 7h13v13H4zM8 7V4h12v12h-3',
   group: 'M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4',
   domain: 'M12 12m-8.500 0a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0M3.500 12h17M12 3.500c5 5 5 12 0 17c-5-5-5-12 0-17',
 };

@@ -215,9 +215,11 @@ struct Thing {
     environment: Option<String>,
 }
 
+type NodeType = (ObjectKind, Option<Subtype>, String, Option<u32>, String);
+
 /// The type and the technologies of a node, as in "Cluster: Kubernetes, Helm" or "[Load balancer: nginx] In front of all". With the
 /// kind it is, how many there are, and what else is said.
-fn node_type(s: &str) -> Option<(ObjectKind, Option<Subtype>, String, Option<u32>, String)> {
+fn node_type(s: &str) -> Option<NodeType> {
     let (what, rest) = match s.trim().strip_prefix('[').and_then(|r| r.split_once(']')) {
         Some((w, r)) => (w, r.trim()),
         None => (s.trim(), ""),

@@ -119,6 +119,24 @@ fn in_a_real_browser() {
     assert!(r.status().unwrap().success(), "see above");
 }
 
+/// Landscape, code and deployment diagrams in a link: `browser/c4.cjs` has what's done.
+#[test]
+#[ignore = "needs node with Playwright and Chromium"]
+fn all_of_c4_in_a_link() {
+    let s = Server::start("browser-c4");
+    let ann = s.user("Ann");
+    let o = ann.organization("Acme");
+    ann.send("PATCH", &format!("/organizations/{o}"), Some(json!({ "settings": { "links": true } }))).ok();
+    let l = ann.publish(&o, &Project::parse(include_str!("../../assets/architecture/templates/explore.excalipanel")).unwrap());
+    let link = ann.send("POST", &format!("/landscapes/{l}/links"), Some(json!({ "what": { "kind": "landscape" } }))).ok();
+    let mut r = Run::new("node");
+    r.arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/browser/c4.cjs")).arg(link["address"].as_str().unwrap_or_else(|| panic!("{link}")));
+    if let Some(s) = std::env::var_os("EXCALIPANEL_SHOTS") {
+        r.arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(s));
+    }
+    assert!(r.status().unwrap().success(), "see above");
+}
+
 /// The pages about access, data, bills, a year, and the server itself.
 #[test]
 #[ignore = "needs node with Playwright and Chromium"]

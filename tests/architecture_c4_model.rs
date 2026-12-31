@@ -235,6 +235,27 @@ fn environments_are_compared_and_copied() {
 }
 
 #[test]
+fn a_copy_of_all_of_it_is_whole() {
+    let mut s = shop();
+    let land = s.model().landscape.id.clone();
+    diagram(&mut s, "all", "landscape", &land, None);
+    diagram(&mut s, "where", "deployment", "shop", Some("live"));
+    does(&mut s, vec![put("diagram-group", json!({ "id": "maps", "name": "Maps", "scope": land })), patch(Kind::Diagram, "all", json!({ "group": "maps" }))]);
+    let copy = s.project().duplicate("Copy", &mut counter("n"), 5);
+    let m = &copy.model;
+    assert_eq!(m.problems(), vec![]);
+    let old: BTreeSet<&Id> = s.model().objects.keys().chain(s.model().diagrams.keys()).chain(s.model().environments.keys()).collect();
+    assert!(m.objects.keys().chain(m.diagrams.keys()).chain(m.environments.keys()).all(|i| !old.contains(i)));
+    assert!(m.diagrams.values().any(|d| d.scope == m.landscape.id && !d.placements.is_empty()));
+    assert!(m.objects.values().filter(|o| o.kind == ObjectKind::Instance).all(|o| m.objects[o.of.as_ref().unwrap()].name == o.name));
+    // into another landscape that has a Live of its own
+    let (c, ids) = copied_into(s.model(), m, &mut counter("into"));
+    does(&mut s, c);
+    assert_eq!(s.model().environments.len(), 4);
+    assert!(!ids.contains_key(&m.landscape.id), "the landscape itself isn't copied");
+}
+
+#[test]
 fn proposals_merge_with_instances() {
     let mut s = shop();
     let d = s.new_draft("Rename", "");
@@ -353,4 +374,33 @@ fn flows_are_diagrams_of_their_own() {
     assert!(text.starts_with("C4Dynamic") && text.contains("Rel(web_shop, orders_api, \"3. "), "{text}");
     let i = read_import(&Project::empty("Other", "Other").model, "", &text, Known::Update, &mut counter("d"), 1);
     assert!(i.issues.is_empty(), "{:?}\n{text}", i.issues);
+}
+
+/// Files from before are written as they were, to the letter.
+#[test]
+fn what_uses_nothing_new_is_written_as_before() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/architecture/templates");
+    let mut seen = 0;
+    for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "excalipanel")) {
+        let text = std::fs::read_to_string(&f).unwrap();
+        if text.contains("\"schema\": 1,") {
+            assert!(Project::parse(&text).unwrap().to_file().trim_end() == text.trim_end(), "{f:?}");
+            seen += 1;
+        }
+    }
+    assert!(seen >= 10, "{seen}");
+}
+
+/// What a team has locked, others don't change by way of what runs, and where it runs is for everybody.
+#[test]
+fn locks_hold_for_instances() {
+    let mut s = shop();
+    does(&mut s, vec![put("team", json!({ "id": "t", "name": "Orders" })), patch(Kind::Object, "api", json!({ "teams": ["t"], "locked": true }))]);
+    let ask = |c: Vec<Command>| {
+        let set = would(s.model(), &c, 1).unwrap();
+        locks::locks(s.model(), &tried(s.model(), &c, 1).unwrap(), &set, &BTreeSet::new())
+    };
+    assert!(ask(vec![patch(Kind::Object, "api", json!({ "name": "Mine" }))]).is_err());
+    assert!(ask(vec![patch(Kind::Object, "api-1", json!({ "count": 2 }))]).is_ok());
+    assert!(ask(vec![patch(Kind::Object, "site", json!({ "name": "Front" }))]).is_ok(), "its instances follow without a word");
 }

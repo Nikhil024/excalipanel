@@ -16,6 +16,16 @@ public final class DiagramsThumbnailsQuery extends Thing {
         return this;
     }
 
+    /** What a deployment diagram shows. */
+    public String environment() {
+        return read("environment", String.class);
+    }
+
+    public DiagramsThumbnailsQuery environment(String value) {
+        put("environment", value);
+        return this;
+    }
+
     /** The group it's listed in. */
     public String group() {
         return read("group", String.class);

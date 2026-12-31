@@ -323,8 +323,15 @@ fn filters_do_as_in_the_app() {
     if !node() {
         return;
     }
-    let m = fixed().model;
-    let x = Shown::new(&m, &Scope::Landscape, false, None, false, "salt").unwrap();
+    // the second one has instances, which also have what the thing has that they're of
+    let explore = Project::parse(include_str!("../../assets/architecture/templates/explore.excalipanel")).unwrap();
+    for (n, m) in [fixed().model, explore.model].into_iter().enumerate() {
+        filters_agree(&m, n);
+    }
+}
+
+fn filters_agree(m: &Model, n: usize) {
+    let x = Shown::new(m, &Scope::Landscape, false, None, false, "salt").unwrap();
     let sent: Value = serde_json::from_str(&x.json).unwrap();
     let mut all: Vec<(Facet, String)> = vec![];
     let record = |k: Kind, i: &Id| x.name_for(k, i).unwrap();
@@ -350,8 +357,8 @@ fn filters_do_as_in_the_app() {
             }
         }
         let own: Vec<Value> = m.diagrams.values().map(|d| {
-            let seen: BTreeMap<String, &str> = o.on(&m, d).into_iter().map(|(i, s)| (x.name_in(&d.id, &i), if s == Seen::Hidden { "gone" } else { "dim" })).collect();
-            let mut ways: Vec<String> = o.hidden_ways(&m, d).iter().map(|i| x.name_in(&d.id, i)).collect();
+            let seen: BTreeMap<String, &str> = o.on(m, d).into_iter().map(|(i, s)| (x.name_in(&d.id, &i), if s == Seen::Hidden { "gone" } else { "dim" })).collect();
+            let mut ways: Vec<String> = o.hidden_ways(m, d).iter().map(|i| x.name_in(&d.id, i)).collect();
             ways.sort();
             json!([record(Kind::Diagram, &d.id), seen, ways])
         }).collect();
@@ -370,7 +377,7 @@ const out = cases.map((x) => x.diagrams.map((i) => {
 }));
 process.stdout.write(JSON.stringify(out));
 "#;
-    let got = script("filters", code, &json!({ "model": sent, "cases": cases }));
+    let got = script(&format!("filters{n}"), code, &json!({ "model": sent, "cases": cases }));
     for (i, (a, b)) in got.as_array().unwrap().iter().zip(&wanted).enumerate() {
         assert_eq!(a, &json!(b), "{}", cases[i]);
     }

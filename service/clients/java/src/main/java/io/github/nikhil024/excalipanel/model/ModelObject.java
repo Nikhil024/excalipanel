@@ -17,6 +17,16 @@ public final class ModelObject extends Thing {
         return this;
     }
 
+    /** How many of a node or an instance there are. One if it isn't said. */
+    public Long count() {
+        return read("count", Long.class);
+    }
+
+    public ModelObject count(Long value) {
+        put("count", value);
+        return this;
+    }
+
     public Long created() {
         return read("created", Long.class);
     }
@@ -36,7 +46,7 @@ public final class ModelObject extends Thing {
         return this;
     }
 
-    /** The domain of its parent, kept here to have it at hand. */
+    /** The domain of its parent, kept here to have it at hand. For nodes and what's on them it's the environment. */
     public String domain() {
         return read("domain", String.class);
     }
@@ -161,7 +171,17 @@ public final class ModelObject extends Thing {
         return this;
     }
 
-    /** What it's part of. Only a root has none. */
+    /** The system, app or store that this is an instance of. An instance has the name of that. */
+    public String of() {
+        return read("of", String.class);
+    }
+
+    public ModelObject of(String value) {
+        put("of", value);
+        return this;
+    }
+
+    /** What it's part of. Only a root has none. For what isn't on another node it's the environment. */
     public String parent() {
         return read("parent", String.class);
     }
@@ -177,6 +197,16 @@ public final class ModelObject extends Thing {
 
     public ModelObject status(Status value) {
         put("status", value);
+        return this;
+    }
+
+    /** What kind of an app, a store and so on it is, if somebody said so. */
+    public Subtype subtype() {
+        return read("subtype", Subtype.class);
+    }
+
+    public ModelObject subtype(Subtype value) {
+        put("subtype", value);
         return this;
     }
 

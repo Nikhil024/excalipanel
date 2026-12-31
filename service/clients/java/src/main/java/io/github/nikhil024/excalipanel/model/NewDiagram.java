@@ -25,6 +25,26 @@ public final class NewDiagram extends Thing {
         return this;
     }
 
+    /** What a deployment diagram shows. No other diagram has it. */
+    public String environment() {
+        return read("environment", String.class);
+    }
+
+    public NewDiagram environment(String value) {
+        put("environment", value);
+        return this;
+    }
+
+    /** Whether all is put on it that belongs there, arranged. For a deployment diagram that's what runs in its environment. */
+    public Boolean fill() {
+        return read("fill", Boolean.class);
+    }
+
+    public NewDiagram fill(Boolean value) {
+        put("fill", value);
+        return this;
+    }
+
     public String group() {
         return read("group", String.class);
     }
@@ -40,6 +60,26 @@ public final class NewDiagram extends Thing {
 
     public NewDiagram id(String value) {
         put("id", value);
+        return this;
+    }
+
+    /** Where the key is to be, for one with a key. */
+    public KeyPlace key() {
+        return read("key", KeyPlace.class);
+    }
+
+    public NewDiagram key(KeyPlace value) {
+        put("key", value);
+        return this;
+    }
+
+    /** Needed for `deployment`, and for `code` right in an app or a store. */
+    public Level level() {
+        return read("level", Level.class);
+    }
+
+    public NewDiagram level(Level value) {
+        put("level", value);
         return this;
     }
 
@@ -62,7 +102,7 @@ public final class NewDiagram extends Thing {
         return this;
     }
 
-    /** What it looks into: a domain, a system, or an app or store. The level follows from that. */
+    /** What it looks into: a domain, a system, an app or store, or a component. The level follows from that, unless it's said. For a landscape diagram it's the id of the landscape. */
     public String scope() {
         return read("scope", String.class);
     }

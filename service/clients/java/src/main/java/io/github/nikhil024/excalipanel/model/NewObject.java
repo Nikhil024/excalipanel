@@ -15,6 +15,16 @@ public final class NewObject extends Thing {
         return this;
     }
 
+    /** How many of a node or an instance there are. */
+    public Long count() {
+        return read("count", Long.class);
+    }
+
+    public NewObject count(Long value) {
+        put("count", value);
+        return this;
+    }
+
     public String description() {
         return read("description", String.class);
     }
@@ -124,6 +134,7 @@ public final class NewObject extends Thing {
         return this;
     }
 
+    /** An instance always has the name of what it's an instance of, whatever is said here. */
     public String name() {
         return read("name", String.class);
     }
@@ -133,7 +144,17 @@ public final class NewObject extends Thing {
         return this;
     }
 
-    /** What it's in: a domain's root, a system, or an app or store. Without it it's in the first domain. */
+    /** The system, app or store that an instance is one of. */
+    public String of() {
+        return read("of", String.class);
+    }
+
+    public NewObject of(String value) {
+        put("of", value);
+        return this;
+    }
+
+    /** What it's in: a domain's root, a system, an app or store, or a component. Without it it's in the first domain. A node or infrastructure is in an environment or on another node, and an instance is on a node. */
     public String parent() {
         return read("parent", String.class);
     }
@@ -149,6 +170,16 @@ public final class NewObject extends Thing {
 
     public NewObject status(Status value) {
         put("status", value);
+        return this;
+    }
+
+    /** What kind of an app, a store, code or a node it is. Which ones fit goes by `kind`. */
+    public Subtype subtype() {
+        return read("subtype", Subtype.class);
+    }
+
+    public NewObject subtype(Subtype value) {
+        put("subtype", value);
         return this;
     }
 

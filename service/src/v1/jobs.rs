@@ -7,6 +7,7 @@
 use super::call::by_time;
 use super::diagrams::with_frames;
 use super::pictures::{self, Format, How};
+use excalidraw_rs::architecture::dynamic::Told;
 use super::{Answer, Call, Operation, op};
 use crate::error::{Error, Result, checked};
 use crate::keys::{Level, Meter};
@@ -261,7 +262,8 @@ impl PaperSize {
 #[schemars(rename = "NewExport")]
 struct Exporting {
     format: Kinds,
-    /// Which version of the schema `json` and `yaml` have to be of. There's only 1 so far.
+    /// The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If
+    /// it needs more than you can read, the export fails and says so.
     schema_version: Option<u32>,
     /// A domain with all that's in it.
     domain: Option<Id>,
@@ -312,6 +314,16 @@ impl Facets {
     }
 }
 
+/// A flow by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+enum FlowAs {
+    /// The dynamic diagram of C4: what takes part, with numbered lines.
+    Dynamic,
+    /// A lane for each that takes part, from top to bottom.
+    Sequence,
+}
+
 /// How to draw a diagram.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -334,6 +346,10 @@ struct Drawing {
     flow: Option<Id>,
     /// Only the way through the flow over this path.
     path: Option<Id>,
+    /// Shows the flow as a diagram of its own, in place of on this one.
+    flow_as: Option<FlowAs>,
+    /// Whether there's a key for what's on it. A diagram that has one always takes it along.
+    key: Option<bool>,
     /// All else is dimmed. If several kinds are said, it has to fit one of each.
     focus: Option<Facets>,
     /// It's left out, with all that's in it.
@@ -479,8 +495,8 @@ impl Exporting {
     /// Whether it makes sense, and is about something that's there.
     fn check(&self, s: &Service, landscape: &str) -> Result<()> {
         let scope = self.scope()?;
-        if self.schema_version.is_some_and(|v| v != FORMAT_VERSION) {
-            return Err(Error::Bad(format!("There's only version {FORMAT_VERSION} of the schema.")));
+        if self.schema_version.is_some_and(|v| !(1..=FORMAT_VERSION).contains(&v)) {
+            return Err(Error::Bad(format!("There are only versions 1 to {FORMAT_VERSION} of the schema.")));
         }
         if self.schema_version.is_some() && !matches!(self.format, Kinds::Json | Kinds::Yaml) {
             return Err(Error::Bad("Only json and yaml have a schema to choose.".into()));
@@ -519,6 +535,9 @@ impl Exporting {
         let (mime, ending, bytes) = match self.format {
             Kinds::Json | Kinds::Yaml => {
                 let e = Export { model: m, project: &of.project, revision: of.revision, label: label.clone(), scope: scope.clone(), redact, time: s.now() }.run().ok_or(Error::NotFound)?;
+                if self.schema_version.is_some_and(|v| e.version > v) {
+                    return Err(Error::Conflict(format!("This has environments, code or kinds of apps in it, which only version {} of the schema has.", e.version)));
+                }
                 match self.format {
                     Kinds::Json => ("application/json", "json", serde_json::to_vec_pretty(&e)?),
                     _ => ("application/yaml", "yaml", yaml(&serde_json::to_value(&e)?).into_bytes()),
@@ -626,6 +645,9 @@ impl Drawing {
             Some(f) => Some(m.flows.get(f).filter(|f| f.diagram == d.id).ok_or_else(|| Error::Bad("This flow isn't on this diagram.".into()))?),
             None => None,
         };
+        if self.flow_as.is_some() && (flow.is_none() || self.path.is_some() || self.key.is_some() || self.focus.is_some() || self.hide.is_some()) {
+            return Err(Error::Bad("A flow by itself needs a flow, and has no path, key or filters.".into()));
+        }
         if let Some(p) = &self.path
             && !flow.is_some_and(|f| arch::flows::path(&f.steps, p).is_some())
         {
@@ -644,7 +666,12 @@ impl Drawing {
         let d = &of.model.diagrams[diagram];
         let some = |f: &Option<Facets>| f.iter().flat_map(Facets::all).collect();
         let overlay = Overlay { focus: some(&self.focus), hide: some(&self.hide), ..Default::default() };
-        let mut drawn = pictures::scene(s, landscape, &of.model, d, self.flow.clone(), self.path.clone(), overlay)?;
+        let own = match (self.flow.as_ref().and_then(|f| of.model.flows.get(f)), self.flow_as) {
+            (Some(f), Some(how)) => pictures::told(s, landscape, &of.model, d, f, if how == FlowAs::Dynamic { Told::Dynamic } else { Told::Sequence })?,
+            _ => None,
+        };
+        let shown = picture::Shown { overlay, flow: self.flow.clone(), path: self.path.clone(), key: self.key == Some(true), ..Default::default() };
+        let mut drawn = own.map_or_else(|| pictures::scene(s, landscape, &of.model, d, &shown), Ok)?;
         if !of.label.is_empty() && !drawn.elements.is_empty() {
             picture::caption(&mut drawn, &redacted(&of.label));
         }

@@ -96,7 +96,7 @@ public final class NewExport extends Thing {
         return this;
     }
 
-    /** Which version of the schema `json` and `yaml` have to be of. There's only 1 so far. */
+    /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If it needs more than you can read, the export fails and says so. */
     public Long schemaVersion() {
         return read("schemaVersion", Long.class);
     }
