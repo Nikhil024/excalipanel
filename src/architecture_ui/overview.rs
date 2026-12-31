@@ -141,6 +141,7 @@ impl App {
                 ui.label(RichText::new(fill("arch.amounts", en, &[("objects", &o), ("connections", &c), ("diagrams", &d)])).weak());
                 self.scores_line(ui, &domain.clone().map_or(About::All, About::Domain));
             });
+            self.waiting_line(ui);
             ui.add_space(8.0);
             // the diagrams of all of it, which belong to no domain
             if domain.is_none() {

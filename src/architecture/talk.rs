@@ -80,6 +80,24 @@ pub struct Message {
     pub edited: Option<i64>,
 }
 
+/// What makes a task of a comment. It's done once the comment is resolved.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase", default)]
+pub struct Task {
+    /// Whose it is. Nobody's yet if it isn't there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<Id>,
+    /// What they're called.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Until when, as in 2027-01-31.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day: Option<String>,
+    /// Who made a task of it.
+    pub by: Id,
+}
+
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Thread {
@@ -102,6 +120,8 @@ pub struct Thread {
     /// The names of those who are mentioned, by their ids.
     #[serde(default)]
     pub people: std::collections::BTreeMap<Id, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<Task>,
 }
 
 impl Thread {
@@ -116,6 +136,19 @@ impl Thread {
     pub fn mentions(&self, user: &str) -> bool {
         self.messages.iter().any(|m| mentioned(&m.text).iter().any(|u| u == user))
     }
+}
+
+/// A day as it's written in a task, if it's one.
+pub fn day(s: &str) -> Option<String> {
+    let d = chrono::NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok()?;
+    let y = chrono::Datelike::year(&d);
+    (2000..2200).contains(&y).then(|| d.format("%Y-%m-%d").to_string())
+}
+
+/// What tasks are listed by: those that are open first, by their day, and those without one at the end.
+pub fn by_day(t: &Thread) -> (bool, bool, String, i64, Id) {
+    let day = t.task.as_ref().and_then(|t| t.day.clone());
+    (t.resolved.is_some(), day.is_none(), day.unwrap_or_default(), t.messages.first().map_or(0, |m| m.time), t.id.clone())
 }
 
 /// The ids of those who are mentioned in a text, each once.

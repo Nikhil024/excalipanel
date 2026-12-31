@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 pub fn until(h: &mut H, what: &str, f: impl Fn(&H) -> bool) {
     let begun = Instant::now();
     while !f(h) {
-        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came. It says {:?}", h.state().toast);
+        if begun.elapsed() > Duration::from_secs(20) {
+            crate::app::shot(h, "zz-failed");
+            panic!("{what} never came. It says {:?}", h.state().toast);
+        }
         std::thread::sleep(Duration::from_millis(15));
         h.step();
     }

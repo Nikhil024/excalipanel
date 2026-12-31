@@ -509,6 +509,10 @@ fn full_project() -> Project {
         versions: vec![version],
         drafts: vec![draft],
         journal: vec![entry],
+        releases: vec![delivery::Release {
+            id: s("r-1"), version: s("4.2.0"), objects: vec![delivery::Named { extra: later(), ..delivery::Named::of("shop", "Shop") }], environment: delivery::Named::of("live", "Live"), status: delivery::ReleaseStatus::TakenBack, time: 3, back: Some(4), notes: s("Went wrong"),
+            author: s("Ann"), source: delivery::ReportedBy::Github, commit: s("9f2c1e7"), committed: Some(2), url: s("https://example.com/4.2.0"), created: 3, updated: 4, extra: later(),
+        }],
         schedule: Some(Schedule { on: true, last: Some(s("2026-12-25")), extra: later(), ..Default::default() }),
         extra: later(),
     }
@@ -537,6 +541,7 @@ fn every_field_is_in_the_schema_and_survives() {
     assert_eq!(p.versions, again.versions);
     assert_eq!(p.drafts, again.drafts);
     assert_eq!(p.journal, again.journal);
+    assert_eq!(p.releases, again.releases);
     assert_eq!(p.extra, again.extra, "without `type` and `schema`");
     assert_eq!(v, value(&again.to_file()));
 }
@@ -597,6 +602,12 @@ fn only_what_is_new_makes_a_file_of_the_next_schema() {
     assert_eq!(written(|m| drop(m.contracts.insert(s("c"), Arc::new(Contract { id: s("c"), name: s("C"), ..Default::default() })))), 3);
     assert_eq!(written(|m| drop(m.channels.insert(s("c"), Arc::new(Channel { id: s("c"), name: s("C"), ..Default::default() })))), 3);
     assert_eq!(written(|m| drop(m.documents.insert(s("c"), Arc::new(Document { id: s("c"), title: s("C"), ..Default::default() })))), 3);
+    // releases came later than that
+    let mut p = Project::parse(&two_views()).unwrap();
+    p.releases.push(delivery::Release { id: s("r"), environment: delivery::Named::of("live", ""), ..Default::default() });
+    let v = value(&p.to_file());
+    agrees(&v, true);
+    assert_eq!(v["schema"], json!(3));
     // what's only in a version or a proposal counts too
     let mut p = Project::parse(&two_views()).unwrap();
     let mut m = p.model.clone();

@@ -88,6 +88,8 @@ pub struct Shared {
     /// When to try once more after there was no answer.
     again: Option<Instant>,
     pub talk: super::comments::Talk,
+    /// Releases, reviews, and what's followed.
+    pub beside: super::beside::Beside,
     /// What the organization has for all of its landscapes, to choose from.
     pub teams: Vec<Team>,
     pub technologies: Vec<Technology>,
@@ -309,6 +311,7 @@ impl App {
         }
         self.look_for_object();
         self.look_after_everybody(ctx);
+        self.look_after_beside(ctx);
         let front = self.arch.as_ref().map(|v| v.project);
         let keys: Vec<u64> = self.projects.iter().filter(|p| p.shared.is_some()).map(|p| p.key).collect();
         for key in keys {
@@ -358,6 +361,9 @@ impl App {
                 }
                 Said::Change(d) => {
                     x.landed(&d.request);
+                    if !d.drafts.is_empty() {
+                        x.beside.want_again(super::beside::What::Proposals);
+                    }
                     if p.session.take_delta(&d).is_err() {
                         // it can't be told how that came, so it begins anew from what the server has
                         x.line = None;
@@ -368,6 +374,7 @@ impl App {
                 }
                 Said::Whole(q, seq, of) => {
                     x.flying = None;
+                    x.beside.want_again(super::beside::What::Proposals);
                     x.of = of;
                     p.session.take_whole(*q, seq);
                 }
@@ -438,12 +445,14 @@ impl App {
                         l.into_iter().map(move |t| Technology { at: format!("{at}/{}/picture", t.id), ..t })
                     }).collect();
                 }
+                Said::Other(name, v) if matches!(name.as_str(), "release" | "proposals") => drop(x.beside.hear(&name, &v)),
                 Said::Other(name, v) if name == "pins" => x.pins = serde_json::from_value(v).ok(),
                 Said::Other(name, v) if name == "inbox" => {
                     let all: Vec<super::comments::Notice> = serde_json::from_value(v).unwrap_or_default();
                     let new = all.iter().find(|n| !n.seen && x.talk.known && !x.talk.inbox.iter().any(|o| o.id == n.id));
                     if let Some(n) = new {
                         let what = match n.kind.as_str() {
+                            _ if !n.what.is_empty() => super::following::told_line(n, true),
                             "mention" => fill("arch.told_mention", "{who} mentioned you in {within}", &[("who", &n.by), ("within", &n.within)]),
                             "reply" => fill("arch.told_reply", "{who} answered in {within}", &[("who", &n.by), ("within", &n.within)]),
                             _ => fill("arch.told_resolved", "{who} resolved a comment in {within}", &[("who", &n.by), ("within", &n.within)]),
@@ -942,7 +951,7 @@ impl App {
             m.can_change = info.may("change");
             m.teams = (info.role != "admin").then(|| info.teams.clone());
         }
-        session.author = account.name.clone();
+        (session.author, session.user) = (account.name.clone(), account.user.clone());
         let images = there(&session);
         self.show_project(session);
         let line = Line::open(ctx, account.clone(), &landscape, Some(seq), &of);
@@ -957,6 +966,7 @@ impl App {
             flying: None,
             again: None,
             talk: Default::default(),
+            beside: Default::default(),
             teams: vec![],
             technologies: vec![],
             pins: None,
@@ -1339,8 +1349,9 @@ impl App {
         let Some(p) = self.session().map(|s| s.project().clone()) else { return false };
         let mut fresh = std::mem::take(&mut d.fresh);
         field(ui, t("arch.name", "Name"), &mut name, Some(&mut fresh));
-        let some = !p.versions.is_empty() || !p.drafts.is_empty();
-        if some {
+        if !p.releases.is_empty() {
+            ui.checkbox(&mut with_past, t("arch.publish_past_releases", "With its versions, the proposals that are open, and its releases"));
+        } else if !p.versions.is_empty() || !p.drafts.is_empty() {
             ui.checkbox(&mut with_past, t("arch.publish_past", "With its versions and the proposals that are open"));
         }
         let (mut ready, told) = match for_a_server(&p, &self.architecture.sharing.teams, with_past) {
@@ -1669,6 +1680,9 @@ fn prepared_lines(p: &Prepared) -> Vec<String> {
     let mut out = vec![];
     if p.versions + p.drafts > 0 {
         out.push(fill("arch.publish_n_past", "Versions: {versions}, open proposals: {drafts}", &[("versions", &p.versions.to_string()), ("drafts", &p.drafts.to_string())]));
+    }
+    if p.releases > 0 {
+        out.push(n("arch.publish_releases", "Releases: {n}, without who told of them", p.releases));
     }
     if p.teams > 0 {
         out.push(n("arch.publish_teams", "Teams that are there already, and own the same: {n}", p.teams));

@@ -47,6 +47,8 @@ If what a comment was on is gone, it's still in the list and says what that was.
 
 ![What it was on is gone](screenshots/386-what-it-was-on-is-gone.png)
 
+A comment can become a [task](releases-and-reviews.md#tasks) for somebody, until a day. These have a list of their own, next to the others.
+
 ## Who hears of it
 
 - Whoever is mentioned
@@ -54,6 +56,8 @@ If what a comment was on is gone, it's still in the list and says what that was.
 
 Each hears of something once, and nobody of what they did themselves. If the server can send mail, it does so after a minute, unless you saw it by then or don't want mail
 (turn that off on your account page at the server). Just before that it looks once more whether you may still look at the landscape. The mail says who it was and what it's about, but not what was said.
+
+The same list has what's new about [what you follow](releases-and-reviews.md#following), proposals and tasks. By mail you only get that if you [want it](releases-and-reviews.md#mail).
 
 ## Health check
 

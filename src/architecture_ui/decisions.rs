@@ -169,10 +169,12 @@ impl App {
         };
         let edit = !self.view && is_open(&d);
         let (ground, ink) = status_colors(d.status);
-        let color = |c: &str| super::knowledge::shade(c, self.prefs.dark);
+        let dark = self.prefs.dark;
+        let color = |c: &str| super::knowledge::shade(c, dark);
         ui.horizontal(|ui| {
             ui.label(RichText::new(fill("arch.decision_n", "Decision {n}", &[("n", &d.number.to_string())])).strong());
             ui.label(RichText::new(format!("  {}  ", status_word(d.status))).size(12.0).color(color(ink)).background_color(color(ground)));
+            self.follow_part(ui, "decision", &d.id);
         });
         if !self.view {
             let ways: &[(DecisionStatus, &str)] = match d.status {

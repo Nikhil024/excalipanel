@@ -1,7 +1,7 @@
 // The page for what other programs may do: keys, and how much they ask for. It's used by app.js, and uses what's in there.
 'use strict';
 
-const LEVELS = [['read', 'Reads'], ['write', 'Reads and changes'], ['admin', 'Also looks after people and landscapes']];
+const LEVELS = [['read', 'Reads'], ['write', 'Reads and changes'], ['admin', 'Also looks after people and landscapes'], ['report', 'Only tells of releases']];
 
 /** Shows a secret once, to be copied before the dialog is closed. */
 function showOnce(title, secret, what) {
@@ -77,7 +77,7 @@ function usagePart({ days, limits }, keys) {
 
 const FAMILIES = {
   object: 'Objects', connection: 'Connections', domain: 'Domains', diagram: 'Diagrams', 'diagram-group': 'Groups of diagrams', flow: 'Flows', tag: 'Tags', 'tag-group': 'Groups of tags',
-  technology: 'Technologies', version: 'Versions',
+  technology: 'Technologies', version: 'Versions', proposal: 'Proposals', review: 'Reviews', release: 'Releases',
 };
 const HOW = { created: 'new', changed: 'changed', deleted: 'deleted' };
 /** What's chosen of a kind if it isn't all of it, such as `object.created`. */

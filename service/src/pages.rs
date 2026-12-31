@@ -27,7 +27,7 @@ const REFERENCE: &str = include_str!("../web/admin/reference.js");
 const ICON: &str = include_str!("../web/admin/icon.svg");
 
 /// Only what's from this server, and no script or style that's in the page itself.
-const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+pub(crate) const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {

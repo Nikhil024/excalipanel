@@ -134,6 +134,9 @@ impl Operation {
             "operationId": self.id, "summary": self.title, "tags": [tag], "parameters": parameters, "responses": answers,
             "x-needs": word(self.needs), "x-counts-as": meter(self.meter),
         });
+        if self.reports {
+            o["x-also-for"] = json!("report");
+        }
         if let Some((mime, s)) = &self.body {
             o["requestBody"] = json!({ "required": true, "content": { *mime: { "schema": schema(g, *s) } } });
         }
@@ -152,6 +155,7 @@ impl Operation {
 
 fn word(l: Level) -> &'static str {
     match l {
+        Level::Report => "report",
         Level::Read => "read",
         Level::Write => "write",
         Level::Admin => "admin",

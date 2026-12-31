@@ -1,0 +1,40 @@
+# Goes to .github/workflows/release.yml. It tells the landscape of each release with one request of plain curl, whether it went well or not.
+#
+# To set up, under Settings of the repository:
+#   Variables   EXCALIPANEL_ADDRESS, EXCALIPANEL_LANDSCAPE
+#   Secret      EXCALIPANEL_RELEASE_KEY, a key that only tells of releases, and only for this landscape
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: live
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Bring it to where people use it
+        # what you do for that already
+        run: ./deploy.sh
+      - name: Tell the landscape
+        # also if it went wrong, as that counts too
+        if: always()
+        env:
+          ADDRESS: ${{ vars.EXCALIPANEL_ADDRESS }}
+          LANDSCAPE: ${{ vars.EXCALIPANEL_LANDSCAPE }}
+          KEY: ${{ secrets.EXCALIPANEL_RELEASE_KEY }}
+          RESULT: ${{ job.status }}
+          # what it brings, and to where, as they're called in the landscape
+          OBJECTS: '["Storefront"]'
+          PLACE: Live
+        shell: bash
+        run: |
+          jq -n --arg id "github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --arg version "$GITHUB_REF_NAME" --argjson objects "$OBJECTS" --arg environment "$PLACE" \
+            --arg status "$([ "$RESULT" = success ] && echo live || echo failed)" --arg commit "$GITHUB_SHA" --arg committed "$(git show -s --format=%cI "$GITHUB_SHA")" \
+            --arg author "$GITHUB_ACTOR" --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" '$ARGS.named' |
+          curl --fail-with-body --silent --show-error --retry 3 --max-time 30 -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+            --data-binary @- "$ADDRESS/api/v1/landscapes/$LANDSCAPE/releases"

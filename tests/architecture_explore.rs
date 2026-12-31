@@ -4,6 +4,7 @@
 
 mod support;
 
+use excalidraw_rs::architecture::delivery::{self, Named, Release, ReleaseStatus};
 use excalidraw_rs::architecture::shared::{Deed, carry_out};
 use excalidraw_rs::architecture_ui::{TEMPLATES, Template};
 use excalidraw_rs::model::{FileData, new_id, now_ms};
@@ -344,7 +345,60 @@ fn made() -> Project {
         (d.created, d.updated) = (first(&d.id), *when.last().unwrap());
     }
     written(&mut p);
+    p.releases = releases(&p.model);
     p
+}
+
+/// What was brought where in the four months until the last change: first to where it's tried, and a day or so later to customers. None is after that change, as
+/// it's what the example is moved to today by.
+fn releases(m: &Model) -> Vec<Release> {
+    const HOUR: i64 = DAY / 24;
+    let named = |n: &str| m.objects.values().find(|o| o.name == n && o.kind != ObjectKind::Instance).map(|o| Named::of(o.id.clone(), o.name.clone())).unwrap_or_else(|| panic!("no {n}"));
+    let place = |n: &str| m.environments.values().find(|e| e.name == n).map(|e| Named::of(e.id.clone(), e.name.clone())).unwrap_or_else(|| panic!("no {n}"));
+    let (staging, live) = (place("Staging"), place("Live"));
+    // what, which versions, how many days there are between two and until the last one, and how many hours it takes until it's tried and until it's live
+    let lines = [
+        ("Storefront", "4.", 12, 13, 6, 1, 4, 22), ("Order service", "2.", 31, 7, 11, 5, 7, 40), ("Catalogue service", "3.", 5, 9, 13, 9, 9, 66),
+        ("Picking app", "1.", 8, 5, 21, 12, 20, 96), ("Stock service", "1.", 20, 6, 17, 3, 11, 48), ("Range desk", "0.", 9, 4, 25, 15, 6, 30),
+    ];
+    // such as they look, and of nothing that there is
+    let hash = |t: i64| [3u64, 5, 7].map(|k| format!("{:016x}", (t as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(k as u32 * 9).wrapping_mul(k * 0x0100_0000_01b3))).concat()[..40].to_string();
+    let mut out = vec![];
+    for (what, major, first, many, apart, left, tried, waits) in lines {
+        for n in 0..many {
+            // working hours, and not the same each time
+            let time = THEN - 4 * DAY - (left + apart * (many - 1 - n)) * DAY - ((n * 5 + first) % 7) * HOUR - 2 * HOUR;
+            let commit = time - (waits + (n * 13) % 29) * HOUR;
+            let version = format!("{major}{}.0", first + n);
+            let one = |environment: &Named, time: i64, status: ReleaseStatus| Release {
+                id: String::new(), version: version.clone(), objects: vec![named(what)], environment: environment.clone(), status, time, author: if n % 3 == 1 { "Ben" } else { "Ann" }.into(), commit: hash(time),
+                committed: Some(commit), created: time, updated: time, ..Default::default()
+            };
+            out.push(one(&staging, commit + tried * HOUR, ReleaseStatus::Live));
+            // some are only told by whoever remembers, and then nobody knows the commit
+            let r = one(&live, time, ReleaseStatus::Live);
+            match (what, n) {
+                ("Storefront", 4) => {
+                    out.push(Release { status: ReleaseStatus::Failed, notes: "The pages came up without pictures.".into(), ..r.clone() });
+                    out.push(Release { version: format!("{major}{}.1", first + n), time: time + 3 * HOUR, updated: time + 3 * HOUR, created: time + 3 * HOUR, committed: Some(time + 2 * HOUR), notes: "Pictures are found again.".into(), ..r });
+                }
+                ("Order service", 3) => out.push(Release { status: ReleaseStatus::TakenBack, back: Some(time + 50 * HOUR / 60), updated: time + 50 * HOUR / 60, notes: "Orders with two addresses were refused.".into(), ..r }),
+                ("Picking app", 2) => out.push(Release { status: ReleaseStatus::Failed, notes: "Half of the handhelds didn't start it.".into(), ..r }),
+                ("Range desk", _) => out.push(Release { commit: String::new(), committed: None, ..r }),
+                // the last one is still being looked at
+                ("Storefront", 12) => {}
+                _ => out.push(r),
+            }
+        }
+    }
+    let last = THEN - 4 * DAY;
+    let r = Release { version: "3.14.0".into(), objects: vec![named("Catalogue service"), named("Goods index")], environment: live.clone(), status: ReleaseStatus::UnderWay, time: last - HOUR, author: "Ann".into(), created: last - HOUR, updated: last - HOUR, notes: "Goods are found by what they're made of too.\n\nThe index is built anew, which takes until the evening.".into(), ..Default::default() };
+    out.push(r);
+    out.sort_by_key(|r| r.time);
+    for (i, r) in out.iter_mut().enumerate() {
+        r.id = format!("ExploreRelease{i:04}Store");
+    }
+    out
 }
 
 /// All that can be referred to, by a name that stays when ids are renewed: what it's called, and where it is.
@@ -378,8 +432,15 @@ fn ids(p: &Project) -> HashSet<Id> {
 #[test]
 fn it_has_something_of_everything() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/architecture/templates/explore.excalipanel");
-    if std::env::var_os("EXCALIPANEL_GOLDEN").is_some() {
-        std::fs::write(&file, made().to_file() + "\n").unwrap();
+    // with `releases` only these are made anew, and all else stays what it was called
+    match std::env::var("EXCALIPANEL_GOLDEN").as_deref() {
+        Ok("releases") => {
+            let mut p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            p.releases = releases(&p.model);
+            std::fs::write(&file, p.to_file() + "\n").unwrap();
+        }
+        Ok(_) => std::fs::write(&file, made().to_file() + "\n").unwrap(),
+        Err(_) => {}
     }
     // only these anew, with all else as it is
     if std::env::var_os("EXCALIPANEL_GOLDEN_WRITTEN").is_some() {
@@ -407,6 +468,11 @@ fn it_has_something_of_everything() {
     assert!(p.model.connections.values().filter_map(|c| c.relation).collect::<std::collections::BTreeSet<_>>().len() > 5);
     let owned = ownership::map(&p.model, None, false);
     assert!(owned.between.len() >= 3 && owned.teams.iter().any(|t| t.team.is_none()));
+    // for the page about releases there's one of each state but planned, and something to say for all four numbers
+    let about = delivery::About { environment: delivery::main_environment(&p.model).unwrap(), objects: None, until: THEN - 4 * DAY, weeks: 13 };
+    let n = delivery::numbers(&p.model, &p.releases, &about);
+    assert!(n.often().is_ok() && n.lead().is_ok() && n.wrong().is_ok_and(|w| w > 0.0 && w < 0.2) && n.mended().is_ok(), "{n:?}");
+    assert!(p.releases.iter().all(|r| delivery::trouble(r, THEN - 4 * DAY).is_none()));
     assert!(p.journal.len() >= 6 && p.versions.iter().all(|v| !v.notes.is_empty()));
 }
 

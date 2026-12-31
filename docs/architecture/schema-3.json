@@ -15,7 +15,8 @@
     "versions": { "type": "array", "items": { "$ref": "#/$defs/version" } },
     "drafts": { "type": "array", "items": { "$ref": "#/$defs/draft" } },
     "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" } },
-    "schedule": { "$ref": "#/$defs/schedule" }
+    "schedule": { "$ref": "#/$defs/schedule" },
+    "releases": { "type": "array", "items": { "$ref": "#/$defs/release" }, "description": "Up to 2000. On a server they're beside the landscape, and not in here." }
   },
   "$defs": {
     "id": { "type": "string", "minLength": 1 },
@@ -560,6 +561,36 @@
         "weekday": { "type": "integer", "minimum": 0, "maximum": 6, "description": "From Monday, which is 0." },
         "hour": { "type": "integer", "minimum": 0, "maximum": 23 },
         "last": { "type": "string", "description": "The day of the last one that's done, as in 2026-12-25." }
+      }
+    },
+    "release": {
+      "description": "What was brought to an environment, and when.",
+      "type": "object",
+      "required": ["id", "version", "objects", "environment", "time"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "type": "string" },
+        "objects": { "type": "array", "items": { "$ref": "#/$defs/named" }, "description": "Systems, apps or stores, up to 50. One that's gone by now stays here with the name it had." },
+        "environment": { "$ref": "#/$defs/named" },
+        "status": { "enum": ["planned", "under-way", "live", "failed", "taken-back"], "default": "live" },
+        "time": { "$ref": "#/$defs/time", "description": "When it went live, failed or began, or for when it's planned." },
+        "back": { "$ref": "#/$defs/time", "description": "When it was taken back." },
+        "notes": { "type": "string" },
+        "author": { "type": "string" },
+        "source": { "enum": ["hand", "api", "github", "gitlab"], "default": "hand", "description": "Who or what told of it." },
+        "commit": { "type": "string" },
+        "committed": { "$ref": "#/$defs/time", "description": "When the commit was made." },
+        "url": { "type": "string" },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "named": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "description": "What it was called then." }
       }
     },
     "version": {

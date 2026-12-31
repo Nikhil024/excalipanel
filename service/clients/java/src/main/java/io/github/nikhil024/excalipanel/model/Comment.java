@@ -144,6 +144,16 @@ public final class Comment extends Thing {
         return this;
     }
 
+    /** Whose it is to do something about it, and until when. It's done once it's resolved. */
+    public Task task() {
+        return read("task", Task.class);
+    }
+
+    public Comment task(Task value) {
+        put("task", value);
+        return this;
+    }
+
     /** Whoever is mentioned stands in it as `<@id>`. */
     public String text() {
         return read("text", String.class);

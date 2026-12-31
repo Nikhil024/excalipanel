@@ -394,7 +394,10 @@ impl App {
             let (icon, words) = named.unwrap_or_default();
             icons::paint(ui.painter(), r, icon, ui.visuals().text_color(), 1.3);
             ui.add(egui::Label::new(RichText::new(words).strong()).truncate());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.part_menu(ui, Kind::Object, id, placement));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.part_menu(ui, Kind::Object, id, placement);
+                self.follow_icon(ui, id);
+            });
         });
         if o.kind != ObjectKind::Group {
             let n = self.session().map_or(0, |s| super::ways::all_ways(s.model(), s.graph(), &s.model().meant(&o).id).len());
@@ -480,6 +483,7 @@ impl App {
             }
         }
         self.runs_section(ui, id);
+        self.releases_section(ui, id);
         self.landing_section(ui, id);
         if !deployed {
             self.groups_section(ui, &[id.to_string()]);

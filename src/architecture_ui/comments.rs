@@ -36,6 +36,13 @@ pub struct Notice {
     pub text: String,
     pub time: i64,
     pub seen: bool,
+    /// If it isn't about a comment, what it's about: `object`, `proposal`, `task` and so on, its id, and how many edits it was.
+    #[serde(default)]
+    pub what: String,
+    #[serde(default)]
+    pub item: Id,
+    #[serde(default)]
+    pub times: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -131,6 +138,7 @@ pub enum Tab {
     Mentioned,
     Resolved,
     Inbox,
+    Tasks,
 }
 
 /// Something that was asked for and isn't answered yet.
@@ -177,7 +185,7 @@ pub fn category_word(c: Category) -> &'static str {
     }
 }
 
-fn category_icon(c: Category) -> &'static str {
+pub(super) fn category_icon(c: Category) -> &'static str {
     match c {
         Category::Comment => TALK,
         Category::Idea => "M7 13 C3 9.5 5 3 10 3 C15 3 17 9.5 13 13 L13 15 L7 15 Z M8 17.5 L12 17.5",
@@ -187,7 +195,7 @@ fn category_icon(c: Category) -> &'static str {
     }
 }
 
-fn category_color(c: Category) -> Color32 {
+pub(super) fn category_color(c: Category) -> Color32 {
     match c {
         Category::Comment => Color32::from_rgb(0x4c, 0x6e, 0xf5),
         Category::Idea => Color32::from_rgb(0x2b, 0x8a, 0x3e),
@@ -277,19 +285,20 @@ impl App {
         }
     }
 
-    fn change_thread(&mut self, ctx: &Context, id: &str, v: Value) {
+    pub(super) fn change_thread(&mut self, ctx: &Context, id: &str, v: Value) {
         self.say_there(ctx, Doing::Other, "PATCH", &format!("/{id}"), v);
     }
 
     /// Something for the user was looked at.
-    fn note_seen(&mut self, ctx: &Context, thread: Option<&str>) {
+    pub(super) fn note_seen(&mut self, ctx: &Context, thread: Option<&str>) {
         let Some(x) = self.shared_mut() else { return };
         let mut some = false;
         for n in x.talk.inbox.iter_mut().filter(|n| !n.seen && thread.is_none_or(|t| n.thread == t)) {
             (n.seen, some) = (true, true);
         }
         if some {
-            let (a, v) = (x.account.clone(), json!({ "thread": thread }));
+            // older apps weren't shown what isn't about comments, so it has to be said that this one was
+            let (a, v) = (x.account.clone(), json!({ "thread": thread, "all": true }));
             drop(crate::shared::asking(ctx, move || async move { a.ask("POST", "/inbox", Some(&v)).await }));
         }
     }
@@ -565,6 +574,9 @@ impl App {
                         if item(ui, if t0.pinned { t("arch.unpin_comment", "Don't keep it at the top") } else { t("arch.pin_comment", "Keep it at the top") }, "") {
                             patch = Some(json!({ "pinned": !t0.pinned }));
                         }
+                        if self.there().is_some() && t0.task.is_none() && item(ui, t("arch.make_task", "Make it a task"), "") {
+                            patch = Some(json!({ "task": {} }));
+                        }
                         ui.separator();
                         for c in CATEGORIES.iter().filter(|c| **c != t0.category) {
                             if item(ui, &fill("arch.make_it", "Make it: {category}", &[("category", category_word(*c))]), "") {
@@ -588,6 +600,7 @@ impl App {
         if let Some(v) = patch {
             self.change_thread(&ctx, id, v);
         }
+        self.task_line(ui, &t0, settle && !busy);
         if let Some(at) = t0.resolved {
             let who = t0.resolved_by.clone().unwrap_or_default();
             ui.label(RichText::new(visual(&fill("arch.resolved_by", "Resolved {when} by {who}", &[("when", &super::history::when(at)), ("who", &who)]))).size(12.0).weak());
@@ -678,7 +691,7 @@ impl App {
                 Tab::Open => t.resolved.is_none(),
                 Tab::Mentioned => t.resolved.is_none() && t.mentions(&me),
                 Tab::Resolved => t.resolved.is_some(),
-                Tab::Inbox => false,
+                Tab::Inbox | Tab::Tasks => false,
             };
             let text = || t.messages.iter().map(|m| format!("{} {}", m.name, with_names(&m.text, |u| t.people.get(u).cloned()))).collect::<Vec<_>>().join(" ");
             on && c.category.is_none_or(|c| c == t.category)
@@ -703,6 +716,7 @@ impl App {
                 (Tab::Open, fill("arch.tab_open", "Open ({n})", &[("n", &count(Tab::Open).to_string())])),
                 (Tab::Mentioned, fill("arch.tab_mentioned", "Mentioned ({n})", &[("n", &count(Tab::Mentioned).to_string())])),
                 (Tab::Resolved, fill("arch.tab_resolved", "Resolved ({n})", &[("n", &count(Tab::Resolved).to_string())])),
+                (Tab::Tasks, fill("arch.tab_tasks", "Tasks ({n})", &[("n", &self.my_tasks().to_string())])),
                 (Tab::Inbox, fill("arch.tab_inbox", "For you ({n})", &[("n", &unseen.to_string())])),
             ];
             for (tab, name) in all {
@@ -711,13 +725,16 @@ impl App {
                 }
             }
             ui.add_space(8.0);
-            looker(ui, &mut self.architecture.comments.search, t("arch.search_comments", "Search comments..."));
-            let words: Vec<(Category, String)> = CATEGORIES.iter().map(|c| (*c, category_word(*c).to_string())).collect();
-            narrow(ui, "f category", t("arch.category_filter", "Filter by category"), &mut self.architecture.comments.category, t("arch.any_category", "Any category"), words, 124.0);
-            ui.scope(|ui| {
-                ui.set_max_width(160.0);
-                self.domain_pick(ui, "domain of comments");
-            });
+            // the other two have their own, or none
+            if !matches!(self.architecture.comments.tab, Tab::Inbox | Tab::Tasks) {
+                looker(ui, &mut self.architecture.comments.search, t("arch.search_comments", "Search comments..."));
+                let words: Vec<(Category, String)> = CATEGORIES.iter().map(|c| (*c, category_word(*c).to_string())).collect();
+                narrow(ui, "f category", t("arch.category_filter", "Filter by category"), &mut self.architecture.comments.category, t("arch.any_category", "Any category"), words, 124.0);
+                ui.scope(|ui| {
+                    ui.set_max_width(160.0);
+                    self.domain_pick(ui, "domain of comments");
+                });
+            }
             if self.architecture.comments.tab == Tab::Inbox && unseen > 0 {
                 at_right(ui, 120.0, |ui| {
                     if ui.button(t("arch.all_seen", "All seen")).clicked() {
@@ -728,7 +745,11 @@ impl App {
         });
         ui.add_space(4.0);
         if self.architecture.comments.tab == Tab::Inbox {
+            self.mails_line(ui);
             return self.inbox_list(ui);
+        }
+        if self.architecture.comments.tab == Tab::Tasks {
+            return self.tasks_part(ui, &m);
         }
         self.split(ui, |a, ui| a.comment_list(ui, &m), |a, ui| match a.architecture.comments.chosen.clone() {
             Some(id) => a.comment_details(ui, &m, &id),
@@ -736,6 +757,21 @@ impl App {
                 ui.label(RichText::new(t("arch.choose_comment", "Click a comment to read all of it. A double click goes to where it is.")).weak());
             }
         });
+    }
+
+    /// One in a line of a list about something else. Tells whether it was clicked.
+    pub(super) fn comment_line(&self, ui: &mut Ui, id: &str) -> bool {
+        let Some(th) = self.talk().and_then(|x| x.threads.get(id)) else { return false };
+        let text = th.messages.first().map(|m| format!("{}: {}", m.name, with_names(&m.text, |u| th.people.get(u).cloned()))).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 21.0), Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+        let v = ui.visuals();
+        if resp.hovered() || resp.has_focus() {
+            ui.painter().rect_filled(r, 5.0, v.widgets.inactive.bg_fill);
+        }
+        icons::paint(ui.painter(), square(r.left() + 29.0, r, 12.0), category_icon(th.category), category_color(th.category), 1.3);
+        super::table::cell(ui.painter(), r.with_min_x(r.left() + 40.0).with_max_x(r.right() - 4.0), &visual(&text), v.text_color(), 12.0);
+        resp.clicked()
     }
 
     fn comment_list(&mut self, ui: &mut Ui, m: &Model) {
@@ -768,7 +804,7 @@ impl App {
         });
     }
 
-    fn comment_details(&mut self, ui: &mut Ui, m: &Model, id: &str) {
+    pub(super) fn comment_details(&mut self, ui: &mut Ui, m: &Model, id: &str) {
         let Some(th) = self.talk().and_then(|x| x.threads.get(id).cloned()) else { return };
         let ctx = ui.ctx().clone();
         let to = th.anchor.draft.clone().map_or(Showing::Current, Showing::Draft);
@@ -793,22 +829,28 @@ impl App {
     fn inbox_list(&mut self, ui: &mut Ui) {
         let all = self.talk().map(|x| x.inbox.clone()).unwrap_or_default();
         if all.is_empty() {
-            ui.label(RichText::new(t("arch.nothing_for_you", "Nobody mentioned you or answered you yet")).weak());
+            ui.label(RichText::new(t("arch.nothing_for_you", "Nobody mentioned you or answered you yet, and nothing that you follow was changed")).weak());
         }
         let ctx = ui.ctx().clone();
         let here = self.shared().map(|x| (x.account.server.clone(), x.landscape.clone())).unwrap_or_default();
         egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, 48.0, all.len(), |ui, seen| {
             for n in &all[seen] {
                 let v = [("who", &*n.by), ("about", &*n.about)];
+                let other = !n.what.is_empty();
                 let title = match n.kind.as_str() {
+                    _ if other => super::following::told_line(n, false),
                     "mention" => fill("arch.n_mention", "{who} mentioned you, about {about}", &v),
                     "reply" => fill("arch.n_reply", "{who} answered, about {about}", &v),
                     _ => fill("arch.n_resolved", "{who} resolved a comment about {about}", &v),
                 };
-                let about = format!("{}  ·  {}  ·  {}", n.within, super::overview::ago(n.time), n.text.replace('\n', " "));
+                let text = if n.what.is_empty() || matches!(n.what.as_str(), "task" | "proposal") { n.text.replace('\n', " ") } else { super::following::fields_line(n) };
+                let about = format!("{}  ·  {}  ·  {text}", n.within, super::overview::ago(n.time));
                 let ink = if n.seen { ui.visuals().weak_text_color() } else { accent(ui.visuals().dark_mode) };
-                if row(ui, TALK, ink, &title, &about, false, !n.seen).clicked() {
-                    if n.landscape == here.1 {
+                let icon = super::following::icon_of(&n.what).unwrap_or(TALK);
+                if row(ui, icon, ink, &title, &about, false, !n.seen).clicked() {
+                    if other && n.what != "task" {
+                        self.open_told(&ctx, n);
+                    } else if n.landscape == here.1 {
                         self.show_thread(&ctx, &n.thread);
                     } else {
                         self.architecture.comments.wanted = Some(n.thread.clone());
@@ -966,7 +1008,7 @@ fn pinned_text(ctx: &Context, th: &Thread, at: Pos2, top: f32, seen: Rect, there
     .inner
 }
 
-fn row(ui: &mut Ui, icon: &str, ink: Color32, title: &str, about: &str, on: bool, star: bool) -> egui::Response {
+pub(super) fn row(ui: &mut Ui, icon: &str, ink: Color32, title: &str, about: &str, on: bool, star: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, title));
     let v = ui.visuals();

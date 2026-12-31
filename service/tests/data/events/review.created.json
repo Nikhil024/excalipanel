@@ -1,0 +1,21 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-review",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "by": "Ben",
+      "id": "new-review",
+      "name": "Gift cards",
+      "proposal": "new-proposal",
+      "revision": 19,
+      "text": "Fine with me",
+      "user": "person-2",
+      "verdict": "approve"
+    },
+    "revision": 23
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "review.created"
+}

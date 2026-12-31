@@ -12,8 +12,11 @@ pub mod comments;
 pub mod config;
 pub mod copies;
 pub mod crypt;
+pub mod delivery;
+pub mod digests;
 pub mod doors;
 pub mod error;
+pub mod following;
 pub mod hooks;
 pub mod hub;
 pub mod identity;
@@ -38,6 +41,7 @@ pub mod recap;
 pub mod record;
 pub mod releases;
 pub mod request;
+pub mod reviews;
 pub mod saml;
 pub mod shown;
 mod shown_written;
@@ -166,6 +170,7 @@ impl Service {
         self.note_version()?;
         self.look_at_plans()?;
         recap::begins(&self.store.db(), self.now())?;
+        reviews::begins(&self.store)?;
         if let Err(e) = self.look_at_doors() {
             eprintln!("{e}");
         }

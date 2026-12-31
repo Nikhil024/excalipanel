@@ -2,7 +2,6 @@
 
 use super::{Carried, kinds_for};
 use crate::app::App;
-use crate::architecture::Showing;
 use crate::architecture::view::{self, Part};
 use crate::architecture::{Id, Model, Object, ObjectKind, Words};
 use crate::geom::Pt;
@@ -126,7 +125,7 @@ impl App {
         }
         let mut below = top + 46.0;
         self.canvas.head = 88.0;
-        if *self.session().map_or(&Showing::Current, |s| s.showing()) != Showing::Current {
+        if self.has_strip() {
             let room = ctx.content_rect().width() - left - right - 40.0;
             let strip = area("what is shown", Align2::LEFT_TOP, left + 12.0, below).show(ctx, |ui| {
                 island(ui).show(ui, |ui| {
@@ -148,6 +147,7 @@ impl App {
         self.show_through_bar(ctx, left, right);
         self.offer_to_fill(ctx, left, right);
         self.carry(ctx);
+        self.show_versions(ctx);
         self.show_comments(ctx);
         self.show_chooser(ctx);
     }
@@ -234,6 +234,7 @@ impl App {
                 if crate::ui::item(ui, t("arch.its_history", "Its history"), "") {
                     self.show_history_of(crate::architecture::Kind::Diagram, &d.id);
                 }
+                self.follow_part(ui, "diagram", &d.id);
                 if !self.view {
                     ui.separator();
                     if crate::ui::item(ui, t("arch.new_diagram", "New diagram…"), "") {
@@ -284,6 +285,7 @@ impl App {
             self.key_button(ui);
             self.flows_button(ui);
             self.filters_button(ui);
+            self.versions_button(ui);
             self.comment_button(ui);
             self.open_comments_button(ui, &d.id);
             if let Some(id) = go {

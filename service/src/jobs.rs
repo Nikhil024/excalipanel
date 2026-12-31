@@ -90,10 +90,11 @@ pub async fn run(s: Arc<Service>) {
         let done = tokio::task::spawn_blocking(move || {
             // each by itself, so that one that goes wrong doesn't keep the others from being done
             type Job = (&'static str, fn(&Service) -> Result<usize>);
-            let all: [Job; 19] = [
+            let all: [Job; 24] = [
                 ("plans", Service::renew),
                 ("names of organizations", Service::look_at_hosts),
                 ("backups", Service::back_up), ("trying a backup out", Service::rehearse_now_and_then), ("telling of an update", Service::remind_of_release), ("weekly versions", Service::keep_due), ("what's deleted", Service::forget), ("comments", Service::mail_notices),
+                ("followers", Service::tell_followers), ("tasks", Service::remind_of_tasks), ("mail of what's followed", Service::mail_tidings), ("what was told", Service::forget_tidings), ("digests", Service::send_digests),
                 ("teams", Service::mend_teams), ("requests to join", Service::remind), ("domains", Service::look_at_domains),
                 ("activity", Service::fold_activity), ("what keys asked for", Service::keep_meters), ("assistants", Service::forget_assistants), ("what's settled", Service::forget_settled),
                 ("results", Service::forget_jobs), ("the log", Service::forget_audit), ("identity providers", Service::look_at_providers), ("their certificates", Service::tell_of_certificates),

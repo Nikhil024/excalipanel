@@ -1,0 +1,27 @@
+{
+  "data": {
+    "before": {
+      "state": "ready"
+    },
+    "by": "person-1",
+    "id": "new-proposal",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "approvals": 1,
+      "author": "Ann",
+      "contributors": [
+        "Ann"
+      ],
+      "description": "Try them out",
+      "id": "new-proposal",
+      "name": "Gift cards",
+      "needed": 0,
+      "revision": 19,
+      "state": "approved"
+    },
+    "revision": 23
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "proposal.changed"
+}

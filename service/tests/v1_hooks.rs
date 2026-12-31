@@ -3,7 +3,7 @@
 mod support;
 use excalidraw_rs::architecture::shared::Deed;
 use excalidraw_rs::architecture::*;
-use excalipanel_service::hooks::{AGAIN, FAMILIES, HOW};
+use excalipanel_service::hooks::{AGAIN, FAMILIES};
 use excalipanel_service::v1::openapi;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -784,9 +784,21 @@ fn there_is_an_example_of_each() {
         let x = a.c.ann.open(&a.c.l).does(vec![Command::Delete { kind: k, id: format!("new-{f}") }]);
         assert!(x.status < 300, "{f}: {}", x.text);
     }
+    // what's beside it: a proposal of one, what another says about it, and a release
+    ask(Deed::NewDraft { id: Some("new-proposal".into()), name: "Gift cards".into(), description: "Try them out".into() });
+    let at = format!("/landscapes/{}", a.c.l);
+    a.c.ann.send("PATCH", &format!("{at}/proposals/new-proposal"), Some(json!({ "ready": true }))).ok();
+    let revision = a.c.ann.open(&a.c.l).p.drafts.iter().find(|d| d.id == "new-proposal").unwrap().revision;
+    a.c.ben.send("POST", &format!("{at}/proposals/new-proposal/reviews"), Some(json!({ "id": "new-review", "verdict": "approve", "text": "Fine with me", "revision": revision }))).ok();
+    ask(Deed::DeleteDraft { draft: "new-proposal".into() });
+    ask(Deed::Change { draft: None, label: "Add an environment".into(), commands: vec![put(Record::Environment(Environment { id: "new-environment".into(), name: "Live".into(), ..Default::default() }.into()))] });
+    a.c.ann.send("POST", &format!("{at}/releases"), Some(json!({ "id": "new-release", "version": "4.2.0", "objects": ["shop"], "environment": "Live", "time": "2026-12-31T10:00:00Z", "commit": "9f2c1e7", "committed": "2026-12-31T08:00:00Z" }))).ok();
+    a.c.ann.send("PATCH", &format!("{at}/releases/new-release"), Some(json!({ "status": "taken-back", "back": "2026-12-31T11:00:00Z" }))).ok();
+    a.c.ann.send("DELETE", &format!("{at}/releases/new-release"), None).ok();
     let got = a.got();
     // what something needs is told before it
-    assert_eq!(kinds(&got)[..10], ["technology", "tag-group", "tag", "domain", "object", "object", "connection", "diagram-group", "diagram", "flow"].map(|f| format!("{f}.created")));
+    let model: Vec<&str> = kinds(&got).into_iter().filter(|k| !["proposal", "review", "release"].contains(&k.split('.').next().unwrap())).collect();
+    assert_eq!(model[..10], ["technology", "tag-group", "tag", "domain", "object", "object", "connection", "diagram-group", "diagram", "flow"].map(|f| format!("{f}.created")));
     let d = openapi();
     let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/events");
     let write = std::env::var_os("EXCALIPANEL_WRITE").is_some();
@@ -794,14 +806,18 @@ fn there_is_an_example_of_each() {
         std::fs::create_dir_all(&at).unwrap();
     }
     for f in FAMILIES {
-        for how in HOW {
+        for how in excalipanel_service::hooks::happens(f) {
             let kind = format!("{f}.{how}");
             let id = format!("new-{f}");
             let mine: Vec<_> = got.iter().filter(|g| g.kind() == kind && g.json["data"]["id"] == json!(id)).collect();
-            assert_eq!(mine.len(), 1, "{kind}");
-            let mut v = mine[0].json.clone();
+            // that it's ready is one, and that it's approved is another
+            assert_eq!(mine.len(), if kind == "proposal.changed" { 2 } else { 1 }, "{kind}");
+            let mut v = mine[mine.len() - 1].json.clone();
             fits(&v, &d["webhooks"][f]["post"]["requestBody"]["content"]["application/json"]["schema"]);
             // what's another one each time
+            if v["data"]["record"]["user"].is_string() {
+                v["data"]["record"]["user"] = json!("person-2");
+            }
             for (k, x) in [("organization", "organization-1"), ("landscape", "landscape-1"), ("by", "person-1")] {
                 assert!(v["data"][k].is_string());
                 v["data"][k] = json!(x);

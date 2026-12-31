@@ -43,6 +43,16 @@ public final class CommentFields extends Thing {
         return this;
     }
 
+    /** Makes a task of it, or null for none. */
+    public NewTask task() {
+        return read("task", NewTask.class);
+    }
+
+    public CommentFields task(NewTask value) {
+        put("task", value);
+        return this;
+    }
+
     public String text() {
         return read("text", String.class);
     }

@@ -13,7 +13,7 @@ use crate::lang::{fill, t, visual};
 use crate::ui::{BAD, bad, accent, danger_item, first_button, icon_button, item};
 use egui::{Color32, RichText, Sense, Ui, vec2};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 pub(super) const CLOCK: &str = "O10 10 7.5 7.5 M10 5.5 L10 10 L13.2 12";
@@ -419,6 +419,9 @@ impl App {
 
     /// Says what's shown if that isn't how it is now, and what can be done with it.
     pub(super) fn state_strip(&mut self, ui: &mut Ui) {
+        if self.has_strip() && self.session().is_some_and(|s| *s.showing() == Showing::Current) {
+            return self.closed_strip(ui);
+        }
         let Some(s) = self.session().filter(|s| *s.showing() != Showing::Current) else { return };
         let showing = s.showing().clone();
         let (icon, name, about) = match &showing {
@@ -471,7 +474,9 @@ impl App {
                         self.show_draft_page(id);
                     }
                     let open = self.session().and_then(|s| s.draft(id)).is_some_and(|d| d.status == DraftStatus::InProgress);
-                    if open && self.may("change") && ui.button(t("arch.merge", "Merge…")).clicked() {
+                    let held = self.merge_held(id);
+                    let b = |ui: &mut Ui| ui.add_enabled(held.is_none(), egui::Button::new(t("arch.merge", "Merge…"))).on_disabled_hover_text(visual(held.as_deref().unwrap_or_default()));
+                    if open && self.may("change") && b(ui).clicked() {
                         self.ask_merge(id);
                     }
                 }
@@ -882,11 +887,16 @@ impl App {
 
     /// One line for each, with what changed of it. With `to`, a click leads there.
     pub(super) fn difference_list(&mut self, ui: &mut Ui, all: &[Difference], to: Option<Leads>) {
+        self.difference_list_with(ui, all, to, &HashMap::new());
+    }
+
+    /// The same with the comments there are at each of them, which a click leads to.
+    pub(super) fn difference_list_with(&mut self, ui: &mut Ui, all: &[Difference], to: Option<Leads>, comments: &HashMap<Id, Vec<Id>>) {
         const MOST: usize = 150;
         if all.is_empty() {
             ui.label(RichText::new(t("arch.no_difference", "Nothing differs")).size(12.5).weak());
         }
-        let mut wanted = None;
+        let (mut wanted, mut talked) = (None, None);
         for d in all.iter().take(MOST) {
             let name = if d.name.trim().is_empty() { t("arch.unnamed", "Without a name").into() } else { d.name.clone() };
             let label = format!("{}: {name}, {}", how_word(d.how), kind_word(d.kind));
@@ -912,6 +922,14 @@ impl App {
             if d.how == How::Changed {
                 field_lines(ui, &d.fields, 4);
             }
+            for id in comments.get(&d.id).into_iter().flatten().take(5) {
+                if self.comment_line(ui, id) {
+                    talked = Some(id.clone());
+                }
+            }
+        }
+        if let Some(id) = talked {
+            self.show_thread(&ui.ctx().clone(), &id);
         }
         if all.len() > MOST {
             ui.label(RichText::new(fill("arch.n_more", "{n} more", &[("n", &(all.len() - MOST).to_string())])).size(12.0).weak());

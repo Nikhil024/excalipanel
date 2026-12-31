@@ -73,11 +73,16 @@ const AT_ONCE: (usize, usize, usize) = (64, 8, 4);
 const LONGEST: usize = 64 * 1024;
 
 /// What there are events of, each as created, changed and deleted. Teams belong to the organization, decisions can be drafts, and what
-/// people say to each other isn't for others.
-pub const FAMILIES: [&str; 10] = ["object", "connection", "domain", "diagram", "diagram-group", "flow", "tag", "tag-group", "technology", "version"];
+/// people say to each other isn't for others. The last three are beside the landscape, and are told by `tell`.
+pub const FAMILIES: [&str; 13] = ["object", "connection", "domain", "diagram", "diagram-group", "flow", "tag", "tag-group", "technology", "version", "proposal", "review", "release"];
 /// The order in which what was changed at once is told, so that something is there before what needs it. What's deleted goes the other way.
 const FIRST: [&str; 10] = ["technology", "tag-group", "tag", "domain", "object", "connection", "diagram-group", "diagram", "flow", "version"];
 pub const HOW: [&str; 3] = ["created", "changed", "deleted"];
+
+/// What can happen to one of a family. What was said about a proposal stays as it was said.
+pub fn happens(family: &str) -> &'static [&'static str] {
+    if family == "review" { &HOW[..1] } else { &HOW }
+}
 
 // ------------------------------------------------------------------------ what's told
 
@@ -189,15 +194,46 @@ fn news(organization: &str, landscape: &str, by: Option<&str>, d: &Delta) -> Res
     Ok(out)
 }
 
+/// Tells of something beside a landscape, as a part of what's done to it: a proposal, what was said about one, or a release. It has the revision that the
+/// landscape is at just then. Whoever isn't told of it now isn't later either.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tell(t: &Connection, landscape: &str, by: Option<&str>, (family, how): (&str, &str), id: &str, name: &str, record: Map<String, Value>, before: Option<Map<String, Value>>, now: i64) -> Result<()> {
+    let q = "SELECT h.id, h.events, l.organization, l.seq FROM landscapes l JOIN hooks h ON h.organization = l.organization WHERE l.id = ?1 AND h.active <> 0
+        AND (h.everywhere <> 0 OR EXISTS (SELECT 1 FROM hook_landscapes x WHERE x.hook = h.id AND x.landscape = l.id AND x.chosen <> 0)) ORDER BY h.id";
+    let all: Vec<(Id, String, Id, i64)> = t.prepare_cached(q)?.query_map([landscape], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
+    let kind = format!("{family}.{how}");
+    let Some((_, _, organization, seq)) = all.first() else { return Ok(()) };
+    if !settings_of(t, organization)?.integrations {
+        return Ok(());
+    }
+    let time = chrono::DateTime::from_timestamp_millis(now).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let data = Told { organization: organization.clone(), landscape: landscape.into(), revision: *seq as u64, by: by.map(Into::into), id: id.into(), record: Some(record), before, too_large: None };
+    let mut e = Event { kind: kind.clone(), timestamp: time, data };
+    let mut body = serde_json::to_string(&e)?;
+    if body.len() > LONGEST {
+        (e.data.record, e.data.before, e.data.too_large) = (None, None, Some(true));
+        body = serde_json::to_string(&e)?;
+    }
+    let event = format!("evt_{}", &print_of(&format!("{landscape} {kind} {id} {}", new_id()))[..32]);
+    let name: String = name.chars().take(200).collect();
+    for (hook, events, ..) in &all {
+        if wants(&serde_json::from_str::<Vec<String>>(events)?, &kind) {
+            let q = "INSERT INTO deliveries (hook, landscape, event, type, record, name, revision, time, body, due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            t.prepare_cached(q)?.execute(params![hook, landscape, event, kind, id, name, seq, now, body, now])?;
+        }
+    }
+    Ok(())
+}
+
 fn wants(events: &[String], kind: &str) -> bool {
     events.iter().any(|e| e == kind || kind.split('.').next() == Some(e))
 }
 
 /// The events as they're kept: each once, in order, and none that's in another one already.
 fn known_events(l: &[String]) -> Result<Vec<String>> {
-    let is_one = |e: &str| e.split_once('.').map_or(FAMILIES.contains(&e), |(f, h)| FAMILIES.contains(&f) && HOW.contains(&h));
+    let is_one = |e: &str| e.split_once('.').map_or(FAMILIES.contains(&e), |(f, h)| FAMILIES.contains(&f) && happens(f).contains(&h));
     if let Some(e) = l.iter().find(|e| !is_one(e)) {
-        return Err(Error::Bad(format!("There's no event {}. There's {}, each also as .created, .changed and .deleted.", e.chars().take(60).collect::<String>(), FAMILIES.join(", "))));
+        return Err(Error::Bad(format!("There's no event {}. There's {}, each also as .created, .changed and .deleted, and a review only as .created.", e.chars().take(60).collect::<String>(), FAMILIES.join(", "))));
     }
     let mut out = vec![];
     for f in FAMILIES {

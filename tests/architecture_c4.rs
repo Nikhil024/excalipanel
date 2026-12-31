@@ -315,8 +315,12 @@ fn it_is_said_what_runs_where() {
     drag(&mut h, from, to);
     h.run_steps(3);
     assert_eq!(instances(&h, "Website").len(), 1);
+    // so far down in the tree that it needs some more room
+    h.set_size(vec2(1440.0, 940.0));
+    h.run_steps(3);
     let (from, to) = (in_tree(&h, "Orders"), at_node(&h, "Cloud", 0.5, 0.97));
     drag(&mut h, from, to);
+    h.set_size(vec2(1440.0, 860.0));
     h.run_steps(3);
     assert_eq!(instances(&h, "Orders").len(), 1);
     // the lines between them come from the model, and are no connections of their own
