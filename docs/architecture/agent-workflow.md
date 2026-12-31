@@ -30,7 +30,9 @@ wrote. The outcome is a list in the app that they accept or not, one by one. You
    | `app` | Something that runs by itself: a service, website, job. C4 calls it a container |
    | `store` | Something that keeps data: a database, queue, bucket, cache |
    | `component` | A module inside of one app or store that others would recognize. No classes or helpers |
+   | `code` | A class, function, table or the like inside of a component. Only if you were asked for the code of that component |
 
+   Say what kind of an app or a store it is as `subtype` if the code shows it, such as `web-app` or `database`.
    A library that's built into several apps is a component of each, or left out. If it isn't clear where one system ends and
    the next begins, or which domain something is in, that's a reason for `unsure`
 5. **Give ids that stay the same**, made of the name of the repository and the path, such as `shop:services/orders`, and for
@@ -39,6 +41,9 @@ wrote. The outcome is a list in the app that they accept or not, one by one. You
    the one that starts it to the one that answers, and its name says what it does: "Reads orders", not "uses"
 7. **Tell the user** how many are new, which ones are in the model already, and which ones wait for a decision and why. They
    look at it in the app, where it can also be put on diagrams
+
+Where things run isn't a part of this. If the user wants that and allows you to change the model, `change_model` makes environments, nodes and instances: an
+instance has `of` and no name of its own.
 
 If you're asked to do it again later, do the same steps with the same ids. What's there already is found by them, so only
 what's new turns up.

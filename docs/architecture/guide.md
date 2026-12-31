@@ -19,7 +19,7 @@ It's kept in a single `.excalipanel` file on your computer. Drawings and their `
 **Architecture examples** on the home page, or **Start with an example** where a new project is begun, has twelve of them. The first one, **Online store, to explore**,
 is the one to begin with: it has a past to compare with, a proposal to look at and merge, decisions, and a note on what to try. The others are a
 small shop, a news reader, an architecture tool, an online store, a marketplace, bank transfers, a low-code builder,
-microservices, events, deployment and networks. Each has diagrams of all levels, tags, teams, technologies and flows to play.
+microservices, events, deployment and networks. Each has diagrams of several levels, tags, teams, technologies and flows to play.
 
 ![The examples](screenshots/460-an-example-to-explore.png)
 
@@ -35,9 +35,11 @@ One that you open is a project of your own. Opening it again gives another one, 
 | System | A piece of software as a whole | A domain | Apps and stores |
 | App | Something of it that runs by itself | A system | Components |
 | Store | Where it keeps data | A system | Components |
-| Component | A part of an app or a store | An app or a store | Nothing |
+| Component | A part of an app or a store | An app or a store | Code |
+| Code | A class, a function, a table and the like | A component | Nothing |
 
-There are also groups, which only hold together what's in the same place.
+There are also groups, which only hold together what's in the same place. An app or a store can say what kind it is, such as a web app or a database, and is
+drawn like that. Where all of it runs is told with nodes and instances. That, code, and diagrams of the whole landscape are in [the diagrams of C4](c4.md).
 
 To add one:
 
@@ -66,7 +68,7 @@ field. A name that can't be is refused, with the reason below it. **Look on this
 
 ## Going into things
 
-Double-click a system, an app or a store, or click the mark in its corner, which has the number of objects inside. If
+Double-click a system, an app or a store, or a component that has something inside, or click the mark in its corner, which has the number of objects inside. If
 there's no diagram in it yet, you're asked whether to make one. The way at the top leads back, to the same place and
 selection. In the model at the side, a click opens a diagram, and a middle click opens it in a tab of its own.
 
@@ -103,6 +105,7 @@ The pages at the side show the whole model in several ways:
 | Diagrams | All diagrams with a picture, in groups and in the order you want. The first one is where going into something leads |
 | Objects, Connections | [Tables](inventory.md) |
 | Flows | All flows, what leads to them, and which have to be mended |
+| Environments | [What runs where](c4.md#what-runs-where), and what's missing in one of them |
 | Dependencies | What an object is connected with, also through what's inside it |
 | Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside |
 | Tags, Technologies, Teams | [What's known of things](knowledge.md) |
@@ -129,12 +132,16 @@ That's only a way to look at it. Nothing in the project changes, and it isn't sa
 - **Going through something:** a queue or a broker that a connection goes through is named on its line
 - **Copies:** `Ctrl+D` makes another object. Copying and pasting shows the same one again
 - **Changing the type** or what something is part of tells what comes with it, and stops if something is in the way
+- **Key:** `Alt+K` puts one on the diagram. It has what's on it, and follows
+- **Arrange all of it**, in the menu of the diagram's name, puts everything in layers. Names of lines keep apart, and lines go around what's in their way
 - **Moving the end of a line** asks whether the connection goes elsewhere, or whether that's another one
 
 | Key | Does |
 |---|---|
 | `Shift+A` | Finds or adds an object |
 | `Alt+1` to `Alt+6` | Adds an actor, system, app, store, component or group |
+| `Alt+7` to `Alt+0` | Adds code, a node, infrastructure or an instance |
+| `Alt+K` | Puts a key on the diagram, or takes it off |
 | `C` | Connects the selected object |
 | `Alt+D`, `Alt+F`, `Alt+Shift+F` | All diagrams, the flows, the filters |
 | `Ctrl+Alt+Down`, `Ctrl+Alt+Up` | Goes into the selected object, and back |
@@ -150,6 +157,7 @@ same one, and is still where it was on diagrams.
 
 ## More
 
+- [The diagrams of C4](c4.md): landscape, code, deployment and dynamic diagrams, kinds of apps, the key, and the words of C4
 - [Flows](flows.md): what happens on a diagram, step by step
 - [History, versions, proposals and decisions](history.md)
 - [Import and export](exchange.md)

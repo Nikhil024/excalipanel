@@ -10,7 +10,8 @@ diagram. `Esc` leads back to the diagram.
 - Objects are in a tree. Click the arrow before a name to see what's in it, or use the two buttons after the search for all
 - The search looks at names and captions, and for connections also at what they join
 - What fits is shown with what it's in, which is dimmed. Open that to see the rest of it too
-- The lists below the search filter by type, status, tags, technology, team and more. All of them have to fit
+- The lists below the search filter by type, by [what kind of an app or store it is](c4.md#what-kind-of-an-app-or-store-it-is), status, tags, technology, team and more. All of them have to fit
+- Nodes and instances are below the environment they're in. The lists for these types are there once there are any
 - For connections, **From**, **To** and **At** also find what's inside an object: those from Shop are also those from its API
 - Click the head of a column to sort by it, and again to turn the order around. Objects are sorted within what they're in
 
