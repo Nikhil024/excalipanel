@@ -421,7 +421,7 @@ impl App {
             all.filter_map(|t| Some((t.clone(), self.canvas.to_screen(t.anchor.place(&m)?)))).collect()
         }).unwrap_or_default();
         let open = self.architecture.comments.open.clone();
-        let mut beside = None;
+        let (mut beside, mut there) = (None, vec![]);
         let seen = self.canvas.rect;
         for (th, at) in here.iter().filter(|h| seen.contains(h.1)) {
             let held = self.architecture.comments.dragging.clone().filter(|x| x.0 == th.id);
@@ -432,7 +432,12 @@ impl App {
                 beside = Some(at);
             }
             // what's pinned is to be read without a click
-            let told = th.pinned && !on && held.is_none() && pinned_text(ctx, th, at, seen);
+            let top = th.anchor.object.as_ref().and_then(|o| {
+                let d = self.diagram()?;
+                let p = d.placements.values().find(|p| p.object == *o)?;
+                Some(self.canvas.to_screen([p.x, p.y]).y)
+            });
+            let told = th.pinned && !on && held.is_none() && pinned_text(ctx, th, at, top.unwrap_or(at.y), seen, &mut there);
             if resp.clicked() || told {
                 let c = &mut self.architecture.comments;
                 (c.open, c.new, c.placing, c.problem) = (if on { None } else { Some(th.id.clone()) }, None, false, None);
@@ -927,26 +932,32 @@ fn marker(ctx: &Context, th: &Thread, at: Pos2, on: bool) -> egui::Response {
     }).inner
 }
 
-/// The text of a pinned one, next to its marker. Tells whether it was clicked.
-fn pinned_text(ctx: &Context, th: &Thread, at: Pos2, seen: Rect) -> bool {
+/// The text of a pinned one. It's above what the marker is on, so that it doesn't cover a name, with a line to the marker, and above
+/// others that are there already. Tells whether it was clicked.
+fn pinned_text(ctx: &Context, th: &Thread, at: Pos2, top: f32, seen: Rect, there: &mut Vec<Rect>) -> bool {
     const WIDE: f32 = 190.0;
     let text = th.messages.first().map(|m| with_names(&m.text, |u| th.people.get(u).cloned())).unwrap_or_default();
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {
         return false;
     }
-    let area = egui::Area::new(egui::Id::unique(("pinned text", &th.id))).order(egui::Order::Middle).constrain(false);
-    // at the other side of the marker if there's no room at the right
-    let right = at.x + 32.0 + WIDE + 16.0 < seen.right();
-    let area = area.fixed_pos(at + vec2(if right { 32.0 } else { -6.0 }, -30.0)).pivot(if right { Align2::LEFT_TOP } else { Align2::RIGHT_TOP });
+    let v = ctx.global_style().visuals.clone();
+    let mut job = egui::text::LayoutJob::simple(visual(&text), FontId::proportional(12.5), v.text_color(), WIDE);
+    job.wrap.max_rows = 3;
+    let g = ctx.fonts_mut(|f| f.layout_job(job));
+    let size = g.size() + vec2(16.0, 10.0);
+    let x = at.x.min(seen.right() - size.x - 8.0).max(seen.left() + 8.0);
+    let mut r = Rect::from_min_size(pos2(x, top.min(at.y - 30.0) - 10.0 - size.y), size);
+    while let Some(o) = there.iter().find(|o| o.intersects(r)) {
+        r = r.translate(vec2(0.0, o.top() - 5.0 - r.bottom()));
+    }
+    there.push(r);
+    let ink = category_color(th.category);
+    let area = egui::Area::new(egui::Id::unique(("pinned text", &th.id))).order(egui::Order::Middle).constrain(false).fixed_pos(r.min);
     area.show(ctx, |ui| {
-        let v = ui.visuals().clone();
-        let mut job = egui::text::LayoutJob::simple(visual(&text), FontId::proportional(12.5), v.text_color(), WIDE);
-        job.wrap.max_rows = 4;
-        let g = ui.painter().layout_job(job);
-        let (r, resp) = ui.allocate_exact_size(g.size() + vec2(16.0, 10.0), Sense::click());
+        let (r, resp) = ui.allocate_exact_size(size, Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.pinned_comment", "Pinned: {text}", &[("text", &text)])));
-        let ink = category_color(th.category);
+        ctx.layer_painter(ui.layer_id()).line_segment([pos2((at.x + 14.0).clamp(r.left() + 6.0, r.right() - 6.0), r.bottom()), at + vec2(14.0, -28.0)], egui::Stroke::new(1.2, ink));
         ui.painter().rect(r, 6.0, v.panel_fill, egui::Stroke::new(if resp.hovered() || resp.has_focus() { 2.0 } else { 1.2 }, ink), egui::StrokeKind::Inside);
         ui.painter().galley(r.min + vec2(8.0, 5.0), g, v.text_color());
         resp.clicked()

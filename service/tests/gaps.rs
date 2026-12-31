@@ -36,7 +36,6 @@ fn open_comments_are_counted_and_pinned_ones_are_read() {
     assert!(!says(&ben, "Pinned:"));
     t.ann.send("PATCH", &format!("/landscapes/{}/threads/{}", t.l, made[0]), Some(json!({ "pinned": true }))).ok();
     until(&mut ben, "the pin", |h| says(h, "Pinned: The shop has moved"));
-    app::shot(&mut ben, "687-a-pinned-comment");
     app::push(&mut ben, "2 open comments on this diagram");
     ben.run_steps(3);
     app::shot(&mut ben, "688-open-on-this-diagram");
@@ -45,6 +44,16 @@ fn open_comments_are_counted_and_pinned_ones_are_read() {
     assert_eq!(ben.state().architecture.comments.open.as_ref(), Some(&made[1]));
     app::push(&mut ben, "Resolve");
     until(&mut ben, "being settled", |h| says(h, "1 open comment on this diagram"));
+    // two on the same thing don't cover each other
+    let v = json!({ "id": excalidraw_rs::model::new_id(), "anchor": { "diagram": business, "object": shop, "x": 0.6, "y": 0.6 }, "category": "idea", "text": "Two shops could share this one" });
+    let second = t.ann.send("POST", &format!("/landscapes/{}/threads", t.l), Some(v)).ok()["id"].as_str().unwrap().to_string();
+    t.ann.send("PATCH", &format!("/landscapes/{}/threads/{second}", t.l), Some(json!({ "pinned": true }))).ok();
+    until(&mut ben, "the second", |h| says(h, "Pinned: Two shops"));
+    let rect = |t: &str| ben.query_all_by_label_contains(t).next().unwrap().rect();
+    assert!(!rect("Pinned: Two shops").intersects(rect("Pinned: The shop")));
+    app::shot(&mut ben, "687-a-pinned-comment");
+    t.ann.send("DELETE", &format!("/landscapes/{}/threads/{second}", t.l), None);
+    until(&mut ben, "that it's gone", |h| !says(h, "Pinned: Two shops"));
     // the text leads to the whole of it
     let at = ben.get_all_by_label_contains("Pinned: The shop").next().unwrap().rect().center();
     app::click(&mut ben, at);
@@ -165,6 +174,8 @@ fn teams_have_people_and_others_are_invited() {
         excalidraw_rs::architecture::Command::Put { record: excalidraw_rs::architecture::Record::Team(std::sync::Arc::new(record)) },
         patch(Kind::Object, &shop, json!({ "teams": [id] })),
     ]));
+    // all of the side is to be seen
+    ann.set_size(app::vec2(1500.0, 1150.0));
     app::select(&mut ann, "Shop");
     app::push(&mut ann, "Shop team");
     until(&mut ann, "who's in it", |h| says(h, "Copy the address of Ben"));
@@ -256,9 +267,26 @@ fn links_to_objects_lead_there() {
     ann.state_mut().open_shared_link(&ctx, &link(&shop));
     until(&mut ann, "the shop", |h| h.state().selected_object().is_some_and(|o| o.id == shop));
     // one that's nowhere is in its table, and one that's gone is told
-    assert!(desk::step(&mut ann, "Take it off", model(&ann).diagrams.values().flat_map(|d| d.placements.values().filter(|p| p.object == shop).map(|p| excalidraw_rs::architecture::Command::Unplace { diagram: d.id.clone(), placement: p.id.clone() }).collect::<Vec<_>>()).collect()));
+    let m = model(&ann);
+    let at = m.diagrams.values().flat_map(|d| d.placements.values().filter(|p| p.object == shop).map(|p| (d.id.clone(), p.id.clone())));
+    let off: Vec<_> = at.map(|(diagram, placement)| excalidraw_rs::architecture::Command::Unplace { diagram, placement }).collect();
+    assert!(desk::step(&mut ann, "Take it off", off));
     ann.state_mut().open_shared_link(&ctx, &link(&shop));
     until(&mut ann, "its row", |h| h.state().page() == Some(Page::Objects) && h.state().architecture.objects.table.chosen.has(&shop));
     ann.state_mut().open_shared_link(&ctx, &link("nobody"));
     until(&mut ann, "that it's gone", |h| says(h, "What this link is about isn't there any more"));
+}
+
+/// G28 over the API: programs read and write all three addresses of a technology, and older ones needn't know of two.
+#[test]
+fn programs_know_the_addresses_of_a_technology() {
+    let c = support::company::company("gaps-technology");
+    let k = c.ann.program(&c.o, "Sync", "write", &[]);
+    let at = format!("/landscapes/{}/technologies", c.l);
+    let t = k.send("POST", &at, Some(json!({ "name": "Ledger core", "url": "https://example.com", "docs": "https://example.com/docs" }))).ok();
+    assert_eq!((t["docs"].as_str(), t.get("news")), (Some("https://example.com/docs"), None));
+    let one = format!("{at}/{}", t["id"].as_str().unwrap());
+    let t = k.send("PATCH", &one, Some(json!({ "news": "https://example.com/news", "docs": null }))).ok();
+    assert_eq!((t["news"].as_str(), t.get("docs"), t["url"].as_str()), (Some("https://example.com/news"), None, Some("https://example.com")));
+    assert_eq!(k.send("POST", &at, Some(json!({ "name": "Other" }))).ok().get("docs"), None);
 }

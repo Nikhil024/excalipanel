@@ -24,6 +24,16 @@ public final class Technology extends Thing {
         return this;
     }
 
+    /** Where its documentation is. */
+    public String docs() {
+        return read("docs", String.class);
+    }
+
+    public Technology docs(String value) {
+        put("docs", value);
+        return this;
+    }
+
     /** A file id if it's custom, and else the name of an icon that comes with the app. */
     public String icon() {
         return read("icon", String.class);
@@ -49,6 +59,16 @@ public final class Technology extends Thing {
 
     public Technology name(String value) {
         put("name", value);
+        return this;
+    }
+
+    /** Where it says what's new in it. */
+    public String news() {
+        return read("news", String.class);
+    }
+
+    public Technology news(String value) {
+        put("news", value);
         return this;
     }
 

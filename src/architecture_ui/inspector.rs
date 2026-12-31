@@ -295,7 +295,7 @@ impl App {
         } else {
             return;
         };
-        let row = egui::Rect::from_min_size(ui.cursor().min + vec2(0.0, 3.0), vec2(ui.available_width(), 17.0));
+        let row = egui::Rect::from_min_size(ui.cursor().min + vec2(0.0, 3.0), vec2(ui.available_width() - 6.0, 17.0));
         let right = egui::Layout::right_to_left(egui::Align::Center);
         let mut at = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(right).id_salt("caption length"));
         at.label(RichText::new(text).size(12.0).color(ink)).on_hover_text(about);

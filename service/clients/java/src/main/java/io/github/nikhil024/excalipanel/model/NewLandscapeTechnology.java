@@ -16,6 +16,16 @@ public final class NewLandscapeTechnology extends Thing {
         return this;
     }
 
+    /** Where its documentation is. */
+    public String docs() {
+        return read("docs", String.class);
+    }
+
+    public NewLandscapeTechnology docs(String value) {
+        put("docs", value);
+        return this;
+    }
+
     public String id() {
         return read("id", String.class);
     }
@@ -31,6 +41,16 @@ public final class NewLandscapeTechnology extends Thing {
 
     public NewLandscapeTechnology name(String value) {
         put("name", value);
+        return this;
+    }
+
+    /** Where it says what's new in it. */
+    public String news() {
+        return read("news", String.class);
+    }
+
+    public NewLandscapeTechnology news(String value) {
+        put("news", value);
         return this;
     }
 

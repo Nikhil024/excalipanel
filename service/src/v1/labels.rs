@@ -359,6 +359,12 @@ struct NewLandscapeTechnology {
     description: String,
     #[serde(default)]
     url: String,
+    /// Where its documentation is.
+    #[serde(default)]
+    docs: String,
+    /// Where it says what's new in it.
+    #[serde(default)]
+    news: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
@@ -368,6 +374,8 @@ struct LandscapeTechnologyFields {
     name: Option<String>,
     description: Option<String>,
     url: Option<String>,
+    docs: Option<String>,
+    news: Option<String>,
 }
 
 fn says(text: &Option<String>, texts: &[&str]) -> bool {
@@ -457,7 +465,7 @@ fn technology_operations() -> Vec<Operation> {
                 let n: NewLandscapeTechnology = c.body()?;
                 records::create(c, Kind::Technology, n.id.as_deref(), &format!("Add technology {}", n.name), |m, id| {
                     free(&n.name, &id, m.technologies.values().map(|t| (&t.id, &t.name)))?;
-                    let t = Technology { id, name: n.name.clone(), description: n.description.clone(), url: n.url.clone(), ..Default::default() };
+                    let t = Technology { id, name: n.name.clone(), description: n.description.clone(), url: n.url.clone(), docs: n.docs.clone(), news: n.news.clone(), ..Default::default() };
                     Ok(vec![Command::Put { record: Record::Technology(t.into()) }])
                 })
             }),

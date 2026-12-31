@@ -48,6 +48,12 @@ To add one:
 - Click a kind at the bottom, or drag it to its place
 - Drag one from the model at the side
 
+The list can be narrowed to what's on this diagram, right in what it's about, or in other domains. `Tab` leads to these. On the diagram,
+something of another domain says above it which one that is.
+
+![Only from other domains](screenshots/670-only-from-other-domains.png)
+![Of another domain](screenshots/671-of-another-domain.png)
+
 An object is on a diagram once. If you add it again, it shows you where it is. Two objects in the same place can't have the
 same name, but `DB` can be in Orders and in Billing. Case and extra spaces make no difference.
 
@@ -57,6 +63,10 @@ Press `A` and draw an arrow from one object to another. If the model has connect
 them, or type what a new one does. There can be several between the same two. If the arrow ends where there's nothing, you
 choose or make what's there first.
 
+Or select an object, and drag from one of the round buttons beside it. A click on one asks what it's to be connected with.
+
+![Buttons beside an object](screenshots/672-buttons-beside-an-object.png)
+
 Its name, direction and status are of the connection. The route, the bends and the place of the name are of the diagram.
 
 ## The side
@@ -65,12 +75,38 @@ Its name, direction and status are of the connection. The route, the bends and t
 
 Select one object or connection to change what's known of it. What you type is kept when you press `Enter` or leave the
 field. A name that can't be is refused, with the reason below it. **Look on this diagram** has the colours and lines.
+A click on the name of what's selected, on the diagram, is for a new one too.
+
+The **caption** is for the diagrams. It's counted while you type, and says when it's longer than 120 characters or doesn't fit in the box. It's kept all
+the same.
+
+![Too long for a diagram](screenshots/676-too-long-for-a-diagram.png)
+
+**Connections**, next to **Details**, lists all of an object: direct ones, those of what's inside, and those that go through it. They can be
+narrowed by what comes in and what goes out. A click goes to one, and the eye draws it here or takes it off.
+
+![Connections at the side](screenshots/677-connections-at-the-side.png)
+![The same in the dark](screenshots/678-connections-in-the-dark.png)
+
+A connection has **From** and **To** at its side, to have it begin or end somewhere else on all diagrams. If it can't be drawn on some of them then, you see that first.
+
+![From and to](screenshots/679-from-and-to.png)
 
 ## Going into things
 
 Double-click a system, an app or a store, or a component that has something inside, or click the mark in its corner, which has the number of objects inside. If
 there's no diagram in it yet, you're asked whether to make one. The way at the top leads back, to the same place and
 selection. In the model at the side, a click opens a diagram, and a middle click opens it in a tab of its own.
+
+If you rest on the mark, all diagrams inside are listed. Click one to go there, or its star to have the mark on this diagram lead to that one from now on. With the
+keyboard it's `Down` on the mark.
+
+![The diagrams inside](screenshots/673-what-is-inside.png)
+
+The menu at the name of the diagram has what you opened last and what was changed last, by whomever. It also names, copies and moves the
+diagram, and says when it was changed.
+
+![Opened last](screenshots/675-opened-last.png)
 
 ## Taking away
 
@@ -101,14 +137,28 @@ The pages at the side show the whole model in several ways:
 
 | Page | Has |
 |---|---|
-| Overview | What you pinned, opened and changed last, and use most. That's kept on this computer, and isn't in the file |
-| Diagrams | All diagrams with a picture, in groups and in the order you want. The first one is where going into something leads |
+| Overview | What you pinned, opened and changed last, and use most. That's kept on this computer, and isn't in the file. On a server, [pins and use](working-together.md#what-everybody-does) are everybody's |
+| Diagrams | All diagrams with a picture, in groups and in the order you want. The first one is where going into something leads. They also go by level, by how many people worked on them, and by [how often they were opened and changed](#by-use-and-people) in a time |
 | Objects, Connections | [Tables](inventory.md) |
 | Flows | All flows, what leads to them, and which have to be mended |
 | Environments | [What runs where](c4.md#what-runs-where), and what's missing in one of them |
-| Dependencies | What an object is connected with, also through what's inside it |
-| Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside |
+| Dependencies | What an object is connected with, also through what's inside it, and what goes through a queue or a topic. Click one to change what's known of it |
+| Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside. **Details** changes what's selected |
+| Health check | [How complete it is, and how right it's thought to be](comments.md#health-check) |
 | Tags, Technologies, Teams | [What's known of things](knowledge.md) |
+
+![What goes through a queue](screenshots/681-through-a-queue.png)
+![Changed in the model viewer](screenshots/682-changed-in-the-viewer.png)
+
+With several domains, the list to choose one says what each is about, by its description.
+
+![What domains are about](screenshots/683-what-domains-are-about.png)
+
+### By use and people
+
+![Diagrams by use](screenshots/690-diagrams-by-use.png)
+
+Who worked on something is taken from the history. How often something was opened and changed is what you did on this computer, and on a server what everybody did.
 
 ## Focusing and hiding
 
@@ -120,6 +170,7 @@ The pages at the side show the whole model in several ways:
 - The eye hides what has it, with its lines and with all that's inside
 - With several in focus, one of each category is enough, and all categories have to fit: Payments **or** Orders, **and** future
 - The pin keeps one when you go to another diagram or to the model viewer. Others are only for this diagram
+- **New tag…** makes one, in a group there is or in a new one, and gives it to what's selected
 
 That's only a way to look at it. Nothing in the project changes, and it isn't saved.
 
@@ -144,6 +195,7 @@ That's only a way to look at it. Nothing in the project changes, and it isn't sa
 | `Alt+K` | Puts a key on the diagram, or takes it off |
 | `C` | Connects the selected object |
 | `Alt+D`, `Alt+F`, `Alt+Shift+F` | All diagrams, the flows, the filters |
+| `Alt+P` | From the steps of a flow to playing it, and back |
 | `Ctrl+Alt+Down`, `Ctrl+Alt+Up` | Goes into the selected object, and back |
 | `Ctrl+Alt+D` | Documentation of what's selected, or of the diagram |
 

@@ -4767,7 +4767,19 @@
               "null"
             ]
           },
+          "docs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "news": {
             "type": [
               "string",
               "null"
@@ -5713,6 +5725,11 @@
             "default": "",
             "type": "string"
           },
+          "docs": {
+            "default": "",
+            "description": "Where its documentation is.",
+            "type": "string"
+          },
           "id": {
             "type": [
               "string",
@@ -5720,6 +5737,11 @@
             ]
           },
           "name": {
+            "type": "string"
+          },
+          "news": {
+            "default": "",
+            "description": "Where it says what's new in it.",
             "type": "string"
           },
           "url": {
@@ -8893,6 +8915,10 @@
           "description": {
             "type": "string"
           },
+          "docs": {
+            "description": "Where its documentation is.",
+            "type": "string"
+          },
           "icon": {
             "description": "A file id if it's custom, and else the name of an icon that comes with the app.",
             "type": "string"
@@ -8901,6 +8927,10 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "news": {
+            "description": "Where it says what's new in it.",
             "type": "string"
           },
           "url": {
