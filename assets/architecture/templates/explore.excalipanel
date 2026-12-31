@@ -2364,7 +2364,27 @@
             "connection": "_zCGJsxk54bNdzy9GOMKd",
             "from": "XbSI1L-yyUNRfljVqXiDz",
             "to": "oOJgS6gTdBXFEzSU1yyE0",
-            "labelAt": 0.3
+            "x": 670.0,
+            "y": 825.0,
+            "points": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                210.0,
+                -185.0
+              ],
+              [
+                210.0,
+                -445.0
+              ],
+              [
+                480.0,
+                -620.0
+              ]
+            ],
+            "labelAt": 0.62
           },
           "nf9FN9D4MyHKucOo2_A5M": {
             "id": "nf9FN9D4MyHKucOo2_A5M",
@@ -2383,7 +2403,27 @@
             "connection": "ggFkG79XlXlq-AYWl0z6X",
             "from": "oOJgS6gTdBXFEzSU1yyE0",
             "to": "XbSI1L-yyUNRfljVqXiDz",
-            "labelAt": 0.3
+            "x": 1150.0,
+            "y": 205.0,
+            "points": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                -185.0,
+                185.0
+              ],
+              [
+                -185.0,
+                445.0
+              ],
+              [
+                -480.0,
+                620.0
+              ]
+            ],
+            "labelAt": 0.64
           },
           "x886MmbiUAqgvAtdMG5Ah": {
             "id": "x886MmbiUAqgvAtdMG5Ah",
@@ -3243,6 +3283,7 @@
             "id": "5iMqg-U3pff9PA2-RIS2j",
             "name": "Order intake",
             "kind": "app",
+            "subtype": "service",
             "parent": "mnsxSLHfX09dQANS0hlsQ",
             "domain": "FqUFsNz0q3hC83tzIaShX",
             "caption": "Makes pick lists of orders",
@@ -3259,6 +3300,7 @@
             "id": "7VNM0fxpsHJBS0bBmRRwA",
             "name": "Stock service",
             "kind": "app",
+            "subtype": "service",
             "parent": "mnsxSLHfX09dQANS0hlsQ",
             "domain": "FqUFsNz0q3hC83tzIaShX",
             "caption": "What lies where, and how many",
@@ -3288,6 +3330,7 @@
             "id": "AHBEsVNh7nCzmAl3KF0El",
             "name": "Goods index",
             "kind": "store",
+            "subtype": "search",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "For finding things quickly",
@@ -3301,6 +3344,7 @@
             "id": "Byn5mN2k2txPClhBcbLee",
             "name": "Order service",
             "kind": "app",
+            "subtype": "service",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "Turns baskets into orders",
@@ -3345,6 +3389,7 @@
             "id": "KCZn6Y2jehEYaRS3t2m8L",
             "name": "Picking app",
             "kind": "app",
+            "subtype": "mobile-app",
             "parent": "mnsxSLHfX09dQANS0hlsQ",
             "domain": "FqUFsNz0q3hC83tzIaShX",
             "caption": "Leads packers through the aisles",
@@ -3381,6 +3426,7 @@
             "id": "QHsZ5wg42CKXlDO3V9pY_",
             "name": "Stock database",
             "kind": "store",
+            "subtype": "database",
             "parent": "mnsxSLHfX09dQANS0hlsQ",
             "domain": "FqUFsNz0q3hC83tzIaShX",
             "caption": "Shelves and quantities",
@@ -3394,6 +3440,7 @@
             "id": "UCgsOwHJ3Ilr-9xIhCMeo",
             "name": "Order database",
             "kind": "store",
+            "subtype": "database",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "Orders and their payments",
@@ -3426,6 +3473,7 @@
             "id": "WZ5X-wDECXK4ck7nnCbi9",
             "name": "Storefront",
             "kind": "app",
+            "subtype": "web-app",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "Pages, basket and checkout",
@@ -3442,6 +3490,7 @@
             "id": "bToExKCwah3IeFssw7D3q",
             "name": "Order events",
             "kind": "store",
+            "subtype": "topic",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "What happened to each order",
@@ -3488,6 +3537,7 @@
             "id": "kaKiTCAFEBN5EeEyA-GQJ",
             "name": "Catalogue service",
             "kind": "app",
+            "subtype": "service",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "Goods, texts and prices",
@@ -3541,6 +3591,7 @@
             "id": "obF-aOzADLaTXIfvy8EDI",
             "name": "Range desk",
             "kind": "app",
+            "subtype": "web-app",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "Where goods get texts and prices",
@@ -3575,6 +3626,7 @@
             "id": "ys3v5cTSO_BT0_IvmptMC",
             "name": "Catalogue database",
             "kind": "store",
+            "subtype": "database",
             "parent": "Kgqg_LCjX6iSphXiBaqFR",
             "domain": "zrjFH7NFg__CA8Rh-Jxip",
             "caption": "Goods and price lists",
@@ -10188,7 +10240,27 @@
                 "connection": "_zCGJsxk54bNdzy9GOMKd",
                 "from": "XbSI1L-yyUNRfljVqXiDz",
                 "to": "oOJgS6gTdBXFEzSU1yyE0",
-                "labelAt": 0.3
+                "x": 670.0,
+                "y": 825.0,
+                "points": [
+                  [
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    210.0,
+                    -185.0
+                  ],
+                  [
+                    210.0,
+                    -445.0
+                  ],
+                  [
+                    480.0,
+                    -620.0
+                  ]
+                ],
+                "labelAt": 0.62
               },
               "nf9FN9D4MyHKucOo2_A5M": {
                 "id": "nf9FN9D4MyHKucOo2_A5M",
@@ -10207,7 +10279,27 @@
                 "connection": "ggFkG79XlXlq-AYWl0z6X",
                 "from": "oOJgS6gTdBXFEzSU1yyE0",
                 "to": "XbSI1L-yyUNRfljVqXiDz",
-                "labelAt": 0.3
+                "x": 1150.0,
+                "y": 205.0,
+                "points": [
+                  [
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    -185.0,
+                    185.0
+                  ],
+                  [
+                    -185.0,
+                    445.0
+                  ],
+                  [
+                    -480.0,
+                    620.0
+                  ]
+                ],
+                "labelAt": 0.64
               },
               "x886MmbiUAqgvAtdMG5Ah": {
                 "id": "x886MmbiUAqgvAtdMG5Ah",
@@ -13456,7 +13548,27 @@
                 "connection": "_zCGJsxk54bNdzy9GOMKd",
                 "from": "XbSI1L-yyUNRfljVqXiDz",
                 "to": "oOJgS6gTdBXFEzSU1yyE0",
-                "labelAt": 0.3
+                "x": 670.0,
+                "y": 825.0,
+                "points": [
+                  [
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    210.0,
+                    -185.0
+                  ],
+                  [
+                    210.0,
+                    -445.0
+                  ],
+                  [
+                    480.0,
+                    -620.0
+                  ]
+                ],
+                "labelAt": 0.62
               },
               "nf9FN9D4MyHKucOo2_A5M": {
                 "id": "nf9FN9D4MyHKucOo2_A5M",
@@ -13475,7 +13587,27 @@
                 "connection": "ggFkG79XlXlq-AYWl0z6X",
                 "from": "oOJgS6gTdBXFEzSU1yyE0",
                 "to": "XbSI1L-yyUNRfljVqXiDz",
-                "labelAt": 0.3
+                "x": 1150.0,
+                "y": 205.0,
+                "points": [
+                  [
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    -185.0,
+                    185.0
+                  ],
+                  [
+                    -185.0,
+                    445.0
+                  ],
+                  [
+                    -480.0,
+                    620.0
+                  ]
+                ],
+                "labelAt": 0.64
               },
               "x886MmbiUAqgvAtdMG5Ah": {
                 "id": "x886MmbiUAqgvAtdMG5Ah",

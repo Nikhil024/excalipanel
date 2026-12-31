@@ -1,6 +1,7 @@
 //! Light on a part of a diagram, such as on what a finding is about, and what the colours mean when everything has that of its owner. It's
 //! only a way to look at it: nothing of the model or of the diagram changes.
 
+use super::motion::Path;
 use crate::app::App;
 use crate::architecture::ownership::{color_of, owners};
 use crate::architecture::{Id, Kind, ObjectKind};
@@ -74,9 +75,19 @@ impl App {
             for id in &l.parts {
                 let Some(e) = self.ed.get(id).filter(|e| !self.ed.is_veiled(e)) else { continue };
                 if e.has_points() {
-                    let pts: Vec<Pos2> = crate::shape::centerline(e).into_iter().map(|p| self.canvas.to_screen(crate::geom::add(p, [e.x, e.y]))).collect();
-                    ui.painter().add(Shape::line(pts.clone(), Stroke::new(11.0 * zoom.clamp(0.5, 1.2), color.gamma_multiply(0.25))));
-                    ui.painter().add(Shape::line(pts, Stroke::new((2.5 * zoom).max(1.5), color.gamma_multiply(0.8))));
+                    // its name stays free, as it does on the line itself
+                    let on_it = |x: &&std::sync::Arc<crate::model::Element>| !x.has_points() && (x.part_of() == Some(id) || x.container_id.as_ref() == Some(id));
+                    let names: Vec<Bounds> = self.ed.elements().iter().filter(on_it).map(|x| crate::shape::scene_bounds(x).expand(5.0)).collect();
+                    let path = Path::of(e);
+                    let mut from = 0.0;
+                    for (start, end) in path.within(&names).into_iter().chain([(path.length(), 0.0)]) {
+                        let pts: Vec<Pos2> = path.part(from, start).into_iter().map(|p| self.canvas.to_screen(p)).collect();
+                        from = end;
+                        if pts.len() > 1 {
+                            ui.painter().add(Shape::line(pts.clone(), Stroke::new(11.0 * zoom.clamp(0.5, 1.2), color.gamma_multiply(0.25))));
+                            ui.painter().add(Shape::line(pts, Stroke::new((2.5 * zoom).max(1.5), color.gamma_multiply(0.8))));
+                        }
+                    }
                 } else {
                     let r = on_screen(crate::shape::scene_bounds(e));
                     let round = 10.0 * zoom;
