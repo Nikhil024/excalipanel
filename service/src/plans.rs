@@ -12,13 +12,13 @@ use crate::error::{Error, Result, checked};
 use crate::keys::people_only;
 use crate::orgs::{admin, member_role};
 use crate::policy::Role;
+use crate::sql::{Connection, OptionalExtension, Row, params};
 use crate::{Service, new_id, request};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::Id;
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -213,7 +213,7 @@ impl Service {
     pub fn look_at_plans(&self) -> Result<usize> {
         let now = self.now();
         self.store.all(|t| {
-            t.execute("INSERT OR REPLACE INTO about (key, value) VALUES ('plans', ?)", [if self.config.plans.is_some() { "on" } else { "off" }])?;
+            t.execute("INSERT INTO about (key, value) VALUES ('plans', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [if self.config.plans.is_some() { "on" } else { "off" }])?;
             let Some(o) = &self.config.plans else { return Ok(0) };
             let q = "SELECT plan FROM subscriptions WHERE plan IS NOT NULL UNION SELECT next ->> 'plan' FROM subscriptions WHERE next IS NOT NULL";
             for p in t.prepare(q)?.query_map([], |r| r.get::<_, String>(0))? {
@@ -259,7 +259,7 @@ impl Service {
         let invoices: Vec<Value> = q.query_map([organization], |r| {
             Ok(json!({ "id": r.get::<_, String>(0)?, "number": r.get::<_, i64>(1)?, "time": r.get::<_, i64>(2)?, "currency": r.get::<_, String>(3)?, "lines": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or_default(), "total": r.get::<_, i64>(5)?, "paid": r.get::<_, i64>(6)? }))
         })?.collect::<rusqlite::Result<_>>()?;
-        let mut q = db.prepare_cached("SELECT user FROM billers WHERE organization = ?")?;
+        let mut q = db.prepare_cached("SELECT user FROM billers WHERE organization = ? ORDER BY user")?;
         let billers: Vec<Id> = q.query_map([organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(json!({
             "till": self.config.till.about(), "offer": o, "state": state, "plan": s.plan, "seats": { "editors": s.editors, "admins": s.admins }, "used": { "editors": editors, "admins": admins },
@@ -419,7 +419,7 @@ impl Service {
         }
         let due: Vec<Id> = {
             let db = self.store.db();
-            let q = "SELECT organization FROM subscriptions WHERE plan IS NOT NULL AND NOT ends AND paid_until <= ?1 AND paid_until > ?1 - ?2 AND (tried IS NULL OR tried <= ?1 - ?3)";
+            let q = "SELECT organization FROM subscriptions WHERE plan IS NOT NULL AND ends = 0 AND paid_until <= ?1 AND paid_until > ?1 - ?2 AND (tried IS NULL OR tried <= ?1 - ?3)";
             db.prepare_cached(q)?.query_map([now, PATIENCE, DAY], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
         };
         for organization in &due {

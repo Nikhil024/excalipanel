@@ -9,10 +9,10 @@ use crate::error::{Error, Result};
 use crate::orgs::caller;
 use crate::policy::Right;
 use crate::Service;
+use crate::sql::{Connection, OptionalExtension, Row, params};
 use chrono::{Datelike, Days, Local, NaiveDate, TimeZone};
 use excalidraw_rs::architecture::shared::{Delta, DraftNews, VersionNews};
 use excalidraw_rs::architecture::{Change, ChangeSet, FieldChange, Id, Kind, Model, Record, history, without_secrets};
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -445,9 +445,10 @@ impl Service {
                     continue;
                 }
                 // the name is the one of the last change of each group
-                let q = "SELECT t.kind, t.record, t.name, t.how, count(*), max(d.time), max(d.seq) FROM deeds d JOIN touched t ON t.landscape = d.landscape AND t.seq = d.seq
+                let q = "WITH g AS (SELECT t.kind AS kind, t.record AS record, t.how AS how, count(*) AS n, max(d.time) AS time, max(d.seq) AS seq FROM deeds d JOIN touched t ON t.landscape = d.landscape AND t.seq = d.seq
                     WHERE d.landscape = ?1 AND d.time >= ?2 AND d.time < ?3 AND d.user IS NOT NULL AND t.draft = '' AND (?4 IS NULL OR t.kind = ?4) AND (?5 IS NULL OR t.record = ?5)
-                    GROUP BY t.kind, t.record, t.how ORDER BY max(d.seq)";
+                    GROUP BY t.kind, t.record, t.how) SELECT g.kind, g.record, t.name, g.how, g.n, g.time, g.seq FROM g
+                    JOIN touched t ON t.landscape = ?1 AND t.seq = g.seq AND t.draft = '' AND t.kind = g.kind AND t.record = g.record ORDER BY g.seq, g.kind, g.record, g.how";
                 let mut q = db.prepare_cached(q)?;
                 q.query_map(params![l.id, from, to, w.kind.map(word), w.record], |r| {
                     Ok((r.get(0)?, r.get(1)?, r.get(2)?, crate::orgs::read(r.get(3)?)?, r.get(4)?, r.get(5)?))

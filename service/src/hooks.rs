@@ -7,6 +7,7 @@ use crate::error::{Error, Result, checked};
 use crate::mail::{self, Mail};
 use crate::orgs::{admin, named, settings_of, word};
 use crate::outside::Refused;
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, print_of, secret};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -17,7 +18,6 @@ use base64::engine::general_purpose::STANDARD;
 use excalidraw_rs::architecture::shared::{Delta, VersionNews};
 use excalidraw_rs::architecture::{Change, Id};
 use hmac::{Hmac, KeyInit, Mac};
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
@@ -338,7 +338,7 @@ fn there_is(t: &Connection, organization: &str, id: &str) -> Result<()> {
 /// What was changed until now isn't told any more: `which` are the landscapes that this is about, of `?1`.
 fn from_now_on(t: &Connection, hook: &str, which: &str) -> Result<()> {
     let q = format!("INSERT INTO hook_landscapes (hook, landscape, seq, chosen) SELECT h.id, l.id, l.seq, 0 FROM hooks h JOIN landscapes l ON l.organization = h.organization
-        LEFT JOIN hook_landscapes x ON x.hook = h.id AND x.landscape = l.id WHERE h.id = ?1 AND ({which}) ON CONFLICT DO UPDATE SET seq = excluded.seq");
+        LEFT JOIN hook_landscapes x ON x.hook = h.id AND x.landscape = l.id WHERE h.id = ?1 AND ({which}) ON CONFLICT (hook, landscape) DO UPDATE SET seq = excluded.seq");
     t.execute(&q, [hook])?;
     Ok(())
 }
@@ -352,7 +352,7 @@ fn choose(t: &Connection, organization: &str, hook: &str, landscapes: Option<&[I
     }
     for l in landscapes.into_iter().flatten() {
         let q = "INSERT INTO hook_landscapes (hook, landscape, seq, chosen) SELECT ?1, id, seq, 1 FROM landscapes WHERE id = ?2 AND organization = ?3 AND deleted IS NULL
-            ON CONFLICT DO UPDATE SET chosen = 1";
+            ON CONFLICT (hook, landscape) DO UPDATE SET chosen = 1";
         if t.execute(q, params![hook, l, organization])? != 1 {
             return Err(Error::Bad("One of the landscapes isn't in this organization.".into()));
         }
@@ -381,7 +381,7 @@ fn list(db: &Connection, organization: &str, one: Option<&str>) -> Result<Vec<Ho
     all.into_iter().map(|(mut i, events)| {
         i.events = serde_json::from_str(&events)?;
         if let Some(l) = &mut i.landscapes {
-            let mut q = db.prepare_cached("SELECT l.id FROM hook_landscapes x JOIN landscapes l ON l.id = x.landscape WHERE x.hook = ? AND x.chosen AND l.deleted IS NULL ORDER BY l.name COLLATE NOCASE, l.id")?;
+            let mut q = db.prepare_cached("SELECT l.id FROM hook_landscapes x JOIN landscapes l ON l.id = x.landscape WHERE x.hook = ? AND x.chosen <> 0 AND l.deleted IS NULL ORDER BY l.name COLLATE NOCASE, l.id")?;
             *l = q.query_map([&i.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         }
         Ok(i)
@@ -460,7 +460,7 @@ impl Service {
                 "INSERT INTO hooks (id, organization, name, url, events, everywhere, active, salt, print, made_by, created) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)",
                 params![id, organization, name, url.as_str(), serde_json::to_string(&events)?, salt, print_of(&shown(&secret)), user, self.now()],
             )?;
-            from_now_on(t, &id, "1")?;
+            from_now_on(t, &id, "1 = 1")?;
             choose(t, organization, &id, n.landscapes.as_deref())
         })?;
         Ok((self.hook(organization, user, &id)?, shown(&secret)))
@@ -498,7 +498,7 @@ impl Service {
                 }
                 choose(t, organization, id, l.as_deref())?;
                 if l.is_some() {
-                    stop(t, id, "landscape NOT IN (SELECT x.landscape FROM hook_landscapes x WHERE x.hook = deliveries.hook AND x.chosen)")?;
+                    stop(t, id, "landscape NOT IN (SELECT x.landscape FROM hook_landscapes x WHERE x.hook = deliveries.hook AND x.chosen <> 0)")?;
                 }
             }
             if let Some(e) = &events {
@@ -512,12 +512,12 @@ impl Service {
                     if key.as_ref().is_none_or(|k| print_of(&shown(&mac(k, salt.as_bytes()))) != print) {
                         return Err(Error::Conflict("Its secret can't be used any more. Change it first.".into()));
                     }
-                    from_now_on(t, id, "1")?;
+                    from_now_on(t, id, "1 = 1")?;
                     t.execute("UPDATE hooks SET active = 1, off_why = NULL, failing = NULL, why = NULL WHERE id = ?", [id])?;
                 }
                 Some(false) => {
-                    t.execute("UPDATE hooks SET active = 0, off_why = CASE WHEN active THEN NULL ELSE off_why END WHERE id = ?", [id])?;
-                    stop(t, id, "1")?;
+                    t.execute("UPDATE hooks SET active = 0, off_why = CASE WHEN active <> 0 THEN NULL ELSE off_why END WHERE id = ?", [id])?;
+                    stop(t, id, "1 = 1")?;
                 }
                 _ => {}
             }
@@ -584,7 +584,7 @@ impl Service {
         self.store.all(|t| {
             admin(t, organization, user)?;
             there_is(t, organization, hook)?;
-            let q = "SELECT d.state, h.active, h.everywhere OR EXISTS (SELECT 1 FROM hook_landscapes x WHERE x.hook = h.id AND x.landscape = d.landscape AND x.chosen)
+            let q = "SELECT d.state, h.active, h.everywhere <> 0 OR EXISTS (SELECT 1 FROM hook_landscapes x WHERE x.hook = h.id AND x.landscape = d.landscape AND x.chosen <> 0)
                 FROM deliveries d JOIN hooks h ON h.id = d.hook JOIN landscapes l ON l.id = d.landscape WHERE d.hook = ? AND d.event = ? AND l.deleted IS NULL";
             let (state, active, told): (String, bool, bool) = t.query_row(q, params![hook, event], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?.ok_or(Error::NotFound)?;
             if state == "waiting" {
@@ -610,7 +610,7 @@ impl Service {
     fn gather_all(&self, only: Option<&str>) -> Result<usize> {
         let most = if only.is_some() { i64::MAX } else { WAITING };
         // an organization that lets no programs in isn't talked about, and also isn't later
-        const CLOSED: &str = "h.active AND COALESCE(json_extract(o.settings, '$.integrations'), 0) = 0";
+        const CLOSED: &str = "h.active <> 0 AND COALESCE(o.settings -> 'integrations', 'false') = 'false'";
         let closed: Vec<Id> = {
             let db = self.store.db();
             let q = format!("SELECT h.id FROM hooks h JOIN organizations o ON o.id = h.organization WHERE {CLOSED} AND (EXISTS (SELECT 1 FROM deliveries d WHERE d.hook = h.id AND d.state = 'waiting')
@@ -622,8 +622,8 @@ impl Service {
                 for h in &closed {
                     let q = format!("SELECT 1 FROM hooks h JOIN organizations o ON o.id = h.organization WHERE h.id = ? AND {CLOSED}");
                     if t.query_row(&q, [h], |_| Ok(())).optional()?.is_some() {
-                        from_now_on(t, h, "1")?;
-                        stop(t, h, "1")?;
+                        from_now_on(t, h, "1 = 1")?;
+                        stop(t, h, "1 = 1")?;
                     }
                 }
                 Ok(())
@@ -632,7 +632,7 @@ impl Service {
         let behind: Vec<(Id, Id, Id, i64, String, i64)> = {
             let db = self.store.db();
             let q = "SELECT h.id, h.organization, l.id, COALESCE(x.seq, 0), h.events, h.edited FROM hooks h JOIN landscapes l ON l.organization = h.organization
-                LEFT JOIN hook_landscapes x ON x.hook = h.id AND x.landscape = l.id WHERE h.active AND l.seq > COALESCE(x.seq, 0) AND (h.everywhere OR x.chosen)
+                LEFT JOIN hook_landscapes x ON x.hook = h.id AND x.landscape = l.id WHERE h.active <> 0 AND l.seq > COALESCE(x.seq, 0) AND (h.everywhere <> 0 OR x.chosen <> 0)
                 AND (SELECT count(*) FROM deliveries d WHERE d.hook = h.id AND d.state = 'waiting') < ?1 AND (?2 IS NULL OR h.id = ?2) ORDER BY l.changed";
             db.prepare_cached(q)?.query_map(params![most, only], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?
         };
@@ -665,7 +665,7 @@ impl Service {
                 all.extend(news(organization, landscape, user.as_deref(), &d)?.into_iter().filter(|n| wants(events, &n.kind)).map(|n| (*seq, d.time, n)));
             }
             let more = self.store.all(|t| {
-                let q = "SELECT h.active AND h.edited = ?2 AND COALESCE(x.seq, 0) = ?4 FROM hooks h LEFT JOIN hook_landscapes x ON x.hook = h.id AND x.landscape = ?3 WHERE h.id = ?1";
+                let q = "SELECT h.active <> 0 AND h.edited = ?2 AND COALESCE(x.seq, 0) = ?4 FROM hooks h LEFT JOIN hook_landscapes x ON x.hook = h.id AND x.landscape = ?3 WHERE h.id = ?1";
                 if !t.query_row(q, params![hook, edited, landscape, at], |r| r.get::<_, bool>(0)).optional()?.unwrap_or(false) {
                     // somebody else did it, or it's another one now. Then it's looked at again the next time
                     return Ok(false);
@@ -674,7 +674,7 @@ impl Service {
                 for (seq, time, n) in &all {
                     made += q.execute(params![hook, landscape, n.event, n.kind, n.record, n.name, seq, time, n.body, self.now()])?;
                 }
-                t.execute("INSERT INTO hook_landscapes (hook, landscape, seq, chosen) VALUES (?, ?, ?, 0) ON CONFLICT DO UPDATE SET seq = excluded.seq", params![hook, landscape, last])?;
+                t.execute("INSERT INTO hook_landscapes (hook, landscape, seq, chosen) VALUES (?, ?, ?, 0) ON CONFLICT (hook, landscape) DO UPDATE SET seq = excluded.seq", params![hook, landscape, last])?;
                 Ok(rows.len() == 50 && t.query_row("SELECT count(*) FROM deliveries WHERE hook = ? AND state = 'waiting'", [hook], |r| r.get::<_, i64>(0))? < most)
             })?;
             if !more {
@@ -701,7 +701,7 @@ impl Service {
             }
             let q = "WITH heads (n) AS (SELECT min(n) FROM deliveries WHERE state = 'waiting' AND by_hand = 0 GROUP BY hook, landscape UNION ALL SELECT n FROM deliveries WHERE state = 'waiting' AND by_hand = 1)
                 SELECT d.n, d.hook, d.event, d.body, d.tries, d.by_hand, h.organization, h.url, h.salt, h.print, CASE WHEN h.old_ends > ?1 THEN h.old_salt END
-                FROM heads JOIN deliveries d ON d.n = heads.n JOIN hooks h ON h.id = d.hook WHERE h.active AND d.due <= ?1 AND (d.taken IS NULL OR d.taken <= ?2) ORDER BY d.due, d.n";
+                FROM heads JOIN deliveries d ON d.n = heads.n JOIN hooks h ON h.id = d.hook WHERE h.active <> 0 AND d.due <= ?1 AND (d.taken IS NULL OR d.taken <= ?2) ORDER BY d.due, d.n";
             let mut q = t.prepare_cached(q)?;
             let rows = q.query_map(params![now, now - SENDING], |r| {
                 let (salt, print, old): (String, String, Option<String>) = (r.get(8)?, r.get(9)?, r.get(10)?);
@@ -739,10 +739,10 @@ impl Service {
 
     /// Turns a webhook off that's of no use as it is, and tells the admins.
     fn turn_off(&self, t: &Connection, hook: &str, why: &str, now: i64) -> Result<()> {
-        if t.execute("UPDATE hooks SET active = 0, off_why = ?, edited = edited + 1 WHERE id = ? AND active", params![why, hook])? == 0 {
+        if t.execute("UPDATE hooks SET active = 0, off_why = ?, edited = edited + 1 WHERE id = ? AND active <> 0", params![why, hook])? == 0 {
             return Ok(());
         }
-        stop(t, hook, "1")?;
+        stop(t, hook, "1 = 1")?;
         if !self.has_mail() {
             return Ok(());
         }

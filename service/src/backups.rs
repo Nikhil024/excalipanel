@@ -3,15 +3,15 @@
 
 use crate::crypt::{self, KeyService};
 use crate::error::{Error, Result};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::store::{Store, connect, project_at};
 use excalidraw_rs::architecture::{Id, Project};
-use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 
 /// How many are kept of those that are made each day.
 pub const KEPT: usize = 14;
 
-fn day(now: i64) -> String {
+pub(crate) fn day(now: i64) -> String {
     chrono::DateTime::from_timestamp_millis(now).unwrap_or_default().format("%Y-%m-%d-%H%M%S").to_string()
 }
 
@@ -26,15 +26,18 @@ pub fn write(store: &Store, to: &Path) -> Result<()> {
     if store.is_locked() {
         return Err(Error::Broken("the key of the data can't be had, so there's nothing to write".into()));
     }
+    if let Some(at) = store.postgres() {
+        crate::moving::into_file(at, &half, key.as_ref())?;
+    }
     {
         // encrypted with the same key, if there's one
         let mut copy = connect(&half, key.as_ref(), false)?;
-        {
+        if store.postgres().is_none() {
             let db = store.db();
-            rusqlite::backup::Backup::new(&db, &mut copy)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
+            rusqlite::backup::Backup::new(db.file()?, copy.file_mut()?)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
         }
         // so that it's one file, whatever is done with it
-        copy.pragma_update(None, "journal_mode", "DELETE")?;
+        copy.file()?.pragma_update(None, "journal_mode", "DELETE")?;
         crate::store::renamed(&copy, true)?;
     }
     whole(&connect(&half, key.as_ref(), true)?, &half)?;
@@ -119,7 +122,7 @@ pub fn go_back(data: &Path, copy: &Path, by: Keys, now: i64) -> Result<String> {
     }
     // what's still in the other files goes into the one that's put aside. If its key can't be had these go along as they are
     if at.exists() && let Ok(db) = crypt::for_file(&at, by).and_then(|k| connect(&at, k.as_ref(), false)) {
-        db.pragma_update(None, "journal_mode", "DELETE")?;
+        db.file()?.pragma_update(None, "journal_mode", "DELETE")?;
     }
     let aside = format!("replaced-{}.db", day(now));
     let to = copy.file_name().unwrap_or_default().to_string_lossy();

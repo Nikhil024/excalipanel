@@ -9,6 +9,7 @@ use crate::error::{Error, checked};
 use crate::keys::{Key, Level, Meter};
 use crate::orgs::caller;
 use crate::policy::Right;
+use crate::sql::{OptionalExtension, params};
 use crate::{request, Service, new_id};
 use axum::body::Body;
 use axum::extract::State;
@@ -21,7 +22,6 @@ use excalidraw_rs::architecture::tools::{self, Narrow};
 use excalidraw_rs::architecture::{ChangeSet, DraftStatus, Graph, Id, Kind, Project};
 use excalidraw_rs::mcp::VERSIONS;
 use excalidraw_rs::model_tools::{self, DATA, Here, Planned};
-use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 

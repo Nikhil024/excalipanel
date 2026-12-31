@@ -16,6 +16,7 @@ use crate::mail::{self, Mail};
 use crate::orgs::{admin, another_admin, read, settings_of};
 use crate::policy::{Access, Role};
 use crate::saml::{self, Here, Provider, Said};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, print_of, request, secret};
 use axum::extract::{DefaultBodyLimit, Form, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -23,7 +24,6 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::Id;
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -681,7 +681,7 @@ impl Service {
     /// Lets everybody in again without it, for whoever runs the server, if nobody else can.
     pub fn lift_sso(&self, organization: &str) -> Result<()> {
         self.store.all(|t| {
-            if t.execute("UPDATE sso SET required = 0 WHERE organization = ? AND required", [organization])? == 0 {
+            if t.execute("UPDATE sso SET required = 0 WHERE organization = ? AND required <> 0", [organization])? == 0 {
                 return Err(Error::Conflict("Single sign-on isn't needed to get into this organization, or there's no such organization.".into()));
             }
             audit::by_server(t, organization, "sso.requirement-lifted", json!({}), self.now())
@@ -714,7 +714,7 @@ impl Service {
         let now = self.now();
         let due: Vec<Id> = {
             let db = self.store.db();
-            let q = "SELECT organization FROM sso WHERE active AND now ->> 'metadataUrl' IS NOT NULL AND COALESCE(looked, 0) <= ? LIMIT 20";
+            let q = "SELECT organization FROM sso WHERE active <> 0 AND now ->> 'metadataUrl' IS NOT NULL AND COALESCE(looked, 0) <= ? LIMIT 20";
             db.prepare_cached(q)?.query_map([now - DAY], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
         };
         for o in &due {
@@ -754,7 +754,7 @@ impl Service {
         }
         let now = self.now();
         self.store.all(|t| {
-            let all: Vec<Id> = t.prepare_cached("SELECT organization FROM sso WHERE active")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let all: Vec<Id> = t.prepare_cached("SELECT organization FROM sso WHERE active <> 0")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             let mut n = 0;
             for o in all {
                 let Some((p, _)) = in_use(t, &o)? else { continue };
@@ -924,7 +924,7 @@ async fn metadata(State(s): State<App>, Path(o): Path<String>) -> Result<Respons
 async fn by_address(State(s): State<App>, Query(mut q): Query<Asking>) -> Result<Response> {
     let email = q.remove("email").unwrap_or_default().trim().to_lowercase();
     let o = apart(move || {
-        let q = "SELECT d.organization FROM domains d JOIN sso x ON x.organization = d.organization AND x.active WHERE d.domain = ? AND d.proven IS NOT NULL ORDER BY x.required DESC, d.created LIMIT 1";
+        let q = "SELECT d.organization FROM domains d JOIN sso x ON x.organization = d.organization AND x.active <> 0 WHERE d.domain = ? AND d.proven IS NOT NULL ORDER BY x.required DESC, d.created LIMIT 1";
         let found: Option<Id> = s.store.db().query_row(q, [mail::domain_of(&email)], |r| r.get(0)).optional()?;
         found.ok_or_else(|| Error::Conflict("There's no single sign-on here for this address. Look whether it's the one you have at work, or sign in the other way.".into()))
     }).await?;

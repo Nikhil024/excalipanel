@@ -7,6 +7,7 @@ use crate::error::{Error, Result, checked};
 use crate::orgs::{LandscapeInfo, caller, role};
 use crate::policy::{Right, Role};
 use crate::Service;
+use crate::sql::{OptionalExtension, params};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
@@ -14,7 +15,6 @@ use axum::{Json, Router};
 use excalidraw_rs::architecture::search::Hit;
 use excalidraw_rs::architecture::shared::Delta;
 use excalidraw_rs::architecture::{Id, Kind, Model};
-use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -132,7 +132,7 @@ impl Service {
             }
             t.execute(
                 "INSERT INTO activity (landscape, item, what, day, user, count, last) VALUES (?, ?, 'view', ?, ?, 1, ?)
-                    ON CONFLICT DO UPDATE SET count = count + 1, last = excluded.last",
+                    ON CONFLICT (landscape, item, what, day, user) DO UPDATE SET count = activity.count + 1, last = excluded.last",
                 params![landscape, id, day_of(now), user, now],
             )?;
             Ok(())
@@ -156,13 +156,13 @@ impl Service {
                     for c in d.changes.iter().filter(|c| matches!(c.kind, Kind::Diagram | Kind::Flow) && c.after.is_some()) {
                         t.execute(
                             "INSERT INTO activity (landscape, item, what, day, user, count, last) VALUES (?, ?, 'change', ?, ?, 1, ?)
-                                ON CONFLICT DO UPDATE SET count = count + 1, last = max(last, excluded.last)",
+                                ON CONFLICT (landscape, item, what, day, user) DO UPDATE SET count = activity.count + 1, last = max(activity.last, excluded.last)",
                             params![landscape, c.id, day_of(time), user, time],
                         )?;
                     }
                 }
                 if n > 0 {
-                    t.execute("INSERT INTO counted (landscape, seq) VALUES (?, ?) ON CONFLICT DO UPDATE SET seq = excluded.seq", params![landscape, last])?;
+                    t.execute("INSERT INTO counted (landscape, seq) VALUES (?, ?) ON CONFLICT (landscape) DO UPDATE SET seq = excluded.seq", params![landscape, last])?;
                 }
                 Ok(n < 200)
             })?;
@@ -180,7 +180,7 @@ impl Service {
             t.execute(
                 "INSERT INTO activity (landscape, item, what, day, user, count, last)
                     SELECT landscape, item, what, ?1, '', sum(count), max(last) FROM activity WHERE day < ?2 AND day <> ?1 GROUP BY landscape, item, what
-                    ON CONFLICT DO UPDATE SET count = count + excluded.count, last = max(last, excluded.last)",
+                    ON CONFLICT (landscape, item, what, day, user) DO UPDATE SET count = activity.count + excluded.count, last = max(activity.last, excluded.last)",
                 params![BEFORE, before],
             )?;
             Ok(t.execute("DELETE FROM activity WHERE day < ? AND day <> ?", params![before, BEFORE])?)
@@ -234,7 +234,7 @@ impl Service {
                 };
                 debug_assert_eq!(c.organization, organization);
                 let q = "SELECT a.item, a.what = 'view', a.user, u.name, sum(a.count), max(a.last) FROM activity a LEFT JOIN users u ON u.id = a.user
-                    WHERE a.landscape = ? AND a.day BETWEEN ? AND ? GROUP BY a.item, a.what, a.user ORDER BY sum(a.count) DESC, u.name";
+                    WHERE a.landscape = ? AND a.day BETWEEN ? AND ? GROUP BY a.item, a.what, a.user, u.name ORDER BY sum(a.count) DESC, u.name NULLS FIRST, a.item, a.what, a.user";
                 let mut q = db.prepare_cached(q)?;
                 q.query_map(params![l.id, from, to], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?
             };
@@ -272,7 +272,7 @@ impl Service {
         let rows: Vec<(Id, Id, i64)> = {
             let db = self.store.db();
             let q = "SELECT a.landscape, a.item, max(a.last) FROM activity a JOIN landscapes l ON l.id = a.landscape
-                WHERE a.user = ?1 AND a.what = 'view' AND l.deleted IS NULL AND (?2 IS NULL OR l.organization = ?2) GROUP BY a.landscape, a.item ORDER BY max(a.last) DESC LIMIT 100";
+                WHERE a.user = ?1 AND a.what = 'view' AND l.deleted IS NULL AND (?2 IS NULL OR l.organization = ?2) GROUP BY a.landscape, a.item ORDER BY max(a.last) DESC, a.landscape, a.item LIMIT 100";
             let mut q = db.prepare_cached(q)?;
             q.query_map(params![user, organization], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?
         };

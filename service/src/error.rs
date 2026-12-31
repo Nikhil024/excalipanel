@@ -34,6 +34,8 @@ pub enum Error {
     Busy,
     /// The key that everything is encrypted with can't be had.
     Locked,
+    /// The database is somewhere else, and can't be reached. Has why for the log.
+    Away(String),
     /// Something here is broken. Has what for the log.
     Broken(String),
 }
@@ -57,7 +59,8 @@ impl From<Wrong> for Error {
 
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
-        Error::Broken(format!("the database: {e}"))
+        let why = format!("the database: {e}");
+        if crate::sql::is_away(&e) { Error::Away(why) } else { Error::Broken(why) }
     }
 }
 
@@ -91,6 +94,8 @@ impl Error {
             Error::TooMany => (StatusCode::TOO_MANY_REQUESTS, "too-many", s("Too many at once. Try again in a while.")),
             Error::Busy => (StatusCode::SERVICE_UNAVAILABLE, "busy", s("The same is still being done. Ask again in a moment.")),
             Error::Locked => (StatusCode::SERVICE_UNAVAILABLE, "locked", s("The data of this server is locked, as its key can't be had just now. Nothing is lost. Ask whoever runs the server.")),
+            // whether something was kept isn't known if it was being done just then
+            Error::Away(_) => (StatusCode::SERVICE_UNAVAILABLE, "away", s("The database of this server can't be reached just now. Ask again in a moment.")),
             Error::Broken(_) => (StatusCode::INTERNAL_SERVER_ERROR, "broken", s("Something went wrong on the server. Nothing was changed.")),
         }
     }
@@ -99,7 +104,7 @@ impl Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Error::Broken(e) => f.write_str(e),
+            Error::Broken(e) | Error::Away(e) => f.write_str(e),
             e => f.write_str(&e.told().2),
         }
     }
@@ -107,7 +112,7 @@ impl std::fmt::Display for Error {
 
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
-        if let Error::Broken(e) = &self {
+        if let Error::Broken(e) | Error::Away(e) = &self {
             eprintln!("error: {e}");
         }
         let (status, code, message) = self.told();

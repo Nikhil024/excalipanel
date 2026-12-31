@@ -10,6 +10,7 @@ use crate::orgs::{Caller, named, settings_of};
 use crate::policy::Right;
 use crate::shown::{Label, Shown, View};
 use crate::request::{self, Guest};
+use crate::sql::{OptionalExtension, Row, params};
 use crate::{Service, new_id, print_of, secret};
 use argon2::password_hash::{PasswordHash, SaltString};
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
@@ -19,7 +20,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::{DraftStatus, Id, Model, Project, Scope, redacted};
-use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -374,7 +374,7 @@ pub fn reach(s: &Service, gate: &Gate, token: &str, session: Option<&str>) -> Re
 }
 
 /// What a session for a link stands for: who that is, if they said so, and whether they know the password.
-fn said(db: &rusqlite::Connection, link: &str, session: &str, now: i64) -> Result<Option<(Option<String>, bool)>> {
+fn said(db: &crate::sql::Connection, link: &str, session: &str, now: i64) -> Result<Option<(Option<String>, bool)>> {
     let q = "SELECT who, password FROM link_sessions WHERE print = ? AND link = ? AND ends > ?";
     Ok(db.query_row(q, params![print_of(session), link, now], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
 }
@@ -685,7 +685,7 @@ impl Service {
         }
         let password = c.password.as_ref().map(|p| p.as_deref().filter(|p| !p.is_empty()).map(hashed).transpose()).transpose()?;
         self.store.all(|t| {
-            let set = |field: &str, v: &dyn rusqlite::ToSql| t.execute(&format!("UPDATE links SET {field} = ? WHERE landscape = ? AND id = ?"), params![v, landscape, id]);
+            let set = |field: &str, v: &dyn crate::sql::ToSql| t.execute(&format!("UPDATE links SET {field} = ? WHERE landscape = ? AND id = ?"), params![v, landscape, id]);
             if set("landscape", &landscape)? == 0 {
                 return Err(Error::NotFound);
             }

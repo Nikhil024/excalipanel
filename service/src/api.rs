@@ -194,7 +194,7 @@ async fn sign_in(State(s): State<App>, RawQuery(raw): RawQuery, Query(q): Query<
     if app.is_some() && !q.contains_key("with") {
         // from the app nobody has said yet how they'd like to sign in, if there's a choice
         let t = s.clone();
-        if apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active)", [], |r| r.get::<_, bool>(0))?)).await? {
+        if apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active <> 0)", [], |r| r.get::<_, bool>(0))?)).await? {
             return Ok(Redirect::to(&format!("/sign-in/choose?{}", raw.unwrap_or_default())).into_response());
         }
     }

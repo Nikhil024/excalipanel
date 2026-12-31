@@ -1,13 +1,14 @@
-//! The database: one file, by SQLite. What a landscape is now is its last checkpoint and each change since, so nothing that was
+//! The database: one file, by SQLite, or Postgres if that's set. What a landscape is now is its last checkpoint and each change since, so nothing that was
 //! acknowledged is ever half there, and any moment in the past can be made again.
 
 use crate::crypt::DataKey;
 use crate::error::{Error, Result};
 use crate::hex;
+use crate::sql::{Address, Connection, How, OptionalExtension, Transaction, params};
 use excalidraw_rs::architecture::shared::{Delta, DraftNews, VersionNews};
 use excalidraw_rs::architecture::{Id, Project};
 use excalidraw_rs::model::FileData;
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
+use rusqlite::OpenFlags;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -147,6 +148,8 @@ pub struct Store {
     key: Mutex<Option<DataKey>>,
     /// Its key can't be had, so there's nothing in `db`.
     locked: AtomicBool,
+    /// Where it is instead of in a file.
+    postgres: Option<Address>,
 }
 
 pub(crate) const ANOTHER_KEY: &str = "is no database, or it's encrypted with another key";
@@ -154,7 +157,7 @@ pub(crate) const ANOTHER_KEY: &str = "is no database, or it's encrypted with ano
 /// Opens a database, whatever is in it. That its key is the right one is known after this.
 pub fn connect(path: &Path, key: Option<&DataKey>, only_read: bool) -> Result<Connection> {
     let how = if only_read { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE };
-    let db = Connection::open_with_flags(path, how | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    let db = rusqlite::Connection::open_with_flags(path, how | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     db.busy_timeout(std::time::Duration::from_secs(10))?;
     if let Some(k) = key {
         // what's sorted goes nowhere but into memory
@@ -164,7 +167,12 @@ pub fn connect(path: &Path, key: Option<&DataKey>, only_read: bool) -> Result<Co
         Some(rusqlite::ErrorCode::NotADatabase) => Error::Broken(format!("{} {ANOTHER_KEY}", path.display())),
         _ => e.into(),
     })?;
-    Ok(db)
+    Ok(Connection::File(db))
+}
+
+/// One with nothing in it.
+fn nothing() -> Result<Connection> {
+    Ok(Connection::File(rusqlite::Connection::open_in_memory()?))
 }
 
 fn packed(b: &[u8]) -> Result<Vec<u8>> {
@@ -191,12 +199,22 @@ pub fn digest(b: &[u8]) -> String {
 impl Store {
     pub fn open(path: &Path, key: Option<DataKey>) -> Result<Store> {
         let db = opened(path, key.as_ref())?;
-        Ok(Store { db: Mutex::new(db), path: path.into(), key: Mutex::new(key), locked: AtomicBool::new(false) })
+        Ok(Store { db: Mutex::new(db), path: path.into(), key: Mutex::new(key), locked: AtomicBool::new(false), postgres: None })
+    }
+
+    /// One in Postgres. `path` is what the file with its key is next to, and copies of it. The key is only for these.
+    pub fn open_in(at: &Address, how: How, path: &Path, key: Option<DataKey>) -> Result<Store> {
+        let db = opened_in(at, how, path, key.as_ref())?;
+        Ok(Store { db: Mutex::new(db), path: path.into(), key: Mutex::new(key), locked: AtomicBool::new(false), postgres: Some(at.clone()) })
     }
 
     /// One that waits for its key.
-    pub fn shut(path: &Path) -> Result<Store> {
-        Ok(Store { db: Mutex::new(Connection::open_in_memory()?), path: path.into(), key: Mutex::default(), locked: AtomicBool::new(true) })
+    pub fn shut(path: &Path, postgres: Option<&Address>) -> Result<Store> {
+        Ok(Store { db: Mutex::new(nothing()?), path: path.into(), key: Mutex::default(), locked: AtomicBool::new(true), postgres: postgres.cloned() })
+    }
+
+    pub fn postgres(&self) -> Option<&Address> {
+        self.postgres.as_ref()
     }
 
     pub fn is_locked(&self) -> bool {
@@ -206,13 +224,16 @@ impl Store {
     /// Forgets the key, and all that was read with it. Whatever is asked of it from now on goes wrong.
     pub fn lock(&self) -> Result<()> {
         self.locked.store(true, Ordering::SeqCst);
-        *self.db() = Connection::open_in_memory()?;
+        *self.db() = nothing()?;
         *self.key.lock().unwrap_or_else(|e| e.into_inner()) = None;
         Ok(())
     }
 
     pub fn unlock(&self, key: Option<DataKey>) -> Result<()> {
-        *self.db() = opened(&self.path, key.as_ref())?;
+        *self.db() = match &self.postgres {
+            None => opened(&self.path, key.as_ref())?,
+            Some(a) => opened_in(a, How::Server, &self.path, key.as_ref())?,
+        };
         *self.key.lock().unwrap_or_else(|e| e.into_inner()) = key;
         self.locked.store(false, Ordering::SeqCst);
         Ok(())
@@ -230,18 +251,23 @@ impl Store {
 
 /// Copies a database as it is before it's brought up to date, so that the version before can be gone back to. Gives the name of the copy.
 fn kept_before(db: &Connection, path: &Path, key: Option<&DataKey>, at: usize) -> Result<String> {
-    let to = path.with_file_name(format!("before-{at}.db"));
-    let half = to.with_extension("half");
+    let half = path.with_file_name(format!("before-{at}.half"));
     let _ = std::fs::remove_file(&half);
     let mut copy = connect(&half, key, false)?;
-    rusqlite::backup::Backup::new(db, &mut copy)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
-    copy.pragma_update(None, "journal_mode", "DELETE")?;
+    rusqlite::backup::Backup::new(db.file()?, copy.file_mut()?)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
+    copy.file()?.pragma_update(None, "journal_mode", "DELETE")?;
     crate::backups::whole(&copy, &half)?;
     drop(copy);
+    named_before(path, key, at, &half)
+}
+
+/// Has such a copy, which is whole now, be the only one.
+fn named_before(path: &Path, key: Option<&DataKey>, at: usize, half: &Path) -> Result<String> {
+    let to = path.with_file_name(format!("before-{at}.db"));
     if key.is_some() {
         crate::crypt::copy_key(path, &to)?;
     }
-    std::fs::rename(&half, &to)?;
+    std::fs::rename(half, &to)?;
     // one is enough to go back, and each is as large as all there is
     for f in std::fs::read_dir(path.parent().unwrap_or(Path::new("."))).into_iter().flatten().flatten() {
         let n = f.file_name().to_string_lossy().into_owned();
@@ -263,6 +289,31 @@ pub fn older(path: &Path, key: Option<&DataKey>, steps: usize) -> Result<Connect
     up_to(path, key, &STEPS[..steps])
 }
 
+/// Makes a database with the tables of a step, and nothing in them.
+pub(crate) fn empty(path: &Path, key: Option<&DataKey>, step: usize) -> Result<Connection> {
+    let mut db = connect(path, key, false)?;
+    tables(&mut db, &STEPS[..step])?;
+    Ok(db)
+}
+
+/// Such a one that's in memory only, to see what there is in a step.
+pub(crate) fn sample(step: usize) -> Result<Connection> {
+    let mut db = nothing()?;
+    tables(&mut db, STEPS.get(..step).ok_or_else(|| Error::Broken("it's from a newer version of the server".into()))?)?;
+    Ok(db)
+}
+
+fn tables(db: &mut Connection, all: &[&str]) -> Result<()> {
+    let at = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
+    for (i, step) in all.iter().enumerate().skip(at) {
+        let t = db.transaction()?;
+        t.execute_batch(step)?;
+        t.file()?.pragma_update(None, "user_version", i as i64 + 1)?;
+        t.commit()?;
+    }
+    Ok(())
+}
+
 fn up_to(path: &Path, key: Option<&DataKey>, all: &[&str]) -> Result<Connection> {
     if let Some(dir) = path.parent() {
         excalidraw_rs::app::private_dir(dir)?;
@@ -275,17 +326,77 @@ fn up_to(path: &Path, key: Option<&DataKey>, all: &[&str]) -> Result<Connection>
         return Err(Error::Broken(format!("{} is from a newer version of the server", path.display())));
     }
     let before = if at > 0 && at < all.len() { Some(kept_before(&db, path, key, at).map_err(|e| Error::Broken(format!("there has to be a copy before the database is brought up to date, and that didn't work: {e}")))?) } else { None };
-    for (i, step) in all.iter().enumerate().skip(at) {
-        let t = db.transaction()?;
-        t.execute_batch(step)?;
-        t.pragma_update(None, "user_version", i as i64 + 1)?;
-        t.commit()?;
-    }
+    tables(&mut db, all)?;
     if all.len() > 5 {
         renamed(&db, false)?;
     }
     if let Some(b) = before {
-        db.execute("INSERT OR REPLACE INTO about (key, value) VALUES ('before', ?)", [b])?;
+        copied_before(&db, b)?;
+    }
+    Ok(db)
+}
+
+fn copied_before(db: &Connection, copy: String) -> Result<()> {
+    db.execute("INSERT INTO about (key, value) VALUES ('before', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [copy])?;
+    Ok(())
+}
+
+/// What a database in Postgres is made with first. It has how far it is, and a mark of the server that uses it.
+const FIRST: &str = "CREATE TABLE excalipanel (step BIGINT NOT NULL, mark TEXT);
+INSERT INTO excalipanel (step) VALUES (0);
+CREATE FUNCTION excalipanel_stays() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION USING MESSAGE = TG_ARGV[0], ERRCODE = 'integrity_constraint_violation'; END $$";
+
+/// How far a database in Postgres is. Nothing if there's none yet.
+pub(crate) fn step_of(db: &Connection) -> Result<Option<usize>> {
+    if db.query_row("SELECT to_regclass(quote_ident(current_schema()) || '.excalipanel') IS NULL", [], |r| r.get(0))? {
+        return Ok(None);
+    }
+    Ok(Some(db.query_row("SELECT step FROM excalipanel", [], |r| r.get::<_, i64>(0))? as usize))
+}
+
+/// Brings the tables in Postgres from one step to another, as a part of something larger. They're the same steps, in other words.
+pub(crate) fn steps_in(t: &Connection, from: Option<usize>, to: usize) -> Result<()> {
+    if from.is_none() {
+        t.postgres()?.raw(FIRST)?;
+    }
+    for step in STEPS.get(from.unwrap_or(0)..to).unwrap_or_default() {
+        t.execute_batch(step)?;
+    }
+    t.execute("UPDATE excalipanel SET step = ?", [to as i64])?;
+    Ok(())
+}
+
+/// Opens it in Postgres and brings it up to date.
+fn opened_in(at: &Address, how: How, path: &Path, key: Option<&DataKey>) -> Result<Connection> {
+    let mut db = Connection::to(at, how)?;
+    let (is, new) = (step_of(&db)?, STEPS.len());
+    match is {
+        Some(n) if n > new => return Err(Error::Broken(format!("{at} is from a newer version of the server"))),
+        None if path.with_file_name("server.db").exists() && how == How::Server => {
+            let file = path.with_file_name("server.db");
+            return Err(Error::Conflict(format!("There's data in {}, and none in {at}. Move it there first: excalipanel-server move --to and the address. Or put that file somewhere else, to begin with nothing", file.display())));
+        }
+        None if how != How::Server => return Err(Error::Bad(format!("There's no data in {at}"))),
+        Some(n) if n < new && how != How::Server => return Err(Error::Conflict(format!("{at} is from an older version of the server. Start this one once first"))),
+        Some(n) if n == new => {}
+        _ => {
+            let before = is.map(|n| {
+                let half = path.with_file_name(format!("before-{n}.half"));
+                crate::moving::into_file(at, &half, key)?;
+                named_before(path, key, n, &half)
+            }).transpose().map_err(|e| Error::Broken(format!("there has to be a copy before the database is brought up to date, and that didn't work: {e}")))?;
+            // all of them or none, as Postgres can also take back tables
+            let t = db.transaction()?;
+            steps_in(&t, is, new)?;
+            if let Some(b) = before {
+                copied_before(&t, b)?;
+            }
+            t.commit()?;
+        }
+    }
+    if how == How::Server {
+        db.postgres()?.has_it()?;
+        renamed(&db, false)?;
     }
     Ok(db)
 }
@@ -303,7 +414,7 @@ impl Store {
     /// Does several things together or not at all.
     pub fn all<T>(&self, f: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
         let mut db = self.db();
-        let t = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let t = db.transaction()?;
         let out = f(&t)?;
         t.commit()?;
         Ok(out)
@@ -410,7 +521,7 @@ impl Store {
 
 /// Gives a database a name, or another one if it has one and `anew`.
 pub fn renamed(db: &Connection, anew: bool) -> Result<()> {
-    let q = if anew { "INSERT OR REPLACE INTO about (key, value) VALUES ('name', ?)" } else { "INSERT OR IGNORE INTO about (key, value) VALUES ('name', ?)" };
+    let q = if anew { "INSERT INTO about (key, value) VALUES ('name', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value" } else { "INSERT OR IGNORE INTO about (key, value) VALUES ('name', ?)" };
     db.execute(q, [crate::new_id()])?;
     Ok(())
 }
