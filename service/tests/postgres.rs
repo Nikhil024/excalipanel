@@ -22,7 +22,7 @@ const ODD: [&str; 14] = ["", "it's", "''", "?", "$1 ?2 %s", "a\0b", "\0", "\u{1}
 
 macro_rules! needs_postgres {
     () => {
-        if std::env::var("EXCALIPANEL_TEST_DATABASE").is_err() {
+        if std::env::var("EXCALIPANEL_TEST_DATABASE").is_ok_and(|d| d.is_empty()) || std::env::var("EXCALIPANEL_TEST_DATABASE").is_err() {
             println!("not tried: EXCALIPANEL_TEST_DATABASE isn't set");
             return;
         }

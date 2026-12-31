@@ -915,11 +915,13 @@ fn with_a_past(amount: Amount) -> H {
     // and two more versions: something is taken away, something takes its place, and all is arranged
     let d = diagram(&h, "Inside the store");
     h.state_mut().show_diagram(&d.id);
-    let o = |name: &str| d.placements.values().find(|p| p.object == object(&h, name).id).unwrap().clone();
+    // where it runs has the same name, so it's looked for on the diagram
+    let m = model(&h);
+    let o = |name: &str| d.placements.values().find(|p| m.objects[&p.object].name == name).unwrap().clone();
     let (index, desk, orders, front) = (o("Goods index"), o("Range desk"), o("Order service"), o("Storefront"));
     let gone = d.edges.values().filter(|e| e.from == index.id || e.to == index.id).map(|e| Command::Hide { diagram: d.id.clone(), edge: e.id.clone() });
     let gone: Vec<Command> = gone.chain([Command::Unplace { diagram: d.id.clone(), placement: index.id.clone() }]).collect();
-    let store = object(&h, "Order service");
+    let store = m.objects[&orders.object].clone();
     assert!(h.state_mut().carry_out("Without the index", gone));
     h.state_mut().session_mut().unwrap().keep_version("Search moves out", "The goods index was hard to keep up to date, so the search of the catalogue does its work.");
     let new = Object { id: "search".into(), name: "Search".into(), caption: "Finds goods, also with typos".into(), kind: ObjectKind::App, parent: store.parent.clone(), domain: store.domain.clone(), ..Default::default() };

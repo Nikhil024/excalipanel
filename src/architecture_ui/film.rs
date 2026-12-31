@@ -152,7 +152,9 @@ fn best(all: &[&Moment]) -> Option<Id> {
     let diagrams: std::collections::BTreeSet<&Id> = all.iter().flat_map(|m| m.model.diagrams.keys()).collect();
     let score = |d: &Id| {
         let p: Vec<_> = all.iter().map(|m| prints(&m.model, d)).collect();
-        let changes: usize = p.windows(2).zip(&all[1..]).map(|(w, m)| difference(&m.model, d, &w[0], &w[1]).all()).sum();
+        // one that was made late is new as a whole then, which is no past to tell of
+        let first = p.iter().position(|p| !p.is_empty()).unwrap_or(p.len());
+        let changes: usize = p.windows(2).zip(&all[1..]).skip(first).map(|(w, m)| difference(&m.model, d, &w[0], &w[1]).all()).sum();
         // among those with as much, the one with more on it
         (changes, p.last().map_or(0, BTreeMap::len))
     };
