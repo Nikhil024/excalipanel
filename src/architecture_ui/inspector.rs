@@ -430,7 +430,8 @@ impl App {
             }
         }
         if o.kind != ObjectKind::Group {
-            let c = self.session().map(|s| s.model().counts(s.graph(), id)).unwrap_or_default();
+            // an instance has those of what it's an instance of
+            let c = self.session().map(|s| s.model().counts(s.graph(), &s.model().meant(&o).id)).unwrap_or_default();
             let (direct, lower) = (c.direct.to_string(), c.lower.to_string());
             let counts = crate::lang::fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &direct), ("lower", &lower)]);
             ui.label(RichText::new(counts).size(12.0).weak());

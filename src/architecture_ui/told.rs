@@ -54,6 +54,7 @@ impl App {
         let mut next = how;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
+            ui.set_min_height(28.0);
             ui.add(egui::Label::new(RichText::new(visual(&f.name)).size(15.0).strong()).truncate());
             ui.separator();
             for (v, icon, label) in [

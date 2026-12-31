@@ -217,10 +217,8 @@ fn place(
         };
         links.iter().enumerate().map(|(k, l)| links[k + 1..].iter().filter(|m| crosses(l, m)).count()).sum::<usize>()
     };
-    let mut best = (crossings(&rows), rows.clone());
-    for round in 0..12 {
-        let up = round % 2 == 0;
-        let order: Vec<usize> = if up { (1..count).collect() } else { (0..count.saturating_sub(1)).rev().collect() };
+    let sweep = |rows: &mut [Vec<usize>], up: bool, from: usize| {
+        let order: Vec<usize> = if up { (from.max(1)..count).collect() } else { (0..from.min(count.saturating_sub(1))).rev().collect() };
         for r in order {
             let other = if up { &rows[r - 1] } else { &rows[r + 1] };
             let key = |i: usize, k: usize| {
@@ -235,9 +233,31 @@ fn place(
             sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
             rows[r] = sorted.into_iter().map(|s| s.1).collect();
         }
+    };
+    let mut best = (crossings(&rows), rows.clone());
+    for round in 0..12 {
+        let up = round % 2 == 0;
+        sweep(&mut rows, up, if up { 0 } else { count });
         let c = crossings(&rows);
         if c < best.0 {
             best = (c, rows.clone());
+        }
+    }
+    // two that are the wrong way around keep everything above and below them so. Only for as many lines as one could follow anyhow
+    let mut better = links.len() <= 200;
+    while better && best.0 > 0 {
+        better = false;
+        for r in 0..count {
+            for k in 1..best.1[r].len() {
+                let mut rows = best.1.clone();
+                rows[r].swap(k - 1, k);
+                sweep(&mut rows, true, r + 1);
+                sweep(&mut rows, false, r);
+                let c = crossings(&rows);
+                if c < best.0 {
+                    (best, better) = ((c, rows), true);
+                }
+            }
         }
     }
     let rows = best.1;

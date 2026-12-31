@@ -31,6 +31,9 @@ const ROW: f32 = 46.0;
 impl App {
     /// Shows what an object needs, and what needs it.
     pub fn show_dependencies(&mut self, object: &str) {
+        // those of an instance are those of what it's an instance of
+        let meant = self.session().and_then(|s| Some(s.model().meant(s.model().objects.get(object)?).id.clone()));
+        let object = meant.as_deref().unwrap_or(object);
         self.turn_to(Page::Dependencies);
         let d = &mut self.architecture.dependencies;
         if let Some(f) = d.focus.replace(object.into()).filter(|f| f != object) {

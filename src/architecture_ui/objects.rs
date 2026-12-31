@@ -407,7 +407,11 @@ impl App {
                 return;
             }
             let on = chosen.has(&o.id);
-            let resp = ground(ui, r, &o.id, &format!("{}, {}", o.name, kind_word(o.kind)), on);
+            let word = match o.subtype.map(super::subtype_word) {
+                Some(w) => w,
+                None => kind_word(o.kind),
+            };
+            let resp = ground(ui, r, &o.id, &format!("{}, {word}", o.name), on);
             let name = [("name", o.name.as_str())];
             let word = if row.folds == Some(true) { fill("arch.fold", "Fold {name}", &name) } else { fill("arch.unfold", "Unfold {name}", &name) };
             if let Some(open) = row.folds

@@ -5,7 +5,7 @@ use super::inspector::{head, pick};
 use super::{App, ArchitectureDialog, fields};
 use crate::app::Dialog;
 use crate::architecture::view::key_place;
-use crate::architecture::{Command, Diagram, Id, Kind, Level, Link, Model, Object, ObjectKind, Subtype, Words, belongs_on, filled, suggested};
+use crate::architecture::{Command, Diagram, Kind, Level, Link, Model, Object, ObjectKind, Subtype, Words, belongs_on, filled, suggested};
 use crate::lang::{fill, t, visual};
 use crate::model::new_id;
 use crate::ui::{bad, first_button, icon_button, island};
@@ -223,14 +223,16 @@ impl App {
         }
     }
 
+    /// Whether there's an offer to fill the diagram in front, as it has nothing on it yet.
+    pub(crate) fn offers_to_fill(&self) -> bool {
+        let empty = |d: &Diagram| d.placements.is_empty() && d.drawing.is_empty() && d.under.is_empty();
+        let large = |d: &Diagram| matches!(d.level, Level::Landscape | Level::Deployment);
+        self.diagram().is_some_and(|d| large(&d) && empty(&d)) && !self.view && self.architecture.chooser.is_none() && !self.canvas.busy()
+    }
+
     /// Offers to fill a diagram that has nothing on it yet.
     pub(super) fn offer_to_fill(&mut self, ctx: &Context, left: f32, right: f32) {
-        let Some(d) = self.diagram() else { return };
-        let empty = |d: &Diagram| d.placements.is_empty() && d.drawing.is_empty() && d.under.is_empty();
-        let large = matches!(d.level, Level::Landscape | Level::Deployment);
-        if !large || !empty(&d) || self.view || self.architecture.chooser.is_some() || self.canvas.busy() {
-            return;
-        }
+        let Some(d) = self.diagram().filter(|_| self.offers_to_fill()) else { return };
         let n = self.left_off();
         let about = match d.level {
             Level::Landscape => t("arch.landscape_about", "A diagram of the whole landscape: the people and systems of all domains, and what's between them."),
@@ -285,7 +287,7 @@ impl App {
     }
 
     /// Whether going into something leads anywhere. A component only does once there's something in it.
-    pub(super) fn goes_in(&self, object: &str) -> bool {
+    pub(crate) fn goes_in(&self, object: &str) -> bool {
         let Some(s) = self.session() else { return false };
         let Some(o) = s.model().objects.get(object) else { return false };
         let of = s.model().meant(o);

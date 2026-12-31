@@ -123,6 +123,7 @@ impl App {
             return self.show_no_diagram(ctx, left, right);
         }
         let mut below = top + 46.0;
+        self.canvas.head = 88.0;
         if *self.session().map_or(&Showing::Current, |s| s.showing()) != Showing::Current {
             let room = ctx.content_rect().width() - left - right - 40.0;
             let strip = area("what is shown", Align2::LEFT_TOP, left + 12.0, below).show(ctx, |ui| {

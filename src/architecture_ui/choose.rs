@@ -218,8 +218,9 @@ impl App {
         let node = self.node_for(d, at).ok_or_else(gone)?;
         let o = instance_of(m, &of.id, &node, new_id()).ok_or_else(gone)?;
         let mut p = placement(d, &o, at);
-        // if it wasn't dropped there, it goes next to what's on the node
-        if frame_at(m, d, at).as_ref() != Some(&node)
+        // if it wasn't dropped there, or something is there already, it goes next to what's on the node
+        let taken = |o: &Placement| m.objects.get(&o.object).is_some_and(|x| x.kind != ObjectKind::Node) && (o.x - p.x).abs() < o.width.max(p.width) && (o.y - p.y).abs() < o.height.max(p.height);
+        if (frame_at(m, d, at).as_ref() != Some(&node) || d.placements.values().any(taken))
             && let Some(c) = room_in(m, d, &node, [p.width, p.height])
         {
             (p.x, p.y) = ((c[0] - p.width / 2.0).round(), (c[1] - p.height / 2.0).round());

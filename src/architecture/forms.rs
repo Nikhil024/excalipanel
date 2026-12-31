@@ -148,12 +148,15 @@ pub(super) fn form(s: Subtype, [x, y, w, h]: [f64; 4], curve: f64) -> Form {
     }
     let (r, b) = (x + w, y + h);
     let bar = 24.0;
+    // how far in the round corner is, so far down
+    let cut = |down: f64| if down < curve { curve * (1.0 - (down / curve).sqrt()).powi(2) } else { 0.0 };
     match s {
         Subtype::Database | Subtype::Cache => {
             let at = y + curve * 0.45;
-            let mut lines = vec![arc([x, at], [r, at], 13.0)];
+            let across = |at: f64| arc([x + cut(at - y), at], [r - cut(at - y), at], 13.0);
+            let mut lines = vec![across(at)];
             if s == Subtype::Cache {
-                lines.push(arc([x, at + 7.0], [r, at + 7.0], 13.0));
+                lines.push(across(at + 7.0));
             }
             let top = at + if s == Subtype::Cache { 20.0 } else { 13.0 } - y;
             Form { lines, top, ..Default::default() }
@@ -169,14 +172,14 @@ pub(super) fn form(s: Subtype, [x, y, w, h]: [f64; 4], curve: f64) -> Form {
         }
         Subtype::WebApp => {
             let line = |a: Pt, b: Pt| vec![a, b];
-            let mut lines = vec![line([x, y + bar], [r, y + bar])];
+            let mut lines = vec![line([x + cut(bar), y + bar], [r - cut(bar), y + bar])];
             lines.extend((0..3).map(|i| ring(x + 20.0 + 11.0 * f64::from(i), y + bar / 2.0, 3.0)));
             let (l, e) = (x + 58.0, r - 20.0);
             lines.push(vec![[l, y + 6.5], [e, y + 6.5], [e, y + bar - 6.5], [l, y + bar - 6.5], [l, y + 6.5]]);
             Form { lines, top: bar, ..Default::default() }
         }
         Subtype::DesktopApp | Subtype::CommandLine => {
-            let mut lines = vec![vec![[x, y + bar], [r, y + bar]]];
+            let mut lines = vec![vec![[x + cut(bar), y + bar], [r - cut(bar), y + bar]]];
             let (c, m) = (3.5, y + bar / 2.0);
             let at = |i: f64| r - 22.0 - 16.0 * i;
             lines.push(vec![[at(2.0) - c, m], [at(2.0) + c, m]]);
@@ -193,9 +196,9 @@ pub(super) fn form(s: Subtype, [x, y, w, h]: [f64; 4], curve: f64) -> Form {
             // a phone on its side
             let (side, m) = (22.0, y + h / 2.0);
             let lines = vec![
-                vec![[x + side, y], [x + side, b]],
+                vec![[x + side, y + cut(side)], [x + side, b - cut(side)]],
                 vec![[x + side / 2.0, m - 11.0], [x + side / 2.0, m + 11.0]],
-                vec![[r - side, y], [r - side, b]],
+                vec![[r - side, y + cut(side)], [r - side, b - cut(side)]],
                 ring(r - side / 2.0, m, 5.0),
             ];
             // it's further in than the curve of the corners
@@ -204,7 +207,7 @@ pub(super) fn form(s: Subtype, [x, y, w, h]: [f64; 4], curve: f64) -> Form {
         }
         Subtype::FileStorage => {
             let tab = x + (w * 0.4).min(110.0);
-            Form { lines: vec![vec![[tab, y], [tab + 12.0, y + 13.0], [r, y + 13.0]]], top: 13.0, ..Default::default() }
+            Form { lines: vec![vec![[tab, y], [tab + 12.0, y + 13.0], [r - cut(13.0), y + 13.0]]], top: 13.0, ..Default::default() }
         }
         _ => Form::default(),
     }

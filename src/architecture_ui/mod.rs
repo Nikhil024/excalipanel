@@ -230,7 +230,7 @@ pub(crate) fn kinds_for(level: crate::architecture::Level) -> Vec<crate::archite
     use crate::architecture::{Level, ObjectKind::*};
     match level {
         Level::Landscape | Level::Context => vec![Actor, System, Group],
-        Level::Code => vec![Code, Component, App, Store, Actor, System, Group],
+        Level::Code => vec![Code, Component, App, Store, System, Group],
         Level::Deployment => vec![Node, Infrastructure, Instance],
         Level::App => vec![App, Store, Actor, System, Group],
         Level::Component => vec![Component, App, Store, Actor, System, Group],
