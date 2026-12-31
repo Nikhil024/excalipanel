@@ -190,3 +190,12 @@ ul.plain small { margin-left: 6px; }
 @media (prefers-reduced-motion: reduce) {
   .shine.lit .line { animation: none; stroke-dasharray: none; }
 }
+
+.attached { max-width: 100%; border-radius: 8px; }
+.contract, .contract .inside { display: flex; flex-direction: column; gap: 8px; }
+.contract details { border-top: 1px solid var(--line); }
+.contract summary { padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+.contract .inside { padding: 0 0 8px 12px; }
+.contract .old { text-decoration: line-through; }
+.fields { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.fields .fields { padding-left: 14px; margin-top: 4px; border-left: 2px solid var(--line); }

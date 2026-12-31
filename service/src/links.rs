@@ -9,6 +9,7 @@ use crate::error::{Error, checked};
 use crate::orgs::{Caller, named, settings_of};
 use crate::policy::Right;
 use crate::shown::{Label, Shown, View};
+pub use crate::shown_written::Beside;
 use crate::request::{self, Guest};
 use crate::sql::{OptionalExtension, Row, params};
 use crate::{Service, new_id, print_of, secret};
@@ -58,6 +59,12 @@ pub enum Source {
     Draft(Id),
 }
 
+/// Whether a link also has what's written next to the objects, and the files of documents. Those of before have neither.
+pub const MORE: &str = "
+ALTER TABLE links ADD COLUMN written INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE links ADD COLUMN files INTEGER NOT NULL DEFAULT 0;
+";
+
 pub struct Link {
     pub id: Id,
     pub landscape: Id,
@@ -66,6 +73,7 @@ pub struct Link {
     pub name: String,
     pub what: Scope,
     pub inside: bool,
+    pub beside: Beside,
     pub source: Source,
     /// The names that it has for records are made with it.
     salt: String,
@@ -81,7 +89,7 @@ pub struct Link {
 }
 
 const FIELDS: &str = "k.id, k.landscape, l.organization, k.name, k.what, k.inside, k.source, k.salt, k.password, k.hosts, k.ends, k.created,
-    (SELECT u.name FROM names u WHERE u.id = k.made_by), k.gone FROM links k JOIN landscapes l ON l.id = k.landscape AND l.deleted IS NULL";
+    (SELECT u.name FROM names u WHERE u.id = k.made_by), k.gone, k.written, k.files FROM links k JOIN landscapes l ON l.id = k.landscape AND l.deleted IS NULL";
 
 fn read<T: serde::de::DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<T> {
     let s: String = r.get(i)?;
@@ -104,6 +112,7 @@ fn link(r: &Row) -> rusqlite::Result<Link> {
         created: r.get(11)?,
         made_by: r.get(12)?,
         gone: r.get(13)?,
+        beside: Beside { written: r.get(14)?, files: r.get(15)? },
     })
 }
 
@@ -167,6 +176,7 @@ impl IntoResponse for Shut {
 struct Kept {
     seq: u64,
     inside: bool,
+    beside: Beside,
     embeds: bool,
     shown: Arc<Shown>,
 }
@@ -355,7 +365,7 @@ pub fn reach(s: &Service, gate: &Gate, token: &str, session: Option<&str>) -> Re
     let (seq, found) = s.hub.look(&l.landscape, |x| (x.seq, model_of(x.project(), &l.source)))?;
     let (m, label) = found?;
     let embeds = !l.hosts.is_empty();
-    let there = || held(&gate.shown).get(&l.id).filter(|k| (k.seq, k.inside, k.embeds) == (seq, l.inside, embeds)).map(|k| k.shown.clone());
+    let there = || held(&gate.shown).get(&l.id).filter(|k| (k.seq, k.inside, k.beside, k.embeds) == (seq, l.inside, l.beside, embeds)).map(|k| k.shown.clone());
     if let Some(x) = there() {
         return Ok((l, x));
     }
@@ -363,13 +373,13 @@ pub fn reach(s: &Service, gate: &Gate, token: &str, session: Option<&str>) -> Re
     if let Some(x) = there() {
         return Ok((l, x));
     }
-    let x = Arc::new(Shown::new(&m, &l.what, l.inside, label, embeds, &l.salt).ok_or(Shut::Gone(PART_GONE))?);
+    let x = Arc::new(Shown::with(&m, &l.what, l.inside, l.beside, label, embeds, &l.salt).ok_or(Shut::Gone(PART_GONE))?);
     let mut all = held(&gate.shown);
     // what's kept besides what's sent takes about three times as much
     if all.len() >= 64 || all.values().map(|k| 4 * k.shown.json.len()).sum::<usize>() + 4 * x.json.len() > KEPT {
         all.clear();
     }
-    all.insert(l.id.clone(), Kept { seq, inside: l.inside, embeds, shown: x.clone() });
+    all.insert(l.id.clone(), Kept { seq, inside: l.inside, beside: l.beside, embeds, shown: x.clone() });
     Ok((l, x))
 }
 
@@ -484,6 +494,12 @@ pub struct NewLink {
     pub what: Scope,
     #[serde(default)]
     pub inside: bool,
+    /// Also the contracts, channels and documents that are about what it shows.
+    #[serde(default)]
+    pub written: bool,
+    /// Also the files that are attached to these documents.
+    #[serde(default)]
+    pub files: bool,
     #[serde(default = "live")]
     pub source: Source,
     #[serde(default)]
@@ -506,6 +522,8 @@ fn live() -> Source {
 pub struct ChangedLink {
     name: Option<String>,
     inside: Option<bool>,
+    written: Option<bool>,
+    files: Option<bool>,
     #[serde(default, deserialize_with = "given")]
     password: Option<Option<String>>,
     hosts: Option<Vec<String>>,
@@ -523,6 +541,10 @@ pub struct LinkInfo {
     /// What that's called now, if it's still there.
     pub what_name: Option<String>,
     pub inside: bool,
+    /// Whether it also has the contracts, channels and documents that are about what it shows.
+    pub written: bool,
+    /// Whether it also has the files that are attached to these documents.
+    pub files: bool,
     pub source: Source,
     pub source_name: Option<String>,
     pub password: bool,
@@ -580,6 +602,8 @@ impl Service {
             what: l.what,
             what_name,
             inside: l.inside,
+            written: l.beside.written,
+            files: l.beside.files,
             source: l.source,
             source_name,
             password: l.password.is_some(),
@@ -634,7 +658,7 @@ impl Service {
         let (m, label) = self.hub.look(landscape, |x| model_of(x.project(), &n.source))?.map_err(|_| Error::Bad("The version or proposal isn't there, or it's closed.".into()))?;
         let there = what_name(&m, &n.what).ok_or_else(|| Error::Bad("What the link is to show isn't there.".into()))?;
         let salt = secret();
-        let shown = Shown::new(&m, &n.what, n.inside, label, !hosts.is_empty(), &salt).ok_or_else(|| Error::Bad("There can't be a link to that.".into()))?;
+        let shown = Shown::with(&m, &n.what, n.inside, Beside { written: n.written, files: n.written && n.files }, label, !hosts.is_empty(), &salt).ok_or_else(|| Error::Bad("There can't be a link to that.".into()))?;
         let view = n.view.as_ref().map(|v| shown.fragment(v)).transpose()?.unwrap_or_default();
         let name = if n.name.trim().is_empty() { there.clone() } else { n.name.clone() };
         let token = secret();
@@ -644,8 +668,8 @@ impl Service {
                 return Err(Error::Conflict(format!("There are {MOST} links already. Revoke some that nobody needs any more.")));
             }
             t.execute(
-                "INSERT INTO links (id, landscape, print, salt, name, what, inside, source, password, hosts, ends, made_by, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                params![id, landscape, print_of(&token), salt, named(&name)?, serde_json::to_string(&n.what)?, n.inside, serde_json::to_string(&n.source)?, password, serde_json::to_string(&hosts)?, n.ends, by.user, self.now()],
+                "INSERT INTO links (id, landscape, print, salt, name, what, inside, source, password, hosts, ends, made_by, created, written, files) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                params![id, landscape, print_of(&token), salt, named(&name)?, serde_json::to_string(&n.what)?, n.inside, serde_json::to_string(&n.source)?, password, serde_json::to_string(&hosts)?, n.ends, by.user, self.now(), n.written, n.written && n.files],
             )?;
             Ok(())
         })?;
@@ -694,6 +718,12 @@ impl Service {
             }
             if let Some(i) = &c.inside {
                 set("inside", i)?;
+            }
+            if let Some(w) = &c.written {
+                set("written", w)?;
+            }
+            if let Some(f) = &c.files {
+                set("files", f)?;
             }
             if let Some(h) = &hosts {
                 set("hosts", &serde_json::to_string(h)?)?;
@@ -797,7 +827,7 @@ async fn view(State(s): State<App>, method: Method, headers: HeaderMap, Path((l,
         let k = s.link(&l, &i)?;
         let gone = |_| Error::Conflict("What this link shows isn't there any more.".into());
         let (m, label) = s.hub.look(&l, |x| model_of(x.project(), &k.source))?.map_err(gone)?;
-        let x = Shown::new(&m, &k.what, k.inside, label, false, &k.salt).ok_or_else(|| Error::Conflict("What this link shows isn't there any more.".into()))?;
+        let x = Shown::with(&m, &k.what, k.inside, k.beside, label, false, &k.salt).ok_or_else(|| Error::Conflict("What this link shows isn't there any more.".into()))?;
         Ok(Json(json!({ "fragment": x.fragment(&body::<View>(&b)?)? })))
     }).await
 }

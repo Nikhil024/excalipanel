@@ -38,6 +38,10 @@ pub struct Known {
     pub id: Id,
     pub name: String,
     pub what_name: Option<String>,
+    #[serde(default)]
+    pub written: bool,
+    #[serde(default)]
+    pub files: bool,
     pub source: Source,
     pub source_name: Option<String>,
     pub password: bool,
@@ -54,6 +58,10 @@ struct Form {
     name: String,
     what: Option<Scope>,
     inside: bool,
+    /// Without what's written next to the objects.
+    bare: bool,
+    /// With the files of documents.
+    files: bool,
     source: Source,
     password: String,
     days: Option<i64>,
@@ -257,6 +265,18 @@ impl App {
         if matches!(what, Scope::Diagram(_) | Scope::Flow(_)) {
             ui.checkbox(&mut f.inside, t("arch.link_inside", "Also what's inside of the things on it"));
         }
+        let (has, files) = self.session().map(|s| &s.project().model).map_or((false, false), |m| {
+            (!(m.contracts.is_empty() && m.channels.is_empty() && m.documents.is_empty()), m.documents.values().any(|d| !d.attachments.is_empty()))
+        });
+        if has {
+            let mut with = !f.bare;
+            if ui.checkbox(&mut with, t("arch.link_written", "Also the documents, contracts and channels that are about it")).changed() {
+                f.bare = !with;
+            }
+            if with && files {
+                ui.checkbox(&mut f.files, t("arch.link_files", "Also the files attached to these documents"));
+            }
+        }
         let mut sources = vec![(Source::Live, t("arch.link_live", "How it is now, and each change to it").to_string())];
         if let Some(p) = self.session().map(|s| s.project()) {
             sources.extend(p.versions.iter().rev().map(|v| (Source::Version(v.id.clone()), fill("arch.link_version", "The version {name}, which stays as it is", &[("name", &v.name)]))));
@@ -289,10 +309,17 @@ impl App {
         ui.horizontal(|ui| {
             if ui.add_enabled_ui(!busy, |ui| first_button(ui, t("arch.make_link", "Make the link"), vec2(110.0, 28.0)).clicked()).inner {
                 let hosts: Vec<&str> = f.hosts.split([',', ' ']).filter(|h| !h.is_empty()).collect();
-                let v = json!({
+                let mut v = json!({
                     "name": f.name, "what": what, "inside": f.inside, "source": f.source, "password": Some(&f.password).filter(|p| !p.is_empty()),
                     "hosts": hosts, "ends": f.days.map(|d| now_ms() + d * DAY),
                 });
+                // a server that doesn't know these yet would refuse them
+                if has && !f.bare {
+                    v["written"] = json!(true);
+                    if f.files {
+                        v["files"] = json!(true);
+                    }
+                }
                 self.make_link(&ctx, v, view.filter(|_| !f.from_start));
             }
             keep = !ui.button(t("arch.back", "Back")).clicked();
@@ -338,6 +365,8 @@ impl App {
                     (Some(w), _) => w.clone(),
                 }];
                 about.extend(l.source_name.clone());
+                about.extend(l.written.then(|| t("arch.link_with", "with documents, contracts and channels").to_string()));
+                about.extend(l.files.then(|| t("arch.link_with_files", "with files").to_string()));
                 if l.password {
                     about.push(t("arch.with_password", "with a password").into());
                 }

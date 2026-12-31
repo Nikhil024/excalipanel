@@ -67,6 +67,8 @@ pub struct ContractsPage {
     pub against: Option<Against>,
     pub(super) read: Option<(ContractKind, String, Read)>,
     pub(super) compared: Option<(Arc<Contract>, Against, Arc<Result<Comparison, Trouble>>)>,
+    /// Versions with another text of one, for a contract and a state.
+    pub(super) others: Option<((Id, u64, u64), Vec<(Against, String)>)>,
     pub(super) lines: Option<(String, Vec<String>)>,
 }
 
@@ -737,18 +739,35 @@ impl App {
     // ---------------------------------------------------------------------- what changed
 
     /// What it can be compared with: versions that have another text of it, and how it is now if something else is shown.
-    fn contract_versions(&self, c: &Contract) -> Vec<(Against, String)> {
+    fn contract_versions(&mut self, c: &Contract) -> Vec<(Against, String)> {
         let Some(s) = self.session() else { return vec![] };
-        let other = |m: &crate::architecture::Model| m.contracts.get(&c.id).is_some_and(|x| x.text != c.text && !x.is_empty());
-        let mut out = vec![];
-        if *s.showing() != Showing::Current && other(s.current()) {
-            out.push((Against::Now, t("arch.how_it_is_now", "How it is now").to_string()));
-        }
-        let versions = s.project().versions.iter().rev().filter(|v| other(&v.model));
-        out.extend(versions.map(|v| (Against::Version(v.id.clone()), format!("{}, {}", v.name, super::history::when(v.time)))));
+        let key = (c.id.clone(), s.number(), s.state());
+        let known = self.architecture.contracts.others.as_ref().filter(|o| o.0 == key).map(|o| o.1.clone());
+        let mut out = known.unwrap_or_else(|| {
+            let out = self.other_texts(c);
+            self.architecture.contracts.others = Some((key, out.clone()));
+            out
+        });
         if let Some(a @ Against::File { name, .. }) = &self.architecture.contracts.against {
             out.push((a.clone(), name.clone()));
         }
+        out
+    }
+
+    fn other_texts(&self, c: &Contract) -> Vec<(Against, String)> {
+        let Some(s) = self.session() else { return vec![] };
+        let other = |m: &crate::architecture::Model| m.contracts.get(&c.id).is_some_and(|x| x.text != c.text && !x.is_empty());
+        let mut out = vec![];
+        // a version is only held against those before it, so that what's added isn't told as removed
+        let before = match s.showing() {
+            Showing::Version(id) => s.project().versions.iter().position(|v| v.id == *id).unwrap_or(0),
+            _ => s.project().versions.len(),
+        };
+        if matches!(s.showing(), Showing::Draft(_)) && other(s.current()) {
+            out.push((Against::Now, t("arch.how_it_is_now", "How it is now").to_string()));
+        }
+        let versions = s.project().versions.iter().take(before).rev().filter(|v| other(&v.model));
+        out.extend(versions.map(|v| (Against::Version(v.id.clone()), format!("{}, {}", v.name, super::history::when(v.time)))));
         out
     }
 

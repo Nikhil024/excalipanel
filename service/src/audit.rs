@@ -221,9 +221,11 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["landscapes", "*", "imports", "check"]) => Look("landscape.read"),
         ("POST", ["landscapes", "*", "copy" | "duplicate"]) => Do("landscape.copied"),
         ("POST", ["landscapes", "*", "copy", "preview"]) => Look("landscape.read"),
+        ("POST", ["landscapes", "*", "contracts", "*", "compare"]) => Look("landscape.read"),
         ("POST", ["landscapes", "*", "views"]) => Look("diagram.opened"),
         // where somebody is just now is told to others and never kept, and images are a part of the change that shows them
-        (_, ["landscapes", "*", "presence" | "images", ..]) => Skip,
+        (_, ["landscapes", "*", "presence" | "images", ..]) | ("PUT", ["landscapes", "*", "files", ..]) => Skip,
+        ("GET", ["landscapes", "*", "files", ..]) => Look("landscape.read"),
 
         ("GET", ["landscapes", "*", "links", ..]) | ("POST", ["landscapes", "*", "links", "*", "view"]) => Skip,
         ("POST", ["landscapes", "*", "links"]) => Do("link.created"),

@@ -4,7 +4,7 @@
 use super::wire::{self, Queue, Sender, queue};
 use super::{Account, Asked, Info, Trouble, trouble};
 use crate::architecture::shared::{Delta, Overlap, Request};
-use crate::architecture::{Id, Project};
+use crate::architecture::{Id, Project, SCHEMA};
 use crate::model::FileData;
 use egui::Context;
 use serde_json::{Value, json};
@@ -122,7 +122,7 @@ impl Shared {
             self.whole().await?;
             self.anew.store(false, Ordering::Relaxed);
         }
-        let url = format!("{}/api{}?after={}&as={}&of={}", self.account.server, self.path("/events"), self.seq.load(Ordering::Relaxed), self.at, held(&self.of));
+        let url = format!("{}/api{}?reads={SCHEMA}&after={}&as={}&of={}", self.account.server, self.path("/events"), self.seq.load(Ordering::Relaxed), self.at, held(&self.of));
         let away = |e: String| Trouble::Away(format!("The server can't be reached: {e}"));
         let mut lines = match wire::listen(&Asked { account: &self.account, method: "GET", url, body: None }).await.map_err(away)? {
             Ok(l) => l,
@@ -240,7 +240,11 @@ impl Shared {
             }
             Out::PutImage(f) => {
                 let Some(b) = f.bytes() else { return Ok(()) };
-                match self.account.send("PUT", &self.path(&format!("/images/{}", f.id)), Some((&f.mime_type, &b)), 120).await {
+                // what isn't a picture is attached to something. An older server has no place for that, and refuses what it's attached to
+                let picture = f.mime_type.starts_with("image/");
+                let done = self.account.send("PUT", &self.path(&format!("/{}/{}", if picture { "images" } else { "files" }, f.id)), Some((&f.mime_type, &b)), 120).await;
+                match done {
+                    Err(Trouble::NotThere) if !picture => Ok(()),
                     // if it's needed, the request that shows it is refused, and that's told
                     Err(Trouble::No(..)) | Ok(_) => Ok(()),
                     Err(e) => {
@@ -319,7 +323,7 @@ impl Shared {
 /// All of a landscape but for its images, the number of its last change, and what the server's database is called.
 pub async fn fetch(a: &Account, landscape: &str) -> Result<(Project, u64, String), Trouble> {
     let odd = || Trouble::Away("The server gave an answer that makes no sense".into());
-    let mut v = a.ask("GET", &format!("/landscapes/{landscape}/project"), None).await?;
+    let mut v = a.ask("GET", &format!("/landscapes/{landscape}/project?reads={SCHEMA}"), None).await?;
     let p: Project = serde_json::from_value(v["project"].take()).map_err(|_| odd())?;
     Ok((p, v["seq"].as_u64().ok_or_else(odd)?, v["of"].as_str().unwrap_or_default().into()))
 }

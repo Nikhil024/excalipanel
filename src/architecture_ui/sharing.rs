@@ -392,7 +392,13 @@ impl App {
                 Said::NoImage(id) => {
                     x.images.remove(&id);
                 }
-                Said::Image(f) => {
+                Said::Image(mut f) => {
+                    // what isn't a picture says what it is by its name
+                    if let Some(name) = p.session.project().attached_name(&f.id)
+                        && let Some(b) = f.bytes()
+                    {
+                        *f = crate::model::FileData { id: f.id.clone(), ..crate::model::FileData::from_bytes(crate::architecture::documents::type_of(&name, &b), &b) };
+                    }
                     let f = Arc::new(*f);
                     p.session.add_files(&[(f.id.clone(), f)].into_iter().collect());
                     x.kept = None;
@@ -920,7 +926,9 @@ impl App {
             let used: BTreeSet<Id> = images_of(&project.model).into_iter().collect();
             for id in used {
                 if let Some(f) = image(&b, &l, &id).await? {
-                    project.files.insert(id, Arc::new(f));
+                    // what isn't a picture says what it is by its name
+                    let typed = project.attached_name(&id).zip(f.bytes()).map(|(n, b)| crate::model::FileData { id: id.clone(), ..crate::model::FileData::from_bytes(crate::architecture::documents::type_of(&n, &b), &b) });
+                    project.files.insert(id, Arc::new(typed.unwrap_or(f)));
                 }
             }
             Ok(Opened { project, seq, of, info })

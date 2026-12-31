@@ -60,6 +60,9 @@ struct Finding {
     count: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     limit: Option<u32>,
+    /// The channel that it's about, if it's about one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    channel: Option<Part>,
     /// Who looks after it.
     #[serde(skip_serializing_if = "Option::is_none")]
     team: Option<Part>,
@@ -79,6 +82,7 @@ fn told(m: &Model, f: findings::Finding) -> Finding {
         objects: f.objects.iter().map(|o| part(Kind::Object, o)).collect(),
         count: counted.then_some(f.count),
         limit: counted.then_some(f.limit),
+        channel: f.channel.as_ref().map(|c| part(Kind::Channel, c)),
         team: f.team.as_ref().map(|t| part(Kind::Team, t)),
         left: f.left.map(|l| LeftAsItIs { reason: l.reason, author: l.author, time: l.time }),
         connections: f.connections,

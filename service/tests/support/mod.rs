@@ -426,7 +426,7 @@ impl User {
     }
 
     pub fn open(&self, landscape: &str) -> Copy {
-        let v = self.get(&format!("/landscapes/{landscape}/project")).ok();
+        let v = self.get(&format!("/landscapes/{landscape}/project?reads=3")).ok();
         Copy { user: self.clone(), landscape: landscape.into(), seq: v["seq"].as_u64().unwrap(), p: serde_json::from_value(v["project"].clone()).unwrap() }
     }
 
@@ -436,7 +436,7 @@ impl User {
 
     /// Listens to what happens after a change.
     pub fn listen(&self, landscape: &str, after: u64) -> Events {
-        follow(&format!("{}/api/landscapes/{landscape}/events?after={after}", self.address), Some(("authorization", format!("Bearer {}", self.token))))
+        follow(&format!("{}/api/landscapes/{landscape}/events?after={after}&reads=3", self.address), Some(("authorization", format!("Bearer {}", self.token))))
     }
 }
 

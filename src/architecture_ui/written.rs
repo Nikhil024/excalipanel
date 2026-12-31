@@ -95,7 +95,7 @@ impl App {
         area.show_rows(ui, ROW, rows.len(), |ui, seen| {
             for l in &rows[seen] {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, ROW), Sense::hover());
-                let resp = ground(ui, r, &l.id, &format!("{}, {}", l.name, l.word), chosen == Some(&l.id));
+                let resp = ground(ui, r, &l.id, &if l.word.is_empty() { l.name.clone() } else { format!("{}, {}", l.name, l.word) }, chosen == Some(&l.id));
                 let v = ui.visuals();
                 let line = |top: f32, bottom: f32, right: f32| Rect::from_min_max(pos2(r.left() + 32.0, r.top() + top), pos2(r.right() - right, r.top() + bottom));
                 icons::paint(ui.painter(), square(r.left() + 16.0, r, 16.0), l.icon, accent(v.dark_mode), 1.2);

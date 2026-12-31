@@ -22,6 +22,8 @@ pub struct Naming {
     /// What it was made for: what's typed, and which state of the project.
     of: (String, u64),
     list: Vec<Candidate>,
+    /// Of each of these.
+    icons: Vec<&'static str>,
     at: usize,
     /// What was typed when somebody closed it. It stays closed for that.
     shut: Option<String>,
@@ -124,7 +126,8 @@ impl App {
         }
         let shut = n.shut.clone().filter(|s| of.0.starts_with(s.as_str()));
         let list = if shut.is_some() { vec![] } else { mentions::candidates(s.model(), &of.0, own, MOST) };
-        self.architecture.naming = Naming { field: Some(field), typed, of, list, at: 0, shut, rect: None };
+        let icons = list.iter().map(|c| icon_of(s.model(), c.kind, &c.id)).collect();
+        self.architecture.naming = Naming { field: Some(field), typed, of, list, icons, at: 0, shut, rect: None };
     }
 
     fn name_it(&mut self, ctx: &Context, field: egui::Id, text: &mut String, c: &Candidate) {
@@ -136,7 +139,6 @@ impl App {
 
     /// The list below what's typed. Gives what was clicked.
     fn names_list(&mut self, ctx: &Context, at: egui::Pos2) -> Option<Candidate> {
-        let Some(m) = self.session().map(|s| s.model().clone()) else { return None };
         let n = &mut self.architecture.naming;
         let mut clicked = None;
         let height = n.list.len() as f32 * ROW + 12.0;
@@ -149,7 +151,7 @@ impl App {
             egui::Frame::popup(ui.style()).inner_margin(6).show(ui, |ui| {
                 ui.set_width(WIDTH - 12.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for (i, c) in n.list.iter().enumerate() {
+                for (i, (c, icon)) in n.list.iter().zip(&n.icons).enumerate() {
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                     let word = super::history::kind_word(c.kind);
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, i == n.at, format!("{}, {word}", c.name)));
@@ -157,7 +159,7 @@ impl App {
                     if i == n.at || resp.hovered() {
                         ui.painter().rect_filled(r, 5.0, if i == n.at { v.widgets.active.bg_fill } else { v.widgets.inactive.bg_fill });
                     }
-                    icons::paint(ui.painter(), super::objects::square(r.left() + 13.0, r, 15.0), icon_of(&m, c.kind, &c.id), accent(v.dark_mode), 1.2);
+                    icons::paint(ui.painter(), super::objects::square(r.left() + 13.0, r, 15.0), icon, accent(v.dark_mode), 1.2);
                     let about = if c.within.is_empty() { word.to_string() } else { c.within.clone() };
                     let room = r.with_min_x(r.left() + 28.0).with_max_x(r.right() - 6.0);
                     let w = super::table::cell(ui.painter(), room, &visual(&c.name), v.text_color(), 13.0);

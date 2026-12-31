@@ -40,6 +40,7 @@ pub mod releases;
 pub mod request;
 pub mod saml;
 pub mod shown;
+mod shown_written;
 pub mod sql;
 pub mod sso;
 pub mod store;

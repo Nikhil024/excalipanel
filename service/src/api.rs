@@ -15,7 +15,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::shared::Request;
-use excalidraw_rs::architecture::{Id, Project, Scope};
+use excalidraw_rs::architecture::{Id, Project, SCHEMA, Scope};
 use excalidraw_rs::model::FileData;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -87,6 +87,7 @@ pub fn router(s: App) -> Router {
         .route("/landscapes/{l}/events", get(events))
         .route("/landscapes/{l}/requests", post(ask))
         .route("/landscapes/{l}/images/{i}", get(image).put(put_image))
+        .route("/landscapes/{l}/files/{i}", get(attached).put(put_attached))
         .route("/landscapes/{l}/export", get(export))
         .route("/landscapes/{l}/file", get(file))
         .route("/landscapes/{l}/presence", post(presence))
@@ -399,11 +400,25 @@ async fn delete_landscape(State(s): State<App>, method: Method, headers: HeaderM
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Which version of a project's file an app reads. Those of before the third don't say.
+fn reads(q: &Asking) -> u64 {
+    q.get("reads").and_then(|r| r.parse().ok()).unwrap_or(2)
+}
+
+/// Says why an app can't have a landscape, in place of sending it what it can't read.
+fn readable(p: &excalidraw_rs::architecture::Project, reads: u64) -> Result<()> {
+    match p.schema() {
+        n if n > reads => Err(Error::Conflict("There are contracts, channels or documents in this landscape, which this version of the app doesn't know. Get the newer version, or open it in a browser. What you did here and isn't sent yet stays on this computer.".into())),
+        _ => Ok(()),
+    }
+}
+
 /// All of a landscape but for its images, and the number of its last change.
-async fn project(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Response> {
+async fn project(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<Asking>) -> Result<Response> {
     on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
     apart(move || {
         let (p, seq) = s.hub.look(&l, |x| (x.project().clone(), x.seq))?;
+        readable(&p, reads(&q))?;
         let project = String::from_utf8(store::to_json(&p)?).expect("JSON is text");
         let images = serde_json::to_string(&s.store.image_prints(&l)?.into_iter().map(|i| i.0).collect::<Vec<_>>())?;
         Ok(([(header::CONTENT_TYPE, "application/json")], format!("{{\"seq\":{seq},\"of\":\"{}\",\"images\":{images},\"project\":{project}}}", s.store.name()?)).into_response())
@@ -437,6 +452,48 @@ async fn put_image(State(s): State<App>, method: Method, headers: HeaderMap, Pat
     }
     apart(move || {
         let mut f = FileData::from_bytes(&mime, &body);
+        f.id = i;
+        s.store.put_image(&l, &f)
+    }).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Types of files that a browser does nothing with but show them, if it shows them at all. Everything else is only bytes.
+const HARMLESS: [&str; 7] = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "application/pdf", "text/plain"];
+
+/// What's attached to a document, to be saved. It's never shown as a page of this server, whatever is in it.
+async fn attached(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, i)): Path<(String, String)>) -> Result<Response> {
+    on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    apart(move || {
+        // only what something that they can see has, and not whatever was ever sent
+        let name = s.hub.look(&l, |x| x.project().attached_name(&i))?.ok_or(Error::NotFound)?;
+        let f = s.store.image(&l, &i)?.ok_or(Error::NotFound)?;
+        Ok(as_download(&name, &f.mime_type, f.bytes().ok_or(Error::NotFound)?))
+    }).await
+}
+
+pub(crate) fn as_download(name: &str, mime: &str, bytes: Vec<u8>) -> Response {
+    let mime = HARMLESS.into_iter().find(|h| *h == mime).unwrap_or("application/octet-stream");
+    let name = excalidraw_rs::architecture::documents::file_name(name);
+    // the letters that every program knows, and then the name as it is
+    let plain: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
+    let whole: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_') { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
+    let about = HeaderValue::from_str(&format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{whole}")).unwrap_or(HeaderValue::from_static("attachment"));
+    let mut r = ([(header::CONTENT_TYPE, HeaderValue::from_static(mime)), (header::CONTENT_DISPOSITION, about)], bytes).into_response();
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+    r
+}
+
+/// Keeps a file before the change that attaches it is asked for, as with images.
+async fn put_attached(State(s): State<App>, method: Method, headers: HeaderMap, Path((l, i)): Path<(String, String)>, body: Bytes) -> Result<StatusCode> {
+    on_landscape(&s, &headers, &method, &l, Right::Change).await?;
+    let i = checked(&i).map_err(|_| Error::Bad("The file has an id that can't be.".into()))?;
+    if body.is_empty() || body.len() as u64 > excalidraw_rs::architecture::MOST_ATTACHED {
+        return Err(Error::Bad("There's nothing in this file, or it's too large.".into()));
+    }
+    // what it says it is counts for nothing
+    apart(move || {
+        let mut f = FileData::from_bytes(excalidraw_rs::architecture::documents::type_of("", &body), &body);
         f.id = i;
         s.store.put_image(&l, &f)
     }).await?;
@@ -551,9 +608,13 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
     let (send, get) = tokio::sync::mpsc::channel::<std::result::Result<sse::Event, std::convert::Infallible>>(64);
     let mut rights = s.hub.rights();
     let (t, id, of) = (s.clone(), l.clone(), q.get("of").cloned());
+    let level = reads(&q);
     // listening begins before what was missed is looked up, so nothing falls in between
     let (missed, mut news) = apart(move || {
         let (_, news) = t.hub.listen(&id)?;
+        if level < SCHEMA {
+            t.hub.look(&id, |x| readable(x.project(), level))??;
+        }
         // a copy of what came after a backup that the server went back to has nothing in common with it
         let ours = of.is_none_or(|n| t.store.name().is_ok_and(|x| x == n)) && after <= t.store.seq(&id)?;
         Ok((if ours { t.store.changes_after(&id, after, MOST_MISSED)? } else { None }, news))
@@ -572,6 +633,11 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         let mut at = after;
         for d in &missed {
             at = d.seq;
+            // it asks for all of it then, and is told why it can't have that, or gets it if that's gone by now
+            if level < SCHEMA && d.schema() > level {
+                let _ = send.send(Ok(word("behind"))).await;
+                return;
+            }
             if send.send(Ok(change(d))).await.is_err() {
                 return;
             }
@@ -635,6 +701,10 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
                     Ok(Event::Change(d)) if d.seq <= at => {}
                     Ok(Event::Change(d)) if d.seq == at + 1 => {
                         at = d.seq;
+                        if level < SCHEMA && d.schema() > level {
+                            let _ = send.send(Ok(word("behind"))).await;
+                            return;
+                        }
                         if send.send(Ok(change(&d))).await.is_err() {
                             return;
                         }

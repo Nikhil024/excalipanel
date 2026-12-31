@@ -287,8 +287,7 @@ transaction can't add new ones: that's a `missing-reference`. What's in more tha
 - **Schema 2** has `code`, `node`, `infrastructure` and `instance` as kinds, `landscape`, `code` and `deployment` as levels, `environments`, `subtype`, `of`,
   `count`, `environment`, `key` and `words`, and groups of landscape diagrams. Nothing of schema 1 changed, so there's no step between them
 - **Schema 3** has `contracts`, `channels` and `documents`. Nothing else changed
-- On a server an app says which schema it reads, in the header `Excalipanel-Schema`. One that's too old for a landscape is told so when it opens it or
-  listens to it, in place of getting what it can't read. What it did and couldn't send stays on its computer
+- On a server an app says which schema it reads, as `reads` in the address when it opens a landscape or listens to it. One that's too old for a landscape is told so, in place of getting what it can't read. What it did and couldn't send stays on its computer
 - A project is written with the oldest schema that has all that's in it (`Project::schema`), with its versions and proposals. So files that use nothing new
   stay as they are and open in older apps, and those say of the others that they're from a newer version
 - Transactions, change sets and errors aren't stored, so they can get new values at any time. The journal is stored, and

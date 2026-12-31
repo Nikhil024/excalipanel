@@ -228,6 +228,20 @@ impl Delta {
         self.changes.is_empty() && self.versions.is_empty() && self.drafts.is_empty() && self.journal.is_empty() && self.schedule.is_none()
     }
 
+    /// The oldest version of a project's file that an app has to know to read this. See [`Project::schema`].
+    pub fn schema(&self) -> u64 {
+        let new = |l: &[Change]| l.iter().any(|c| matches!(c.kind, Kind::Contract | Kind::Channel | Kind::Document));
+        let model = |w: &Whole| if let Whole::This(m) = w { m.schema() } else { 1 };
+        let versions = self.versions.iter().map(|v| if let VersionNews::New(_, w) = v { model(w) } else { 1 });
+        let drafts = self.drafts.iter().map(|d| match d {
+            DraftNews::New(_, w) => model(w),
+            DraftNews::Changed(_, l) if new(l) => 3,
+            _ => 1,
+        });
+        // what's before that is read by every app that there is
+        versions.chain(drafts).max().unwrap_or(1).max(if new(&self.changes) { 3 } else { 1 })
+    }
+
     /// Brings a copy up to date. Says no if it isn't the one that this was made for, and then it's of no use any more.
     pub fn apply(&self, p: &mut Project) -> Result<(), Error> {
         let before = p.model.clone();

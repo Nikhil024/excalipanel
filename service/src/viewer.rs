@@ -35,13 +35,14 @@ pub const SESSION: &str = "x-excalipanel-link";
 const PAGE: &str = include_str!("../web/viewer/index.html");
 const FRAME: &str = include_str!("../web/viewer/embed.html");
 /// What the pages load.
-const FILES: [(&str, &str, &str); 7] = [
+const FILES: [(&str, &str, &str); 8] = [
     ("viewer.css", "text/css; charset=utf-8", include_str!("../web/viewer/viewer.css")),
     ("viewer.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/viewer.js")),
     ("canvas.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/canvas.js")),
     ("play.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/play.js")),
     ("filters.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/filters.js")),
     ("words.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/words.js")),
+    ("written.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/written.js")),
     ("embed.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/embed.js")),
 ];
 
@@ -61,6 +62,8 @@ pub fn routes() -> Router<App> {
         .route("/view/{token}/about", get(about))
         .route("/view/{token}/model", get(model))
         .route("/view/{token}/diagrams/{d}", get(picture))
+        .route("/view/{token}/contracts/{c}", get(contract))
+        .route("/view/{token}/files/{f}", get(attached))
         .route("/view/{token}/events", get(events))
         .route("/view/{token}/sso", get(leave).post(come_back))
         .route("/view/{token}/password", post(password).layer(DefaultBodyLimit::max(4096)))
@@ -150,6 +153,24 @@ async fn about(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Pa
 async fn model(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
     let h = headers.clone();
     answer(with(s, g, t, &headers, move |_, _, x| Ok(typed(unpacked(&h, &packed(x.json.as_bytes())?)?, JSON))).await)
+}
+
+/// What's in a contract that a link shows.
+async fn contract(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, c)): Path<(String, String)>) -> Response {
+    let h = headers.clone();
+    answer(with(s, g, t, &headers, move |_, _, x| Ok(typed(unpacked(&h, &packed(x.contract(&c)?.as_bytes())?)?, JSON))).await)
+}
+
+/// A file of a document that a link shows, if it has these. It's only ever given to be saved, and pictures without what's hidden in them.
+async fn attached(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, f)): Path<(String, String)>) -> Response {
+    // pictures are made anew, which takes memory
+    let Ok(_one) = g.drawing.clone().acquire_owned().await else { return answer(Err::<(), _>(Shut::TooMany)) };
+    answer(with(s, g, t, &headers, move |s, l, x| {
+        let (id, name) = x.file(&f)?;
+        let f = s.store.image(&l.landscape, &id)?.ok_or(Error::NotFound)?;
+        let f = if crate::shown_written::is_shown(&f.mime_type) { crate::shown::clean_for(&f, None, None).ok_or(Error::NotFound)?.0 } else { f };
+        Ok(crate::api::as_download(&name, &f.mime_type, f.bytes().ok_or(Error::NotFound)?))
+    }).await)
 }
 
 async fn picture(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, d)): Path<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Response {

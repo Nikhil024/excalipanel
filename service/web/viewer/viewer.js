@@ -4,7 +4,8 @@
 import { Canvas, parsePicture } from './canvas.js';
 import { hidden, ofConnection, ofShown, seenOn } from './filters.js';
 import { Player, all as allSteps, around, pathsOf, stepOf } from './play.js';
-import { blocks, button, day, el, icon, iconButton, outside, statusWord, stepName, stepWord } from './words.js';
+import * as beside from './written.js';
+import { blocks, button, day, el, icon, iconButton, outside, statusWord, stepName, stepWord, ways } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const token = location.pathname.split('/').pop();
@@ -59,7 +60,8 @@ let diagram = null;
 let selected = null; // the id of an object or a connection
 let player = null;
 let everything = false; // whether nothing is dimmed while a flow is told
-let side = null; // what's at the side: thing, flows, filters, share, about
+let record = null; // a contract, channel or document: its kind and id
+let side = null; // what's at the side: thing, flows, filters, share, written, record
 let shows = false; // whether the tree is shown
 let trail = [];
 let theme = null;
@@ -102,7 +104,7 @@ function partOf(thing) {
 
 function indexed(x) {
   const by = (l) => new Map(l.map((r) => [r.id, r]));
-  x.environments ||= [];
+  for (const k of ['environments', 'contracts', 'channels', 'documents']) x[k] ||= [];
   x.byId = { objects: by(x.objects), connections: by(x.connections), diagrams: by(x.diagrams), flows: by(x.flows), domains: by(x.domains), environments: by(x.environments), tag: by(x.tags), technology: by(x.technologies), team: by(x.teams) };
   x.inside = new Map();
   for (const o of x.objects) {
@@ -122,7 +124,7 @@ function indexed(x) {
 }
 
 const nameOfConnection = (c) => c.name || `${c.fromName} to ${c.toName}`;
-const nameOf = (id) => m.byId.objects.get(id)?.name || (m.byId.connections.get(id) && nameOfConnection(m.byId.connections.get(id))) || '';
+const nameOf = (id) => m.byId.objects.get(id)?.name || m.byId.diagrams.get(id)?.name || (m.byId.connections.get(id) && nameOfConnection(m.byId.connections.get(id))) || '';
 
 function spoken(part) {
   const o = m.byId.objects.get(part.object);
@@ -139,6 +141,7 @@ function hash() {
   const out = [];
   if (diagram) out.push('d=' + diagram.id);
   if (selected) out.push('s=' + selected);
+  if (record && side === 'record') out.push(`r=${record.kind}:${record.id}`);
   if (player) out.push('f=' + player.flow, 't=' + player.at);
   const c = canvas.camera;
   if (diagram) out.push(`v=${[c.x, c.y].map((v) => v.toFixed(1)).join(',')},${c.zoom.toFixed(3)}`);
@@ -174,6 +177,7 @@ function wanted() {
   return {
     diagram: m.byId.diagrams.get(q.get('d')),
     thing: q.get('s'),
+    record: (q.get('r') || '').split(':'),
     flow: m.byId.flows.get(q.get('f')),
     step: q.get('t'),
     camera: v.length === 3 && v.every(Number.isFinite) && v[2] > 0 ? { x: v[0], y: v[1], zoom: v[2] } : null,
@@ -224,6 +228,7 @@ async function take(first) {
   }
   const thing = w.thing || (none && !flow ? m.start.object : null);
   if (thing && (m.byId.objects.has(thing) || m.byId.connections.has(thing))) choose(thing, true);
+  if (beside.find(m, ...w.record)) [record, side] = [{ kind: w.record[0], id: w.record[1] }, 'record'];
   render();
   // now that it's known how much room there is
   if (w.camera) canvas.set(w.camera, true);
@@ -346,8 +351,10 @@ function tools() {
   } })]));
   const one = (label, name, what) => el('button', { type: 'button', class: 'tool' + (side === what ? ' on' : ''), 'aria-pressed': String(side === what), title: label, 'aria-label': label, 'data-keep': what, onclick: () => toggle(what) }, icon(name), el('span', {}, label));
   const here = m.flows.length;
+  const wrote = beside.allOf(m);
   $('tools').replaceChildren(
     ...(here ? [one('Flows', 'flow', 'flows')] : []),
+    ...(wrote ? [one('Documents', 'document', 'written')] : []),
     one(focus.size + hide.size ? `Filters (${focus.size + hide.size})` : 'Filters', 'filter', 'filters'),
     one('Share', 'link', 'share'),
     iconButton(isDark() ? 'Light' : 'Dark', 'moon', { 'data-keep': 'theme', onclick: async () => {
@@ -454,6 +461,9 @@ function found(words) {
     ...m.objects.filter((o) => o.whole && fits(o.name, o.caption)).map((o) => row(o.name, o.word, o.kind, () => goTo(o.id))),
     ...m.flows.filter((f) => fits(f.name)).map((f) => row(f.name, 'Flow', 'flow', () => tell(f.id))),
     ...m.connections.filter((c) => c.name && fits(c.name)).map((c) => row(c.name, `${c.fromName} to ${c.toName}`, 'into', () => goTo(c.id))),
+    ...m.documents.filter((d) => fits(d.name)).map((d) => row(d.name, 'Document', 'document', () => openRecord('document', d.id))),
+    ...m.contracts.filter((c) => fits(c.name, c.kind)).map((c) => row(c.name, 'Contract', 'contract', () => openRecord('contract', c.id))),
+    ...m.channels.filter((c) => fits(c.name, c.topic)).map((c) => row(c.name, 'Channel', 'channel', () => openRecord('channel', c.id))),
   ];
   return out.length ? [el('ul', {}, out.slice(0, 80)), out.length > 80 ? el('p', { class: 'weak' }, `${out.length - 80} more. Search for something longer.`) : ''] : [el('p', { class: 'weak' }, 'Nothing here is called that.')];
 }
@@ -469,19 +479,71 @@ async function goTo(thing) {
   if (part) canvas.settle(part);
 }
 
+// ---------------------------------------------------- contracts, channels, documents
+
+function openRecord(kind, id) {
+  if (!beside.find(m, kind, id)) return;
+  record = { kind, id };
+  side = 'record';
+  render();
+  remember();
+  $('side').querySelector('h2')?.focus();
+}
+
+// The bytes of an attached file. It's asked for like all else, with what was given for the password.
+const bytes = async (id) => (await asked(`/files/${encodeURIComponent(id)}`)).blob();
+
+async function save(f) {
+  try {
+    const url = URL.createObjectURL(await bytes(f.id));
+    const a = el('a', { href: url, download: f.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (e) {
+    say(e.message);
+  }
+}
+
+ways.go = (kind, id) => {
+  if (kind === 'object') goTo(id);
+  else if (kind === 'diagram') go(id);
+  else openRecord(kind, id);
+};
+ways.file = (id, name) => {
+  const f = m.documents.flatMap((d) => d.files || []).find((x) => x.id === id);
+  if (!f) return document.createTextNode(name);
+  if (!f.picture) return button(`Save ${name}`, { class: 'link', onclick: () => save(f) }, name);
+  const at = el('img', { alt: name, class: 'attached' });
+  const show = new FileReader();
+  show.onload = () => { if (/^data:image\/(png|jpeg|gif|webp|bmp);/.test(show.result)) at.src = show.result; };
+  bytes(id).then((b) => show.readAsDataURL(b)).catch(() => {});
+  return at;
+};
+
+const writtenAbout = (id) => {
+  const l = beside.about(m, id);
+  return l.length ? part('Written next to it', el('ul', {}, l.map(([k, x, how]) => beside.row(k, x, [beside.kindWord[k], how].filter(Boolean).join(', '), openRecord)))) : null;
+};
+
+const writtenList = () => beside.list(m, openRecord);
+const recordPart = () => [button('All of them', { class: 'link', onclick: () => { side = 'written'; render(); } }, 'All of them'), ...beside.show(m, record.kind, beside.find(m, record.kind, record.id), { nameOf, goTo, go, asked, save })];
+
 // --------------------------------------------------------------------- the side
 
 function sideOf() {
   const s = $('side');
   if (side === 'thing' && !(selected && (m.byId.objects.has(selected) || m.byId.connections.has(selected)))) side = null;
+  if (side === 'record' && !(record && beside.find(m, record.kind, record.id))) side = null;
   s.hidden = !side;
   document.querySelector('main').classList.toggle('with-side', !!side);
   if (!side) return s.replaceChildren();
-  const scrolled = s.dataset.of === side + selected ? s.querySelector('.inner')?.scrollTop : 0;
-  const make = { thing, flows: flowList, filters, share }[side];
+  const scrolled = s.dataset.of === side + (side === 'record' ? record.id : selected) ? s.querySelector('.inner')?.scrollTop : 0;
+  const make = { thing, flows: flowList, filters, share, written: writtenList, record: recordPart }[side];
   const inner = el('div', { class: 'inner' }, make());
   s.replaceChildren(iconButton('Close', 'close', { class: 'close', onclick: () => { side = null; if (selected) choose(null, true); else render(); $('stage').focus({ preventScroll: true }); } }), inner);
-  s.dataset.of = side + selected;
+  s.dataset.of = side + (side === 'record' ? record.id : selected);
   inner.scrollTop = scrolled || 0;
 }
 
@@ -549,6 +611,7 @@ function about(o) {
     runs.length ? part('Runs on', el('ul', { class: 'plain' }, runs.map((x) => el('li', {}, button(where(x), { class: 'link', onclick: () => goTo(x.id) }, where(x)))))) : null,
     elsewhere(o),
     links.length ? part(`Connections (${links.length})`, el('ul', { class: 'plain' }, links.slice(0, 60).map(row)), links.length > 60 ? el('p', { class: 'weak' }, `and ${links.length - 60} more`) : null) : null,
+    writtenAbout(o.id),
     tellsOf(o.id),
     m.alone || !shownOn(o.id).length ? null : part('On diagrams', el('ul', { class: 'plain' }, shownOn(o.id).map((d) => el('li', {}, button(d.name, { class: 'link', onclick: () => go(d.id, o.id) }, d.name))))),
   ];
@@ -909,6 +972,7 @@ async function refresh() {
     player.flows = m.byId.flows;
     if (!player.isValid()) player = null;
   }
+  if (record && !beside.find(m, record.kind, record.id)) record = null;
   if (selected && !m.byId.objects.has(selected) && !m.byId.connections.has(selected)) selected = null;
   trail = trail.filter((d) => m.byId.diagrams.has(d));
   const d = m.byId.diagrams.get(diagram?.id) || m.byId.diagrams.get(m.start.diagram);

@@ -19,7 +19,7 @@ use axum::http::Method;
 use excalidraw_rs::architecture::overlay::{About, Facet, Overlay};
 use excalidraw_rs::architecture::shared::{Deed, Request};
 use excalidraw_rs::architecture::{
-    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, connections_csv, dependencies_json, history, objects_csv_at, picture,
+    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, channels_csv, connections_csv, contracts_csv, dependencies_json, history, objects_csv_at, picture,
     read_import, redacted, report, report_pdf, tried, would,
 };
 use excalidraw_rs::export::Paper;
@@ -221,6 +221,8 @@ enum Kinds {
     Llms,
     ObjectsCsv,
     ConnectionsCsv,
+    ContractsCsv,
+    ChannelsCsv,
     Dependencies,
 }
 
@@ -262,7 +264,7 @@ impl PaperSize {
 #[schemars(rename = "NewExport")]
 struct Exporting {
     format: Kinds,
-    /// The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If
+    /// The newest version of the schema that you can read, for `json` and `yaml`. It's 1, 2 or 3. A file is always written as the oldest one that has all that's in it. If
     /// it needs more than you can read, the export fails and says so.
     schema_version: Option<u32>,
     /// A domain with all that's in it.
@@ -544,7 +546,7 @@ impl Exporting {
             Kinds::Json | Kinds::Yaml => {
                 let e = Export { model: m, project: &of.project, revision: of.revision, label: label.clone(), scope: scope.clone(), redact, time: s.now() }.run().ok_or(Error::NotFound)?;
                 if self.schema_version.is_some_and(|v| e.version > v) {
-                    return Err(Error::Conflict(format!("This has environments, code or kinds of apps in it, which only version {} of the schema has.", e.version)));
+                    return Err(Error::Conflict(format!("There's something in this that only version {} of the schema has.", e.version)));
                 }
                 match self.format {
                     Kinds::Json => ("application/json", "json", serde_json::to_vec_pretty(&e)?),
@@ -565,6 +567,8 @@ impl Exporting {
             Kinds::Markdown => ("text/markdown; charset=utf-8", "md", report()?.markdown().into_bytes()),
             Kinds::Llms => ("text/plain; charset=utf-8", "txt", report()?.llms().into_bytes()),
             Kinds::ObjectsCsv => ("text/csv; charset=utf-8", "csv", objects_csv_at(m, g, &scope, redact, Some(&format!("{}/landscapes/{landscape}", s.config.address))).ok_or(Error::NotFound)?.into_bytes()),
+            Kinds::ContractsCsv => ("text/csv; charset=utf-8", "csv", contracts_csv(m, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
+            Kinds::ChannelsCsv => ("text/csv; charset=utf-8", "csv", channels_csv(m, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::ConnectionsCsv => ("text/csv; charset=utf-8", "csv", connections_csv(m, g, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::Dependencies => {
                 let mut v = dependencies_json(m, g, &scope, redact).ok_or(Error::NotFound)?;

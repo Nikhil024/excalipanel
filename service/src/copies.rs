@@ -14,7 +14,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
-use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted};
+use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted, redacted_source};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -94,6 +94,11 @@ impl Cleaner {
     }
 
     fn text(&self, s: &str) -> String {
+        redacted(&self.away(s))
+    }
+
+    /// Without addresses of this server.
+    fn away(&self, s: &str) -> String {
         let mut out = String::with_capacity(s.len());
         let mut rest = s;
         while let Some(at) = rest.to_ascii_lowercase().find(&self.here) {
@@ -103,7 +108,7 @@ impl Cleaner {
             out += "(link left out)";
             rest = &url[len..];
         }
-        redacted(&(out + rest))
+        out + rest
     }
 
     /// Goes through all of a model as JSON, so that nothing that comes to it later is forgotten.
@@ -146,8 +151,26 @@ impl Cleaner {
                 self.out("links", 1);
             }
         }
+        // what's written in a language of its own has paths that aren't of a computer. A channel has `schema` and a contract `providers`
+        let source = m.contains_key("schema") || m.contains_key("providers") || matches!(m.get("kind").and_then(Value::as_str), Some("openapi" | "grpc" | "graphql" | "asyncapi" | "mcp"));
+        if source {
+            for key in ["text", "schema", "topic"] {
+                let Some(Value::String(s)) = m.get(key) else { continue };
+                let new = redacted_source(&self.away(s));
+                if new != *s {
+                    self.out("texts", 1);
+                    m.insert(key.into(), Value::String(new));
+                }
+            }
+            if m.remove("file").is_some() {
+                self.out("links", 1);
+            }
+        }
         for (key, v) in m.iter_mut() {
             let Value::String(s) = v else { continue };
+            if source && key == "text" {
+                continue;
+            }
             let is_name = matches!(key.as_str(), "name" | "title");
             if is_name || matches!(key.as_str(), "caption" | "description" | "summary" | "context" | "decision" | "notes" | "detail" | "text" | "originalText") {
                 let new = self.text(s);
@@ -234,7 +257,7 @@ impl Service {
         let objects = m.objects.values().filter(|o| o.parent.is_some()).count();
         let has = [
             ("objects", objects), ("connections", m.connections.len()), ("diagrams", m.diagrams.len()), ("flows", m.flows.len()),
-            ("technologies", m.technologies.len()), ("tags", m.tags.len()), ("decisions", m.decisions.len()), ("images", p.files.len()),
+            ("technologies", m.technologies.len()), ("tags", m.tags.len()), ("decisions", m.decisions.len()), ("contracts", m.contracts.len()), ("channels", m.channels.len()), ("documents", m.documents.len()), ("images", p.files.len()),
         ].into_iter().collect();
         let more = ids.len().saturating_sub(MOST_SHOWN);
         ids.truncate(MOST_SHOWN);

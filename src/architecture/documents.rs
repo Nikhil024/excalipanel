@@ -62,6 +62,14 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
+impl super::Project {
+    /// What an attached file is called, in any of the models that there are.
+    pub fn attached_name(&self, id: &str) -> Option<String> {
+        let models = std::iter::once(&self.model).chain(self.drafts.iter().map(|d| &d.model)).chain(self.versions.iter().map(|v| &*v.model));
+        models.flat_map(|m| m.documents.values()).find_map(|d| d.attachments.get(id)).map(|a| a.name.clone())
+    }
+}
+
 /// How much is attached to all documents.
 pub fn attached(m: &Model) -> u64 {
     m.documents.values().flat_map(|d| d.attachments.values()).map(|a| a.size).fold(0, u64::saturating_add)
