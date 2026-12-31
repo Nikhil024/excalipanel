@@ -267,6 +267,7 @@ impl App {
                     self.assist_entries(ui, &d.id);
                 }
                 ui.separator();
+                self.scores_line(ui, &crate::architecture::score::About::Diagram(d.id.clone()));
                 ui.label(RichText::new(self.last_changed(&d)).size(12.0).weak());
             });
             let about = t("arch.about_diagram", "Documentation of this diagram");

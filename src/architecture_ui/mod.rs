@@ -41,6 +41,7 @@ mod pages;
 mod playback;
 mod relations;
 mod review;
+mod scores;
 mod search;
 mod shapes;
 pub mod share_links;
@@ -165,6 +166,8 @@ pub struct Panels {
     pub(crate) worked: worked::Worked,
     /// The team whose people are shown at an object.
     pub(crate) open_team: Option<Id>,
+    /// How complete and how right it was the last time.
+    pub(crate) scored: scores::Scored,
     /// An invitation that's on its way.
     inviting: Option<everybody::Coming>,
     pub importing: Importing,

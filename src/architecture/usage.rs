@@ -76,6 +76,11 @@ impl Tally {
         l
     }
 
+    /// The last day on which something was counted, as far as days are still known one by one.
+    pub fn last_day(&self, id: &str) -> Option<Day> {
+        self.days.iter().rev().find(|(_, m)| m.contains_key(id)).map(|(d, _)| *d)
+    }
+
     pub fn last(&self) -> &[(Id, i64)] {
         &self.last
     }

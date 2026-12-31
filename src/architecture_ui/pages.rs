@@ -111,6 +111,8 @@ impl App {
     }
 
     pub fn turn_to(&mut self, page: Page) {
+        // from anywhere else it's about all of the landscape
+        self.architecture.scored.diagram = None;
         self.settle();
         self.fresh_pages();
         self.ed.selected.clear();

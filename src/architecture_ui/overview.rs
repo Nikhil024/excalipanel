@@ -3,6 +3,7 @@
 use super::diagrams::Wanted;
 use super::inspector::{parent_name, pick};
 use super::{App, Page};
+use crate::architecture::score::About;
 use crate::architecture::{Day, Diagram, Id, Range, Tally, Usage, amounts};
 use crate::icons;
 use crate::lang::{fill, t, visual};
@@ -138,6 +139,7 @@ impl App {
                 let [o, c, d] = amounts(&m, domain.as_deref()).map(|n| n.to_string());
                 let en = "Objects: {objects}   Connections: {connections}   Diagrams: {diagrams}";
                 ui.label(RichText::new(fill("arch.amounts", en, &[("objects", &o), ("connections", &c), ("diagrams", &d)])).weak());
+                self.scores_line(ui, &domain.clone().map_or(About::All, About::Domain));
             });
             ui.add_space(8.0);
             // the diagrams of all of it, which belong to no domain

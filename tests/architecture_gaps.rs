@@ -743,3 +743,64 @@ modelConnections:
     h.run_steps(3);
     assert!(h.query_by_label("Import a model…").is_none());
 }
+
+// ---------------------------------------------------------------------------------------- numbers
+
+/// G20, G21 and D05: how complete and how right it is are plain shares, on the page, the overview and for each diagram, and lead to why.
+#[test]
+fn it_is_said_how_complete_and_how_right_it_is() {
+    use excalidraw_rs::architecture::score::{About, LONG, Share, complete, right};
+    let mut h = shop();
+    let (shop_id, bank) = (object(&h, "Shop").id.clone(), object(&h, "Bank").id.clone());
+    let business = diagram(&h, "Business").id.clone();
+    // two objects and a line are on the diagram: five things to know of each object and one more of Shop, and three of the line
+    let of = |h: &H, a: &About| { let s = h.state().session().unwrap(); complete(s.model(), s.graph(), a) };
+    let c = of(&h, &About::Diagram(business.clone()));
+    assert_eq!(c.share, Share { of: 4 + 4 + 2 + 3, missing: 4 + 4 + 2 + 2 }, "{:?}", c.gaps);
+    assert_eq!(c.share.percent(), Some(7));
+    run(&mut h, vec![patch(Kind::Object, &bank, json!({ "description": "Keeps the money", "caption": "Keeps money" }))]);
+    assert_eq!(of(&h, &About::Diagram(business.clone())).share.missing, 10);
+    // all of it goes by the same gaps as the page and the tables
+    let s = h.state().session().unwrap();
+    let gaps: usize = [Kind::Object, Kind::Connection].iter().flat_map(|k| inventory::gaps(s.model(), s.graph(), *k, None)).map(|x| x.1).sum();
+    assert_eq!(complete(s.model(), s.graph(), &About::All).share.missing, gaps);
+    // what's removed and still used, and what nobody looked at for long. With several reasons it counts once
+    run(&mut h, vec![patch(Kind::Object, &bank, json!({ "status": "removed" }))]);
+    let now = excalidraw_rs::model::now_ms();
+    let r = |h: &H, a: &About, at: i64, seen: Option<i64>| { let s = h.state().session().unwrap(); right(s.model(), s.graph(), a, [].iter(), |_| seen, at) };
+    let one = r(&h, &About::All, now, None);
+    assert_eq!((one.in_use.clone(), one.share), (vec![bank.clone()], Share { of: 6 + 4 + 2, missing: 1 }));
+    let later = now + (LONG + 1) * 24 * 60 * 60 * 1000;
+    let old = r(&h, &About::Diagram(business.clone()), later, None);
+    assert_eq!((old.share, old.unseen.len()), (Share { of: 4, missing: 4 }, 4), "Bank has two reasons");
+    assert_eq!(r(&h, &About::Diagram(business.clone()), later, Some(later)).share.missing, 1, "somebody opened the diagram meanwhile");
+    // with nothing there's no number
+    assert_eq!((Share::default().percent(), Share { of: 1000, missing: 1 }.percent(), Share { of: 3, missing: 0 }.percent()), (None, Some(99), Some(100)));
+    // on the overview, and from there to what it's made of
+    page_of(&mut h, Page::Overview);
+    let line = h.get_by_label_contains("Thought to be right: 91 %").rect().center();
+    click(&mut h, line);
+    assert_eq!(h.state().page(), Some(Page::Health));
+    assert!(says(&h, "How complete it is: ") && says(&h, "Removed, but still in use: 1"));
+    point(&mut h, (900.0, 700.0).into(), 3);
+    shot(&mut h, "674-how-complete-and-how-right");
+    dark(&mut h, "694-how-complete-in-the-dark");
+    let p = h.get_all_by_label("Bank").map(|n| n.rect().center()).find(|p| p.x < 1100.0).unwrap();
+    click(&mut h, p);
+    assert_eq!(h.state().selected_object().unwrap().name, "Bank");
+    // and for a diagram, from its menu
+    crumb(&mut h, "Business");
+    let p = h.get_by_label_contains("Thought to be right: 75 %").rect().center();
+    click(&mut h, p);
+    h.run_steps(3);
+    assert!(says(&h, "Only the diagram Business"));
+    push(&mut h, "How these numbers are worked out");
+    h.run_steps(20);
+    point(&mut h, (900.0, 700.0).into(), 3);
+    shot(&mut h, "680-of-one-diagram");
+    let p = h.get_all_by_label("Shop").map(|n| n.rect().center()).find(|p| p.x < 1100.0).unwrap();
+    click(&mut h, p);
+    assert!(h.state().page().is_none() && h.state().selected_object().is_some_and(|o| o.id == shop_id));
+    page_of(&mut h, Page::Health);
+    assert!(!says(&h, "Only the diagram"));
+}

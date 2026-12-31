@@ -5,6 +5,7 @@ use super::inspector::{head, pick};
 use super::objects::{at_right, gap_word, looker, narrow, square};
 use super::{App, Page};
 use crate::architecture::inventory::{self, Filter};
+use crate::architecture::score::About;
 use crate::architecture::talk::{Anchor, CATEGORIES, Category, Message, Thread, mentioned, open_in, with_names};
 use crate::architecture::{DraftStatus, Id, Kind, Model, Showing, plain_name};
 use crate::icons;
@@ -820,12 +821,16 @@ impl App {
         self.look_after_comments(&ui.ctx().clone());
         let Some((m, g)) = self.session().map(|s| (s.model().clone(), s.graph().clone())) else { return };
         let ctx = ui.ctx().clone();
+        if let Some(d) = self.health_diagram() {
+            return self.diagram_health(ui, &d);
+        }
         let domain = self.chosen_domain();
         ui.scope(|ui| {
             ui.set_max_width(200.0);
             self.domain_pick(ui, "domain of the health");
         });
         ui.add_space(6.0);
+        let scores = self.scores(&domain.clone().map_or(About::All, About::Domain));
         let mut to = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let width = ((ui.available_width() - 30.0) / 2.0).min(460.0);
@@ -833,6 +838,10 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 30.0;
                 ui.vertical(|ui| {
                     ui.set_width(width);
+                    if let Some(s) = &scores {
+                        self.complete_part(ui, s);
+                        ui.add_space(4.0);
+                    }
                     for (kind, title) in [(Kind::Object, t("arch.objects", "Objects")), (Kind::Connection, t("arch.connections", "Connections"))] {
                         let gaps = inventory::gaps(&m, &g, kind, domain.as_ref());
                         let n: usize = gaps.iter().map(|g| g.1).sum();
@@ -853,6 +862,10 @@ impl App {
                 });
                 ui.vertical(|ui| {
                     ui.set_width(width);
+                    if let Some(s) = &scores {
+                        self.right_part(ui, s);
+                        ui.add_space(8.0);
+                    }
                     ui.label(RichText::new(t("arch.said_about_it", "What people say")).size(15.0).strong());
                     let Some(x) = self.talk() else {
                         wrapped(ui, t("arch.comments_shared", "Comments are for landscapes on a server"), |t| t.weak());
@@ -885,6 +898,7 @@ impl App {
                     }
                 });
             });
+            Self::how_scored(ui);
         });
         if let Some((page, f)) = to {
             self.show_rows(page, f);
