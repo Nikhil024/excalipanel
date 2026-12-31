@@ -74,6 +74,8 @@ fn filled(db: &Connection) {
         let q = format!("INSERT INTO \"{t}\" ({}) VALUES ({})", columns.iter().map(|c| format!("\"{}\"", c.0)).collect::<Vec<_>>().join(", "), values.join(", "));
         db.execute(&q, []).unwrap_or_else(|e| panic!("{t}: {e}"));
     }
+    // whoever is turned off gets in nowhere
+    db.execute("UPDATE accounts SET off = NULL", []).unwrap();
 }
 
 /// A company in a file, with something in every table.
