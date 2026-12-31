@@ -162,6 +162,7 @@ Nothing moves unless `App::follow_system_motion` was called or `Preferences::mot
 
 ### Not shown
 
-- **Windows** and a real browser: nobody has looked at motion there. The code for both was only checked by the compiler
+- **Windows:** nobody has looked at motion there. The code was only checked by the compiler
+- **Browsers:** marks that go along connections were seen in [Chromium](screenshots/480-edited-from-home.png), and nothing else of it. Neither Firefox nor Safari were tried
 - **The settings of desktops:** reading their answers is tested, but no desktop was at hand to give one
 - **A server:** the pointers of others and what they change were told to the app by a test

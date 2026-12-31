@@ -14,7 +14,7 @@ within() { for _ in $(seq "$1"); do [ "$(health)" = "$2" ] && break; sleep 1; do
 printf 'storage "raft" {\n path = "/bao"\n node_id = "one"\n}\nlistener "tcp" {\n address = "0.0.0.0:8200"\n tls_disable = true\n}\ncluster_addr = "http://127.0.0.1:8201"\napi_addr = "http://127.0.0.1:8200"\n' > "$D/bao.hcl"
 chmod 755 "$D"
 docker run -d --name $B -p 127.0.0.1:$P:8200 -v "$D/bao:/bao" -v "$D/bao.hcl:/bao.hcl:ro" --entrypoint bao openbao/openbao:latest server -config=/bao.hcl > /dev/null
-sleep 3
+for _ in $(seq 30); do sleep 1; docker logs $B 2>&1 | grep -q "server started" && break; done
 init=$(bao operator init -key-shares=1 -key-threshold=1 -format=json) || { echo "OpenBao doesn't run:"; docker logs $B 2>&1 | tail -5; exit 2; }
 UNSEAL=$(echo "$init" | python3 -c 'import json,sys;print(json.load(sys.stdin)["unseal_keys_b64"][0])'); ROOT=$(echo "$init" | python3 -c 'import json,sys;print(json.load(sys.stdin)["root_token"])')
 bao operator unseal "$UNSEAL" > /dev/null
