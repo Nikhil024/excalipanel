@@ -87,7 +87,8 @@ function spans(list) {
     if (s.struck) e = el('s', {}, e);
     if (s.emphasis) e = el('em', {}, e);
     if (s.strong) e = el('strong', {}, e);
-    if (s.to) return el('button', { type: 'button', class: 'link', onclick: () => ways.go(...s.to) }, e);
+    // it breaks over lines like the words around it, which a button doesn't
+    if (s.to) return el('a', { href: '#', onclick: (x) => { x.preventDefault(); ways.go(...s.to); } }, e);
     if (s.file) return ways.file(s.file, s.text);
     return s.link ? outside(s.link, e) : e;
   });

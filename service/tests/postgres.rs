@@ -88,6 +88,7 @@ fn full(name: &str, key: Option<Arc<dyn crypt::KeyService>>) -> Company {
     c.ann.send("PATCH", &c.at(""), Some(json!({ "settings": { "links": true } }))).ok();
     c.ann.send("POST", &format!("/landscapes/{}/links", c.l), Some(json!({ "what": { "kind": "landscape" }, "name": "For all" }))).ok();
     c.ann.program(&c.o, "Builder", "write", &[]);
+    c.ann.attach(&c.l, "a file that moves 📎");
     filled(&c.s.s.store.db());
     c
 }
@@ -136,7 +137,8 @@ fn all_of_it_moves_there_and_back() {
         assert_eq!(counts(&s.store, &c.l, None).unwrap(), was);
         assert_eq!(s.hook_key(true).unwrap().unwrap(), secret, "webhooks are signed as before");
         c.s.serve(s);
-        assert_eq!(c.cleo.get(&format!("/landscapes/{}/project", c.l)).status, 200);
+        assert_eq!(c.cleo.get(&format!("/landscapes/{}/project?reads=3", c.l)).status, 200);
+        assert_eq!(c.cleo.get(&format!("/landscapes/{}/files/attached-file", c.l)).text, "a file that moves 📎");
         let x = c.ben.open(&c.l);
         x.does(rename(&x.id("Zoë's shop 📐 ?"), "Shop")).ok();
         assert!(c.ann.get("/operations").status == 404 && !format!("{config:?}").contains("password"));

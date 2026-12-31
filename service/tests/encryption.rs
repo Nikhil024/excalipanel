@@ -72,6 +72,7 @@ fn nothing_is_written_in_plain_text() {
     assert_eq!(telling(&plain.s.data).first().map(String::as_str), Some("server.db"), "what's looked for is there otherwise");
     let b = Bao::start();
     let c = encrypted("encrypted", &b);
+    c.ann.attach(&c.l, "an attached file of Acme");
     let x = c.ann.open(&c.l);
     x.does(vec![patch(Kind::Object, &x.id("Shop"), json!({ "name": "Acme shop" }))]).ok();
     assert!(c.s.s.hook_key(true).unwrap().is_some());
@@ -99,6 +100,7 @@ fn a_new_version_of_the_key_still_reads_and_restores() {
     only_files();
     let b = Bao::start();
     let mut c = encrypted("rotated", &b);
+    let file = c.ann.attach(&c.l, "in every backup");
     let dir = folder("rotated-backups");
     let first = backups::keep(&c.s.s.store, &dir, c.s.s.now(), 9).unwrap();
     let was = counts(&c.s.s.store, &c.l, None).unwrap();
@@ -108,7 +110,7 @@ fn a_new_version_of_the_key_still_reads_and_restores() {
     }
     b.rotate();
     c.s.s.look_at_key().unwrap();
-    assert_eq!(c.cleo.get(&format!("/landscapes/{}/project", c.l)).status, 200);
+    assert_eq!(c.cleo.get(&format!("/landscapes/{}/project?reads=3", c.l)).status, 200);
     // it's all made to need the new version only, without the data being written again or the server being stopped
     let before = std::fs::read(&first).unwrap();
     assert_eq!(crypt::wrap_again(&[c.s.data.join("server.db"), first.clone()], &*b.key(), None, 1).unwrap(), 2);
@@ -126,7 +128,8 @@ fn a_new_version_of_the_key_still_reads_and_restores() {
     c.s.data = new;
     started(&mut c, key);
     assert_eq!(counts(&c.s.s.store, &c.l, None).unwrap(), was);
-    assert_eq!(c.cleo.get(&format!("/landscapes/{}/project", c.l)).status, 200);
+    assert_eq!(c.cleo.get(&format!("/landscapes/{}/project?reads=3", c.l)).status, 200);
+    assert_eq!(c.cleo.get(&file).text, "in every backup");
 }
 
 /// The second half: once the key is turned off nothing is read or written, and nothing is done in plain text instead.

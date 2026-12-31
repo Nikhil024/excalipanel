@@ -137,6 +137,32 @@ fn all_of_c4_in_a_link() {
     assert!(r.status().unwrap().success(), "see above");
 }
 
+/// Contracts, channels and documents in a link: `browser/written.cjs` has what's done.
+#[test]
+#[ignore = "needs node with Playwright and Chromium"]
+fn what_is_written_in_a_link() {
+    let s = Server::start("browser-written");
+    let ann = s.user("Ann");
+    let o = ann.organization("Acme");
+    ann.send("PATCH", &format!("/organizations/{o}"), Some(json!({ "settings": { "links": true } }))).ok();
+    let p = Project::parse(include_str!("../../assets/architecture/templates/explore.excalipanel")).unwrap();
+    let l = ann.publish(&o, &p);
+    for (id, f) in &p.files {
+        let auth = format!("Bearer {}", ann.token);
+        http("PUT", &format!("{}/api/landscapes/{l}/files/{id}", s.address), &[("authorization", &auth)], Some(("application/octet-stream", &f.bytes().unwrap())));
+    }
+    let link = |files: bool| {
+        let v = json!({ "what": { "kind": "landscape" }, "written": true, "files": files, "view": { "diagram": "ExploreStoreWarehouse" } });
+        ann.send("POST", &format!("/landscapes/{l}/links"), Some(v)).ok()["address"].as_str().unwrap().to_string()
+    };
+    let mut r = Run::new("node");
+    r.arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/browser/written.cjs")).args([link(true), link(false)]);
+    if let Some(s) = std::env::var_os("EXCALIPANEL_SHOTS") {
+        r.arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(s));
+    }
+    assert!(r.status().unwrap().success(), "see above");
+}
+
 /// The pages about access, data, bills, a year, and the server itself.
 #[test]
 #[ignore = "needs node with Playwright and Chromium"]

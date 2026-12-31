@@ -29,6 +29,9 @@ export function list(m, open) {
   return [el('h2', { tabindex: -1 }, 'Written next to it'), part('Documents', 'document'), part('Contracts', 'contract'), part('Channels', 'channel')];
 }
 
+// What was opened of a contract stays open while everything around it is made anew.
+let kept = { of: '', what: null };
+
 const small = (t) => (t ? el('small', {}, t) : null);
 
 function fields(l) {
@@ -68,10 +71,13 @@ export function show(m, kind, x, use) {
       x.fields.length ? el('section', {}, el('h3', {}, 'A message'), fields(x.fields)) : null,
     ];
   }
-  const inside = el('div', { class: 'contract', 'aria-live': 'polite' }, x.has ? el('p', { class: 'weak' }, 'Loading…') : null);
-  if (x.has) {
+  const of = `${m.print} ${x.id}`;
+  const had = kept.of === of;
+  const inside = had ? kept.what : el('div', { class: 'contract', 'aria-live': 'polite' }, x.has ? el('p', { class: 'weak' }, 'Loading…') : null);
+  kept = { of, what: inside };
+  if (x.has && !had) {
     use.asked(`/contracts/${encodeURIComponent(x.id)}`).then((r) => r.json()).then((o) => inside.replaceChildren(...[outline(o)].flat(9).filter(Boolean)))
-      .catch((e) => inside.replaceChildren(el('p', { class: 'bad' }, e.message)));
+      .catch((e) => { kept.of = ''; inside.replaceChildren(el('p', { class: 'bad' }, e.message)); });
   }
   return [...top, el('div', { class: 'text' }, blocks(x.description)), part('Servers', x.servers.map((s) => el('li', {}, outside(s.url, s.url), small(' ' + (s.about || ''))))), part('Offered by', x.providers.map(one)), part('Used by', x.consumers.map(one)), inside];
 }

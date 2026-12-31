@@ -243,6 +243,37 @@ fn a_link_has_only_what_is_about_what_it_shows() {
     assert!(see(&t, "/model").json["documents"].is_null());
 }
 
+/// Into another organization go contracts with their paths as they are, but without where the file was, and names that lead to the copies.
+#[test]
+fn a_copy_elsewhere_has_all_three() {
+    let c = company("written-copy");
+    c.s.join(&c.other, &c.ann, "admin", "edit");
+    let l = &c.l;
+    let (shop, _) = ids_of(&c);
+    c.ann.attach(l, "words");
+    let text = BEFORE.replace("/orders:", "/orders/{id}/home/lines:") + "# ask ann@example.com\n";
+    let k = c.ann.program(&c.o, "Sync", "write", &[]);
+    k.send("POST", &format!("/landscapes/{l}/contracts"), Some(json!({ "id": "con", "name": "Orders", "kind": "openapi", "text": text, "providers": [shop] }))).ok();
+    let p = json!({ "contract": { "id": "con", "name": "Orders", "kind": "openapi", "text": text, "providers": [shop], "file": "/home/ann/orders.yaml" } });
+    c.ann.open(l).does(vec![Command::Put { record: serde_json::from_value(p).unwrap() }]);
+    k.send("POST", &format!("/landscapes/{l}/channels"), Some(json!({ "id": "ch", "name": "Placed", "topic": "a/b/c", "schema": "{\"$id\":\"/schemas/home/x\"}", "producers": [shop] }))).ok();
+    k.send("PATCH", &format!("/landscapes/{l}/documents/attached-to"), Some(json!({ "text": format!("[Shop](record:object/{shop}) and [Orders](record:contract/con), [it](attachment:attached-file)"), "objects": [shop] }))).ok();
+    let how = json!({ "to": c.other, "request": "one", "name": "Ours" });
+    let has = c.ann.send("POST", &format!("/landscapes/{l}/copy/preview"), Some(how.clone())).ok()["has"].clone();
+    assert_eq!((has["contracts"].as_u64(), has["channels"].as_u64(), has["documents"].as_u64()), (Some(1), Some(1), Some(1)), "{has}");
+    let made = c.ann.send("POST", &format!("/landscapes/{l}/copy"), Some(how)).ok()["id"].as_str().unwrap().to_string();
+    let m = c.dan.open(&made).p.model;
+    let (x, ch, d) = (m.contracts.values().next().unwrap(), m.channels.values().next().unwrap(), m.documents.values().next().unwrap());
+    let own = id(&m, "Shop");
+    assert!(own != shop && x.providers == [own.clone()] && ch.producers == [own.clone()] && d.objects == [own.clone()]);
+    assert!(x.text.contains("/orders/{id}/home/lines:") && !x.text.contains("ann@") && x.file.is_empty(), "{x:?}");
+    assert_eq!((ch.topic.as_str(), ch.schema.as_str()), ("a/b/c", "{\"$id\":\"/schemas/home/x\"}"));
+    let file = d.attachments.keys().next().unwrap();
+    assert_eq!(d.text, format!("[Shop](record:object/{own}) and [Orders](record:contract/{}), [it](attachment:{file})", x.id));
+    assert_eq!(c.dan.get(&format!("/landscapes/{made}/files/{file}")).text, "words");
+    assert_eq!(c.ben.get(&format!("/landscapes/{made}/files/{file}")).status, 404);
+}
+
 /// What a file attached to a document is after the landscape went into another one, and what a published project brings along.
 #[test]
 fn files_go_along_with_a_landscape() {
