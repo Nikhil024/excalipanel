@@ -30,6 +30,8 @@ the file is in [`schema-1.json`](schema-1.json) and, with all that came later, [
 - Names are in camelCase, and values that are one of a few are in kebab-case. Times are milliseconds since 1970.
 - Defaults are left out. Collections, placements and edges are objects with the id as the key, which has to be the
   record's own `id`. Lists are only used where the order matters or there's just an id.
+- `relation` of a connection, `area` and `verdict` of a technology and `checks` of the landscape came later. They're only there if somebody
+  said something, and older apps keep them, so `schema` stays what it is. See [what the model tells you](insights.md#how-its-built).
 - Every record keeps the fields it doesn't know in `extra` and writes them again. That's also so for the project, the
   model, steps, links and the like.
 - Numbers have to be finite, as JSON has no others.

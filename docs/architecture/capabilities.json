@@ -2,6 +2,7 @@
   {"name": "C4 models, diagrams, flows and decisions in the app, without a server", "state": "there", "about": "guide.md"},
   {"name": "Versions, proposals and merging", "state": "there", "about": "history.md"},
   {"name": "Examples to start with, one with a past", "state": "there", "about": "guide.md"},
+  {"name": "Kinds of connections, a radar of technologies with a check of projects, who owns what, and findings", "state": "there", "about": "insights.md"},
   {"name": "Import and export: JSON, YAML, drawings, SVG, PNG, PDF, CSV", "state": "there", "about": "exchange.md"},
   {"name": "Files of IcePanel", "state": "partly", "about": "exchange.md", "why": "No real export of it was at hand, only files made for the tests"},
   {"name": "AI that describes, suggests and reads pictures", "state": "off until it's turned on", "about": "ai.md"},

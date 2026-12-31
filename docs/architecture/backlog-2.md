@@ -70,13 +70,13 @@ About 450 things that its documentation says were looked for. About 400 were her
 
 | | What | State |
 |---|---|---|
-| A01 | Kinds of relationships, such as calls, reads from, publishes to | next |
+| A01 | [Kinds of relationships](insights.md#kinds-of-connections), such as calls, reads from, publishes to | done |
 | A02 | API contracts: OpenAPI, gRPC, GraphQL, AsyncAPI and MCP, with something to read them with, at the objects they're of | next |
 | A03 | Event channels with who produces and who consumes | next |
 | A04 | Environments and releases, what runs where, and the four numbers of DORA | next |
-| A05 | A technology radar, by use and by decision, and a check of what a project depends on | next |
-| A06 | A map of who owns what, how much is owned, and what lies between teams | next |
-| A07 | Findings: rings, single points of failure, too many connections, outsiders at a database, with limits that can be set and reasons to leave one | next |
+| A05 | [A technology radar](insights.md#the-radar-of-technologies), by use and by decision, and a check of what a project depends on | done |
+| A06 | [A map of who owns what](insights.md#who-owns-what), how much is owned, and what lies between teams | done |
+| A07 | [Findings](insights.md#findings): rings, single points of failure, too many connections, outsiders at a database, with limits that can be set and reasons to leave one | done |
 | A08 | Documents of their own with attachments, at objects. Links between all of these | next |
 | A09 | Proposals are reviewed: approved, or changes asked for, and nothing goes in without, if that's wanted | next |
 | A10 | Tasks from comments, following, and a digest by mail | next |

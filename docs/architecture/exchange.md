@@ -91,7 +91,7 @@ changed, and what's wrong, each with its line. If anything is wrong, nothing is 
 
 - `exchange-2.json` is the [schema](exchange-2.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with
   `# yaml-language-server: $schema=https://diagrams.example.com/schemas/landscape.json`. And **Show an example** shows what it looks like
-- Version 2 has environments, nodes, instances, code and kinds of apps. A file without these says version 1, as before, and both are read. An instance is of the
+- Version 2 has environments, nodes, instances, code, kinds of apps and [kinds of connections](insights.md#kinds-of-connections). A file without these says version 1, as before, and both are read. An instance is of the
   `type` `instance`, on a node as its `parent`, and says what it's one `of`
 - What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
 - If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first

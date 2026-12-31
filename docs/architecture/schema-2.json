@@ -72,6 +72,7 @@
         "description": { "$ref": "#/$defs/markdown" },
         "defaultDomain": { "$ref": "#/$defs/id", "description": "A domain." },
         "words": { "enum": ["app", "c4"], "default": "app", "description": "Whether kinds are named as in the app or as in C4." },
+        "checks": { "$ref": "#/$defs/checks" },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }
@@ -135,6 +136,7 @@
         "to": { "$ref": "#/$defs/id", "description": "An object." },
         "via": { "$ref": "#/$defs/id", "description": "An object." },
         "direction": { "enum": ["outgoing", "none", "both"], "default": "outgoing" },
+        "relation": { "enum": ["uses", "calls", "reads-from", "writes-to", "reads-and-writes", "sends-to", "receives-from", "publishes-to", "consumes-from", "depends-on", "implements", "extends"], "description": "What kind of a connection it is." },
         "status": { "$ref": "#/$defs/status" },
         "description": { "$ref": "#/$defs/markdown" },
         "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
@@ -367,7 +369,45 @@
           "type": "string",
           "description": "A file id if it's custom, and else the name of an icon that comes with the app."
         },
-        "custom": { "type": "boolean" }
+        "custom": { "type": "boolean" },
+        "area": { "enum": ["languages", "frameworks", "data", "infrastructure"], "description": "What it's for, if that isn't what the catalog says." },
+        "verdict": { "$ref": "#/$defs/verdict" }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "required": ["ring"],
+      "description": "What was decided about a technology, by whom and why.",
+      "properties": {
+        "ring": { "enum": ["adopt", "trial", "assess", "hold"] },
+        "reason": { "type": "string" },
+        "author": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "description": "Limits for what's worth a look in how things are put together, and what became of some of it.",
+      "properties": {
+        "limits": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "By the word for a rule, such as many-in. 0 is for not looking for it." },
+        "notes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/findingNote" }, "description": "By the key of a finding." }
+      }
+    },
+    "findingNote": {
+      "type": "object",
+      "properties": {
+        "team": { "$ref": "#/$defs/id", "description": "The team that looks after it." },
+        "left": { "$ref": "#/$defs/leftAsItIs" },
+        "about": { "type": "array", "items": { "type": "string" }, "description": "What it was about when this was said. With anything new in it, it's found again." }
+      }
+    },
+    "leftAsItIs": {
+      "type": "object",
+      "required": ["reason"],
+      "properties": {
+        "reason": { "type": "string" },
+        "author": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" }
       }
     },
     "team": {

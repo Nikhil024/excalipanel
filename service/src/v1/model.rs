@@ -12,7 +12,7 @@ use axum::http::Method;
 use excalidraw_rs::architecture::context::About;
 use excalidraw_rs::architecture::inventory::{Filter, Finder, Want};
 use excalidraw_rs::architecture::{
-    Code, Command, Connection, Direction, Domain, Error as Wrong, Graph, Id, Kind, Link, Model, Object, ObjectKind, Record, Scope, Status, connections_csv, dependencies,
+    Code, Command, Connection, Direction, Domain, Error as Wrong, Graph, Id, Kind, Link, Model, Object, ObjectKind, Record, Relation, Scope, Status, connections_csv, dependencies,
     dependencies_json, objects_csv, plain_name, plan, retarget, tools::effect,
 };
 use schemars::JsonSchema;
@@ -151,6 +151,8 @@ struct WhichConnection {
     via: Option<Id>,
     /// An object that either end is, or is in.
     within: Option<Id>,
+    /// What kind of a connection it is.
+    relation: Option<Relation>,
     status: Option<Status>,
     tag: Option<Id>,
     technology: Option<Id>,
@@ -175,6 +177,8 @@ struct NewConnection {
     via: Option<Id>,
     #[serde(default)]
     direction: Direction,
+    /// What kind of a connection it is, if that's to be said.
+    relation: Option<Relation>,
     #[serde(default)]
     status: Status,
     #[serde(default)]
@@ -203,6 +207,7 @@ struct ConnectionFields {
     to: Option<Id>,
     via: Option<Id>,
     direction: Option<Direction>,
+    relation: Option<Relation>,
     status: Option<Status>,
     description: Option<String>,
     links: Option<Vec<Link>>,
@@ -337,6 +342,7 @@ impl WhichConnection {
             from: self.from.clone(),
             to: self.to.clone(),
             via: want(&self.via),
+            relation: self.relation.map_or(Want::Any, |r| Want::One(r.id().into())),
             ..Default::default()
         };
         let finder = Finder::new(m, &g, &f);
@@ -543,7 +549,7 @@ pub fn operations() -> Vec<Operation> {
                     let n = n.clone();
                     let b = bring(c, &l, m, &n.technologies, &[])?;
                     let x = Connection {
-                        id, name: n.name, from: n.from, to: n.to, via: n.via, direction: n.direction, status: n.status, description: n.description, links: n.links, tags: n.tags,
+                        id, name: n.name, from: n.from, to: n.to, via: n.via, direction: n.direction, relation: n.relation, status: n.status, description: n.description, links: n.links, tags: n.tags,
                         technologies: b.all(n.technologies), external_id: n.external_id, handles: n.handles, labels: n.labels, ..Default::default()
                     };
                     Ok(b.commands.into_iter().chain([Command::Put { record: Record::Connection(x.into()) }]).collect())

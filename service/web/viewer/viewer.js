@@ -501,7 +501,7 @@ function thing() {
   const arrow = { outgoing: ' to ', both: ' to and from ', none: ' with ' }[c.direction];
   return [
     heading(c.name || 'Connection'),
-    el('p', { class: 'weak' }, 'Connection', c.status === 'live' ? '' : ` · ${statusWord[c.status]}`),
+    el('p', { class: 'weak' }, 'Connection', c.relation ? ` · ${c.relation}` : '', c.status === 'live' ? '' : ` · ${statusWord[c.status]}`),
     el('p', {}, end(c.from, c.fromName), arrow, end(c.to, c.toName), c.viaName ? [', through ', end(c.via, c.viaName)] : ''),
     el('div', { class: 'text' }, blocks(c.description)),
     part('Links', linkList(c.links)),

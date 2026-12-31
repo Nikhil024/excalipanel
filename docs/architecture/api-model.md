@@ -48,7 +48,7 @@ api "$at/landscapes/$L/objects/ledger/dependencies?direction=incoming"
 api "$at/landscapes/$L/connections?via=queue"
 ```
 
-- Lists of connections go by `from`, `to`, `via`, `within`, `domain`, `text`, `status`, `tag`, `technology`, `label`, `handle` and `externalId`. `from`, `to` and
+- Lists of connections go by `from`, `to`, `via`, `within`, `domain`, `text`, `status`, `relation`, `tag`, `technology`, `label`, `handle` and `externalId`. `from`, `to` and
   `within` also find what has an end somewhere inside of the object
 - Dependencies are seen from the object. `inside` is what in it has the connection, if it isn't the object itself. `inside=false` leaves these out
 - With another `from` or `to`, a connection is led there on each diagram that shows both ends, and taken off the others, as in the app
