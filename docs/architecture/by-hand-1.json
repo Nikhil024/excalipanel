@@ -1,0 +1,6106 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:excalipanel:by-hand:1",
+ "title": "An architecture model written by hand",
+ "description": "See docs/architecture/code.md",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "excalipanel": {
+   "const": 1,
+   "description": "Which format it is. It has to be in the first file"
+  },
+  "include": {
+   "description": "Other files, from here on, or patterns such as systems/*.yaml. None outside of the folder of the first file",
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": [
+       "string",
+       "number"
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "name": {
+   "type": "string",
+   "description": "What the landscape is called"
+  },
+  "description": {
+   "type": "string",
+   "description": "Markdown"
+  },
+  "words": {
+   "enum": [
+    "app",
+    "c4",
+    null
+   ],
+   "description": "Whether kinds are called app and store, or container"
+  },
+  "domain": {
+   "type": "string",
+   "description": "The domain that all in this file is in"
+  },
+  "first": {
+   "type": "string",
+   "description": "The domain that's shown first"
+  },
+  "domains": {
+   "description": "Domains, with what's in them",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/domain"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/domain"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "teams": {
+   "description": "Teams that own things",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/team"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/team"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "tags": {
+   "description": "Groups of tags",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/tagGroup"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/tagGroup"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "technologies": {
+   "description": "Technologies that the app doesn't know, or that something was decided about",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/technology"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/technology"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "repositories": {
+   "description": "Where the code is",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/repository"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/repository"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "people": {
+   "description": "People",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/person"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/person"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "systems": {
+   "description": "Systems",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/system"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/system"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "groups": {
+   "description": "Groups",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/group"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/group"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "apps": {
+   "description": "Apps that say what they're in",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/app"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/app"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "stores": {
+   "description": "Stores that say what they're in",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/store"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/store"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "components": {
+   "description": "Components that say what they're in",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/component"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/component"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "code": {
+   "description": "Code that says what it's in",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/code"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/code"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "connections": {
+   "type": [
+    "array",
+    "null"
+   ],
+   "description": "Connections that don't stand where they begin",
+   "items": {
+    "anyOf": [
+     {
+      "type": "string",
+      "description": "A -> B"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "from",
+       "to"
+      ],
+      "properties": {
+       "from": {
+        "type": "string",
+        "description": "Where it begins"
+       },
+       "id": {
+        "type": [
+         "string",
+         "number",
+         "boolean"
+        ],
+        "description": "Something that stays the same, so that it can get another name"
+       },
+       "to": {
+        "type": "string",
+        "description": "What it leads to. The nearest thing of that name, or System/App to tell it from others"
+       },
+       "name": {
+        "type": "string",
+        "description": "What's written on it"
+       },
+       "via": {
+        "anyOf": [
+         {
+          "type": "string",
+          "description": "What it goes through, such as a queue"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "direction": {
+        "enum": [
+         "outgoing",
+         "both",
+         "none",
+         null
+        ]
+       },
+       "relation": {
+        "enum": [
+         "uses",
+         "calls",
+         "reads-from",
+         "writes-to",
+         "reads-and-writes",
+         "sends-to",
+         "receives-from",
+         "publishes-to",
+         "consumes-from",
+         "depends-on",
+         "implements",
+         "extends",
+         null
+        ],
+        "description": "What kind of a connection it is"
+       },
+       "status": {
+        "enum": [
+         "live",
+         "future",
+         "deprecated",
+         "removed",
+         null
+        ],
+        "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+       },
+       "description": {
+        "type": "string",
+        "description": "Markdown"
+       },
+       "technologies": {
+        "description": "What it's made with. What the app knows needn't be listed below technologies",
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": [
+            "string",
+            "number"
+           ]
+          }
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "tags": {
+        "description": "Their names. Group/Tag if several groups have one of that name",
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": [
+            "string",
+            "number"
+           ]
+          }
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "links": {
+        "description": "Addresses, each with a name in front if you like",
+        "anyOf": [
+         {
+          "type": "array",
+          "items": {
+           "anyOf": [
+            {
+             "type": "string",
+             "description": "An address"
+            },
+            {
+             "type": "object",
+             "minProperties": 1,
+             "maxProperties": 2,
+             "description": "A name with an address behind it",
+             "additionalProperties": {
+              "type": "string"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "handles": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "What apps that look at code call it"
+       }
+      }
+     },
+     {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": {
+       "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "environments": {
+   "description": "Where things run",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/environment"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/environment"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "diagrams": {
+   "description": "Diagrams",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/diagram"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/diagram"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "flows": {
+   "description": "Flows",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/flow"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/flow"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "decisions": {
+   "description": "Decisions",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/decision"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/decision"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "rules": {
+   "description": "What's to be so",
+   "anyOf": [
+    {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/rule"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "allOf": [
+         {
+          "$ref": "#/$defs/rule"
+         }
+        ],
+        "type": "object",
+        "required": [
+         "name"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  }
+ },
+ "$defs": {
+  "use": {
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "What it uses"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "to"
+     ],
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "to": {
+       "type": "string",
+       "description": "What it leads to. The nearest thing of that name, or System/App to tell it from others"
+      },
+      "name": {
+       "type": "string",
+       "description": "What's written on it"
+      },
+      "via": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "What it goes through, such as a queue"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "direction": {
+       "enum": [
+        "outgoing",
+        "both",
+        "none",
+        null
+       ]
+      },
+      "relation": {
+       "enum": [
+        "uses",
+        "calls",
+        "reads-from",
+        "writes-to",
+        "reads-and-writes",
+        "sends-to",
+        "receives-from",
+        "publishes-to",
+        "consumes-from",
+        "depends-on",
+        "implements",
+        "extends",
+        null
+       ],
+       "description": "What kind of a connection it is"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "minProperties": 1,
+     "maxProperties": 1,
+     "additionalProperties": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "null"
+      ]
+     }
+    }
+   ]
+  },
+  "which": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "Some objects. All that's said has to fit, and of each list one",
+   "properties": {
+    "kinds": {
+     "type": [
+      "array",
+      "string"
+     ],
+     "items": {
+      "enum": [
+       "actor",
+       "system",
+       "app",
+       "store",
+       "component",
+       "code",
+       "group",
+       "node",
+       "infrastructure",
+       "instance"
+      ]
+     },
+     "description": "Systems, apps, stores and components if nothing is said"
+    },
+    "subtypes": {
+     "type": [
+      "array",
+      "string"
+     ],
+     "items": {
+      "type": "string"
+     }
+    },
+    "objects": {
+     "description": "These and what's in them",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tags": {
+     "description": "It, or what it's in, has one of these",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "groups": {
+     "description": "The same",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "domains": {
+     "description": "Domains",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "teams": {
+     "description": "Who owns it",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "technologies": {
+     "description": "What it's made with",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "type": [
+      "array",
+      "string"
+     ],
+     "items": {
+      "enum": [
+       "live",
+       "future",
+       "deprecated"
+      ]
+     }
+    },
+    "external": {
+     "type": "boolean"
+    },
+    "usedFromOutside": {
+     "type": "boolean",
+     "description": "A person or something external uses it"
+    },
+    "name": {
+     "type": "string",
+     "description": "A regular expression that's somewhere in its name"
+    }
+   }
+  },
+  "paths": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "What this way is called"
+     },
+     "steps": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "$ref": "#/$defs/step"
+      }
+     }
+    }
+   }
+  },
+  "step": {
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "A -> B, with what's said behind a colon"
+    },
+    {
+     "type": "object",
+     "minProperties": 1,
+     "maxProperties": 1,
+     "additionalProperties": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "null"
+      ]
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "introduction": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "How it begins"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "information": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "Something to know"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "conclusion": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "How it ends"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "Something happens in this"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "from": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "Who asks or tells"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "to": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "Whom"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "line": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The connection, if there are several"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "flow": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "Another flow that's told here"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "What happens"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "detail": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "Markdown"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "answer": {
+       "type": "boolean",
+       "description": "It goes against the way of the connection"
+      },
+      "either": {
+       "$ref": "#/$defs/paths"
+      },
+      "together": {
+       "$ref": "#/$defs/paths"
+      }
+     }
+    }
+   ]
+  },
+  "person": {
+   "description": "Somebody who uses it",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "groups": {
+       "description": "The groups that it's in",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "system": {
+   "description": "A system",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "at": {
+       "description": "Where it is in the code",
+       "anyOf": [
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "repository": {
+             "type": "string",
+             "description": "One of those below repositories. Only needed if there are several"
+            },
+            "branch": {
+             "type": "string",
+             "description": "Only if it's another one than that of the repository"
+            },
+            "path": {
+             "type": "string",
+             "description": "A folder or a file. Without it it's all of the repository"
+            },
+            "line": {
+             "type": "integer",
+             "minimum": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "repository": {
+              "type": "string",
+              "description": "One of those below repositories. Only needed if there are several"
+             },
+             "branch": {
+              "type": "string",
+              "description": "Only if it's another one than that of the repository"
+             },
+             "path": {
+              "type": "string",
+              "description": "A folder or a file. Without it it's all of the repository"
+             },
+             "line": {
+              "type": "integer",
+              "minimum": 1
+             }
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "apps": {
+       "description": "Its apps: what C4 calls containers",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/app"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/app"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "stores": {
+       "description": "What keeps its data",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/store"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/store"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "groups": {
+       "description": "The groups that it's in",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "app": {
+   "description": "An app",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "at": {
+       "description": "Where it is in the code",
+       "anyOf": [
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "repository": {
+             "type": "string",
+             "description": "One of those below repositories. Only needed if there are several"
+            },
+            "branch": {
+             "type": "string",
+             "description": "Only if it's another one than that of the repository"
+            },
+            "path": {
+             "type": "string",
+             "description": "A folder or a file. Without it it's all of the repository"
+            },
+            "line": {
+             "type": "integer",
+             "minimum": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "repository": {
+              "type": "string",
+              "description": "One of those below repositories. Only needed if there are several"
+             },
+             "branch": {
+              "type": "string",
+              "description": "Only if it's another one than that of the repository"
+             },
+             "path": {
+              "type": "string",
+              "description": "A folder or a file. Without it it's all of the repository"
+             },
+             "line": {
+              "type": "integer",
+              "minimum": 1
+             }
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "kind": {
+       "enum": [
+        "web-app",
+        "mobile-app",
+        "desktop-app",
+        "service",
+        "api",
+        "function",
+        "job",
+        "command-line",
+        null
+       ],
+       "description": "What kind of one it is"
+      },
+      "components": {
+       "description": "Its parts",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/component"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/component"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "code": {
+       "description": "Classes, functions and the like",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/code"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/code"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "groups": {
+       "description": "The groups that it's in",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "store": {
+   "description": "A store",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "at": {
+       "description": "Where it is in the code",
+       "anyOf": [
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "repository": {
+             "type": "string",
+             "description": "One of those below repositories. Only needed if there are several"
+            },
+            "branch": {
+             "type": "string",
+             "description": "Only if it's another one than that of the repository"
+            },
+            "path": {
+             "type": "string",
+             "description": "A folder or a file. Without it it's all of the repository"
+            },
+            "line": {
+             "type": "integer",
+             "minimum": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "repository": {
+              "type": "string",
+              "description": "One of those below repositories. Only needed if there are several"
+             },
+             "branch": {
+              "type": "string",
+              "description": "Only if it's another one than that of the repository"
+             },
+             "path": {
+              "type": "string",
+              "description": "A folder or a file. Without it it's all of the repository"
+             },
+             "line": {
+              "type": "integer",
+              "minimum": 1
+             }
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "kind": {
+       "enum": [
+        "database",
+        "cache",
+        "queue",
+        "topic",
+        "file-storage",
+        "search",
+        null
+       ],
+       "description": "What kind of one it is"
+      },
+      "components": {
+       "description": "Its parts",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/component"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/component"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "code": {
+       "description": "Tables and the like",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/code"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/code"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "groups": {
+       "description": "The groups that it's in",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "component": {
+   "description": "A component",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "at": {
+       "description": "Where it is in the code",
+       "anyOf": [
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "repository": {
+             "type": "string",
+             "description": "One of those below repositories. Only needed if there are several"
+            },
+            "branch": {
+             "type": "string",
+             "description": "Only if it's another one than that of the repository"
+            },
+            "path": {
+             "type": "string",
+             "description": "A folder or a file. Without it it's all of the repository"
+            },
+            "line": {
+             "type": "integer",
+             "minimum": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "repository": {
+              "type": "string",
+              "description": "One of those below repositories. Only needed if there are several"
+             },
+             "branch": {
+              "type": "string",
+              "description": "Only if it's another one than that of the repository"
+             },
+             "path": {
+              "type": "string",
+              "description": "A folder or a file. Without it it's all of the repository"
+             },
+             "line": {
+              "type": "integer",
+              "minimum": 1
+             }
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "code": {
+       "description": "Classes, functions and the like",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/code"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/code"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "groups": {
+       "description": "The groups that it's in",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "code": {
+   "description": "A piece of code",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "at": {
+       "description": "Where it is in the code",
+       "anyOf": [
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "repository": {
+             "type": "string",
+             "description": "One of those below repositories. Only needed if there are several"
+            },
+            "branch": {
+             "type": "string",
+             "description": "Only if it's another one than that of the repository"
+            },
+            "path": {
+             "type": "string",
+             "description": "A folder or a file. Without it it's all of the repository"
+            },
+            "line": {
+             "type": "integer",
+             "minimum": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "A folder or a file from the top of the repository on, with a line if you like: services/api or services/api/main.go:12"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "repository": {
+              "type": "string",
+              "description": "One of those below repositories. Only needed if there are several"
+             },
+             "branch": {
+              "type": "string",
+              "description": "Only if it's another one than that of the repository"
+             },
+             "path": {
+              "type": "string",
+              "description": "A folder or a file. Without it it's all of the repository"
+             },
+             "line": {
+              "type": "integer",
+              "minimum": 1
+             }
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "kind": {
+       "enum": [
+        "class",
+        "interface",
+        "struct",
+        "enum",
+        "function",
+        "table",
+        "type",
+        "other",
+        null
+       ],
+       "description": "What kind of one it is"
+      },
+      "groups": {
+       "description": "The groups that it's in",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "group": {
+   "description": "Holds others together, wherever they are",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "groups": {
+       "description": "Groups in it",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/group"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/group"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "node": {
+   "description": "Where something runs",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "kind": {
+       "enum": [
+        "cloud",
+        "region",
+        "cluster",
+        "server",
+        "container-runtime",
+        "other",
+        null
+       ],
+       "description": "What kind of one it is"
+      },
+      "count": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      "nodes": {
+       "description": "Nodes in it",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/node"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/node"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "infrastructure": {
+       "description": "What's needed to run things",
+       "anyOf": [
+        {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/infrastructure"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "allOf": [
+             {
+              "$ref": "#/$defs/infrastructure"
+             }
+            ],
+            "type": "object",
+            "required": [
+             "name"
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "runs": {
+       "description": "What runs on it: names, with how many there are behind each if it's more than one",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "of"
+            ],
+            "properties": {
+             "id": {
+              "type": [
+               "string",
+               "number",
+               "boolean"
+              ],
+              "description": "Something that stays the same, so that it can get another name"
+             },
+             "name": {
+              "type": "string",
+              "description": "What it's called, in a list where that isn't in front"
+             },
+             "external": {
+              "type": "boolean",
+              "description": "Others build or run it"
+             },
+             "status": {
+              "enum": [
+               "live",
+               "future",
+               "deprecated",
+               "removed",
+               null
+              ],
+              "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+             },
+             "caption": {
+              "type": "string",
+              "description": "What it does, in a few words. It's on the diagrams"
+             },
+             "description": {
+              "type": "string",
+              "description": "Markdown"
+             },
+             "icon": {
+              "anyOf": [
+               {
+                "type": "string",
+                "description": "The technology whose icon it has. The first one if nothing is said"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "tags": {
+              "description": "Their names. Group/Tag if several groups have one of that name",
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "array",
+                "items": {
+                 "type": [
+                  "string",
+                  "number"
+                 ]
+                }
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "links": {
+              "description": "Addresses, each with a name in front if you like",
+              "anyOf": [
+               {
+                "type": "array",
+                "items": {
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "description": "An address"
+                  },
+                  {
+                   "type": "object",
+                   "minProperties": 1,
+                   "maxProperties": 2,
+                   "description": "A name with an address behind it",
+                   "additionalProperties": {
+                    "type": "string"
+                   }
+                  }
+                 ]
+                }
+               },
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "locked": {
+              "type": "boolean",
+              "description": "On a server, only its owners change it"
+             },
+             "handles": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "What apps that look at code call it"
+             },
+             "uses": {
+              "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+              "anyOf": [
+               {
+                "type": "array",
+                "items": {
+                 "$ref": "#/$defs/use"
+                }
+               },
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "technologies": {
+              "description": "What it's made with. What the app knows needn't be listed below technologies",
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "array",
+                "items": {
+                 "type": [
+                  "string",
+                  "number"
+                 ]
+                }
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "owner": {
+              "description": "The team that looks after it, or several. What's in it has the same if it says none",
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "array",
+                "items": {
+                 "type": [
+                  "string",
+                  "number"
+                 ]
+                }
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "of": {
+              "type": "string",
+              "description": "What it's one of"
+             },
+             "count": {
+              "type": "integer",
+              "minimum": 1
+             }
+            }
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": {
+             "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+             ]
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "infrastructure": {
+   "description": "A load balancer, a firewall, DNS",
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Nothing but its caption"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ],
+       "description": "Something that stays the same, so that it can get another name"
+      },
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "external": {
+       "type": "boolean",
+       "description": "Others build or run it"
+      },
+      "status": {
+       "enum": [
+        "live",
+        "future",
+        "deprecated",
+        "removed",
+        null
+       ],
+       "description": "live if nothing is said. removed is still there, and says that it no longer runs"
+      },
+      "caption": {
+       "type": "string",
+       "description": "What it does, in a few words. It's on the diagrams"
+      },
+      "description": {
+       "type": "string",
+       "description": "Markdown"
+      },
+      "owner": {
+       "description": "The team that looks after it, or several. What's in it has the same if it says none",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "technologies": {
+       "description": "What it's made with. What the app knows needn't be listed below technologies",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "The technology whose icon it has. The first one if nothing is said"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tags": {
+       "description": "Their names. Group/Tag if several groups have one of that name",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "links": {
+       "description": "Addresses, each with a name in front if you like",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "An address"
+           },
+           {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "description": "A name with an address behind it",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "locked": {
+       "type": "boolean",
+       "description": "On a server, only its owners change it"
+      },
+      "handles": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "What apps that look at code call it"
+      },
+      "uses": {
+       "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/use"
+         }
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "in": {
+       "type": "string",
+       "description": "What it's in, if it isn't written there: a domain, a system, an app"
+      },
+      "kind": {
+       "enum": [
+        "load-balancer",
+        "firewall",
+        "dns",
+        "other",
+        null
+       ],
+       "description": "What kind of one it is"
+      }
+     }
+    }
+   ]
+  },
+  "domain": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ],
+     "description": "Something that stays the same, so that it can get another name"
+    },
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "description": {
+     "type": "string",
+     "description": "Markdown"
+    },
+    "handles": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "What apps that look at code call it"
+    },
+    "people": {
+     "description": "People",
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/person"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "allOf": [
+           {
+            "$ref": "#/$defs/person"
+           }
+          ],
+          "type": "object",
+          "required": [
+           "name"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "systems": {
+     "description": "Systems",
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/system"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "allOf": [
+           {
+            "$ref": "#/$defs/system"
+           }
+          ],
+          "type": "object",
+          "required": [
+           "name"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "groups": {
+     "description": "Groups",
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/group"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "allOf": [
+           {
+            "$ref": "#/$defs/group"
+           }
+          ],
+          "type": "object",
+          "required": [
+           "name"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "environment": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ],
+     "description": "Something that stays the same, so that it can get another name"
+    },
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "color": {
+     "type": "string",
+     "description": "Such as #b2f2bb"
+    },
+    "description": {
+     "type": "string",
+     "description": "Markdown"
+    },
+    "nodes": {
+     "description": "Nodes",
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/node"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "allOf": [
+           {
+            "$ref": "#/$defs/node"
+           }
+          ],
+          "type": "object",
+          "required": [
+           "name"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "infrastructure": {
+     "description": "What's needed to run things",
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/infrastructure"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "allOf": [
+           {
+            "$ref": "#/$defs/infrastructure"
+           }
+          ],
+          "type": "object",
+          "required": [
+           "name"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "team": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "color": {
+     "type": "string",
+     "description": "Such as #1971c2"
+    },
+    "description": {
+     "type": "string",
+     "description": "With @organization/team in it, that's what CODEOWNERS calls it"
+    }
+   }
+  },
+  "tag": {
+   "anyOf": [
+    {
+     "type": "string",
+     "description": "Its color"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "color": {
+       "type": "string",
+       "description": "Its color"
+      }
+     }
+    }
+   ]
+  },
+  "tagGroup": {
+   "type": "object",
+   "description": "Its tags, each with its color or nothing behind it",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "icon": {
+     "type": "string",
+     "description": "The name of an icon of the app"
+    },
+    "tags": {
+     "description": "The tags, if there's an icon too",
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/tag"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "allOf": [
+           {
+            "$ref": "#/$defs/tag"
+           }
+          ],
+          "type": "object",
+          "required": [
+           "name"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": {
+    "anyOf": [
+     {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/tag"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     {
+      "description": "",
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/tag"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       {
+        "type": "array",
+        "items": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "allOf": [
+            {
+             "$ref": "#/$defs/tag"
+            }
+           ],
+           "type": "object",
+           "required": [
+            "name"
+           ]
+          }
+         ]
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "technology": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "description": {
+     "type": "string",
+     "description": "What it is"
+    },
+    "url": {
+     "type": "string",
+     "description": "Its page"
+    },
+    "docs": {
+     "type": "string",
+     "description": "Its documentation"
+    },
+    "news": {
+     "type": "string",
+     "description": "What's new in it"
+    },
+    "icon": {
+     "type": "string",
+     "description": "The key of an icon of the app"
+    },
+    "area": {
+     "enum": [
+      "languages",
+      "frameworks",
+      "data",
+      "infrastructure"
+     ]
+    },
+    "ring": {
+     "enum": [
+      "adopt",
+      "trial",
+      "assess",
+      "hold",
+      null
+     ],
+     "description": "What was decided about it"
+    },
+    "why": {
+     "type": "string",
+     "description": "Why it was decided"
+    }
+   }
+  },
+  "repository": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "url": {
+     "type": "string",
+     "description": "Such as https://github.com/example/shop"
+    },
+    "branch": {
+     "type": "string",
+     "description": "main if nothing is said"
+    }
+   }
+  },
+  "diagram": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ],
+     "description": "Something that stays the same, so that it can get another name"
+    },
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "level": {
+     "enum": [
+      "landscape",
+      "context",
+      "app",
+      "component",
+      "code",
+      "deployment"
+     ]
+    },
+    "of": {
+     "type": "string",
+     "description": "The system, app, store or component that it looks into"
+    },
+    "domain": {
+     "type": "string",
+     "description": "For a context diagram, or for what runs of all of a domain"
+    },
+    "environment": {
+     "type": "string",
+     "description": "For a deployment diagram"
+    },
+    "group": {
+     "type": "string",
+     "description": "What holds it together with others in lists"
+    },
+    "description": {
+     "type": "string",
+     "description": "Markdown"
+    },
+    "shows": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "description": "What's on it, with its place if you like. What has none gets one",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "object"
+        ],
+        "properties": {
+         "object": {
+          "type": "string"
+         },
+         "at": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 4,
+          "description": "[x, y] or [x, y, width, height]"
+         },
+         "open": {
+          "type": "boolean",
+          "description": "What's in it is shown in it"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 1,
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 4,
+           "description": "[x, y] or [x, y, width, height]"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    "lines": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "description": "All connections between what's shown, if nothing is said",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "A -> B, or A -> B: name"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "line"
+        ],
+        "properties": {
+         "line": {
+          "type": "string"
+         },
+         "from": {
+          "type": "string",
+          "description": "What it's drawn from, if its end is in that"
+         },
+         "to": {
+          "type": "string",
+          "description": "The same for the other end"
+         },
+         "route": {
+          "enum": [
+           "curved",
+           "straight",
+           "orthogonal"
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  "flow": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ],
+     "description": "Something that stays the same, so that it can get another name"
+    },
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "on": {
+     "type": "string",
+     "description": "The diagram that it's told on"
+    },
+    "description": {
+     "type": "string",
+     "description": "Markdown"
+    },
+    "steps": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "$ref": "#/$defs/step"
+     }
+    }
+   }
+  },
+  "decision": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ],
+     "description": "Something that stays the same, so that it can get another name"
+    },
+    "name": {
+     "type": "string",
+     "description": "What it's called, in a list where that isn't in front"
+    },
+    "number": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "status": {
+     "enum": [
+      "draft",
+      "accepted",
+      "rejected",
+      "superseded",
+      "deprecated",
+      null
+     ]
+    },
+    "date": {
+     "type": "string",
+     "description": "As in 2026-12-31"
+    },
+    "author": {
+     "type": "string",
+     "description": "Who"
+    },
+    "summary": {
+     "type": "string",
+     "description": "In a sentence or two"
+    },
+    "context": {
+     "type": "string",
+     "description": "Markdown. What it was about"
+    },
+    "decision": {
+     "type": "string",
+     "description": "Markdown. What was decided"
+    },
+    "notes": {
+     "type": "string",
+     "description": "Markdown"
+    },
+    "links": {
+     "description": "Addresses, each with a name in front if you like",
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string",
+          "description": "An address"
+         },
+         {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 2,
+          "description": "A name with an address behind it",
+          "additionalProperties": {
+           "type": "string"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "about": {
+     "description": "What it's about",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "diagrams": {
+     "description": "Diagrams that show it",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "decisions": {
+     "type": [
+      "array",
+      "string",
+      "integer"
+     ],
+     "items": {
+      "type": [
+       "integer",
+       "string"
+      ]
+     },
+     "description": "Others that it goes back to, by their numbers"
+    }
+   }
+  },
+  "rule": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "like"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "names"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      },
+      "like": {
+       "type": "string",
+       "description": "A regular expression"
+      },
+      "not": {
+       "type": "boolean"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "uses"
+      },
+      "from": {
+       "$ref": "#/$defs/which"
+      },
+      "to": {
+       "$ref": "#/$defs/which"
+      },
+      "only": {
+       "type": "boolean",
+       "description": "They mustn't use anything else"
+      },
+      "relations": {
+       "type": [
+        "array",
+        "string"
+       ],
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "most"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "shared"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      },
+      "most": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "needs"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "has"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      },
+      "needs": {
+       "type": [
+        "array",
+        "string"
+       ],
+       "items": {
+        "enum": [
+         "owner",
+         "description",
+         "caption",
+         "technology",
+         "tag",
+         "link",
+         "place",
+         "diagram"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "needs"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "lines-have"
+      },
+      "from": {
+       "$ref": "#/$defs/which"
+      },
+      "to": {
+       "$ref": "#/$defs/which"
+      },
+      "needs": {
+       "type": [
+        "array",
+        "string"
+       ],
+       "items": {
+        "enum": [
+         "name",
+         "relation",
+         "technology",
+         "description"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "tagged"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      },
+      "tags": {
+       "description": "One of these",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "group": {
+       "type": "string",
+       "description": "Or one of this group of tags"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "made-with"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      },
+      "rings": {
+       "type": [
+        "array",
+        "string"
+       ],
+       "items": {
+        "enum": [
+         "adopt",
+         "trial",
+         "assess",
+         "hold"
+        ]
+       }
+      },
+      "technologies": {
+       "description": "These",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "only": {
+       "type": "boolean"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "no-rings"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "most"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "levels"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      },
+      "most": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "most"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "at-most"
+      },
+      "of": {
+       "$ref": "#/$defs/which"
+      },
+      "what": {
+       "enum": [
+        "parts",
+        "uses",
+        "used-by"
+       ]
+      },
+      "most": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "text"
+      },
+      "files": {
+       "type": "string",
+       "description": "Files, by a pattern such as src/**/*.ts or *.{js,ts}. All of them if nothing is said"
+      },
+      "never": {
+       "type": "string",
+       "description": "A regular expression that no line has"
+      },
+      "always": {
+       "type": "string",
+       "description": "One that each file has"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "like"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "file-names"
+      },
+      "files": {
+       "type": "string",
+       "description": "Files, by a pattern such as src/**/*.ts or *.{js,ts}. All of them if nothing is said"
+      },
+      "like": {
+       "type": "string",
+       "description": "A regular expression"
+      },
+      "not": {
+       "type": "boolean"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "What it's called, in a list where that isn't in front"
+      },
+      "severity": {
+       "enum": [
+        "high",
+        "medium",
+        "low"
+       ]
+      },
+      "why": {
+       "type": "string",
+       "description": "Why it's there. Whoever breaks it reads this"
+      },
+      "off": {
+       "type": "boolean"
+      },
+      "set": {
+       "type": "string",
+       "description": "The collection that it's from"
+      },
+      "except": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "what",
+         "because"
+        ],
+        "properties": {
+         "what": {
+          "type": "string",
+          "description": "An object, a connection as A -> B, or for code a pattern for files"
+         },
+         "because": {
+          "type": "string",
+          "description": "The reason"
+         }
+        }
+       }
+      },
+      "kind": {
+       "const": "imports"
+      },
+      "files": {
+       "type": "string",
+       "description": "Files, by a pattern such as src/**/*.ts or *.{js,ts}. All of them if nothing is said"
+      },
+      "paths": {
+       "type": "string",
+       "description": "Files and folders of the repository that they mustn't import"
+      },
+      "modules": {
+       "type": [
+        "array",
+        "string"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "Modules by their names. With a * at the end for all that begin like that"
+      },
+      "only": {
+       "type": "boolean",
+       "description": "They import nothing else of the repository"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

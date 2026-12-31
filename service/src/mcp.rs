@@ -35,8 +35,8 @@ proposal: people compare and merge it in the app.";
 /// The tools of the app that make sense without a window, and two of the server.
 static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| {
     let mut all = model_tools::tools();
-    // these two are about a window that somebody looks at
-    all.retain(|t| !matches!(t["name"].as_str(), Some("propose_model" | "get_modeling_workflow")));
+    // these are about a window that somebody looks at, or a folder of theirs
+    all.retain(|t| !matches!(t["name"].as_str(), Some("propose_model" | "get_modeling_workflow" | "compare_with_code")));
     for t in &mut all {
         let name = t["name"].as_str().unwrap_or_default().to_string();
         if name == "list_projects" {

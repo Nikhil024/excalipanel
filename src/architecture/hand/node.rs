@@ -32,6 +32,10 @@ impl<'a> Node<'a> {
         Node { v: &Value::Null, ..self }
     }
 
+    pub fn line(&self) -> Option<usize> {
+        self.line
+    }
+
     pub fn file(&self) -> &'a str {
         &self.doc.name
     }

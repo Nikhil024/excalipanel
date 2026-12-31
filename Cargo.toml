@@ -1,5 +1,5 @@
 [workspace]
-members = ["service", "service/demo"]
+members = ["cli", "service", "service/demo"]
 # the server is only built when it's asked for
 default-members = ["."]
 

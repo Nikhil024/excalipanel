@@ -343,6 +343,7 @@ impl App {
         self.rename_clicked(ui);
         self.show_differences(ui);
         self.show_lights(ui);
+        self.show_breaches(ui);
         self.show_cursors(ui);
         if self.show_flow_marks(ui) {
             return;

@@ -4,6 +4,7 @@
 
 mod arrange;
 mod boundary;
+pub mod brief;
 mod c4;
 mod c4_mermaid;
 mod c4_text;

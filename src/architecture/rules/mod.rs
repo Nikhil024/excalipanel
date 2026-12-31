@@ -10,7 +10,7 @@ mod sets;
 pub mod told;
 
 pub use files::{Source, check_code};
-pub use model::check_model;
+pub use model::{about, check_model, count};
 pub use sets::{SETS, Set, from_set};
 
 use super::findings::{Severity, Text};

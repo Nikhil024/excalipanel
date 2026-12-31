@@ -79,6 +79,8 @@ pub struct Import {
     pub from: Option<super::foreign::Foreign>,
     /// It's one that somebody wrote by hand, see [`super::hand`].
     pub by_hand: bool,
+    /// Where objects and the like are written down, if they were by hand: the file and the line.
+    pub places: BTreeMap<Id, (String, usize)>,
     /// The objects that are new, by their ids in the model.
     pub created: Vec<Id>,
     /// What was passed over without harm, or should be looked at. The import can be done all the same.

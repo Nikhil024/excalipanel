@@ -9,6 +9,7 @@ mod autoplay;
 mod c4;
 mod canvas;
 mod choose;
+pub mod code;
 mod connections;
 mod decisions;
 mod dependencies;
@@ -47,6 +48,7 @@ pub mod radar;
 mod relation;
 mod relations;
 mod review;
+pub mod rules;
 mod scores;
 mod search;
 mod shapes;
@@ -227,6 +229,8 @@ pub struct Panels {
     pub radar: radar::RadarPage,
     pub ownership: ownership::OwnershipPage,
     pub findings: findings::FindingsPage,
+    pub rules: rules::RulesPage,
+    pub code: code::CodePage,
     pub lights: lights::Lights,
     /// The documentation that's being written.
     pub writing: Option<docs::Writing>,

@@ -2067,6 +2067,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "excalipanel-cli"
+version = "1.7.0"
+dependencies = [
+ "excalidraw-rs",
+ "jsonschema",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "excalipanel-demo"
 version = "1.7.0"
 dependencies = [

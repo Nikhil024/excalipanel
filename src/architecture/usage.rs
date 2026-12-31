@@ -98,6 +98,9 @@ pub struct Usage {
     /// Whether an import isn't to be offered any more while there's little in it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_import_offer: bool,
+    /// Where the repositories of the project are on this computer, by their ids. That's never in the project.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub folders: BTreeMap<Id, String>,
 }
 
 impl Usage {

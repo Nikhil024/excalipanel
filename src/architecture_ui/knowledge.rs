@@ -266,6 +266,9 @@ impl App {
             self.list_part(ui, kind, ids, list);
         }
         if let [id] = ids {
+            if kind == Kind::Object {
+                self.place_part(ui, id);
+            }
             self.link_part(ui, kind, id);
         }
     }

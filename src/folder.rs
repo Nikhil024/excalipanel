@@ -114,6 +114,10 @@ pub fn is_secret(path: &str) -> bool {
 
 /// The text of a file in a folder. If it isn't given, the error says why in a few words.
 pub fn text(root: &Path, path: &str) -> Result<String, &'static str> {
+    text_of(root, path, MOST_BYTES)
+}
+
+fn text_of(root: &Path, path: &str, most: u64) -> Result<String, &'static str> {
     if is_secret(path) {
         return Err("may hold a secret");
     }
@@ -126,7 +130,7 @@ pub fn text(root: &Path, path: &str) -> Result<String, &'static str> {
     if !kind.is_file() {
         return Err("isn't a file");
     }
-    if kind.len() > MOST_BYTES {
+    if kind.len() > most {
         return Err("is too large");
     }
     // a folder on the way can be a link since it was looked at
@@ -134,11 +138,46 @@ pub fn text(root: &Path, path: &str) -> Result<String, &'static str> {
         return Err("is a link");
     }
     let mut b = vec![];
-    fs::File::open(&p).and_then(|f| f.take(MOST_BYTES).read_to_end(&mut b)).map_err(|_| "can't be read")?;
+    fs::File::open(&p).and_then(|f| f.take(most).read_to_end(&mut b)).map_err(|_| "can't be read")?;
     if b[..b.len().min(8000)].contains(&0) {
         return Err("isn't text");
     }
     Ok(String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
+}
+
+/// The files of a folder as those of a model, see [`crate::architecture::hand::Shelf`]. They can be larger than others that are read.
+pub struct OnDisk {
+    root: PathBuf,
+    /// Its files with a model in them, once somebody asks.
+    names: std::cell::OnceCell<Vec<String>>,
+}
+
+impl OnDisk {
+    pub fn new(root: &Path) -> OnDisk {
+        OnDisk { root: root.into(), names: Default::default() }
+    }
+}
+
+impl crate::architecture::hand::Shelf for OnDisk {
+    fn text(&self, path: &str) -> Result<String, String> {
+        text_of(&self.root, path, crate::architecture::MOST_BYTES as u64).map_err(|e| format!("it {e}"))
+    }
+
+    fn names(&self) -> Vec<String> {
+        let is = |f: &String| [".yaml", ".yml", ".json", ".dsl", ".c4", ".likec4"].iter().any(|e| f.to_ascii_lowercase().ends_with(e));
+        self.names.get_or_init(|| look(&self.root, &AtomicBool::new(false)).map(|t| t.files.into_iter().filter(is).take(5000).collect()).unwrap_or_default()).clone()
+    }
+}
+
+/// Files in a ZIP.
+pub fn zipped(all: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    for (n, b) in all {
+        z.start_file(n.as_str(), zip::write::SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        z.write_all(b).map_err(|e| e.to_string())?;
+    }
+    z.finish().map(|c| c.into_inner()).map_err(|e| e.to_string())
 }
 
 /// Where the repository in a folder comes from, and which branch it's at.

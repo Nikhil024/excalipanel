@@ -1001,11 +1001,16 @@ impl Finding {
 
 /// The diagram that shows most of what a finding is about, if there's one that shows any.
 pub fn best_diagram(m: &Model, g: &Graph, f: &Finding) -> Option<Id> {
+    best_of(m, g, &f.objects, &f.connections)
+}
+
+/// The diagram that shows most of these.
+pub fn best_of(m: &Model, g: &Graph, objects: &[Id], connections: &[Id]) -> Option<Id> {
     let mut count: BTreeMap<&Id, usize> = BTreeMap::new();
-    for o in &f.objects {
+    for o in objects {
         g.shown_in(o).iter().for_each(|d| *count.entry(d).or_default() += 2);
     }
-    for c in &f.connections {
+    for c in connections {
         g.drawn_in(c).iter().for_each(|d| *count.entry(d).or_default() += 1);
     }
     // of those that show as much, the one with the least else on it

@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::architecture::findings::{Rule, Severity, findings};
 use crate::architecture::proposal::read_proposal;
 use crate::architecture::tools::{self, KINDS, Narrow, Outcome};
+use crate::architecture::{brief, code, rules};
 use crate::architecture::{ChangeSet, Command, Error, Graph, Id, Kind, Model, ObjectKind, Project, Relation, Session, Subtype, Showing, Transaction, flows, refit, tried};
 use crate::architecture_ui::Open;
 use crate::lang::{fill, fill_plain, visual};
@@ -104,6 +105,20 @@ Each has a severity with a reason, the objects it's about and what one can do. P
                 "rule": { "type": "string", "enum": Rule::ALL.map(|r| r.id()), "description": "Only what this rule finds" },
                 "with_left": { "type": "boolean", "description": "Also those that people left as they are, with their reasons" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": tools::MOST_ROWS, "description": "50 if it isn't given" } }), &["project"]), true, false),
+        tool("check_rules", "Check the rules", "Lists what isn't as the rules of an architecture project want it. People made these rules for its model and its code, each with a reason and a severity. \
+Those about code are only told of, as the files aren't read here. Read them before you change something, and keep them. What people left as it is with a reason isn't a mistake.",
+            object(json!({ "project": project, "rule": text("Only this rule, by its id"), "object": text("Only what's about this object or something in it, by its id"),
+                "severity": { "type": "string", "enum": ["high", "medium", "low"], "description": "Only those that are at least as severe" },
+                "with_left": { "type": "boolean", "description": "Also what people left as it is, with their reasons" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": tools::MOST_ROWS, "description": "50 if it isn't given" } }), &["project"]), true, false),
+        tool("find_by_code", "Whose code this is", "Says which objects of an architecture project a file or a folder of the code belongs to, who owns it, what was decided about it, and which rules it has to keep. Ask this before you change a file.",
+            object(json!({ "project": project, "path": text("A file or a folder, from the top of the repository on"), "line": { "type": "integer", "minimum": 1 },
+                "repository": text("Its name, its address or its id. Only needed if the project has several") }), &["project", "path"]), true, false),
+        tool("get_brief", "What to know about a part", "Gives one page of Markdown about an object for whoever changes its code: what it is, where it is, who owns it, what's beside it, what was decided, which rules it has to keep, and which of them are broken already.",
+            object(json!({ "project": project, "object": text("The id of the object") }), &["project", "object"]), true, false),
+        tool("compare_with_code", "Compare a model with the code", "Compares an architecture project with the folders that the user chose for its repositories, only by the names and places of files: what of the model was found, what wasn't, and what looks as if it's missing in the model. \
+The first call may only begin to look. Ask again after a few seconds then.",
+            object(json!({ "project": project, "limit": { "type": "integer", "minimum": 1, "maximum": tools::MOST_ROWS, "description": "50 if it isn't given" } }), &["project"]), true, false),
         tool("get_modeling_workflow", "Read how to model code", "Gives the steps to follow when the user wants a model made from code, documents or a description. Read it before propose_model.",
             object(json!({}), &[]), true, false),
         tool("propose_model", "Propose a part of a model",
@@ -333,6 +348,9 @@ impl Here<'_> {
             "get_record" => self.record(args),
             "get_dependencies" => self.dependencies(args),
             "list_findings" => self.findings(args),
+            "check_rules" => self.rules(args),
+            "find_by_code" => self.by_code(args),
+            "get_brief" => self.brief(args),
             _ => return None,
         })
     }
@@ -365,6 +383,65 @@ impl Here<'_> {
         let limit = count(args, "limit")?.unwrap_or(50).clamp(1, tools::MOST_ROWS as u64) as usize;
         let rows: Vec<Value> = all.iter().take(limit).map(|f| f.told(self.model)).collect();
         Ok(self.about(json!({ "total": all.len(), "left_as_they_are": left, "findings": rows })))
+    }
+
+    fn rules(&self, args: &Value) -> Answer {
+        let m = self.model;
+        let (rule, object) = (string(args, "rule")?, string(args, "object")?);
+        if let Some(r) = rule.filter(|r| !m.landscape.rules.contains_key(*r)) {
+            return Err(format!("There's no rule with the id \"{r}\". Leave it out for all of them"));
+        }
+        if let Some(o) = object.filter(|o| !m.objects.contains_key(*o)) {
+            return Err(format!("There's no object with the id \"{o}\". search_model finds ids"));
+        }
+        let severity: Option<Severity> = string(args, "severity")?.and_then(|s| serde_json::from_value(json!(s)).ok());
+        let o = rules::check_model(m, self.graph, &Default::default());
+        let mut all: Vec<_> = o.breaches.iter().filter(|b| rule.is_none_or(|r| b.rule == r) && severity.is_none_or(|s| b.severity <= s) && object.is_none_or(|x| b.objects.iter().any(|y| m.is_within(y, x)))).collect();
+        let left = all.iter().filter(|b| b.except.is_some()).count();
+        all.retain(|b| b.except.is_none() || args["with_left"] == true);
+        let limit = count(args, "limit")?.unwrap_or(50).clamp(1, tools::MOST_ROWS as u64) as usize;
+        let told: Vec<Value> = all.iter().take(limit).map(|b| {
+            let objects: Vec<Value> = b.objects.iter().take(20).map(|o| json!({ "id": o, "name": m.name_of(Kind::Object, o) })).collect();
+            let mut v = json!({ "rule": b.rule, "severity": b.severity, "what": b.text.plain(), "objects": objects });
+            if let Some(e) = &b.except {
+                v["left_because"] = json!(e.reason);
+            }
+            v
+        }).collect();
+        let states: Vec<Value> = rules::in_order(m).into_iter().filter(|(id, _)| rule.is_none_or(|r| *id == r)).map(|(id, r)| {
+            let (word, more) = o.states.get(id).map_or(("no-code", None), rules::told::state_word);
+            let mut v = json!({ "id": id, "name": r.name, "why": r.why, "severity": r.severity, "state": word, "check": r.check });
+            if let Some(m) = more {
+                v["more"] = json!(m);
+            }
+            v
+        }).collect();
+        Ok(self.about(json!({ "total": all.len(), "left_as_they_are": left, "broken": told, "rules": states })))
+    }
+
+    fn by_code(&self, args: &Value) -> Answer {
+        let m = self.model;
+        let path = string(args, "path")?.and_then(code::tidy).ok_or("path has to be a file or a folder in the repository, such as src/api/main.rs")?;
+        let line = count(args, "line")?.map(|l| l.min(u32::MAX.into()) as u32);
+        let all = &m.landscape.code.repositories;
+        let repository = match string(args, "repository")? {
+            Some(r) => code::repository_named(m, r).ok_or_else(|| format!("There's no repository \"{r}\". There's {}", all.values().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ")))?,
+            None if all.len() == 1 => all.keys().next().cloned().unwrap_or_default(),
+            None if all.is_empty() => return Err("Nothing in this project says where it is in the code yet".into()),
+            None => return Err(format!("Say which repository: {}", all.values().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", "))),
+        };
+        let own = Project { model: m.clone(), ..self.project.clone() };
+        let w = brief::why(&own, self.graph, &repository, &path, line);
+        let decisions: Vec<Value> = w.decisions.iter().take(20).map(|d| tools::row(m, Kind::Decision, d)).collect();
+        let rules: Vec<Value> = w.rules.iter().filter_map(|r| Some((r, m.landscape.rules.get(r)?))).map(|(id, r)| json!({ "id": id, "name": r.name, "why": r.why, "severity": r.severity, "check": r.check })).collect();
+        Ok(self.about(json!({ "path": path, "objects": w.objects.iter().map(|o| brief::row(m, o)).collect::<Vec<_>>(), "owners": w.owners, "decisions": decisions, "rules": rules })))
+    }
+
+    fn brief(&self, args: &Value) -> Answer {
+        let id = string(args, "object")?.unwrap_or_default();
+        let own = Project { model: self.model.clone(), ..self.project.clone() };
+        let page = brief::page(&own, self.graph, id, &Default::default()).ok_or_else(|| format!("There's no object with the id \"{id}\". search_model finds ids"))?;
+        Ok(self.about(json!({ "object": id, "page": page })))
     }
 
     /// Works out what `change_model` or `delete_from_model` comes to, and whether it can be done already.
@@ -542,6 +619,12 @@ impl App {
         }
         let i = self.project_named(args)?;
         self.ai_may(self.projects[i].key, None)?;
+        if tool == "compare_with_code" {
+            let most = count(args, "limit")?.unwrap_or(50).clamp(1, tools::MOST_ROWS as u64) as usize;
+            let mut v = self.code_told(i, most);
+            v["note"] = json!(DATA);
+            return Ok(v);
+        }
         let p = &self.projects[i];
         if let Some(a) = here(p, &graph_of(&p.session)).read(tool, args) {
             return a;

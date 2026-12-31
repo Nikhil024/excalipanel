@@ -414,3 +414,31 @@ pub fn check_model(m: &Model, g: &Graph, shared: &Verdicts) -> Outcome {
     out.sort(m);
     out
 }
+
+/// The rules that say something about an object, or about what it's in. Those that are off aren't among them.
+pub fn about(m: &Model, g: &Graph, object: &str) -> Vec<Id> {
+    let none = Verdicts::new();
+    let l = Looker::new(m, g, &none);
+    let up = chain(m, object);
+    let fits = |r: &Rule| {
+        let Some(w) = r.what().filter(|w| !r.off && !w.is_of_code()) else { return false };
+        let mut w = w.clone();
+        // connections that something has nothing to say about can be of anything
+        let any = matches!(w, What::Uses { .. } | What::LinesHave { .. });
+        // an end that can be anything says nothing about what the rule is about, unless both can
+        let mut ends = w.which_mut();
+        if any && ends.iter().any(|w| **w != Which::default()) {
+            ends.retain(|w| **w != Which::default());
+        }
+        r.trouble(m).is_none() && ends.iter().any(|w| l.picker(w, any).first(&up).is_some())
+    };
+    in_order(m).into_iter().filter(|(_, r)| fits(r)).map(|(id, _)| id.clone()).collect()
+}
+
+/// How many objects something in a rule is about, for whoever is writing one.
+pub fn count(m: &Model, g: &Graph, w: &Which) -> usize {
+    let none = Verdicts::new();
+    let l = Looker::new(m, g, &none);
+    let p = l.picker(w, false);
+    l.objects.iter().filter(|o| p.fits(o)).count()
+}

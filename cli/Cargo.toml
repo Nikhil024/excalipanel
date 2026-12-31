@@ -1,0 +1,30 @@
+[package]
+name = "excalipanel-cli"
+version = "1.7.0"
+edition = "2024"
+description = "Excalipanel at a command line: what's in a model, whose code something is, and whether the rules are kept"
+license = "MIT"
+repository = "https://github.com/Nikhil024/excalipanel"
+publish = false
+
+[lib]
+name = "excalipanel_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "excalipanel-cli"
+path = "src/main.rs"
+
+[dependencies]
+excalidraw-rs = { path = ".." }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+
+# only what the app has for its own connections, so nothing else is built for this
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "json", "gzip", "win-system-proxy"] }
+
+[target.'cfg(not(windows))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "json", "gzip"] }
+
+[dev-dependencies]
+jsonschema = { version = "0.38", default-features = false }

@@ -11,7 +11,7 @@ pub use glob::{Glob, Ignore, MOST_PATTERN, pattern};
 pub use imports::{Finder, Import, Lang, imports, leads_to};
 pub use tree::Tree;
 
-use super::{Id, Link, Model, Object, ObjectKind, plain_name};
+use super::{Command, Id, Kind, Link, Model, Object, ObjectKind, plain_name};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -358,6 +358,21 @@ pub fn repository_named(m: &Model, s: &str) -> Option<Id> {
     let address = repository_address(s);
     let same = |r: &Repository| address.is_some() && repository_address(&r.url).is_some_and(|a| Some(a.to_lowercase()) == address.as_ref().map(|a| a.to_lowercase()));
     all.get_key_value(s).or_else(|| all.iter().find(|(_, r)| same(r))).or_else(|| all.iter().find(|(_, r)| plain_name(&r.name) == plain_name(s))).map(|r| r.0.clone())
+}
+
+/// Takes a repository away, along with all that says it's in there.
+pub fn without_repository(m: &Model, repository: &str) -> Vec<Command> {
+    let fields = |v: Value| if let Value::Object(m) = v { m } else { Map::new() };
+    let mut out = vec![];
+    for o in m.objects.values().filter(|o| o.places.iter().any(|p| p.repository == repository)) {
+        let left: Vec<&Place> = o.places.iter().filter(|p| p.repository != repository).collect();
+        let left = if left.is_empty() { Value::Null } else { serde_json::json!(left) };
+        out.push(Command::Patch { kind: Kind::Object, id: o.id.clone(), fields: fields(serde_json::json!({ "places": left })) });
+    }
+    let start = format!("{repository}:");
+    let passed: Map<String, Value> = m.landscape.code.passed.keys().filter(|k| k.starts_with(&start)).map(|k| (k.clone(), Value::Null)).collect();
+    out.push(Command::Patch { kind: Kind::Landscape, id: m.landscape.id.clone(), fields: fields(serde_json::json!({ "code": { "repositories": { repository: null }, "passed": passed } })) });
+    out
 }
 
 /// Which object each file is of. Made once, and asked for each file.

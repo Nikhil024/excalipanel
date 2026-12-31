@@ -175,6 +175,8 @@ pub enum Ask {
     /// Files, or a folder with some, that say what a project depends on.
     Manifests,
     ManifestFolder,
+    /// The folder of a repository, to hold the model against it.
+    CodeFolder,
     ExportPng,
     ExportSvg,
     ExportPdf,
@@ -195,7 +197,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder | Ask::CodeFolder)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -207,7 +209,7 @@ impl Ask {
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
             Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
             // these have all kinds of names
-            Ask::Manifests | Ask::ManifestFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
+            Ask::Manifests | Ask::ManifestFolder | Ask::CodeFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
             Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
@@ -1151,7 +1153,7 @@ impl App {
         }
         let run = move || match ask {
             Ask::Image | Ask::Manifests => d.pick_files().unwrap_or_default(),
-            Ask::ManifestFolder => d.pick_folder().into_iter().collect(),
+            Ask::ManifestFolder | Ask::CodeFolder => d.pick_folder().into_iter().collect(),
             _ if ask.saves() => d.save_file().map(|p| with_ending(p, endings[0])).into_iter().collect(),
             _ => d.pick_file().into_iter().collect(),
         };
@@ -1258,6 +1260,7 @@ impl App {
                 }
                 Ask::Picture => self.take_picture(&p),
                 Ask::Manifests | Ask::ManifestFolder => {}
+                Ask::CodeFolder => self.code_folder_chosen(&p),
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);

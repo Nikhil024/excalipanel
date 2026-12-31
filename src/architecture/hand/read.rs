@@ -1372,7 +1372,9 @@ pub fn read(m: &Model, source: &Source, known: Known, gone: Gone, new_id: &mut d
         objects: BTreeMap::new(), order: vec![], whole: HashSet::new(), listed: HashSet::new(), lined: HashSet::new(),
     };
     r.all(&nodes, gone);
+    let places = r.from.iter().filter_map(|(id, n)| Some((id.clone(), (n.file().to_string(), n.line()?)))).collect();
     let mut out = r.out;
+    out.places = places;
     out.commands = if out.issues.is_empty() { r.commands } else { vec![] };
     out.issues.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     out

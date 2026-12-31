@@ -10,15 +10,23 @@ mod read;
 mod text;
 mod write;
 
+pub use names::Found;
 pub use read::{Gone, Source, read};
 pub use text::Y;
-pub use write::{Ways, Written, write};
+pub use write::{AllNames, Ways, Written, write};
+
+/// All things of a model by their names, to find what somebody means.
+pub fn names_of(m: &super::Model) -> AllNames {
+    AllNames::new(m)
+}
 
 use std::collections::BTreeMap;
 
 /// What a file begins with, and the newest version of it.
 pub const KEY: &str = "excalipanel";
 pub const VERSION: u64 = 1;
+/// What can be in a file, as a JSON Schema for editors.
+pub const SCHEMA: &str = include_str!("../../../docs/architecture/by-hand-1.json");
 /// How many files one can have beside it, and how large all of them can be together.
 pub const MOST_FILES: usize = 200;
 pub const MOST_IN_ALL: usize = 16 << 20;
