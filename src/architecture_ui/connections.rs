@@ -77,6 +77,7 @@ impl App {
             looker(ui, &mut f.text, t("arch.search_connections", "Search connections..."));
             self.domain_pick(ui, "domain of the page");
             f.domain = self.chosen_domain();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.import_button(ui));
         });
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);

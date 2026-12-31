@@ -294,6 +294,7 @@ impl App {
                     if first_button(ui, t("arch.new_object", "New object"), vec2(110.0, 28.0)).clicked() {
                         self.ask_new_object();
                     }
+                    self.import_button(ui);
                 });
             }
         });

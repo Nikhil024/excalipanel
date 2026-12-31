@@ -104,6 +104,7 @@ impl App {
         let mut wanted = None;
         let mut open: Option<Id> = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            self.offer_import(ui);
             if !m.landscape.description.is_empty() {
                 ui.label(visual(&m.landscape.description));
                 ui.add_space(6.0);

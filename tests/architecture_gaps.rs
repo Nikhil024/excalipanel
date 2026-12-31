@@ -688,3 +688,58 @@ fn a_flow_has_titles_on_the_diagram_and_a_key() {
     assert_eq!((h.state().architecture.flows.editing.as_deref(), &h.state().architecture.flows.chosen), (Some("buy"), &Some(excalidraw_rs::architecture_ui::Chosen::Step("c".into()))));
     assert_eq!(model(&h), was);
 }
+
+// ----------------------------------------------------------------------------------------- import
+
+/// G33, G34 and G35: an import is offered where there's little and at the tables, and files have their technologies and icons.
+#[test]
+fn an_import_is_offered_and_has_its_technologies() {
+    let mut h = start_in(Some(folder("offer-import").join("settings")), None);
+    h.state_mut().new_project("Acme", "Commerce", "Business");
+    h.run_steps(3);
+    page_of(&mut h, Page::Overview);
+    shot(&mut h, "695-an-import-is-offered");
+    push(&mut h, "Import a model…");
+    assert_eq!(h.state().page(), Some(Page::Import));
+    h.state_mut().architecture.importing.text = "\
+modelObjects:
+  - { id: shop, name: Shop, type: system }
+  - { id: api, name: API, type: app, parentId: shop, technologyIds: [NodeJS, x7Kq2], icon: { technologyId: postgresql } }
+  - { id: db, name: Orders, type: store, parentId: shop, technologyIds: [x7Kq2] }
+  - { id: web, name: Website, type: app, parentId: shop, icon: { technologyId: vue } }
+catalogTechnologies:
+  - { id: vue, name: Vue, websiteUrl: 'https://vuejs.org', docsUrl: 'https://vuejs.org/guide' }
+tagGroups:
+  - { id: g, name: Risk, tags: [{ id: high, name: High, color: red }] }
+modelConnections:
+  - { id: reads, name: Reads, originId: api, targetId: db, technologyIds: [x7Kq2] }
+".into();
+    h.run_steps(4);
+    assert!(says(&h, "Technologies of which the file only has the id: 1"));
+    shot(&mut h, "696-technologies-by-their-ids");
+    push(&mut h, "Import");
+    let m = model(&h);
+    let tech = |n: &str| object(&h, n).technologies.iter().map(|t| m.technologies[t].name.clone()).collect::<Vec<_>>();
+    assert_eq!((tech("API"), tech("Orders"), tech("Website")), (vec!["PostgreSQL".to_string(), "Node.js".into(), "x7Kq2".into()], vec!["x7Kq2".to_string()], vec!["Vue".to_string()]));
+    let shown = |n: &str| technologies::shown_on(&m, &object(&h, n)).unwrap().clone();
+    assert_eq!((shown("API").icon.as_str(), shown("Website").docs.as_str()), ("postgresql", "https://vuejs.org/guide"));
+    assert_eq!(m.tags.values().next().unwrap().name, "High");
+    assert_eq!(m.connections.values().next().unwrap().technologies.len(), 1);
+    // at the tables there's a way to it as well
+    for p in [Page::Objects, Page::Connections] {
+        page_of(&mut h, p);
+        push(&mut h, "Import…");
+        assert_eq!(h.state().page(), Some(Page::Import));
+    }
+    // it's offered until somebody doesn't want it, and not where it isn't allowed
+    page_of(&mut h, Page::Overview);
+    push(&mut h, "Don't offer it here again");
+    assert!(h.query_by_label("Import a model…").is_none());
+    h.state_mut().new_project("Second", "Main", "First");
+    h.run_steps(3);
+    page_of(&mut h, Page::Overview);
+    assert!(h.query_by_label("Import a model…").is_some());
+    h.state_mut().view = true;
+    h.run_steps(3);
+    assert!(h.query_by_label("Import a model…").is_none());
+}

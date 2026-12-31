@@ -90,6 +90,9 @@ pub struct Usage {
     pub found: BTreeMap<String, Id>,
     pub opened: Tally,
     pub changed: Tally,
+    /// Whether an import isn't to be offered any more while there's little in it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_import_offer: bool,
 }
 
 impl Usage {
