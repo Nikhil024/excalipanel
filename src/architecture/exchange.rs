@@ -870,7 +870,8 @@ impl Export<'_> {
         left.out("unknown fields", if all { m.extra.len() + m.landscape.extra.len() } else { 0 });
         let new_level = |l: super::Level| matches!(l, super::Level::Landscape | super::Level::Code | super::Level::Deployment);
         let new_kind = |o: &XObject| o.kind == ObjectKind::Code || o.kind.is_deployed() || o.subtype.is_some();
-        let newer = !environments.is_empty() || connections.iter().any(|c| c.relation.is_some()) || objects.iter().any(new_kind) || diagrams.iter().any(|d| new_level(d.level));
+        let new_technology = |t: &XTechnology| !t.docs.is_empty() || !t.news.is_empty();
+        let newer = !environments.is_empty() || tech.iter().any(new_technology) || connections.iter().any(|c| c.relation.is_some()) || objects.iter().any(new_kind) || diagrams.iter().any(|d| new_level(d.level));
         Some(Exchange {
             format: FORMAT.into(),
             version: if newer { 2 } else { 1 },
