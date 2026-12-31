@@ -1,7 +1,7 @@
 //! Tables of all that's in a model, whether it's on a diagram or not: which rows there are and in what order, what's
 //! missing in them, how often things are used, and the commands to change several at once.
 
-use super::{Command, Connection, Error, Graph, Id, Kind, Model, Object, ObjectKind, Record, Status, Step, StepKind, Tag, TagGroup, plain_name, would};
+use super::{Command, Connection, Error, Graph, Id, Kind, Model, Object, ObjectKind, Record, Status, Step, StepKind, Subtype, Tag, TagGroup, plain_name, would};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -33,6 +33,8 @@ pub struct Filter {
     /// All of them if there's none. A connection is in the domains of both of its ends.
     pub domain: Option<Id>,
     pub kind: Option<ObjectKind>,
+    /// What kind of an app, a store and so on.
+    pub subtype: Option<Subtype>,
     pub status: Option<Status>,
     pub external: Option<bool>,
     pub named: Option<bool>,
@@ -53,6 +55,8 @@ pub struct Filter {
     pub from: Option<Id>,
     pub to: Option<Id>,
     pub via: Want,
+    /// What kind of a connection it is, by the word for it in files.
+    pub relation: Want,
 }
 
 impl Filter {
@@ -157,6 +161,11 @@ pub fn leading_to(m: &Model, id: &str) -> Vec<Id> {
     m.flows.values().filter(|f| f.id != id && led_to(f).iter().any(|t| t == id)).map(|f| f.id.clone()).collect()
 }
 
+/// Whether something would have a diagram of what's in it. A component only if there's code in it, as most have none here.
+pub fn has_inside(g: &Graph, o: &Object) -> bool {
+    o.kind.level_inside().is_some() && (o.kind != ObjectKind::Component || !g.children(&o.id).is_empty())
+}
+
 impl<'a> Finder<'a> {
     pub fn new(m: &'a Model, g: &'a Graph, f: &'a Filter) -> Finder<'a> {
         let mut all = HashSet::new();
@@ -173,19 +182,21 @@ impl<'a> Finder<'a> {
 
     pub fn object(&self, o: &Object) -> bool {
         let f = self.f;
-        // groups only hold things together, so nothing is missing in them
-        let group = o.kind == ObjectKind::Group;
+        // groups only hold things together, and nodes are told about by what's on them, so nothing is missing in them
+        let group = o.kind == ObjectKind::Group || o.kind.is_deployed();
+        let status = o.kind != ObjectKind::Group;
         let has = |want: Option<bool>, is: bool| yes(want, is) && !(group && want == Some(false));
         let some = |want: &Want, list: &[Id]| want.fits(list) && !(group && *want == Want::None);
         o.kind != ObjectKind::Root
             && f.domain.as_ref().is_none_or(|d| o.domain == *d)
             && f.kind.is_none_or(|k| o.kind == k)
-            && f.status.is_none_or(|s| o.status == s && !group)
-            && f.external.is_none_or(|e| o.external == e && !group)
+            && f.subtype.is_none_or(|s| self.m.meant(o).subtype == Some(s))
+            && f.status.is_none_or(|s| o.status == s && status)
+            && f.external.is_none_or(|e| self.m.meant(o).external == e && status)
             && has(f.caption, !o.caption.trim().is_empty())
             && has(f.description, !o.description.trim().is_empty())
             && has(f.shown, !self.g.shown_in(&o.id).is_empty())
-            && f.inside.is_none_or(|i| o.kind.level_inside().is_some() && self.g.diagrams(&o.id).is_empty() != i)
+            && f.inside.is_none_or(|i| has_inside(self.g, o) && self.g.inside(self.m, &o.id).is_empty() != i)
             && yes(f.told, self.told.contains(&o.id))
             && some(&f.tag, &o.tags)
             && some(&f.technology, &o.technologies)
@@ -207,6 +218,11 @@ impl<'a> Finder<'a> {
             && f.tag.fits(&c.tags)
             && f.technology.fits(&c.technologies)
             && f.via.fits(c.via.as_slice())
+            && match &f.relation {
+                Want::Any => true,
+                Want::None => c.relation.is_none(),
+                Want::One(r) => c.relation.is_some_and(|x| x.id() == r),
+            }
             && (is(&self.within, &c.from) || is(&self.within, &c.to))
             && is(&self.from, &c.from)
             && is(&self.to, &c.to)
@@ -240,6 +256,11 @@ pub enum Column {
     Place,
     Steps,
     Changed,
+    Tags,
+    /// How many people worked on it, and how often it was opened and changed in a time.
+    People,
+    Opened,
+    Edits,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -251,7 +272,7 @@ pub struct Sort {
 impl Sort {
     /// What a click on the head of a column makes of it. Numbers start with the largest.
     pub fn clicked(self, by: Column) -> Sort {
-        if self.by == by { Sort { down: !self.down, ..self } } else { Sort { by, down: matches!(by, Column::Usage | Column::Description | Column::Steps | Column::Changed) } }
+        if self.by == by { Sort { down: !self.down, ..self } } else { Sort { by, down: matches!(by, Column::Usage | Column::Description | Column::Steps | Column::Changed | Column::People | Column::Opened | Column::Edits) } }
     }
 }
 
@@ -266,13 +287,26 @@ fn sorted<T: Ord>(mut all: Vec<Id>, sort: Sort, name: impl Fn(&Id) -> String, ke
 /// A row in the table of objects.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
-    /// An object, or the root of a domain where there are several.
+    /// An object, the root of a domain where there are several, or an environment, which is no object.
     pub id: Id,
     pub depth: usize,
     /// Whether all that's in it is shown. Nothing if there isn't anything.
     pub folds: Option<bool>,
     /// The others are only there for where they are.
     pub fits: bool,
+}
+
+/// Where each tag is, going by the order that the user gave them and their groups.
+fn tag_places(m: &Model) -> HashMap<Id, usize> {
+    tags_in_order(m).into_iter().flat_map(|g| g.1).enumerate().map(|(i, t)| (t.id.clone(), i)).collect()
+}
+
+/// What sorts by tags: those with the first tag come first, and among them those with the second. Without any it's last, whichever way
+/// it goes.
+fn tag_key(places: &HashMap<Id, usize>, tags: &[Id], down: bool) -> (usize, Vec<usize>) {
+    let mut l: Vec<usize> = tags.iter().filter_map(|t| places.get(t).copied()).collect();
+    l.sort_unstable();
+    (usize::from(l.is_empty() != down), l)
 }
 
 /// The objects as a tree. With a filter it has those that fit, and what they're in. What's in `open` shows all that's
@@ -284,6 +318,7 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
     let mut holds: HashSet<&Id> = HashSet::new();
     for id in &fits {
         let mut up = m.objects[*id].parent.as_ref();
+        // it ends at an environment, which is noted as well
         while let Some(p) = up.filter(|p| holds.insert(p)) {
             up = m.objects.get(p).and_then(|o| o.parent.as_ref());
         }
@@ -295,21 +330,25 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
         open: &'a HashSet<Id>,
         fits: F,
         holds: H,
+        /// Where each tag is among all, if it's sorted by these.
+        tags: HashMap<Id, usize>,
         out: Vec<Row>,
     }
     impl<F: Fn(&Id) -> bool, H: Fn(&Id) -> bool> Tree<'_, F, H> {
         fn branch(&mut self, of: &str, depth: usize, every: bool) {
             let inside = self.g.children(of).iter().filter(|c| every || (self.fits)(c) || (self.holds)(c)).cloned().collect();
             let o = |id: &Id| &self.m.objects[id];
-            let key = |id: &Id| match self.sort.by {
-                Column::Type => o(id).kind as usize,
+            let number = |n: usize| (n, vec![]);
+            let key = |id: &Id| number(match self.sort.by {
+                Column::Tags => return tag_key(&self.tags, &o(id).tags, self.sort.down),
+                Column::Type => o(id).kind as usize * 100 + self.m.meant(o(id)).subtype.map_or(0, |s| s as usize + 1),
                 Column::Status => o(id).status as usize,
                 Column::Usage => self.g.shown_in(id).len(),
                 Column::Description => o(id).description.trim().chars().count(),
                 _ => 0,
-            };
+            });
             let mut inside = sorted(inside, self.sort, |id| plain_name(&o(id).name), key);
-            if self.sort.down && !matches!(self.sort.by, Column::Type | Column::Status | Column::Usage | Column::Description) {
+            if self.sort.down && !matches!(self.sort.by, Column::Type | Column::Status | Column::Usage | Column::Description | Column::Tags) {
                 inside.reverse();
             }
             for id in inside {
@@ -322,7 +361,7 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
             }
         }
     }
-    let mut t = Tree { m, g, sort, open, fits: |id: &Id| all || fits.contains(id), holds: |id: &Id| holds.contains(id), out: vec![] };
+    let mut t = Tree { m, g, sort, open, fits: |id: &Id| all || fits.contains(id), holds: |id: &Id| holds.contains(id), tags: if sort.by == Column::Tags { tag_places(m) } else { HashMap::new() }, out: vec![] };
     let mut domains: Vec<_> = m.domains.values().filter(|d| f.domain.as_ref().is_none_or(|f| d.id == *f)).collect();
     domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
     let several = domains.len() > 1;
@@ -332,6 +371,13 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
         } else if all || (t.holds)(&d.root) {
             t.out.push(Row { id: d.root.clone(), depth: 0, folds: None, fits: true });
             t.branch(&d.root, 1, all);
+        }
+    }
+    // where things run comes after what there is
+    for e in m.environments_in_order().into_iter().filter(|_| f.domain.is_none()) {
+        if all || (t.holds)(&e.id) {
+            t.out.push(Row { id: e.id.clone(), depth: 0, folds: None, fits: true });
+            t.branch(&e.id, 1, all);
         }
     }
     t.out
@@ -345,13 +391,20 @@ pub fn connection_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort) -> Vec<Id> 
     let name = |id: &Id| m.objects.get(id).map(|o| plain_name(&o.name)).unwrap_or_default();
     // those without a name go last
     let own = |id: &Id| (c(id).name.trim().is_empty(), plain_name(&c(id).name), name(&c(id).from), name(&c(id).to));
-    let word = |s: String| (0, s);
-    let number = |n: usize| (n, String::new());
+    let word = |s: String| (0, s, vec![]);
+    let number = |n: usize| (n, String::new(), vec![]);
+    let places = if sort.by == Column::Tags { tag_places(m) } else { HashMap::new() };
     let key = |id: &Id| match sort.by {
-        Column::Name | Column::Type | Column::Place | Column::Steps | Column::Changed => number(0),
+        // those without one go last
+        Column::Type => number(c(id).relation.map_or(usize::MAX, |r| r as usize)),
+        Column::Name | Column::Place | Column::Steps | Column::Changed | Column::People | Column::Opened | Column::Edits => number(0),
+        Column::Tags => {
+            let (none, l) = tag_key(&places, &c(id).tags, sort.down);
+            (none, String::new(), l)
+        }
         Column::From => word(name(&c(id).from)),
         Column::To => word(name(&c(id).to)),
-        Column::Via => c(id).via.as_ref().map_or((1, String::new()), |v| word(name(v))),
+        Column::Via => c(id).via.as_ref().map_or((1, String::new(), vec![]), |v| word(name(v))),
         Column::Status => number(c(id).status as usize),
         Column::Usage => number(g.drawn_in(id).len()),
         Column::Description => number(c(id).description.trim().chars().count()),

@@ -3,13 +3,14 @@
 //! What goes out is only what's listed here. All else is left out, and the file says so.
 
 use super::{
-    Connection, Diagram, Direction, Flow, Id, Kind, Link, Model, Object, ObjectKind, Path, Route, Status, Step, StepKind,
+    Connection, Diagram, Direction, Flow, Id, Kind, Link, Model, Object, ObjectKind, Path, Route, Status, Step, StepKind, Subtype,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const FORMAT: &str = "excalipanel-model";
-pub const FORMAT_VERSION: u32 = 1;
+/// The newest that's read. What needs nothing of the second is written as the first, for programs that only know that.
+pub const FORMAT_VERSION: u32 = 2;
 
 fn unset<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
@@ -49,6 +50,9 @@ pub struct Exchange {
     pub technologies: Vec<XTechnology>,
     #[serde(default, skip_serializing_if = "unset")]
     pub teams: Vec<XTeam>,
+    /// Where things run. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub environments: Vec<XEnvironment>,
     #[serde(default, skip_serializing_if = "unset")]
     pub objects: Vec<XObject>,
     #[serde(default, skip_serializing_if = "unset")]
@@ -117,6 +121,10 @@ pub struct XTechnology {
     pub description: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub url: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub docs: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub news: String,
     /// The name of an icon of the app. Pictures of one's own aren't exported.
     #[serde(default, skip_serializing_if = "unset")]
     pub icon: String,
@@ -125,6 +133,17 @@ pub struct XTechnology {
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct XTeam {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub color: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XEnvironment {
     pub id: Id,
     pub name: String,
     #[serde(default, skip_serializing_if = "unset")]
@@ -148,9 +167,21 @@ pub struct XObject {
     pub name: String,
     #[serde(rename = "type")]
     pub kind: ObjectKind,
+    /// What kind of an app, a store and so on it is, such as `database`. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub subtype: Option<Subtype>,
     /// The domain it's in. It can be left out if there's a parent, or only one domain.
     #[serde(default, skip_serializing_if = "unset")]
     pub domain: Option<Id>,
+    /// For nodes and what's on them, the environment in place of a domain. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub environment: Option<Id>,
+    /// What an instance is one of. Its name is that of this. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub of: Option<Id>,
+    /// How many of a node or an instance there are. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub count: Option<u32>,
     /// The object it's in, unless it's right in the domain.
     #[serde(default, skip_serializing_if = "unset")]
     pub parent: Option<Id>,
@@ -195,6 +226,9 @@ pub struct XConnection {
     pub via: Option<Id>,
     #[serde(default, skip_serializing_if = "unset")]
     pub direction: Direction,
+    /// What kind of a connection it is, such as `reads-from`. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub relation: Option<super::Relation>,
     #[serde(default, skip_serializing_if = "unset")]
     pub status: Status,
     #[serde(default, skip_serializing_if = "unset")]
@@ -221,8 +255,11 @@ pub struct XDiagram {
     #[serde(default, skip_serializing_if = "unset")]
     pub description: String,
     pub level: super::Level,
-    /// The domain or the object it looks into.
+    /// The domain or the object it looks into, or the landscape.
     pub scope: Id,
+    /// Which environment a deployment diagram shows. Since version 2.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub environment: Option<Id>,
     #[serde(default, skip_serializing_if = "unset")]
     pub objects: Vec<XPlace>,
     #[serde(default, skip_serializing_if = "unset")]
@@ -561,9 +598,14 @@ pub fn select(m: &Model, scope: &Scope) -> Option<Selection> {
     let shown = |o: &Object| o.kind != ObjectKind::Root;
     let mut s = Selection::default();
     let within = |fits: &dyn Fn(&Object) -> bool| {
-        let objects: BTreeSet<Id> = m.objects.values().filter(|o| shown(o) && fits(o)).map(|o| o.id.clone()).collect();
+        let mut objects: BTreeSet<Id> = m.objects.values().filter(|o| shown(o) && fits(o)).map(|o| o.id.clone()).collect();
+        // where it runs goes along
+        let runs = |o: &&std::sync::Arc<Object>| o.kind == ObjectKind::Instance && o.of.as_ref().is_some_and(|of| objects.contains(of));
+        let runs: Vec<Id> = m.objects.values().filter(runs).flat_map(|o| m.above(&o.id).into_iter().map(|a| a.id.clone()).chain([o.id.clone()])).collect();
+        objects.extend(runs);
         let connections = m.connections.values().filter(|c| objects.contains(&c.from) || objects.contains(&c.to)).map(|c| c.id.clone()).collect();
-        let diagrams: BTreeSet<Id> = m.diagrams.values().filter(|d| m.objects.get(&d.scope).is_some_and(|o| fits(o))).map(|d| d.id.clone()).collect();
+        let whole = |d: &super::Diagram| *scope == Scope::Landscape && d.scope == m.landscape.id;
+        let diagrams: BTreeSet<Id> = m.diagrams.values().filter(|d| whole(d) || m.objects.get(&d.scope).is_some_and(|o| fits(o))).map(|d| d.id.clone()).collect();
         let flows = m.flows.values().filter(|f| diagrams.contains(&f.diagram)).map(|f| f.id.clone()).collect();
         Selection { objects, connections, diagrams, flows }
     };
@@ -637,7 +679,11 @@ impl Export<'_> {
             id: o.id.clone(),
             name: self.text(&o.name),
             kind: o.kind,
-            domain: Some(o.domain.clone()),
+            subtype: o.subtype,
+            domain: (!o.kind.is_deployed()).then(|| o.domain.clone()),
+            environment: o.kind.is_deployed().then(|| o.domain.clone()),
+            of: o.of.clone(),
+            count: o.count,
             parent: parent.map(|p| p.id.clone()),
             external: o.external,
             status: o.status,
@@ -665,6 +711,7 @@ impl Export<'_> {
             to: c.to.clone(),
             via: c.via.clone(),
             direction: c.direction,
+            relation: c.relation,
             status: c.status,
             description: self.text(&c.description),
             links: self.links(&c.links, left),
@@ -686,6 +733,7 @@ impl Export<'_> {
             description: self.text(&d.description),
             level: d.level,
             scope: scope.clone(),
+            environment: d.environment.clone(),
             objects: d.placements.values().map(|p| XPlace { object: p.object.clone(), x: p.x, y: p.y, width: p.width, height: p.height }).collect(),
             connections: d.edges.values().map(|e| XLine { connection: e.connection.clone(), from: object(&e.from), to: object(&e.to), route: e.route }).collect(),
         }
@@ -751,11 +799,14 @@ impl Export<'_> {
             .filter(|t| all || technologies.contains(&t.id))
             .map(|t| {
                 left.out("pictures of technologies", usize::from(t.custom));
+                let public = |url: &String| if self.redact && (is_local(url) || has_secret(url)) { String::new() } else { url.clone() };
                 XTechnology {
                     id: t.id.clone(),
                     name: self.text(&t.name),
                     description: self.text(&t.description),
-                    url: if self.redact && (is_local(&t.url) || has_secret(&t.url)) { String::new() } else { t.url.clone() },
+                    url: public(&t.url),
+                    docs: public(&t.docs),
+                    news: public(&t.news),
                     icon: if t.custom { String::new() } else { t.icon.clone() },
                 }
             })
@@ -772,10 +823,13 @@ impl Export<'_> {
             .filter(|t| all || teams.contains(&t.id))
             .map(|t| XTeam { id: t.id.clone(), name: self.text(&t.name), color: t.color.clone(), description: self.text(&t.description) })
             .collect();
+        let places: BTreeSet<&Id> = objects.iter().filter_map(|o| o.environment.as_ref()).chain(diagrams.iter().filter_map(|d| d.environment.as_ref())).collect();
+        let environments = m.environments_in_order().into_iter().filter(|e| all || places.contains(&e.id));
+        let environments: Vec<XEnvironment> = environments.map(|e| XEnvironment { id: e.id.clone(), name: self.text(&e.name), color: e.color.clone(), description: self.text(&e.description) }).collect();
         // who's referred to from in here, but isn't in here
         let mut wanted: BTreeSet<(Kind, Id)> = BTreeSet::new();
         for o in &objects {
-            wanted.extend(o.parent.iter().chain(&o.groups).chain(&o.group_parent).map(|i| (Kind::Object, i.clone())));
+            wanted.extend(o.parent.iter().chain(&o.groups).chain(&o.group_parent).chain(&o.of).map(|i| (Kind::Object, i.clone())));
         }
         for c in &connections {
             wanted.extend([&c.from, &c.to].into_iter().chain(&c.via).map(|i| (Kind::Object, i.clone())));
@@ -814,9 +868,13 @@ impl Export<'_> {
         references.sort_by(|a, b| (a.kind, &a.name, &a.id).cmp(&(b.kind, &b.name, &b.id)));
         left.out("decisions", m.decisions.len());
         left.out("unknown fields", if all { m.extra.len() + m.landscape.extra.len() } else { 0 });
+        let new_level = |l: super::Level| matches!(l, super::Level::Landscape | super::Level::Code | super::Level::Deployment);
+        let new_kind = |o: &XObject| o.kind == ObjectKind::Code || o.kind.is_deployed() || o.subtype.is_some();
+        let new_technology = |t: &XTechnology| !t.docs.is_empty() || !t.news.is_empty();
+        let newer = !environments.is_empty() || tech.iter().any(new_technology) || connections.iter().any(|c| c.relation.is_some()) || objects.iter().any(new_kind) || diagrams.iter().any(|d| new_level(d.level));
         Some(Exchange {
             format: FORMAT.into(),
-            version: FORMAT_VERSION,
+            version: if newer { 2 } else { 1 },
             name: self.text(&m.landscape.name),
             description: if all { self.text(&m.landscape.description) } else { String::new() },
             scope: Some(self.scope.clone()),
@@ -825,6 +883,7 @@ impl Export<'_> {
             tag_groups,
             technologies: tech,
             teams,
+            environments,
             objects,
             connections,
             diagrams,

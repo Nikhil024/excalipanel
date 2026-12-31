@@ -14,13 +14,29 @@ const [address, mail, password, what, shots] = process.argv.slice(2);
   p.setDefaultTimeout(15000);
   await p.goto(address);
   if (shots) await p.screenshot({ path: path.join(shots, '470-at-home.png') });
-  await p.click('a:has-text("Sign in with")');
-  await p.fill('input[name=login]', mail);
-  await p.fill('input[name=password]', password);
-  if (shots) await p.screenshot({ path: path.join(shots, '478-who-are-you.png') });
-  await p.click('button[type=submit]');
+  if (what === 'choose') {
+    // with an address to choose a password at, in the place of the mail address
+    await p.goto(mail);
+    await p.reload();
+    await p.getByLabel('Password', { exact: true }).fill(password);
+    await p.getByLabel('The same password again').fill(password);
+    await p.click('button.main');
+  } else {
+    await p.waitForSelector('button.main:text-is("Sign in"), a:has-text("Sign in with")');
+    if (await p.locator('a:has-text("Sign in with")').count()) {
+      // Dex, for whoever set it up before there were accounts here
+      await p.click('a:has-text("Sign in with")');
+      await p.fill('input[name=login]', mail);
+      await p.fill('input[name=password]', password);
+      await p.click('button[type=submit]');
+    } else {
+      await p.getByLabel('Mail address').fill(mail);
+      await p.getByLabel('Password').fill(password);
+      await p.click('button:text-is("Sign in")');
+    }
+  }
   if (what === 'refused') {
-    await p.waitForSelector('text=/Invalid/');
+    await p.waitForSelector("text=/Invalid|isn't right/");
     console.log('refused');
   } else {
     await p.waitForSelector('h1:has-text("Hello")');
@@ -35,7 +51,7 @@ const [address, mail, password, what, shots] = process.argv.slice(2);
     const landscapes = o ? (await api('GET', `/organizations/${o}/landscapes`)).json : [];
     const you = o ? (await api('GET', `/organizations/${o}/doors`)).json.you : {};
     const place = o ? (await api('GET', `/organizations/${o}/whereabouts`)).json : {};
-    console.log(JSON.stringify({ name: me.name, organizations: me.organizations.map((x) => x.name), landscapes: landscapes.map((l) => l.name), from: you.address, place: place.place, encrypted: !!place.encryption, others: (place.others || []).map((x) => x.who) }));
+    console.log(JSON.stringify({ name: me.name, organizations: me.organizations.map((x) => x.name), landscapes: landscapes.map((l) => l.name), from: you.address, place: place.place, encrypted: !!place.encryption, database: !!place.database, others: (place.others || []).map((x) => x.who) }));
     if (what === 'begin') {
       // the app itself in this browser, from the same image
       await p.goto(`${address}/edit/${landscapes[0].id}`);

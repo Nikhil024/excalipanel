@@ -88,6 +88,16 @@ public final class NewConnection extends Thing {
         return this;
     }
 
+    /** What kind of a connection it is, if that's to be said. */
+    public Relation relation() {
+        return read("relation", Relation.class);
+    }
+
+    public NewConnection relation(Relation value) {
+        put("relation", value);
+        return this;
+    }
+
     public Status status() {
         return read("status", Status.class);
     }

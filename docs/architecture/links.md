@@ -76,6 +76,8 @@ In the app: **Links for others…** in the menu next to the name of a shared lan
 
 - An admin first has to turn links on for the organization (`links`). They're off to begin with. With `editorsShare`, editors make them
   too, for landscapes that they can change. Viewers never do
+- **Opens where I am now** is on at first: the link begins with your diagram, the place and size, what's selected, the filters, and the step of a flow that's told. If it doesn't show some of
+  that, it's made without. Filters by kind are left out, as links have none of these
 - The address is shown **once**, when the link is made. The server only keeps what it needs to recognise it, so nobody can look it up later. If it's
   lost, or got to the wrong people, **give the link a new address**: the old one stops working
 - **Revoking** a link closes it at once, also where it's open. So does turning off links for the organization, for all of them. Turned on again,

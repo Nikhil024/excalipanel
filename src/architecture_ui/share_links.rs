@@ -6,6 +6,8 @@ use super::inspector::{head, pick};
 use super::sharing::{SharingDialog, What};
 use super::{App, ArchitectureDialog};
 use crate::app::Dialog;
+use crate::architecture::overlay::{About, Facet};
+use crate::architecture::view::Part;
 use crate::architecture::{DraftStatus, Id, Scope, Showing};
 use crate::icons;
 use crate::lang::{fill, t, visual};
@@ -56,6 +58,8 @@ struct Form {
     password: String,
     days: Option<i64>,
     hosts: String,
+    /// Whether it opens with all of what it shows, and not where whoever makes it looks now.
+    from_start: bool,
 }
 
 enum Doing {
@@ -142,6 +146,68 @@ impl App {
         all
     }
 
+    /// Where somebody is now, for a link that opens there: the diagram, what's in the middle and how large, what's selected, the flow that's
+    /// told, and what's filtered. Nothing if there's no diagram in front, or the link is about something else.
+    fn view_now(&self, what: &Scope) -> Option<Value> {
+        let (s, d) = (self.session()?, self.diagram().filter(|_| self.page().is_none())?);
+        let m = s.model();
+        let shown = match what {
+            Scope::Landscape => true,
+            Scope::Domain(x) => m.objects.get(&d.scope).is_some_and(|o| o.domain == *x),
+            Scope::Object(o) => m.is_within(&d.scope, o),
+            Scope::Diagram(x) => *x == d.id,
+            Scope::Flow(f) => m.flows.get(f).is_some_and(|f| f.diagram == d.id),
+        };
+        if !shown {
+            return None;
+        }
+        let (c, zoom) = (self.canvas.view_center(), self.canvas.view().1);
+        let mut v = json!({ "diagram": d.id, "camera": [c[0], c[1], zoom] });
+        match self.selected_part() {
+            Some(Part::Node { object, .. }) => v["select"] = json!(object),
+            Some(Part::Edge { connection, .. }) => v["select"] = json!(connection),
+            _ => {}
+        }
+        if let Some(p) = self.architecture.flows.playing.as_ref()
+            && !matches!(what, Scope::Flow(f) if f != p.player.flow())
+        {
+            (v["flow"], v["step"]) = (json!(p.player.flow()), json!(p.player.at()));
+        }
+        // a link can't be filtered by everything that the app can
+        let facets = |l: &std::collections::BTreeSet<Facet>| -> Vec<Value> {
+            let about = |a| match a {
+                About::Tag => Some("tag"),
+                About::Technology => Some("technology"),
+                About::Team => Some("team"),
+                About::Status => Some("status"),
+                About::Type | About::Relation => None,
+            };
+            l.iter().filter_map(|f| Some(json!({ "about": about(f.about)?, "value": f.value }))).collect()
+        };
+        let o = &self.architecture.filters.overlay;
+        for (k, l) in [("focus", facets(&o.focus)), ("hide", facets(&o.hide))].into_iter().filter(|x| !x.1.is_empty()) {
+            v[k] = json!(l);
+        }
+        Some(v)
+    }
+
+    /// Makes a link. If it doesn't show all of what's in the view, it's made without that, and opens as a whole.
+    fn make_link(&mut self, ctx: &Context, mut v: Value, view: Option<Value>) {
+        let Some(x) = self.shared() else { return };
+        let (a, path) = (x.account.clone(), format!("/landscapes/{}/links", x.landscape));
+        self.architecture.links.problem = None;
+        self.architecture.links.asked = Some((crate::shared::asking(ctx, move || async move {
+            if let Some(w) = view {
+                v["view"] = w;
+                match a.ask("POST", &path, Some(&v)).await {
+                    Err(Trouble::No(400, ..)) => v["view"] = Value::Null,
+                    r => return r,
+                }
+            }
+            a.ask("POST", &path, Some(&v)).await
+        }), Doing::Made));
+    }
+
     /// Returns whether it stays open.
     pub(super) fn links_window(&mut self, ui: &mut Ui) -> bool {
         let ctx = ui.ctx().clone();
@@ -208,6 +274,14 @@ impl App {
         if let Some(d) = pick(ui, "link ends", t("arch.link_ends", "Works until"), &f.days, &ends) {
             f.days = d;
         }
+        let view = self.view_now(&what);
+        if view.is_some() {
+            let mut here = !f.from_start;
+            let label = t("arch.link_here", "Opens where I am now");
+            if ui.checkbox(&mut here, label).on_hover_text(t("arch.link_here_about", "With the same diagram, place, selection, filters and step of a flow. Whoever opens it can go on from there")).changed() {
+                f.from_start = !here;
+            }
+        }
         field(ui, t("arch.link_hosts", "Pages that can have it in a frame, such as https://wiki.example.com"), &mut f.hosts, None);
         field(ui, t("arch.link_name", "Name in this list, which nobody else sees"), &mut f.name, None);
         ui.add_space(6.0);
@@ -219,7 +293,7 @@ impl App {
                     "name": f.name, "what": what, "inside": f.inside, "source": f.source, "password": Some(&f.password).filter(|p| !p.is_empty()),
                     "hosts": hosts, "ends": f.days.map(|d| now_ms() + d * DAY),
                 });
-                self.ask_about_links(&ctx, Doing::Made, "POST", "", Some(v));
+                self.make_link(&ctx, v, view.filter(|_| !f.from_start));
             }
             keep = !ui.button(t("arch.back", "Back")).clicked();
         });

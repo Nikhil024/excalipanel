@@ -671,24 +671,31 @@ impl App {
         if !self.view && item(ui, t("arch.duplicate", "Duplicate"), "") {
             self.duplicate_flow(&f.id);
         }
+        self.told_entries(ui, &f.id);
+        self.copy_flow_entries(ui, &f.id);
+        if !self.view && danger_item(ui, t("arch.delete_flow", "Delete flow")) {
+            self.delete_flow(&f.id);
+        }
+    }
+
+    /// A flow as text for something else, in each way there is.
+    pub(super) fn copy_flow_entries(&mut self, ui: &mut Ui, id: &str) {
         type Write = fn(&Model, &Flow) -> String;
-        let all: [(&str, Write); 3] = [
+        let all: [(&str, Write); 4] = [
             (t("arch.copy_text", "Copy as text"), flow_text::outline),
+            (t("arch.copy_c4_mermaid", "Copy as Mermaid C4Dynamic"), crate::architecture::mermaid_dynamic),
             (t("arch.copy_mermaid", "Copy as Mermaid"), flow_text::mermaid),
             (t("arch.copy_plantuml", "Copy as PlantUML"), flow_text::plantuml),
         ];
         for (label, write) in all {
             if item(ui, label, "") {
                 self.settle();
-                let text = self.session().and_then(|s| Some(write(s.model(), s.model().flows.get(&f.id)?)));
+                let text = self.session().and_then(|s| Some(write(s.model(), s.model().flows.get(id)?)));
                 if let Some(text) = text {
                     ui.ctx().copy_text(text);
                     self.tell(t("arch.copied", "Copied"));
                 }
             }
-        }
-        if !self.view && danger_item(ui, t("arch.delete_flow", "Delete flow")) {
-            self.delete_flow(&f.id);
         }
     }
 
@@ -1027,7 +1034,7 @@ impl App {
                 if all.is_empty() {
                     all = d.edges.values().map(word).collect();
                 }
-                let now = connection.as_ref().and_then(|c| d.edges.values().find(|e| e.connection == *c)).map(|e| e.id.clone());
+                let now = connection.as_ref().and_then(|c| flows::edge_of(d, c, from.as_ref(), to.as_ref()));
                 let label = t("arch.goes_along", "Goes along");
                 if let Some(Picked::One(e)) = search_pick(ui, &salt, label, now.as_ref(), t("arch.choose", "Choose…"), all, false)
                     && let Some(k) = flows::message(m, d, &e, from.as_deref())
@@ -1039,7 +1046,7 @@ impl App {
                 if let Some((c, (from, to))) = gone.and_then(|c| Some((c, place(&c.from).zip(place(&c.to))?)))
                     && ui.button(t("arch.put_back", "Put it back on the diagram")).clicked()
                 {
-                    let edge = crate::architecture::EdgeView { id: new_id(), connection: c.id.clone(), from, to, ..Default::default() };
+                    let edge = crate::architecture::EdgeView { id: new_id(), connection: c.id.clone(), from, to, route: self.new_line(), ..Default::default() };
                     self.carry_out(&format!("Show {}", c.name), vec![Command::Show { diagram: d.id.clone(), edge }]);
                 }
                 let who = about(m, &s.kind);

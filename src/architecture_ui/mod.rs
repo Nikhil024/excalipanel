@@ -5,6 +5,8 @@
 
 mod ai_settings;
 mod assist;
+mod autoplay;
+mod c4;
 mod canvas;
 mod choose;
 mod connections;
@@ -14,9 +16,15 @@ mod diagrams;
 mod dialogs;
 mod docs;
 mod drafts;
+mod edges;
+mod everybody;
+pub mod film;
+mod environments;
+pub mod findings;
 mod filters;
 mod flow_index;
 mod flows;
+pub mod gif;
 mod give;
 mod guide;
 mod history;
@@ -24,15 +32,22 @@ mod import;
 mod inspector;
 mod knowledge;
 mod landscapes;
+mod lights;
 mod links;
 mod mend;
+pub mod motion;
 mod navigator;
 mod objects;
 mod overview;
+pub mod ownership;
 mod pages;
 mod playback;
+mod project_check;
+pub mod radar;
+mod relation;
 mod relations;
 mod review;
+mod scores;
 mod search;
 mod shapes;
 pub mod share_links;
@@ -43,15 +58,25 @@ mod tags;
 mod teams;
 mod technologies;
 mod templates;
+pub mod timelapse;
+mod told;
 mod viewer;
+mod ways;
+mod worked;
 
-pub(crate) use canvas::{kind_icon, kind_word};
+pub(crate) use c4::{speak, subtype_word};
+pub(crate) use relation::relation_word;
+pub(crate) use canvas::{kind_icon, kind_word, shown_icon};
+pub use environments::{Environments, NewEnvironment};
+pub use told::Telling;
 pub use ai_settings::AiSettings;
 pub(crate) use assist::ASSISTS;
 pub use assist::{Asking, Assist, Purpose};
+pub use autoplay::{SPEEDS, time_for};
 pub use choose::{Chooser, Goal};
 pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;
+pub use everybody::Inviting;
 pub use drafts::{DraftDialog, DraftsPage, Merging};
 pub use history::{HistoryDialog, HistoryPage, Which};
 pub use give::{Format, Giving};
@@ -141,8 +166,17 @@ pub struct Panels {
     pub inspector: Inspector,
     pub(crate) diagrams: diagrams::Diagrams,
     pub(crate) dependencies: dependencies::Dependencies,
+    pub motion: motion::Motion,
+    pub timelapse: timelapse::Timelapses,
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
+    pub(crate) worked: worked::Worked,
+    /// The team whose people are shown at an object.
+    pub(crate) open_team: Option<Id>,
+    /// How complete and how right it was the last time.
+    pub(crate) scored: scores::Scored,
+    /// An invitation that's on its way.
+    inviting: Option<everybody::Coming>,
     pub importing: Importing,
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,
@@ -159,6 +193,10 @@ pub struct Panels {
     pub history: HistoryPage,
     pub drafts: DraftsPage,
     pub decisions: DecisionsPage,
+    pub environments: Environments,
+    pub telling: Telling,
+    /// How many of a node or an instance there are to be, while that's typed or dragged, and the last frame that had the field.
+    pub(crate) counting: Option<(Id, u32, u64)>,
     /// Whether what differs in a version or proposal is marked on its diagrams.
     pub marks_changes: bool,
     /// When it's looked again whether a version is due.
@@ -173,6 +211,12 @@ pub struct Panels {
     pub(crate) differed: std::cell::RefCell<HashMap<String, Arc<Vec<crate::architecture::history::Difference>>>>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
+    /// The diagrams inside an object, while its mark is pointed at.
+    pub inside_list: edges::InsideList,
+    /// The name that was clicked once more, where, and when.
+    pub(crate) name_clicked: Option<(Id, egui::Pos2, f64)>,
+    /// Whether the line that's drawn began at a button beside an object, so that the tool is only for that one.
+    pub(crate) from_edge: bool,
     /// Whether the copies that turn up on the diagram are to be objects of their own.
     pub(crate) cloning: bool,
     pub objects: objects::Objects,
@@ -180,6 +224,10 @@ pub struct Panels {
     pub tags: tags::Tags,
     pub technologies: technologies::Technologies,
     pub teams: teams::Teams,
+    pub radar: radar::RadarPage,
+    pub ownership: ownership::OwnershipPage,
+    pub findings: findings::FindingsPage,
+    pub lights: lights::Lights,
     /// The documentation that's being written.
     pub writing: Option<docs::Writing>,
     /// Whether the row that's chosen is to be in view next.
@@ -221,7 +269,9 @@ pub(crate) fn from_to(from: &str, to: &str) -> String {
 pub(crate) fn kinds_for(level: crate::architecture::Level) -> Vec<crate::architecture::ObjectKind> {
     use crate::architecture::{Level, ObjectKind::*};
     match level {
-        Level::Context => vec![Actor, System, Group],
+        Level::Landscape | Level::Context => vec![Actor, System, Group],
+        Level::Code => vec![Code, Component, App, Store, System, Group],
+        Level::Deployment => vec![Node, Infrastructure, Instance],
         Level::App => vec![App, Store, Actor, System, Group],
         Level::Component => vec![Component, App, Store, Actor, System, Group],
     }
@@ -229,7 +279,13 @@ pub(crate) fn kinds_for(level: crate::architecture::Level) -> Vec<crate::archite
 
 /// What a new object of a kind is part of, when it's made on this diagram.
 pub(crate) fn parent_for(m: &Model, d: &Diagram, kind: crate::architecture::ObjectKind) -> Option<Id> {
-    let scope = m.objects.get(&d.scope)?;
+    if kind.is_deployed() {
+        // an instance needs a node, which is asked for where it's put
+        return d.environment.clone().filter(|_| kind != crate::architecture::ObjectKind::Instance);
+    }
+    // on a diagram of the whole landscape it's in the domain that's shown first
+    let first = || m.landscape.default_domain.as_ref().and_then(|d| m.domains.get(d)).or(m.domains.values().next()).and_then(|d| m.objects.get(&d.root));
+    let scope = m.objects.get(&d.scope).or_else(first)?;
     std::iter::once(scope.clone()).chain(m.above(&d.scope)).find(|o| kind.fits_in(o.kind)).map(|o| o.id.clone())
 }
 
@@ -552,10 +608,12 @@ impl App {
     pub fn go_into(&mut self, object: &str) {
         self.settle();
         let Some(s) = self.session() else { return };
-        let Some(o) = s.model().objects.get(object).cloned() else { return };
-        let Some(level) = o.kind.level_inside() else { return };
+        // into an instance is into what it's an instance of
+        let Some(o) = s.model().objects.get(object).map(|o| s.model().meant(o).clone()) else { return };
+        let object = o.id.as_str();
+        let Some(level) = s.model().usual_level(object) else { return };
         let chosen = self.diagram().and_then(|d| d.landings.get(object).cloned()).filter(|d| s.model().diagrams.contains_key(d));
-        let first = chosen.or_else(|| s.graph().diagrams(object).first().cloned());
+        let first = chosen.or_else(|| s.graph().inside(s.model(), object).first().cloned());
         match first {
             Some(d) => self.show_diagram(&d),
             None if self.view => self.tell(t("arch.nothing_inside", "There's no diagram inside this yet")),
@@ -653,7 +711,8 @@ impl App {
     fn refresh_view(&mut self) {
         let Some(d) = self.diagram() else { return self.sync_nothing() };
         let Some(s) = self.session() else { return };
-        let scene = view::project(s.model(), &d, &s.project().files);
+        let look = self.architecture.filters.overlay.clone();
+        let scene = view::project_as(s.model(), &d, &s.project().files, &look);
         let state = s.state();
         self.ed.replace(scene.clone());
         let v = self.arch.as_mut().expect("has a diagram");
@@ -796,7 +855,7 @@ impl App {
 
     /// Whether the selected object can have something inside.
     pub(crate) fn goes_somewhere(&self) -> bool {
-        self.selected_object().is_some_and(|o| o.kind.level_inside().is_some())
+        self.selected_object().is_some_and(|o| self.session().is_some_and(|s| s.model().meant(&o).kind.level_inside().is_some()))
     }
 
     fn ask_connection(&mut self, w: Wish) {
@@ -869,6 +928,11 @@ fn first_diagram(m: &Model) -> Option<Id> {
 pub const ENDING: &str = "excalipanel";
 
 /// Whether a text is a project rather than a drawing, whatever its file is called.
+/// What a file for an import looks like, as a JSON schema.
+pub fn import_schema() -> &'static str {
+    import::SCHEMA
+}
+
 pub fn is_project(text: &str) -> bool {
     #[derive(serde::Deserialize)]
     struct Head {

@@ -12,6 +12,10 @@ public enum ObjectKind {
     COMPONENT("component"),
     GROUP("group"),
     ROOT("root"),
+    CODE("code"),
+    NODE("node"),
+    INFRASTRUCTURE("infrastructure"),
+    INSTANCE("instance"),
     /** Something that this version of the client doesn't know yet. It can't be sent. */
     @JsonEnumDefaultValue
     UNKNOWN_TO_CLIENT("unknown-to-client");

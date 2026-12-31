@@ -7,12 +7,12 @@ use crate::api::{App, apart};
 use crate::asked::Who;
 use crate::error::{Error, Result, checked};
 use crate::orgs::{admin, settings_of};
+use crate::sql::{Connection, OptionalExtension};
 use crate::store::{Store, digest, project_at};
 use crate::{Service, backups, crypt, hex, new_id, record};
 use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
-use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -119,6 +119,10 @@ impl Service {
         let c = &self.config;
         let (server, own) = ("whoever runs the server", "an admin of the organization");
         let mut out = vec![];
+        if let Some(a) = &c.database {
+            out.push(Other { who: a.host().into(), what: "All of it. This server keeps nothing encrypted there", why: "The database is there", chosen: server });
+        }
+        // with accounts that are kept here nobody else gets anything for that
         if let Some(p) = &c.provider {
             out.push(Other { who: host(&p.issuer), what: "Names and mail addresses of people, and when they sign in. It has their passwords, which this server never sees", why: "Signing in", chosen: server });
         }
@@ -140,8 +144,8 @@ impl Service {
             out.push(Other { who: host(&at), what: "Who signs in, and when", why: "The single sign-on of an organization", chosen: own });
         }
         for (q, what, why) in [
-            ("SELECT DISTINCT url FROM hooks WHERE (?1 IS NULL OR organization = ?1) AND active ORDER BY url", "What changes in the landscapes that a webhook is for, and who did it", "Webhooks"),
-            ("SELECT DISTINCT url FROM audit_streams WHERE (?1 IS NULL OR organization = ?1) AND active ORDER BY url", "The audit log, with names and mail addresses", "Sending the log on"),
+            ("SELECT DISTINCT url FROM hooks WHERE (?1 IS NULL OR organization = ?1) AND active <> 0 ORDER BY url", "What changes in the landscapes that a webhook is for, and who did it", "Webhooks"),
+            ("SELECT DISTINCT url FROM audit_streams WHERE (?1 IS NULL OR organization = ?1) AND active <> 0 ORDER BY url", "The audit log, with names and mail addresses", "Sending the log on"),
         ] {
             for u in db.prepare(q)?.query_map([organization], |r| r.get::<_, String>(0))? {
                 let o = Other { who: host(&u?), what, why, chosen: own };
@@ -153,6 +157,18 @@ impl Service {
         Ok(out)
     }
 
+    /// What's to be told of a database that isn't a file of this server, least of all that it's encrypted: that isn't known here.
+    fn database(&self, all: bool) -> Option<Value> {
+        let a = self.config.database.as_ref()?;
+        let backups = match &self.config.key {
+            None => "Backups aren't encrypted either.".into(),
+            Some(k) if all => format!("Backups are, with {}.", k.about()),
+            Some(_) => "Backups are, with a key that somebody else can turn off.".to_string(),
+        };
+        let at = if all { a.to_string() } else { "Postgres".into() };
+        Some(json!({ "at": at, "encryption": format!("The data is in {at}. This server doesn't encrypt it there: only whoever runs that database can, and this server can't tell whether they do. {backups}") }))
+    }
+
     /// All of it, for an admin of an organization, or for whoever runs the server if there's none.
     pub fn whereabouts(&self, organization: Option<&str>) -> Result<Value> {
         let db = self.store.db();
@@ -160,22 +176,34 @@ impl Service {
         let made = c.backups.as_deref().map(backups::made).unwrap_or_default();
         let last = made.last().and_then(|b| std::fs::metadata(b).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
         let here = "On the server";
+        let there = if c.database.is_some() { "In a Postgres database, wherever whoever runs the server has that" } else { here };
         let mut stored = vec![
-            json!({ "what": "Landscapes with their history, pictures, comments, people, and the audit log", "where": here, "kept": "Until it's deleted, and 30 days longer for landscapes" }),
+            json!({ "what": "Landscapes with their history, pictures, comments, people, and the audit log", "where": there, "kept": "Until it's deleted, and 30 days longer for landscapes" }),
             json!({ "what": "Backups of all that", "where": if c.backups.is_some() { "On the server, or where whoever runs it has that folder" } else { "Nowhere: no folder for them is set" }, "kept": format!("The last {}", backups::KEPT) }),
             json!({ "what": "A copy from before the last update that changed the database, and what was put aside when a backup was got back", "where": here, "kept": "The first until the next such update, the second until whoever runs it deletes it" }),
             json!({ "what": "What the program says while it runs", "where": here, "kept": "As long as whoever runs it keeps it. Mail addresses can be in it, and nothing of a landscape" }),
         ];
         if organization.is_none() {
-            stored[0]["folder"] = json!(c.data);
+            stored[0]["folder"] = c.database.as_ref().map_or_else(|| json!(c.data), |a| json!(a.to_string()));
             stored[1]["folder"] = json!(c.backups);
         }
+        if c.database.is_some() {
+            let mut own = json!({ "what": "What goes with that: what secrets of webhooks are made of, and the key of backups if there's one", "where": here, "kept": "As long as the server is used" });
+            if organization.is_none() {
+                own["folder"] = json!(c.data);
+            }
+            stored.insert(1, own);
+        }
         let rehearsal = record::last(&db, "restore.rehearsed")?;
-        Ok(json!({
+        let mut v = json!({
             "place": c.place, "dedicated": c.dedicated, "address": c.address, "version": env!("CARGO_PKG_VERSION"), "stored": stored,
-            "encryption": c.key.as_ref().map(|k| if organization.is_some() { "On, with a key that somebody else can turn off".to_string() } else { k.about() }),
+            "encryption": c.key.as_ref().filter(|_| c.database.is_none()).map(|k| if organization.is_some() { "On, with a key that somebody else can turn off".to_string() } else { k.about() }),
             "backups": { "count": made.len(), "last": last }, "rehearsal": rehearsal, "others": self.others(&db, organization)?,
-        }))
+        });
+        if let Some(d) = self.database(organization.is_none()) {
+            v["database"] = d;
+        }
+        Ok(v)
     }
 
     /// Tries the newest backup out if that's due, and writes down what came of it. Whoever runs the server is told if it went wrong.

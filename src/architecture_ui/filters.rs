@@ -5,7 +5,7 @@ use super::knowledge::shade;
 use super::table::cell;
 use super::{App, Page};
 use crate::architecture::overlay::{About, Facet, Overlay, Seen, facets, shown_on};
-use crate::architecture::{Id, Kind, Model, Status, plain_name, view};
+use crate::architecture::{Id, Kind, Model, Relation, Status, Subtype, plain_name, view};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{accent, icon_button, island};
@@ -30,6 +30,8 @@ pub struct Filters {
     more: HashSet<About>,
     /// Where these are for: the project, and the diagram unless it's the viewer.
     place: Option<(u64, Option<Id>)>,
+    /// What the key on the diagram was last made for.
+    keyed: Overlay,
     /// Whether what a step is about is shown even if it's hidden.
     pub reveal: bool,
 }
@@ -46,7 +48,9 @@ fn facet_name(m: &Model, f: &Facet) -> String {
         About::Tag => m.name_of(Kind::Tag, &f.value),
         About::Technology => m.name_of(Kind::Technology, &f.value),
         About::Team => m.name_of(Kind::Team, &f.value),
+        About::Type => Subtype::ALL.into_iter().find(|s| s.id() == f.value).map(super::subtype_word).unwrap_or_default().into(),
         About::Status => STATUSES.into_iter().find(|s| Facet::status(*s) == *f).map(status_word).unwrap_or_default().into(),
+        About::Relation => Relation::read(&f.value).map(super::relation_word).unwrap_or_default().into(),
     }
 }
 
@@ -65,6 +69,8 @@ fn category(a: About) -> &'static str {
         About::Technology => t("arch.technologies", "Technologies"),
         About::Status => t("arch.status", "Status"),
         About::Team => t("arch.teams", "Teams"),
+        About::Type => t("arch.kinds", "Kinds"),
+        About::Relation => t("arch.relations", "Kinds of connections"),
     }
 }
 
@@ -134,6 +140,19 @@ impl App {
             let through = ways.iter().flat_map(|e| ["-via", "-via-back"].map(|w| (format!("{e}{w}"), 0.0)));
             self.ed.elements().iter().filter_map(|e| look(e)).chain(through).collect()
         };
+        // the key on a diagram tells of what's in focus
+        let focus = self.architecture.filters.overlay.clone();
+        if self.architecture.filters.keyed != focus {
+            let colors = self.architecture.filters.keyed.by_owner != focus.by_owner;
+            self.architecture.filters.keyed = focus;
+            if self.diagram().is_some_and(|d| d.key.is_some() || colors) && !self.canvas.busy() {
+                self.settle();
+                if let Some(v) = &mut self.arch {
+                    v.forget();
+                }
+                self.sync();
+            }
+        }
         if veil != self.ed.veil {
             self.ed.selected.retain(|i| veil.get(i) != Some(&0.0));
             self.ed.veil = veil;
@@ -156,7 +175,7 @@ impl App {
         }
         icons::paint(ui.painter(), Rect::from_center_size(r.left_center() + vec2(14.0, 0.0), vec2(16.0, 16.0)), FILTER, v.text_color(), 1.3);
         ui.painter().galley(pos2(r.left() + 26.0, r.center().y - text.size().y / 2.0), text, v.text_color());
-        if resp.on_hover_text(t("arch.filters_about", "Focus or hide by tag, technology, status and team")).clicked() {
+        if resp.on_hover_text(t("arch.filters_about", "Focus or hide by tag, technology, status, team and kind")).clicked() {
             self.architecture.filters.open = !open;
             self.architecture.viewer.see_all();
         }
@@ -214,13 +233,20 @@ impl App {
             false => fill("arch.filters_some", "What fits: objects {objects}, connections {connections}", &values),
         };
         ui.label(RichText::new(text).size(12.0).weak());
+        self.owner_switch(ui);
         let mut there = facets(m, objects.iter(), connections.iter());
         // what's chosen stays in the list where nothing has it
         for f in now.focus.iter().chain(&now.hide) {
             there.entry(f.clone()).or_default();
         }
         let mut hovered = None;
-        egui::ScrollArea::vertical().max_height(height - 70.0).min_scrolled_height(height - 70.0).show(ui, |ui| {
+        if !self.view && ui.button(RichText::new(t("arch.new_tag_more", "New tag…")).size(12.5)).on_hover_text(t("arch.new_tag_about", "In a group there is, or in a new one. What's selected gets it")).clicked() {
+            let (objects, connections) = if self.page().is_none() { self.selected_parts() } else { Default::default() };
+            let on = if !objects.is_empty() { Some((Kind::Object, objects)) } else { (!connections.is_empty()).then_some((Kind::Connection, connections)) };
+            self.ask_new_tag("", on);
+        }
+        let height = height - if self.view { 0.0 } else { 28.0 };
+        egui::ScrollArea::vertical().max_height(height - 92.0).min_scrolled_height(height - 92.0).show(ui, |ui| {
             for a in About::ALL {
                 let mut all: Vec<(&Facet, (usize, usize))> = there.iter().filter(|f| f.0.about == a).map(|(f, n)| (f, *n)).collect();
                 if all.is_empty() {
@@ -264,6 +290,16 @@ impl App {
             About::Tag => dot(m.tags.get(&f.value).map_or("", |t| &t.color)),
             About::Team => dot(m.teams.get(&f.value).map_or("", |t| &t.color)),
             About::Status => dot(STATUSES.into_iter().find(|s| Facet::status(*s) == *f).map_or("", status_color)),
+            About::Type => {
+                if let Some(s) = Subtype::ALL.into_iter().find(|s| s.id() == f.value) {
+                    icons::paint(ui.painter(), Rect::from_center_size(at, vec2(15.0, 15.0)), view::path_of(s), ui.visuals().text_color(), 1.2);
+                }
+            }
+            About::Relation => {
+                if let Some(r) = Relation::read(&f.value) {
+                    icons::paint(ui.painter(), Rect::from_center_size(at, vec2(15.0, 15.0)), r.path(), ui.visuals().text_color(), 1.2);
+                }
+            }
             About::Technology => match m.technologies.get(&f.value).and_then(|t| self.technology_icon(ui.ctx(), t)) {
                 Some(i) => i.paint(ui.painter(), Rect::from_center_size(at, vec2(15.0, 15.0)), true),
                 None => dot(""),

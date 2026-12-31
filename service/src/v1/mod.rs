@@ -5,6 +5,7 @@ mod call;
 mod diagrams;
 mod discussions;
 mod doc;
+mod findings;
 mod flows;
 mod history;
 mod hooks;
@@ -24,13 +25,13 @@ pub use ledger::{GAPS, ledger};
 use crate::api::{App, apart};
 use crate::error::{Error, Result};
 use crate::keys::{Allowance, Level, Meter};
+use crate::sql::{OptionalExtension, params};
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, get, on};
 use axum::{Json, Router};
-use rusqlite::{OptionalExtension, params};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -176,7 +177,7 @@ impl Describe {
 pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
     let all = [
         model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations(), hooks::operations(),
-        diagrams::operations(), flows::operations(), jobs::operations(),
+        diagrams::operations(), flows::operations(), jobs::operations(), findings::operations(),
     ];
     let mut all: Vec<Operation> = all.into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
@@ -350,7 +351,8 @@ async fn done(o: &'static Operation, mut c: Call) -> Result<Response> {
         };
         let told = a.parts()?;
         let (status, headers, body) = kept.as_ref().unwrap_or(&told);
-        let q = "INSERT OR REPLACE INTO answers (key, request, print, status, headers, body, time) VALUES (?, ?, ?, ?, ?, ?, ?)";
+        let q = "INSERT INTO answers (key, request, print, status, headers, body, time) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (key, request) DO UPDATE SET print = excluded.print, status = excluded.status, headers = excluded.headers, body = excluded.body, time = excluded.time";
         c.s.store.db().execute(q, params![c.key.id, again, print, status, serde_json::to_string(headers)?, body, c.s.now()])?;
         Answer::of(told.0, told.1, told.2)
     }).await

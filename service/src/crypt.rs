@@ -408,6 +408,55 @@ pub fn for_server(data: &Path, by: Option<&dyn KeyService>, now: i64) -> Result<
     Ok(k)
 }
 
+/// What the file with the key goes by if the data is in Postgres. The key is for backups then, and for what secrets of webhooks are made of. What's in
+/// Postgres isn't encrypted with it.
+pub const POSTGRES: &str = "postgres";
+
+/// That key, made if there's none yet. Two are there if it was being changed, and until that was done it was the first.
+pub fn of_postgres(data: &Path, by: Option<&dyn KeyService>, now: i64) -> Result<Option<DataKey>> {
+    let at = data.join(POSTGRES);
+    let Some(by) = by else {
+        return if key_file(&at).exists() { Err(Error::Broken(format!("Backups and secrets of webhooks are encrypted, as {} tells. Set EXCALIPANEL_KEY to what has its key, or end that with it: excalipanel-server decrypt", key_file(&at).display()))) } else { Ok(None) };
+    };
+    if !key_file(&at).exists() {
+        let k = new_key(&at, by, now)?;
+        hooks_file(data, &[], Some(&k), now)?;
+        return Ok(Some(k));
+    }
+    let known = keys_of(&at, by)?;
+    let first = known.first().ok_or_else(|| Error::Broken(format!("there's no key in {}", key_file(&at).display())))?;
+    hooks_file(data, &known, Some(first), now)?;
+    if known.len() > 1 {
+        keep(&at, by, kept(&at)?.keys.into_iter().take(1).collect(), now)?;
+    }
+    Ok(Some(first.clone()))
+}
+
+/// Gives backups from now on another key, with Postgres. Those from before keep theirs.
+pub fn new_key_with_postgres(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
+    let _alone = alone(data)?;
+    let at = data.join(POSTGRES);
+    let old = of_postgres(data, Some(by), now)?.unwrap_or_default();
+    let new = DataKey::new();
+    let wrapped = [by.wrap(&new)?, by.wrap(&old)?];
+    keep(&at, by, wrapped.to_vec(), now)?;
+    of_postgres(data, Some(by), now)?;
+    Ok(())
+}
+
+/// Has backups be plain from now on, with Postgres.
+pub fn no_key_with_postgres(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
+    let _alone = alone(data)?;
+    let at = data.join(POSTGRES);
+    if !key_file(&at).exists() {
+        return Err(Error::Bad("Backups aren't encrypted.".into()));
+    }
+    let k = of_postgres(data, Some(by), now)?;
+    hooks_file(data, k.as_slice(), None, now)?;
+    std::fs::remove_file(key_file(&at))?;
+    Ok(())
+}
+
 /// Has a copy bring along whatever opens it.
 pub(crate) fn copy_key(from: &Path, to: &Path) -> Result<()> {
     put(&key_file(to), &(serde_json::to_string_pretty(&kept(from)?)? + "\n"))
@@ -416,7 +465,7 @@ pub(crate) fn copy_key(from: &Path, to: &Path) -> Result<()> {
 /// Every database in some folders that has a key next to it: that of the server, backups, and copies of any other kind.
 pub fn with_keys<'a>(folders: impl IntoIterator<Item = &'a Path>) -> Vec<PathBuf> {
     let mut all: Vec<PathBuf> = folders.into_iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|f| f.path())
-        .filter_map(|p| p.to_str()?.strip_suffix(".db.key").map(|p| PathBuf::from(format!("{p}.db")))).filter(|p| p.exists()).collect();
+        .filter_map(|p| p.to_str()?.strip_suffix(".key").map(PathBuf::from)).filter(|p| p.extension().is_some_and(|e| e == "db") && p.exists() || p.file_name().is_some_and(|n| n == POSTGRES)).collect();
     all.sort();
     all
 }
@@ -507,14 +556,14 @@ fn turned(at: &Path, from: Option<&DataKey>, to: Option<&DataKey>) -> Result<()>
     {
         let db = crate::store::connect(at, from, false)?;
         // all of it into the one file first
-        db.pragma_update(None, "journal_mode", "DELETE")?;
+        db.file()?.pragma_update(None, "journal_mode", "DELETE")?;
         let key = to.map_or_else(|| Zeroizing::new("''".into()), DataKey::pragma);
         let name = new.to_str().ok_or_else(|| Error::Bad("The name of the folder can't be used.".into()))?.replace('\'', "''");
         let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         db.execute_batch(&Zeroizing::new(format!("ATTACH DATABASE '{name}' AS new KEY {}; SELECT sqlcipher_export('new'); PRAGMA new.user_version = {version}; DETACH DATABASE new;", *key)))?;
     }
     crate::backups::whole(&crate::store::connect(&new, to, true)?, &new)?;
-    let same = |c: rusqlite::Connection| -> Result<Vec<(String, i64)>> {
+    let same = |c: crate::sql::Connection| -> Result<Vec<(String, i64)>> {
         let mut q = c.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let names: Vec<String> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         names.into_iter().map(|n| Ok((n.clone(), c.query_row(&format!("SELECT count(*) FROM \"{n}\""), [], |r| r.get(0))?))).collect()
@@ -587,7 +636,7 @@ pub fn new_data_key(data: &Path, by: &dyn KeyService, now: i64) -> Result<()> {
     keep(&at, by, vec![wrapped[1].clone(), wrapped[0].clone()], now)?;
     {
         let db = crate::store::connect(&at, Some(&old), false)?;
-        db.pragma_update(None, "journal_mode", "DELETE")?;
+        db.file()?.pragma_update(None, "journal_mode", "DELETE")?;
         db.execute_batch(&Zeroizing::new(format!("PRAGMA rekey = {};", *new.pragma())))?;
     }
     crate::backups::whole(&crate::store::connect(&at, Some(&new), true)?, &at)?;
@@ -641,7 +690,7 @@ impl Service {
                     by.renew();
                 }
                 if self.store.is_locked() {
-                    let k = for_server(&self.config.data, Some(by.as_ref()), now)?;
+                    let k = if self.config.database.is_some() { of_postgres(&self.config.data, Some(by.as_ref()), now)? } else { for_server(&self.config.data, Some(by.as_ref()), now)? };
                     self.store.unlock(k)?;
                     w.why = None;
                     drop(w);

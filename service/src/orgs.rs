@@ -3,9 +3,9 @@
 use crate::error::{Error, Result};
 use crate::keys::people_only;
 use crate::policy::{self, Access, Right, Role};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, request};
 use excalidraw_rs::architecture::{Id, Project};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -200,7 +200,7 @@ pub(crate) fn member(db: &Connection, landscape: &str, user: &str) -> Result<Cal
         return Err(Error::NotFound);
     }
     crate::sso::fits(db, &organization, user)?;
-    let mut q = db.prepare_cached("SELECT t.team FROM team_members t JOIN teams x ON x.id = t.team WHERE t.user = ? AND x.organization = ?")?;
+    let mut q = db.prepare_cached("SELECT t.team FROM team_members t JOIN teams x ON x.id = t.team WHERE t.user = ? AND x.organization = ? ORDER BY t.team")?;
     let teams = q.query_map(params![user, organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let settings = settings_of(db, &organization)?;
     let over = crate::plans::is_over(db, &organization, request::now().map_or(0, |r| r.time))?;
@@ -390,7 +390,7 @@ impl Service {
                     return Err(Error::NotFound);
                 }
                 match a {
-                    Some(a) => t.execute("INSERT INTO grants (landscape, user, access) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET access = excluded.access", params![l, user, word(a)])?,
+                    Some(a) => t.execute("INSERT INTO grants (landscape, user, access) VALUES (?, ?, ?) ON CONFLICT (landscape, user) DO UPDATE SET access = excluded.access", params![l, user, word(a)])?,
                     None => t.execute("DELETE FROM grants WHERE landscape = ? AND user = ?", params![l, user])?,
                 };
             }
@@ -404,7 +404,7 @@ impl Service {
     pub fn grants(&self, organization: &str, by: &str, user: &str) -> Result<Vec<(Id, Access)>> {
         let db = self.store.db();
         admin(&db, organization, by)?;
-        let mut q = db.prepare_cached("SELECT g.landscape, g.access FROM grants g JOIN landscapes l ON l.id = g.landscape WHERE l.organization = ? AND l.deleted IS NULL AND g.user = ?")?;
+        let mut q = db.prepare_cached("SELECT g.landscape, g.access FROM grants g JOIN landscapes l ON l.id = g.landscape WHERE l.organization = ? AND l.deleted IS NULL AND g.user = ? ORDER BY g.landscape")?;
         let rows = q.query_map(params![organization, user], |r| Ok((r.get(0)?, read(r.get(1)?)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }

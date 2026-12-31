@@ -6,6 +6,7 @@ use crate::error::{Error, Result, checked};
 use crate::keys::{ANSWERED, Key};
 use crate::orgs::{Caller, caller};
 use crate::policy::Right;
+use crate::sql::params;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
@@ -17,7 +18,6 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use rusqlite::params;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -221,7 +221,7 @@ impl Call {
     /// Has an `Idempotency-Key` give the same ids again for a day, for the same request. `print` is what tells that from others.
     pub(super) fn begin(&mut self, word: &str, print: &str) -> Result<()> {
         let (now, db) = (self.s.now(), self.s.store.db());
-        let q = "INSERT INTO words (key, request, seed, time) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET seed = excluded.seed, time = excluded.time WHERE time <= ?5";
+        let q = "INSERT INTO words (key, request, seed, time) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (key, request) DO UPDATE SET seed = excluded.seed, time = excluded.time WHERE words.time <= ?5";
         db.execute(q, params![self.key.id, word, crate::new_id(), now, now - ANSWERED])?;
         let seed: String = db.query_row("SELECT seed FROM words WHERE key = ? AND request = ?", params![self.key.id, word], |r| r.get(0))?;
         self.seed = format!("{seed} {print}");

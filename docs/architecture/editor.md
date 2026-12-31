@@ -10,6 +10,8 @@ So every gesture of a drawing also works on a diagram, and the model stays the o
 | The line of a connection | That of the edge | `{ "edge", "connection" }` |
 | The name of either | The same with `-name` | `{ "role": "name" }` |
 | Type, caption, icon, status, tags | The box's with `-<role>` | `{ "of": <box>, "role" }`. Locked, and made again when the box moves |
+| The lines of its shape, such as those of a drum | `<box>-form<n>` | The same |
+| The key | `diagram-key`, and that with `-<n>` | `{ "role": "key" }`. Only its place is stored |
 | Anything else | Its own | Whatever it has. It's the user's drawing, kept in `drawing` and `under` |
 
 | Done in the editor | Becomes |
@@ -23,6 +25,8 @@ So every gesture of a drawing also works on a diagram, and the model stays the o
 | Drew a line from a box to nowhere | A `Wish` to connect it to something new |
 | Pasted boxes from another diagram | `place`, unless the object is there already. Objects of another project become plain shapes that stay together |
 | Rotated a box, gave it a link, another font, sharp corners or another kind of arrowhead | Nothing: it's refused, with a message |
+| Moved or deleted the key | `patch` of `key` |
+| Dragged an app from the tree to a deployment diagram | A new instance of it on the node there, and `place` |
 | Everything else | `patch` of `drawing` and `under`, with the elements as they are |
 
 Elements with a malformed `customData.excalipanel` count as drawn. They aren't changed, and `view::strangers` lists them.

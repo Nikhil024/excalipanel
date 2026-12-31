@@ -6,67 +6,6 @@ use super::{
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-impl ObjectKind {
-    /// What it can be in.
-    pub fn fits_in(self, parent: ObjectKind) -> bool {
-        use ObjectKind::*;
-        match self {
-            Root => false,
-            Actor | System | Group => parent == Root,
-            App | Store => parent == System,
-            Component => matches!(parent, App | Store),
-        }
-    }
-
-    /// The level of the diagrams inside it.
-    pub fn level_inside(self) -> Option<Level> {
-        use ObjectKind::*;
-        match self {
-            Root => Some(Level::Context),
-            System => Some(Level::App),
-            App | Store => Some(Level::Component),
-            Actor | Component | Group => None,
-        }
-    }
-
-    /// How far down it is: 0 for what's right in a domain.
-    pub fn depth(self) -> usize {
-        match self {
-            ObjectKind::App | ObjectKind::Store => 1,
-            ObjectKind::Component => 2,
-            _ => 0,
-        }
-    }
-
-    /// In plain English.
-    pub fn word(self) -> &'static str {
-        match self {
-            ObjectKind::Root => "domain",
-            ObjectKind::Actor => "actor",
-            ObjectKind::System => "system",
-            ObjectKind::App => "app",
-            ObjectKind::Store => "store",
-            ObjectKind::Component => "component",
-            ObjectKind::Group => "group",
-        }
-    }
-}
-
-impl Level {
-    /// The kinds of objects that belong to the diagram's scope.
-    pub fn kinds(self) -> &'static [ObjectKind] {
-        match self {
-            Level::Context => &[ObjectKind::Actor, ObjectKind::System],
-            Level::App => &[ObjectKind::App, ObjectKind::Store],
-            Level::Component => &[ObjectKind::Component],
-        }
-    }
-
-    pub fn depth(self) -> usize {
-        self as usize
-    }
-}
-
 /// A name as it's compared with others: neither case nor spaces make a difference.
 pub fn plain_name(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
@@ -83,8 +22,11 @@ pub fn known_word(name: &str) -> Option<ObjectKind> {
             ObjectKind::App
         }
         "store" | "database" | "db" | "queue" | "topic" | "bucket" | "cache" | "storage" | "table" => ObjectKind::Store,
-        "component" | "module" | "class" | "package" | "library" => ObjectKind::Component,
+        "component" | "module" | "package" | "library" => ObjectKind::Component,
+        "class" | "interface" | "struct" | "enum" => ObjectKind::Code,
         "group" | "region" | "cluster" | "zone" | "boundary" => ObjectKind::Group,
+        "node" | "cloud" | "server" | "runtime" => ObjectKind::Node,
+        "balancer" | "firewall" | "dns" => ObjectKind::Infrastructure,
         _ => return None,
     })
 }
@@ -100,6 +42,7 @@ pub struct Graph {
     object_in: HashMap<Id, Vec<Id>>,
     connection_in: HashMap<Id, Vec<Id>>,
     members: HashMap<Id, Vec<Id>>,
+    instances: HashMap<Id, Vec<Id>>,
 }
 
 fn list<'a>(map: &'a HashMap<Id, Vec<Id>>, id: &str) -> &'a [Id] {
@@ -121,6 +64,9 @@ impl Graph {
             }
             for group in o.groups.iter().chain(&o.group_parent) {
                 put(&mut g.members, group, &o.id);
+            }
+            if let Some(of) = &o.of {
+                put(&mut g.instances, of, &o.id);
             }
         }
         for l in g.children.values_mut() {
@@ -145,7 +91,9 @@ impl Graph {
         for l in g.diagrams.values_mut() {
             l.sort_by(|a, b| {
                 let (a, b) = (&m.diagrams[a], &m.diagrams[b]);
-                a.order.total_cmp(&b.order).then_with(|| a.created.cmp(&b.created)).then_with(|| a.id.cmp(&b.id))
+                // those that look into it come first, as going into it leads to one of them
+                let beside = |d: &Diagram| d.level == Level::Deployment;
+                beside(a).cmp(&beside(b)).then(a.order.total_cmp(&b.order)).then_with(|| a.created.cmp(&b.created)).then_with(|| a.id.cmp(&b.id))
             });
         }
         g
@@ -166,9 +114,19 @@ impl Graph {
     pub fn through(&self, id: &str) -> &[Id] {
         list(&self.through, id)
     }
-    /// The diagrams that look into it, the one it leads to first.
+    /// The diagrams that look into it, the one it leads to first, and then those of where it runs.
     pub fn diagrams(&self, scope: &str) -> &[Id] {
         list(&self.diagrams, scope)
+    }
+    /// The same without those of where it runs, as these don't tell what's inside.
+    pub fn inside<'a>(&'a self, m: &Model, scope: &str) -> &'a [Id] {
+        let all = self.diagrams(scope);
+        let n = all.iter().position(|d| m.diagrams.get(d).is_some_and(|d| d.level == Level::Deployment)).unwrap_or(all.len());
+        &all[..n]
+    }
+    /// The instances of a system, an app or a store.
+    pub fn instances(&self, of: &str) -> &[Id] {
+        list(&self.instances, of)
     }
     /// The diagrams an object is on.
     pub fn shown_in(&self, object: &str) -> &[Id] {
@@ -210,13 +168,22 @@ fn within<'a>(id: &str, outer: &str, get: impl Fn(&str) -> Option<&'a Arc<Object
     false
 }
 
+/// How deep objects can be in each other. Groups can too, and nothing real comes close.
+pub const MOST_INSIDE: usize = 100;
+
 impl Model {
     /// What an object is in, the nearest first. Ends at a cycle, should there be one.
     pub fn above(&self, id: &str) -> Vec<Arc<Object>> {
         let mut out: Vec<Arc<Object>> = vec![];
+        // hardly anything is this deep, and looking through a few is quicker than keeping a set
+        let mut seen: HashSet<Id> = HashSet::new();
         let mut next = self.objects.get(id).and_then(|o| o.parent.clone());
         while let Some(o) = next.and_then(|p| self.objects.get(&p)) {
-            if o.id == id || out.iter().any(|a| a.id == o.id) {
+            if out.len() == 24 {
+                seen = out.iter().map(|a| a.id.clone()).collect();
+            }
+            let again = if seen.is_empty() { out.iter().any(|a| a.id == o.id) } else { !seen.insert(o.id.clone()) };
+            if o.id == id || again {
                 break;
             }
             out.push(o.clone());
@@ -253,6 +220,7 @@ impl Model {
             Record::Object(r) if r.kind == ObjectKind::Root => {
                 self.domains.get(&r.domain).map_or(String::new(), |d| d.name.clone())
             }
+            Record::Environment(r) => r.name.clone(),
             Record::Object(r) => r.name.clone(),
             Record::Connection(r) if r.name.is_empty() => {
                 format!("{} to {}", self.name_of(Kind::Object, &r.from), self.name_of(Kind::Object, &r.to))
@@ -273,6 +241,10 @@ impl Model {
         self.objects.iter().map(|(id, o)| (id.as_str(), o)).collect()
     }
 
+    pub fn is_environment(&self, id: &str) -> bool {
+        self.environments.contains_key(id)
+    }
+
     /// Everything that's wrong with it, the most basic first. A model that's in use has nothing.
     pub fn problems(&self) -> Vec<Error> {
         let mut c = Check { m: self, at: self.by_id(), found: vec![], about: About::Ids };
@@ -285,7 +257,8 @@ impl Model {
         c.connections();
         c.about = About::Diagrams;
         self.diagrams.values().for_each(|d| c.diagram(d));
-        self.diagram_groups.values().for_each(|g| {
+        // those of landscape diagrams are in no object
+        self.diagram_groups.values().filter(|g| g.scope != self.landscape.id).for_each(|g| {
             c.there(&g.id, &g.name, "scope", Kind::Object, &g.scope);
         });
         c.about = About::Rest;
@@ -306,6 +279,7 @@ impl Model {
     /// References that lead nowhere, though what they're in is still of use. They're only warned about.
     pub fn dangling(&self) -> Vec<Error> {
         let mut c = Check { m: self, at: self.by_id(), found: vec![], about: About::Rest };
+        c.limits();
         for o in self.objects.values() {
             if let Some(t) = &o.icon {
                 c.there(&o.id, &o.name, "icon", Kind::Technology, t);
@@ -381,6 +355,34 @@ impl Check<'_> {
         id == outer || within(id, outer, |i| self.at.get(i).copied())
     }
 
+    /// What's deeper than anybody needs. A file that has it is still opened with all that's in it, but nothing can make it so.
+    fn limits(&mut self) {
+        type Up = fn(&Object) -> Option<&Id>;
+        let ways: [(&str, Up); 2] = [("parent", |o| o.parent.as_ref()), ("groupParent", |o| o.group_parent.as_ref())];
+        for (field, up) in ways {
+            // how many each is in, from the top down
+            let mut deep: HashMap<&str, usize> = HashMap::new();
+            for o in self.m.objects.values().filter(|o| up(o).is_some()) {
+                let mut way: Vec<&str> = vec![];
+                let mut now = Some(o.id.as_str());
+                let mut from = 0;
+                // one that isn't there, or that's in itself, is told of elsewhere
+                while let Some(id) = now.filter(|id| self.at.contains_key(id) && way.len() <= self.at.len()) {
+                    if let Some(n) = deep.get(id) {
+                        from = n + 1;
+                        break;
+                    }
+                    way.push(id);
+                    now = up(self.at[id]).map(String::as_str);
+                }
+                deep.extend(way.into_iter().rev().enumerate().map(|(i, id)| (id, from + i)));
+            }
+            for o in self.m.objects.values().filter(|o| deep.get(o.id.as_str()).is_some_and(|n| *n > MOST_INSIDE)) {
+                self.no(Code::InvalidField, &o.id, field, format!("“{}” would be in more than {MOST_INSIDE} others.", o.name));
+            }
+        }
+    }
+
     fn no(&mut self, code: Code, id: &str, field: &str, message: String) {
         self.found.push((self.about, Error { code, id: id.into(), field: field.into(), message }));
     }
@@ -395,7 +397,7 @@ impl Check<'_> {
         let is = if kind == Kind::Object { self.at.contains_key(wanted) } else { self.m.get(kind, wanted).is_some() };
         if !is {
             let kind = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-            self.no(Code::MissingReference, id, field, format!("“{who}” refers to a {kind} that isn't there ({wanted})."));
+            self.no(Code::MissingReference, id, field, format!("“{who}” refers to {} {kind} that isn't there ({wanted}).", if kind.starts_with(['a', 'e', 'i', 'o']) { "an" } else { "a" }));
         }
         is
     }
@@ -410,7 +412,7 @@ impl Check<'_> {
         let m = self.m;
         let mut seen: HashSet<&str> = HashSet::from([m.landscape.id.as_str()]);
         let all = m.domains.keys().chain(m.objects.keys()).chain(m.connections.keys()).chain(m.diagrams.keys());
-        let all = all.chain(m.diagram_groups.keys()).chain(m.flows.keys()).chain(m.tag_groups.keys()).chain(m.tags.keys());
+        let all = all.chain(m.environments.keys()).chain(m.diagram_groups.keys()).chain(m.flows.keys()).chain(m.tag_groups.keys()).chain(m.tags.keys());
         for id in all.chain(m.technologies.keys()).chain(m.teams.keys()).chain(m.decisions.keys()) {
             if !seen.insert(id) {
                 self.no(Code::DuplicateId, id, "id", format!("Two records have the id {id}."));
@@ -458,10 +460,20 @@ impl Check<'_> {
             if o.kind != ObjectKind::Root {
                 self.name(&o.id, &o.name, o.kind.word());
             }
-            self.there(&o.id, who, "domain", Kind::Domain, &o.domain);
+            let deployed = o.kind.is_deployed();
+            self.there(&o.id, who, "domain", if deployed { Kind::Environment } else { Kind::Domain }, &o.domain);
             match o.parent.as_ref().map(|p| (p, self.at.get(p.as_str()).copied())) {
                 None if o.kind == ObjectKind::Root => {}
                 None => self.no(Code::MissingReference, &o.id, "parent", format!("“{who}” isn't in anything.")),
+                // what's right in an environment has no object that it's in
+                Some((p, None)) if matches!(o.kind, ObjectKind::Node | ObjectKind::Infrastructure) && m.is_environment(p) => {
+                    if *p != o.domain {
+                        self.no(Code::WrongTarget, &o.id, "domain", format!("“{who}” isn't in the environment “{}”.", m.place_name(p)));
+                    }
+                }
+                Some((p, None)) if o.kind == ObjectKind::Instance && m.is_environment(p) => {
+                    self.no(Code::WrongTarget, &o.id, "parent", format!("An instance of “{who}” has to be on a node of “{}”.", m.place_name(p)));
+                }
                 Some(_) if o.kind == ObjectKind::Root => {
                     self.no(Code::WrongTarget, &o.id, "parent", "A domain's root can't be in anything.".into());
                 }
@@ -472,14 +484,15 @@ impl Check<'_> {
                     self.no(Code::Cycle, &o.id, "parent", format!("“{who}” would be inside itself."));
                 }
                 Some((_, Some(p))) if !o.kind.fits_in(p.kind) => {
-                    let text = format!("“{who}” is {}, which can't be in {}.", a(o.kind).to_lowercase(), a(p.kind).to_lowercase());
+                    let text = format!("“{who}” is {}, which can't be in {}.", m.a(o.kind).to_lowercase(), m.a(p.kind).to_lowercase());
                     self.no(Code::WrongTarget, &o.id, "parent", text);
                 }
                 Some((_, Some(p))) if p.domain != o.domain => {
-                    self.no(Code::WrongTarget, &o.id, "domain", format!("“{who}” isn't in the domain of “{}”.", p.name));
+                    self.no(Code::WrongTarget, &o.id, "domain", format!("“{who}” isn't in the {} of “{}”.", if deployed { "environment" } else { "domain" }, p.name));
                 }
                 _ => {}
             }
+            self.nature(o);
             self.all_there(&o.id, who, "tags", Kind::Tag, &o.tags);
             self.all_there(&o.id, who, "technologies", Kind::Technology, &o.technologies);
             self.all_there(&o.id, who, "teams", Kind::Team, &o.teams);
@@ -496,6 +509,36 @@ impl Check<'_> {
             if o.group_parent.is_some() && self.goes_round(o, |o| o.group_parent.as_ref()) {
                 self.no(Code::Cycle, &o.id, "groupParent", format!("The group “{who}” would be inside itself."));
             }
+        }
+    }
+
+    /// What kind of an app it is, what it's an instance of, and how many of it there are.
+    fn nature(&mut self, o: &Object) {
+        let (m, who) = (self.m, &o.name);
+        if let Some(s) = o.subtype.filter(|s| !o.kind.subtypes().contains(s)) {
+            self.no(Code::InvalidField, &o.id, "subtype", format!("{} can't be of the type “{}”.", m.a(o.kind), s.name()));
+        }
+        if o.count.is_some_and(|c| c == 0 || !matches!(o.kind, ObjectKind::Node | ObjectKind::Instance)) {
+            let text = if o.count == Some(0) { "There has to be at least one of it.".into() } else { format!("{} has no count.", m.a(o.kind)) };
+            self.no(Code::InvalidField, &o.id, "count", text);
+        }
+        match (&o.of, o.kind) {
+            (None, ObjectKind::Instance) => self.no(Code::MissingReference, &o.id, "of", "An instance needs something that it's an instance of.".into()),
+            (Some(of), ObjectKind::Instance) => match self.at.get(of.as_str()) {
+                None => {
+                    self.there(&o.id, who, "of", Kind::Object, of);
+                }
+                Some(x) if !x.kind.runs() => {
+                    let text = format!("“{}” is {}, which has no instances.", x.name, m.a(x.kind).to_lowercase());
+                    self.no(Code::WrongTarget, &o.id, "of", text);
+                }
+                _ => {}
+            },
+            (Some(_), _) => self.no(Code::InvalidField, &o.id, "of", format!("{} isn't an instance of anything.", m.a(o.kind))),
+            _ => {}
+        }
+        if o.kind.is_deployed() && !o.groups.is_empty() {
+            self.no(Code::WrongTarget, &o.id, "groups", format!("“{who}” is on a node or is one, so it can't be in a group."));
         }
     }
 
@@ -519,14 +562,16 @@ impl Check<'_> {
         for g in m.diagram_groups.values() {
             self.name(&g.id, &g.name, "group");
         }
-        for o in m.objects.values().filter(|o| o.kind != ObjectKind::Root && !names[o.id.as_str()].is_empty()) {
+        // instances have the name of what they're of, and there can be several
+        let named = |o: &&Arc<Object>| !matches!(o.kind, ObjectKind::Root | ObjectKind::Instance) && !names[o.id.as_str()].is_empty();
+        for o in m.objects.values().filter(named) {
             let Some(parent) = &o.parent else { continue };
             let name = names[o.id.as_str()].as_str();
             let group = o.kind == ObjectKind::Group;
             let place = if group { o.group_parent.as_ref().unwrap_or(parent) } else { parent };
             if let Some(other) = taken.insert((place, group, name), o) {
-                let place = m.objects.get(place).map_or(String::new(), |p| m.title(&Record::Object(p.clone())));
-                let text = format!("“{place}” already has {} called “{}”.", a(other.kind).to_lowercase(), o.name);
+                let place = m.objects.get(place).map_or_else(|| m.place_name(place), |p| m.title(&Record::Object(p.clone())));
+                let text = format!("“{place}” already has {} called “{}”.", m.a(other.kind).to_lowercase(), o.name);
                 self.no(Code::DuplicateName, &o.id, "name", text);
             }
             let mut up = self.at.get(parent.as_str());
@@ -538,7 +583,7 @@ impl Check<'_> {
                 }
             }
             if let Some(up) = up.filter(|u| u.id != o.id && names[u.id.as_str()] == name) {
-                let text = format!("“{}” is in {} with the same name.", o.name, a(up.kind).to_lowercase());
+                let text = format!("“{}” is in {} with the same name.", o.name, m.a(up.kind).to_lowercase());
                 self.no(Code::EnclosingName, &o.id, "name", text);
             }
         }
@@ -546,6 +591,13 @@ impl Check<'_> {
         for d in m.domains.values().filter(|d| !d.name.trim().is_empty()) {
             if !domains.insert(plain_name(&d.name)) {
                 self.no(Code::DuplicateName, &d.id, "name", format!("There's already a domain called “{}”.", d.name));
+            }
+        }
+        let mut environments = HashSet::new();
+        for e in m.environments.values() {
+            self.name(&e.id, &e.name, "environment");
+            if !e.name.trim().is_empty() && !environments.insert(plain_name(&e.name)) {
+                self.no(Code::DuplicateName, &e.id, "name", format!("There's already an environment called “{}”.", e.name));
             }
         }
     }
@@ -561,7 +613,7 @@ impl Check<'_> {
                         self.there(&c.id, &who, field, Kind::Object, end);
                     }
                     Some(o) if matches!(o.kind, ObjectKind::Root | ObjectKind::Group) => {
-                        self.no(Code::WrongTarget, &c.id, field, format!("{} can't be connected.", a(o.kind)));
+                        self.no(Code::WrongTarget, &c.id, field, format!("{} can't be connected.", m.a(o.kind)));
                     }
                     Some(o) if field == "via" && (o.id == c.from || o.id == c.to || o.kind == ObjectKind::Actor) => {
                         self.no(Code::WrongTarget, &c.id, field, format!("“{who}” can't go through “{}”.", o.name));
@@ -577,8 +629,35 @@ impl Check<'_> {
                 };
                 self.no(Code::WrongTarget, &c.id, "to", text);
             }
+            self.deployed_ends(&c.id, &who, [Some(&c.from), Some(&c.to), c.via.as_ref()]);
             self.all_there(&c.id, &who, "tags", Kind::Tag, &c.tags);
             self.all_there(&c.id, &who, "technologies", Kind::Technology, &c.technologies);
+        }
+    }
+
+    /// What's between things that run is that of what they're instances of. Only nodes have connections of their own, within their
+    /// environment.
+    fn deployed_ends(&mut self, id: &str, who: &str, [from, to, via]: [Option<&Id>; 3]) {
+        let m = self.m;
+        let at = |x: Option<&Id>| x.and_then(|x| self.at.get(x.as_str()).copied());
+        let (Some(a), Some(b)) = (at(from), at(to)) else { return };
+        let v = at(via);
+        let is = |o: &Object| o.kind.is_deployed();
+        if !is(a) && !is(b) {
+            if let Some(v) = v.filter(|v| is(v)) {
+                self.no(Code::WrongTarget, id, "via", format!("“{who}” can't go through “{}”, which is only in one environment.", v.name));
+            }
+            return;
+        }
+        let odd = [("from", a), ("to", b)].into_iter().chain(v.map(|v| ("via", v))).find(|(_, o)| !is(o));
+        if let Some((field, o)) = odd {
+            let text = format!("“{}” isn't in an environment. Connect a node with an instance of it.", o.name);
+            self.no(Code::WrongTarget, id, field, text);
+        } else if a.domain != b.domain || v.is_some_and(|v| v.domain != a.domain) {
+            self.no(Code::WrongTarget, id, "to", format!("“{who}” would go from one environment to another."));
+        } else if a.kind == ObjectKind::Instance && b.kind == ObjectKind::Instance {
+            let text = format!("Instances have the connections of what they're of. Connect “{}” and “{}” themselves instead.", m.meant(a).name, m.meant(b).name);
+            self.no(Code::WrongTarget, id, "to", text);
         }
     }
 
@@ -586,17 +665,36 @@ impl Check<'_> {
         let m = self.m;
         self.name(&d.id, &d.name, "diagram");
         match m.objects.get(&d.scope) {
+            None if d.scope == m.landscape.id => {
+                if d.level != Level::Landscape {
+                    let text = format!("“{}” is of the whole landscape, so it can only be a landscape diagram.", d.name);
+                    self.no(Code::WrongTarget, &d.id, "scope", text);
+                }
+            }
             None => {
                 self.there(&d.id, &d.name, "scope", Kind::Object, &d.scope);
             }
-            Some(o) if o.kind.level_inside() != Some(d.level) => {
+            Some(o) if !o.kind.levels().contains(&d.level) => {
                 let text = match o.kind.level_inside() {
-                    None => format!("{} can't have diagrams of its own.", a(o.kind)),
+                    None => format!("{} can't have diagrams of its own.", m.a(o.kind)),
                     Some(_) => format!("“{}” isn't of the level of the diagrams in “{}”.", d.name, o.name),
                 };
                 self.no(Code::WrongTarget, &d.id, "scope", text);
             }
             _ => {}
+        }
+        match &d.environment {
+            Some(e) if d.level == Level::Deployment => {
+                self.there(&d.id, &d.name, "environment", Kind::Environment, e);
+            }
+            Some(_) => self.no(Code::InvalidField, &d.id, "environment", format!("“{}” isn't a deployment diagram, so it has no environment.", d.name)),
+            None if d.level == Level::Deployment => {
+                self.no(Code::MissingReference, &d.id, "environment", format!("“{}” has to say which environment it shows.", d.name));
+            }
+            None => {}
+        }
+        if d.key.as_ref().is_some_and(|k| !k.x.is_finite() || !k.y.is_finite()) {
+            self.no(Code::InvalidField, &d.id, "key", "A key needs a place.".into());
         }
         if let Some(g) = &d.group
             && self.there(&d.id, &d.name, "group", Kind::DiagramGroup, g)
@@ -614,14 +712,19 @@ impl Check<'_> {
                 self.there(&d.id, &d.name, &field, Kind::Object, &p.object);
                 continue;
             };
-            if o.kind == ObjectKind::Root || o.id == d.scope || o.kind.depth() > d.level.depth() {
-                let text = format!("{} “{}” can't be on the diagram “{}”.", a(o.kind), o.name, d.name);
+            if o.id == d.scope || !d.level.shows(o.kind) {
+                let text = format!("{} “{}” can't be on the diagram “{}”.", m.a(o.kind), o.name, d.name);
+                self.no(Code::WrongTarget, &d.id, &field, text);
+            } else if d.level == Level::Deployment && d.environment.as_ref().is_some_and(|e| *e != o.domain) {
+                let text = format!("“{}” is in another environment than that of “{}”.", o.name, d.name);
                 self.no(Code::WrongTarget, &d.id, &field, text);
             }
             if placed.insert(&p.object, &p.id).is_some() {
                 self.no(Code::AlreadyPlaced, &d.id, &field, format!("“{}” is already on “{}”.", o.name, d.name));
             }
         }
+        // on a deployment diagram a connection can be there for several instances
+        let deployed = d.level == Level::Deployment;
         let mut drawn = BTreeSet::new();
         for e in d.edges.values() {
             let field = |f: &str| format!("edges.{}.{f}", e.id);
@@ -636,7 +739,11 @@ impl Check<'_> {
                     let text = format!("“{name}” has an end that isn't on “{}”.", d.name);
                     self.no(Code::MissingReference, &d.id, &field(f), text);
                 }
-                p.map(|p| (p.object == *object, self.is_within(object, &p.object)))
+                let meant = |p: &super::Placement| self.at.get(p.object.as_str()).and_then(|o| o.of.clone()).filter(|_| deployed && self.at.get(object.as_str()).is_none_or(|x| !x.kind.is_deployed()));
+                p.map(|p| match meant(p) {
+                    Some(of) => (of == *object, self.is_within(object, &of)),
+                    None => (p.object == *object, self.is_within(object, &p.object)),
+                })
             });
             let [Some(from), Some(to)] = ends else { continue };
             let wrong = match e.lower {
@@ -650,7 +757,7 @@ impl Check<'_> {
                 let text = format!("“{name}” is drawn between other objects than it connects.");
                 self.no(Code::DetachedEdge, &d.id, &field(f), text);
             }
-            if !drawn.insert(&e.connection) {
+            if !drawn.insert((&e.connection, if deployed { Some((&e.from, &e.to)) } else { None })) {
                 self.no(Code::AlreadyPlaced, &d.id, &field("connection"), format!("“{name}” is already on “{}”.", d.name));
             }
         }
@@ -731,10 +838,4 @@ impl Check<'_> {
             }
         }
     }
-}
-
-/// "An app", "A system".
-pub fn a(kind: ObjectKind) -> String {
-    let w = kind.word();
-    format!("{} {w}", if w.starts_with('a') { "An" } else { "A" })
 }

@@ -10,10 +10,10 @@ use crate::asked::Who;
 use crate::error::{Error, Result, checked};
 use crate::orgs::{role, settings_of};
 use crate::Service;
+use crate::sql::{Connection, OptionalExtension, params};
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -44,11 +44,11 @@ fn wants(db: &Connection, user: &str) -> Result<bool> {
 
 /// Keeps how much there was in each year of what's about to be put together, before the days are gone.
 pub(crate) fn keep_years(t: &Connection, before: i64) -> Result<()> {
-    let q = "SELECT a.landscape, a.day, a.what, CASE WHEN u.preferences ->> 'recap' = 1 THEN a.user ELSE '' END, sum(a.count) FROM activity a LEFT JOIN users u ON u.id = a.user
+    let q = "SELECT a.landscape, a.day, a.what, CASE WHEN u.preferences -> 'recap' = 'true' THEN a.user ELSE '' END, sum(a.count) FROM activity a LEFT JOIN users u ON u.id = a.user
         WHERE a.day < ? AND a.day <> 0 GROUP BY 1, 2, 3, 4";
     let rows: Vec<(String, i64, String, String, i64)> = t.prepare_cached(q)?.query_map([before], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
     for (l, day, what, user, n) in rows {
-        let q = "INSERT INTO years (landscape, year, what, user, count) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET count = count + excluded.count";
+        let q = "INSERT INTO years (landscape, year, what, user, count) VALUES (?, ?, ?, ?, ?) ON CONFLICT (landscape, year, what, user) DO UPDATE SET count = years.count + excluded.count";
         t.execute(q, params![l, year_of(day), what, user, n])?;
     }
     Ok(())
@@ -64,7 +64,7 @@ pub(crate) fn begins(t: &Connection, now: i64) -> Result<()> {
 
 /// Whoever doesn't want it any more isn't in there any more either, only that somebody did it.
 pub(crate) fn forget_whose(t: &Connection, user: &str) -> Result<()> {
-    let q = "INSERT INTO years (landscape, year, what, user, count) SELECT landscape, year, what, '', count FROM years WHERE user = ? ON CONFLICT DO UPDATE SET count = count + excluded.count";
+    let q = "INSERT INTO years (landscape, year, what, user, count) SELECT landscape, year, what, '', count FROM years WHERE user = ? ON CONFLICT (landscape, year, what, user) DO UPDATE SET count = years.count + excluded.count";
     t.execute(q, [user])?;
     t.execute("DELETE FROM years WHERE user = ?", [user])?;
     Ok(())

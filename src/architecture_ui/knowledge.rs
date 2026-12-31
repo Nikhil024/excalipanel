@@ -23,6 +23,10 @@ use std::sync::Arc;
 pub enum KnowledgeDialog {
     /// Tells what comes of it first.
     Change { title: String, about: String, comes: Vec<(String, Vec<String>)>, problem: Option<String>, button: String, label: String, commands: Vec<Command> },
+    /// A tag with its group, or with a new group if there's no `group`. What's `on` gets it as well.
+    NewTag { name: String, group: Option<Id>, new_group: String, on: Option<(Kind, Vec<Id>)>, fresh: bool, problem: Option<String> },
+    /// Asks before something gets a technology that's odd there.
+    Odd { name: String, about: &'static str, kind: Kind, ids: Vec<Id>, picked: Id },
     NewObject { name: String, kind: ObjectKind, parent: Id, fresh: bool, problem: Option<String> },
     /// The name and address of a link, which is new without an `id`.
     Link { kind: Kind, of: Id, id: Option<Id>, name: String, url: String, fresh: bool },
@@ -188,6 +192,35 @@ pub(super) fn new_tag(m: &Model, name: &str, group: Option<&Id>) -> (Id, Vec<Com
     (id, commands)
 }
 
+/// What there is to do for a tag in a group, or in a new one of that name, that these get.
+fn new_tag_in(m: &Model, name: &str, group: Option<&Id>, new_group: &str, on: Option<&(Kind, Vec<Id>)>) -> Result<Vec<Command>, String> {
+    let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (name, new_group) = (one_line(name), one_line(new_group));
+    if name.is_empty() || group.is_none() && new_group.is_empty() {
+        return Err(t("arch.needs_name", "It needs a name").into());
+    }
+    let taken = |name: &str| fill("arch.taken", "There's already one called “{name}”", &[("name", name)]);
+    let mut commands = vec![];
+    let group = match group {
+        Some(g) if is_taken(&name, m.tags.values().filter(|t| t.group == *g).map(|t| &t.name)) => return Err(taken(&name)),
+        Some(g) => g.clone(),
+        None if is_taken(&new_group, m.tag_groups.values().map(|g| &g.name)) => return Err(taken(&new_group)),
+        None => {
+            let order = m.tag_groups.values().map(|g| g.order + 1.0).fold(0.0, f64::max);
+            let g = TagGroup { id: new_id(), name: new_group, icon: "tag".into(), order, ..Default::default() };
+            let id = g.id.clone();
+            commands.push(Command::Put { record: Record::TagGroup(Arc::new(g)) });
+            id
+        }
+    };
+    let (id, more) = new_tag(m, &name, Some(&group));
+    commands.extend(more);
+    if let Some((kind, ids)) = on {
+        commands.extend(inventory::assign(m, *kind, ids, List::Tags, &id, true));
+    }
+    Ok(commands)
+}
+
 pub(super) fn new_team(m: &Model, name: &str) -> (Id, Command) {
     let color = TEAM_COLORS[m.teams.len() % TEAM_COLORS.len()].to_string();
     let team = Team { id: new_id(), name: name.into(), color, ..Default::default() };
@@ -258,7 +291,7 @@ impl App {
         head(ui, title);
         let object = if let ([id], Kind::Object) = (&ids[..], kind) { m.objects.get(id).cloned() } else { None };
         let main = object.as_ref().filter(|o| list == List::Technologies && o.technologies.len() > 1).and_then(|o| technologies::shown_on(m, o)).map(|t| t.id.clone());
-        let mut done = None;
+        let (mut done, mut unfold) = (None, None);
         let mut chips = |ui: &mut Ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
             for (id, n) in &all {
@@ -274,14 +307,18 @@ impl App {
                 .unwrap_or_default();
                 let some = (*n < ids.len()).then_some((*n, ids.len()));
                 let about = match (some, &main) {
-                    _ if !edit => String::new(),
+                    _ if !edit && !(list == List::Teams && some.is_none() && self.shared().is_some()) => String::new(),
                     (Some(_), _) => t("arch.give_to_all", "Click to give it to all of them").into(),
                     (None, Some(m)) if m == id => t("arch.is_icon", "Its icon is on the diagrams").into(),
                     (None, Some(_)) => t("arch.make_icon", "Click to have its icon on the diagrams").into(),
+                    _ if list == List::Teams && self.shared().is_some() => t("arch.see_members", "Click to see who's in it").into(),
                     _ => String::new(),
                 };
-                match chip(ui, &Chip { name: &name, colors, icon, some, lit: main.as_ref() == Some(id), about, removable: edit }) {
+                let unfolds = list == List::Teams && some.is_none() && self.shared().is_some();
+                let lit = main.as_ref() == Some(id) || unfolds && self.architecture.open_team.as_ref() == Some(id);
+                match chip(ui, &Chip { name: &name, colors, icon, some, lit, about, removable: edit }) {
                     Did::Removed => done = Some((name, id.clone(), false)),
+                    Did::Clicked if unfolds => unfold = Some(id.clone()),
                     Did::Clicked if edit && (some.is_some() || main.as_ref().is_some_and(|m| m != id)) => done = Some((name, id.clone(), true)),
                     _ => {}
                 }
@@ -289,6 +326,13 @@ impl App {
         };
         if !all.is_empty() {
             ui.horizontal_wrapped(&mut chips);
+        }
+        if let Some(id) = unfold {
+            let now = &mut self.architecture.open_team;
+            *now = if now.as_ref() == Some(&id) { None } else { Some(id) };
+        }
+        if let Some(team) = self.architecture.open_team.clone().filter(|t| list == List::Teams && all.iter().any(|a| a.0 == *t)) {
+            ui.indent("members", |ui| self.members_part(ui, &team, false));
         }
         if let Some((name, id, on)) = done {
             if let (true, Some(_), Some(o)) = (on, &main, &object) {
@@ -304,8 +348,14 @@ impl App {
         let everywhere = |id: &Id| all.iter().any(|a| a.0 == *id && a.1 == ids.len());
         let offered = if egui::Popup::is_any_open(ui.ctx()) { self.offered(list).into_iter().filter(|a| !everywhere(&a.0)).collect() } else { vec![] };
         let salt = format!("add {list:?}");
-        if let Some(p) = pick_from(ui, &salt, add, None, add, offered, (true, false)) {
-            self.give(kind, &ids, list, p);
+        let picked = match list {
+            List::Tags => super::inspector::pick_placed(ui, &salt, add, offered, t("arch.create_in_group", "Create “{name}” in another group…")),
+            _ => pick_from(ui, &salt, add, None, add, offered, (true, false)),
+        };
+        match picked {
+            Some(Picked::NewIn(name)) => self.ask_new_tag(&name, Some((kind, ids))),
+            Some(p) => self.give(kind, &ids, list, p),
+            None => {}
         }
     }
 
@@ -332,13 +382,51 @@ impl App {
         }
     }
 
-    /// Gives what was chosen, or something new, to all of these in one step.
+    /// Asks for a new tag and the group it's in, which can be a new one too.
+    pub(super) fn ask_new_tag(&mut self, name: &str, on: Option<(Kind, Vec<Id>)>) {
+        self.settle();
+        let group = self.session().and_then(|s| inventory::tags_in_order(s.model()).first().map(|g| g.0.id.clone()));
+        let d = KnowledgeDialog::NewTag { name: name.into(), group, new_group: String::new(), on, fresh: true, problem: None };
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Knowledge(d)));
+    }
+
+    /// Why a technology that was chosen is odd on one of these, if it is.
+    fn is_odd(&self, kind: Kind, ids: &[Id], picked: &str) -> Option<&'static str> {
+        use technologies::Odd;
+        let m = self.session()?.model();
+        let key = picked.strip_prefix(CATALOG).or_else(|| Some(m.technologies.get(picked)?.icon.as_str()))?;
+        let odd = match kind {
+            Kind::Connection => technologies::odd_on(key, None),
+            _ => ids.iter().filter_map(|i| m.objects.get(i)).find_map(|o| technologies::odd_on(key, Some(m.meant(o).kind))),
+        }?;
+        Some(match odd {
+            Odd::AppsHaveIt => t("arch.odd_apps", "That's what apps are written in or with. A system usually has it on the apps inside it, where it can be told which one."),
+            Odd::ItRunsThere => t("arch.odd_runs", "That's what things run on. Usually an app or a node has it, and not what it's made of."),
+            Odd::NotAWay => t("arch.odd_way", "A connection usually has what's spoken on it, such as a protocol. What's at its ends has what that's made of."),
+        })
+    }
+
+    /// Gives what was chosen, or something new, to all of these in one step. It's asked first if that's odd.
     pub(super) fn give(&mut self, kind: Kind, ids: &[Id], list: List, p: Picked) {
+        if let (List::Technologies, Picked::One(id)) = (list, &p)
+            && let Some(about) = self.is_odd(kind, ids, id)
+        {
+            self.settle();
+            let name = id.strip_prefix(CATALOG).and_then(technologies::find).map(|k| k.name.to_string());
+            let name = name.or_else(|| Some(self.session()?.model().name_of(Kind::Technology, id))).unwrap_or_default();
+            let d = KnowledgeDialog::Odd { name, about, kind, ids: ids.to_vec(), picked: id.clone() };
+            self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Knowledge(d)));
+            return;
+        }
+        self.give_now(kind, ids, list, p);
+    }
+
+    fn give_now(&mut self, kind: Kind, ids: &[Id], list: List, p: Picked) {
         self.settle();
         let Some(m) = self.session().map(|s| s.model()) else { return };
         let mut commands = vec![];
         let (id, name) = match (p, list) {
-            (Picked::Nothing, _) => return,
+            (Picked::Nothing | Picked::NewIn(_), _) => return,
             (Picked::One(id), List::Technologies) if id.starts_with(THEIRS) => return self.bring_technology(&id[THEIRS.len()..], kind, ids),
             (Picked::One(id), List::Teams) if !m.teams.contains_key(&id) => {
                 let Some(t) = self.shared().and_then(|x| x.teams.iter().find(|t| t.id == id).cloned()) else { return };
@@ -468,11 +556,17 @@ impl App {
                 let Some(o) = m.objects.get(id).cloned() else { return };
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                    icons::paint(ui.painter(), r, kind_icon(o.kind), ui.visuals().text_color(), 1.3);
-                    ui.label(RichText::new(crate::architecture::view::kind_name(&o)).strong());
+                    let named = self.session().map(|s| (super::shown_icon(s.model(), &o), crate::architecture::view::type_name(s.model(), &o)));
+                    let (icon, words) = named.unwrap_or_default();
+                    icons::paint(ui.painter(), r, icon, ui.visuals().text_color(), 1.3);
+                    ui.label(RichText::new(words).strong());
                     self.row_buttons(ui, kind, ids);
                 });
                 if self.view { self.read_about(ui, kind, id, &o.name, &o.description) } else { self.object_fields(ui, id) }
+                if self.view {
+                    self.instance_section(ui, &o);
+                    self.runs_section(ui, id);
+                }
                 self.references(ui, kind, id);
                 let Some(s) = self.session() else { return };
                 let g = s.graph();
@@ -490,6 +584,9 @@ impl App {
                     ui.label(RichText::new(t("arch.connection", "Connection")).strong());
                     self.row_buttons(ui, kind, ids);
                 });
+                if let Some(r) = c.relation.filter(|_| self.view) {
+                    ui.label(RichText::new(super::relation_word(r)).weak());
+                }
                 if self.view { self.read_about(ui, kind, id, &name, &c.description) } else { self.connection_fields(ui, id) }
                 self.references(ui, kind, id);
                 head(ui, t("arch.its_ends", "Its ends"));
@@ -650,11 +747,62 @@ impl App {
                     keep &= !cancel(ui);
                 });
             }
+            KnowledgeDialog::Odd { name, about, kind, ids, picked } => {
+                ui.set_width(400.0);
+                ui.heading(visual(&fill("arch.odd_here", "{name} is unusual here", &[("name", name)])));
+                wrapped(ui, about, |t| t);
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if first_button(ui, t("arch.add_anyway", "Add it anyway"), vec2(130.0, 28.0)).clicked() {
+                        keep = false;
+                        self.give_now(*kind, ids, List::Technologies, Picked::One(picked.clone()));
+                    }
+                    keep &= !cancel(ui);
+                });
+            }
+            KnowledgeDialog::NewTag { name, group, new_group, on, fresh, problem } => {
+                ui.set_width(360.0);
+                ui.heading(t("arch.new_tag", "New tag"));
+                let edit = super::dialogs::field(ui, t("arch.name", "Name"), name, Some(fresh));
+                let Some(m) = self.session().map(|s| s.model().clone()) else { return false };
+                let mut groups: Vec<(Option<Id>, String)> = inventory::tags_in_order(&m).into_iter().map(|g| (Some(g.0.id.clone()), visual(&g.0.name))).collect();
+                groups.push((None, t("arch.a_new_group", "A new group").into()));
+                head(ui, t("arch.tag_group", "Tag group"));
+                if let Some(g) = pick(ui, "tag group", t("arch.tag_group", "Tag group"), group, &groups) {
+                    *group = g;
+                }
+                let mut enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                if group.is_none() {
+                    let edit = super::dialogs::field(ui, t("arch.group_name", "Name of the group"), new_group, None);
+                    enter |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                }
+                if let Some((_, ids)) = on.as_ref().filter(|o| !o.1.is_empty()) {
+                    let n = ids.len().to_string();
+                    let text = if ids.len() == 1 { t("arch.selected_gets_it", "What's selected gets it").to_string() } else { fill("arch.all_get_it", "All {n} that are selected get it", &[("n", &n)]) };
+                    ui.label(RichText::new(text).size(12.0).weak());
+                }
+                if let Some(p) = problem {
+                    ui.colored_label(bad(ui), visual(p));
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if first_button(ui, t("arch.create", "Create"), vec2(90.0, 28.0)).clicked() || enter {
+                        match new_tag_in(&m, name, group.as_ref(), new_group, on.as_ref()) {
+                            Err(e) => (*problem, *fresh) = (Some(e), true),
+                            Ok(commands) => {
+                                keep = false;
+                                self.carry_out(&format!("Add tag {}", name.trim()), commands);
+                            }
+                        }
+                    }
+                    keep &= !cancel(ui);
+                });
+            }
             KnowledgeDialog::NewObject { name, kind, parent, fresh, problem } => {
                 ui.set_width(360.0);
                 ui.heading(t("arch.new_object", "New object"));
                 let edit = super::dialogs::field(ui, t("arch.name", "Name"), name, Some(fresh));
-                let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component, ObjectKind::Group];
+                let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component, ObjectKind::Code, ObjectKind::Group];
                 head(ui, t("arch.type", "Type"));
                 let other = pick(ui, "new kind", t("arch.type", "Type"), kind, &kinds.map(|k| (k, kind_word(k).to_string())));
                 let Some(m) = self.session().map(|s| s.model()) else { return false };

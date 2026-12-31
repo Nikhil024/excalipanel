@@ -2,7 +2,8 @@
 //!
 //! A connection is lower where one of its ends isn't on the diagram itself, but something is that the end is in.
 
-use super::{Command, Connection, Diagram, EdgeView, Graph, Id, Inside, Kind, Model, ObjectKind, Placement, is_boundary, view};
+use super::deployment::On;
+use super::{Command, Connection, Diagram, EdgeView, Graph, Id, Inside, Kind, Level, Model, ObjectKind, Placement, is_boundary, view};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
@@ -34,18 +35,20 @@ impl Model {
 
     /// How a connection is drawn on a diagram, unless there's nothing to draw it between.
     pub fn route_on(&self, d: &Diagram, c: &Connection) -> Option<Way> {
-        let (from, to) = (self.stands_for(d, &c.from)?, self.stands_for(d, &c.to)?);
-        let object = |p: &Id| &d.placements[p].object;
-        let nested = self.is_within(object(&from), object(&to)) || self.is_within(object(&to), object(&from));
-        let lower = *object(&from) != c.from || *object(&to) != c.to;
-        let shown = d.edges.values().find(|e| e.connection == c.id).map(|e| e.id.clone());
-        (!nested).then(|| Way { connection: c.id.clone(), from, to, lower, shown })
+        On::of(self, d).route(c)
+    }
+
+    /// All the ways a connection can be drawn on a diagram. It's one at most, except for where things run: there it's between
+    /// the instances of its ends that are nearest to each other, and wherever it's drawn already.
+    pub fn ways_on(&self, d: &Diagram, c: &Connection) -> Vec<Way> {
+        On::of(self, d).ways(c)
     }
 
     /// All connections that can be drawn on a diagram, the direct ones first.
     pub fn routes_on(&self, d: &Diagram) -> Vec<Way> {
-        let mut all: Vec<Way> = self.connections.values().filter_map(|c| self.route_on(d, c)).collect();
-        all.sort_by_cached_key(|r| (r.lower, self.name_of(Kind::Connection, &r.connection).to_lowercase(), r.connection.clone()));
+        let on = On::of(self, d);
+        let mut all: Vec<Way> = self.connections.values().flat_map(|c| on.ways(c)).collect();
+        all.sort_by_cached_key(|r| (r.lower, self.name_of(Kind::Connection, &r.connection).to_lowercase(), r.connection.clone(), r.from.clone(), r.to.clone()));
         all
     }
 
@@ -86,6 +89,16 @@ pub fn reattach(m: &Model, d: &Diagram) -> (Vec<Command>, Vec<Id>) {
     let (mut fields, mut gone, mut lost) = (Map::new(), vec![], vec![]);
     for e in d.edges.values() {
         let Some(c) = m.connections.get(&e.connection) else { continue };
+        if d.level == Level::Deployment {
+            // it's for these two instances, and others have lines of their own
+            let object = |p: &Id| d.placements.get(p).and_then(|p| m.objects.get(&p.object));
+            let stands = |p: &Id, end: &Id| object(p).is_some_and(|o| m.is_within(end, &o.id) || m.is_within(end, &m.meant(o).id));
+            if !stands(&e.from, &c.from) || !stands(&e.to, &c.to) {
+                gone.push(Command::Hide { diagram: d.id.clone(), edge: e.id.clone() });
+                lost.push(c.id.clone());
+            }
+            continue;
+        }
         match m.route_on(d, c) {
             Some(r) if r.from != e.from || r.to != e.to || r.lower != e.lower => drop(fields.insert(e.id.clone(), edge_fields(&r))),
             Some(_) => {}
@@ -103,8 +116,9 @@ pub fn reattach(m: &Model, d: &Diagram) -> (Vec<Command>, Vec<Id>) {
 
 /// Whether an object can be opened on a diagram, to show what's in it.
 pub fn can_open(m: &Model, d: &Diagram, p: &Placement) -> bool {
-    let depth = m.objects.get(&p.object).and_then(|o| o.kind.level_inside()).map(|l| l.depth());
-    depth.is_some_and(|l| l <= d.level.depth()) && m.objects.values().any(|o| o.parent.as_ref() == Some(&p.object))
+    // nodes always are
+    let shut = m.objects.get(&p.object).is_some_and(|o| !o.kind.is_deployed());
+    shut && m.objects.values().any(|o| o.parent.as_ref() == Some(&p.object) && d.level.shows(o.kind))
 }
 
 /// Shows what's in an object on a diagram, as it was the last time, or else all of it.
@@ -126,7 +140,7 @@ pub fn open(m: &Model, d: &Diagram, placement: &str, new_id: &mut dyn FnMut() ->
         add(i.clone());
     }
     if was.placements.is_empty() {
-        let mut inside: Vec<_> = m.objects.values().filter(|o| o.parent.as_ref() == Some(&p.object) && !there(&o.id)).collect();
+        let mut inside: Vec<_> = m.objects.values().filter(|o| o.parent.as_ref() == Some(&p.object) && !there(&o.id) && d.level.shows(o.kind)).collect();
         inside.sort_by_cached_key(|o| (o.kind, o.name.to_lowercase(), o.id.clone()));
         let [w, h] = view::SIZE;
         let columns = (inside.len() as f64).sqrt().ceil().max(1.0) as usize;

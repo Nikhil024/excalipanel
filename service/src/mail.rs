@@ -2,12 +2,12 @@
 //! Each is plain text: nothing in it tells whether it was read, and nothing of a landscape is in it.
 
 use crate::error::{Error, Result};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id};
 use lettre::message::{Mailbox as Address, header::ContentType};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Message, SmtpTransport, Transport};
-use rusqlite::{Connection, OptionalExtension, params};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

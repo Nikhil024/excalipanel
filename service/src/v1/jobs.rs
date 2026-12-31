@@ -7,21 +7,22 @@
 use super::call::by_time;
 use super::diagrams::with_frames;
 use super::pictures::{self, Format, How};
+use excalidraw_rs::architecture::dynamic::Told;
 use super::{Answer, Call, Operation, op};
 use crate::error::{Error, Result, checked};
 use crate::keys::{Level, Meter};
 use crate::orgs::{caller, read, word};
 use crate::policy::{Right, Role};
+use crate::sql::{Connection, OptionalExtension, Row, params};
 use crate::{Service, api, store};
 use axum::http::Method;
 use excalidraw_rs::architecture::overlay::{About, Facet, Overlay};
 use excalidraw_rs::architecture::shared::{Deed, Request};
 use excalidraw_rs::architecture::{
-    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, connections_csv, dependencies_json, history, objects_csv, picture,
+    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, connections_csv, dependencies_json, history, objects_csv_at, picture,
     read_import, redacted, report, report_pdf, tried, would,
 };
 use excalidraw_rs::export::Paper;
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -261,7 +262,8 @@ impl PaperSize {
 #[schemars(rename = "NewExport")]
 struct Exporting {
     format: Kinds,
-    /// Which version of the schema `json` and `yaml` have to be of. There's only 1 so far.
+    /// The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If
+    /// it needs more than you can read, the export fails and says so.
     schema_version: Option<u32>,
     /// A domain with all that's in it.
     domain: Option<Id>,
@@ -277,6 +279,8 @@ struct Exporting {
     version: Option<Id>,
     /// Whether paths, mail addresses and links with keys are left out. They are if nothing is said.
     redact: Option<bool>,
+    /// Whether a report also has what was found in how things are put together. Only for `pdf`, `html`, `markdown` and `llms`.
+    findings: Option<bool>,
     /// How the pages of a PDF lie.
     orientation: Option<Orientation>,
     /// The size of the pages of a PDF, A4 if nothing is said.
@@ -312,6 +316,16 @@ impl Facets {
     }
 }
 
+/// A flow by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+enum FlowAs {
+    /// The dynamic diagram of C4: what takes part, with numbered lines.
+    Dynamic,
+    /// A lane for each that takes part, from top to bottom.
+    Sequence,
+}
+
 /// How to draw a diagram.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -334,6 +348,10 @@ struct Drawing {
     flow: Option<Id>,
     /// Only the way through the flow over this path.
     path: Option<Id>,
+    /// Shows the flow as a diagram of its own, in place of on this one.
+    flow_as: Option<FlowAs>,
+    /// Whether there's a key for what's on it. A diagram that has one always takes it along.
+    key: Option<bool>,
     /// All else is dimmed. If several kinds are said, it has to fit one of each.
     focus: Option<Facets>,
     /// It's left out, with all that's in it.
@@ -479,14 +497,17 @@ impl Exporting {
     /// Whether it makes sense, and is about something that's there.
     fn check(&self, s: &Service, landscape: &str) -> Result<()> {
         let scope = self.scope()?;
-        if self.schema_version.is_some_and(|v| v != FORMAT_VERSION) {
-            return Err(Error::Bad(format!("There's only version {FORMAT_VERSION} of the schema.")));
+        if self.schema_version.is_some_and(|v| !(1..=FORMAT_VERSION).contains(&v)) {
+            return Err(Error::Bad(format!("There are only versions 1 to {FORMAT_VERSION} of the schema.")));
         }
         if self.schema_version.is_some() && !matches!(self.format, Kinds::Json | Kinds::Yaml) {
             return Err(Error::Bad("Only json and yaml have a schema to choose.".into()));
         }
         if (self.orientation.is_some() || self.paper.is_some()) && self.format != Kinds::Pdf {
             return Err(Error::Bad("Only a PDF has pages.".into()));
+        }
+        if self.findings.is_some() && !matches!(self.format, Kinds::Pdf | Kinds::Html | Kinds::Markdown | Kinds::Llms) {
+            return Err(Error::Bad("Only what's to read can have findings in it.".into()));
         }
         if self.format == Kinds::Excalipanel && (scope != Scope::Landscape || self.draft.is_some() || self.version.is_some() || self.redact.is_some()) {
             return Err(Error::Bad("An .excalipanel file always has all of a landscape.".into()));
@@ -510,6 +531,9 @@ impl Exporting {
         let report = || {
             let mut r = report::report(m, g, &scope, redact).ok_or(Error::NotFound)?;
             r.source = if label.is_empty() { format!("Revision {}", of.revision) } else { label.clone() };
+            if self.findings == Some(true) {
+                r.add_findings(m, g, &scope);
+            }
             Ok::<_, Error>(r)
         };
         let files = || -> Result<_> {
@@ -519,6 +543,9 @@ impl Exporting {
         let (mime, ending, bytes) = match self.format {
             Kinds::Json | Kinds::Yaml => {
                 let e = Export { model: m, project: &of.project, revision: of.revision, label: label.clone(), scope: scope.clone(), redact, time: s.now() }.run().ok_or(Error::NotFound)?;
+                if self.schema_version.is_some_and(|v| e.version > v) {
+                    return Err(Error::Conflict(format!("This has environments, code or kinds of apps in it, which only version {} of the schema has.", e.version)));
+                }
                 match self.format {
                     Kinds::Json => ("application/json", "json", serde_json::to_vec_pretty(&e)?),
                     _ => ("application/yaml", "yaml", yaml(&serde_json::to_value(&e)?).into_bytes()),
@@ -537,7 +564,7 @@ impl Exporting {
             Kinds::Html => ("text/html; charset=utf-8", "html", report()?.html(m, &files()?).into_bytes()),
             Kinds::Markdown => ("text/markdown; charset=utf-8", "md", report()?.markdown().into_bytes()),
             Kinds::Llms => ("text/plain; charset=utf-8", "txt", report()?.llms().into_bytes()),
-            Kinds::ObjectsCsv => ("text/csv; charset=utf-8", "csv", objects_csv(m, g, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
+            Kinds::ObjectsCsv => ("text/csv; charset=utf-8", "csv", objects_csv_at(m, g, &scope, redact, Some(&format!("{}/landscapes/{landscape}", s.config.address))).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::ConnectionsCsv => ("text/csv; charset=utf-8", "csv", connections_csv(m, g, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::Dependencies => {
                 let mut v = dependencies_json(m, g, &scope, redact).ok_or(Error::NotFound)?;
@@ -626,6 +653,9 @@ impl Drawing {
             Some(f) => Some(m.flows.get(f).filter(|f| f.diagram == d.id).ok_or_else(|| Error::Bad("This flow isn't on this diagram.".into()))?),
             None => None,
         };
+        if self.flow_as.is_some() && (flow.is_none() || self.path.is_some() || self.key.is_some() || self.focus.is_some() || self.hide.is_some()) {
+            return Err(Error::Bad("A flow by itself needs a flow, and has no path, key or filters.".into()));
+        }
         if let Some(p) = &self.path
             && !flow.is_some_and(|f| arch::flows::path(&f.steps, p).is_some())
         {
@@ -644,7 +674,12 @@ impl Drawing {
         let d = &of.model.diagrams[diagram];
         let some = |f: &Option<Facets>| f.iter().flat_map(Facets::all).collect();
         let overlay = Overlay { focus: some(&self.focus), hide: some(&self.hide), ..Default::default() };
-        let mut drawn = pictures::scene(s, landscape, &of.model, d, self.flow.clone(), self.path.clone(), overlay)?;
+        let own = match (self.flow.as_ref().and_then(|f| of.model.flows.get(f)), self.flow_as) {
+            (Some(f), Some(how)) => pictures::told(s, landscape, &of.model, d, f, if how == FlowAs::Dynamic { Told::Dynamic } else { Told::Sequence })?,
+            _ => None,
+        };
+        let shown = picture::Shown { overlay, flow: self.flow.clone(), path: self.path.clone(), key: self.key == Some(true), ..Default::default() };
+        let mut drawn = own.map_or_else(|| pictures::scene(s, landscape, &of.model, d, &shown), Ok)?;
         if !of.label.is_empty() && !drawn.elements.is_empty() {
             picture::caption(&mut drawn, &redacted(&of.label));
         }

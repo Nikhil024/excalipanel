@@ -6,6 +6,7 @@ use crate::error::{Error, Result, checked};
 use crate::keys::hears;
 use crate::orgs::{Caller, caller};
 use crate::policy::Right;
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -13,7 +14,6 @@ use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::talk::{Anchor, Category, Message, Thread, mentioned, with_names};
 use excalidraw_rs::architecture::{Id, Model};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -451,10 +451,10 @@ impl Service {
         let mut sent = 0;
         let q = "SELECT n.id, n.user, n.landscape, l.name, l.organization, n.kind, b.name, t.about, u.email, u.preferences, n.seen IS NOT NULL FROM notices n
             JOIN landscapes l ON l.id = n.landscape JOIN threads t ON t.id = n.thread JOIN users u ON u.id = n.user JOIN names b ON b.id = n.by
-            WHERE n.mailed IS NULL AND n.created <= ? ORDER BY n.created LIMIT 200";
+            WHERE n.mailed IS NULL AND n.created <= ? ORDER BY n.created, n.rowid LIMIT 200";
         self.store.all(|t| {
             let mut q = t.prepare_cached(q)?;
-            let s = |r: &rusqlite::Row, i: usize| r.get::<_, String>(i);
+            let s = |r: &crate::sql::Row, i: usize| r.get::<_, String>(i);
             let due = q.query_map([now - WAIT], |r| Ok(((s(r, 0)?, s(r, 1)?, s(r, 2)?, s(r, 3)?, s(r, 4)?), (s(r, 5)?, s(r, 6)?, s(r, 7)?, s(r, 8)?, s(r, 9)?, r.get::<_, bool>(10)?))))?;
             for r in due.collect::<rusqlite::Result<Vec<_>>>()? {
                 let ((id, user, landscape, within, organization), (kind, by, about, email, preferences, seen)) = r;

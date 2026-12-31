@@ -155,7 +155,9 @@ function toCopy(label, text) {
 
 // ------------------------------------------------------------------------------------ in the app
 
-const inApp = l => `excalipanel://open?server=${encodeURIComponent(about.address || location.origin)}&landscape=${encodeURIComponent(l)}`;
+/** The object that an address is about, such as those in the table of objects have. It goes along to wherever the landscape is opened. */
+const objectHere = () => { const o = location.pathname.startsWith('/landscapes/') && new URLSearchParams(location.search).get('object'); return o && /^[\w-]{1,64}$/.test(o) ? o : ''; };
+const inApp = l => `excalipanel://open?server=${encodeURIComponent(about.address || location.origin)}&landscape=${encodeURIComponent(l)}` + (objectHere() && '&object=' + objectHere());
 
 /** Browsers don't tell whether there's an app for a link, so what to do without one is said once it's clicked. */
 function openButton(l, name, main) {
@@ -168,7 +170,7 @@ function openButton(l, name, main) {
 }
 
 /** Only there if the server has what it takes, and for whoever may change it. */
-const editButton = (l, name) => about.editor && l.access === 'edit' && h('a', { class: 'button', href: '/edit/' + l.id, 'aria-label': `Edit ${name} in the browser` }, 'Edit in the browser');
+const editButton = (l, name) => about.editor && l.access === 'edit' && h('a', { class: 'button', href: '/edit/' + l.id + (objectHere() && '?object=' + objectHere()), 'aria-label': `Edit ${name} in the browser` }, 'Edit in the browser');
 
 function withoutApp(l, isHere) {
   return h('div', { class: 'note', id: 'no-app' },
@@ -225,18 +227,26 @@ function alone(title, ...inside) {
   m.replaceChildren(h('h1', {}, title), ...inside.flat(9).filter(Boolean));
 }
 
+/** Something that isn't known yet. It's put in once it is. */
+function soon(p) {
+  const at = h('div', {});
+  p.then(e => at.replaceChildren(e));
+  return at;
+}
+
 const signInAt = other => '/sign-in?' + (other ? 'other=1&' : '') + 'next=' + encodeURIComponent(location.pathname + location.search);
 
 function signIn() {
   document.getElementById('top').replaceChildren();
-  if (!about.provider && !about.sso) {
+  if (!about.provider && !about.sso && !about.accounts) {
     return alone('Nobody can sign in here yet', h('p', {}, 'Whoever runs this server has to say first who people sign in with. How that’s done is in its README.'));
   }
   const invited = location.pathname.startsWith('/invitations/'), asked = location.pathname.startsWith('/assistants/');
   alone(invited ? 'You’re invited' : 'Excalipanel',
-    h('p', {}, asked ? 'An assistant wants to work with your landscapes. Sign in, and then decide what it may do.' : invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
-    about.sso ? chooseHow() : h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
-    h('p', { class: 'weak' }, 'No account is made here. ' + (about.sso ? 'Whoever knows you there' : about.provider) + ' tells this server your name and your mail address, and nothing else.'));
+    h('p', {}, asked ? 'An assistant wants to work with your landscapes. Sign in, and then decide what it may do.' : invited && about.accounts ? 'If you have an account here, sign in with the address that the invitation was sent to. If not, make one below. Then you can accept it.' : invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
+    about.sso || about.accounts ? chooseHow() : h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
+    invited && about.accounts && soon(invitedPart()),
+    (about.provider || about.sso) && h('p', { class: 'weak' }, (about.accounts ? 'With the other ways no account is made here. ' : 'No account is made here. ') + (about.sso ? 'Whoever knows you there' : about.provider) + ' tells this server your name and your mail address, and nothing else.'));
 }
 
 /** Somebody is in an organization, but has to say so once more by its single sign-on. */
@@ -347,6 +357,7 @@ function landscapeList(landscapes, o, short) {
   const isAdmin = o.role === 'admin' && !short;
   return h('ul', { class: 'list' }, landscapes.map(l => h('li', {},
     h('div', { class: 'what' }, h('a', { href: '/landscapes/' + l.id }, l.name), h('p', { class: 'weak' }, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${within(when(l.changed))}`)),
+    isAdmin && act('Duplicate…', { 'aria-label': `Duplicate ${l.name}` }, () => duplicate(l)),
     isAdmin && act('Copy…', { 'aria-label': `Copy ${l.name} to another organization` }, () => copyTo(l, o)),
     isAdmin && act('Delete…', { class: 'danger', 'aria-label': `Delete ${l.name}` }, () => ask(`Delete ${l.name}?`,
       h('p', {}, 'Nobody can open it any more. For 30 days whoever runs the server can still get it back.'), 'Delete', async () => { await api('DELETE', '/landscapes/' + l.id); await render(); }, true)),
@@ -388,6 +399,14 @@ const LEFT = {
   links: 'Links that let somebody in, or only work on one computer', texts: 'Mail addresses, keys and such links in texts',
 };
 
+function duplicate(l) {
+  const name = h('input', { value: `${l.name} copy`, required: true, maxLength: 120 }), request = newId();
+  ask(`Duplicate ${l.name}?`, [h('p', {}, 'Another landscape in this organization, with all that’s in this one now. Its history, versions, proposals and comments stay behind. The same people can see it.'), field('Name of the new one', name)], 'Duplicate it', async () => {
+    const r = await api('POST', `/landscapes/${l.id}/duplicate`, { request, name: name.value });
+    location.href = '/landscapes/' + r.id;
+  });
+}
+
 function copyTo(l, o) {
   const others = me.organizations.filter(x => x.role === 'admin' && x.id !== o.id);
   if (others.length === 0) return say('For this you have to be an admin of another organization too.', true);
@@ -418,9 +437,15 @@ async function peoplePage({ o, to, isAdmin }) {
   const teamName = id => (teams.find(t => t.id === id) || {}).name;
   const box = h('div', {});
   const search = h('input', { type: 'search', oninput: () => { clearTimeout(search.wait); search.wait = setTimeout(() => load().catch(failed), 200); } });
+  const again = { onchange: () => load().catch(failed) };
+  const ofRole = pick([['', 'Any role'], ...ROLES], '', again), ofTeam = pick([['', 'Any team'], ['-', 'In no team'], ...teams.map(t => [t.id, t.name])], '', again);
+  const mayOn = pick([['', 'Any landscape'], ...landscapes.map(l => [l.id, `Can edit ${l.name}`])], '', again), gone = pick([['', 'Whenever'], ['30', 'Not for 30 days'], ['90', 'Not for 90 days']], '', again);
+  const edits = (p, l) => p.role === 'admin' || p.role === 'editor' && ((p.grants && p.grants[l]) || p.everywhere) === 'edit';
+  const fits = p => (!ofRole.value || p.role === ofRole.value) && (!ofTeam.value || (ofTeam.value === '-' ? p.teams.length === 0 : p.teams.includes(ofTeam.value)))
+    && (!isAdmin || !mayOn.value || edits(p, mayOn.value)) && (!isAdmin || !gone.value || (p.seen || 0) < Date.now() - gone.value * DAY);
   const change = async (p, what) => { await api('PATCH', `${to}/members/${p.user}`, what); say(`${p.name} was changed`); };
   const load = async () => {
-    const people = await get(`${to}/people?q=${encodeURIComponent(search.value)}`);
+    const people = (await get(`${to}/people?q=${encodeURIComponent(search.value)}`)).filter(fits);
     const row = p => {
       const role = isAdmin && pick(ROLES, p.role, { 'aria-label': `Role of ${p.name}`, onchange: async () => {
         try { await change(p, { role: role.value }); p.role = role.value; } catch (e) { role.value = p.role; failed(e); }
@@ -447,7 +472,7 @@ async function peoplePage({ o, to, isAdmin }) {
             location.href = '/';
           }, true))));
     };
-    box.replaceChildren(people.length === 0 ? nothing('Nobody is called that.') : h('table', {},
+    box.replaceChildren(people.length === 0 ? nothing('Nobody fits.') : h('table', {},
       h('thead', {}, h('tr', {}, ['Name', 'Role', 'Teams', ...(isAdmin ? ['Landscapes', 'Last here'] : []), ''].map(t => h('th', { scope: 'col' }, t || h('span', { class: 'hidden' }, 'Remove'))))),
       h('tbody', {}, people.map(row))));
   };
@@ -460,7 +485,8 @@ async function peoplePage({ o, to, isAdmin }) {
   };
   await load();
   return h('section', { 'aria-label': 'People' }, h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field(isAdmin ? 'Search by name or address' : 'Search by name', search)),
-    isAdmin && h('a', { class: 'button main', href: `/o/${o.id}/invitations` }, 'Invite people')), box, isAdmin && h('p', { class: 'weak' }, ROLE_ABOUT));
+    isAdmin && h('a', { class: 'button main', href: `/o/${o.id}/invitations` }, 'Invite people')),
+    h('div', { class: 'row ends' }, field('Role', ofRole), teams.length > 0 && field('Team', ofTeam), isAdmin && landscapes.length > 0 && field('Landscape', mayOn), isAdmin && field('Last here', gone)), box, isAdmin && h('p', { class: 'weak' }, ROLE_ABOUT));
 }
 
 const THEN = { 'admins-only': 'only admins can change it', 'other-teams': 'others who own it still can', open: 'everybody who edits can change it' };
@@ -710,7 +736,8 @@ async function landscapePage(id) {
   show(l.name, h('div', {}, o && h('p', {}, h('a', { href: '/o/' + o.id }, o.name)), h('h1', {}, l.name)), h('p', {}, `${l.access === 'edit' ? 'You can edit it' : 'You can look at it'}. Changed ${within(when(l.changed))}.`),
     h('section', { 'aria-label': 'Open it' }, h('div', { class: 'row' }, openButton(l.id, l.name, true), editButton(l, l.name)),
       h('p', { class: 'weak' }, about.editor && l.access === 'edit' ? 'In the browser it’s the same as in the desktop app, but for a few things. If the app' : 'Landscapes open in the desktop app. If it', ' isn’t on this computer yet, ', h('a', { href: HOME, rel: 'noreferrer' }, 'get it for Windows or Linux'), ', and come back to this page.')),
-    toCopy('To go on at another computer, or for others who may see it', location.origin + '/landscapes/' + l.id));
+    objectHere() && h('p', { class: 'weak' }, 'This address is about one object in it. The landscape opens there.'),
+    toCopy('To go on at another computer, or for others who may see it', location.origin + '/landscapes/' + l.id + (objectHere() && '?object=' + objectHere())));
 }
 
 // a name of a month stays as it is
@@ -719,8 +746,9 @@ const within = t => /^[A-Z][a-z]+ \d/.test(t) ? t : t.toLowerCase();
 async function account() {
   const all = await get('/sessions');
   const name = h('input', { value: me.name, required: true, maxLength: 80 });
-  show('You', h('h1', {}, me.name), h('p', { class: 'weak' }, me.email + ', as your identity provider told. To change it, change it there and sign in again.'),
+  show('You', h('h1', {}, me.name), h('p', { class: 'weak' }, me.email + (about.account ? '. If that changes, tell whoever runs this server.' : ', as your identity provider told. To change it, change it there and sign in again.')),
     section('Name', form(async () => { await api('PATCH', '/me', { name: name.value }); await start(); say('Saved'); }, h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field('How others see you', name)), h('button', {}, 'Save')))),
+    about.account && changePasswordPart(),
     about.mail && section('Mail', check('Write to me about comments', me.preferences.mail !== false,
       'When somebody mentions you, answers you or resolves what you said, and you haven’t seen it in the app within a minute.', async on => {
         try {
@@ -743,6 +771,7 @@ async function render() {
   const [, first, id, part = ''] = location.pathname.split('/');
   try {
     if (first === 'reference') return await reference();
+    if (first === 'sign-in' && id === 'password') return await passwordPage();
     if (first === 'sign-in') return alone('How do you like to sign in?', location.search.includes('app=') && h('p', {}, 'Excalipanel on your computer waits for you.'), chooseHow());
     if (!me) return signIn();
     me = await get('/me');

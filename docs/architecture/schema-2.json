@@ -1,0 +1,563 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:excalipanel:schema:2",
+  "title": "Excalipanel project, schema 2",
+  "description": "Properties that aren't listed are allowed, and are kept. What contract.md says about references can't be told here.",
+  "type": "object",
+  "required": ["type", "schema", "id", "revision", "model"],
+  "properties": {
+    "type": { "const": "excalipanel" },
+    "schema": { "const": 2 },
+    "id": { "$ref": "#/$defs/id" },
+    "revision": { "$ref": "#/$defs/revision" },
+    "model": { "$ref": "#/$defs/model" },
+    "files": { "type": "object", "additionalProperties": { "$ref": "#/$defs/file" } },
+    "versions": { "type": "array", "items": { "$ref": "#/$defs/version" } },
+    "drafts": { "type": "array", "items": { "$ref": "#/$defs/draft" } },
+    "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" } },
+    "schedule": { "$ref": "#/$defs/schedule" }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "time": { "type": "integer", "description": "Milliseconds since 1970." },
+    "markdown": { "type": "string", "description": "Markdown." },
+    "revision": { "type": "integer", "minimum": 0 },
+    "point": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "subtype": {
+      "enum": [
+        "web-app", "mobile-app", "desktop-app", "service", "api", "function", "job", "command-line",
+        "database", "cache", "queue", "topic", "file-storage", "search",
+        "class", "interface", "struct", "enum", "table", "type",
+        "cloud", "region", "cluster", "server", "container-runtime",
+        "load-balancer", "firewall", "dns", "other"
+      ],
+      "description": "What kind of an app, a store, code or a node it is. Each kind of object has some of these."
+    },
+    "status": { "enum": ["live", "future", "deprecated", "removed"], "default": "live" },
+    "link": {
+      "type": "object",
+      "required": ["id", "url"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "url": { "type": "string", "description": "An address or a local path." }
+      }
+    },
+    "model": {
+      "description": "Collections are objects with the id of each record as its key.",
+      "type": "object",
+      "required": ["landscape"],
+      "properties": {
+        "landscape": { "$ref": "#/$defs/landscape" },
+        "domains": { "type": "object", "additionalProperties": { "$ref": "#/$defs/domain" } },
+        "objects": { "type": "object", "additionalProperties": { "$ref": "#/$defs/object" } },
+        "connections": { "type": "object", "additionalProperties": { "$ref": "#/$defs/connection" } },
+        "diagrams": { "type": "object", "additionalProperties": { "$ref": "#/$defs/diagram" } },
+        "diagramGroups": { "type": "object", "additionalProperties": { "$ref": "#/$defs/diagramGroup" } },
+        "flows": { "type": "object", "additionalProperties": { "$ref": "#/$defs/flow" } },
+        "tagGroups": { "type": "object", "additionalProperties": { "$ref": "#/$defs/tagGroup" } },
+        "tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/tag" } },
+        "technologies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/technology" } },
+        "teams": { "type": "object", "additionalProperties": { "$ref": "#/$defs/team" } },
+        "decisions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/decision" } },
+        "environments": { "type": "object", "additionalProperties": { "$ref": "#/$defs/environment" } }
+      }
+    },
+    "landscape": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "description": { "$ref": "#/$defs/markdown" },
+        "defaultDomain": { "$ref": "#/$defs/id", "description": "A domain." },
+        "words": { "enum": ["app", "c4"], "default": "app", "description": "Whether kinds are named as in the app or as in C4." },
+        "checks": { "$ref": "#/$defs/checks" },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "domain": {
+      "type": "object",
+      "required": ["id", "name", "root"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "root": { "$ref": "#/$defs/id", "description": "An object of the kind root." },
+        "description": { "$ref": "#/$defs/markdown" },
+        "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
+        "order": { "type": "number" },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "object": {
+      "type": "object",
+      "required": ["id", "name", "kind", "domain"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "kind": { "enum": ["root", "actor", "system", "app", "store", "component", "code", "group", "node", "infrastructure", "instance"] },
+        "subtype": { "$ref": "#/$defs/subtype" },
+        "parent": { "$ref": "#/$defs/id", "description": "An object, or an environment. Only a root has none." },
+        "domain": { "$ref": "#/$defs/id", "description": "The domain of the parent, or for nodes and what's on them the environment." },
+        "of": { "$ref": "#/$defs/id", "description": "What an instance is one of: a system, an app or a store." },
+        "count": { "type": "integer", "minimum": 1, "default": 1, "description": "How many of a node or an instance there are." },
+        "external": { "type": "boolean" },
+        "status": { "$ref": "#/$defs/status" },
+        "caption": { "type": "string" },
+        "description": { "$ref": "#/$defs/markdown" },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+        "tags": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Tags." },
+        "technologies": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Technologies." },
+        "icon": { "$ref": "#/$defs/id", "description": "One of the technologies." },
+        "teams": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Teams." },
+        "locked": { "type": "boolean", "description": "Whether only its teams change it, on a server." },
+        "groups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "description": "Objects of the kind group."
+        },
+        "groupParent": { "$ref": "#/$defs/id", "description": "The group that a group is in." },
+        "externalId": { "type": "string" },
+        "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
+        "labels": { "type": "object", "additionalProperties": { "type": "string" }, "description": "What other programs noted about it." },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "required": ["id", "from", "to"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "from": { "$ref": "#/$defs/id", "description": "An object." },
+        "to": { "$ref": "#/$defs/id", "description": "An object." },
+        "via": { "$ref": "#/$defs/id", "description": "An object." },
+        "direction": { "enum": ["outgoing", "none", "both"], "default": "outgoing" },
+        "relation": { "enum": ["uses", "calls", "reads-from", "writes-to", "reads-and-writes", "sends-to", "receives-from", "publishes-to", "consumes-from", "depends-on", "implements", "extends"], "description": "What kind of a connection it is." },
+        "status": { "$ref": "#/$defs/status" },
+        "description": { "$ref": "#/$defs/markdown" },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+        "tags": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Tags." },
+        "technologies": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Technologies." },
+        "externalId": { "type": "string" },
+        "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
+        "labels": { "type": "object", "additionalProperties": { "type": "string" }, "description": "What other programs noted about it." },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "diagram": {
+      "type": "object",
+      "required": ["id", "name", "level", "scope"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "description": { "$ref": "#/$defs/markdown" },
+        "level": { "enum": ["landscape", "context", "app", "component", "code", "deployment"] },
+        "scope": {
+          "$ref": "#/$defs/id",
+          "description": "The landscape for landscape, a root for context, a system for app, an app or a store for component, a component, an app or a store for code, a root or a system for deployment."
+        },
+        "environment": { "$ref": "#/$defs/id", "description": "What a deployment diagram shows. No other has it." },
+        "group": { "$ref": "#/$defs/id", "description": "A diagram group." },
+        "order": { "type": "number" },
+        "placements": { "type": "object", "additionalProperties": { "$ref": "#/$defs/placement" } },
+        "edges": { "type": "object", "additionalProperties": { "$ref": "#/$defs/edge" } },
+        "drawing": { "type": "array", "items": { "$ref": "#/$defs/element" } },
+        "under": { "type": "array", "items": { "$ref": "#/$defs/element" } },
+        "background": { "type": "string" },
+        "key": { "$ref": "#/$defs/keyPlace" },
+        "camera": { "$ref": "#/$defs/camera" },
+        "landings": {
+          "type": "object",
+          "description": "Object ids, and the diagram each leads to.",
+          "additionalProperties": { "$ref": "#/$defs/id" }
+        },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "keyPlace": {
+      "description": "The top left corner of the key.",
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "required": ["id", "object", "x", "y", "width", "height"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "object": { "$ref": "#/$defs/id", "description": "An object." },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "z": { "type": "number" },
+        "style": { "$ref": "#/$defs/style" },
+        "inside": { "$ref": "#/$defs/inside" }
+      }
+    },
+    "inside": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "open": { "type": "boolean" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "placements": { "type": "object", "additionalProperties": { "$ref": "#/$defs/placement" } },
+        "edges": { "type": "object", "additionalProperties": { "$ref": "#/$defs/edge" } }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["id", "connection", "from", "to"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "connection": { "$ref": "#/$defs/id", "description": "A connection." },
+        "from": { "$ref": "#/$defs/id", "description": "A placement of this diagram." },
+        "to": { "$ref": "#/$defs/id", "description": "A placement of this diagram." },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "points": { "type": "array", "items": { "$ref": "#/$defs/point" } },
+        "start": { "$ref": "#/$defs/point" },
+        "end": { "$ref": "#/$defs/point" },
+        "route": { "enum": ["curved", "straight", "orthogonal"], "default": "curved" },
+        "labelAt": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+        "lower": { "type": "boolean" },
+        "style": { "$ref": "#/$defs/style" }
+      }
+    },
+    "style": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "stroke": { "type": "string" },
+        "background": { "type": "string" },
+        "fillStyle": { "type": "string" },
+        "strokeWidth": { "type": "number" },
+        "strokeStyle": { "type": "string" },
+        "roughness": { "type": "number" },
+        "opacity": { "type": "number" }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "required": ["scroll", "zoom"],
+      "properties": { "scroll": { "$ref": "#/$defs/point" }, "zoom": { "type": "number" } }
+    },
+    "element": {
+      "description": "An element as in an .excalidraw file.",
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "type": { "type": "string" } },
+      "additionalProperties": true
+    },
+    "file": {
+      "description": "An image as in an .excalidraw file.",
+      "type": "object",
+      "required": ["id", "mimeType", "dataURL"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "mimeType": { "type": "string" },
+        "dataURL": { "type": "string" },
+        "created": { "$ref": "#/$defs/time" }
+      },
+      "additionalProperties": true
+    },
+    "diagramGroup": {
+      "type": "object",
+      "required": ["id", "name", "scope"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "scope": { "$ref": "#/$defs/id", "description": "An object that diagrams can look into." },
+        "order": { "type": "number" }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "required": ["id", "name", "diagram"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "diagram": { "$ref": "#/$defs/id", "description": "A diagram." },
+        "description": { "$ref": "#/$defs/markdown" },
+        "order": { "type": "number" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": {
+          "enum": [
+            "introduction",
+            "information",
+            "conclusion",
+            "process",
+            "message",
+            "alternate",
+            "parallel",
+            "subflow"
+          ]
+        },
+        "title": { "type": "string" },
+        "detail": { "$ref": "#/$defs/markdown" },
+        "object": { "$ref": "#/$defs/id", "description": "For process: an object." },
+        "connection": { "$ref": "#/$defs/id", "description": "For message: a connection." },
+        "from": { "$ref": "#/$defs/id", "description": "For message: the object that sends." },
+        "to": { "$ref": "#/$defs/id", "description": "For message: the object that receives." },
+        "response": { "type": "boolean", "description": "For message: whether it's an answer." },
+        "paths": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/path" },
+          "description": "For alternate and parallel."
+        },
+        "flow": { "$ref": "#/$defs/id", "description": "For subflow: a flow." }
+      }
+    },
+    "path": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } }
+      }
+    },
+    "tagGroup": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "icon": { "type": "string" },
+        "order": { "type": "number" }
+      }
+    },
+    "tag": {
+      "type": "object",
+      "required": ["id", "name", "group"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "group": { "$ref": "#/$defs/id", "description": "A tag group." },
+        "color": { "type": "string" },
+        "order": { "type": "number" }
+      }
+    },
+    "technology": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "url": { "type": "string" },
+        "docs": { "type": "string", "description": "Where its documentation is." },
+        "news": { "type": "string", "description": "Where it says what's new in it." },
+        "icon": {
+          "type": "string",
+          "description": "A file id if it's custom, and else the name of an icon that comes with the app."
+        },
+        "custom": { "type": "boolean" },
+        "area": { "enum": ["languages", "frameworks", "data", "infrastructure"], "description": "What it's for, if that isn't what the catalog says." },
+        "verdict": { "$ref": "#/$defs/verdict" }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "required": ["ring"],
+      "description": "What was decided about a technology, by whom and why.",
+      "properties": {
+        "ring": { "enum": ["adopt", "trial", "assess", "hold"] },
+        "reason": { "type": "string" },
+        "author": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "description": "Limits for what's worth a look in how things are put together, and what became of some of it.",
+      "properties": {
+        "limits": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "By the word for a rule, such as many-in. 0 is for not looking for it." },
+        "notes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/findingNote" }, "description": "By the key of a finding." }
+      }
+    },
+    "findingNote": {
+      "type": "object",
+      "properties": {
+        "team": { "$ref": "#/$defs/id", "description": "The team that looks after it." },
+        "left": { "$ref": "#/$defs/leftAsItIs" },
+        "about": { "type": "array", "items": { "type": "string" }, "description": "What it was about when this was said. With anything new in it, it's found again." }
+      }
+    },
+    "leftAsItIs": {
+      "type": "object",
+      "required": ["reason"],
+      "properties": {
+        "reason": { "type": "string" },
+        "author": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" }
+      }
+    },
+    "team": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "color": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "description": { "$ref": "#/$defs/markdown" },
+        "color": { "type": "string" },
+        "order": { "type": "number" },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": ["id", "number", "title"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "number": { "type": "integer", "minimum": 0 },
+        "title": { "type": "string" },
+        "status": {
+          "enum": ["draft", "accepted", "rejected", "superseded", "deprecated"],
+          "default": "draft"
+        },
+        "summary": { "type": "string" },
+        "context": { "$ref": "#/$defs/markdown" },
+        "decision": { "$ref": "#/$defs/markdown" },
+        "notes": { "$ref": "#/$defs/markdown" },
+        "date": { "type": "string", "description": "A day, as in 2026-12-29." },
+        "author": { "type": "string" },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+        "objects": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Objects." },
+        "diagrams": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Diagrams." },
+        "drafts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "description": "Drafts of the project."
+        },
+        "decisions": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Other decisions." },
+        "transitions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/transition" },
+          "description": "Who gave it which status, the first one first."
+        },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "required": ["status", "time"],
+      "properties": {
+        "status": { "enum": ["draft", "accepted", "rejected", "superseded", "deprecated"] },
+        "author": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" }
+      }
+    },
+    "schedule": {
+      "description": "When a version is made by itself, by the clock of whoever has the project open.",
+      "type": "object",
+      "properties": {
+        "on": { "type": "boolean" },
+        "weekday": { "type": "integer", "minimum": 0, "maximum": 6, "description": "From Monday, which is 0." },
+        "hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "last": { "type": "string", "description": "The day of the last one that's done, as in 2026-12-25." }
+      }
+    },
+    "version": {
+      "type": "object",
+      "required": ["id", "name", "time", "revision", "model"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "notes": { "$ref": "#/$defs/markdown" },
+        "author": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "model": { "$ref": "#/$defs/model" }
+      }
+    },
+    "draft": {
+      "type": "object",
+      "required": ["id", "name", "baseRevision", "base", "revision", "model"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "description": { "$ref": "#/$defs/markdown" },
+        "author": { "type": "string" },
+        "contributors": { "type": "array", "items": { "type": "string" }, "description": "Whoever changed it." },
+        "status": { "enum": ["in-progress", "merged", "archived"], "default": "in-progress" },
+        "baseRevision": { "$ref": "#/$defs/revision" },
+        "base": { "$ref": "#/$defs/model" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "model": { "$ref": "#/$defs/model" },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "journalEntry": {
+      "type": "object",
+      "required": ["id", "time", "revision", "op"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "time": { "$ref": "#/$defs/time" },
+        "author": { "type": "string" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "op": {
+          "type": "string",
+          "description": "Such as create, edit, delete or merge. There can be others."
+        },
+        "subject": { "$ref": "#/$defs/subject" },
+        "detail": { "type": "string" },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/fieldChange" } }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "The kind of a record, version or draft. There can be others."
+        },
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" }
+      }
+    },
+    "fieldChange": {
+      "type": "object",
+      "required": ["subject"],
+      "properties": {
+        "subject": { "$ref": "#/$defs/subject" },
+        "field": { "type": "string" },
+        "before": { "description": "Any value." },
+        "after": { "description": "Any value." }
+      }
+    }
+  }
+}

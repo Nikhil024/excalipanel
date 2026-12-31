@@ -7,9 +7,9 @@ use crate::Service;
 use crate::error::{Error, Result};
 use crate::policy::Right;
 use crate::store::digest;
-use excalidraw_rs::architecture::overlay::Overlay;
+use excalidraw_rs::architecture::dynamic::{self, Told};
 use excalidraw_rs::architecture::picture::{self, Look, PADDING, Shown};
-use excalidraw_rs::architecture::{Diagram, Id, Model, technologies};
+use excalidraw_rs::architecture::{Diagram, Flow, Id, Model, technologies};
 use excalidraw_rs::export::{self, Paper, Settings};
 use excalidraw_rs::geom::Bounds;
 use excalidraw_rs::model::{Files, Scene};
@@ -27,7 +27,7 @@ const MOST_DOTS: f64 = 40e6;
 /// The images that a diagram shows, and no others.
 fn files(s: &Service, landscape: &str, m: &Model, d: &Diagram) -> Result<Files> {
     let drawn = d.under.iter().chain(&d.drawing).filter_map(|e| e.file_id.as_ref());
-    let icons = d.placements.values().filter_map(|p| technologies::shown_on(m, m.objects.get(&p.object)?)).filter(|t| t.custom).map(|t| &t.icon);
+    let icons = d.placements.values().filter_map(|p| technologies::shown_on(m, m.meant(m.objects.get(&p.object)?))).filter(|t| t.custom).map(|t| &t.icon);
     let mut out = Files::new();
     for id in drawn.chain(icons).collect::<BTreeSet<&Id>>() {
         if let Some(f) = s.store.image(landscape, id)? {
@@ -38,8 +38,13 @@ fn files(s: &Service, landscape: &str, m: &Model, d: &Diagram) -> Result<Files> 
 }
 
 /// The elements of a diagram as they're to be seen.
-pub fn scene(s: &Service, landscape: &str, m: &Model, d: &Diagram, flow: Option<Id>, path: Option<Id>, overlay: Overlay) -> Result<Scene> {
-    Ok(picture::picture(m, d, &files(s, landscape, m, d)?, &Shown { overlay, flow, path, ..Default::default() }))
+pub fn scene(s: &Service, landscape: &str, m: &Model, d: &Diagram, shown: &Shown) -> Result<Scene> {
+    Ok(picture::picture(m, d, &files(s, landscape, m, d)?, shown))
+}
+
+/// A flow as a diagram of its own.
+pub fn told(s: &Service, landscape: &str, m: &Model, d: &Diagram, flow: &Flow, how: Told) -> Result<Option<Scene>> {
+    Ok(dynamic::told(m, flow, how, &files(s, landscape, m, d)?))
 }
 
 fn bounds(s: &Scene, dark: bool) -> Bounds {
@@ -169,7 +174,7 @@ pub(super) fn small(c: &Call, of: impl FnOnce(&Model) -> Result<Pictured>) -> Re
     }
     let (m, r) = model(c, &l)?;
     let (d, flow) = of(&m)?;
-    let s = scene(&c.s, &l, &m, &d, flow, None, Overlay::default())?;
+    let s = scene(&c.s, &l, &m, &d, &Shown { flow, ..Default::default() })?;
     let made = c.s.asked.small.picture((print(&l, &s), format!("{w}x{h} {svg}"), dark), || {
         if s.elements.is_empty() {
             return blank(&s, w, h, dark, svg);
@@ -208,7 +213,7 @@ struct Listed<'a> {
 impl Serialize for Listed<'_> {
     fn serialize<S: Serializer>(&self, to: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::Error as _;
-        let s = scene(&self.c.s, self.l, self.m, &self.d, self.flow.clone(), None, Overlay::default()).map_err(S::Error::custom)?;
+        let s = scene(&self.c.s, self.l, self.m, &self.d, &Shown { flow: self.flow.clone(), ..Default::default() }).map_err(S::Error::custom)?;
         let (id, name, kind) = match &self.flow {
             Some(f) => (f, self.m.flows.get(f).map(|f| f.name.clone()).unwrap_or_default(), "flows"),
             None => (&self.d.id, self.d.name.clone(), "diagrams"),

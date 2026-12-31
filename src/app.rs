@@ -172,10 +172,15 @@ pub enum Ask {
     Image,
     /// For the icon of a technology.
     Picture,
+    /// Files, or a folder with some, that say what a project depends on.
+    Manifests,
+    ManifestFolder,
     ExportPng,
     ExportSvg,
     ExportPdf,
     ExportPptx,
+    /// The time-lapse of an architecture project.
+    ExportFilm,
     OpenLibrary,
     /// A model for the architecture project.
     ImportModel,
@@ -190,7 +195,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -201,6 +206,8 @@ impl Ask {
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
             Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
+            // these have all kinds of names
+            Ask::Manifests | Ask::ManifestFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
             Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
@@ -211,6 +218,7 @@ impl Ask {
             Ask::ExportSvg => ("SVG", &["svg"]),
             Ask::ExportPdf => ("PDF", &["pdf"]),
             Ask::ExportPptx => ("PowerPoint", &["pptx"]),
+            Ask::ExportFilm => ("GIF", &["gif"]),
         }
     }
 }
@@ -266,6 +274,8 @@ pub struct Preferences {
     pub hide_hints: bool,
     /// Where the toolbar is.
     pub toolbar: Toolbar,
+    /// How much moves on diagrams, unless it's as the computer has it.
+    pub motion: Option<architecture_ui::motion::Amount>,
     /// Start with drawing tools staying active.
     pub keep_tool: bool,
     /// Whether the selection box and the lasso also take what they only touch.
@@ -757,10 +767,12 @@ impl App {
 
     /// Completes what's being drawn or typed.
     pub fn settle(&mut self) {
+        self.canvas.arrive();
         self.keep_link();
         self.canvas.finish(&mut self.ed);
         self.keep_changes();
         self.finish_typing();
+        self.finish_counting();
         self.finish_naming();
         self.finish_writing();
     }
@@ -1138,7 +1150,8 @@ impl App {
             d = d.set_file_name(self.name_for(ask));
         }
         let run = move || match ask {
-            Ask::Image => d.pick_files().unwrap_or_default(),
+            Ask::Image | Ask::Manifests => d.pick_files().unwrap_or_default(),
+            Ask::ManifestFolder => d.pick_folder().into_iter().collect(),
             _ if ask.saves() => d.save_file().map(|p| with_ending(p, endings[0])).into_iter().collect(),
             _ => d.pick_file().into_iter().collect(),
         };
@@ -1226,6 +1239,9 @@ impl App {
         if paths.is_empty() && matches!(ask, Ask::SaveAs | Ask::SaveProjectAs) {
             self.after_save = None;
         }
+        if matches!(ask, Ask::Manifests | Ask::ManifestFolder) && !paths.is_empty() {
+            return self.check_paths(&paths);
+        }
         for p in paths {
             match ask {
                 Ask::Open => self.open_path(ctx, &p),
@@ -1241,12 +1257,17 @@ impl App {
                     self.insert_image_file(ctx, &p, at);
                 }
                 Ask::Picture => self.take_picture(&p),
+                Ask::Manifests | Ask::ManifestFolder => {}
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);
                 }
                 Ask::ExportSvg => {
                     let result = self.export_svg().map(String::into_bytes);
+                    self.finish_export(ctx, ask, &p, result);
+                }
+                Ask::ExportFilm => {
+                    let result = self.made_film();
                     self.finish_export(ctx, ask, &p, result);
                 }
                 Ask::ExportPdf | Ask::ExportPptx => {
@@ -1738,7 +1759,7 @@ impl App {
             }
             self.end_flowchart();
         }
-        if key == Key::Escape && self.stop_picking() {
+        if key == Key::Escape && (self.stop_picking() || !self.canvas.busy() && !egui::Popup::is_any_open(ctx) && self.end_reach()) {
             return;
         }
         if let Some(a) = self.prefs.keys.find(key, physical, m) {
@@ -1838,6 +1859,7 @@ impl App {
         if self.view && !action.works_in_view_mode() || !action.is_there() {
             return;
         }
+        self.canvas.arrive();
         self.keep_link();
         self.stop_picking();
         let placing = matches!(self.canvas.gesture, Gesture::Points { .. });
@@ -1876,9 +1898,13 @@ impl App {
             a if a.is_for_projects() && self.arch.is_none() => {}
             Action::AddObject | Action::Model => {}
             Action::AddKind(k) => self.ask_kind(k),
+            Action::Key => self.toggle_key(),
+            Action::FillDiagram => self.fill_diagram(),
+            Action::LandscapeDiagram => self.ask_landscape_diagram(),
             Action::SearchModel => self.ask_search(),
             Action::Diagrams => self.turn_to(architecture_ui::Page::Diagrams),
             Action::Flows => self.open_flows(!self.shows_flows()),
+            Action::PlayFlow => self.play_or_edit(),
             Action::Filters => self.architecture.filters.open ^= true,
             Action::WriteDocs => self.write_about_selected(),
             Action::Connect => self.ask_other_end(),
@@ -2032,7 +2058,12 @@ impl App {
                 if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = e {
                     match self.prefs.keys.find(key, physical_key, m).filter(|a| a.works_on_a_page()) {
                         Some(a) => self.act(ctx, a),
-                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) && !self.architecture.typed => self.turn_to(architecture_ui::Page::Diagram),
+                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) && !self.architecture.typed => {
+                            // what's chosen goes first
+                            if !self.let_go_of_rows() {
+                                self.turn_to(architecture_ui::Page::Diagram);
+                            }
+                        }
                         None => {}
                     }
                 }
@@ -2152,6 +2183,7 @@ impl eframe::App for App {
         if let Some(m) = news {
             self.say(ctx, m);
         }
+        self.look_at_system_motion(focused && !self.focused);
         self.focused = focused;
         self.open_for_later_starts(ctx);
         self.hear_dialog(ctx);
@@ -2174,6 +2206,7 @@ impl eframe::App for App {
             self.prefs.dark = t == egui::Theme::Dark;
         }
         crate::ui::apply_theme(&ctx, self.prefs.dark);
+        crate::architecture_ui::speak(self.session().map(|s| s.model().words()).unwrap_or_default());
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -2185,7 +2218,7 @@ impl eframe::App for App {
                 self.leave(&ctx, Next::Quit);
             }
         }
-        if self.presented().is_none() && self.dialog.is_none() && self.files.is_none() {
+        if self.presented().is_none() && self.dialog.is_none() && self.files.is_none() && !self.shows_timelapse() {
             self.keyboard(&ctx);
             if !ctx.input(|i| i.modifiers.command) {
                 self.end_flowchart();
@@ -2196,7 +2229,7 @@ impl eframe::App for App {
             }
         }
         self.follow_fonts(&ctx);
-        let presenting = self.presented().is_some() && self.show_presentation(ui);
+        let presenting = self.presented().is_some() && self.show_presentation(ui) || self.timelapse_shown(ui);
         if self.home.open {
             self.show_home(ui);
             self.show_panels(&ctx);

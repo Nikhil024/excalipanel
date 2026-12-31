@@ -9,13 +9,13 @@ use crate::keys::{is_key, people_only};
 use crate::mail::{self, Mail};
 use crate::orgs::{ABOUT_ADMINS, caller, read, role, settings_of, word};
 use crate::policy::{Access, Role};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, print_of, secret};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::{Id, plain_name};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -138,7 +138,7 @@ pub(crate) fn enter(t: &Connection, organization: &str, user: &str, g: &Given, b
         // one that was deleted since is left out
         t.execute(
             "INSERT INTO grants (landscape, user, access) SELECT id, ?2, ?3 FROM landscapes WHERE id = ?1 AND organization = ?4 AND deleted IS NULL
-                ON CONFLICT DO UPDATE SET access = excluded.access",
+                ON CONFLICT (landscape, user) DO UPDATE SET access = excluded.access",
             params![l, user, word(*a), organization],
         )?;
     }
@@ -169,7 +169,8 @@ pub(crate) fn left(t: &Connection, organization: &str, user: &str, taken_out: bo
     // nor do they hear of what's said there any more
     crate::comments::take_back_mail(t, organization, user)?;
     if taken_out {
-        t.execute("INSERT OR REPLACE INTO removed (organization, user, email, time) SELECT ?, id, email, ? FROM users WHERE id = ?", params![organization, now, user])?;
+        let q = "INSERT INTO removed (organization, user, email, time) SELECT ?, id, email, ? FROM users WHERE id = ? ON CONFLICT (organization, user) DO UPDATE SET email = excluded.email, time = excluded.time";
+        t.execute(q, params![organization, now, user])?;
     }
     Ok(())
 }
@@ -186,15 +187,18 @@ fn may_invite(t: &Connection, organization: &str, user: &str) -> Result<Role> {
 
 impl Service {
     /// Makes a new address for an invitation, and tells whoever it's for. Gives the address if that has to be done by hand.
-    fn tell_invited(&self, t: &Connection, id: &str, by_hand: bool, now: i64) -> Result<Option<String>> {
+    fn tell_invited(&self, t: &Connection, id: &str, asks: &str, by_hand: bool, now: i64) -> Result<Option<String>> {
         let q = "SELECT i.email, i.role, i.times, i.ends, o.name, u.name, n.program FROM invitations i JOIN organizations o ON o.id = i.organization JOIN users u ON u.id = i.made_by JOIN names n ON n.id = u.id WHERE i.id = ?";
         let (email, role, times, ends, organization, by, program) = t.query_row(q, [id], |r| {
             Ok((r.get::<_, String>(0)?, read::<Role>(r.get(1)?)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?, r.get::<_, bool>(6)?))
         })?;
         let token = secret();
-        t.execute("INSERT INTO invitation_links (print, invitation) VALUES (?, ?)", params![print_of(&token), id])?;
+        let by_hand = by_hand || !self.has_mail();
+        // whoever opens it has the address, if it was sent there. Else it's as good as the word of whoever passes it on
+        let sure = !by_hand || self.vouches(t, asks)?;
+        t.execute("INSERT INTO invitation_links (print, invitation, sure) VALUES (?, ?, ?)", params![print_of(&token), id, sure])?;
         let address = format!("{}/invitations/{token}", self.config.address);
-        if by_hand || !self.has_mail() {
+        if by_hand {
             return Ok(Some(address));
         }
         let (organization, by) = (mail::name(&organization), mail::name(&by));
@@ -206,8 +210,9 @@ impl Service {
         let until = chrono::DateTime::from_timestamp_millis(ends).unwrap_or_default().format("%Y-%m-%d");
         // nobody knows a program by its name, so it's said what that is
         let (who, sent) = if program { ("You're invited".into(), format!(" This was sent by {by}, a program of {organization}.")) } else { (format!("{by} invites you"), String::new()) };
+        let how = if self.config.accounts { "sign in, or make an account, with" } else { "sign in with" };
         let text = format!(
-            "{who} to {organization} on Excalipanel, to {what}.{sent}\n\nTo accept, open this and sign in with {email}:\n\n{address}\n\n\
+            "{who} to {organization} on Excalipanel, to {what}.{sent}\n\nTo accept, open this and {how} {email}:\n\n{address}\n\n\
              It works once, until {until}. If you don't know what this is about, you can leave it. Nothing happens then.\n"
         );
         mail::put(t, &format!("invitation/{id}/{times}"), &Mail { to: email, subject: format!("{who} to {organization}"), text }, now)?;
@@ -286,7 +291,7 @@ impl Service {
                     params![id, organization, email, word(n.role), word(n.everywhere), serde_json::to_string(&n.grants)?, user, now, now + GOOD_FOR, now],
                 )?;
                 today += 1;
-                let address = self.tell_invited(t, &id, false, now)?;
+                let address = self.tell_invited(t, &id, user, false, now)?;
                 say("invited", Some(id), address);
             }
             Ok(out)
@@ -299,7 +304,7 @@ impl Service {
         let all = may_invite(&db, organization, user)? == Role::Admin;
         let now = self.now();
         let q = "SELECT i.id, i.email, i.role, i.everywhere, i.grants, u.name, i.created, i.ends, i.told, i.times, i.used, i.revoked FROM invitations i
-            JOIN names u ON u.id = i.made_by WHERE i.organization = ? AND (? OR i.made_by = ?) ORDER BY i.created DESC, i.email";
+            JOIN names u ON u.id = i.made_by WHERE i.organization = ? AND (? <> 0 OR i.made_by = ?) ORDER BY i.created DESC, i.email";
         let mut q = db.prepare_cached(q)?;
         let rows = q.query_map(params![organization, all, user], |r| {
             let grants: String = r.get(4)?;
@@ -319,7 +324,7 @@ impl Service {
     /// One that can still be taken, for whoever may do something with it.
     fn open_invitation(t: &Connection, organization: &str, user: &str, id: &str) -> Result<()> {
         let all = may_invite(t, organization, user)? == Role::Admin;
-        let q = "SELECT used IS NOT NULL, revoked IS NOT NULL FROM invitations WHERE id = ? AND organization = ? AND (? OR made_by = ?)";
+        let q = "SELECT used IS NOT NULL, revoked IS NOT NULL FROM invitations WHERE id = ? AND organization = ? AND (? <> 0 OR made_by = ?)";
         let found = t.query_row(q, params![id, organization, all, user], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
         match found.ok_or(Error::NotFound)? {
             (true, _) => Err(Error::Conflict("It was used already.".into())),
@@ -339,7 +344,7 @@ impl Service {
             }
             mail::take_back(t, &format!("invitation/{id}/"))?;
             t.execute("UPDATE invitations SET told = ?, times = times + 1, ends = ? WHERE id = ?", params![now, now + GOOD_FOR, id])?;
-            self.tell_invited(t, id, by_hand, now)
+            self.tell_invited(t, id, user, by_hand, now)
         })
     }
 

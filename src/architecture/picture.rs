@@ -25,6 +25,8 @@ pub struct Shown {
     pub flow: Option<Id>,
     /// Only the way over this path of it, and none beside it.
     pub path: Option<Id>,
+    /// Whether there's a key even if the diagram has none.
+    pub key: bool,
     /// Objects can be found again by the project they're from. It's for the user's own files.
     pub keep_marks: bool,
     pub project: Id,
@@ -65,8 +67,20 @@ fn badge(id: &str, s: &str, middle: Pt) -> [Element; 2] {
 
 /// The elements that are seen of a diagram, and only these.
 pub fn picture(m: &Model, d: &Diagram, files: &Files, what: &Shown) -> Scene {
+    // the key comes last, as it only tells of what's seen
+    let keyed = if what.key { Some(view::with_key(d)) } else { d.key.as_ref().map(|_| d.clone()) };
+    let bare;
+    let d = if d.key.is_some() {
+        bare = Diagram { key: None, ..d.clone() };
+        &bare
+    } else {
+        d
+    };
     let mut s = super::as_drawing(m, d, files, &what.project, what.keep_marks);
     let parts: BTreeMap<Id, Id> = view::project(m, d, files).elements.iter().filter_map(|e| Some((e.id.clone(), view::stands_with(e)?))).collect();
+    if what.overlay.by_owner {
+        super::ownership::paint(m, d, &mut s.elements, &|e| parts.get(&e.id).cloned());
+    }
     let mut seen = what.overlay.on(m, d);
     let flow = what.flow.as_ref().and_then(|f| m.flows.get(f)).filter(|f| f.diagram == d.id);
     let mut numbers: BTreeMap<Id, Vec<String>> = BTreeMap::new();
@@ -111,6 +125,9 @@ pub fn picture(m: &Model, d: &Diagram, files: &Files, what: &Shown) -> Scene {
         on_top.extend(badge(part, &n.join(", "), at));
     }
     s.elements.extend(on_top.into_iter().map(Arc::new));
+    if let Some(k) = keyed {
+        s.elements.extend(view::key_of(m, &k, &what.overlay, what.keep_marks));
+    }
     s
 }
 

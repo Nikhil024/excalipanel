@@ -116,6 +116,7 @@ pub(super) fn kind_word(k: Kind) -> &'static str {
         Kind::Technology => t("arch.technology", "Technology"),
         Kind::Team => t("arch.team", "Team"),
         Kind::Decision => t("arch.decision", "Decision"),
+        Kind::Environment => t("arch.environment", "Environment"),
     }
 }
 
@@ -126,6 +127,15 @@ pub(super) fn field_word(f: &str) -> String {
         "name" | "title" => t("arch.name", "Name").into(),
         "kind" => t("arch.type", "Type").into(),
         "parent" => t("arch.parent", "Part of").into(),
+        "subtype" => t("arch.kind_of_it", "Kind of it").into(),
+        "of" => t("arch.instance_of", "Instance of").into(),
+        "count" => t("arch.count", "How many").into(),
+        "environment" => t("arch.environment", "Environment").into(),
+        "key" => t("arch.key", "Key").into(),
+        "words" => t("arch.words", "Words for kinds").into(),
+        "checks" => t("arch.findings", "Findings").into(),
+        "area" => t("arch.area", "Part of the radar").into(),
+        "verdict" => t("arch.verdict", "Decision").into(),
         "caption" => t("arch.caption", "Caption").into(),
         "description" => t("arch.description", "Description").into(),
         "status" => t("arch.status", "Status").into(),
@@ -133,10 +143,13 @@ pub(super) fn field_word(f: &str) -> String {
         "teams" => t("arch.teams", "Teams").into(),
         "technologies" => t("arch.technologies", "Technologies").into(),
         "links" => t("arch.links", "Links").into(),
+        "docs" => t("arch.its_docs", "Address of its documentation").into(),
+        "news" => t("arch.its_news", "Address of what's new").into(),
         "groups" => t("arch.groups", "Groups").into(),
         "from" | "to" => t("arch.ends", "Ends").into(),
         "via" => t("arch.via", "Goes through").into(),
         "direction" => t("arch.direction", "Direction").into(),
+        "relation" => t("arch.relation", "Kind of connection").into(),
         "external" => t("arch.external", "External").into(),
         "placements" => t("arch.layout", "Layout").into(),
         "edges" => t("arch.line", "Line").into(),
@@ -558,9 +571,12 @@ impl App {
                     self.architecture.history.about = None;
                 }
             }
-            at_right(ui, 130.0, |ui| {
+            at_right(ui, 230.0, |ui| {
                 if self.may("change") && first_button(ui, t("arch.keep_version", "Keep a version…"), vec2(130.0, 28.0)).clicked() {
                     self.ask_keep_version();
+                }
+                if self.can_show_timelapse() && ui.add(egui::Button::new(t("arch.timelapse", "Time-lapse")).min_size(vec2(0.0, 28.0))).clicked() {
+                    self.show_timelapse();
                 }
             });
         });

@@ -3,10 +3,13 @@
 //! The elements are made anew from the model after each change. Those for objects and connections have the ids of
 //! what they stand for, and say so in `customData.excalipanel`. All others are the user's own drawing.
 
+use super::overlay::{Overlay};
 use super::{
     Command, Connection, Diagram, Direction, EdgeView, Id, Kind as Records, Model, Object, ObjectKind, Placement, Route,
-    Status, Style, depth_of_frame, fitted, members, technologies,
+    Status, Style, Words, depth_of_frame, fitted, forms, is_vague, kind_title, members, technologies,
 };
+pub use super::forms::{kind_path, path_of};
+pub use super::key::{Entry, KEY_ID, Swatch, entries, key_place, key_size, with_key};
 use crate::editor::{ArrowType, Editor, arrow_type, global_points, set_arrow_type, set_global_points};
 use crate::geom::*;
 use crate::model::{Binding, BoundRef, Element, Files, Kind, Roundness, Scene, new_id};
@@ -21,25 +24,32 @@ pub const KEY: &str = "excalipanel";
 /// How large an object is at first.
 pub const SIZE: [f64; 2] = [240.0, 150.0];
 const GROUP_SIZE: [f64; 2] = [560.0, 380.0];
+/// Of a node that has nothing on it yet.
+const NODE_SIZE: [f64; 2] = [320.0, 230.0];
 /// The side of the icon of a technology.
 const ICON: f64 = 24.0;
-const FONT: i64 = 5;
+pub(super) const FONT: i64 = 5;
 /// What's left and right of the text in a tag and the like, and how far these are from each other.
 const PILL: f64 = 8.0;
 const BETWEEN: f64 = 6.0;
 /// What the app itself keeps besides the fields of a placement or an edge.
 pub(super) const OWN: [&str; 3] = ["groupIds", "frameId", "locked"];
-const INK: &str = "#1e1e1e";
-const FAINT: &str = "#495057";
+pub(super) const INK: &str = "#1e1e1e";
+pub(super) const FAINT: &str = "#495057";
 /// The middle, but not quite, so that it's never treated as a corner.
 const MIDDLE: Pt = [0.5001, 0.5001];
 
 /// The size an object gets at first.
 pub fn first_size(kind: ObjectKind) -> [f64; 2] {
-    if kind == ObjectKind::Group { GROUP_SIZE } else { SIZE }
+    match kind {
+        ObjectKind::Group => GROUP_SIZE,
+        ObjectKind::Node => NODE_SIZE,
+        _ => SIZE,
+    }
 }
 
-/// Stroke and background of an object, as long as a diagram has no other.
+/// Stroke and background of an object, as long as a diagram has no other. An instance has those of what it's of, which is for the
+/// caller to give.
 pub fn colors(o: &Object) -> (&'static str, &'static str) {
     if o.external {
         return ("#868e96", "#e9ecef");
@@ -49,27 +59,60 @@ pub fn colors(o: &Object) -> (&'static str, &'static str) {
         ObjectKind::App => ("#6741d9", "#d0bfff"),
         ObjectKind::Store => ("#2f9e44", "#b2f2bb"),
         ObjectKind::Component => ("#e67700", "#ffec99"),
+        ObjectKind::Code => ("#0c8599", "#99e9f2"),
+        ObjectKind::Infrastructure => ("#c2255c", "#fcc2d7"),
         ObjectKind::Group => ("#868e96", "transparent"),
-        ObjectKind::System | ObjectKind::Root => ("#1971c2", "#a5d8ff"),
+        ObjectKind::Node => ("#495057", "transparent"),
+        ObjectKind::System | ObjectKind::Root | ObjectKind::Instance => ("#1971c2", "#a5d8ff"),
     }
 }
 
-/// What people call a kind.
-pub fn kind_name(o: &Object) -> &'static str {
-    match (o.kind, o.external) {
-        (ObjectKind::Actor, false) => "Actor",
-        (ObjectKind::Actor, true) => "External actor",
-        (ObjectKind::System, false) => "System",
-        (ObjectKind::System, true) => "External system",
-        (ObjectKind::App, false) => "App",
-        (ObjectKind::App, true) => "External app",
-        (ObjectKind::Store, false) => "Store",
-        (ObjectKind::Store, true) => "External store",
-        (ObjectKind::Component, false) => "Component",
-        (ObjectKind::Component, true) => "External component",
-        (ObjectKind::Group, _) => "Group",
-        (ObjectKind::Root, _) => "Domain",
+fn outside(external: bool, word: &str) -> String {
+    match external {
+        // short forms such as API stay as they are
+        true if word.chars().nth(1).is_some_and(char::is_uppercase) => format!("External {word}"),
+        true => format!("External {}", word[..1].to_lowercase() + &word[1..]),
+        false => word.into(),
     }
+}
+
+/// What people call a kind, such as "External system" or "Container instance".
+pub fn kind_name(m: &Model, o: &Object) -> String {
+    let of = m.meant(o);
+    let word = kind_title(of.kind, m.words());
+    let external = of.external && !matches!(of.kind, ObjectKind::Group | ObjectKind::Root);
+    let one = outside(external, &word);
+    if o.kind == ObjectKind::Instance && of.kind != ObjectKind::Instance { format!("{one} instance") } else { one }
+}
+
+/// The same with what kind of an app or a store it is, such as "Web app". C4 has its own word before that.
+pub fn type_name(m: &Model, o: &Object) -> String {
+    let of = m.meant(o);
+    let Some(s) = of.subtype.filter(|s| !is_vague(Some(*s))) else { return kind_name(m, o) };
+    if m.words() == Words::C4 && !matches!(of.kind, ObjectKind::Code | ObjectKind::Node | ObjectKind::Infrastructure) {
+        return format!("{}: {}", kind_name(m, o), s.name());
+    }
+    let one = outside(of.external, s.name());
+    if o.kind == ObjectKind::Instance { format!("{one} instance") } else { one }
+}
+
+/// What's in brackets below a name: what it is, and what it's made with.
+pub(super) fn type_line(m: &Model, o: &Object) -> String {
+    let of = m.meant(o);
+    let tech: Vec<&str> = of.technologies.iter().filter_map(|t| Some(m.technologies.get(t)?.name.as_str())).collect();
+    let what = type_name(m, o);
+    let apart = if what.contains(": ") { ", " } else { ": " };
+    let line = if tech.is_empty() { what } else { format!("{what}{apart}{}", tech.join(", ")) };
+    match o.count.filter(|c| *c > 1 && o.kind == ObjectKind::Node) {
+        Some(c) => format!("[{line}] ×{c}"),
+        None => format!("[{line}]"),
+    }
+}
+
+/// How wide a frame has to be for its name, with what it is beside that.
+pub(super) fn title_width(m: &Model, o: &Object) -> f64 {
+    let mark = status_mark(o.status).map_or(0.0, |s| text::measure(FONT, 12.0, 1.25, s.0).0 + 2.0 * PILL + 14.0);
+    text::measure(FONT, 20.0, 1.25, &o.name).0 + 8.0 + text::measure(FONT, 13.0, 1.25, &type_line(m, o)).0 + 34.0 + mark
 }
 
 /// How a status is shown: its name and colours, or nothing if it's live.
@@ -140,14 +183,14 @@ fn number(s: &str) -> i64 {
     (h.finish() % (i32::MAX as u64 - 1)) as i64 + 1
 }
 
-fn element(kind: Kind, id: Id, mark: Value) -> Element {
+pub(super) fn element(kind: Kind, id: Id, mark: Value) -> Element {
     let n = number(&id);
     let mut e = Element { id, kind, seed: n, version_nonce: n, ..Default::default() };
     e.set_custom(KEY, mark);
     e
 }
 
-fn label(id: Id, s: &str, size: f64, mark: Value) -> Element {
+pub(super) fn label(id: Id, s: &str, size: f64, mark: Value) -> Element {
     let mut t = element(Kind::Text, id, mark);
     (t.text, t.original_text) = (Some(s.into()), Some(s.into()));
     t.font_size = Some(size);
@@ -184,14 +227,19 @@ fn styled(e: &mut Element, s: &Option<Style>) {
     }
 }
 
-fn node(o: &Object, p: &Placement) -> [Element; 2] {
+fn node(m: &Model, o: &Object, p: &Placement) -> [Element; 2] {
     let mut r = element(Kind::Rectangle, p.id.clone(), json!({ "placement": p.id, "object": o.id }));
     (r.x, r.y, r.width, r.height) = (p.x, p.y, p.width, p.height);
-    let (stroke, background) = colors(o);
+    let (stroke, background) = colors(m.meant(o));
     (r.stroke_color, r.background_color) = (stroke.into(), background.into());
+    // nodes have the colour of their environment, to tell one from the other at a glance
+    let place = m.environments.get(&o.domain).filter(|e| o.kind == ObjectKind::Node && !e.color.is_empty());
+    if let Some(e) = place {
+        r.stroke_color = e.color.clone();
+    }
     r.roundness = Some(Roundness { kind: 3, value: None });
-    let open = p.inside.as_ref().is_some_and(|i| i.open);
-    if o.status == Status::Future || o.kind == ObjectKind::Group {
+    let open = p.inside.as_ref().is_some_and(|i| i.open) || o.kind == ObjectKind::Node;
+    if o.status == Status::Future || m.meant(o).status == Status::Future || o.kind == ObjectKind::Group {
         r.stroke_style = "dashed".into();
     }
     if open {
@@ -233,7 +281,7 @@ fn glyph(k: ObjectKind) -> (&'static [&'static [Pt]], &'static [[f64; 4]]) {
             &[&[[5.0, 1.0], [19.0, 1.0], [19.0, 19.0], [5.0, 19.0], [5.0, 1.0]], &[[1.0, 5.0], [8.0, 5.0], [8.0, 8.0], [1.0, 8.0], [1.0, 5.0]], &[[1.0, 12.0], [8.0, 12.0], [8.0, 15.0], [1.0, 15.0], [1.0, 12.0]]],
             &[],
         ),
-        ObjectKind::Group | ObjectKind::Root => (&[], &[]),
+        _ => (&[], &[]),
     }
 }
 
@@ -253,7 +301,7 @@ fn cut(s: &str, size: f64, width: f64, lines: usize) -> String {
 }
 
 /// A short text on a coloured ground, for the box or line `of`. Gives its width.
-fn pill(out: &mut Vec<Element>, of: &str, role: &str, s: &str, (ink, fill): (&str, &str), at: Pt, right: bool) -> f64 {
+pub(super) fn pill(out: &mut Vec<Element>, of: &str, role: &str, s: &str, (ink, fill): (&str, &str), at: Pt, right: bool) -> f64 {
     let (w, h) = text::measure(FONT, 12.0, 1.25, s);
     let x = if right { at[0] - w - 2.0 * PILL } else { at[0] };
     let mark = |role: &str| json!({ "of": of, "role": role });
@@ -308,7 +356,33 @@ fn technology(icon: &technologies::Icon, of: &str, at: Pt) -> Vec<Element> {
     }
 }
 
-/// What's shown on a connection besides its name: what it goes through, its technologies and its tags, in rows below.
+/// How large the mark is that says what kind of a connection a line is.
+pub(super) const MARK: f64 = 22.0;
+
+/// A round mark with an icon in it, around a place.
+pub(super) fn relation_mark(r: super::Relation, of: &str, at: Pt) -> Vec<Element> {
+    let new = |kind: Kind, role: &str| {
+        let mut e = element(kind, format!("{of}-{role}"), json!({ "of": of, "role": role }));
+        (e.stroke_width, e.roughness, e.stroke_color) = (1.0, 0.0, FAINT.into());
+        e
+    };
+    let mut round = new(Kind::Ellipse, "relation");
+    [round.x, round.y] = [at[0] - MARK / 2.0, at[1] - MARK / 2.0];
+    (round.width, round.height) = (MARK, MARK);
+    (round.background_color, round.fill_style) = ("#ffffff".into(), "solid".into());
+    let mut out = vec![round];
+    let k = 0.62;
+    for (i, l) in forms::lines_of(r.path()).iter().enumerate() {
+        let mut e = new(Kind::Line, &format!("relation{i}"));
+        set_global_points(&mut e, &l.iter().map(|p| add(at, mul(sub(*p, [10.0, 10.0]), k))).collect::<Vec<_>>());
+        e.stroke_width = 1.3;
+        out.push(e);
+    }
+    out
+}
+
+/// What's shown on a connection besides its name: what kind it is next to that, and what it goes through, its technologies and
+/// its tags in rows below.
 fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) -> Vec<Element> {
     let mut rows: Vec<Vec<(String, String, String, String)>> = vec![];
     if a.custom(KEY).and_then(|k| k.get("lower")).is_some() {
@@ -316,7 +390,7 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
         rows.push(vec![("ends".into(), format!("{} to {}", ends[0], ends[1]), FAINT.into(), "#ffffff".into())]);
     }
     if let Some(v) = c.via.as_ref().and_then(|v| m.objects.get(v)) {
-        let (ink, fill) = colors(v);
+        let (ink, fill) = colors(m.meant(v));
         rows.push(vec![("via".into(), format!("via {}", v.name), ink.into(), fill.into())]);
     }
     let tech: Vec<&str> = c.technologies.iter().filter_map(|t| Some(m.technologies.get(t)?.name.as_str())).collect();
@@ -329,7 +403,7 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
     };
     let tags: Vec<_> = c.tags.iter().filter_map(|t| m.tags.get(t)).enumerate().map(tag).collect();
     rows.extend((!tags.is_empty()).then_some(tags));
-    if rows.is_empty() {
+    if rows.is_empty() && c.relation.is_none() {
         return vec![];
     }
     let (mid, mut y) = match name {
@@ -340,6 +414,18 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
         }
     };
     let mut out = vec![];
+    if let Some(r) = c.relation {
+        let at = match name {
+            Some(n) => [n.x - MARK / 2.0 - 4.0, n.y + n.height / 2.0],
+            None => {
+                // the rows make room for it
+                let at = [mid, y + 10.0];
+                y = at[1] + MARK / 2.0 + 3.0;
+                at
+            }
+        };
+        out.extend(relation_mark(r, &a.id, at));
+    }
     for row in rows {
         let width: f64 = row.iter().map(|r| text::measure(FONT, 12.0, 1.25, &r.1).0 + 2.0 * PILL + BETWEEN).sum::<f64>() - BETWEEN;
         let mut x = mid - width / 2.0;
@@ -352,6 +438,19 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
         (e.locked, e.opacity) = (true, a.opacity);
     }
     out
+}
+
+/// What an instance has of a list, and what the thing has that it's an instance of. For all else that's the same one.
+fn all_of<'a>(o: &'a Object, of: &'a Object, list: impl Fn(&'a Object) -> &'a Vec<Id>) -> Vec<&'a Id> {
+    let own = list(o);
+    let more = if o.kind == ObjectKind::Instance { &list(of)[..] } else { &[] };
+    own.iter().chain(more.iter().filter(|t| !own.contains(t))).collect()
+}
+
+/// The domain of an object that isn't in the one the diagram is about.
+fn elsewhere<'a>(m: &'a Model, d: &Diagram, o: &Object) -> Option<&'a str> {
+    let here = &m.objects.get(&d.scope)?.domain;
+    m.domains.get(&o.domain).filter(|x| x.id != *here).map(|x| x.name.as_str())
 }
 
 /// What's shown on an object besides its name. Can't be selected, and follows it.
@@ -380,36 +479,50 @@ fn details(m: &Model, files: &Files, o: &Object, has_inside: bool, r: &Element, 
     let curve = crate::shape::corner_radius(r.width.min(r.height), r);
     let (side, low) = (10.0 + curve * 0.25, 8.0 + curve * 0.0625);
     let lowest = bottom - low - 19.0;
+    if let Some(s) = r.custom(KEY).and_then(|k| k.get("elsewhere")?.as_str()) {
+        // above it, as everything inside is about the object itself
+        let s = format!("in {}", cut(s, 12.0, inner, 1));
+        out.push(text_at("domain", &s, 12.0, FAINT, &|_, h| [r.x + side, r.y - h - 8.0]));
+    }
     // a frame has its name in the corner
     let frame = name.vertical_align.as_deref() == Some("top");
     if frame && o.kind != ObjectKind::Group {
         let at = [name.x + name.width + 8.0, name.y + name.height - 21.0];
-        out.push(text_at("type", &format!("[{}]", kind_name(o)), 13.0, FAINT, &|_, _| at));
+        let what = if o.kind == ObjectKind::Node { type_line(m, o) } else { format!("[{}]", type_name(m, o)) };
+        out.push(text_at("type", &what, 13.0, FAINT, &|_, _| at));
+        if let Some((s, ink, fill)) = status_mark(o.status).filter(|_| o.kind == ObjectKind::Node) {
+            pill(&mut out, &r.id, "status", s, (ink, fill), [r.x + r.width - side, r.y + low], true);
+        }
         return out.into_iter().map(finish).collect();
     }
+    // an instance shows what it's an instance of, with what's said about itself there first
+    let of = m.meant(o);
+    let form = of.subtype.map(|s| forms::form(s, [r.x, r.y, r.width, r.height], curve)).unwrap_or_default();
     if !frame {
-        let tech: Vec<&str> = o.technologies.iter().filter_map(|t| Some(m.technologies.get(t)?.name.as_str())).collect();
-        let kind = match tech[..] {
-            [] => format!("[{}]", kind_name(o)),
-            _ => format!("[{}: {}]", kind_name(o), tech.join(", ")),
-        };
+        let caption = if o.caption.trim().is_empty() { &of.caption } else { &o.caption };
+        // it's in the middle, so what takes room at one side takes it at both
+        let taken = form.sides[0].max(form.sides[1]);
+        let inner = if taken > 0.0 { (r.width - 2.0 * (taken + 4.0)).max(20.0) } else { inner };
         let y = name.y + name.height;
-        let kind = text_at("type", &cut(&kind, 13.0, inner, 1), 13.0, FAINT, &|w, _| [mid - w / 2.0, y + 1.0]);
+        let kind = text_at("type", &cut(&type_line(m, o), 13.0, inner, 1), 13.0, FAINT, &|w, _| [mid - w / 2.0, y + 1.0]);
         let y = kind.y + kind.height + 3.0;
         out.push(kind);
         // the lowest row is for tags
-        let tags = !o.tags.is_empty() || !o.teams.is_empty();
+        let tags = !all_of(o, of, |o| &o.tags).is_empty() || !all_of(o, of, |o| &o.teams).is_empty();
         let room = bottom - y - if tags { low + 20.0 } else { 8.0 };
         let lines = (room / (14.0 * 1.25)).floor();
-        if !o.caption.trim().is_empty() && lines >= 1.0 {
-            let s = cut(&o.caption, 14.0, inner, lines as usize);
+        if !caption.trim().is_empty() && lines >= 1.0 {
+            let s = cut(caption, 14.0, inner, lines as usize);
             out.push(text_at("caption", &s, 14.0, INK, &|w, _| [mid - w / 2.0, y]));
         }
     }
-    let at = [r.x + 10.0 + curve * 0.15, r.y + 10.0 + curve * 0.1];
-    let icon = technologies::shown_on(m, o).filter(|_| o.kind != ObjectKind::Group).and_then(|t| technologies::icon(t, files));
+    let down = if form.top > 0.0 { form.top + 6.0 } else { 10.0 + curve * 0.1 };
+    let at = [r.x + 10.0 + curve * 0.15 + form.sides[0], r.y + down];
+    let icon = technologies::shown_on(m, of).filter(|_| o.kind != ObjectKind::Group).and_then(|t| technologies::icon(t, files));
     out.extend(icon.iter().flat_map(|i| technology(i, &r.id, at)));
-    let (lines, rounds) = if icon.is_none() { glyph(o.kind) } else { (&[][..], &[][..]) };
+    // the type has an icon of its own, next to that of the technology
+    let path = of.subtype.map(path_of).filter(|_| o.kind != ObjectKind::Group).or_else(|| Some(kind_path(of.kind)).filter(|p| !p.is_empty() && icon.is_none()));
+    let (lines, rounds) = if icon.is_none() && path.is_none() { glyph(of.kind) } else { (&[][..], &[][..]) };
     let k = 0.9;
     let thin = |e: &mut Element| {
         (e.stroke_width, e.roughness) = (1.5, 0.0);
@@ -430,12 +543,36 @@ fn details(m: &Model, files: &Files, o: &Object, has_inside: bool, r: &Element, 
         thin(&mut e);
         out.push(e);
     }
-    if let Some((s, ink, fill)) = status_mark(o.status) {
-        pill(&mut out, &r.id, "status", s, (ink, fill), [r.x + r.width - side, r.y + low], true);
+    let beside = if icon.is_some() { ICON + 7.0 } else { 0.0 };
+    for (i, l) in path.map(forms::lines_of).iter().flat_map(|l| l.iter()).enumerate() {
+        let role = format!("kind{i}");
+        let mut e = element(Kind::Line, id(&role), mark(&role));
+        set_global_points(&mut e, &l.iter().map(|p| add(add(at, [beside, 2.0]), mul(*p, k))).collect::<Vec<_>>());
+        thin(&mut e);
+        out.push(e);
+    }
+    for (i, l) in form.lines.iter().enumerate() {
+        let role = format!("form{i}");
+        let mut e = element(Kind::Line, id(&role), mark(&role));
+        set_global_points(&mut e, l);
+        thin(&mut e);
+        // it's a part of the outline
+        (e.stroke_width, e.stroke_style) = (r.stroke_width.min(2.0), r.stroke_style.clone());
+        out.push(e);
+    }
+    let (from_left, side) = (side + form.sides[0], side + form.sides[1]);
+    let high = r.y + if form.top > 0.0 { form.top + 6.0 } else { low };
+    let mut corner = r.x + r.width - side;
+    if let Some((s, ink, fill)) = status_mark(o.status).or_else(|| status_mark(of.status)) {
+        corner -= pill(&mut out, &r.id, "status", s, (ink, fill), [corner, high], true) + BETWEEN;
+    }
+    if let Some(c) = o.count.filter(|c| *c > 1) {
+        pill(&mut out, &r.id, "count", &format!("×{c}"), (INK, "#ffffff"), [corner, high], true);
     }
     // tags from the left and teams from the right, and how many there's no room for. The way into it is at the right of these
-    let (mut x, mut end) = (r.x + side, r.x + r.width - if has_inside && o.kind.level_inside().is_some() { side + 42.0 } else { side });
-    let (tags, teams): (Vec<_>, Vec<_>) = (o.tags.iter().filter_map(|t| m.tags.get(t)).collect(), o.teams.iter().filter_map(|t| m.teams.get(t)).collect());
+    let (mut x, mut end) = (r.x + from_left, r.x + r.width - if has_inside && of.kind.level_inside().is_some() { side + 42.0 } else { side });
+    let (tags, teams) = (all_of(o, of, |o| &o.tags), all_of(o, of, |o| &o.teams));
+    let (tags, teams): (Vec<_>, Vec<_>) = (tags.into_iter().filter_map(|t| m.tags.get(t)).collect(), teams.into_iter().filter_map(|t| m.teams.get(t)).collect());
     let width = |s: &str| text::measure(FONT, 12.0, 1.25, s).0 + 2.0 * PILL + BETWEEN;
     let all: f64 = tags.iter().map(|t| width(&t.name)).chain(teams.iter().map(|t| width(&t.name))).sum();
     let mut room = end - x + BETWEEN - if all > end - x + BETWEEN { width("+9") } else { 0.0 };
@@ -566,11 +703,51 @@ fn from_the_back<'a>(m: &Model, d: &'a Diagram) -> Vec<&'a Placement> {
 
 /// The elements that show a diagram. The same diagram always gives the same ones.
 pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
+    project_as(m, d, files, &Overlay::default())
+}
+
+/// The same with a key that also tells of what's in focus, and of nothing that's hidden.
+pub fn project_as(m: &Model, d: &Diagram, files: &Files, look: &Overlay) -> Scene {
+    let mut s = projected(m, d, files);
+    if look.by_owner {
+        super::ownership::paint(m, d, &mut s.elements, &stands_with);
+    }
+    if let Some(k) = &d.key {
+        s.elements.extend(super::key::elements(m, d, look, [k.x, k.y]).into_iter().map(|mut e| {
+            (e.version, e.version_nonce, e.updated) = (1, e.seed, 1);
+            Arc::new(e)
+        }));
+    }
+    s
+}
+
+/// Only the key of a diagram, for a picture.
+pub fn key_of(m: &Model, d: &Diagram, look: &Overlay, keep_marks: bool) -> Vec<Arc<Element>> {
+    let Some(k) = &d.key else { return vec![] };
+    let own = super::key::elements(m, d, look, [k.x, k.y]).into_iter().map(|mut e| {
+        e.locked = false;
+        if !keep_marks {
+            e.forget_custom(KEY);
+        }
+        Arc::new(e)
+    });
+    own.collect()
+}
+
+fn projected(m: &Model, d: &Diagram, files: &Files) -> Scene {
     let mut all: Vec<Element> = d.under.clone();
     let members = members(m, d);
     for p in from_the_back(m, d) {
         if let Some(o) = m.objects.get(&p.object) {
-            let mut n = node(o, p);
+            let mut n = node(m, o, p);
+            // what's in something that says so needn't say it again, and groups only hold others together
+            let told = |f: &Id| d.placements.get(f).and_then(|f| m.objects.get(&f.object)).is_some_and(|f| f.kind != ObjectKind::Group && f.domain == o.domain);
+            let inside = members.iter().any(|(f, i)| i.contains(&p.id) && told(f));
+            if let Some(name) = elsewhere(m, d, o).filter(|_| !inside && o.kind != ObjectKind::Group) {
+                let mut mark = n[0].custom(KEY).cloned().unwrap_or_default();
+                mark["elsewhere"] = json!(name);
+                n[0].set_custom(KEY, mark);
+            }
             let within: Vec<&Id> = members.iter().filter(|(_, i)| i.contains(&p.id)).map(|(b, _)| b).collect();
             if !within.is_empty() {
                 let mut mark = n[0].custom(KEY).cloned().unwrap_or_default();
@@ -658,7 +835,8 @@ pub fn dress(m: &Model, files: &Files, all: &[Arc<Element>]) -> Vec<Arc<Element>
     let inside: HashSet<&Id> = m.objects.values().filter_map(|o| o.parent.as_ref()).chain(m.diagrams.values().map(|d| &d.scope)).collect();
     let mut out = Vec::with_capacity(all.len() + 16);
     let mut waiting: Vec<Arc<Element>> = vec![];
-    for e in all.iter().filter(|e| e.part_of().is_none() || part(e).is_none()) {
+    let is_key = |e: &Element| e.id == KEY_ID || e.part_of() == Some(KEY_ID);
+    for e in all.iter().filter(|e| !is_key(e) && (e.part_of().is_none() || part(e).is_none())) {
         let own = matches!(part(e), Some(Part::Other));
         if !own {
             out.append(&mut waiting);
@@ -671,7 +849,7 @@ pub fn dress(m: &Model, files: &Files, all: &[Arc<Element>]) -> Vec<Arc<Element>
         if let Some(Part::Node { object, .. }) = part(e)
             && let (Some(o), Some(name)) = (m.objects.get(&object), names.get(e.id.as_str()))
         {
-            waiting = details(m, files, o, inside.contains(&o.id), e, name).into_iter().map(Arc::new).collect();
+            waiting = details(m, files, o, inside.contains(&m.meant(o).id), e, name).into_iter().map(Arc::new).collect();
         }
         if let Some(Part::Edge { connection, .. }) = part(e)
             && let Some(c) = m.connections.get(&connection)
@@ -680,6 +858,7 @@ pub fn dress(m: &Model, files: &Files, all: &[Arc<Element>]) -> Vec<Arc<Element>
         }
     }
     out.append(&mut waiting);
+    out.extend(super::key::carried(all));
     out
 }
 
@@ -844,6 +1023,9 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
         if a.as_deref() != Some(&b) {
             if b.is_empty() {
                 out.refused = Some("An object needs a name.".into());
+            } else if m.objects.get(&object).is_some_and(|o| o.kind == ObjectKind::Instance) {
+                let of = m.objects.get(&object).map(|o| o.name.clone()).unwrap_or_default();
+                out.refused = Some(format!("This is an instance of “{of}”. Rename that to rename all of them."));
             } else {
                 out.commands.push(Command::Patch { kind: Records::Object, id: object, fields: map(json!({ "name": b })) });
                 // the box may have grown for it
@@ -976,6 +1158,21 @@ pub fn absorb(m: &Model, d: &Diagram, was: &Scene, now: &Scene) -> Absorbed {
         }
         if !c.is_empty() {
             out.commands.push(Command::Patch { kind: Records::Connection, id: connection, fields: c });
+        }
+    }
+
+    // the key
+    if let Some(e) = was.elements.iter().find(|e| e.id == KEY_ID && part(e).is_some()) {
+        match new.get(KEY_ID) {
+            None => {
+                fields.insert("key".into(), Value::Null);
+                say("Take the key off", &mut label);
+            }
+            Some(n) if far(e.x, n.x) || far(e.y, n.y) => {
+                fields.insert("key".into(), json!({ "x": n.x.round(), "y": n.y.round() }));
+                say("Move the key", &mut label);
+            }
+            _ => {}
         }
     }
 

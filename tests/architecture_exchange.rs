@@ -131,7 +131,7 @@ fn mistakes_are_told_with_their_place() {
     issue(&with("caption: Sells", "captoin: Sells"), "objects[1]", "captoin");
     issue(&with("id: bank\n    name", "id: shop\n    name"), "objects[3].id", "twice");
     issue(&with("name: Bank", "name: Shop\n    domain: commerce"), "", "twice");
-    issue(&with("version: 1", "version: 2"), "version", "newer");
+    issue(&with("version: 1", "version: 3"), "version", "newer");
     issue(&with("excalipanel-model", "something"), "format", "excalipanel-model");
     issue("{ \"format\": ", "", "valid JSON");
     issue("a: [1, 2", "", "valid YAML");
@@ -373,7 +373,7 @@ fn icepanel_files_are_read_as_far_as_known() {
     assert_eq!((line("Pays").direction, line("Talks").direction, line("Knows").direction), (Direction::Outgoing, Direction::Both, Direction::None));
     let left = |k: &str| i.skipped.iter().find(|s| s.0 == k).map(|s| s.1);
     assert_eq!((left("diagrams"), left("flows")), (Some(2), Some(1)), "there's no layout");
-    assert_eq!((left("modelObjects.icon"), left("links without an address"), left("technologies that aren't in the file")), (Some(1), Some(1), Some(1)));
+    assert_eq!((left("icons that aren't of a technology"), left("links without an address"), left(ONLY_IDS)), (Some(1), Some(1), Some(1)));
     // files for its import are something else
     let i = read(&m, include_str!("data/architecture/exchange/icepanel-import.yaml"), Known::Update);
     let n = apply(&m, &i);

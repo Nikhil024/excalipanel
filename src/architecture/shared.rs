@@ -465,6 +465,9 @@ pub fn taking_back(m: &Model, set: &ChangeSet, again: bool) -> Vec<Command> {
         if c.kind == Kind::Object {
             fields.remove("parent");
             fields.remove("domain");
+            if matches!(&now, Record::Object(o) if o.kind == super::ObjectKind::Instance) {
+                fields.remove("name");
+            }
         }
         if !fields.is_empty() {
             out.push(Command::Patch { kind: c.kind, id: c.id.clone(), fields });

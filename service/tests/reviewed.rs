@@ -376,6 +376,8 @@ fn a_deleted_landscape_is_got_back() {
     let c = company("r17");
     c.s.pass(1000);
     assert_eq!(c.ann.send("DELETE", &format!("/landscapes/{}", c.l), None).status, 204);
-    let r = excalipanel_service::backups::as_it_was(&c.s.data.join("server.db"), None, &c.l, START + 500);
+    let at = c.s.data.join("copy.db");
+    std::fs::write(&at, c.s.kept()).unwrap();
+    let r = excalipanel_service::backups::as_it_was(&at, None, &c.l, START + 500);
     assert!(r.is_ok(), "{:?}", r.err());
 }

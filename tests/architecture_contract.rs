@@ -23,7 +23,7 @@ fn two_views() -> String {
     text("tests/data/architecture/two-views.excalipanel")
 }
 
-/// Checks JSON against the part of JSON Schema that schema-1.json uses.
+/// Checks JSON against the part of JSON Schema that the schemas use.
 struct Checker {
     schema: Value,
     /// Whether a property that isn't in the schema is an error, unless it's called `later`.
@@ -35,7 +35,10 @@ struct Checker {
 
 impl Checker {
     fn new(strict: bool) -> Self {
-        let schema = value(&text("docs/architecture/schema-1.json"));
+        Self::of(1, strict)
+    }
+    fn of(version: u64, strict: bool) -> Self {
+        let schema = value(&text(&format!("docs/architecture/schema-{version}.json")));
         Checker { schema, strict, seen: BTreeSet::new(), errors: vec![] }
     }
     fn run(mut self, v: &Value) -> Self {
@@ -114,9 +117,10 @@ impl Checker {
     }
 }
 
+/// Checks it against the version of the schema that it says it has.
 #[track_caller]
 fn agrees(v: &Value, strict: bool) {
-    let c = Checker::new(strict).run(v);
+    let c = Checker::of(v["schema"].as_u64().unwrap(), strict).run(v);
     assert!(c.errors.is_empty(), "{:#?}", c.errors);
 }
 
@@ -205,6 +209,9 @@ fn full_model() -> Model {
         id: s("shop"),
         name: s("Shop"),
         kind: ObjectKind::App,
+        subtype: Some(Subtype::WebApp),
+        of: id("bank"),
+        count: Some(2),
         parent: id("root"),
         domain: s("d"),
         external: true,
@@ -233,6 +240,7 @@ fn full_model() -> Model {
         to: s("bank"),
         via: id("queue"),
         direction: Direction::Both,
+        relation: Some(Relation::Calls),
         status: Status::Deprecated,
         description: s("Text"),
         links: links(),
@@ -292,6 +300,7 @@ fn full_model() -> Model {
         description: s("Text"),
         level: Level::App,
         scope: s("shop"),
+        environment: id("live"),
         group: id("dg"),
         order: 1.5,
         placements: map([(s("p"), placement)]),
@@ -299,6 +308,7 @@ fn full_model() -> Model {
         drawing: drawn("freedraw"),
         under: drawn("something-new"),
         background: Some(s("#fff9db")),
+        key: Some(KeyPlace { x: 1.0, y: 2.5, extra: later() }),
         camera: Some(Camera { scroll: [1.0, 2.0], zoom: 0.5, extra: later() }),
         landings: map([(s("shop"), s("dia"))]),
         created: 1,
@@ -367,6 +377,12 @@ fn full_model() -> Model {
         name: s("Landscape"),
         description: s("Text"),
         default_domain: id("d"),
+        words: Words::C4,
+        checks: findings::Checks {
+            limits: [("many-in".to_string(), 9)].into(),
+            notes: [("ring:shop".to_string(), findings::Note { team: id("team"), left: Some(findings::Left { reason: s("Fine"), author: s("Ann"), time: 1, extra: later() }), about: vec![s("shop")], extra: later() })].into(),
+            extra: later(),
+        },
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -376,16 +392,30 @@ fn full_model() -> Model {
     let tag =
         Tag { id: s("t"), name: s("High"), group: s("tg"), color: s("#e03131"), order: 1.0, extra: later() };
     let technology = Technology {
+        docs: "https://docs.example.com".into(),
+        news: "https://example.com/news".into(),
         id: s("rust"),
         name: s("Rust"),
         description: s("Text"),
         url: s("https://example.com"),
         icon: s("picture"),
         custom: true,
+        area: Some(radar::Area::Data),
+        verdict: Some(radar::Verdict { ring: radar::Ring::Hold, reason: s("Slow"), author: s("Ann"), time: 1, extra: later() }),
         extra: extra.clone(),
     };
     let team =
         Team { id: s("team"), name: s("Payments"), color: s("#2f9e44"), description: s("Text"), extra: later() };
+    let environment = Environment {
+        id: s("live"),
+        name: s("Live"),
+        description: s("Text"),
+        color: s("#2f9e44"),
+        order: 1.0,
+        created: 1,
+        updated: 2,
+        extra: later(),
+    };
     fn one<T>(id: &str, v: T) -> Shared<T> {
         BTreeMap::from([(id.into(), Arc::new(v))]).into()
     }
@@ -402,6 +432,7 @@ fn full_model() -> Model {
         technologies: one("rust", technology),
         teams: one("team", team),
         decisions: one("adr", decision),
+        environments: one("live", environment),
         extra,
     }
 }
@@ -472,11 +503,11 @@ fn full_project() -> Project {
 fn every_field_is_in_the_schema_and_survives() {
     let p = full_project();
     let v = value(&p.to_file());
-    let c = Checker::new(true).run(&v);
+    let c = Checker::of(2, true).run(&v);
     assert!(c.errors.is_empty(), "{:#?}", c.errors);
 
     // the schema has nothing that isn't written, and all records can hold what's unknown
-    let schema = value(&text("docs/architecture/schema-1.json"));
+    let schema = value(&text("docs/architecture/schema-2.json"));
     let mut defs = schema["$defs"].as_object().unwrap().clone();
     defs.insert("project".into(), schema);
     for (name, def) in &defs {
@@ -515,8 +546,8 @@ fn defaults_are_left_out() {
 #[test]
 fn newer_schemas_are_refused() {
     let mut v = value(&two_views());
-    v["schema"] = json!(2);
-    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(2));
+    v["schema"] = json!(SCHEMA + 1);
+    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(3));
     // also if nothing else in it makes sense to this version
     let odd = r#"{"schema": 7, "model": [], "type": "excalipanel"}"#;
     assert_eq!(Project::parse(odd).unwrap_err(), ReadError::Newer(7));
@@ -524,6 +555,37 @@ fn newer_schemas_are_refused() {
         v["schema"] = bad;
         assert!(matches!(Project::parse(&v.to_string()), Err(ReadError::Malformed(_))), "{}", v["schema"]);
     }
+}
+
+/// The version that a project with a change to it is written as.
+fn written(change: impl FnOnce(&mut Model)) -> u64 {
+    let mut p = Project::parse(&two_views()).unwrap();
+    change(&mut p.model);
+    let v = value(&p.to_file());
+    agrees(&v, true);
+    v["schema"].as_u64().unwrap()
+}
+
+#[test]
+fn only_what_is_new_makes_a_file_of_the_next_schema() {
+    // apps of before still open what has nothing new in it
+    assert_eq!(written(|_| ()), 1);
+    assert_eq!(written(|m| Arc::make_mut(m.objects.get_mut("shop").unwrap()).caption = s("Sells")), 1);
+    // and say that they're too old for the rest, in place of losing it
+    assert_eq!(written(|m| Arc::make_mut(m.objects.get_mut("shop").unwrap()).kind = ObjectKind::Code), 2);
+    assert_eq!(written(|m| Arc::make_mut(m.objects.get_mut("shop").unwrap()).subtype = Some(Subtype::Api)), 2);
+    assert_eq!(written(|m| Arc::make_mut(&mut m.landscape).words = Words::C4), 2);
+    assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).key = Some(KeyPlace::default())), 2);
+    assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).level = Level::Landscape), 2);
+    assert_eq!(written(|m| drop(m.environments.insert(s("live"), Arc::new(Environment { id: s("live"), name: s("Live"), ..Default::default() })))), 2);
+    // what's only in a version or a proposal counts too
+    let mut p = Project::parse(&two_views()).unwrap();
+    let mut m = p.model.clone();
+    Arc::make_mut(&mut m.landscape).words = Words::C4;
+    p.versions.push(Version { id: s("v"), name: s("V"), notes: s(""), author: s(""), time: 0, revision: 0, model: Arc::new(m), extra: Map::new() });
+    assert_eq!(value(&p.to_file())["schema"], json!(2));
+    let again = Project::parse(&p.to_file()).unwrap();
+    assert_eq!(again.versions, p.versions);
 }
 
 #[test]
@@ -597,7 +659,7 @@ fn invalid_projects_say_what_to_expect() {
 #[test]
 fn any_record_can_be_taken_and_put_back() {
     let full = full_model();
-    let ids = ["land", "d", "shop", "c", "dia", "dg", "f", "tg", "t", "rust", "team", "adr"];
+    let ids = ["land", "d", "shop", "c", "dia", "dg", "f", "tg", "t", "rust", "team", "adr", "live"];
     assert_eq!(ids.len(), Kind::ALL.len());
     let mut m = Model::default();
     for (kind, id) in Kind::ALL.iter().zip(ids) {

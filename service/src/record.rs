@@ -3,7 +3,7 @@
 
 use crate::error::Result;
 use crate::new_id;
-use rusqlite::{Connection, OptionalExtension, params};
+use crate::sql::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 pub const TABLES: &str = "
@@ -20,7 +20,7 @@ pub fn add(t: &Connection, time: i64, kind: &str, worked: bool, details: &Value)
     Ok(())
 }
 
-fn read(r: &rusqlite::Row) -> rusqlite::Result<Value> {
+fn read(r: &crate::sql::Row) -> rusqlite::Result<Value> {
     let details: String = r.get(4)?;
     Ok(json!({ "id": r.get::<_, String>(0)?, "time": r.get::<_, i64>(1)?, "kind": r.get::<_, String>(2)?, "worked": r.get::<_, bool>(3)?, "details": serde_json::from_str::<Value>(&details).unwrap_or_default() }))
 }

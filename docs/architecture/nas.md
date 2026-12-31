@@ -3,8 +3,8 @@
 A Synology, a QNAP or any other computer that's always on can be the server for your landscapes. All of it stays there: nothing in this needs
 a cloud, a domain, or a port that's open to the internet.
 
-There are three small programs, each in a container: the server, one that keeps the connection encrypted (Caddy), and one that says who
-somebody is (Dex), so that you don't need Google or the like. A folder has all of what's kept.
+There are two small programs, each in a container: the server, and one that keeps the connection encrypted (Caddy). The server has [accounts of its own](accounts.md), so you don't need
+Google or the like. A folder has all of what's kept.
 
 ## What it needs
 
@@ -15,8 +15,8 @@ somebody is (Dex), so that you don't need Google or the like. A folder has all o
 
 ## Get the program
 
-There's an image once somebody has run **Actions > Server image** in this repository on GitHub, for both kinds of processors. Then it's fetched
-by itself. Until then, or if you'd rather build it yourself, do that on your computer, as it takes a NAS very long:
+It's fetched by itself, for both kinds of processors. **Actions > Server image** in this repository on GitHub makes a new image of what's there now. If you'd rather build it yourself, do that on
+your computer, as it takes a NAS very long:
 
 ```bash
 docker build --platform linux/amd64 -f service/Dockerfile -t excalipanel-server .
@@ -31,8 +31,9 @@ For an ARM processor it's `linux/arm64`. Copy the file to the NAS, have it read 
 
 ## Set it up
 
-1. Copy the folder `service/deploy/nas` to the NAS, for example to `/volume1/docker/excalipanel`
-2. Go there by SSH, and run `./excalipanel.sh setup`. It asks for the name, a port, and who you are. If it isn't allowed to use Docker, put `sudo` before it, along with who's to
+1. Go to the NAS by SSH, and make a folder for it, for example `/volume1/docker/excalipanel`. In there, get the files that it needs, or copy the folder `service/deploy/nas` to it:
+   `curl -fsSL https://github.com/Nikhil024/excalipanel/archive/refs/heads/main.tar.gz | tar xz --strip-components=4 excalipanel-main/service/deploy/nas`
+2. Run `./excalipanel.sh setup`. It asks for the name, a port, and who you are. If it isn't allowed to use Docker, put `sudo` before it, along with who's to
    own the files: `sudo PUID=1026 PGID=100 ./excalipanel.sh setup`. `id` tells these two numbers
 3. `./excalipanel.sh start`
 4. **Have your computers trust it.** `excalipanel-certificate.crt` is in the folder then. Copy it to each computer that's to use it:
@@ -50,10 +51,13 @@ The page of a landscape also has **Edit in the browser**, for a computer that do
 
 ### Others at home
 
-`./excalipanel.sh person` asks for a mail address, a name and a password, and they can sign in from then on. Then invite them on the page of your
+Make them an account on the page **This server**, or with `./excalipanel.sh person`, which asks for a mail address, a name and a password. Then invite them on the page of your
 organization, with the same address. No mail is sent unless you set `SMTP` and `MAIL_FROM` in `.env`: you get an address to pass on.
 
 The same command gives somebody a new password. `./excalipanel.sh remove <address>` takes somebody out.
+
+If you set it up before the server had accounts, it goes on with Dex as it did. `./excalipanel.sh accounts` does without that from then on: it makes a backup, gives everybody an account with all they had, and says an address for each of them
+to choose a password at.
 
 ## Backups
 
@@ -74,6 +78,16 @@ helps for backups that are somewhere else. To be safe if the NAS itself is stole
 - Or have a key service on another computer. See [encryption](encryption.md)
 
 **Keep a copy of the key somewhere else.** Without it nobody can ever read the data again, and nobody can help you with that.
+
+## Postgres
+
+**You don't need it.** The file that the data is in is faster, is one program less to look after, and is the only one that can be encrypted. If you want it anyway, such as to look into the data with your own tools: `./excalipanel.sh postgres` makes a backup, starts a Postgres
+that only the server can reach, moves everything there, and compares it. `data/server.db` stays as it was, and you can delete it once you're sure. `./excalipanel.sh file` goes back.
+
+- Its data is in `postgres/data`, and its password in `postgres/password`. Have `backups` copied somewhere else as before, and not `postgres`
+- Everything else stays as it is: `backup`, `rehearse`, `restore`, `update` and `encrypt`, which only encrypts backups then
+- `update` stays with version 16 of Postgres. For a newer one go back to the file, set `POSTGRES_IMAGE=postgres:17` in `.env`, put the folder `postgres` somewhere else, and move again
+- To go back to an older version of the server after an update, run `./excalipanel.sh server go-back` **before** you set `IMAGE` to it. [More about it](postgres.md)
 
 ## Updates
 
@@ -98,7 +112,7 @@ What was changed since the update is only in the file that it says it put aside.
 
 ## What it's been tried with
 
-`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, editing in a browser, a second person, a new password, taking somebody out, backups, encrypting, a restart, `update` with an image of one's own, and getting
-backups back from before and after it was encrypted. That was on Linux with Docker 29 and an Intel processor.
+`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, editing in a browser, a second person, a new password, taking somebody out, backups, encrypting, a restart, `update` with an image of one's own, getting
+backups back from before and after it was encrypted, and moving to Postgres and back. That was on Linux with Docker 29 and an Intel processor.
 
-**Not tried:** a real Synology or QNAP, ARM, `update` with an image from GitHub, going back to a version before, a key on a stick, and all ways from elsewhere. The service on GitHub that builds the image has never run yet.
+**Not tried:** a real Synology or QNAP, ARM, another Postgres than 16, `update` with an image from GitHub, going back to a version before, a key on a stick, and all ways from elsewhere. The service on GitHub that builds the image has never run yet.

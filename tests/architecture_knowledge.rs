@@ -219,8 +219,7 @@ fn links_lead_to_pages_and_files_and_nowhere_else() {
     assert_eq!(of(&h)[0], ("Code".to_string(), "https://github.com/acme/shop/tree/main/cart".to_string()));
     let ids: Vec<Id> = object(&h, "Cart").links.iter().map(|l| l.id.clone()).collect();
     shot(&mut h, "96-links");
-    // the component has its code without a level of its own
-    assert_eq!(object(&h, "Cart").kind.level_inside(), None);
+    // the component has its code without a diagram of it
     assert_eq!(model(&h).diagrams.len(), levels);
     // another name and place, with the same id
     push(&mut h, "Change Ticket");
@@ -440,6 +439,8 @@ fn objects_have_the_icon_of_a_technology() {
     assert_eq!((glyphs(&h), letters(&h).len()), (2, 0));
     select(&mut h, "Shop");
     find(&mut h, "Add a technology", "rust");
+    // it asks first, as a system isn't written in anything
+    push(&mut h, "Add it anyway");
     find(&mut h, "Add a technology", "apache kafka");
     find(&mut h, "Add a technology", "AWS Lambda");
     let o = object(&h, "Shop");
@@ -673,6 +674,7 @@ fn the_pages_fit_in_the_dark_and_when_small() {
     select(&mut h, "Shop");
     find(&mut h, "Add a tag", "Risk");
     find(&mut h, "Add a technology", "rust");
+    push(&mut h, "Add it anyway");
     h.state_mut().prefs.dark = true;
     h.run_steps(3);
     turn(&mut h, "Objects");

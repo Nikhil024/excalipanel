@@ -4,7 +4,7 @@
 //! What comes out is whole, whatever was chosen so far: something that can't be there next to what the other side did is
 //! taken back or out again, and that's a conflict too. So there's always a way to decide all of them.
 
-use super::{Change, Code, Decision, Draft, Error, Id, Kind, Model, Record, history, is_open, plain_name, run};
+use super::{Change, Code, Decision, Diagram, Draft, EdgeView, Error, Id, Kind, Level, Model, ObjectKind, Record, history, is_open, plain_name, run};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -70,7 +70,7 @@ fn inner(r: &Record) -> Map<String, Value> {
 /// Fields where the order means nothing, so both sides can add and take away.
 const SETS: [&str; 9] = ["tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts", "handles"];
 /// Fields that hold things by their id.
-const MAPS: [&str; 4] = ["placements", "edges", "landings", "labels"];
+const MAPS: [&str; 5] = ["placements", "edges", "landings", "labels", "checks"];
 /// They say when something was done, or what was in view, which isn't a change.
 const QUIET: [&str; 4] = ["updated", "created", "camera", "transitions"];
 
@@ -78,6 +78,8 @@ struct Fields<'a> {
     /// Whether lists are one thing each, and not put together of what both sides did.
     whole: bool,
     kind: Kind,
+    /// Whether it's an instance, whose name only follows another.
+    follows: bool,
     id: &'a str,
     choices: &'a Choices,
     conflicts: Vec<(Spot, Clash, Option<Side>)>,
@@ -145,7 +147,7 @@ impl Fields<'_> {
             let (b, d, l) = (base.get(k), draft.get(k), latest.get(k));
             let path = if at.is_empty() { k.clone() } else { format!("{at}.{k}") };
             let of = match () {
-                _ if at.is_empty() && QUIET.contains(&k.as_str()) => l.or(d).cloned(),
+                _ if at.is_empty() && (QUIET.contains(&k.as_str()) || self.follows && k == "name") => l.or(d).cloned(),
                 _ if d == b || d == l => l.cloned(),
                 _ if l == b => d.cloned(),
                 _ if !self.whole && at.is_empty() && SETS.contains(&k.as_str()) => Some(sets(b, d, l)),
@@ -208,6 +210,7 @@ pub(super) fn merge_as(d: &Draft, latest: &Model, choices: &Choices, whole: bool
             break;
         }
     }
+    run::follow(&mut x.out);
     Merged { model: x.out, conflicts: x.conflicts }
 }
 
@@ -284,7 +287,8 @@ impl Joining<'_> {
                 _ => return,
             },
             (b, Some(r), Some(l)) => {
-                let mut f = Fields { whole: self.whole, kind: c.kind, id: &c.id, choices: self.choices, conflicts: vec![] };
+                let follows = matches!(l, Record::Object(o) if o.kind == ObjectKind::Instance);
+                let mut f = Fields { whole: self.whole, kind: c.kind, follows, id: &c.id, choices: self.choices, conflicts: vec![] };
                 let base = b.as_ref().map(inner).unwrap_or_default();
                 let fields = f.all("", &base, &inner(r), &inner(l), 0);
                 let name = self.name(c.kind, &c.id);
@@ -357,8 +361,8 @@ impl Joining<'_> {
         if list == "edges" {
             // a line goes with its ends, and one that both drew is there once
             if e.code == Code::AlreadyPlaced && there.edges.contains_key(&at) {
-                let of = &d.edges[&at].connection;
-                at = d.edges.values().find(|x| x.connection == *of && !there.edges.contains_key(&x.id)).map_or(at, |x| x.id.clone());
+                let of = &d.edges[&at];
+                at = d.edges.values().find(|x| same_line(&d, x, of) && !there.edges.contains_key(&x.id)).map_or(at, |x| x.id.clone());
             } else if self.whole || !matches!(field, "from" | "to") || e.code != Code::MissingReference {
                 // what goes without a word in the app is said to a program, which has nobody who'd see it
                 self.ask(Kind::Diagram, &e.id, &format!("edges.{at}"), Clash::Invalid(e.clone()));
@@ -443,7 +447,10 @@ impl Joining<'_> {
             let fits = i == id || match &r {
                 Some(Record::Connection(c)) => self.out.objects.contains_key(&c.from) && self.out.objects.contains_key(&c.to),
                 Some(Record::Flow(f)) => self.out.diagrams.contains_key(&f.diagram),
-                Some(Record::Object(o)) => o.parent.as_ref().is_some_and(|p| self.out.objects.contains_key(p)),
+                Some(Record::Object(o)) => {
+                    let of = o.of.as_ref().is_none_or(|x| self.out.objects.contains_key(x));
+                    of && o.parent.as_ref().is_some_and(|p| self.out.objects.contains_key(p) || self.out.environments.contains_key(p))
+                }
                 _ => true,
             };
             if fits {
@@ -458,7 +465,7 @@ impl Joining<'_> {
             let places = l.placements.values().filter(|p| back.contains(&p.object) && !n.placements.values().any(|x| x.object == p.object)).cloned().collect::<Vec<_>>();
             n.placements.extend(places.into_iter().map(|p| (p.id.clone(), p)));
             for e in l.edges.values().filter(|e| !d.edges.contains_key(&e.id)) {
-                let about = back.contains(&e.connection) && !n.edges.values().any(|x| x.connection == e.connection);
+                let about = back.contains(&e.connection) && !n.edges.values().any(|x| same_line(l, x, e));
                 if about && n.placements.contains_key(&e.from) && n.placements.contains_key(&e.to) {
                     n.edges.insert(e.id.clone(), e.clone());
                 }
@@ -468,6 +475,11 @@ impl Joining<'_> {
             }
         }
     }
+}
+
+/// Whether two lines on a diagram are the same one. Where things run, a connection has one for each two instances.
+fn same_line(d: &Diagram, a: &EdgeView, b: &EdgeView) -> bool {
+    a.connection == b.connection && (d.level != Level::Deployment || (&a.from, &a.to) == (&b.from, &b.to))
 }
 
 /// An object with the name that another state of it has, if that's another one.
@@ -483,7 +495,13 @@ fn renamed(r: Record, l: &Record) -> Option<Record> {
 /// What a field refers to that isn't there. Nothing if it's within the record itself.
 fn missing(m: &Model, r: &Record, field: &str) -> Option<(Kind, Id)> {
     let v = Value::Object(inner(r));
+    // what's in an environment has it in place of a domain, and sometimes of what it's in
+    let deployed = matches!(r, Record::Object(o) if o.kind.is_deployed());
+    let apart = |r: &Record| matches!(r, Record::Object(o) if o.parent.as_ref() == Some(&o.domain));
     let kind = match field.rsplit('.').next()? {
+        "domain" if deployed => Kind::Environment,
+        "parent" if deployed && apart(r) => Kind::Environment,
+        "environment" => Kind::Environment,
         "domain" | "defaultDomain" => Kind::Domain,
         "tags" => Kind::Tag,
         "technologies" => Kind::Technology,

@@ -13,6 +13,7 @@ use crate::joining::{domain, record_of, value_of};
 use crate::keys::people_only;
 use crate::orgs::{admin, member_role};
 use crate::request;
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::sso::{Proof, only_here};
 use crate::{Service, audit, new_id, print_of, secret};
 use axum::extract::{ConnectInfo, Path, Query, RawQuery, Request, State};
@@ -23,7 +24,6 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::Id;
 use ipnet::IpNet;
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -204,6 +204,13 @@ pub struct Hosts {
     arriving: Mutex<HashMap<String, Arriving>>,
 }
 
+impl Hosts {
+    /// Whoever is on the way to one has to begin anew.
+    pub(crate) fn forget_ways(&self, user: &str) {
+        self.arriving.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, a| a.user != user);
+    }
+}
+
 /// Somebody who's signed in at the main address, on the way to that of an organization.
 struct Arriving {
     user: Id,
@@ -228,6 +235,8 @@ enum Name {
 pub struct Door {
     pub only: Option<Id>,
     pub ip: Option<IpAddr>,
+    /// What the connection itself comes from, which can be a proxy.
+    pub peer: Option<IpAddr>,
     pub country: Option<String>,
 }
 
@@ -315,7 +324,7 @@ impl Service {
         Ok(q.query_map([organization], |r| self.read_host(r))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    fn read_host(&self, r: &rusqlite::Row) -> rusqlite::Result<Host> {
+    fn read_host(&self, r: &crate::sql::Row) -> rusqlite::Result<Host> {
         let host: String = r.get(1)?;
         Ok(Host { id: r.get(0)?, address: self.at_host(&host), proven: r.get(2)?, checked: r.get(3)?, missing: r.get(4)?, record: record_of(&host), value: value_of(&r.get::<_, String>(5)?), created: r.get(6)?, host })
     }
@@ -433,7 +442,7 @@ impl Service {
                 return Err(Error::Conflict(format!("You'd keep yourself out: you come from {from}{}. Add that first.", r.country.as_ref().map(|c| format!(", in {c}")).unwrap_or_default())));
             }
             request::detail("rules", json!(new));
-            t.execute("INSERT OR REPLACE INTO doors (organization, rules) VALUES (?, ?)", params![organization, serde_json::to_string(&new)?])?;
+            t.execute("INSERT INTO doors (organization, rules) VALUES (?, ?) ON CONFLICT (organization) DO UPDATE SET rules = excluded.rules", params![organization, serde_json::to_string(&new)?])?;
             Ok(())
         })?;
         // whoever listens from somewhere else is asked again
@@ -484,7 +493,7 @@ pub async fn gate(State(s): State<App>, mut r: Request, next: Next) -> Response 
             Some(o)
         }
     };
-    r.extensions_mut().insert(Arc::new(Door { only, ip, country }));
+    r.extensions_mut().insert(Arc::new(Door { only, ip, peer, country }));
     next.run(r).await
 }
 

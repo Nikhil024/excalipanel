@@ -21,7 +21,7 @@ fn pages_are_only_from_here() {
         assert!(csp.contains("default-src 'none'") && csp.contains("script-src 'self';") && csp.contains("style-src 'self';") && csp.contains("frame-ancestors 'none'") && !csp.contains("unsafe"), "{csp}");
         assert_eq!((a.header("x-content-type-options"), a.header("referrer-policy")), (Some("nosniff"), Some("no-referrer")));
     }
-    assert!(!first.contains("style=") && !first.contains("onclick") && !first.contains("<style") && first.matches("<script").count() == 7);
+    assert!(!first.contains("style=") && !first.contains("onclick") && !first.contains("<style") && first.matches("<script").count() == 8);
     let (js, css) = (get("/admin/app.js"), get("/admin/app.css"));
     let programs = get("/admin/programs.js").text + &get("/admin/assistants.js").text + &get("/admin/reference.js").text;
     assert_eq!((js.header("content-type"), css.header("content-type"), get("/admin/icon.svg").status), (Some("text/javascript; charset=utf-8"), Some("text/css; charset=utf-8"), 200));
@@ -37,12 +37,23 @@ fn pages_are_only_from_here() {
     assert_eq!(get("/nothing").status, 404);
 }
 
+/// Editors get what a file for an import looks like, without anybody being signed in.
+#[test]
+fn the_schema_for_imports_is_there() {
+    let s = Server::start("schema");
+    let a = http("GET", &format!("{}/schemas/landscape.json", s.address), &[], None);
+    assert_eq!((a.status, a.header("content-type"), a.header("access-control-allow-origin")), (200, Some("application/schema+json"), Some("*")));
+    let checks = jsonschema::validator_for(&a.json).unwrap();
+    assert!(checks.is_valid(&json!({ "format": "excalipanel-model", "version": 1 })));
+    assert!(!checks.is_valid(&json!({ "format": "excalipanel-model", "version": 1, "objects": 3 })));
+}
+
 /// What a page is told of the server before anybody is signed in is who to sign in with.
 #[test]
 fn a_page_knows_little_before_signing_in() {
     let c = company("about");
     let a = http("GET", &format!("{}/api/about", c.s.address), &[], None).ok();
-    assert_eq!(a, json!({ "provider": "Test", "signedIn": false, "sso": false }));
+    assert_eq!(a, json!({ "accounts": false, "mail": false, "provider": "Test", "signedIn": false, "sso": false }));
     let olga = c.s.user("Olga");
     let of = |u: &User| u.get("/about").ok();
     assert_eq!((of(&c.ann)["operator"].as_bool(), of(&olga)["operator"].as_bool(), of(&c.ann)["mail"].as_bool()), (Some(false), Some(true), Some(true)));

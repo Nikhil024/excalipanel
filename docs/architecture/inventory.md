@@ -1,21 +1,26 @@
 # All objects and connections
 
 **Objects** and **Connections**, at the top of the model at the side, show all there is in a table, also what's on no
-diagram. `Esc` leads back to the diagram.
+diagram. `Esc` lets go of the rows that are chosen, and then leads back to the diagram. **Import…** at the top reads a [file](exchange.md).
 
 ![The table of objects](screenshots/81-objects-open.png)
 
 ## Finding things
 
-- Objects are in a tree. Click the arrow before a name to see what's in it, or use the two buttons after the search for all
+- Objects are in a tree. Click the arrow before a name to see what's in it, or use the two buttons after the search for all. With `Shift` the arrow, and the keys `Right` and
+  `Left`, open or fold all that's in there too
 - The search looks at names and captions, and for connections also at what they join
 - What fits is shown with what it's in, which is dimmed. Open that to see the rest of it too
-- The lists below the search filter by type, status, tags, technology, team and more. All of them have to fit
+- The lists below the search filter by type, by [what kind of an app or store it is](c4.md#what-kind-of-an-app-or-store-it-is), status, tags, technology, team and more. All of them have to fit
+- Nodes and instances are below the environment they're in. The lists for these types are there once there are any
 - For connections, **From**, **To** and **At** also find what's inside an object: those from Shop are also those from its API
 - Click the head of a column to sort by it, and again to turn the order around. Objects are sorted within what they're in
+- By **Tags**, those with the first tag come first, in the order that tags have on their page. Those without any are last
 
 With several domains there's a list to choose one, or all. It's the same for all pages, and at first it's the domain of the
 diagram you came from.
+
+![Objects by their tags](screenshots/689-objects-by-tags.png)
 
 ## What's missing
 

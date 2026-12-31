@@ -12,6 +12,7 @@ use crate::keys::people_only;
 use crate::orgs::{admin, settings_of, word};
 use crate::policy::{Access, Role};
 use crate::request::{self, Request};
+use crate::sql::{Connection, OptionalExtension, Row, params};
 use crate::{Service, new_id};
 use axum::body::{Body, Bytes};
 use axum::extract::{MatchedPath, Path, Query, Request as Asked, State};
@@ -22,7 +23,6 @@ use axum::routing::get;
 use axum::{Json, Router};
 use excalidraw_rs::architecture::shared::Delta;
 use excalidraw_rs::architecture::{Id, without_secrets};
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -141,7 +141,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["joinable", "*"]) => Do("request.made"),
         ("DELETE", ["joinable", "*"]) => Do("request.withdrawn"),
         // what operators of the server do isn't an organization's
-        (_, ["proposals" | "operations" | "releases", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
+        (_, ["accounts" | "proposals" | "operations" | "releases", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
 
         ("POST", ["organizations"]) => Do("organization.created"),
         ("PATCH", ["organizations", "*"]) => Do("organization.changed"),
@@ -430,10 +430,10 @@ pub(crate) fn arrived(t: &Connection, organization: &str, user: &str, landscape:
 pub(crate) fn signed_in(t: &Connection, user: &str, only: Option<&str>, device: &str, now: i64) -> Result<()> {
     let r = request::now();
     let address = r.map(|r| r.address.clone()).unwrap_or_default();
-    let (name, email): (String, String) = t.query_row("SELECT name, email FROM users WHERE id = ?", [user], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let (name, email, here): (String, String, bool) = t.query_row("SELECT name, email, issuer = ? FROM users WHERE id = ?", [crate::accounts::HERE, user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     let all: Vec<Id> = t.prepare_cached("SELECT organization FROM members WHERE user = ?1 AND (?2 IS NULL OR organization = ?2)")?.query_map(params![user, only], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     for o in all {
-        let mut details = Map::from_iter([("device".into(), json!(device)), ("with".into(), json!(if only.is_some() { "single-sign-on" } else { "password-provider" }))]);
+        let mut details = Map::from_iter([("device".into(), json!(device)), ("with".into(), json!(if only.is_some() { "single-sign-on" } else if here { "password" } else { "password-provider" }))]);
         if only.is_none() && crate::sso::is_required(t, &o)? {
             // either they get no further there, or they're the one who may without it
             details.insert("singleSignOnMissing".into(), json!(true));
@@ -546,7 +546,7 @@ pub async fn kept(State(s): State<App>, mut asked: Asked, next: Next) -> Respons
     let pattern = asked.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string()).unwrap_or_default();
     let rule = rule(asked.method(), &pattern);
     let d = asked.extensions().get::<Arc<crate::doors::Door>>().cloned().unwrap_or_default();
-    let r = Arc::new(Request { address: crate::viewer::line_of(d.ip), ip: d.ip, country: d.country.clone(), only: d.only.clone(), time: s.now(), ..Default::default() });
+    let r = Arc::new(Request { address: crate::viewer::line_of(d.ip), ip: d.ip, peer: d.peer, country: d.country.clone(), only: d.only.clone(), time: s.now(), ..Default::default() });
     if rule == Rule::Skip {
         return request::within(r, next.run(asked)).await;
     }
@@ -593,7 +593,13 @@ async fn written(s: App, rule: Rule, pattern: String, mut parts: Vec<(String, St
     }
     let status = a.status();
     let done = apart(move || {
-        if let Err(e) = note(&s, &rule, &r, &parts, before, about, status) {
+        let again = (before.clone(), about.clone());
+        let mut done = note(&s, &rule, &r, &parts, before, about, status);
+        if matches!(done, Err(Error::Away(_))) {
+            // better twice than not at all, if nobody heard whether it was kept
+            done = note(&s, &rule, &r, &parts, again.0, again.1, status);
+        }
+        if let Err(e) = done {
             eprintln!("the log: {e}");
         }
         Ok(())
@@ -602,7 +608,7 @@ async fn written(s: App, rule: Rule, pattern: String, mut parts: Vec<(String, St
     a
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Before {
     organization: Option<Id>,
     landscape: Option<(Id, String)>,
@@ -681,7 +687,7 @@ fn note(s: &Service, rule: &Rule, r: &Request, parts: &[(String, String)], mut b
     s.store.all(|t| {
         if let Rule::Everywhere(_) = rule {
             let Some(me) = r.me.get().filter(|_| fine) else { return Ok(()) };
-            let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND (NOT ?2 OR EXISTS (SELECT 1 FROM proofs p WHERE p.session = ?3 AND p.organization = m.organization))";
+            let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND (?2 = 0 OR EXISTS (SELECT 1 FROM proofs p WHERE p.session = ?3 AND p.organization = m.organization))";
             let mut all: Vec<Id> = match &me.only {
                 Some(o) => vec![o.clone()],
                 None => t.prepare_cached(q)?.query_map(params![me.user, me.alone, me.session], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?,
@@ -770,7 +776,7 @@ fn entry(r: &Row) -> rusqlite::Result<Entry> {
 }
 
 fn find(db: &Connection, organization: &str, w: &Which, most: usize) -> Result<Vec<Entry>> {
-    let q = format!("SELECT {FIELDS} FROM audit WHERE organization = ?1 AND (?2 IS NULL OR action = ?2 OR action GLOB ?2 || '.*') AND (?3 IS NULL OR actor = ?3 OR kind = ?3)
+    let q = format!("SELECT {FIELDS} FROM audit WHERE organization = ?1 AND (?2 IS NULL OR action = ?2 OR substr(action, 1, length(?2) + 1) = ?2 || '.') AND (?3 IS NULL OR actor = ?3 OR kind = ?3)
         AND (?4 IS NULL OR landscape = ?4) AND (?5 IS NULL OR outcome = ?5) AND (?6 IS NULL OR time >= ?6) AND (?7 IS NULL OR time < ?7) AND (?8 IS NULL OR seq < ?8) ORDER BY seq DESC LIMIT ?9");
     let mut q = db.prepare_cached(&q)?;
     let all = q.query_map(params![organization, w.action, w.actor, w.landscape, w.outcome, w.since, w.until, w.before, most as i64], entry)?.collect::<rusqlite::Result<_>>()?;
@@ -828,7 +834,7 @@ impl Service {
             let mut n = 0;
             for o in all {
                 let before = now - i64::from(settings_of(t, &o)?.audit_days) * DAY;
-                let q = "DELETE FROM audit WHERE organization = ?1 AND time < ?2 AND (time < ?3 OR seq <= COALESCE((SELECT at FROM audit_streams WHERE organization = ?1 AND active), seq))";
+                let q = "DELETE FROM audit WHERE organization = ?1 AND time < ?2 AND (time < ?3 OR seq <= COALESCE((SELECT at FROM audit_streams WHERE organization = ?1 AND active <> 0), seq))";
                 n += t.prepare_cached(q)?.execute(params![o, before, before - WAITS * DAY])?;
             }
             Ok(n)
@@ -850,7 +856,8 @@ async fn look(State(s): State<App>, Who(me): Who, Path(o): Path<String>, Query(w
             let db = s.store.db();
             let l = |q: &str| -> Result<Vec<String>> { Ok(db.prepare_cached(q)?.query_map([&o], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?) };
             v["actions"] = json!(l("SELECT DISTINCT action FROM audit WHERE organization = ? ORDER BY action")?);
-            let mut q = db.prepare_cached("SELECT actor, name, kind, max(seq) FROM audit WHERE organization = ? AND actor IS NOT NULL GROUP BY actor ORDER BY name COLLATE NOCASE LIMIT 1000")?;
+            let mut q = db.prepare_cached("SELECT a.actor, a.name, a.kind FROM audit a JOIN (SELECT max(seq) AS last FROM audit WHERE organization = ?1 AND actor IS NOT NULL GROUP BY actor) x ON x.last = a.seq
+                WHERE a.organization = ?1 ORDER BY a.name COLLATE NOCASE, a.actor LIMIT 1000")?;
             v["actors"] = q.query_map([&o], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)? })))?.collect::<rusqlite::Result<_>>()?;
             v["days"] = json!(settings_of(&db, &o)?.audit_days);
         }

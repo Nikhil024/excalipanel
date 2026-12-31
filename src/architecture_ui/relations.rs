@@ -130,10 +130,10 @@ impl App {
         let Some(m) = self.session().map(|s| s.model().clone()) else { return };
         let Some(o) = m.objects.get(id) else { return };
         let stays = o.parent.as_ref().and_then(|p| m.objects.get(p)).is_some_and(|p| kind.fits_in(p.kind));
-        let title = fill("arch.make_it", "Make {name} {kind}?", &[("name", &o.name), ("kind", &architecture::a(kind).to_lowercase())]);
+        let title = fill("arch.make_it", "Make {name} {kind}?", &[("name", &o.name), ("kind", &m.a(kind).to_lowercase())]);
         let facts = vec![fill("arch.before_after", "{name} is {kind} in {place} now", &[
             ("name", &o.name),
-            ("kind", &architecture::a(o.kind).to_lowercase()),
+            ("kind", &m.a(o.kind).to_lowercase()),
             ("place", &o.parent.as_ref().and_then(|p| m.objects.get(p)).map(|p| parent_name(&m, p)).unwrap_or_default()),
         ])];
         let plan = if stays { convert(&m, id, kind, None, now_ms()) } else { Plan::default() };
@@ -147,9 +147,12 @@ impl App {
     pub fn move_object(&mut self, id: &str, parent: &str) {
         let Some(s) = self.session() else { return };
         let (m, g) = (s.model().clone(), s.graph().clone());
-        let (Some(o), Some(p)) = (m.objects.get(id), m.objects.get(parent)) else { return };
+        let Some(o) = m.objects.get(id) else { return };
+        // nodes also go right into an environment
+        let to = m.objects.get(parent).map(|p| (p.domain.clone(), parent_name(&m, p))).or_else(|| m.environments.get(parent).map(|e| (e.id.clone(), e.name.clone())));
+        let Some((domain, place)) = to else { return };
         let plan = architecture::relocate(&m, id, parent, now_ms());
-        let far = o.domain != p.domain;
+        let far = o.domain != domain && !o.kind.is_deployed();
         let mut facts = vec![];
         if far {
             let inside = g.with_inside(id);
@@ -167,7 +170,7 @@ impl App {
             let en = "What moves: objects ({objects}), and the diagrams inside them ({diagrams}). What stays as it is: their connections ({connections}), and where they're shown (diagrams: {shown}).";
             facts.push(fill("arch.move_counts", en, &values));
         }
-        let title = fill("arch.move_to", "Move {name} to {place}?", &[("name", &o.name), ("place", &parent_name(&m, p))]);
+        let title = fill("arch.move_to", "Move {name} to {place}?", &[("name", &o.name), ("place", &place)]);
         self.ask_plan(Asked { title, label: format!("Move {}", o.name), facts, plan, choice: None }, far);
     }
 
@@ -323,7 +326,7 @@ impl App {
             }
             let show = |r: &architecture::Way| Command::Show {
                 diagram: d.id.clone(),
-                edge: EdgeView { id: new_id(), connection: r.connection.clone(), from: r.from.clone(), to: r.to.clone(), lower: r.lower, ..Default::default() },
+                edge: EdgeView { id: new_id(), connection: r.connection.clone(), from: r.from.clone(), to: r.to.clone(), lower: r.lower, route: self.new_line(), ..Default::default() },
             };
             let hide = |r: &architecture::Way| r.shown.clone().map(|edge| Command::Hide { diagram: d.id.clone(), edge });
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
@@ -349,7 +352,13 @@ impl App {
                     });
                     for r in part {
                         let mut on = r.shown.is_some();
-                        if ui.checkbox(&mut on, RichText::new(visual(&connection_name(&m, &r.connection))).size(13.0)).changed() {
+                        // the same connection can be there for several instances, which only their nodes tell apart
+                        let mut name = connection_name(&m, &r.connection);
+                        if d.level == architecture::Level::Deployment {
+                            let at = |p: &Id| d.placements.get(p).and_then(|p| m.above(&p.object).first().map(|n| n.name.clone())).unwrap_or_default();
+                            name = format!("{name}, {}", super::from_to(&at(&r.from), &at(&r.to)));
+                        }
+                        if ui.checkbox(&mut on, RichText::new(visual(&name)).size(13.0)).changed() {
                             commands = if on { vec![show(r)] } else { hide(r).into_iter().collect() };
                         }
                     }
@@ -386,6 +395,17 @@ impl App {
             None => return,
         };
         self.carry_out_asking(&c.0, c.1);
+    }
+
+    /// Puts all objects of the diagram in front in rows, by what needs what. It's one step to undo.
+    pub fn arrange_diagram(&mut self) {
+        self.settle();
+        let (Some(s), Some(d)) = (self.session(), self.diagram()) else { return };
+        if let Some(c) = architecture::arranged(s.model(), &d)
+            && self.carry_out(&format!("Arrange {}", d.name), vec![c])
+        {
+            self.fit(false);
+        }
     }
 }
 

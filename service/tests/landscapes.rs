@@ -217,7 +217,7 @@ fn a_change_that_cant_be_kept_never_was() {
     assert!(!no.text.contains("disk"), "what's wrong inside isn't for them");
     assert!(e.is_quiet());
     assert_eq!((a.ann.open(&a.l).p.model.objects[&shop].name.as_str(), a.ann.open(&a.l).seq), ("First", 1));
-    a.s.s.store.db().execute_batch("DROP TRIGGER full").unwrap();
+    end_trigger(&a.s.s.store.db(), "full", "landscapes");
     // the very same request works later
     a.ann.ask(&a.l, &r).ok();
     let n: i64 = a.s.s.store.db().query_row("SELECT count(*) FROM changes", [], |r| r.get(0)).unwrap();
@@ -456,11 +456,13 @@ fn weekly_versions_are_made_once() {
     // two servers with one database, and each of them twice
     let two = Server::with(a.s.data.clone(), |_| {});
     two.time.store(START + 8 * DAY, std::sync::atomic::Ordering::SeqCst);
+    // with Postgres there's only ever one, and the second has taken its place
+    let one = if two.s.config.database.is_some() { &two } else { &a.s };
     let made: usize = std::thread::scope(|t| {
-        let all: Vec<_> = [&a.s, &two, &a.s, &two].map(|s| t.spawn(|| s.s.keep_due().unwrap())).into_iter().collect();
+        let all: Vec<_> = [one, &two, one, &two].map(|s| t.spawn(|| s.s.keep_due().unwrap())).into_iter().collect();
         all.into_iter().map(|h| h.join().unwrap()).sum()
     });
-    let (p, _) = a.s.s.store.landscape(&a.l).unwrap();
+    let (p, _) = two.s.store.landscape(&a.l).unwrap();
     assert_eq!((made, p.versions.len()), (1, 1));
     assert!(p.versions[0].name.starts_with("Weekly, 2027-01-0") && p.versions[0].author.is_empty());
 }
@@ -479,7 +481,7 @@ fn going_back_is_all_or_nothing() {
     let was = serde_json::to_value(&c.p).unwrap();
     a.s.s.store.db().execute_batch("CREATE TRIGGER full BEFORE INSERT ON changes BEGIN SELECT RAISE(ABORT, 'no'); END").unwrap();
     assert_eq!(c.ask(Deed::Revert { id: None, version: v.clone(), reason: "So".into() }).status, 500);
-    a.s.s.store.db().execute_batch("DROP TRIGGER full").unwrap();
+    end_trigger(&a.s.s.store.db(), "full", "changes");
     assert_eq!(serde_json::to_value(&a.ann.open(&a.l).p).unwrap(), was);
     assert_eq!(c.ask(Deed::Revert { id: None, version: v.clone(), reason: " ".into() }).status, 422);
     let given = |q: &str| a.cleo.get(&format!("/landscapes/{}/export?{q}", a.l));
@@ -513,7 +515,8 @@ fn any_moment_can_be_made_again() {
     let file = backups::keep(&a.s.s.store, &dir, a.s.s.now(), 2).unwrap();
     backups::check(&file, None).unwrap();
     let bytes = std::fs::read(&file).unwrap();
-    for from in [&file, &a.s.s.store.path] {
+    let from = if a.s.s.config.database.is_some() { vec![&file] } else { vec![&file, &a.s.s.store.path] };
+    for from in from {
         let (p, seq) = backups::as_it_was(from, None, &a.l, moment).unwrap();
         assert_eq!((p.model.objects[&shop].name.as_str(), p.versions.len(), seq), ("What was lost", 1, wanted.seq));
         assert_eq!(p.files["pic"].bytes().unwrap(), b"pixels");

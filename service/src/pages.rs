@@ -18,6 +18,7 @@ const PAGE: &str = include_str!("../web/admin/index.html");
 const SCRIPT: &str = include_str!("../web/admin/app.js");
 const STYLE: &str = include_str!("../web/admin/app.css");
 const PROGRAMS: &str = include_str!("../web/admin/programs.js");
+const ACCOUNTS: &str = include_str!("../web/admin/accounts.js");
 const SIGN_IN: &str = include_str!("../web/admin/sso.js");
 const AUDIT: &str = include_str!("../web/admin/audit.js");
 const SERVER: &str = include_str!("../web/admin/server.js");
@@ -30,18 +31,20 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes(), crate::doors::api_routes(), crate::plans::routes(), crate::recap::routes()];
+    let all = [crate::accounts::routes(), invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), crate::pins::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes(), crate::doors::api_routes(), crate::plans::routes(), crate::recap::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 
 pub fn routes() -> Router<App> {
     let mut r = Router::new();
     // which page it is, is up to the script
-    for p in ["/", "/account", "/proposals", "/operations", "/assistants/new", "/reference", "/sign-in/choose", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
+    for p in ["/", "/account", "/proposals", "/operations", "/assistants/new", "/reference", "/sign-in/choose", "/sign-in/password", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
         r = r.route(p, get(page));
     }
-    r.route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
+    r.route("/schemas/landscape.json", get(schema))
+        .route("/admin/app.js", get(async || file("text/javascript; charset=utf-8", SCRIPT)))
         .route("/admin/programs.js", get(async || file("text/javascript; charset=utf-8", PROGRAMS)))
+        .route("/admin/accounts.js", get(async || file("text/javascript; charset=utf-8", ACCOUNTS)))
         .route("/admin/sso.js", get(async || file("text/javascript; charset=utf-8", SIGN_IN)))
         .route("/admin/audit.js", get(async || file("text/javascript; charset=utf-8", AUDIT)))
         .route("/admin/server.js", get(async || file("text/javascript; charset=utf-8", SERVER)))
@@ -56,6 +59,11 @@ fn file(mime: &'static str, text: &'static str) -> Response {
     ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], text).into_response()
 }
 
+/// What a file for an import looks like, for editors that help with writing one. It says nothing about anybody, so it's for all pages.
+async fn schema() -> Response {
+    ([(header::CONTENT_TYPE, "application/schema+json"), (header::CACHE_CONTROL, "public, max-age=3600"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], excalidraw_rs::architecture_ui::import_schema()).into_response()
+}
+
 async fn page() -> Response {
     let mut r = file("text/html; charset=utf-8", PAGE);
     r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
@@ -66,17 +74,17 @@ async fn page() -> Response {
 async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Result<Json<Value>> {
     let provider = s.identity.provider().map(str::to_string);
     let t = s.clone();
-    let sso = apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active)", [], |r| r.get::<_, bool>(0))?)).await?;
+    let sso = apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active <> 0)", [], |r| r.get::<_, bool>(0))?)).await?;
     let me = match who {
         Ok(Who(me)) => me,
-        Err(Error::SignIn) => return Ok(Json(json!({ "provider": provider, "sso": sso, "signedIn": false }))),
+        Err(Error::SignIn) => return Ok(Json(json!({ "accounts": s.accounts.on, "mail": s.accounts.on && s.has_mail(), "provider": provider, "sso": sso, "signedIn": false }))),
         Err(e) => return Err(e),
     };
     apart(move || {
         let only = crate::request::now().and_then(|r| r.only.clone());
         let address = only.map_or_else(|| Ok(s.config.address.clone()), |o| s.address_of(&s.store.db(), &o))?;
         let planned = s.planned()?.map(|r| json!({ "version": r.version, "starts": r.starts, "minutes": r.minutes, "about": r.about }));
-        Ok(Json(json!({ "plans": s.config.plans.is_some(), "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": address, "mail": s.has_mail(), "operator": s.is_operator(&me), "editor": s.config.editor.is_some(), "version": env!("CARGO_PKG_VERSION") })))
+        Ok(Json(json!({ "accounts": s.accounts.on, "account": s.has_account(&me.user)?, "plans": s.config.plans.is_some(), "planned": planned, "provider": provider, "sso": sso, "signedIn": true, "address": address, "mail": s.has_mail(), "operator": s.is_operator(&me), "editor": s.config.editor.is_some(), "version": env!("CARGO_PKG_VERSION") })))
     }).await
 }
 

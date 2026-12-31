@@ -57,9 +57,12 @@ pub struct Technology {
     pub description: String,
     pub url: String,
     pub picture: bool,
+    pub area: Option<crate::architecture::radar::Area>,
+    /// What the organization decided about it.
+    pub verdict: Option<crate::architecture::radar::Verdict>,
     /// Where that is.
     #[serde(skip)]
-    at: String,
+    pub(super) at: String,
 }
 
 /// A technology that waits for its picture, and what gets it then.
@@ -88,6 +91,10 @@ pub struct Shared {
     /// What the organization has for all of its landscapes, to choose from.
     pub teams: Vec<Team>,
     pub technologies: Vec<Technology>,
+    /// What's pinned for everybody. Nothing if the server doesn't know of that, so that everybody has their own.
+    pub pins: Option<Vec<Id>>,
+    /// How much everybody opened and changed things in a time, and who's in the teams.
+    pub(super) everybody: super::everybody::Everybody,
     /// By the window that they're in.
     pub here: BTreeMap<Id, Person>,
     /// Images that are on both sides, or were asked for.
@@ -99,6 +106,14 @@ pub struct Shared {
     told: Option<(Value, Instant)>,
 }
 
+impl Sharing {
+    /// For tests: somebody else with their pointer at a place on the diagram.
+    pub fn guest_for_tests(&mut self, name: &str, point: [f64; 2]) {
+        self.guests.retain(|g| g.0 != name);
+        self.guests.push((name.into(), Person { user: name.into(), name: name.into(), diagram: None, shown: None, point: Some(point), seen: Instant::now() }));
+    }
+}
+
 impl Shared {
     /// It's known what came of a request. That may be told twice, by the time the next one is on its way.
     fn landed(&mut self, request: &str) {
@@ -107,13 +122,17 @@ impl Shared {
         }
     }
 
-    fn is_admin(&self) -> bool {
+    pub(super) fn is_admin(&self) -> bool {
         self.info.role == "admin"
+    }
+
+    pub(super) fn line(&self) -> Option<&Line> {
+        self.line.as_ref()
     }
 }
 
 /// An answer of a server that's waited for.
-type Coming<T> = Receiver<Result<T, Trouble>>;
+pub(super) type Coming<T> = Receiver<Result<T, Trouble>>;
 
 /// Somebody signs in with their browser: what comes of it, how to give up, and where the browser goes.
 type Signing = (Receiver<Result<Account, String>>, Arc<std::sync::atomic::AtomicBool>, String);
@@ -121,6 +140,8 @@ type Signing = (Receiver<Result<Account, String>>, Arc<std::sync::atomic::Atomic
 /// What goes on that has to do with servers, whatever landscape is in front.
 #[derive(Default)]
 pub struct Sharing {
+    /// For tests: others at a diagram that isn't shared.
+    guests: Vec<(Id, Person)>,
     shelf: Option<Shelf>,
     signing: Option<Signing>,
     organizations: Option<Coming<Vec<Organization>>>,
@@ -138,6 +159,8 @@ pub struct Sharing {
     /// What a link led to, before anybody was signed in there.
     after_sign_in: Option<(String, Id)>,
     bringing: Option<Bringing>,
+    /// The landscape and the object in it that a link was about, until these are there.
+    pub(crate) object_to_show: Option<(Id, Id)>,
     /// Why a page has nothing open any more.
     pub(crate) over: Option<String>,
     /// Whether whoever opened the page isn't signed in any more, or somebody else is.
@@ -233,6 +256,11 @@ impl App {
         self.shared().is_none_or(|x| x.info.may(what))
     }
 
+    /// How new lines go, as the organization of the landscape in front has it. In a file of one's own they're curved.
+    pub(crate) fn new_line(&self) -> crate::architecture::Route {
+        self.shared().and_then(|x| serde_json::from_value(x.info.settings["line"].clone()).ok()).unwrap_or_default()
+    }
+
     /// Whether an organization lets AI be used on a landscape of its own, and that model. For files it's the user's choice alone.
     pub(crate) fn ai_may(&self, project: u64, model: Option<&str>) -> Result<(), String> {
         let Some(x) = self.projects.iter().find(|p| p.key == project).and_then(|p| p.shared.as_deref()) else { return Ok(()) };
@@ -279,6 +307,8 @@ impl App {
         if self.projects.iter().all(|p| p.shared.is_none()) {
             return;
         }
+        self.look_for_object();
+        self.look_after_everybody(ctx);
         let front = self.arch.as_ref().map(|v| v.project);
         let keys: Vec<u64> = self.projects.iter().filter(|p| p.shared.is_some()).map(|p| p.key).collect();
         for key in keys {
@@ -392,6 +422,7 @@ impl App {
                     if let Ok(all) = serde_json::from_value(v["people"].clone()) {
                         x.talk.people = all;
                     }
+                    x.pins = serde_json::from_value(v["pins"].clone()).ok();
                     x.teams = serde_json::from_value(v["teams"].clone()).unwrap_or_default();
                     // who's in them isn't the landscape's to know
                     x.teams.iter_mut().for_each(|t| t.extra.clear());
@@ -401,6 +432,7 @@ impl App {
                         l.into_iter().map(move |t| Technology { at: format!("{at}/{}/picture", t.id), ..t })
                     }).collect();
                 }
+                Said::Other(name, v) if name == "pins" => x.pins = serde_json::from_value(v).ok(),
                 Said::Other(name, v) if name == "inbox" => {
                     let all: Vec<super::comments::Notice> = serde_json::from_value(v).unwrap_or_default();
                     let new = all.iter().find(|n| !n.seen && x.talk.known && !x.talk.inbox.iter().any(|o| o.id == n.id));
@@ -851,6 +883,7 @@ impl App {
             return self.tell(t("arch.odd_link", "This link doesn't lead to a landscape"));
         };
         self.architecture.comments.wanted = l.thread.clone();
+        self.architecture.sharing.object_to_show = l.object.clone().map(|o| (l.landscape.clone(), o));
         if self.shelf().account(&l.server).is_some() {
             return self.open_shared(ctx, &l.server, &l.landscape);
         }
@@ -918,6 +951,8 @@ impl App {
             talk: Default::default(),
             teams: vec![],
             technologies: vec![],
+            pins: None,
+            everybody: Default::default(),
             here: BTreeMap::new(),
             images,
             kept: None,
@@ -963,11 +998,31 @@ impl App {
             s.add_files(&[(p.id.clone(), p)].into_iter().collect());
         }
         let custom = !icon.is_empty();
-        let record = crate::architecture::Technology { id: t.id.clone(), name: t.name.clone(), description: t.description, url: t.url, icon, custom, ..Default::default() };
+        let record = crate::architecture::Technology { id: t.id.clone(), name: t.name.clone(), description: t.description, url: t.url, icon, custom, area: t.area, ..Default::default() };
         let Some(m) = self.session().map(|s| s.model()) else { return };
         let mut commands = vec![Command::Put { record: Record::Technology(Arc::new(record)) }];
         commands.extend(inventory::assign(m, b.kind, &b.ids, inventory::List::Technologies, &t.id, true));
         self.carry_out(&format!("Add {}", t.name), commands);
+    }
+
+    /// Where people who may see the landscape in front find it in a browser, if it's on a server.
+    pub(super) fn address_of(&self) -> Option<String> {
+        self.shared().map(|x| format!("{}/landscapes/{}", x.account.server, x.landscape))
+    }
+
+    /// Goes to the object that a link was about: where it's drawn, or in its table. It may only be there once the landscape is up to date.
+    fn look_for_object(&mut self) {
+        let here = self.shared().map(|x| x.landscape.clone());
+        let Some((_, id)) = self.architecture.sharing.object_to_show.clone().filter(|o| Some(&o.0) == here.as_ref()) else { return };
+        if self.session().is_some_and(|s| s.model().objects.contains_key(&id)) {
+            self.architecture.sharing.object_to_show = None;
+            if !self.show_where(Kind::Object, &id, None) {
+                self.show_row(Kind::Object, &id);
+            }
+        } else if self.shared().is_some_and(|x| x.link == Link::Online) {
+            self.architecture.sharing.object_to_show = None;
+            self.tell(t("arch.object_gone", "What this link is about isn't there any more"));
+        }
     }
 
     /// Something was opened, which the server counts for all.
@@ -1465,12 +1520,29 @@ impl App {
     }
 
     /// The cursors of others on the diagram in front.
-    pub(super) fn show_cursors(&self, ui: &Ui) {
-        let Some(x) = self.shared() else { return };
+    pub(super) fn show_cursors(&mut self, ui: &Ui) {
+        let Some(x) = self.shared() else {
+            // tests have nobody at a server
+            let some = std::mem::take(&mut self.architecture.sharing.guests);
+            if !some.is_empty() {
+                self.paint_cursors(ui, &some);
+            }
+            self.architecture.sharing.guests = some;
+            return;
+        };
         let (on, shown) = (self.arch.as_ref().and_then(|v| v.diagram.as_ref()), self.session().and_then(|s| shown_id(s.showing())));
+        let there: Vec<(Id, Person)> = x.here.iter().filter(|p| p.1.diagram.as_ref() == on && p.1.shown == shown).map(|p| (p.0.clone(), p.1.clone())).collect();
+        self.paint_cursors(ui, &there);
+    }
+
+    /// Cursors with the names of whose they are.
+    pub(super) fn paint_cursors(&mut self, ui: &Ui, there: &[(Id, Person)]) {
         let mut some = false;
-        for p in x.here.values().filter(|p| p.diagram.as_ref() == on && p.shown == shown) {
-            let Some(at) = p.point.map(|at| self.canvas.to_screen(at)).filter(|a| self.canvas.rect.contains(*a)) else { continue };
+        for (window, p) in there {
+            let Some(at) = p.point.map(|at| self.gliding_cursor(window, at)).map(|at| self.canvas.to_screen(at)) else { continue };
+            if !self.canvas.rect.contains(at) {
+                continue;
+            }
             some = true;
             let c = color_of(&p.user);
             let w = |x: f32, y: f32| at + vec2(x, y);
@@ -1482,7 +1554,9 @@ impl App {
             ui.painter().rect_filled(r, 5.0, c);
             ui.painter().galley(r.min + vec2(5.0, 2.0), g, Color32::WHITE);
         }
-        if some {
+        if some && self.cursors_glide() && super::motion::is_seen(ui.ctx()) {
+            ui.ctx().request_repaint();
+        } else if some {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
     }
@@ -1493,6 +1567,9 @@ impl App {
         if self.shared().is_some() {
             if self.may("share") && item(ui, t("arch.links_more", "Links for others…"), "") {
                 self.ask_links(&ctx);
+            }
+            if self.may_invite() && item(ui, t("arch.invite_more", "Invite somebody…"), "") {
+                self.ask_invite();
             }
             let may = self.shared().is_some_and(|x| x.info.may("export"));
             if may && item(ui, t("arch.copy_as_file", "Make a copy as a file…"), "") {

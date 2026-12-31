@@ -4,9 +4,10 @@ use super::inspector::{Picked, parent_name, pick, search_pick};
 use super::{App, ArchitectureDialog};
 use crate::app::{Ask, Dialog};
 use crate::architecture::overlay::Overlay;
+use crate::architecture::dynamic::{self, Told};
 use crate::architecture::picture::{self, Look, Shown};
-use crate::architecture::{flows, report, report_pdf};
-use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKind, Scope, Session, Showing, as_drawing, connections_csv, dependencies_json, objects_csv};
+use crate::architecture::{flow_text, flows, mermaid_dynamic, mermaid_of, report, report_pdf};
+use crate::architecture::{DraftStatus, Export, Graph, Id, Kind, Model, ObjectKind, Scope, Session, Showing, as_drawing, connections_csv, dependencies_json, objects_csv_at};
 use crate::export::Paper;
 use crate::lang::{fill, t, visual};
 use crate::model::now_ms;
@@ -27,13 +28,15 @@ pub enum Format {
     Html,
     Llms,
     Pdf,
+    /// The code of a diagram.
+    Mermaid,
 }
 
 /// What formats are for.
 const GROUPS: [(&str, &str, &[Format]); 3] = [
     ("arch.for_reading", "To read", &[Format::Pdf, Format::Html, Format::Markdown, Format::Llms]),
     ("arch.for_showing", "As a picture", &[Format::Png, Format::Svg, Format::Drawing]),
-    ("arch.for_programs", "For other programs", &[Format::Model, Format::Objects, Format::Connections, Format::Dependencies]),
+    ("arch.for_programs", "For other programs", &[Format::Model, Format::Objects, Format::Connections, Format::Dependencies, Format::Mermaid]),
 ];
 
 impl Format {
@@ -49,6 +52,7 @@ impl Format {
         Format::Html,
         Format::Llms,
         Format::Pdf,
+        Format::Mermaid,
     ];
 
     pub fn name(self) -> &'static str {
@@ -64,6 +68,7 @@ impl Format {
             Format::Html => t("arch.format_html", "Web page (HTML)"),
             Format::Llms => t("arch.format_llms", "For language models (llms.txt)"),
             Format::Pdf => t("arch.format_pdf", "PDF"),
+            Format::Mermaid => t("arch.format_mermaid", "Mermaid (C4)"),
         }
     }
 
@@ -78,6 +83,7 @@ impl Format {
             Format::Html => "html",
             Format::Llms => "txt",
             Format::Pdf => "pdf",
+            Format::Mermaid => "mmd",
         }
     }
 
@@ -86,7 +92,7 @@ impl Format {
         match (self, s) {
             (Format::Drawing, s) => matches!(s, Scope::Diagram(_)),
             // a flow is shown on its diagram
-            (Format::Svg | Format::Png, s) => matches!(s, Scope::Diagram(_) | Scope::Flow(_)),
+            (Format::Svg | Format::Png | Format::Mermaid, s) => matches!(s, Scope::Diagram(_) | Scope::Flow(_)),
             _ => true,
         }
     }
@@ -123,14 +129,20 @@ pub struct Giving {
     pub filtered: bool,
     /// Only the way through a flow over this path.
     pub path: Option<Id>,
+    /// Whether a flow is shown on its diagram or as one of its own.
+    pub told: Told,
+    /// Whether a key goes along if the diagram has none.
+    pub key: bool,
     /// Whether pages lie on their long side.
     pub landscape: bool,
     pub paper: Paper,
+    /// Whether what's to read also has what was found in how things are put together.
+    pub findings: bool,
 }
 
 impl Giving {
     pub fn new(scope: Scope, format: Format) -> Giving {
-        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, landscape: false, paper: Paper::A4 }
+        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, told: Told::OnDiagram, key: false, landscape: false, paper: Paper::A4, findings: false }
     }
 }
 
@@ -224,7 +236,8 @@ impl App {
                 _ => None,
             };
             let d = on.and_then(|d| m.diagrams.get(&d)).ok_or_else(no_such)?;
-            let mut made = picture::picture(m, d, &s.project().files, shown);
+            let own = if let Scope::Flow(f) = &g.scope { m.flows.get(f).and_then(|f| dynamic::told(m, f, g.told, &s.project().files)) } else { None };
+            let mut made = own.unwrap_or_else(|| picture::picture(m, d, &s.project().files, shown));
             if other {
                 picture::caption(&mut made, &label);
             }
@@ -234,6 +247,7 @@ impl App {
             overlay: if g.filtered { self.architecture.filters.overlay.clone() } else { Overlay::default() },
             flow: if let Scope::Flow(f) = &g.scope { Some(f.clone()) } else { None },
             path: g.path.clone(),
+            key: g.key,
             keep_marks: false,
             project: s.project().id.clone(),
         };
@@ -241,6 +255,9 @@ impl App {
         let report = || {
             let mut r = report::report(m, graph, &g.scope, g.redact).ok_or_else(no_such)?;
             r.source = label.clone();
+            if g.findings {
+                r.add_findings(m, graph, &g.scope);
+            }
             Ok::<_, String>(r)
         };
         let text = match g.format {
@@ -250,11 +267,19 @@ impl App {
             Format::Markdown => report()?.markdown(),
             Format::Html => report()?.html(m, &s.project().files),
             Format::Llms => report()?.llms(),
+            Format::Mermaid => match &g.scope {
+                Scope::Diagram(d) => mermaid_of(m, m.diagrams.get(d).ok_or_else(no_such)?),
+                Scope::Flow(f) => {
+                    let f = m.flows.get(f).ok_or_else(no_such)?;
+                    if g.told == Told::Sequence { flow_text::mermaid(m, f) } else { mermaid_dynamic(m, f) }
+                }
+                _ => return Err(no_such()),
+            },
             Format::Model => {
                 let e = Export { model: m, project: &s.project().id, revision, label: if other { label.clone() } else { String::new() }, scope: g.scope.clone(), redact: g.redact, time: now_ms() };
                 serde_json::to_string_pretty(&e.run().ok_or_else(no_such)?).map_err(|e| e.to_string())?
             }
-            Format::Objects => objects_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
+            Format::Objects => objects_csv_at(m, graph, &g.scope, g.redact, self.address_of().as_deref()).ok_or_else(no_such)?,
             Format::Connections => connections_csv(m, graph, &g.scope, g.redact).ok_or_else(no_such)?,
             Format::Dependencies => {
                 let mut v = dependencies_json(m, graph, &g.scope, g.redact).ok_or_else(no_such)?;
@@ -302,7 +327,7 @@ impl App {
     pub(crate) fn given_name(&self) -> (String, &'static str) {
         let Some(Dialog::Architecture(ArchitectureDialog::Give(g))) = &self.dialog else { return ("export".into(), "json") };
         let of = |s: &Session| {
-            let name = scope_name(s.model_of(&g.from)?, &g.scope);
+            let name = super::told::told_name(&scope_name(s.model_of(&g.from)?, &g.scope), if matches!(g.scope, Scope::Flow(_)) && (g.format.is_picture() || g.format == Format::Mermaid) { g.told } else { Told::OnDiagram });
             // a table has no room for it in itself
             let label = source_label(s, &g.from)?;
             let label = if g.redact { crate::architecture::redacted(&label) } else { label };
@@ -319,7 +344,31 @@ impl App {
         (format!("{name}{more}"), g.format.ending())
     }
 
+    /// Has the window that's open be about one way to show a flow.
+    pub(super) fn give_told(&mut self, how: Told) {
+        if let Some(Dialog::Architecture(ArchitectureDialog::Give(g))) = &mut self.dialog {
+            g.told = how;
+        }
+    }
+
+    /// How a flow is shown.
+    fn told_choice(&self, ui: &mut Ui, g: &mut Giving, on_diagram: bool) {
+        if !matches!(g.scope, Scope::Flow(_)) {
+            return;
+        }
+        if !on_diagram && g.told == Told::OnDiagram {
+            g.told = Told::Dynamic;
+        }
+        ui.horizontal(|ui| {
+            for h in [Told::OnDiagram, Told::Dynamic, Told::Sequence].into_iter().filter(|h| on_diagram || *h != Told::OnDiagram) {
+                ui.radio_value(&mut g.told, h, super::told::told_word(h));
+            }
+        });
+    }
+
     fn picture_choices(&mut self, ui: &mut Ui, m: &Model, g: &mut Giving) {
+        self.told_choice(ui, g, true);
+        let on_diagram = !matches!(g.scope, Scope::Flow(_)) || g.told == Told::OnDiagram;
         ui.horizontal(|ui| {
             for (dark, label) in [(false, t("arch.light", "Light")), (true, t("arch.dark", "Dark"))] {
                 ui.radio_value(&mut g.look.dark, dark, label);
@@ -335,8 +384,15 @@ impl App {
         });
         let filters = !self.architecture.filters.overlay.is_empty();
         g.filtered &= filters;
-        ui.add_enabled(filters, egui::Checkbox::new(&mut g.filtered, t("arch.as_filtered", "As it's filtered now")));
+        if on_diagram {
+            ui.horizontal(|ui| {
+                ui.add_enabled(filters, egui::Checkbox::new(&mut g.filtered, t("arch.as_filtered", "As it's filtered now")));
+                ui.add_space(12.0);
+                ui.checkbox(&mut g.key, t("arch.with_key", "With a key")).on_hover_text(t("arch.with_key_about", "What the shapes, colours and lines mean. A diagram that has a key always takes it along."));
+            });
+        }
         if let Scope::Flow(f) = &g.scope
+            && on_diagram
             && let Some(f) = m.flows.get(f)
         {
             let numbers = flows::numbers(&f.steps);
@@ -464,7 +520,11 @@ impl App {
                 });
             });
         }
-        if g.format.is_picture() {
+        if g.format == Format::Mermaid {
+            self.told_choice(ui, g, false);
+            let about = t("arch.mermaid_about", "Mermaid lays it out itself. Colours, tags and what's drawn aren't in it.");
+            ui.label(RichText::new(about).size(12.0).weak());
+        } else if g.format.is_picture() {
         } else if g.format == Format::Drawing {
             let mut marks = !g.redact;
             ui.checkbox(&mut marks, t("arch.keep_marks", "Have this project know its objects again"));
@@ -472,6 +532,9 @@ impl App {
             let about = t("arch.drawing_about", "What's meant is lost: elsewhere these are only shapes, arrows and texts.");
             ui.label(RichText::new(about).size(12.0).weak());
         } else {
+            if matches!(g.format, Format::Pdf | Format::Markdown | Format::Html | Format::Llms) {
+                ui.checkbox(&mut g.findings, t("arch.with_findings", "With findings"));
+            }
             ui.checkbox(&mut g.redact, t("arch.redact", "Leave out what could be private"));
             let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions are only in what's to read, and only those that were made. What's drawn is only in pictures.");
             ui.label(RichText::new(about).size(12.0).weak());

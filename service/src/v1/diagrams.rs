@@ -11,7 +11,7 @@ use crate::policy::Right;
 use axum::http::Method;
 use excalidraw_rs::architecture::shared::Deed;
 use excalidraw_rs::architecture::{
-    Code, Command, Diagram, DiagramGroup, EdgeView, Error as Wrong, Id, Inside, Kind, Level, Model, ObjectKind, Placement, Record, Route, Style, draw_lines, lay_out, move_diagram, refit_after, tried,
+    Code, Command, Diagram, DiagramGroup, EdgeView, Error as Wrong, Id, Inside, KeyPlace, Kind, Level, Model, ObjectKind, Placement, Record, Route, Style, draw_lines, filled, lay_out, mermaid_of, move_diagram, refit_after, tried,
     view,
 };
 use excalidraw_rs::geom::Pt;
@@ -30,9 +30,16 @@ pub struct DiagramInfo {
     pub name: String,
     pub description: String,
     pub level: Level,
-    /// The object it looks into. For a whole domain that's its root.
+    /// The object it looks into. For a whole domain that's its root, and for a landscape diagram it's an id that no object has.
     pub scope: Id,
+    /// Empty for a landscape diagram.
     pub domain: Id,
+    /// What a deployment diagram shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub environment: Option<Id>,
+    /// Where the key is, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<KeyPlace>,
     /// The group it's listed in.
     pub group: Option<Id>,
     /// Its place among those of the same scope. The first one is where going into the object leads.
@@ -53,7 +60,7 @@ pub struct DiagramInfo {
 pub(super) fn info(m: &Model, d: &Diagram) -> DiagramInfo {
     DiagramInfo {
         id: d.id.clone(), name: d.name.clone(), description: d.description.clone(), level: d.level, scope: d.scope.clone(),
-        domain: m.objects.get(&d.scope).map(|o| o.domain.clone()).unwrap_or_default(), group: d.group.clone(), order: d.order, landings: d.landings.clone(),
+        domain: m.objects.get(&d.scope).map(|o| o.domain.clone()).unwrap_or_default(), environment: d.environment.clone(), key: d.key.clone(), group: d.group.clone(), order: d.order, landings: d.landings.clone(),
         objects: d.placements.len(), connections: d.edges.len(), drawn: d.drawing.len() + d.under.len(), flows: m.flows.values().filter(|f| f.diagram == d.id).count(),
         created: d.created, updated: d.updated,
     }
@@ -69,6 +76,8 @@ pub(super) struct Which {
     scope: Option<Id>,
     domain: Option<Id>,
     level: Option<Level>,
+    /// What a deployment diagram shows.
+    environment: Option<Id>,
     /// The group it's listed in.
     group: Option<Id>,
     /// An object that's on it.
@@ -93,6 +102,7 @@ impl Which {
                 && self.scope.as_ref().is_none_or(|s| d.scope == *s || of.is_some_and(|o| o.kind == ObjectKind::Root && o.domain == *s))
                 && self.domain.as_ref().is_none_or(|x| of.is_some_and(|o| o.domain == *x))
                 && self.level.is_none_or(|l| d.level == l)
+                && self.environment.as_ref().is_none_or(|e| d.environment.as_ref() == Some(e))
                 && self.group.as_ref().is_none_or(|g| d.group.as_ref() == Some(g))
                 && self.object.as_ref().is_none_or(|o| d.placements.values().any(|p| p.object == *o))
         };
@@ -501,7 +511,11 @@ pub(super) fn diagram(m: &Model, id: &str) -> Result<std::sync::Arc<Diagram>> {
 }
 
 /// An object that diagrams can look into: one that was named, or the root of a domain.
-fn scope(m: &Model, id: &str) -> Result<(Id, Level)> {
+/// `landscape` itself is for diagrams of the whole of it.
+fn scope(m: &Model, landscape: &str, id: &str) -> Result<(Id, Level)> {
+    if id == landscape || id == m.landscape.id {
+        return Ok((m.landscape.id.clone(), Level::Landscape));
+    }
     let id = m.domains.get(id).map_or(id, |d| &d.root);
     let o = m.objects.get(id).ok_or_else(|| wrong(Code::MissingReference, "", "scope", format!("There's no object or domain with the id {id}.")))?;
     let level = o.kind.level_inside().ok_or_else(|| wrong(Code::WrongTarget, "", "scope", format!("“{}” can't have diagrams of its own.", o.name)))?;
@@ -513,8 +527,18 @@ fn scope(m: &Model, id: &str) -> Result<(Id, Level)> {
 struct NewDiagram {
     id: Option<Id>,
     name: String,
-    /// What it looks into: a domain, a system, or an app or store. The level follows from that.
+    /// What it looks into: a domain, a system, an app or store, or a component. The level follows from that, unless it's said. For a
+    /// landscape diagram it's the id of the landscape.
     scope: Id,
+    /// Needed for `deployment`, and for `code` right in an app or a store.
+    level: Option<Level>,
+    /// What a deployment diagram shows. No other diagram has it.
+    environment: Option<Id>,
+    /// Where the key is to be, for one with a key.
+    key: Option<KeyPlace>,
+    /// Whether all is put on it that belongs there, arranged. For a deployment diagram that's what runs in its environment.
+    #[serde(default)]
+    fill: bool,
     #[serde(default)]
     description: String,
     group: Option<Id>,
@@ -533,6 +557,9 @@ struct DiagramFields {
     description: Option<String>,
     /// Another object or domain to look into. Everything on it has to fit there.
     scope: Option<Id>,
+    environment: Option<Id>,
+    /// Where the key is. `null` takes it off.
+    key: Option<KeyPlace>,
     group: Option<Id>,
     order: Option<f64>,
     /// Which diagram an object on it leads to, by the id of the object.
@@ -547,12 +574,18 @@ fn create(c: &Call) -> Result<Answer> {
     let l = c.id("landscape")?;
     let id = n.id.as_deref().map(named).transpose()?.unwrap_or_else(|| c.new_id());
     change(c, &l, &format!("Add diagram {}", n.name), |m| {
-        let (scope, level) = scope(m, &n.scope)?;
+        let (scope, usual) = scope(m, &l, &n.scope)?;
+        let level = n.level.unwrap_or(usual);
         let order = n.order.unwrap_or_else(|| m.diagrams.values().filter(|d| d.scope == scope).map(|d| d.order + 1.0).fold(0.0, f64::max));
         let name = n.name.split_whitespace().collect::<Vec<_>>().join(" ");
-        let d = Diagram { id: id.clone(), name, description: n.description.clone(), level, scope, group: n.group.clone(), order, ..Default::default() };
+        let d = Diagram { id: id.clone(), name, description: n.description.clone(), level, scope, environment: n.environment.clone(), key: n.key.clone(), group: n.group.clone(), order, ..Default::default() };
         let d = with_content(m, &d, &n.content.clone().unwrap_or_default(), &mut || c.new_id())?;
-        Ok(vec![Command::Put { record: Record::Diagram(d.into()) }])
+        let mut all = vec![Command::Put { record: Record::Diagram(d.into()) }];
+        if n.fill {
+            let after = tried(m, &all, c.s.now())?;
+            all.extend(filled(&after, &*diagram(&after, &id)?, &mut || c.new_id()));
+        }
+        Ok(all)
     })?;
     let (i, r) = c.model(&l, |m| Ok(info(m, &*diagram(m, &id)?)))?;
     Ok(Answer::made(i)?.of_revision(r))
@@ -568,7 +601,7 @@ fn update(c: &Call) -> Result<Answer> {
         let d = diagram(m, &id)?;
         let mut all = vec![];
         if let Some(to) = to {
-            let (to, _) = scope(m, &to)?;
+            let (to, _) = scope(m, &l, &to)?;
             if to != d.scope {
                 let p = move_diagram(m, &id, &to, c.s.now());
                 if let Some(e) = p.blocked.into_iter().next() {
@@ -582,6 +615,12 @@ fn update(c: &Call) -> Result<Answer> {
     })?;
     let (i, r) = c.model(&l, |m| Ok(info(m, &*diagram(m, &id)?)))?;
     Ok(Answer::json(i)?.of_revision(r))
+}
+
+fn fill(c: &Call) -> Result<Answer> {
+    let (l, id) = (c.id("landscape")?, c.id("diagram")?);
+    change(c, &l, "Fill a diagram", |m| Ok(filled(m, &*diagram(m, &id)?, &mut || c.new_id())))?;
+    content(c)
 }
 
 fn content(c: &Call) -> Result<Answer> {
@@ -608,7 +647,7 @@ fn change_content(c: &Call) -> Result<Answer> {
 struct NewGroup {
     id: Option<Id>,
     name: String,
-    /// What the diagrams in it look into: an object or a domain.
+    /// What the diagrams in it look into: an object, a domain, or the landscape.
     scope: Id,
     order: Option<f64>,
 }
@@ -674,6 +713,18 @@ pub fn operations() -> Vec<Operation> {
             .does(content),
         op(Method::PATCH, "/landscapes/{landscape}/diagrams/{diagram}/content", "diagrams.edit", "Changes what's on a diagram, piece by piece").like(&["diagrams/content/update"]).body::<ContentFields>().gives::<Content>().at()
             .does(change_content),
+        op(Method::POST, "/landscapes/{landscape}/diagrams/{diagram}/fill", "diagrams.fill", "Puts all on a diagram that belongs there and isn't on it yet, with the connections").gives::<Content>().at()
+            .does(fill),
+        op(Method::GET, "/landscapes/{landscape}/diagrams/{diagram}/mermaid", "diagrams.mermaid", "Gives a diagram as a C4 diagram for Mermaid").gives_file(&["text/plain; charset=utf-8"]).at()
+            .does(|c| {
+                let (l, id) = (c.id("landscape")?, c.id("diagram")?);
+                c.may(&l, crate::policy::Right::Export)?;
+                let ((name, s), r) = c.model(&l, |m| {
+                    let d = diagram(m, &id)?;
+                    Ok((d.name.clone(), mermaid_of(m, &d)))
+                })?;
+                Ok(Answer::file("text/plain; charset=utf-8", &format!("{name}.mmd"), s.into_bytes()).of_revision(r))
+            }),
         op(Method::GET, "/landscapes/{landscape}/diagrams/{diagram}/thumbnail", "diagrams.thumbnail", "Gives a small picture of a diagram").like(&["diagrams/get-thumbnail"]).counts_as(Meter::Export)
             .query::<Small>().gives_file(&["image/png", "image/svg+xml"]).at()
             .does(|c| {
@@ -704,7 +755,7 @@ pub fn operations() -> Vec<Operation> {
                 let (l, n): (_, NewGroup) = (c.id("landscape")?, c.body()?);
                 let id = n.id.as_deref().map(named).transpose()?.unwrap_or_else(|| c.new_id());
                 change(c, &l, &format!("Add {}", n.name), |m| {
-                    let (scope, _) = scope(m, &n.scope)?;
+                    let (scope, _) = scope(m, &l, &n.scope)?;
                     let order = n.order.unwrap_or_else(|| m.diagram_groups.values().filter(|g| g.scope == scope).map(|g| g.order + 1.0).fold(0.0, f64::max));
                     Ok(vec![Command::Put { record: Record::DiagramGroup(DiagramGroup { id: id.clone(), name: n.name.clone(), scope, order, ..Default::default() }.into()) }])
                 })?;

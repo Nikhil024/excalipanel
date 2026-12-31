@@ -6,6 +6,16 @@ import java.util.List;
 import java.util.Map;
 
 public final class Technology extends Thing {
+    /** What it's for, if that isn't what the catalog says. */
+    public Area area() {
+        return read("area", Area.class);
+    }
+
+    public Technology area(Area value) {
+        put("area", value);
+        return this;
+    }
+
     public Boolean custom() {
         return read("custom", Boolean.class);
     }
@@ -21,6 +31,16 @@ public final class Technology extends Thing {
 
     public Technology description(String value) {
         put("description", value);
+        return this;
+    }
+
+    /** Where its documentation is. */
+    public String docs() {
+        return read("docs", String.class);
+    }
+
+    public Technology docs(String value) {
+        put("docs", value);
         return this;
     }
 
@@ -52,12 +72,32 @@ public final class Technology extends Thing {
         return this;
     }
 
+    /** Where it says what's new in it. */
+    public String news() {
+        return read("news", String.class);
+    }
+
+    public Technology news(String value) {
+        put("news", value);
+        return this;
+    }
+
     public String url() {
         return read("url", String.class);
     }
 
     public Technology url(String value) {
         put("url", value);
+        return this;
+    }
+
+    /** What was decided about it. */
+    public Verdict verdict() {
+        return read("verdict", Verdict.class);
+    }
+
+    public Technology verdict(Verdict value) {
+        put("verdict", value);
         return this;
     }
 }

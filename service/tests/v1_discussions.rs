@@ -212,8 +212,7 @@ fn a_link_ends_when_it_is_revoked() {
     let list = k.get(&links);
     assert!(!list.text.contains(&token) && list.json["items"].as_array().unwrap().len() == 1);
     assert_eq!(k.get(&one).ok(), link);
-    c.s.s.store.db().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
-    let whole = std::fs::read(c.s.data.join("server.db")).unwrap();
+    let whole = c.s.kept();
     for w in [token.as_str(), "correct horse"] {
         assert!(!whole.windows(w.len()).any(|x| x == w.as_bytes()), "{w}");
     }

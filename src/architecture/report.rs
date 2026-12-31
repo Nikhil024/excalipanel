@@ -192,7 +192,15 @@ impl Maker<'_> {
 
     fn object(&mut self, o: &Object, level: usize) -> Section {
         let m = self.m;
-        let mut facts: Vec<(&'static str, Vec<Bit>)> = vec![("Type", text(view::kind_name(o)))];
+        let mut facts: Vec<(&'static str, Vec<Bit>)> = vec![("Type", text(view::type_name(m, o)))];
+        if let Some(of) = &o.of {
+            let b = self.to(Kind::Object, of);
+            facts.push(("Instance of", vec![b]));
+        }
+        if let Some(c) = o.count.filter(|c| *c > 1) {
+            let all = m.total_count(&o.id);
+            facts.push(("Count", text(if all > u64::from(c) { format!("{c}, and {all} in all") } else { c.to_string() })));
+        }
         if o.kind != ObjectKind::Group {
             facts.push(("Status", text(status_name(o.status))));
         }
@@ -201,6 +209,7 @@ impl Maker<'_> {
                 let b = self.to(Kind::Object, &p.id);
                 facts.push(("Part of", vec![b]));
             }
+            _ if o.kind.is_deployed() => facts.push(("Environment", text(self.say(&m.place_name(&o.domain))))),
             _ => facts.push(("Domain", text(self.name(Kind::Domain, &o.domain)))),
         }
         for (name, kind, ids) in [("Technologies", Kind::Technology, &o.technologies), ("Tags", Kind::Tag, &o.tags), ("Owned by", Kind::Team, &o.teams)] {
@@ -218,6 +227,13 @@ impl Maker<'_> {
         let told: Vec<Id> = self.told.get(&o.id).into_iter().flatten().filter(|f| self.here.contains(&(Kind::Flow, (*f).clone()))).cloned().collect();
         if !told.is_empty() {
             facts.push(("Told in", self.all(Kind::Flow, &told)));
+        }
+        let runs: Vec<Id> = super::runs_on(m, self.g, &o.id).into_iter().filter(|i| m.objects[i].of.as_ref() == Some(&o.id) && self.here.contains(&(Kind::Object, i.clone()))).collect();
+        for i in runs {
+            let count = m.total_count(&i);
+            let mut at = vec![Bit::Text(format!("{}: ", self.say(&m.place_name(&m.objects[&i].domain)))), Bit::To(Kind::Object, i.clone(), self.say(&m.nodes_of(&i)))];
+            at.extend((count > 1).then(|| Bit::Text(format!(", {count} of it"))));
+            facts.push(("Runs on", at));
         }
         for l in self.links(&o.links) {
             facts.push(("Link", l));
@@ -297,6 +313,9 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
     let mut decisions: Vec<_> = m.decisions.values().filter(|d| is_told(d, &s, scope, redact)).collect();
     decisions.sort_by_key(|d| (d.number, &d.id));
     here.extend(decisions.iter().map(|d| (Kind::Decision, d.id.clone())));
+    if *scope == Scope::Landscape {
+        here.extend(m.environments.keys().map(|e| (Kind::Environment, e.clone())));
+    }
     let mut x = Maker { m, g, redact, here, outside: BTreeMap::new(), told: super::inventory::all_told(m) };
     let landscape = x.say(&m.landscape.name);
     let (title, about, words) = match scope {
@@ -320,7 +339,12 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
         let of = match m.objects.get(&d.scope) {
             Some(o) if o.kind == ObjectKind::Root => format!("Of the domain {}", x.name(Kind::Domain, &o.domain)),
             Some(o) => format!("What's in {}", x.name_or_gone(Kind::Object, &o.id)),
+            None if d.scope == m.landscape.id => "Of the whole landscape".into(),
             None => String::new(),
+        };
+        let of = match &d.environment {
+            Some(e) => format!("Where {} runs in {}", x.say(&m.scope_name(&d.scope)), x.say(&m.place_name(e))),
+            None => of,
         };
         let mut body = vec![Piece::Line(text(of))];
         body.extend(x.written(&d.description));
@@ -334,7 +358,7 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
         sections.push(Section { level: 2, title: x.name(Kind::Diagram, &d.id), about: Some((Kind::Diagram, d.id.clone())), body });
     }
     // each below what it's in, and that by the domain
-    let mut objects: Vec<_> = s.objects.iter().filter_map(|o| m.objects.get(o)).collect();
+    let (deployed, mut objects): (Vec<_>, Vec<_>) = s.objects.iter().filter_map(|o| m.objects.get(o)).partition(|o| o.kind.is_deployed());
     objects.sort_by_cached_key(|o| {
         let d = m.domains.get(&o.domain);
         (d.map(|d| (d.order.to_bits(), plain_name(&d.name))), o.kind == ObjectKind::Group, plain_name(&m.path_of(&o.id)), o.id.clone())
@@ -346,6 +370,30 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
         let depth = m.above(&o.id).iter().filter(|a| s.objects.contains(&a.id)).count();
         let made = x.object(o, (2 + depth).min(5));
         sections.push(made);
+    }
+    // where all of it runs, each node with what's on it
+    let environments: Vec<_> = m.environments_in_order().into_iter().filter(|e| *scope == Scope::Landscape || deployed.iter().any(|o| o.domain == e.id)).collect();
+    if !environments.is_empty() {
+        sections.push(chapter("Deployment"));
+    }
+    for e in environments {
+        let mut body = vec![];
+        body.extend(x.written(&e.description));
+        let missing: Vec<Id> = super::compared(m, g, None).into_iter().filter(|c| s.objects.contains(&c.object)).filter(|c| {
+            c.cells.get(m.environments_in_order().iter().position(|o| o.id == e.id).unwrap_or(usize::MAX)) == Some(&super::Cell::Missing)
+        }).map(|c| c.object).collect();
+        if !missing.is_empty() {
+            let l = x.all(Kind::Object, &missing);
+            body.push(Piece::Facts(vec![("Missing here", l)]));
+        }
+        sections.push(Section { level: 2, title: x.name(Kind::Environment, &e.id), about: Some((Kind::Environment, e.id.clone())), body });
+        let mut on: Vec<_> = deployed.iter().filter(|o| o.domain == e.id).collect();
+        on.sort_by_cached_key(|o| (plain_name(&m.path_of(&o.id)), o.id.clone()));
+        for o in on {
+            let depth = m.above(&o.id).len();
+            let made = x.object(o, (3 + depth).min(5));
+            sections.push(made);
+        }
     }
     let mut all: Vec<_> = s.flows.iter().filter_map(|f| m.flows.get(f)).collect();
     all.sort_by_cached_key(|f| (plain_name(&f.name), f.id.clone()));
@@ -376,6 +424,9 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
             _ => " to ",
         };
         let mut facts = vec![("Between", vec![a, Bit::Text(word.into()), b]), ("Status", text(status_name(c.status)))];
+        if let Some(r) = c.relation {
+            facts.push(("Kind", text(r.name())));
+        }
         if let Some(v) = &c.via {
             let v = x.to(Kind::Object, v);
             facts.push(("Goes through", vec![v]));
@@ -450,6 +501,7 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
             Kind::Connection => "connection",
             Kind::Diagram => "diagram",
             Kind::Decision => "decision",
+            Kind::Environment => "environment",
             _ => "flow",
         };
         let first = format!("{word}-{}", slug(&s.title)).trim_end_matches('-').to_string();
@@ -628,6 +680,9 @@ impl Report {
     /// cut after its first paragraph.
     pub fn llms(&self) -> String {
         let mut out = format!("# {}\n\n> {}. Objects are C4: actors, systems, apps and stores, and components.\n", flat(&self.title), flat(&self.about));
+        if self.sections.iter().any(|s| s.about.as_ref().is_some_and(|a| a.0 == Kind::Environment)) {
+            out += "> Nodes are where something runs, in an environment, and an instance is a system, an app or a store as it runs on one.\n";
+        }
         if !self.source.is_empty() {
             let _ = write!(out, "\n{}\n", flat(&self.source));
         }

@@ -30,6 +30,9 @@ export type Anchor = {
   y: number;
 };
 
+/** What a technology is for, as far as the radar tells it apart. */
+export type Area = "languages" | "frameworks" | "data" | "infrastructure";
+
 /** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
 export type ByType = {
   /** How much the server did by itself. That's in none of the other numbers. */
@@ -153,6 +156,8 @@ export type Connection = {
   links?: Array<Link>;
   /** What's written on it. Can be empty. */
   name?: string;
+  /** What kind of a connection it is, if somebody said so. */
+  relation?: Relation | null;
   status?: Status;
   tags?: Array<string>;
   technologies?: Array<string>;
@@ -181,6 +186,7 @@ export type ConnectionFields = {
   labels?: Record<string, string | null> | null;
   links?: Array<Link> | null;
   name?: string | null;
+  relation?: Relation | null;
   status?: Status | null;
   tags?: Array<string> | null;
   technologies?: Array<string> | null;
@@ -380,6 +386,22 @@ export type DependencyPage = {
   next?: string | null;
 };
 
+/** Something that can run, and where it does. */
+export type Deployment = {
+  /** For each environment, in their order. */
+  environments: Array<RunsIn>;
+  kind: ObjectKind;
+  name: string;
+  object: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type DeploymentPage = {
+  items: Array<Deployment>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** A view of a part of the model. Nothing gets on it by itself. */
 export type Diagram = {
   background?: string | null;
@@ -390,8 +412,12 @@ export type Diagram = {
   /** What's drawn by hand over the objects. */
   drawing?: Array<Record<string, unknown>>;
   edges?: Record<string, EdgeView>;
+  /** For a deployment diagram, the environment that it shows. */
+  environment?: string | null;
   group?: string | null;
   id: string;
+  /** Where the key is, if it's on the diagram. What it says is made from what's shown. */
+  key?: KeyPlace | null;
   /** For objects that don't lead to the first diagram inside them, the one they do lead to. */
   landings?: Record<string, string>;
   level: Level;
@@ -399,7 +425,7 @@ export type Diagram = {
   /** The first diagram of a scope is where going into it leads. */
   order?: number;
   placements?: Record<string, Placement>;
-  /** The object it looks into: a root, a system, or an app or store. */
+  /** The object it looks into: a root, a system, an app or store, or a component. For the whole landscape it's the id of that. */
   scope: string;
   /** What's drawn by hand behind the objects. */
   under?: Array<Record<string, unknown>>;
@@ -417,7 +443,10 @@ export type DiagramEvent = {
 
 export type DiagramFields = {
   description?: string | null;
+  environment?: string | null;
   group?: string | null;
+  /** Where the key is. `null` takes it off. */
+  key?: KeyPlace | null;
   /** Which diagram an object on it leads to, by the id of the object. */
   landings?: Record<string, string | null> | null;
   name?: string | null;
@@ -473,13 +502,18 @@ export type DiagramInfo = {
   connections: number;
   created: number;
   description: string;
+  /** Empty for a landscape diagram. */
   domain: string;
   /** How many elements are drawn by hand. */
   drawn: number;
+  /** What a deployment diagram shows. */
+  environment?: string | null;
   flows: number;
   /** The group it's listed in. */
   group?: string | null;
   id: string;
+  /** Where the key is, if it has one. */
+  key?: KeyPlace | null;
   /** For objects that don't lead to the first diagram inside of them, the one they do lead to. */
   landings: Record<string, string>;
   level: Level;
@@ -488,7 +522,7 @@ export type DiagramInfo = {
   objects: number;
   /** Its place among those of the same scope. The first one is where going into the object leads. */
   order: number;
-  /** The object it looks into. For a whole domain that's its root. */
+  /** The object it looks into. For a whole domain that's its root, and for a landscape diagram it's an id that no object has. */
   scope: string;
   updated: number;
 };
@@ -756,6 +790,32 @@ export type EntityPage = {
   next?: string | null;
 };
 
+/** A place where things run, such as Live or Staging. Nodes are in it, and it's what `parent` and `domain` of them name. */
+export type Environment = {
+  /** A color as in an element. */
+  color?: string;
+  created?: number;
+  description?: string;
+  id: string;
+  name: string;
+  order?: number;
+  updated?: number;
+};
+
+export type EnvironmentFields = {
+  color?: string | null;
+  description?: string | null;
+  name?: string | null;
+  order?: number | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type EnvironmentPage = {
+  items: Array<Environment>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** Something that was done to a landscape, all at once. */
 export type Event = {
   deed: Done;
@@ -872,6 +932,36 @@ export type FileIssue = {
   path: string;
 };
 
+/** Something that's worth a look. It's worked out by fixed rules from the model, so asking again gives the same. */
+export type Finding = {
+  /** What one can do about it. */
+  advice: string;
+  connections: Array<string>;
+  /** How many there are of what's counted, and from how many on it's found. Only of rules with a limit. */
+  count?: number | null;
+  /** Stays the same for as long as it's about the same. */
+  key: string;
+  left?: LeftAsItIs | null;
+  limit?: number | null;
+  /** The objects it's about, the most important first. For a ring these are its things in their order. */
+  objects: Array<Part>;
+  rule: Rule;
+  severity: Severity;
+  /** Who looks after it. */
+  team?: Part | null;
+  /** What was found, in one line. */
+  title: string;
+  /** Why it's as severe as that. */
+  why: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type FindingPage = {
+  items: Array<Finding>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** A story told on a diagram, step by step. */
 export type Flow = {
   created?: number;
@@ -883,6 +973,9 @@ export type Flow = {
   steps?: Array<Step>;
   updated?: number;
 };
+
+/** A flow by itself. */
+export type FlowAs = "dynamic" | "sequence";
 
 /** What another program is sent. `R` is the record as it is in the model. */
 export type FlowEvent = {
@@ -928,7 +1021,7 @@ export type FlowTold = {
 
 export type Format = "png" | "svg" | "pdf";
 
-export type FoundKind = "domain" | "object" | "connection" | "diagram" | "flow" | "decision" | "step";
+export type FoundKind = "domain" | "object" | "connection" | "diagram" | "flow" | "decision" | "step" | "environment";
 
 /** A link, and its address if it was made just now. */
 export type GivenLink = {
@@ -1154,6 +1247,12 @@ export type JobResult = {
 
 export type JobState = "waiting" | "running" | "done" | "failed";
 
+/** Where the key of a diagram is, by its top left corner. */
+export type KeyPlace = {
+  x: number;
+  y: number;
+};
+
 export type KnownWord = "update" | "keep";
 
 /** A landscape with what's written about it. */
@@ -1195,9 +1294,21 @@ export type LandscapeSummaryPage = {
 };
 
 export type LandscapeTechnologyFields = {
+  area?: Area | null;
   description?: string | null;
+  docs?: string | null;
   name?: string | null;
+  news?: string | null;
   url?: string | null;
+  verdict?: Verdict | null;
+};
+
+/** Why somebody left it as it is. */
+export type LeftAsItIs = {
+  author: string;
+  reason: string;
+  /** In milliseconds since 1970. */
+  time: number;
 };
 
 export type LeftOut = {
@@ -1205,7 +1316,7 @@ export type LeftOut = {
   what: string;
 };
 
-export type Level = "context" | "app" | "component";
+export type Level = "landscape" | "context" | "app" | "component" | "code" | "deployment";
 
 export type Link = {
   id: string;
@@ -1301,6 +1412,8 @@ export type NewConnection = {
   links?: Array<Link>;
   /** What's written on it. Can be empty. */
   name?: string;
+  /** What kind of a connection it is, if that's to be said. */
+  relation?: Relation | null;
   status?: Status;
   tags?: Array<string>;
   technologies?: Array<string>;
@@ -1335,12 +1448,20 @@ export type NewDiagram = {
   /** What's on it from the beginning. */
   content?: ContentFields | null;
   description?: string;
+  /** What a deployment diagram shows. No other diagram has it. */
+  environment?: string | null;
+  /** Whether all is put on it that belongs there, arranged. For a deployment diagram that's what runs in its environment. */
+  fill?: boolean;
   group?: string | null;
   id?: string | null;
+  /** Where the key is to be, for one with a key. */
+  key?: KeyPlace | null;
+  /** Needed for `deployment`, and for `code` right in an app or a store. */
+  level?: Level | null;
   name: string;
   /** Without it it's the last one of its scope. */
   order?: number | null;
-  /** What it looks into: a domain, a system, or an app or store. The level follows from that. */
+  /** What it looks into: a domain, a system, an app or store, or a component. The level follows from that, unless it's said. For a landscape diagram it's the id of the landscape. */
   scope: string;
 };
 
@@ -1357,6 +1478,15 @@ export type NewDraft = {
   name: string;
 };
 
+export type NewEnvironment = {
+  color?: string;
+  description?: string;
+  id?: string | null;
+  name: string;
+  /** Without it it's the last one. */
+  order?: number | null;
+};
+
 /** What to export, and as what. Of these, only one can be said: `domain`, `object`, `diagram` or `flow`. Without any it's all of it. */
 export type NewExport = {
   /** What's shown on a diagram. */
@@ -1365,6 +1495,8 @@ export type NewExport = {
   domain?: string | null;
   /** A proposal, rather than how it is now. */
   draft?: string | null;
+  /** Whether a report also has what was found in how things are put together. Only for `pdf`, `html`, `markdown` and `llms`. */
+  findings?: boolean | null;
   /** What the steps of a flow are about. */
   flow?: string | null;
   format: ExportFormat;
@@ -1376,7 +1508,7 @@ export type NewExport = {
   paper?: PaperSize | null;
   /** Whether paths, mail addresses and links with keys are left out. They are if nothing is said. */
   redact?: boolean | null;
-  /** Which version of the schema `json` and `yaml` have to be of. There's only 1 so far. */
+  /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If it needs more than you can read, the export fails and says so. */
   schemaVersion?: number | null;
   /** A version, rather than how it is now. */
   version?: string | null;
@@ -1396,7 +1528,7 @@ export type NewGroup = {
   id?: string | null;
   name: string;
   order?: number | null;
-  /** What the diagrams in it look into: an object or a domain. */
+  /** What the diagrams in it look into: an object, a domain, or the landscape. */
   scope: string;
 };
 
@@ -1421,10 +1553,18 @@ export type NewLandscape = {
 
 /** One that a landscape gets for itself. It has no picture. */
 export type NewLandscapeTechnology = {
+  /** What it's for, if that isn't known by its name. */
+  area?: Area | null;
   description?: string;
+  /** Where its documentation is. */
+  docs?: string;
   id?: string | null;
   name: string;
+  /** Where it says what's new in it. */
+  news?: string;
   url?: string;
+  /** What was decided about it for this landscape. */
+  verdict?: Verdict | null;
 };
 
 /** What's asked for to have a new link. It has a password in it, so it's never written anywhere. */
@@ -1441,6 +1581,8 @@ export type NewLink = {
 
 export type NewObject = {
   caption?: string;
+  /** How many of a node or an instance there are. */
+  count?: number | null;
   description?: string;
   external?: boolean;
   externalId?: string | null;
@@ -1454,10 +1596,15 @@ export type NewObject = {
   labels?: Record<string, string>;
   links?: Array<Link>;
   locked?: boolean;
+  /** An instance always has the name of what it's an instance of, whatever is said here. */
   name: string;
-  /** What it's in: a domain's root, a system, or an app or store. Without it it's in the first domain. */
+  /** The system, app or store that an instance is one of. */
+  of?: string | null;
+  /** What it's in: a domain's root, a system, an app or store, or a component. Without it it's in the first domain. A node or infrastructure is in an environment or on another node, and an instance is on a node. */
   parent?: string | null;
   status?: Status;
+  /** What kind of an app, a store, code or a node it is. Which ones fit goes by `kind`. */
+  subtype?: Subtype | null;
   tags?: Array<string>;
   teams?: Array<string>;
   technologies?: Array<string>;
@@ -1465,12 +1612,18 @@ export type NewObject = {
 
 /** One that the organization has for itself. */
 export type NewOrganizationTechnology = {
+  /** What it's for, if that isn't known by its name. */
+  area?: Area | null;
   description?: string;
   name: string;
   /** In base64: a PNG, JPEG, GIF, WebP, BMP or SVG of up to 4 MB. It can also be sent as it is, to `…/picture`. */
   picture?: string;
+  /** What the organization decided about it. */
+  ring?: Ring | null;
   /** A page about it. */
   url?: string;
+  /** Why it was decided. Only along with `ring`. */
+  why?: string | null;
 };
 
 export type NewPath = {
@@ -1489,11 +1642,15 @@ export type NewPicture = {
   editable?: boolean | null;
   /** A flow on this diagram, whose steps get their numbers. What it isn't about is dimmed. */
   flow?: string | null;
+  /** Shows the flow as a diagram of its own, in place of on this one. */
+  flowAs?: FlowAs | null;
   /** All else is dimmed. If several kinds are said, it has to fit one of each. */
   focus?: Facets | null;
   format?: Format;
   /** It's left out, with all that's in it. */
   hide?: Facets | null;
+  /** Whether there's a key for what's on it. A diagram that has one always takes it along. */
+  key?: boolean | null;
   /** For a PDF: how the page lies. */
   orientation?: Orientation | null;
   /** For a PDF: the size of the page. Without it it's as large as the diagram. */
@@ -1556,10 +1713,12 @@ export type NewVersion = {
 export type Object = {
   /** The short text on the diagrams. */
   caption?: string;
+  /** How many of a node or an instance there are. One if it isn't said. */
+  count?: number | null;
   created?: number;
   /** Markdown. */
   description?: string;
-  /** The domain of its parent, kept here to have it at hand. */
+  /** The domain of its parent, kept here to have it at hand. For nodes and what's on them it's the environment. */
   domain: string;
   external?: boolean;
   /** What it's called where it was imported from. */
@@ -1580,9 +1739,13 @@ export type Object = {
   /** Whether only its teams change it, on a server that knows who's in them. A file is whoever's who has it. */
   locked?: boolean;
   name: string;
-  /** What it's part of. Only a root has none. */
+  /** The system, app or store that this is an instance of. An instance has the name of that. */
+  of?: string | null;
+  /** What it's part of. Only a root has none. For what isn't on another node it's the environment. */
   parent?: string | null;
   status?: Status;
+  /** What kind of an app, a store and so on it is, if somebody said so. */
+  subtype?: Subtype | null;
   tags?: Array<string>;
   /** Who owns it. Says nothing about what's in it. */
   teams?: Array<string>;
@@ -1602,6 +1765,7 @@ export type ObjectEvent = {
 /** Lists replace the ones before, and labels are changed one by one. Another parent moves it, with all that's in it. */
 export type ObjectFields = {
   caption?: string | null;
+  count?: number | null;
   description?: string | null;
   external?: boolean | null;
   externalId?: string | null;
@@ -1616,12 +1780,13 @@ export type ObjectFields = {
   name?: string | null;
   parent?: string | null;
   status?: Status | null;
+  subtype?: Subtype | null;
   tags?: Array<string> | null;
   teams?: Array<string> | null;
   technologies?: Array<string> | null;
 };
 
-export type ObjectKind = "actor" | "system" | "app" | "store" | "component" | "group" | "root";
+export type ObjectKind = "actor" | "system" | "app" | "store" | "component" | "group" | "root" | "code" | "node" | "infrastructure" | "instance";
 
 /** A part of a list. With `next` as `cursor` there's more of it. */
 export type ObjectPage = {
@@ -1674,6 +1839,8 @@ export type OrganizationPage = {
 };
 
 export type OrganizationTechnology = {
+  /** What it's for, if that was said. */
+  area?: Area | null;
   changed: number;
   description: string;
   id: string;
@@ -1685,14 +1852,22 @@ export type OrganizationTechnology = {
   /** `private`, `proposed`, `accepted` or `rejected`: what became of the last time that it was proposed. */
   state: string;
   url: string;
+  /** What the organization decided about it. Those that all have don't have any. */
+  verdict?: Verdict | null;
 };
 
 export type OrganizationTechnologyFields = {
+  /** What it's for. Null to go by what's known of it. */
+  area?: Area | null;
   description?: string | null;
   name?: string | null;
   /** In base64. Null or empty takes it away. */
   picture?: string | null;
+  /** What the organization decided about it. Null takes it back. */
+  ring?: Ring | null;
   url?: string | null;
+  /** Why it was decided. Only along with `ring`. */
+  why?: string | null;
 };
 
 /** A part of a list. With `next` as `cursor` there's more of it. */
@@ -1737,6 +1912,11 @@ export type OwnedObjectPage = {
 };
 
 export type PaperSize = "a3" | "a4" | "a5" | "letter" | "legal" | "tabloid";
+
+export type Part = {
+  id: string;
+  name: string;
+};
 
 export type Path = {
   id: string;
@@ -1818,6 +1998,9 @@ export type ReaderPage = {
   next?: string | null;
 };
 
+/** The kinds of connections. Each is a word that stands between what it starts from and what it leads to. */
+export type Relation = "uses" | "calls" | "reads-from" | "writes-to" | "sends-to" | "receives-from" | "publishes-to" | "consumes-from" | "depends-on" | "implements" | "extends" | "reads-and-writes";
+
 /** An answer to a comment. */
 export type Reply = {
   /** The comment that it's an answer to. */
@@ -1875,6 +2058,9 @@ export type Reviewed = {
   model: number;
 };
 
+/** What was decided about a technology. */
+export type Ring = "adopt" | "trial" | "assess" | "hold";
+
 export type Role = "viewer" | "editor" | "admin";
 
 /** How long the secret before goes on. */
@@ -1884,6 +2070,18 @@ export type Rotation = {
 };
 
 export type Route = "curved" | "straight" | "orthogonal";
+
+/** What's looked for. */
+export type Rule = "many-in" | "many-out" | "no-description" | "ring" | "single-point" | "outside-at-data" | "still-needed" | "shared-store" | "many-in-all" | "alone" | "almost-the-same";
+
+export type Running = "runs" | "within" | "missing" | "unknown";
+
+export type RunsIn = {
+  environment: string;
+  /** The instances of it, or of what it's in. */
+  instances: Array<string>;
+  state: Running;
+};
 
 /** What an export is about. It never has more than that, apart from [`Exchange::references`]. */
 export type Scope = {
@@ -1948,6 +2146,8 @@ export type SettingsFields = {
   line?: string | null;
   links?: boolean | null;
 };
+
+export type Severity = "high" | "medium" | "low";
 
 /** One field that was changed, or a whole record that came or went. */
 export type Single = {
@@ -2080,6 +2280,9 @@ export type Subject = {
   kind: string;
   name?: string;
 };
+
+/** What kind of an app, a store, a piece of code or a node something is. Each kind of object has some of its own. */
+export type Subtype = "web-app" | "mobile-app" | "desktop-app" | "service" | "api" | "job" | "command-line" | "database" | "cache" | "queue" | "topic" | "file-storage" | "search" | "class" | "interface" | "struct" | "enum" | "table" | "type" | "cloud" | "region" | "cluster" | "server" | "container-runtime" | "load-balancer" | "firewall" | "dns" | "other" | "function";
 
 export type SuggestDescription = {
   /** Only tells what would be sent, and sends nothing. */
@@ -2225,13 +2428,21 @@ export type TeamMember = {
 };
 
 export type Technology = {
+  /** What it's for, if that isn't what the catalog says. */
+  area?: Area | null;
   custom?: boolean;
   description?: string;
+  /** Where its documentation is. */
+  docs?: string;
   /** A file id if it's custom, and else the name of an icon that comes with the app. */
   icon?: string;
   id: string;
   name: string;
+  /** Where it says what's new in it. */
+  news?: string;
   url?: string;
+  /** What was decided about it. */
+  verdict?: Verdict | null;
 };
 
 /** What another program is sent. `R` is the record as it is in the model. */
@@ -2294,6 +2505,15 @@ export type Transition = {
   author?: string;
   status: DecisionStatus;
   time: number;
+};
+
+/** A decision about a technology, with who made it and why. It's one thing: a new one takes the place of all of it. */
+export type Verdict = {
+  author?: string;
+  reason?: string;
+  ring: Ring;
+  /** In milliseconds since 1970. */
+  time?: number;
 };
 
 /** Nothing else of a version can change. */
@@ -2436,6 +2656,7 @@ export const operations = {
   'decisions.get': { method: 'GET', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: null },
   'decisions.list': { method: 'GET', path: '/landscapes/{landscape}/decisions', file: false, body: null },
   'decisions.update': { method: 'PATCH', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: 'application/json' },
+  'deployments.list': { method: 'GET', path: '/landscapes/{landscape}/deployments', file: false, body: null },
   'diagramGroups.create': { method: 'POST', path: '/landscapes/{landscape}/diagram-groups', file: false, body: 'application/json' },
   'diagramGroups.delete': { method: 'DELETE', path: '/landscapes/{landscape}/diagram-groups/{group}', file: false, body: null },
   'diagramGroups.exists': { method: 'GET', path: '/landscapes/{landscape}/diagram-groups/{group}/exists', file: false, body: null },
@@ -2447,8 +2668,10 @@ export const operations = {
   'diagrams.delete': { method: 'DELETE', path: '/landscapes/{landscape}/diagrams/{diagram}', file: false, body: null },
   'diagrams.edit': { method: 'PATCH', path: '/landscapes/{landscape}/diagrams/{diagram}/content', file: false, body: 'application/json' },
   'diagrams.exists': { method: 'GET', path: '/landscapes/{landscape}/diagrams/{diagram}/exists', file: false, body: null },
+  'diagrams.fill': { method: 'POST', path: '/landscapes/{landscape}/diagrams/{diagram}/fill', file: false, body: null },
   'diagrams.get': { method: 'GET', path: '/landscapes/{landscape}/diagrams/{diagram}', file: false, body: null },
   'diagrams.list': { method: 'GET', path: '/landscapes/{landscape}/diagrams', file: false, body: null },
+  'diagrams.mermaid': { method: 'GET', path: '/landscapes/{landscape}/diagrams/{diagram}/mermaid', file: true, body: null },
   'diagrams.thumbnail': { method: 'GET', path: '/landscapes/{landscape}/diagrams/{diagram}/thumbnail', file: true, body: null },
   'diagrams.thumbnails': { method: 'GET', path: '/landscapes/{landscape}/diagram-thumbnails', file: false, body: null },
   'diagrams.update': { method: 'PATCH', path: '/landscapes/{landscape}/diagrams/{diagram}', file: false, body: 'application/json' },
@@ -2464,7 +2687,14 @@ export const operations = {
   'drafts.list': { method: 'GET', path: '/landscapes/{landscape}/drafts', file: false, body: null },
   'drafts.merge': { method: 'POST', path: '/landscapes/{landscape}/drafts/{draft}/merge', file: false, body: 'application/json' },
   'drafts.update': { method: 'PATCH', path: '/landscapes/{landscape}/drafts/{draft}', file: false, body: 'application/json' },
+  'environments.create': { method: 'POST', path: '/landscapes/{landscape}/environments', file: false, body: 'application/json' },
+  'environments.delete': { method: 'DELETE', path: '/landscapes/{landscape}/environments/{environment}', file: false, body: null },
+  'environments.exists': { method: 'GET', path: '/landscapes/{landscape}/environments/{environment}/exists', file: false, body: null },
+  'environments.get': { method: 'GET', path: '/landscapes/{landscape}/environments/{environment}', file: false, body: null },
+  'environments.list': { method: 'GET', path: '/landscapes/{landscape}/environments', file: false, body: null },
+  'environments.update': { method: 'PATCH', path: '/landscapes/{landscape}/environments/{environment}', file: false, body: 'application/json' },
   'exports.begin': { method: 'POST', path: '/landscapes/{landscape}/exports', file: false, body: 'application/json' },
+  'findings.list': { method: 'GET', path: '/landscapes/{landscape}/findings', file: false, body: null },
   'flows.addPath': { method: 'POST', path: '/landscapes/{landscape}/flows/{flow}/steps/{step}/paths', file: false, body: 'application/json' },
   'flows.addStep': { method: 'POST', path: '/landscapes/{landscape}/flows/{flow}/steps', file: false, body: 'application/json' },
   'flows.code': { method: 'GET', path: '/landscapes/{landscape}/flows/{flow}/code', file: true, body: null },
@@ -2472,6 +2702,7 @@ export const operations = {
   'flows.delete': { method: 'DELETE', path: '/landscapes/{landscape}/flows/{flow}', file: false, body: null },
   'flows.deletePath': { method: 'DELETE', path: '/landscapes/{landscape}/flows/{flow}/paths/{path}', file: false, body: null },
   'flows.deleteStep': { method: 'DELETE', path: '/landscapes/{landscape}/flows/{flow}/steps/{step}', file: false, body: null },
+  'flows.dynamic': { method: 'GET', path: '/landscapes/{landscape}/flows/{flow}/dynamic', file: true, body: null },
   'flows.exists': { method: 'GET', path: '/landscapes/{landscape}/flows/{flow}/exists', file: false, body: null },
   'flows.get': { method: 'GET', path: '/landscapes/{landscape}/flows/{flow}', file: false, body: null },
   'flows.list': { method: 'GET', path: '/landscapes/{landscape}/flows', file: false, body: null },
@@ -2680,12 +2911,12 @@ export class Connections {
   }
 
   /** Lists connections by name. Needs a key that can read. */
-  list(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ConnectionPage> {
+  list(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; relation?: Relation; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ConnectionPage> {
     return this.call.one('connections.list', at, undefined, options) as Promise<ConnectionPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
-  all(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Connection> {
+  all(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; relation?: Relation; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Connection> {
     return this.call.all('connections.list', at, options) as AsyncIterable<Connection>;
   }
 
@@ -2731,6 +2962,20 @@ export class Decisions {
   /** Changes some fields of a decision, or accepts, rejects or supersedes it. Needs a key that can write. */
   update(at: { landscape: string; decision: string; draft?: string }, body: DecisionFields, options?: Changing): Promise<Decision> {
     return this.call.one('decisions.update', at, body, options) as Promise<Decision>;
+  }
+}
+
+export class Deployments {
+  constructor(private readonly call: Call) {}
+
+  /** Lists what runs in which environment, and what's missing in one. Needs a key that can read. */
+  list(at: { landscape: string; domain?: string; missing?: boolean; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<DeploymentPage> {
+    return this.call.one('deployments.list', at, undefined, options) as Promise<DeploymentPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; domain?: string; missing?: boolean; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Deployment> {
+    return this.call.all('deployments.list', at, options) as AsyncIterable<Deployment>;
   }
 }
 
@@ -2801,19 +3046,29 @@ export class Diagrams {
     return this.call.one('diagrams.exists', at, undefined, options) as Promise<Exists>;
   }
 
+  /** Puts all on a diagram that belongs there and isn't on it yet, with the connections. Needs a key that can write. */
+  fill(at: { landscape: string; diagram: string; draft?: string }, options?: Changing): Promise<Content> {
+    return this.call.one('diagrams.fill', at, undefined, options) as Promise<Content>;
+  }
+
   /** Gives a diagram, without what's on it. Needs a key that can read. */
   get(at: { landscape: string; diagram: string; draft?: string; version?: string }, options?: Looking): Promise<DiagramInfo> {
     return this.call.one('diagrams.get', at, undefined, options) as Promise<DiagramInfo>;
   }
 
   /** Lists diagrams by name, or by group. Needs a key that can read. */
-  list(at: { landscape: string; domain?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<DiagramInfoPage> {
+  list(at: { landscape: string; domain?: string; environment?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<DiagramInfoPage> {
     return this.call.one('diagrams.list', at, undefined, options) as Promise<DiagramInfoPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
-  all(at: { landscape: string; domain?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<DiagramInfo> {
+  all(at: { landscape: string; domain?: string; environment?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<DiagramInfo> {
     return this.call.all('diagrams.list', at, options) as AsyncIterable<DiagramInfo>;
+  }
+
+  /** Gives a diagram as a C4 diagram for Mermaid. Needs a key that can read. */
+  mermaid(at: { landscape: string; diagram: string; draft?: string; version?: string }, options?: Looking): Promise<Uint8Array> {
+    return this.call.one('diagrams.mermaid', at, undefined, options) as Promise<Uint8Array>;
   }
 
   /** Gives a small picture of a diagram. Needs a key that can read. */
@@ -2822,12 +3077,12 @@ export class Diagrams {
   }
 
   /** Says where the small pictures of diagrams are, and which of them changed. Needs a key that can read. */
-  thumbnails(at: { landscape: string; domain?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ThumbnailPage> {
+  thumbnails(at: { landscape: string; domain?: string; environment?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ThumbnailPage> {
     return this.call.one('diagrams.thumbnails', at, undefined, options) as Promise<ThumbnailPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
-  thumbnailsAll(at: { landscape: string; domain?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Thumbnail> {
+  thumbnailsAll(at: { landscape: string; domain?: string; environment?: string; group?: string; grouped?: boolean; level?: Level; object?: string; scope?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Thumbnail> {
     return this.call.all('diagrams.thumbnails', at, options) as AsyncIterable<Thumbnail>;
   }
 
@@ -2915,12 +3170,65 @@ export class Drafts {
   }
 }
 
+export class Environments {
+  constructor(private readonly call: Call) {}
+
+  /** Adds an environment, such as Live or Staging. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewEnvironment, options?: Changing): Promise<Environment> {
+    return this.call.one('environments.create', at, body, options) as Promise<Environment>;
+  }
+
+  /** Deletes an environment with its nodes, what runs on them and its diagrams. Needs a key that can write. */
+  delete(at: { landscape: string; environment: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('environments.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Whether there's an environment. Needs a key that can read. */
+  exists(at: { landscape: string; environment: string; draft?: string; version?: string }, options?: Looking): Promise<Exists> {
+    return this.call.one('environments.exists', at, undefined, options) as Promise<Exists>;
+  }
+
+  /** Gives an environment. Needs a key that can read. */
+  get(at: { landscape: string; environment: string; draft?: string; version?: string }, options?: Looking): Promise<Environment> {
+    return this.call.one('environments.get', at, undefined, options) as Promise<Environment>;
+  }
+
+  /** Lists the environments that things run in, by name. Needs a key that can read. */
+  list(at: { landscape: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<EnvironmentPage> {
+    return this.call.one('environments.list', at, undefined, options) as Promise<EnvironmentPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Environment> {
+    return this.call.all('environments.list', at, options) as AsyncIterable<Environment>;
+  }
+
+  /** Changes some fields of an environment. Needs a key that can write. */
+  update(at: { landscape: string; environment: string; draft?: string }, body: EnvironmentFields, options?: Changing): Promise<Environment> {
+    return this.call.one('environments.update', at, body, options) as Promise<Environment>;
+  }
+}
+
 export class Exports {
   constructor(private readonly call: Call) {}
 
   /** Begins to export a landscape, or a part of it, as a file. Needs a key that can read. */
   begin(at: { landscape: string }, body: NewExport, options?: Changing): Promise<Job> {
     return this.call.one('exports.begin', at, body, options) as Promise<Job>;
+  }
+}
+
+export class Findings {
+  constructor(private readonly call: Call) {}
+
+  /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+  list(at: { landscape: string; domain?: string; left?: boolean; rule?: Rule; severity?: Severity; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<FindingPage> {
+    return this.call.one('findings.list', at, undefined, options) as Promise<FindingPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; domain?: string; left?: boolean; rule?: Rule; severity?: Severity; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Finding> {
+    return this.call.all('findings.list', at, options) as AsyncIterable<Finding>;
   }
 }
 
@@ -2960,6 +3268,11 @@ export class Flows {
   /** Deletes a step with all that's on its paths, and gives the flow. Needs a key that can write. */
   deleteStep(at: { landscape: string; flow: string; step: string; draft?: string }, options?: Changing): Promise<Flow> {
     return this.call.one('flows.deleteStep', at, undefined, options) as Promise<Flow>;
+  }
+
+  /** Gives a flow as a dynamic diagram of C4 for Mermaid. Needs a key that can read. */
+  dynamic(at: { landscape: string; flow: string; draft?: string; version?: string }, options?: Looking): Promise<Uint8Array> {
+    return this.call.one('flows.dynamic', at, undefined, options) as Promise<Uint8Array>;
   }
 
   /** Whether there's a flow. Needs a key that can read. */
@@ -3314,12 +3627,12 @@ export class Objects {
   }
 
   /** Lists objects by name. Needs a key that can read. */
-  list(at: { landscape: string; domain?: string; external?: boolean; externalId?: string; handle?: string; label?: string; parent?: string; status?: Status; tag?: string; team?: string; technology?: string; text?: string; type?: ObjectKind; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ObjectPage> {
+  list(at: { landscape: string; domain?: string; environment?: string; external?: boolean; externalId?: string; handle?: string; label?: string; of?: string; parent?: string; status?: Status; subtype?: Subtype; tag?: string; team?: string; technology?: string; text?: string; type?: ObjectKind; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ObjectPage> {
     return this.call.one('objects.list', at, undefined, options) as Promise<ObjectPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
-  all(at: { landscape: string; domain?: string; external?: boolean; externalId?: string; handle?: string; label?: string; parent?: string; status?: Status; tag?: string; team?: string; technology?: string; text?: string; type?: ObjectKind; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Object> {
+  all(at: { landscape: string; domain?: string; environment?: string; external?: boolean; externalId?: string; handle?: string; label?: string; of?: string; parent?: string; status?: Status; subtype?: Subtype; tag?: string; team?: string; technology?: string; text?: string; type?: ObjectKind; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Object> {
     return this.call.all('objects.list', at, options) as AsyncIterable<Object>;
   }
 
@@ -3780,11 +4093,14 @@ export abstract class Groups {
   readonly comments: Comments;
   readonly connections: Connections;
   readonly decisions: Decisions;
+  readonly deployments: Deployments;
   readonly diagramGroups: DiagramGroups;
   readonly diagrams: Diagrams;
   readonly domains: Domains;
   readonly drafts: Drafts;
+  readonly environments: Environments;
   readonly exports: Exports;
+  readonly findings: Findings;
   readonly flows: Flows;
   readonly history: History;
   readonly imports: Imports;
@@ -3816,11 +4132,14 @@ export abstract class Groups {
     this.comments = new Comments(call);
     this.connections = new Connections(call);
     this.decisions = new Decisions(call);
+    this.deployments = new Deployments(call);
     this.diagramGroups = new DiagramGroups(call);
     this.diagrams = new Diagrams(call);
     this.domains = new Domains(call);
     this.drafts = new Drafts(call);
+    this.environments = new Environments(call);
     this.exports = new Exports(call);
+    this.findings = new Findings(call);
     this.flows = new Flows(call);
     this.history = new History(call);
     this.imports = new Imports(call);

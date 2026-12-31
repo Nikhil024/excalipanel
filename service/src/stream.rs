@@ -13,13 +13,13 @@ use crate::keys::people_only;
 use crate::mail::{self, Mail};
 use crate::orgs::admin;
 use crate::outside::Refused;
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, print_of, request};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::Id;
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -206,7 +206,7 @@ impl Service {
         let now = self.now();
         self.store.all(|t| {
             let q = "SELECT s.organization, s.id, s.edited, s.url, s.actions, s.at FROM audit_streams s JOIN organizations o ON o.id = s.organization
-                WHERE s.active AND o.audited > s.at AND s.due <= ?1 AND (s.taken IS NULL OR s.taken <= ?2) ORDER BY s.due LIMIT 32";
+                WHERE s.active <> 0 AND o.audited > s.at AND s.due <= ?1 AND (s.taken IS NULL OR s.taken <= ?2) ORDER BY s.due LIMIT 32";
             type Due = (Id, Id, i64, String, String, i64);
             let due: Vec<Due> = t.prepare_cached(q)?.query_map(params![now, now - SENDING], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?;
             let mut out = vec![];

@@ -5,7 +5,7 @@ use super::{Carried, fields, kinds_for, parent_for};
 use crate::app::App;
 use crate::architecture::view::{self, Wish};
 use crate::architecture::{
-    Command, Connection, Diagram, EdgeView, Id, Kind, Model, Object, ObjectKind, Placement, Record, known_word, plain_name,
+    Command, Connection, Diagram, EdgeView, Id, Kind, Level, Model, Object, ObjectKind, Placement, Record, draw_lines, frame_at, instance_of, known_word, plain_name, room_in, tried,
 };
 use crate::geom::*;
 use crate::icons;
@@ -33,10 +33,31 @@ pub enum Goal {
     Connection { from: End, to: End, first: Vec<Command>, instead_of: Option<Id> },
 }
 
+/// Where the objects are that are on offer. What's new isn't any of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum From {
+    /// On this diagram already.
+    Here,
+    /// Right in what the diagram is about.
+    Inside,
+    OtherDomains,
+}
+
+impl From {
+    fn has(self, m: &Model, d: &Diagram, o: &Object, there: bool) -> bool {
+        match self {
+            From::Here => there,
+            From::Inside => o.parent.as_ref() == Some(&d.scope),
+            From::OtherDomains => m.objects.get(&d.scope).is_some_and(|s| s.domain != o.domain),
+        }
+    }
+}
+
 pub struct Chooser {
     pub goal: Goal,
     /// Only this kind, and what's new is of it.
     kind: Option<ObjectKind>,
+    from: Option<From>,
     external: bool,
     pub text: String,
     at: usize,
@@ -46,7 +67,7 @@ pub struct Chooser {
 
 impl Chooser {
     pub fn new(goal: Goal, kind: Option<ObjectKind>) -> Self {
-        Chooser { goal, kind, external: false, text: String::new(), at: 0, fresh: true, problem: None }
+        Chooser { goal, kind, from: None, external: false, text: String::new(), at: 0, fresh: true, problem: None }
     }
 }
 
@@ -59,9 +80,9 @@ pub(super) fn rank(name: &str, wanted: &str) -> Option<usize> {
 /// Where an object goes on a diagram, with its middle there.
 pub(crate) fn placement(d: &Diagram, o: &Object, at: Pt) -> Placement {
     let [width, height] = view::first_size(o.kind);
-    // a group goes behind the others
+    // a group goes behind the others, and so does a node
     let z = d.placements.values().map(|p| p.z);
-    let z = if o.kind == ObjectKind::Group { z.fold(0.0, f64::min) - 1.0 } else { z.fold(-1.0, f64::max) + 1.0 };
+    let z = if matches!(o.kind, ObjectKind::Group | ObjectKind::Node) { z.fold(0.0, f64::min) - 1.0 } else { z.fold(-1.0, f64::max) + 1.0 };
     Placement { id: new_id(), object: o.id.clone(), x: (at[0] - width / 2.0).round(), y: (at[1] - height / 2.0).round(), width, height, z, ..Default::default() }
 }
 
@@ -84,8 +105,8 @@ pub(crate) fn matches(m: &Model, d: &Diagram, wanted: &str, kind: Option<ObjectK
     let wanted = plain_name(wanted);
     let above: Vec<Id> = m.above(&d.scope).iter().map(|o| o.id.clone()).collect();
     let fits = |o: &&Arc<Object>| {
-        o.kind != ObjectKind::Root
-            && o.kind.depth() <= d.level.depth()
+        d.level.shows(o.kind)
+            && d.environment.as_ref().is_none_or(|e| o.domain == *e)
             && o.id != d.scope
             && !above.contains(&o.id)
             && kind.is_none_or(|k| k == o.kind)
@@ -108,6 +129,8 @@ pub(crate) fn matches(m: &Model, d: &Diagram, wanted: &str, kind: Option<ObjectK
 enum Row {
     Object(Arc<Object>, bool),
     NewObject(ObjectKind),
+    /// Something that isn't on a node here yet.
+    NewInstance(Arc<Object>),
     /// Whether it goes the other way, and the line that shows it here already.
     Connection(Arc<Connection>, bool, Option<Id>),
     NewConnection,
@@ -150,19 +173,24 @@ impl App {
     pub fn ask_kind(&mut self, kind: ObjectKind) {
         match self.diagram() {
             Some(d) if kinds_for(d.level).contains(&kind) => self.ask_object(Some(kind), None),
-            Some(_) => self.tell(t("arch.wrong_level", "That belongs on a diagram further down")),
+            Some(d) => self.tell(wrong_place(&d, kind)),
             None => self.tell_nowhere(),
         }
     }
 
     /// Asks what the selected object is to be connected to.
     pub fn ask_other_end(&mut self) {
+        self.ask_other_end_at(None);
+    }
+
+    /// The same, with a place for something new.
+    pub(super) fn ask_other_end_at(&mut self, at: Option<Pt>) {
         self.settle();
         let (Some(d), Some(crate::architecture::view::Part::Node { placement, object })) = (self.diagram(), self.selected_part()) else {
             return self.tell(t("arch.select_first", "Select an object first"));
         };
         if !self.view {
-            let at = free_place(&d, self.canvas.view_center());
+            let at = at.map_or_else(|| free_place(&d, self.canvas.view_center()), |p| free_place(&d, p));
             self.architecture.chooser = Some(Chooser::new(Goal::Other { from: End { placement, object }, at, to_it: false }, None));
         }
     }
@@ -172,17 +200,66 @@ impl App {
         match what {
             Carried::Kind(k) => self.ask_object(Some(k), Some(at)),
             Carried::Object(id) => {
-                let depth = self.session().and_then(|s| s.model().objects.get(&id).map(|o| o.kind.depth()));
-                let level = self.diagram().map(|d| (d.level.depth(), d.scope.clone()));
-                match (depth, level) {
-                    (Some(o), Some((d, scope))) if o > d || scope == id => {
-                        self.tell(t("arch.wrong_level", "That belongs on a diagram further down"))
-                    }
-                    (Some(_), Some(_)) => self.place_object(&id, at),
-                    _ => {}
+                let (Some(o), Some(d)) = (self.session().and_then(|s| s.model().objects.get(&id).cloned()), self.diagram()) else { return };
+                // something of the model that's let go over a node runs there from then on
+                if d.level == Level::Deployment && o.kind.runs() {
+                    return self.place_instance(&d, &o, at);
+                }
+                if d.scope == id || !d.level.shows(o.kind) {
+                    return self.tell(wrong_place(&d, o.kind));
+                }
+                if d.environment.as_ref().is_some_and(|e| *e != o.domain) {
+                    return self.tell(t("arch.other_environment", "That's in another environment than this diagram shows"));
+                }
+                self.place_object(&id, at)
+            }
+        }
+    }
+
+    /// The node that something new goes on: the one at that place, or that's selected, or the only one on the diagram.
+    fn node_for(&self, d: &Diagram, at: Pt) -> Option<Id> {
+        let m = self.session()?.model();
+        let is_node = |id: &Id| m.objects.get(id).is_some_and(|o| o.kind == ObjectKind::Node);
+        let selected = self.selected_object().and_then(|o| if o.kind == ObjectKind::Node { Some(o.id.clone()) } else { o.parent.clone().filter(is_node) });
+        let on: Vec<Id> = d.placements.values().map(|p| p.object.clone()).filter(is_node).collect();
+        frame_at(m, d, at).filter(is_node).or(selected.filter(|s| on.contains(s))).or_else(|| super::c4::only(&on))
+    }
+
+    /// Has something run on the node there, with the lines to what it's connected with.
+    fn place_instance(&mut self, d: &Diagram, of: &Object, at: Pt) {
+        match self.instance_commands(d, of, at) {
+            Err(e) => self.tell(e),
+            Ok((commands, new)) => {
+                if self.carry_out(&format!("Run {}", of.name), commands) {
+                    self.point_out(&new);
                 }
             }
         }
+    }
+
+    /// What's to be done for that, with the placement that it makes.
+    fn instance_commands(&self, d: &Diagram, of: &Object, at: Pt) -> Result<(Vec<Command>, Id), String> {
+        let gone = || t("arch.needs_node", "That runs on a node. Add one first, and put it there").to_string();
+        let m = self.session().map(|s| s.model()).ok_or_else(gone)?;
+        let node = self.node_for(d, at).ok_or_else(gone)?;
+        let o = instance_of(m, &of.id, &node, new_id()).ok_or_else(gone)?;
+        let mut p = placement(d, &o, at);
+        // if it wasn't dropped there, or something is there already, it goes next to what's on the node
+        let taken = |o: &Placement| m.objects.get(&o.object).is_some_and(|x| x.kind != ObjectKind::Node) && (o.x - p.x).abs() < o.width.max(p.width) && (o.y - p.y).abs() < o.height.max(p.height);
+        if (frame_at(m, d, at).as_ref() != Some(&node) || d.placements.values().any(taken))
+            && let Some(c) = room_in(m, d, &node, [p.width, p.height])
+        {
+            (p.x, p.y) = ((c[0] - p.width / 2.0).round(), (c[1] - p.height / 2.0).round());
+        }
+        let new = p.id.clone();
+        let mut commands = vec![Command::Put { record: Record::Object(Arc::new(o)) }, Command::Place { diagram: d.id.clone(), placement: p }];
+        if let Ok(after) = tried(m, &commands, now_ms())
+            && let Some(x) = after.diagrams.get(&d.id)
+        {
+            let own = |c: &Command| matches!(c, Command::Show { edge, .. } if edge.from == new || edge.to == new);
+            commands.extend(draw_lines(&after, x, &|_| true, &mut new_id).into_iter().filter(own));
+        }
+        Ok((commands, new))
     }
 
     fn rows(&self, c: &Chooser, d: &Diagram) -> Vec<Row> {
@@ -193,13 +270,17 @@ impl App {
             let mut l: Vec<Row> = matches(m, d, &c.text, c.kind)
                 .into_iter()
                 .filter(|(o, _)| Some(&o.id) != not && (not.is_none() || o.kind != ObjectKind::Group))
+                .filter(|(o, there)| c.from.is_none_or(|f| f.has(m, d, o, *there)))
                 .map(|(o, there)| Row::Object(o, there))
                 .collect();
-            if !c.text.trim().is_empty() {
+            if d.level == Level::Deployment && matches!(c.goal, Goal::Object { .. }) && matches!(c.kind, None | Some(ObjectKind::Instance)) {
+                l.extend(can_run(m, d, &c.text).into_iter().map(Row::NewInstance));
+            }
+            if !c.text.trim().is_empty() && c.kind != Some(ObjectKind::Instance) {
                 // a word people use for one of the kinds tells which is meant
-                let said = known_word(&c.text).filter(|k| kinds_for(d.level).contains(k));
-                let usual = if d.level == crate::architecture::Level::Context { ObjectKind::System } else { kinds_for(d.level)[0] };
-                l.push(Row::NewObject(c.kind.or(said).unwrap_or(usual)));
+                let said = known_word(&c.text).map(|k| if d.level == Level::Deployment && k == ObjectKind::Group { ObjectKind::Node } else { k });
+                let said = said.filter(|k| kinds_for(d.level).contains(k));
+                l.push(Row::NewObject(c.kind.or(said).unwrap_or(super::c4::usual_kind(d.level))));
             }
             return l;
         };
@@ -298,13 +379,14 @@ impl App {
         let hint = if connection { t("arch.connection_name", "What does it do? For example: reads orders") } else { t("arch.find_or_name", "Find one, or name a new one") };
         let edit = crate::ui::search_box(ui, &mut c.text, hint, 300.0);
         let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        if !edit.has_focus() {
+        // Tab goes on to the choices below it
+        if !edit.has_focus() && (c.fresh || ui.memory(|m| m.focused().is_none())) {
             edit.request_focus();
         }
         if edit.changed() {
             (c.at, c.problem) = (0, None);
         }
-        if !connection {
+        if !connection && kinds_for(d.level).len() > 1 {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
                 for k in kinds_for(d.level) {
@@ -318,8 +400,13 @@ impl App {
                         c.at = 0;
                     }
                 }
-                ui.checkbox(&mut c.external, RichText::new(t("arch.external", "External")).size(12.0));
+                if d.level != Level::Deployment {
+                    ui.checkbox(&mut c.external, RichText::new(t("arch.external", "External")).size(12.0));
+                }
             });
+        }
+        if !connection && d.level != Level::Deployment {
+            self.where_from(ui, c, d);
         }
         let rows = self.rows(c, d);
         let n = rows.len();
@@ -331,7 +418,7 @@ impl App {
         egui::ScrollArea::vertical().max_height(230.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             for (i, row) in rows.iter().enumerate() {
-                let r = row_in(ui, &m, row, c, i == c.at);
+                let r = row_in(ui, &m, d, row, c, i == c.at);
                 if r.clicked() {
                     chosen = Some(i);
                 }
@@ -362,6 +449,29 @@ impl App {
         }
     }
 
+    /// The choices of where the objects on offer are, as far as there are any there.
+    fn where_from(&self, ui: &mut Ui, c: &mut Chooser, d: &Diagram) {
+        let Some(m) = self.session().map(|s| s.model()) else { return };
+        let mut all = vec![(From::Here, t("arch.on_this_diagram", "On this diagram").to_string())];
+        if m.objects.contains_key(&d.scope) {
+            all.push((From::Inside, fill("arch.in_named", "In {name}", &[("name", &m.scope_name(&d.scope))])));
+            if m.domains.len() > 1 {
+                all.push((From::OtherDomains, t("arch.other_domains", "Other domains").into()));
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
+            for (f, name) in all {
+                let on = c.from == Some(f);
+                let name = if name.chars().count() > 24 { format!("{}…", name.chars().take(23).collect::<String>()) } else { name };
+                let b = ui.selectable_label(on, RichText::new(visual(&name)).size(12.0));
+                if b.on_hover_text(t("arch.only_from", "Only offers what's there")).clicked() {
+                    (c.from, c.at) = ((!on).then_some(f), 0);
+                }
+            }
+        });
+    }
+
     /// Does what was chosen. Returns whether that was all.
     fn choose_row(&mut self, c: &mut Chooser, d: &Diagram, row: Row) -> bool {
         let name = c.text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -371,6 +481,19 @@ impl App {
                 self.place_object(&o.id, at);
                 true
             }
+            (Row::NewInstance(of), Goal::Object { at }) => match self.instance_commands(d, &of, at) {
+                Err(e) => {
+                    c.problem = Some(e);
+                    false
+                }
+                Ok((commands, new)) => {
+                    if !self.attempt(c, &format!("Run {}", of.name), commands) {
+                        return false;
+                    }
+                    self.point_out(&new);
+                    true
+                }
+            },
             (Row::NewObject(kind), Goal::Object { at }) => {
                 let Some((o, p)) = self.new_object(d, kind, &name, c.external, at, time) else { return true };
                 let new = p.id.clone();
@@ -431,7 +554,9 @@ impl App {
             }
             (row @ (Row::Connection(..) | Row::NewConnection), Goal::Connection { from, to, first, instead_of }) => {
                 let mut commands = first;
+                let route = self.new_line();
                 let edge = |connection: &str, a: &End, b: &End| EdgeView {
+                    route,
                     id: new_id(),
                     connection: connection.into(),
                     from: a.placement.clone(),
@@ -487,9 +612,11 @@ impl App {
 
     fn new_object(&mut self, d: &Diagram, kind: ObjectKind, name: &str, external: bool, at: Pt, time: i64) -> Option<(Object, Placement)> {
         let m = self.session()?.model();
-        let parent = parent_for(m, d, kind)?;
-        let domain = m.objects.get(&parent)?.domain.clone();
-        let o = Object { id: new_id(), name: name.into(), kind, parent: Some(parent), domain, external: external && kind != ObjectKind::Group, created: time, ..Default::default() };
+        // a node goes in the one that's there, and else right in the environment
+        let node = frame_at(m, d, at).filter(|n| kind.is_deployed() && m.objects.get(n).is_some_and(|o| kind.fits_in(o.kind)));
+        let parent = node.or_else(|| parent_for(m, d, kind))?;
+        let domain = m.objects.get(&parent).map_or_else(|| parent.clone(), |p| p.domain.clone());
+        let o = Object { id: new_id(), name: name.into(), kind, parent: Some(parent), domain, external: external && kind != ObjectKind::Group && !kind.is_deployed(), created: time, ..Default::default() };
         let p = placement(d, &o, at);
         Some((o, p))
     }
@@ -515,16 +642,49 @@ impl App {
     }
 }
 
-fn row_in(ui: &mut Ui, m: &Model, row: &Row, c: &Chooser, lit: bool) -> egui::Response {
+/// Why something can't be on a diagram.
+fn wrong_place(d: &Diagram, kind: ObjectKind) -> &'static str {
+    match (d.level, kind.is_deployed()) {
+        (Level::Deployment, false) => t("arch.only_deployed", "A deployment diagram has nodes, and what runs on them"),
+        (_, true) => t("arch.only_on_deployment", "That belongs on a deployment diagram"),
+        _ => t("arch.wrong_level", "That belongs on a diagram further down"),
+    }
+}
+
+/// What could run on a node: the parts of what the diagram is about first, and what isn't in this environment before what is.
+fn can_run(m: &Model, d: &Diagram, wanted: &str) -> Vec<Arc<Object>> {
+    let wanted = plain_name(wanted);
+    let there = |o: &Object| m.objects.values().any(|i| i.of.as_ref() == Some(&o.id) && d.environment.as_ref() == Some(&i.domain));
+    let own = |o: &Object| m.is_within(&o.id, &d.scope);
+    let all = m.objects.values().filter(|o| o.kind.runs());
+    let mut l: Vec<_> = all.filter_map(|o| Some(((rank(&plain_name(&o.name), &wanted)?, !own(o), there(o), o.kind == ObjectKind::System, plain_name(&m.path_of(&o.id)), o.id.clone()), o.clone()))).collect();
+    l.sort_by(|a, b| a.0.cmp(&b.0));
+    l.into_iter().map(|x| x.1).collect()
+}
+
+/// What an object is in. The domain is only said if the diagram is about another one.
+fn within(m: &Model, d: &Diagram, o: &Object) -> String {
+    let above = m.above(&o.id);
+    let mut l: Vec<&str> = above.iter().rev().filter(|o| o.kind != ObjectKind::Root).map(|o| o.name.as_str()).collect();
+    let here = m.objects.get(&d.scope).map(|s| &s.domain);
+    let domain = m.domains.get(&o.domain).filter(|x| Some(&x.id) != here);
+    l.splice(0..0, domain.map(|x| x.name.as_str()));
+    if l.is_empty() { String::new() } else { format!(" · {}", l.join(" / ")) }
+}
+
+fn row_in(ui: &mut Ui, m: &Model, d: &Diagram, row: &Row, c: &Chooser, lit: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
     let here = t("arch.on_this_diagram", "On this diagram");
     let name = c.text.split_whitespace().collect::<Vec<_>>().join(" ");
     let (icon, title, about): (&str, String, String) = match row {
         Row::Object(o, there) => {
-            let path = m.path_of(&o.id);
-            let within = path.rsplit_once(" / ").map_or(String::new(), |p| format!(" · {}", p.0));
-            let about = format!("{}{within}", view::kind_name(o));
-            (super::kind_icon(o.kind), o.name.clone(), if *there { format!("{about} · {here}") } else { about })
+            let within = within(m, d, o);
+            let about = format!("{}{within}", view::type_name(m, o));
+            (super::shown_icon(m, o), o.name.clone(), if *there { format!("{about} · {here}") } else { about })
+        }
+        Row::NewInstance(o) => {
+            let within = within(m, d, o);
+            (super::shown_icon(m, o), fill("arch.run_named", "Run {name} here", &[("name", &o.name)]), format!("{}{within}", view::type_name(m, o)))
         }
         Row::NewObject(k) => {
             let word = super::kind_word(*k).to_lowercase();

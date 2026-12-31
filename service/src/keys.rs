@@ -5,13 +5,13 @@ use crate::api::{App, Asking, apart, me};
 use crate::error::{Error, Result, checked};
 use crate::orgs::{Caller, admin, named, read, settings_of, word};
 use crate::policy::{Access, Role};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, print_of, secret};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::Id;
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -196,6 +196,9 @@ fn standing(db: &Connection, id: &str) -> Result<Option<Standing>> {
     let q = "SELECT k.organization, k.level, k.everywhere, k.person, u.name FROM keys k JOIN users u ON u.id = k.id WHERE k.id = ? AND k.revoked IS NULL";
     let found = db.prepare_cached(q)?.query_row([id], |r| Ok(Standing { organization: r.get(0)?, level: read(r.get(1)?)?, everywhere: r.get(2)?, person: r.get(3)?, name: r.get(4)? })).optional()?;
     let Some(mut k) = found else { return Ok(None) };
+    if let Some(p) = &k.person && crate::accounts::is_off(db, p)? {
+        return Ok(None);
+    }
     let s = settings_of(db, &k.organization)?;
     let fine = match &k.person {
         None => s.integrations,
@@ -393,7 +396,7 @@ impl Service {
             for ((o, k, day, m), (count, refused)) in &all {
                 // the organization may be gone
                 let q = "INSERT INTO meters (organization, key, day, meter, count, refused) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM organizations WHERE id = ?1)
-                    ON CONFLICT DO UPDATE SET count = count + excluded.count, refused = refused + excluded.refused";
+                    ON CONFLICT (organization, key, day, meter) DO UPDATE SET count = meters.count + excluded.count, refused = meters.refused + excluded.refused";
                 t.execute(q, params![o, k, day, word(m), count, refused])?;
             }
             let now = self.now();

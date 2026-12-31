@@ -20,9 +20,11 @@ aes-gcm = "0.11"
 argon2 = "0.5"
 axum = "0.8"
 base64 = "0.23.1"
+bytes = "1.12"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 excalidraw-rs = { path = "..", features = ["schema"] }
 flate2 = "1.1.11"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["system-config", "tokio"] }
 hmac = "0.13"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
@@ -37,6 +39,8 @@ samael-crypto = { version = "0.1", default-features = false }
 jiff = { version = "1.1", default-features = false, features = ["std"] }
 # the same as SQLite, and can also encrypt all that it writes
 rusqlite = { version = "0.44", features = ["backup", "bundled-sqlcipher-vendored-openssl"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8"
 schemars = "1.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
@@ -45,6 +49,9 @@ sha2 = "0.11"
 tiny-skia = "0.12.0"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1"
+# for whoever wants the data in Postgres instead
+tokio-postgres = "0.7.19"
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["aws-lc-rs"] }
 ureq = { version = "3.6", default-features = false, features = ["json", "platform-verifier", "rustls"] }
 url = "2"
 zeroize = "1.9"

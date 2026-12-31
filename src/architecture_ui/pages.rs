@@ -17,19 +17,28 @@ pub enum Page {
     Connections,
     Dependencies,
     Viewer,
+    Environments,
     Flows,
     Tags,
     Technologies,
+    /// These by use and by decision.
+    Radar,
     Teams,
+    /// Who owns what, and what lies between.
+    Ownership,
     Decisions,
     Drafts,
     History,
+    /// What's worth a look in how things are put together.
+    Findings,
     /// What isn't right with it, or isn't known.
     Health,
     /// What people say. Only of a landscape on a server.
     Comments,
     /// Not listed, as it's only there once it's asked for.
     Import,
+    /// A flow as a picture of its own. Not listed either.
+    Told,
 }
 
 impl Page {
@@ -42,12 +51,16 @@ impl Page {
         Page::Flows,
         Page::Dependencies,
         Page::Viewer,
+        Page::Environments,
         Page::Tags,
         Page::Technologies,
+        Page::Radar,
         Page::Teams,
+        Page::Ownership,
         Page::Decisions,
         Page::Drafts,
         Page::History,
+        Page::Findings,
         Page::Health,
     ];
 
@@ -64,12 +77,17 @@ impl Page {
             Page::Tags => t("arch.tags", "Tags"),
             Page::Technologies => t("arch.technologies", "Technologies"),
             Page::Teams => t("arch.teams", "Teams"),
+            Page::Radar => t("arch.radar", "Radar"),
+            Page::Ownership => t("arch.ownership", "Ownership"),
+            Page::Findings => t("arch.findings", "Findings"),
             Page::Decisions => t("arch.decisions", "Decisions"),
             Page::Drafts => t("arch.proposals", "Proposals"),
             Page::History => t("arch.history", "History"),
             Page::Health => t("arch.health", "Health check"),
             Page::Comments => t("arch.comments", "Comments"),
             Page::Import => t("arch.import", "Import"),
+            Page::Environments => t("arch.environments", "Environments"),
+            Page::Told => t("arch.flow", "Flow"),
         }
     }
 
@@ -84,7 +102,12 @@ impl Page {
             Page::Connections => "M3 6 L17 6 M13.5 2.5 L17 6 L13.5 9.5 M17 14 L3 14 M6.5 10.5 L3 14 L6.5 17.5",
             Page::Dependencies => "O10 10 2.5 2.5 O3.5 4 1.5 1.5 O16.5 4 1.5 1.5 O10 17.5 1.5 1.5 M4.7 5 L8 8.2 M15.3 5 L12 8.2 M10 12.5 L10 16",
             Page::Viewer => icons::GRID,
+            Page::Environments => super::environments::RUNS,
+            Page::Told => super::told::SEQUENCE,
             Page::Flows => super::flows::FLOWS,
+            Page::Radar => super::radar::RADAR,
+            Page::Ownership => super::ownership::OWNERS,
+            Page::Findings => super::findings::LOOK,
             Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
             Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
             Page::Decisions => super::decisions::DECISION,
@@ -103,6 +126,8 @@ impl App {
     }
 
     pub fn turn_to(&mut self, page: Page) {
+        // from anywhere else it's about all of the landscape
+        self.architecture.scored.diagram = None;
         self.settle();
         self.fresh_pages();
         self.ed.selected.clear();
@@ -154,12 +179,17 @@ impl App {
             Page::Dependencies => self.dependencies_page(ui),
             Page::Viewer => self.viewer_page(ui),
             Page::Import => self.import_page(ui),
+            Page::Environments => self.environments_page(ui),
+            Page::Told => self.told_page(ui),
             Page::Objects => self.objects_page(ui),
             Page::Connections => self.connections_page(ui),
             Page::Flows => self.flows_page(ui),
             Page::Tags => self.tags_page(ui),
             Page::Technologies => self.technologies_page(ui),
             Page::Teams => self.teams_page(ui),
+            Page::Radar => self.radar_page(ui),
+            Page::Ownership => self.ownership_page(ui),
+            Page::Findings => self.findings_page(ui),
             Page::Decisions => self.decisions_page(ui),
             Page::Drafts => self.drafts_page(ui),
             Page::History => self.history_page(ui),

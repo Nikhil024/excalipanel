@@ -63,6 +63,16 @@ public final class Diagram extends Thing {
         return this;
     }
 
+    /** For a deployment diagram, the environment that it shows. */
+    public String environment() {
+        return read("environment", String.class);
+    }
+
+    public Diagram environment(String value) {
+        put("environment", value);
+        return this;
+    }
+
     public String group() {
         return read("group", String.class);
     }
@@ -78,6 +88,16 @@ public final class Diagram extends Thing {
 
     public Diagram id(String value) {
         put("id", value);
+        return this;
+    }
+
+    /** Where the key is, if it's on the diagram. What it says is made from what's shown. */
+    public KeyPlace key() {
+        return read("key", KeyPlace.class);
+    }
+
+    public Diagram key(KeyPlace value) {
+        put("key", value);
         return this;
     }
 
@@ -128,7 +148,7 @@ public final class Diagram extends Thing {
         return this;
     }
 
-    /** The object it looks into: a root, a system, or an app or store. */
+    /** The object it looks into: a root, a system, an app or store, or a component. For the whole landscape it's the id of that. */
     public String scope() {
         return read("scope", String.class);
     }

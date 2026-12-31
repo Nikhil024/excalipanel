@@ -52,8 +52,15 @@ step has nothing chosen, as nothing new may lead nowhere.
 
 ![A response while a flow is told](screenshots/76-in-the-dark.png)
 
-`Right` and `Left` go on and back, `Escape` ends it. Any step can be clicked in the list, or by its number on the
-diagram. Buttons show everything instead of dimming the rest, and hide the details and the names of connections.
+`Right` and `Left` go on and back, `Escape` ends it. With `P` it [plays by itself](motion.md#flows), and waits where you have to choose. Any step can be clicked in the list, or by its number on the
+diagram. Buttons show everything instead of dimming the rest, and hide the details, the names of connections and the titles on the diagram.
+
+The title of the step is next to its number on the diagram. With everything shown, those of all steps are.
+
+![The title of a step](screenshots/692-the-title-of-a-step.png)
+![All titles](screenshots/693-all-titles.png)
+
+`Alt+P` goes from the steps to playing, beginning at the chosen one, and back to the one that's told. The pencil in the bar does that too. If no flow is open, it plays the first one of the diagram.
 
 - At a choice, take one of the paths. Going on without it takes the one that was taken last, or else the first. The same
   comes after each
@@ -75,14 +82,22 @@ need** shows it as long as the flow is told. Your filters stay as they are, and 
 ![The list of flows](screenshots/140-flow-index.png)
 
 The page **Flows** at the side has those of all diagrams. Sort them, look for those that nothing leads to or that have to be
-mended, or for those you changed lately. Pin one to have it on the overview. The side of an object or a connection lists the
+mended, or for those you changed lately. They also go by the domain, by how many people worked on them, and by how often they were opened and changed in a time.
+**Copy as…** gives one as text, PlantUML or Mermaid. Pin one to have it on the overview. The side of an object or a connection lists the
 flows that tell of it, each leading to the first step that does.
+
+![Copying a flow from the list](screenshots/691-copy-a-flow-from-the-list.png)
+
+## As a diagram of its own
+
+The menu of a flow shows it as a [dynamic diagram of C4](c4.md#what-happens-in-which-order), with numbered lines, or as a sequence diagram. Both can be exported as
+PNG, SVG, PDF and Mermaid. They're made of the flow, so there's nothing to change on them.
 
 ## Copying as text
 
 The menu of a flow has three texts: an outline, [Mermaid](https://mermaid.js.org/syntax/sequenceDiagram.html) and
 [PlantUML](https://plantuml.com/sequence-diagram). They have the same participants, and the same steps in the same order
-with the same numbers. These are in English, whatever the language of the app.
+with the same numbers. A fourth one is `C4Dynamic` for Mermaid, which has only the messages. All of these are in English, whatever the language of the app.
 
 What a sequence diagram has no words for is told as close as can be:
 

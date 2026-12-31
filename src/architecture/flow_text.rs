@@ -111,7 +111,7 @@ impl<'a> Teller<'a> {
             if found.iter().filter(|f| line(&f.name) == name).count() < 2 {
                 return name;
             }
-            let domain = m.domains.get(&o.domain).map(|d| line(&d.name)).unwrap_or_default();
+            let domain = line(&m.place_name(&o.domain));
             let above = m.above(&o.id);
             let inside = above.iter().rev().filter(|a| a.kind != ObjectKind::Root).map(|a| line(&a.name));
             format!("{name} ({})", std::iter::once(domain).chain(inside).collect::<Vec<_>>().join(" / "))

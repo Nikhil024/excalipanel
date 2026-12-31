@@ -9,7 +9,7 @@ use crate::ui::first_button;
 use egui::{Context, OutputCommand, RichText, Ui, vec2};
 
 impl App {
-    pub(super) fn in_a_page(ctx: &Context, account: Account, landscape: &str, thread: Option<String>) -> App {
+    pub(super) fn in_a_page(ctx: &Context, account: Account, landscape: &str, thread: Option<String>, object: Option<String>) -> App {
         let mut app = App::new(ctx, None, None);
         if let Some(p) = super::settings().and_then(|s| serde_json::from_str::<Preferences>(&s).ok()) {
             crate::lang::set(&p.language);
@@ -24,9 +24,14 @@ impl App {
         app.save_preferences();
         // it's known who writes here
         app.prefs.author = account.name.clone();
+        // tests in a browser click on things, and those have to stay where they are
+        if !cfg!(feature = "browser-tests") {
+            app.follow_system_motion();
+        }
         let server = account.server.clone();
         app.architecture.sharing = Sharing::of(account);
         app.architecture.comments.wanted = thread;
+        app.architecture.sharing.object_to_show = object.map(|o| (landscape.to_string(), o));
         app.open_shared(ctx, &server, landscape);
         app
     }
@@ -81,7 +86,7 @@ impl App {
             let path = self.name_for(ask).replace(['/', '\\'], "-").into();
             return self.answered(ctx, ask, vec![path]);
         }
-        let answer = super::choose(ask.kind().1, ask == Ask::Image);
+        let answer = super::choose(ask.kind().1, matches!(ask, Ask::Image | Ask::Manifests));
         self.wait_for_dialog(ask, web_time::Instant::now(), answer);
     }
 

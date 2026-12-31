@@ -125,3 +125,17 @@ fn a_copy_is_on_its_own() {
     // and it can be read again from the disk
     assert_eq!(c.s.s.store.landscape(&l).unwrap().0.model.objects[&theirs.id].name, "Ours");
 }
+
+/// The same with one button on the page of a landscape. Only admins do that.
+#[test]
+fn a_landscape_is_duplicated_from_its_page() {
+    let c = company("duplicated-page");
+    let body = json!({ "request": "one-and-the-same", "name": "Next year" });
+    let to = format!("/landscapes/{}/duplicate", c.l);
+    assert_eq!(c.each("POST", &to, Some(body.clone()))[1..], [403, 403, 404]);
+    let id = c.ann.send("POST", &to, Some(body.clone())).ok()["id"].as_str().unwrap().to_string();
+    assert_eq!(c.ann.send("POST", &to, Some(body)).ok()["id"], id.as_str(), "asked twice, it's made once");
+    assert_eq!(c.ann.get(&format!("/landscapes/{id}")).ok()["name"], "Next year");
+    let all = c.ann.get(&c.at("/landscapes")).ok();
+    assert_eq!(all.as_array().unwrap().iter().filter(|l| l["name"] == "Next year").count(), 1);
+}

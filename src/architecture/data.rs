@@ -135,6 +135,9 @@ pub struct Model {
     pub teams: Shared<Team>,
     #[serde(default, skip_serializing_if = "no_records", with = "shared")]
     pub decisions: Shared<Decision>,
+    /// Where things run, such as Live and Staging.
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub environments: Shared<Environment>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -150,12 +153,30 @@ pub struct Landscape {
     /// The domain that's shown first.
     #[serde(default, skip_serializing_if = "unset")]
     pub default_domain: Option<Id>,
+    /// What the kinds of things are called everywhere.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub words: Words,
+    /// Limits for what's worth a look in it, and what became of that.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub checks: super::findings::Checks,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
     pub updated: i64,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// Whose words are used for the kinds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "kebab-case")]
+pub enum Words {
+    /// Actor, system, app, store.
+    #[default]
+    App,
+    /// Those of the C4 model: person, software system, container.
+    C4,
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
@@ -193,7 +214,52 @@ pub enum ObjectKind {
     App,
     Store,
     Component,
+    /// A class, a function, a table and the like, in a component or right in an app or store.
+    Code,
     Group,
+    /// Where something runs, in an environment or in another node: a cloud, a cluster, a server.
+    Node,
+    /// What's needed to run things and is none of them: a load balancer, a firewall, DNS.
+    Infrastructure,
+    /// A system, app or store as it runs on a node.
+    Instance,
+}
+
+/// What kind of an app, a store, a piece of code or a node something is. Each kind of object has some of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "kebab-case")]
+pub enum Subtype {
+    WebApp,
+    MobileApp,
+    DesktopApp,
+    Service,
+    Api,
+    /// Of an app one that runs when it's called, and else one in the code.
+    Function,
+    Job,
+    CommandLine,
+    Database,
+    Cache,
+    Queue,
+    Topic,
+    FileStorage,
+    Search,
+    Class,
+    Interface,
+    Struct,
+    Enum,
+    Table,
+    Type,
+    Cloud,
+    Region,
+    Cluster,
+    Server,
+    ContainerRuntime,
+    LoadBalancer,
+    Firewall,
+    Dns,
+    Other,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -216,11 +282,20 @@ pub struct Object {
     pub id: Id,
     pub name: String,
     pub kind: ObjectKind,
-    /// What it's part of. Only a root has none.
+    /// What kind of an app, a store and so on it is, if somebody said so.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub subtype: Option<Subtype>,
+    /// What it's part of. Only a root has none. For what isn't on another node it's the environment.
     #[serde(default, skip_serializing_if = "unset")]
     pub parent: Option<Id>,
-    /// The domain of its parent, kept here to have it at hand.
+    /// The domain of its parent, kept here to have it at hand. For nodes and what's on them it's the environment.
     pub domain: Id,
+    /// The system, app or store that this is an instance of. An instance has the name of that.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub of: Option<Id>,
+    /// How many of a node or an instance there are. One if it isn't said.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub count: Option<u32>,
     #[serde(default, skip_serializing_if = "unset")]
     pub external: bool,
     #[serde(default, skip_serializing_if = "unset")]
@@ -308,6 +383,9 @@ pub struct Connection {
     pub via: Option<Id>,
     #[serde(default, skip_serializing_if = "unset")]
     pub direction: Direction,
+    /// What kind of a connection it is, if somebody said so.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub relation: Option<super::Relation>,
     #[serde(default, skip_serializing_if = "unset")]
     pub status: Status,
     /// Markdown.
@@ -340,6 +418,8 @@ pub struct Connection {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Level {
+    /// The actors and systems of all domains.
+    Landscape,
     /// The actors and systems of a domain.
     #[default]
     Context,
@@ -347,6 +427,10 @@ pub enum Level {
     App,
     /// The components of an app or a store.
     Component,
+    /// The code of a component, or of an app or a store without any.
+    Code,
+    /// What of a system or a domain runs where, in one environment.
+    Deployment,
 }
 
 /// A view of a part of the model. Nothing gets on it by itself.
@@ -359,8 +443,11 @@ pub struct Diagram {
     #[serde(default, skip_serializing_if = "unset")]
     pub description: String,
     pub level: Level,
-    /// The object it looks into: a root, a system, or an app or store.
+    /// The object it looks into: a root, a system, an app or store, or a component. For the whole landscape it's the id of that.
     pub scope: Id,
+    /// For a deployment diagram, the environment that it shows.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub environment: Option<Id>,
     #[serde(default, skip_serializing_if = "unset")]
     pub group: Option<Id>,
     /// The first diagram of a scope is where going into it leads.
@@ -382,6 +469,9 @@ pub struct Diagram {
     pub under: Vec<Element>,
     #[serde(default, skip_serializing_if = "unset")]
     pub background: Option<String>,
+    /// Where the key is, if it's on the diagram. What it says is made from what's shown.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub key: Option<KeyPlace>,
     /// What was in view the last time.
     #[serde(default, skip_serializing_if = "unset")]
     pub camera: Option<Camera>,
@@ -392,6 +482,16 @@ pub struct Diagram {
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
     pub updated: i64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Where the key of a diagram is, by its top left corner.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeyPlace {
+    pub x: f64,
+    pub y: f64,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -739,11 +839,23 @@ pub struct Technology {
     pub description: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub url: String,
+    /// Where its documentation is.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub docs: String,
+    /// Where it says what's new in it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub news: String,
     /// A file id if it's custom, and else the name of an icon that comes with the app.
     #[serde(default, skip_serializing_if = "unset")]
     pub icon: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub custom: bool,
+    /// What it's for, if that isn't what the catalog says. See `radar::area_of`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub area: Option<super::radar::Area>,
+    /// What was decided about it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub verdict: Option<super::radar::Verdict>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -759,6 +871,28 @@ pub struct Team {
     pub color: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub description: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// A place where things run, such as Live or Staging. Nodes are in it, and it's what `parent` and `domain` of them name.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Environment {
+    pub id: Id,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub description: String,
+    /// A color as in an element.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub color: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub order: f64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub updated: i64,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -1064,6 +1198,7 @@ records! {
     Technology technologies,
     Team teams,
     Decision decisions,
+    Environment environments,
 }
 
 /// Something that's stored under its own id.

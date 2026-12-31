@@ -77,6 +77,8 @@ enum FoundKind {
     /// A step of a flow.
     Step,
     Decision,
+    /// A place where things run.
+    Environment,
 }
 
 /// Something that was found by its name.
@@ -108,6 +110,7 @@ fn hit(f: Found) -> (String, Hit) {
         Target::Flow(i) => (FoundKind::Flow, i, None, None),
         Target::Step { flow, step } => (FoundKind::Step, step, Some(flow), None),
         Target::Decision(i) => (FoundKind::Decision, i, None, None),
+        Target::Environment(i) => (FoundKind::Environment, i, None, None),
         Target::Draft { draft, diagram } => (FoundKind::Diagram, diagram, None, Some(draft)),
     };
     let key = format!("{rank}{order}\n{}\n{}\n{id}\n{}{}", plain_name(&f.hit.name), f.landscape, flow.as_deref().unwrap_or_default(), draft.as_deref().unwrap_or_default());

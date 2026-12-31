@@ -13,6 +13,7 @@ pub enum Target {
     Flow(Id),
     Step { flow: Id, step: Id },
     Decision(Id),
+    Environment(Id),
     /// A diagram of a draft. What's in drafts has the same ids as in the project itself.
     Draft { draft: Id, diagram: Id },
 }
@@ -30,7 +31,7 @@ pub struct Hit {
 /// The domain and all the objects that something is in, and the object itself.
 fn place_of(m: &Model, object: &str) -> String {
     let Some(o) = m.objects.get(object) else { return String::new() };
-    let domain = m.domains.get(&o.domain).map(|d| d.name.clone()).unwrap_or_default();
+    let domain = m.place_name(&o.domain);
     if o.kind == ObjectKind::Root { domain } else { format!("{domain} / {}", m.path_of(object)) }
 }
 
@@ -47,8 +48,10 @@ pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram
     let mut add = |order: usize, target: Target, name: String, place: String| {
         let plain = plain_name(&name);
         let whole = format!("{plain} {}", plain_name(&place));
+        // what kind of a connection it is counts as its own
+        let kind = if let Target::Connection(c) = &target { m.connections[c].relation.map(|r| plain_name(r.name())).unwrap_or_default() } else { String::new() };
         // something of its own name has to fit, or all that's in a system would be found by the name of that
-        if !words.iter().all(|w| whole.contains(w)) || !words.iter().any(|w| plain.contains(w)) {
+        if !words.iter().all(|w| whole.contains(w)) || !words.iter().any(|w| plain.contains(w) || kind.contains(w)) {
             return;
         }
         let rank = match () {
@@ -62,14 +65,16 @@ pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram
     };
     let objects: Vec<&Id> = on.map(|d| d.placements.values().map(|p| &p.object).collect()).unwrap_or_else(|| m.objects.keys().collect());
     for o in objects.into_iter().filter_map(|o| m.objects.get(o)).filter(|o| o.kind != ObjectKind::Root) {
-        let above = o.parent.as_ref().map(|p| place_of(m, p)).unwrap_or_default();
+        // what's right in an environment is in no object
+        let above = o.parent.as_ref().map(|p| if m.is_environment(p) { m.place_name(p) } else { place_of(m, p) }).unwrap_or_default();
         add(0, Target::Object(o.id.clone()), o.name.clone(), above);
     }
     let connections: Vec<&Id> = on.map(|d| d.edges.values().map(|e| &e.connection).collect()).unwrap_or_else(|| m.connections.keys().collect());
     for c in connections.into_iter().filter_map(|c| m.connections.get(c)) {
         let ends = [&c.from, &c.to].map(|o| m.name_of(Kind::Object, o));
-        let name = if c.name.trim().is_empty() { format!("{} to {}", ends[0], ends[1]) } else { c.name.clone() };
-        add(2, Target::Connection(c.id.clone()), name, format!("{} to {}", ends[0], ends[1]));
+        let between = format!("{} {} {}", ends[0], c.relation.map_or("to".into(), |r| r.name().to_lowercase()), ends[1]);
+        let name = if c.name.trim().is_empty() { between.clone() } else { c.name.clone() };
+        add(2, Target::Connection(c.id.clone()), name, between);
     }
     for f in m.flows.values().filter(|f| on.is_none_or(|d| f.diagram == d.id)) {
         let place = m.diagrams.get(&f.diagram).map(|d| format!("{} / {}", place_of(m, &d.scope), d.name)).unwrap_or_default();
@@ -85,7 +90,12 @@ pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram
             add(5, Target::Domain(d.id.clone()), d.name.clone(), String::new());
         }
         for d in m.diagrams.values() {
-            add(1, Target::Diagram(d.id.clone()), d.name.clone(), place_of(m, &d.scope));
+            let place = if d.scope == m.landscape.id { m.landscape.name.clone() } else { place_of(m, &d.scope) };
+            let at = d.environment.as_ref().map(|e| format!("{place} / {}", m.place_name(e)));
+            add(1, Target::Diagram(d.id.clone()), d.name.clone(), at.unwrap_or(place));
+        }
+        for e in m.environments.values() {
+            add(5, Target::Environment(e.id.clone()), e.name.clone(), String::new());
         }
         for x in m.decisions.values() {
             add(4, Target::Decision(x.id.clone()), x.title.clone(), format!("{}. {}", x.number, x.summary));
@@ -114,6 +124,7 @@ impl Hit {
             Target::Connection(id) => (Kind::Connection, id),
             Target::Diagram(id) | Target::Draft { diagram: id, .. } => (Kind::Diagram, id),
             Target::Decision(id) => (Kind::Decision, id),
+            Target::Environment(id) => (Kind::Environment, id),
             Target::Flow(id) | Target::Step { flow: id, .. } => (Kind::Flow, id),
         }
     }

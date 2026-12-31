@@ -23,6 +23,18 @@ enum Sort {
     Order,
     Name,
     Changed,
+    /// All of them in one list, by what they show, by how many people worked on them, and by how often they were opened and changed.
+    Level,
+    People,
+    Opened,
+    Edits,
+}
+
+impl Sort {
+    /// Whether places and groups don't matter for it.
+    fn is_flat(self) -> bool {
+        matches!(self, Sort::Level | Sort::People | Sort::Opened | Sort::Edits)
+    }
 }
 
 /// How many small pictures are kept.
@@ -78,6 +90,10 @@ impl App {
                 (Sort::Order, t("arch.sort_order", "In their order").to_string()),
                 (Sort::Name, t("arch.sort_name", "By name").into()),
                 (Sort::Changed, t("arch.sort_changed", "Last changed first").into()),
+                (Sort::Level, t("arch.sort_level", "By level").into()),
+                (Sort::People, t("arch.sort_people", "Most people first").into()),
+                (Sort::Opened, t("arch.sort_opened", "Most opened first").into()),
+                (Sort::Edits, t("arch.sort_edits", "Most changed first").into()),
             ];
             ui.scope(|ui| {
                 ui.set_max_width(170.0);
@@ -89,6 +105,9 @@ impl App {
                 ui.set_max_width(190.0);
                 self.domain_pick(ui, "domain of diagrams");
             });
+            if matches!(self.architecture.diagrams.sort, Sort::Opened | Sort::Edits) {
+                self.range_pick(ui, "time of diagrams");
+            }
         });
         ui.add_space(8.0);
         let (words, only, sort) = {
@@ -112,9 +131,30 @@ impl App {
             }
             down(&m, &g, &d.root, &mut scopes);
         }
+        if only.is_none() {
+            // as if it was a domain, though there's no such object
+            let l = &m.landscape;
+            scopes.insert(0, Arc::new(Object { id: l.id.clone(), name: l.name.clone(), kind: crate::architecture::ObjectKind::Root, ..Default::default() }));
+        }
+        let title = |o: &Arc<Object>| if o.id == m.landscape.id { t("arch.whole_landscape", "The whole landscape").to_string() } else { parent_name(&m, o) };
         let started = Instant::now();
         let mut some = false;
+        // in one list, each says where it is and why it's there
+        let mut flat: Vec<(Arc<Diagram>, String)> = vec![];
+        if sort.is_flat() {
+            some = m.diagrams.values().any(|d| fits(d));
+            flat = self.flat_list(&m, m.diagrams.values().filter(|d| fits(d)).cloned().collect(), sort);
+            scopes.clear();
+        }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+                for (d, about) in &flat {
+                    if let Some(w) = self.diagram_card_with(ui, &m, d, false, false, &started, Some(about)) {
+                        wanted = Some(w);
+                    }
+                }
+            });
             for scope in &scopes {
                 let all: Vec<Arc<Diagram>> = g.diagrams(&scope.id).iter().map(|d| m.diagrams[d].clone()).filter(|d| fits(d)).collect();
                 let mut groups: Vec<&Arc<DiagramGroup>> = m.diagram_groups.values().filter(|x| x.scope == scope.id).collect();
@@ -126,9 +166,9 @@ impl App {
                 }
                 some = true;
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(visual(&parent_name(&m, scope))).size(15.0).strong());
+                    ui.label(RichText::new(visual(&title(scope))).size(15.0).strong());
                     if !self.view {
-                        let of = |s: &str| format!("{s} ({})", visual(&parent_name(&m, scope)));
+                        let of = |s: &str| format!("{s} ({})", visual(&title(scope)));
                         if icon_button(ui, icons::PLUS, &of(t("arch.new_diagram", "New diagram…")), false, true, 24.0, "").clicked() {
                             wanted = Some(Wanted::New(scope.id.clone()));
                         }
@@ -137,13 +177,14 @@ impl App {
                         }
                     }
                 });
-                let first = g.diagrams(&scope.id).first().cloned();
+                let first = g.inside(&m, &scope.id).first().cloned();
                 for group in std::iter::once(None).chain(groups.into_iter().map(Some)) {
                     let mut part: Vec<&Arc<Diagram>> = all.iter().filter(|d| d.group.as_ref() == group.map(|g| &g.id)).collect();
                     match sort {
                         Sort::Order => {}
                         Sort::Name => part.sort_by_cached_key(|d| plain_name(&d.name)),
                         Sort::Changed => part.sort_by_key(|d| -d.updated),
+                        _ => {}
                     }
                     if let Some(x) = group {
                         ui.horizontal(|ui| {
@@ -188,10 +229,45 @@ impl App {
         }
     }
 
+    /// Diagrams in one order, wherever they are, with what that goes by.
+    fn flat_list(&mut self, m: &Model, mut all: Vec<Arc<Diagram>>, sort: Sort) -> Vec<(Arc<Diagram>, String)> {
+        let ids: Vec<Id> = all.iter().map(|d| d.id.clone()).collect();
+        let (people, often) = (self.people_at(), if matches!(sort, Sort::Opened | Sort::Edits) { self.how_often(&ids) } else { HashMap::new() });
+        let count = |d: &Diagram| {
+            let o = often.get(&d.id).copied().unwrap_or_default();
+            match sort {
+                Sort::People => people.get(&d.id).map_or(0, |l| l.len()) as i64,
+                Sort::Opened => i64::from(o.opened),
+                Sort::Edits => i64::from(o.changed),
+                _ => -(d.level as i64),
+            }
+        };
+        all.sort_by_cached_key(|d| (std::cmp::Reverse(count(d)), plain_name(&d.name), d.id.clone()));
+        let about = |d: &Diagram| {
+            let n = count(d).to_string();
+            match sort {
+                Sort::People => match super::worked::names_of(people.get(&d.id)) {
+                    l if l.is_empty() => fill("arch.n_people", "People: {n}", &[("n", &n)]),
+                    l => fill("arch.by_people", "By {names}", &[("names", &l)]),
+                },
+                Sort::Opened => fill("arch.opened_times", "Opened: {count}", &[("count", &n)]),
+                Sort::Edits => fill("arch.changed_times", "Changed: {count}", &[("count", &n)]),
+                _ => m.scope_name(&d.scope),
+            }
+        };
+        all.into_iter().map(|d| { let a = about(&d); (d, a) }).collect()
+    }
+
     pub(super) fn diagram_card(&mut self, ui: &mut Ui, m: &Model, d: &Arc<Diagram>, first: bool, movable: bool, started: &Instant) -> Option<Wanted> {
+        self.diagram_card_with(ui, m, d, first, movable, started, None)
+    }
+
+    /// The same, with something to say about it in place of when it was changed.
+    #[allow(clippy::too_many_arguments)]
+    fn diagram_card_with(&mut self, ui: &mut Ui, m: &Model, d: &Arc<Diagram>, first: bool, movable: bool, started: &Instant, about: Option<&str>) -> Option<Wanted> {
         let size = vec2(218.0, 204.0);
         let (r, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &d.name));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, about.map_or(d.name.clone(), |a| format!("{}, {a}", d.name))));
         let mut out = None;
         let v = ui.visuals().clone();
         let held = self.architecture.diagrams.held.clone();
@@ -219,10 +295,15 @@ impl App {
         };
         let weak = v.weak_text_color();
         text(visual(&d.name), 14.0, v.text_color(), 130.0, size.x - 50.0);
-        let about = if d.description.trim().is_empty() { level_word(d.level).to_string() } else { d.description.replace('\n', " ") };
-        text(visual(&about), 12.0, weak, 151.0, size.x - 20.0);
+        let kind = match d.environment.as_ref().map(|e| m.place_name(e)) {
+            Some(e) => format!("{}, {e}", level_word(d.level)),
+            None => level_word(d.level).to_string(),
+        };
+        let line = if about.is_some() { format!("{kind} · {}", m.scope_name(&d.scope)) } else if d.description.trim().is_empty() { kind } else { d.description.replace('\n', " ") };
+        text(visual(&line), 12.0, weak, 151.0, size.x - 20.0);
         let changed = std::time::UNIX_EPOCH + std::time::Duration::from_millis(d.updated.max(d.created).max(0) as u64);
-        text(fill("arch.changed", "Changed {when}", &[("when", &crate::home::day(changed))]), 12.0, weak, 172.0, 130.0);
+        let changed = fill("arch.changed", "Changed {when}", &[("when", &crate::home::day(changed))]);
+        text(about.map_or(changed, visual), 12.0, weak, 172.0, if about.is_some() { size.x - 20.0 } else { 130.0 });
         if first {
             let s = t("arch.opens_first", "Opens first");
             let g = ui.painter().layout_no_wrap(s.into(), FontId::proportional(11.0), accent(v.dark_mode));
@@ -237,7 +318,7 @@ impl App {
         }
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(more).id_salt(&d.id));
         let b = icon_button(&mut child, icons::MORE, &fill("arch.more_about", "More for {name}", &[("name", &d.name)]), false, true, 26.0, "");
-        let pinned = self.is_pinned(&d.id);
+        let (pinned, may_pin) = (self.is_pinned(&d.id), self.may_pin());
         let mut menu = |ui: &mut Ui| {
             ui.set_width(210.0);
             if item(ui, t("arch.open", "Open"), "") {
@@ -246,7 +327,7 @@ impl App {
             if item(ui, t("arch.open_in_tab", "Open in a new tab"), "") {
                 out = Some(Wanted::Tab(d.id.clone()));
             }
-            if item(ui, if pinned { t("arch.unpin_it", "Unpin from the overview") } else { t("arch.pin_it", "Pin to the overview") }, "") {
+            if may_pin && item(ui, if pinned { t("arch.unpin_it", "Unpin from the overview") } else { t("arch.pin_it", "Pin to the overview") }, "") {
                 out = Some(Wanted::Pin(d.id.clone()));
             }
             if self.view {
@@ -292,6 +373,69 @@ impl App {
             out = Some(Wanted::Tab(d.id.clone()));
         }
         out
+    }
+
+    /// What was opened and what was changed last, to go there from the menu on a diagram. Gives the one that was chosen.
+    pub(super) fn last_diagrams(&mut self, ui: &mut Ui, here: &str) -> Option<Id> {
+        /// More than this is what the overview is for.
+        const MOST: usize = 8;
+        let m = self.session()?.model().clone();
+        let place = |d: &Diagram| if d.scope == m.landscape.id { m.landscape.name.clone() } else { m.scope_name(&d.scope) };
+        let u = self.usage();
+        let opened: Vec<_> = u.opened.last().iter().filter_map(|(id, at)| Some((m.diagrams.get(id)?.clone(), *at))).filter(|d| d.0.id != here).take(MOST).collect();
+        // whoever changed them
+        let mut changed: Vec<_> = m.diagrams.values().filter(|d| d.id != here).map(|d| (d.clone(), d.updated.max(d.created))).collect();
+        changed.sort_by_key(|d| std::cmp::Reverse(d.1));
+        changed.truncate(MOST);
+        let mut out = None;
+        ui.separator();
+        for (title, all) in [(t("arch.last_opened", "Opened last"), opened), (t("arch.last_changed", "Changed last"), changed)] {
+            ui.menu_button(title, |ui| {
+                ui.set_min_width(240.0);
+                if all.is_empty() {
+                    ui.label(RichText::new(t("arch.no_others", "No others yet")).weak());
+                }
+                for (d, at) in &all {
+                    let about = format!("{} · {}", place(d), super::overview::ago(*at));
+                    let b = egui::Button::selectable(false, visual(&d.name)).right_text(RichText::new(visual(&about)).size(11.5).weak());
+                    if ui.add(b).clicked() {
+                        out = Some(d.id.clone());
+                        ui.close();
+                    }
+                }
+            });
+        }
+        ui.separator();
+        out
+    }
+
+    /// When a diagram was changed last, and by whom if that's known.
+    pub(super) fn last_changed(&self, d: &Diagram) -> String {
+        let when = super::overview::ago(d.updated.max(d.created));
+        let journal = self.session().map(|s| &s.project().journal[..]).unwrap_or_default();
+        let by = crate::architecture::history::of(journal, Kind::Diagram, &d.id).first().map(|e| e.author.clone()).filter(|a| !a.is_empty());
+        match by {
+            Some(who) => fill("arch.changed_by", "Changed {when} by {who}", &[("when", &when), ("who", &who)]),
+            None => fill("arch.changed", "Changed {when}", &[("when", &when)]),
+        }
+    }
+
+    /// What can be done with the diagram in front as a whole. Its card has the same.
+    pub(super) fn own_entries(&mut self, ui: &mut Ui, d: &Diagram) {
+        let id = || d.id.clone();
+        let mut wanted = None;
+        if item(ui, t("arch.name_and_description", "Name and description…"), "") {
+            wanted = Some(Wanted::Details(id()));
+        }
+        if item(ui, t("arch.duplicate", "Duplicate"), "") {
+            wanted = Some(Wanted::Copy(id()));
+        }
+        if item(ui, t("arch.move_diagram", "Move to…"), "") {
+            wanted = Some(Wanted::Move(id()));
+        }
+        if let (Some(w), Some((m, g))) = (wanted, self.session().map(|s| (s.model().clone(), s.graph().clone()))) {
+            self.do_with_diagrams(&m, &g, w);
+        }
     }
 
     /// A small picture of a diagram. They're made one after the other, as there's time.
@@ -341,7 +485,9 @@ impl App {
             Wanted::Tab(id) => self.show_diagram_in_tab(&id),
             Wanted::Pin(id) => self.toggle_pin(&id),
             Wanted::New(scope) => {
-                if let Some((o, level)) = m.objects.get(&scope).and_then(|o| Some((o, o.kind.level_inside()?))) {
+                if scope == m.landscape.id {
+                    self.ask_landscape_diagram();
+                } else if let Some((o, level)) = m.objects.get(&scope).zip(m.usual_level(&scope)) {
                     self.ask_new_diagram(o, level);
                 }
             }
@@ -413,7 +559,7 @@ impl App {
     /// Where going into an object leads from this diagram.
     pub(super) fn landing_section(&mut self, ui: &mut Ui, object: &str) {
         let (Some(s), Some(d)) = (self.session(), self.diagram()) else { return };
-        let (m, inside) = (s.model().clone(), s.graph().diagrams(object).to_vec());
+        let (m, inside) = (s.model().clone(), s.graph().inside(s.model(), object).to_vec());
         let Some(first) = inside.first() else { return };
         let label = t("arch.leads_to", "Going into it opens");
         ui.add_space(3.0);
@@ -427,9 +573,6 @@ impl App {
             Some(Picked::Nothing) => Value::Null,
             _ => return,
         };
-        let f = json!({ "landings": { object: to } });
-        let selected = self.ed.selected.clone();
-        self.carry_out("Change where it leads", vec![Command::Patch { kind: Kind::Diagram, id: d.id.clone(), fields: fields(f) }]);
-        self.ed.selected = selected;
+        self.lead_to(object, to);
     }
 }

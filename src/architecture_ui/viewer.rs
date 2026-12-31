@@ -1,4 +1,4 @@
-//! The page that shows the whole model by itself, whether it's drawn anywhere or not. Nothing in it can be changed.
+//! The page that shows the whole model by itself, whether it's drawn anywhere or not. What's selected in it can be changed at the side.
 
 use super::inspector::parent_name;
 use super::{App, Page};
@@ -15,6 +15,8 @@ pub struct Viewer {
     open: HashSet<Id>,
     selected: Option<Id>,
     connection: Option<Id>,
+    /// Whether the side has what can be changed of it, and not what it's connected with.
+    details: bool,
     offset: Vec2,
     zoom: f32,
     /// Whether all of it is to be in view next.
@@ -23,6 +25,11 @@ pub struct Viewer {
 }
 
 impl Viewer {
+    /// What the side is about.
+    pub(super) fn chosen(&self) -> Option<&Id> {
+        self.connection.as_ref().or(self.selected.as_ref())
+    }
+
     /// Has all of it be in view, as there's more or less room now.
     pub(super) fn see_all(&mut self) {
         self.fit = true;
@@ -37,7 +44,7 @@ impl Viewer {
 
 impl Default for Viewer {
     fn default() -> Self {
-        Viewer { open: HashSet::new(), selected: None, connection: None, offset: Vec2::ZERO, zoom: 1.0, fit: true, search: String::new() }
+        Viewer { open: HashSet::new(), selected: None, connection: None, details: false, offset: Vec2::ZERO, zoom: 1.0, fit: true, search: String::new() }
     }
 }
 
@@ -156,7 +163,7 @@ struct Look {
 impl Look {
     fn new(m: &Model, overlay: Overlay) -> Look {
         let hidden = overlay.hidden(m);
-        let fits = if overlay.focus.is_empty() { HashSet::new() } else { m.objects.values().filter(|o| overlay.fits_object(o)).map(|o| o.id.clone()).collect() };
+        let fits = if overlay.focus.is_empty() { HashSet::new() } else { m.objects.values().filter(|o| overlay.fits_object(m, o)).map(|o| o.id.clone()).collect() };
         Look { overlay, hidden, fits }
     }
 
@@ -332,7 +339,7 @@ impl App {
             let width = r.width() / zoom - if inside > 0 { 52.0 } else { 20.0 };
             p.galley(r.min + vec2(10.0, 9.0) * zoom, text(visual(&title), 14.0, width), ink);
             if !open {
-                p.galley(r.min + vec2(10.0, 32.0) * zoom, text(view::kind_name(o).into(), 11.0, 150.0), ink);
+                p.galley(r.min + vec2(10.0, 32.0) * zoom, text(view::type_name(m, o), 11.0, 150.0), ink);
             }
             if inside > 0 {
                 let b = Rect::from_min_size(pos2(r.right() - 40.0 * zoom, r.top() + 6.0 * zoom), vec2(34.0, 22.0) * zoom);
@@ -404,6 +411,25 @@ impl App {
     fn viewer_facts(&mut self, ui: &mut Ui, m: &Model, g: &Graph, look: &Look) {
         let (selected, connection) = (self.architecture.viewer.selected.clone(), self.architecture.viewer.connection.clone());
         let mut to = None;
+        if connection.is_some() || selected.is_some() {
+            ui.horizontal(|ui| {
+                let on = &mut self.architecture.viewer.details;
+                ui.selectable_value(on, false, t("arch.at_a_glance", "At a glance"));
+                ui.selectable_value(on, true, t("arch.details", "Details"));
+            });
+            ui.add_space(4.0);
+        }
+        if self.architecture.viewer.details {
+            let about = connection.map(|c| (Kind::Connection, c)).or(selected.map(|o| (Kind::Object, o)));
+            if let Some((kind, id)) = about {
+                egui::ScrollArea::vertical().auto_shrink(false).id_salt("details").show(ui, |ui| {
+                    ui.set_width(ui.available_width() - 10.0);
+                    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                    self.about_rows(ui, kind, std::slice::from_ref(&id));
+                });
+            }
+            return;
+        }
         if let Some(c) = &connection {
             let r = ui.available_rect_before_wrap();
             let mut child = ui.new_child(UiBuilder::new().max_rect(r.with_max_y(r.top() + 210.0)).id_salt("connection"));
@@ -414,7 +440,7 @@ impl App {
         }
         if let Some(o) = selected.as_ref().and_then(|s| m.objects.get(s)) {
             ui.label(RichText::new(visual(&o.name)).size(17.0).strong());
-            ui.label(RichText::new(format!("{} · {}", view::kind_name(o), visual(&parent_name(m, o)))).size(12.0).weak());
+            ui.label(RichText::new(format!("{} · {}", view::type_name(m, o), visual(&parent_name(m, o)))).size(12.0).weak());
             if !o.caption.is_empty() {
                 ui.label(visual(&o.caption));
             }

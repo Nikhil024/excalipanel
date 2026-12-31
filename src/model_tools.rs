@@ -5,9 +5,10 @@
 //! and changing, by [`read`] and [`planned`], so that both check the same and say the same.
 
 use crate::app::App;
+use crate::architecture::findings::{Rule, Severity, findings};
 use crate::architecture::proposal::read_proposal;
 use crate::architecture::tools::{self, KINDS, Narrow, Outcome};
-use crate::architecture::{ChangeSet, Command, Error, Graph, Id, Kind, Model, ObjectKind, Project, Session, Showing, Transaction, flows, refit, tried};
+use crate::architecture::{ChangeSet, Command, Error, Graph, Id, Kind, Model, ObjectKind, Project, Relation, Session, Subtype, Showing, Transaction, flows, refit, tried};
 use crate::architecture_ui::Open;
 use crate::lang::{fill, fill_plain, visual};
 use crate::model::{new_id, now_ms};
@@ -55,8 +56,12 @@ pub fn tools() -> Vec<Value> {
     let ids = |d: &str| json!({ "type": "array", "items": { "type": "string" }, "description": d });
     let project = text("The id of the project from list_projects, or the full path of its file");
     let kinds: Vec<&str> = KINDS.iter().map(|k| k.0).collect();
-    let own_kinds = ["object", "connection", "diagram", "flow", "decision"];
-    let types = ["actor", "system", "app", "store", "component", "group"];
+    let own_kinds = ["object", "connection", "diagram", "flow", "decision", "environment"];
+    let types = tools::TYPES;
+    let subtypes: Vec<String> = Subtype::ALL.iter().map(|s| s.id()).collect();
+    let relations: Vec<&str> = Relation::ALL.iter().map(|r| r.id()).collect();
+    // where something runs is only changed on purpose, and not found in code
+    let found = ["actor", "system", "app", "store", "component", "code", "group"];
     let steps = json!({ "type": "string", "enum": ["follow", "leave", "remove"], "description": "What becomes of steps of flows that lose what they're about: \
 follow has them go along with their connection where they can, leave has them ask to be mended, remove takes them out. Only needed if the preview lists harmed_flow_steps" });
     let revision = json!({ "type": "integer", "description": "The revision you read. If the project was changed since, nothing is done" });
@@ -74,7 +79,11 @@ follow has them go along with their connection where they can, leave has them as
             object(json!({
                 "project": project, "kind": { "type": "string", "enum": kinds },
                 "domain": text("Only of this domain, by its id"), "parent": text("Only what's right inside this object or domain"), "diagram": text("Only what's on this diagram"),
-                "type": { "type": "string", "enum": types, "description": "For objects: an app is what C4 calls a container, and a store is one that keeps data" },
+                "type": { "type": "string", "enum": types, "description": "For objects: an app is what C4 calls a container, and a store is one that keeps data. \
+A node is where things run in an environment, and an instance is an app, a store or a system as it runs on one" },
+                "subtype": { "type": "string", "enum": subtypes, "description": "For objects: what kind of an app, a store, code or a node it is" },
+                "environment": text("For objects and diagrams: only what's of this environment"),
+                "relation": { "type": "string", "enum": relations, "description": "For connections: what kind they are" },
                 "status": text("live, future, deprecated or removed, or for decisions draft, accepted, rejected, superseded or deprecated"),
                 "team": text("Only what this team owns"), "tag": text("Only what has this tag"), "technology": text("Only what's made with this technology"),
                 "from": { "type": "integer", "description": "Which one to start at, counted from 0" },
@@ -87,6 +96,14 @@ follow has them go along with their connection where they can, leave has them as
             object(json!({ "project": project, "kind": { "type": "string", "enum": kinds }, "id": text("The id") }), &["project", "kind", "id"]), true, false),
         tool("get_dependencies", "Read dependencies", "Lists what an object needs and what needs it, also through what's inside it. With reach, also everything further along the connections with the number of steps.",
             object(json!({ "project": project, "object": text("The id of the object"), "reach": { "type": "boolean" } }), &["project", "object"]), true, false),
+        tool("list_findings", "List findings", "Lists what's worth a look in how a model is put together, worked out by fixed rules without AI: rings of dependencies, single points that many depend on, \
+too many connections, outsiders at a database, removed or deprecated things that are still needed, stores that several systems write to, things without connections or descriptions, and names that are almost the same. \
+Each has a severity with a reason, the objects it's about and what one can do. People can leave one as it is with a reason, and only they can.",
+            object(json!({ "project": project, "domain": text("Only what's about something in this domain"),
+                "severity": { "type": "string", "enum": ["high", "medium", "low"], "description": "Only those that are at least as severe" },
+                "rule": { "type": "string", "enum": Rule::ALL.map(|r| r.id()), "description": "Only what this rule finds" },
+                "with_left": { "type": "boolean", "description": "Also those that people left as they are, with their reasons" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": tools::MOST_ROWS, "description": "50 if it isn't given" } }), &["project"]), true, false),
         tool("get_modeling_workflow", "Read how to model code", "Gives the steps to follow when the user wants a model made from code, documents or a description. Read it before propose_model.",
             object(json!({}), &[]), true, false),
         tool("propose_model", "Propose a part of a model",
@@ -98,8 +115,8 @@ found by the ids you give, which are kept as external ids, and then by its name 
                 "domains": { "type": "array", "items": object(json!({ "id": text("A name to refer to it by, or the id of a domain in the model"), "name": text("Its name"), "description": text("What it's about"), "unsure": unsure }), &["id", "name"]) },
                 "objects": { "type": "array", "items": object(json!({
                     "id": text("Something that stays the same the next time, such as \"shop:services/orders\", or the id of an object in the model"),
-                    "name": text("What people call it"), "type": { "type": "string", "enum": types },
-                    "parent": text("What it's in, by its id here or in the model: a domain for actors, systems and groups, a system for apps and stores, an app or a store for components"),
+                    "name": text("What people call it"), "type": { "type": "string", "enum": found },
+                    "parent": text("What it's in, by its id here or in the model: a domain for actors, systems and groups, a system for apps and stores, an app or a store for components, and a component for code"),
                     "caption": text("What it does, in a few words"), "description": text("Markdown"), "external": { "type": "boolean", "description": "Others build or run it" },
                     "technologies": ids("Names, such as Rust or PostgreSQL"), "evidence": evidence, "unsure": unsure,
                 }), &["id", "name", "type"]) },
@@ -107,6 +124,7 @@ found by the ids you give, which are kept as external ids, and then by its name 
                     "id": text("Something that stays the same the next time, such as \"orders -> postgres\""),
                     "from": text("The object that starts it, by its id"), "to": text("The other one"), "name": text("What it does, such as \"Reads orders\""),
                     "direction": { "type": "string", "enum": ["outgoing", "both", "none"] },
+                    "relation": { "type": "string", "enum": relations, "description": "What kind of a connection it is, if the evidence shows it" },
                     "description": text("Markdown"), "technologies": ids("Names, such as HTTP or Apache Kafka"), "evidence": evidence, "unsure": unsure,
                 }), &["id", "from", "to"]) },
             }), &["project", "source"]), false, false),
@@ -117,21 +135,23 @@ be harmed, you get a preview first and nothing is done: tell the user what it sa
                 "project": project, "expected_revision": revision, "label": text("What this does, in a few words, for the history"),
                 "preview": { "type": "boolean", "description": "Only tell what would change" }, "confirm": confirm, "flow_steps": steps,
                 "changes": { "type": "array", "minItems": 1, "items": object(json!({
-                    "action": { "type": "string", "enum": ["create", "update", "place", "take_off", "show", "arrange"], "description": "create and update records with kind, id and fields. For what's on a diagram: \
-place puts objects on it or moves one, with the connections between them; take_off takes objects or connections off it and leaves them in the model; show draws connections; arrange lays all of it out anew" },
+                    "action": { "type": "string", "enum": ["create", "update", "place", "take_off", "show", "arrange", "fill"], "description": "create and update records with kind, id and fields. For what's on a diagram: \
+place puts objects on it or moves one, with the connections between them; take_off takes objects or connections off it and leaves them in the model; show draws connections; arrange lays all of it out anew; fill puts everything on it that belongs there, which for a landscape diagram is all systems and people, and for a deployment diagram what runs there" },
                     "kind": { "type": "string", "enum": own_kinds },
                     "id": text("The record to update. For a new one it's optional: a name of your choice, for the other changes in this call to refer to it by"),
-                    "fields": { "type": "object", "description": format!("Only what's given changes, and null empties it. object: {}; type and parent are needed for a new one, and parent is a domain or an object. \
-connection: {}. diagram: {}; scope is a domain or an object, and objects lists what's on a new one. flow: {}; steps replaces all of them, each with kind, title, detail and what it's about: {}. \
-decision: {}. All references are ids; links are {{name, url}}",
-                        tools::fields_of(Kind::Object).join(", "), tools::fields_of(Kind::Connection).join(", "), tools::fields_of(Kind::Diagram).join(", "),
-                        tools::fields_of(Kind::Flow).join(", "), tools::STEP_KINDS, tools::fields_of(Kind::Decision).join(", ")) },
-                    "diagram": text("For place, take_off, show and arrange"), "objects": ids("Ids"), "connections": ids("Ids"),
+                    "fields": { "type": "object", "description": format!("Only what's given changes, and null empties it. object: {}; type and parent are needed for a new one, and parent is a domain or an object, or for a node an environment. \
+subtype is what kind of an app, a store, code or a node it is. An instance is on a node and has of, what it's an instance of, in place of a name. \
+connection: {}; relation is what kind it is, one of {}. diagram: {}; scope is a domain or an object, and objects lists what's on a new one. level is needed for a landscape diagram, which has no scope, for code, and for deployment, which also has an environment. \
+key puts a key on it. flow: {}; steps replaces all of them, each with kind, title, detail and what it's about: {}. \
+decision: {}. environment: {}. All references are ids; links are {{name, url}}",
+                        tools::fields_of(Kind::Object).join(", "), tools::fields_of(Kind::Connection).join(", "), relations.join(", "), tools::fields_of(Kind::Diagram).join(", "),
+                        tools::fields_of(Kind::Flow).join(", "), tools::STEP_KINDS, tools::fields_of(Kind::Decision).join(", "), tools::fields_of(Kind::Environment).join(", ")) },
+                    "diagram": text("For place, take_off, show, arrange and fill"), "objects": ids("Ids"), "connections": ids("Ids"),
                     "x": { "type": "number" }, "y": { "type": "number" }, "width": { "type": "number" }, "height": { "type": "number" },
                 }), &["action"]) },
             }), &["project", "changes"]), false, true),
         tool("delete_from_model", "Delete from a model",
-            "Deletes objects, connections, diagrams, flows or decisions from an architecture project for good, if the user allows that. The first call only tells what goes with them. Tell the user, and call again with \
+            "Deletes objects, connections, diagrams, flows, decisions or environments from an architecture project for good, if the user allows that. The first call only tells what goes with them. Tell the user, and call again with \
 confirm if that's wanted. To only take something off a diagram, use change_model with take_off.",
             object(json!({ "project": project, "kind": { "type": "string", "enum": own_kinds }, "ids": ids("What to delete"), "expected_revision": revision, "confirm": confirm, "flow_steps": steps }),
                 &["project", "kind", "ids"]), false, true),
@@ -266,13 +286,16 @@ impl Here<'_> {
         };
         let n = Narrow {
             domain: one("domain", &[Kind::Domain])?,
-            parent: one("parent", &[Kind::Object, Kind::Domain])?,
+            parent: one("parent", &[Kind::Object, Kind::Domain, Kind::Environment])?,
             diagram: one("diagram", &[Kind::Diagram])?,
             team: one("team", &[Kind::Team])?,
             tag: one("tag", &[Kind::Tag])?,
             technology: one("technology", &[Kind::Technology])?,
             kind: string(args, "type")?.map(|t| serde_json::from_value::<ObjectKind>(json!(t)).map_err(|_| format!("type can't be \"{t}\""))).transpose()?,
+            subtype: string(args, "subtype")?.map(|t| serde_json::from_value(json!(t)).map_err(|_| format!("subtype can't be \"{t}\""))).transpose()?,
+            environment: one("environment", &[Kind::Environment])?,
             status: string(args, "status")?.map(|s| json!(s)),
+            relation: string(args, "relation")?.map(|r| Relation::read(r).ok_or_else(|| format!("relation can't be \"{r}\""))).transpose()?,
         };
         let all = tools::listed(m, kind, &n);
         let from = count(args, "from")?.unwrap_or(0) as usize;
@@ -309,6 +332,7 @@ impl Here<'_> {
             "search_model" => self.search(args),
             "get_record" => self.record(args),
             "get_dependencies" => self.dependencies(args),
+            "list_findings" => self.findings(args),
             _ => return None,
         })
     }
@@ -325,6 +349,22 @@ impl Here<'_> {
             return Err(format!("There's no object with the id \"{id}\". search_model finds ids"));
         }
         Ok(self.about(tools::dependency_list(self.model, self.graph, id, args["reach"] == true)))
+    }
+
+    fn findings(&self, args: &Value) -> Answer {
+        let domain = string(args, "domain")?;
+        if let Some(d) = domain.filter(|d| !self.model.domains.contains_key(*d)) {
+            return Err(format!("There's no domain with the id \"{d}\". list_records has them"));
+        }
+        let severity: Option<Severity> = string(args, "severity")?.and_then(|s| serde_json::from_value(json!(s)).ok());
+        let rule = string(args, "rule")?;
+        let mut all = findings(self.model, self.graph, domain);
+        all.retain(|f| severity.is_none_or(|s| f.severity <= s) && rule.is_none_or(|r| f.rule.id() == r));
+        let left = all.iter().filter(|f| f.left.is_some()).count();
+        all.retain(|f| f.left.is_none() || args["with_left"] == true);
+        let limit = count(args, "limit")?.unwrap_or(50).clamp(1, tools::MOST_ROWS as u64) as usize;
+        let rows: Vec<Value> = all.iter().take(limit).map(|f| f.told(self.model)).collect();
+        Ok(self.about(json!({ "total": all.len(), "left_as_they_are": left, "findings": rows })))
     }
 
     /// Works out what `change_model` or `delete_from_model` comes to, and whether it can be done already.

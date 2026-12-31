@@ -2,7 +2,7 @@
 
 The app needs no server, and never will for files of your own. A server is for landscapes that several people work on at the
 same time, for discussing them, and for showing them to people without the app. You run it yourself: it's one program,
-`excalipanel-server` from the folder `service`, and one folder with its data. [How to run it](../../service/README.md).
+`excalipanel-server` from the folder `service`, and one folder with its data, or [Postgres](postgres.md) if you want that. [How to run it](../../service/README.md).
 
 This is how it's built, and what it promises. Whatever is checked is checked by the server. The app hides what somebody can't
 do, but nothing depends on that.
@@ -118,7 +118,7 @@ IcePanel's guides say two things about what's nested, so this takes the stricter
 | Sessions | `server.db`, only as a hash | Signed out, 30 days, or 14 without use |
 | Backups | The folder you say | As many as you say |
 
-Passwords of people are never here: the identity provider has them, and also confirms addresses and helps those who forgot.
+With an identity provider, passwords of people are never here: it has them, and also confirms addresses and helps those who forgot. Without one there are [accounts with a password](accounts.md), of which only what Argon2id makes of it is kept.
 
 ## What it doesn't do
 

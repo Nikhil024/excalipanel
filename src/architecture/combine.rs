@@ -67,8 +67,11 @@ fn forget_unknown(r: &mut Record) {
 /// All of a model as new records with new ids, to be put into another one. Its tags, technologies and teams are used
 /// where they have the same names there. Gives the new id of each as well.
 pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> Id) -> (Vec<Command>, HashMap<Id, Id>) {
-    let mut ids: HashMap<Id, Id> = HashMap::new();
+    // a diagram of the whole landscape is one of the other landscape then
+    let mut ids: HashMap<Id, Id> = HashMap::from([(source.landscape.id.clone(), target.landscape.id.clone())]);
     let mut known: BTreeSet<Id> = BTreeSet::new();
+    let mut environments: BTreeSet<String> = target.environments.values().map(|e| plain_name(&e.name)).collect();
+    let later = target.environments.values().map(|e| e.order + 1.0).fold(0.0, f64::max);
     // these belong to nobody, so there's no use in having them twice
     for g in source.tag_groups.values() {
         if let Some(t) = target.tag_groups.values().find(|t| plain_name(&t.name) == plain_name(&g.name)) {
@@ -112,7 +115,7 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
             })*
         };
     }
-    all!(TagGroup tag_groups, Tag tags, Technology technologies, Team teams, Domain domains, Object objects, Connection connections);
+    all!(TagGroup tag_groups, Tag tags, Technology technologies, Team teams, Domain domains, Environment environments, Object objects, Connection connections);
     all!(DiagramGroup diagram_groups, Diagram diagrams, Flow flows, Decision decisions);
     for d in source.diagrams.values() {
         let inside = d.placements.values().filter_map(|p| p.inside.as_ref());
@@ -140,8 +143,17 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
             d.order += order;
             taken.insert(plain_name(&d.name));
         }
+        if let Record::Environment(e) = &mut r {
+            let e = Arc::make_mut(e);
+            if environments.contains(&plain_name(&e.name)) {
+                e.name = super::free_name(&e.name, |n| environments.contains(n));
+            }
+            e.order += later;
+            environments.insert(plain_name(&e.name));
+        }
         commands.push(Command::Put { record: r });
     }
+    ids.remove(&source.landscape.id);
     (commands, ids)
 }
 
@@ -227,25 +239,44 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
     Ok((out, told))
 }
 
-/// Without paths, addresses and keys in any of its texts.
+/// Without paths, addresses and keys in any of its texts. Ids aren't texts: they're made up at random, so one of them begins like a key now and
+/// then, and nothing would find what it refers to any more.
 fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
-    fn walk(v: &mut serde_json::Value, count: &mut usize) {
+    use std::collections::HashSet;
+    fn is_id(s: &str) -> bool {
+        s.len() == 21 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    }
+    fn ids(v: &serde_json::Value, out: &mut HashSet<String>) {
         match v {
-            serde_json::Value::String(s) => {
+            serde_json::Value::Array(l) => l.iter().for_each(|v| ids(v, out)),
+            serde_json::Value::Object(o) => {
+                out.extend(o.get("id").and_then(|i| i.as_str()).filter(|i| is_id(i)).map(String::from));
+                out.extend(o.get("groupIds").and_then(|g| g.as_array()).into_iter().flatten().filter_map(|g| g.as_str()).filter(|g| is_id(g)).map(String::from));
+                // in these anybody can call something an id
+                o.iter().filter(|(k, _)| !matches!(k.as_str(), "labels" | "extra" | "customData")).for_each(|(_, v)| ids(v, out));
+            }
+            _ => {}
+        }
+    }
+    fn walk(v: &mut serde_json::Value, known: &HashSet<String>, count: &mut usize) {
+        match v {
+            serde_json::Value::String(s) if !known.contains(s) => {
                 let c = super::redacted(s);
                 if c != *s {
                     *count += 1;
                     *s = c;
                 }
             }
-            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, count)),
-            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, count)),
+            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, known, count)),
+            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, known, count)),
             _ => {}
         }
     }
     let before = *count;
     let mut v = serde_json::to_value(m).expect("a model is plain data");
-    walk(&mut v, count);
+    let mut known = HashSet::new();
+    ids(&v, &mut known);
+    walk(&mut v, &known, count);
     if *count == before {
         return Ok(m.clone());
     }
@@ -265,13 +296,25 @@ impl Project {
     /// A landscape of its own with all that's in this one.
     pub fn duplicate(&self, name: &str, new_id: &mut dyn FnMut() -> Id, time: i64) -> Project {
         let empty = Model::default();
-        let (commands, ids) = copied_into(&empty, &self.model, new_id);
+        let (mut commands, ids) = copied_into(&empty, &self.model, new_id);
+        // the server tells the ids of a copy beforehand, so they're made in the order that `copied_into` has
+        let id = new_id();
+        for c in &mut commands {
+            // what's of the whole landscape
+            match c {
+                Command::Put { record: Record::Diagram(d) } if d.scope == empty.landscape.id => Arc::make_mut(d).scope = id.clone(),
+                Command::Put { record: Record::DiagramGroup(g) } if g.scope == empty.landscape.id => Arc::make_mut(g).scope = id.clone(),
+                _ => {}
+            }
+        }
         let l = &self.model.landscape;
         let default_domain = l.default_domain.as_ref().and_then(|d| ids.get(d)).cloned();
         let landscape = Landscape {
-            id: new_id(),
+            id,
             name: name.into(),
             description: l.description.clone(),
+            words: l.words,
+            checks: { let mut c = l.checks.clone(); c.remap(&ids); c },
             default_domain,
             created: time,
             updated: time,
@@ -340,7 +383,10 @@ fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
                     }
                     _ => renewed(&mut v, ids, later),
                 }
-                m.insert(ids.get(&k).cloned().unwrap_or(k), v);
+                // some have an id after what it's about, such as `ring:…`
+                let part = |s: &str| ids.get(s).cloned().unwrap_or_else(|| s.into());
+                let k = if k.contains(':') { k.split(':').map(part).collect::<Vec<_>>().join(":") } else { part(&k) };
+                m.insert(k, v);
             }
         }
         _ => {}
@@ -352,8 +398,33 @@ pub fn amounts(m: &Model, domain: Option<&str>) -> [usize; 3] {
     let in_domain = |o: &Object| domain.is_none_or(|d| o.domain == d);
     let object = |id: &Id| m.objects.get(id).is_some_and(|o| in_domain(o));
     [
-        m.objects.values().filter(|o| o.parent.is_some() && in_domain(o)).count(),
+        m.objects.values().filter(|o| o.parent.is_some() && !o.kind.is_deployed() && in_domain(o)).count(),
         m.connections.values().filter(|c| object(&c.from) || object(&c.to)).count(),
-        m.diagrams.values().filter(|d| object(&d.scope)).count(),
+        m.diagrams.values().filter(|d| domain.is_none() || object(&d.scope)).count(),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::architecture::{Object, ObjectKind};
+
+    /// Ids are random, so some look like a key. Nothing may get lost by that, and a key in a text still has to go.
+    #[test]
+    fn an_id_that_looks_like_a_key_stays() {
+        let mut p = crate::architecture_ui::example();
+        let old = p.model.objects.values().find(|o| o.name == "Shop").unwrap().id.clone();
+        let (odd, key) = ("rk_4fGh7Kq2Lm9Np3Rs5T", "rk_live4fGh7Kq2Lm9Np3Rs5TzzQ");
+        assert!(odd.len() == 21 && super::super::redacted(odd) != odd, "it's taken for one");
+        let text = serde_json::to_string(&p.model).unwrap().replace(&old, odd);
+        p.model = serde_json::from_str(&text).unwrap();
+        Arc::make_mut(p.model.objects.get_mut(odd).unwrap()).description = format!("The key is {key} for now");
+        assert!(p.model.problems().is_empty());
+        let (sent, told) = for_a_server(&p, &[], false).unwrap();
+        assert!(sent.model.problems().is_empty() && told.cleaned >= 1);
+        assert_eq!(sent.model.objects[odd].name, "Shop");
+        assert!(!sent.model.objects[odd].description.contains(key));
+        let parts = |m: &Model| m.objects.values().filter(|o: &&Arc<Object>| o.kind != ObjectKind::Root && o.parent.as_deref() == Some(odd)).count();
+        assert!(parts(&sent.model) > 0 && parts(&sent.model) == parts(&p.model));
+    }
 }

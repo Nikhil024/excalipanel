@@ -10,7 +10,7 @@ use crate::keys::Meter;
 use crate::policy::Right;
 use axum::http::Method;
 use excalidraw_rs::architecture::flows::{self, Place};
-use excalidraw_rs::architecture::{Code, Command, Flow, Id, Kind, MAX_PATH_DEPTH, Model, Path, Record, Step, StepKind, all_steps, flow_text};
+use excalidraw_rs::architecture::{Code, Command, Flow, Id, Kind, MAX_PATH_DEPTH, Model, Path, Record, Step, StepKind, all_steps, flow_text, mermaid_dynamic};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -434,6 +434,8 @@ pub fn operations() -> Vec<Operation> {
             .does(|c| text(c, TEXT, "txt", flow_text::outline)),
         op(Method::GET, "/landscapes/{landscape}/flows/{flow}/mermaid", "flows.mermaid", "Gives a flow as a sequence diagram for Mermaid").like(&["flows/export/mermaid"]).gives_file(&[TEXT]).at()
             .does(|c| text(c, TEXT, "mmd", flow_text::mermaid)),
+        op(Method::GET, "/landscapes/{landscape}/flows/{flow}/dynamic", "flows.dynamic", "Gives a flow as a dynamic diagram of C4 for Mermaid").gives_file(&[TEXT]).at()
+            .does(|c| text(c, TEXT, "mmd", mermaid_dynamic)),
         op(Method::GET, "/landscapes/{landscape}/flows/{flow}/code", "flows.code", "Gives a flow as code for PlantUML").like(&["flows/export/code"]).gives_file(&[TEXT]).at()
             .does(|c| text(c, TEXT, "puml", flow_text::plantuml)),
     ]

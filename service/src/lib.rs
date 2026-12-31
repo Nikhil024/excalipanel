@@ -1,5 +1,6 @@
 //! A server for landscapes that several people work on. `docs/architecture/sharing.md` tells what it promises.
 
+pub mod accounts;
 pub mod activity;
 pub mod api;
 pub mod asked;
@@ -23,11 +24,13 @@ pub mod keys;
 pub mod library;
 pub mod mail;
 pub mod mcp;
+pub mod moving;
 pub mod links;
 pub mod logs;
 pub mod orgs;
 pub mod outside;
 pub mod pages;
+pub mod pins;
 pub mod place;
 pub mod plans;
 pub mod policy;
@@ -37,6 +40,7 @@ pub mod releases;
 pub mod request;
 pub mod saml;
 pub mod shown;
+pub mod sql;
 pub mod sso;
 pub mod store;
 pub mod stream;
@@ -57,6 +61,7 @@ pub struct Service {
     pub store: Arc<store::Store>,
     pub hub: hub::Hub,
     pub identity: identity::Identity,
+    pub accounts: accounts::Accounts,
     pub meters: keys::Meters,
     pub asked: v1::Asked,
     /// Whoever is on the way to an identity provider of an organization.
@@ -90,6 +95,9 @@ impl Service {
     }
 
     fn made(config: config::Config, clock: Clock, begins: bool) -> Result<Arc<Service>> {
+        if config.database.is_some() {
+            return Service::in_postgres(config, clock, begins);
+        }
         let at = config.data.join("server.db");
         if begins && let Ok(_alone) = crypt::alone(&config.data) {
             // nobody else is there, so whatever is left was cut off
@@ -97,6 +105,10 @@ impl Service {
             crypt::tidy(&config.data);
         }
         let _in_use = crypt::in_use(&config.data)?;
+        if let Ok(m) = std::fs::read_to_string(config.data.join(moving::MOVED)) {
+            let to = serde_json::from_str::<serde_json::Value>(&m).ok().and_then(|v| v["to"].as_str().map(String::from)).unwrap_or("Postgres".into());
+            return Err(Error::Conflict(format!("The data was moved to {to}, so what's in {} is old. Set EXCALIPANEL_DATABASE. If you mean to go on with the old one, delete {}", at.display(), config.data.join(moving::MOVED).display())));
+        }
         if !begins && crypt::is_plain(&at)?.is_none() {
             return Err(Error::Bad(format!("There's no data in {}", config.data.display())));
         }
@@ -109,13 +121,35 @@ impl Service {
             (Some(by), Some(false)) => match crypt::keys_of(&at, by.as_ref()) {
                 Ok(_) => (store::Store::open(&at, crypt::for_server(&config.data, Some(by.as_ref()), clock())?)?, None),
                 // it's there to tell that, and goes on by itself once the key is there
-                Err(t) => (store::Store::shut(&at)?, Some(t.why().to_string())),
+                Err(t) => (store::Store::shut(&at, None)?, Some(t.why().to_string())),
             },
         };
+        Service::with(config, clock, begins, store, why, _in_use)
+    }
+
+    /// The same with the data in Postgres. The folder still has what goes with it: the key of backups, what secrets of webhooks are made of, and copies.
+    fn in_postgres(config: config::Config, clock: Clock, begins: bool) -> Result<Arc<Service>> {
+        let at = config.data.join(crypt::POSTGRES);
+        if begins && let Ok(_alone) = crypt::alone(&config.data) {
+            crypt::tidy(&config.data);
+        }
+        let _in_use = crypt::in_use(&config.data)?;
+        let (db, by) = (config.database.as_ref().ok_or(Error::NotFound)?, config.key.as_deref());
+        let how = if begins { sql::How::Server } else { sql::How::Beside };
+        let trouble = by.filter(|_| crypt::key_file(&at).exists()).and_then(|by| crypt::keys_of(&at, by).err());
+        let (store, why) = match trouble {
+            None => (store::Store::open_in(db, how, &at, crypt::of_postgres(&config.data, by, clock())?)?, None),
+            Some(t) => (store::Store::shut(&at, Some(db))?, Some(t.why().to_string())),
+        };
+        Service::with(config, clock, begins, store, why, _in_use)
+    }
+
+    fn with(config: config::Config, clock: Clock, begins: bool, store: store::Store, why: Option<String>, _in_use: crypt::Alone) -> Result<Arc<Service>> {
         let store = Arc::new(store);
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
-        let s = Service { hub, store, identity, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
+        let accounts = accounts::Accounts::new(config.accounts);
+        let s = Service { hub, store, identity, accounts, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
         s.has_key_since(s.now(), why);
         if begins && !s.store.is_locked() {
             s.begin()?;

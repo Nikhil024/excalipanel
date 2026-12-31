@@ -92,7 +92,7 @@ const shots = process.argv[3];
   await p.click('dialog button:text-is("Choose it")');
   await p.waitForSelector('h2:text-is("Small")');
   await p.click('button:has-text("Who else sees bills")');
-  await p.locator('dialog').getByLabel('Cleo').check();
+  await p.locator('dialog').getByLabel('Cleo').selectOption('look');
   await p.click('dialog button:text-is("Save")');
   await p.waitForSelector('dialog', { state: 'detached' });
   await shot(p, '475-bills');

@@ -51,7 +51,7 @@ function placePart(v) {
   return [
     section('Where it is', h('p', {}, v.place ? [h('strong', {}, v.place), '. That’s what whoever runs the server says. The program can’t know.'] : 'Whoever runs the server hasn’t said where it stands.', v.dedicated && ' It’s for one organization only.'),
       h('table', { class: 'log' }, h('thead', {}, h('tr', {}, ['What', 'Where', 'For how long'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, v.stored.map(s => h('tr', {}, h('td', { 'data-of': 'What' }, s.what), h('td', { 'data-of': 'Where' }, h('div', {}, s.where, s.folder && [' ', h('code', {}, s.folder)])), h('td', { 'data-of': 'For how long' }, s.kept))))),
-      h('p', {}, 'Encrypted: ', v.encryption ? v.encryption : 'no. Whoever has the disk can read it.'),
+      h('p', {}, 'Encrypted: ', v.database ? v.database.encryption : v.encryption ? v.encryption : 'no. Whoever has the disk can read it.'),
       h('p', {}, v.backups.count ? `${many(v.backups.count, 'backup')}, the last one ${within(when(v.backups.last))}. ` : 'There’s no backup yet. ',
         r ? (r.worked ? `Everything was got back from one ${within(when(r.time))}, only to see that it works.` : h('span', { class: 'bad' }, `Getting everything back was tried ${within(when(r.time))}, and it didn’t work.`)) : 'None was tried out yet.')),
     section('Who else gets something', h('p', { class: 'weak' }, 'Worked out from what’s set now. Nobody else is sent anything by this server. Whoever runs it can read everything that it keeps, as with any server.'), othersTable(v.others)),
@@ -84,15 +84,15 @@ async function billsPage({ o, to, isAdmin }) {
   const card = () => { const which = pick([['works', 'A card that works'], ['declined', 'A card that’s declined']], 'works'); ask('How do you pay?', [h('p', {}, 'This is play money, to try it out. Nobody is charged anything.'), field('Card', which)], 'Use it', async () => { await api('PUT', to + '/bills/card', { card: which.value }); await render(); }); };
   const people = async () => {
     const all = (await get(to + '/members')).filter(m => m.role !== 'admin');
-    const boxes = all.map(m => Object.assign(check(m.name, v.billers.includes(m.user)), { user: m.user }));
-    ask('Who else sees bills?', [h('p', {}, 'They can look at this page and at invoices. What they may do with landscapes stays the same, and admins see bills anyway.'), h('div', { class: 'choices card' }, boxes)], 'Save', async () => { await api('PUT', to + '/bills/people', { people: boxes.filter(b => b.input.checked).map(b => b.user) }); await render(); });
+    const boxes = all.map(m => { const w = pick([['', 'Doesn’t see them'], ['look', 'Looks at them'], ['manage', 'Looks after them']], v.managers.includes(m.user) ? 'manage' : v.billers.includes(m.user) ? 'look' : ''); return Object.assign(field(m.name, w), { user: m.user, w }); });
+    ask('Who else sees bills?', [h('p', {}, 'Whoever looks after them can also choose the plan and how it’s paid. What they may do with landscapes stays the same, and admins do all of this anyway.'), h('div', { class: 'choices card' }, boxes)], 'Save', async () => { await api('PUT', to + '/bills/people', { people: boxes.filter(b => b.w.value).map(b => b.user), managers: boxes.filter(b => b.w.value === 'manage').map(b => b.user) }); await render(); });
   };
   return [
     v.till === 'sandbox' && h('div', { class: 'note' }, h('p', {}, 'This server takes play money only. Nobody is charged anything.')),
     section(plan ? plan.name : 'No plan yet', h('p', { class: v.state === 'over' || v.state === 'failing' ? 'bad' : '' }, states[v.state]), h('p', {}, v.state === 'trial' ? `${many(v.used.editors, 'editor')} and ${many(v.used.admins, 'admin')} now.` : `${v.used.editors} of ${many(v.seats.editors, 'seat')} for editors and ${v.used.admins} of ${v.seats.admins} for admins are taken.`),
       v.next && h('p', {}, `From ${day(v.paidUntil)} on: ${many(v.next.editors, 'editor')} and ${many(v.next.admins, 'admin')}.`),
       admin && h('div', { class: 'row' }, act(v.hasCard ? 'Change how you pay…' : 'Say how you pay…', { class: v.hasCard ? '' : 'main' }, card), act(plan ? 'Change the plan…' : 'Choose a plan…', { class: v.hasCard ? 'main' : '' }, choose),
-        plan && (v.ends ? act('Go on after all', {}, async () => { await api('POST', to + '/bills/plan/keep', {}); await render(); }) : act('End it…', { class: 'danger' }, () => ask('End the plan?', h('p', {}, `It goes on until ${day(v.paidUntil)}, which is paid. After that everything can still be looked at and exported.`), 'End it', async () => { await api('DELETE', to + '/bills/plan'); await render(); }, true))), isAdmin && act('Who else sees bills…', {}, people))),
+        plan && (v.ends ? act('Go on after all', {}, async () => { await api('POST', to + '/bills/plan/keep', {}); await render(); }) : act('End it…', { class: 'danger' }, () => ask('End the plan?', h('p', {}, `It goes on until ${day(v.paidUntil)}, which is paid. After that everything can still be looked at and exported.`), 'End it', async () => { await api('DELETE', to + '/bills/plan'); await render(); }, true))), v.mayName && act('Who else sees bills…', {}, people))),
     section('Invoices', v.invoices.length === 0 ? nothing('None yet.') : h('table', {}, h('thead', {}, h('tr', {}, ['Number', 'When', 'What for', 'Total'].map(t => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, v.invoices.map(i => h('tr', {}, h('td', {}, String(i.number)), h('td', {}, day(i.time)), h('td', {}, i.lines.map(l => h('div', {}, l.count > 1 ? `${l.what}, ${l.count} × ${money(l.each, i.currency)}` : l.what))), h('td', { class: 'end' }, money(i.total, i.currency))))))),
   ];
@@ -115,7 +115,7 @@ async function yearPage({ o, to }) {
 
 // ------------------------------------------------------------------------------------------ the server
 
-const KINDS = { 'restore.rehearsed': 'Got everything back from a backup, to try it', 'version.started': 'Began to run another version', 'version.went-back': 'Went back to a copy', 'release.announced': 'Announced an update', 'release.reminded': 'Reminded of an update', 'release.done': 'The update was done', 'release.called-off': 'Called an update off' };
+const KINDS = { 'account.made': 'Made an account', 'account.password-reset': 'Gave somebody a new password to choose', 'account.turned-off': 'Turned an account off', 'account.turned-on': 'Turned an account on', 'account.taken-over': 'Gave those of the identity provider accounts', 'restore.rehearsed': 'Got everything back from a backup, to try it', 'version.started': 'Began to run another version', 'version.went-back': 'Went back to a copy', 'release.announced': 'Announced an update', 'release.reminded': 'Reminded of an update', 'release.done': 'The update was done', 'release.called-off': 'Called an update off' };
 
 function recordText(e) {
   const d = e.details;
@@ -123,6 +123,8 @@ function recordText(e) {
     case 'restore.rehearsed': return e.worked ? `${d.backup}: ${many(d.landscapes, 'landscape')}, ${many(d.changes, 'change')}, ${many(d.people, 'person', 'people')}` : `${d.backup}: ${d.why}`;
     case 'version.started': return [d.version, d.before && `before: ${d.before}`, d.backup && `copy from before: ${d.backup}`].filter(Boolean).join(', ');
     case 'version.went-back': return `To ${d.to}. What was there is in ${d.putAside}`;
+    case 'account.taken-over': return many(d.accounts, 'account');
+    case 'account.made': case 'account.password-reset': case 'account.turned-off': case 'account.turned-on': return d.email;
     default: return [d.version, d.hoursOfNotice !== undefined && `${d.hoursOfNotice} hours before`, d.told && `${many(d.told, 'mail')}`, d.urgent].filter(Boolean).join(', ');
   }
 }
@@ -143,6 +145,7 @@ async function operations() {
     section('Updates', open ? h('div', { class: 'card' }, h('div', { class: 'head' }, h('h3', {}, `${open.version}, on ${moment(open.starts)}`), h('div', { class: 'row' }, open.starts <= Date.now() && act('It’s done', { class: 'main' }, async () => { await api('POST', `/releases/${open.id}/done`, {}); await start_(); }),
       act('Call it off…', { class: 'danger' }, () => ask('Call it off?', h('p', {}, 'Whoever was told of it is told that too.'), 'Call it off', async () => { await api('DELETE', '/releases/' + open.id); await start_(); }, true)))), h('p', { class: 'text' }, open.about), h('p', { class: 'weak' }, `About ${many(open.minutes, 'minute')}. Announced ${within(when(open.created))}.`))
       : [h('p', {}, `None is planned. People are told ${v.notice} hours before, on their pages, and admins by mail as well.`), h('div', {}, act('Announce an update…', { class: 'main' }, plan))]),
+    about.accounts && await accountsPart(),
     placePart(v.place),
     h('div', { class: 'row' }, v.place.backups.count > 0 && act('Try the last backup out now', {}, async () => { const r = await api('POST', '/operations/rehearsal', {}); await render(); say(`All of it can be got back: ${many(r.landscapes, 'landscape')}, ${many(r.people, 'person', 'people')}`); }), h('a', { class: 'button', href: '/api/operations/evidence' }, 'Download what there is to show')),
     section('What was done', h('table', { class: 'log' }, h('thead', {}, h('tr', {}, ['When', 'What', 'Outcome'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, v.record.map(e => h('tr', {}, h('td', { 'data-of': 'When' }, h('time', { dateTime: new Date(e.time).toISOString() }, moment(e.time))), h('td', { 'data-of': 'What' }, h('div', {}, KINDS[e.kind] || e.kind, h('p', { class: 'weak' }, recordText(e)))), h('td', { 'data-of': 'Outcome' }, e.worked ? mark('Done') : mark('Failed', 'bad')))))),

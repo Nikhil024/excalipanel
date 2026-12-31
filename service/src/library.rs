@@ -7,6 +7,7 @@ use crate::asked::Who;
 use crate::error::{Error, Result, checked};
 use crate::identity::Me;
 use crate::orgs::{admin, caller, named, role};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -14,12 +15,18 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::links::{Target, target};
+use excalidraw_rs::architecture::radar::{Area, Verdict};
 use excalidraw_rs::architecture::technologies::{BadPicture, picture};
 use excalidraw_rs::architecture::{Id, plain_name};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+
+/// What a technology is for, and what the organization decided about it: a word, and a record of the app as JSON.
+pub const MORE: &str = "
+ALTER TABLE technologies ADD COLUMN area TEXT;
+ALTER TABLE technologies ADD COLUMN verdict TEXT;
+";
 
 /// So many technologies of its own an organization can have.
 const MOST: i64 = 500;
@@ -53,6 +60,12 @@ pub struct Own {
     /// Why it was rejected.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
+    /// What it's for, if that was said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area: Option<Area>,
+    /// What the organization decided about it. Those that all have don't have any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -62,6 +75,40 @@ pub struct NewTechnology {
     pub url: Option<String>,
     /// In base64: a PNG, JPEG, GIF, WebP, BMP or SVG. Empty to take it away.
     pub picture: Option<String>,
+    /// `languages`, `frameworks`, `data` or `infrastructure`. Empty to go by what's known of it.
+    pub area: Option<String>,
+    /// `adopt`, `trial`, `assess` or `hold`. Empty to take the decision back. Who decides it, and when, is noted.
+    pub ring: Option<String>,
+    /// Why. Only along with `ring`.
+    pub why: Option<String>,
+}
+
+/// One of a few words, or nothing for an empty one.
+fn word<T: serde::de::DeserializeOwned>(s: &str, all: &str) -> Result<Option<T>> {
+    if s.trim().is_empty() {
+        return Ok(None);
+    }
+    serde_json::from_value(json!(s.trim())).map(Some).map_err(|_| Error::Bad(format!("This has to be {all}.")))
+}
+
+impl NewTechnology {
+    fn area(&self) -> Result<Option<Option<Area>>> {
+        self.area.as_deref().map(|a| word(a, "languages, frameworks, data or infrastructure")).transpose()
+    }
+
+    /// What's decided by somebody now.
+    fn verdict(&self, t: &Connection, user: &str, now: i64) -> Result<Option<Option<Verdict>>> {
+        let why = self.why.as_deref().unwrap_or_default().trim();
+        let Some(r) = &self.ring else {
+            return if why.is_empty() { Ok(None) } else { Err(Error::Bad("Say what's decided along with why.".into())) };
+        };
+        if why.chars().count() > 1000 {
+            return Err(Error::Bad("The reason is too long.".into()));
+        }
+        let Some(ring) = word(r, "adopt, trial, assess or hold")? else { return Ok(Some(None)) };
+        let author = t.query_row("SELECT name FROM users WHERE id = ?", [user], |r| r.get(0)).optional()?.unwrap_or_default();
+        Ok(Some(Some(Verdict { ring, reason: why.into(), author, time: now, extra: Default::default() })))
+    }
 }
 
 /// Whether an SVG has only what an icon needs, and not too much of it. It goes by what's read of it, as a name can be written in many ways.
@@ -128,6 +175,10 @@ fn free_name(t: &Connection, organization: &str, name: &str, but: &str) -> Resul
     Ok(name)
 }
 
+fn kept_word(s: Option<String>) -> Option<Area> {
+    s.and_then(|s| serde_json::from_value(json!(s)).ok())
+}
+
 /// The texts of one, looked at. An address has to be of a page.
 fn texts(description: &str, url: &str) -> Result<(String, String)> {
     let (description, url) = (description.trim(), url.trim());
@@ -172,11 +223,11 @@ impl Service {
         let q = "SELECT t.id, t.name, t.description, t.url, t.picture IS NOT NULL, t.changed,
                 (SELECT CASE WHEN p.settled IS NULL THEN 'proposed' ELSE p.outcome END || char(10) || p.reason FROM proposed_technologies p
                     WHERE p.technology = t.id AND p.outcome <> 'withdrawn' ORDER BY p.created DESC, p.settled IS NULL DESC LIMIT 1)
-            FROM technologies t WHERE t.organization = ? ORDER BY t.name COLLATE NOCASE, t.id";
-        let read = |r: &rusqlite::Row| -> rusqlite::Result<Own> {
+            , t.area, t.verdict FROM technologies t WHERE t.organization = ? ORDER BY t.name COLLATE NOCASE, t.id";
+        let read = |r: &crate::sql::Row| -> rusqlite::Result<Own> {
             let last: Option<String> = r.get(6)?;
             let (state, reason) = last.as_deref().and_then(|l| l.split_once('\n')).unwrap_or(("private", ""));
-            Ok(Own { id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, url: r.get(3)?, picture: r.get(4)?, changed: r.get(5)?, state: state.into(), reason: reason.into() })
+            Ok(Own { id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, url: r.get(3)?, picture: r.get(4)?, changed: r.get(5)?, state: state.into(), reason: reason.into(), area: kept_word(r.get(7)?), verdict: r.get::<_, Option<String>>(8)?.and_then(|v| serde_json::from_str(&v).ok()) })
         };
         let own = db.prepare_cached(q)?.query_map([organization], read)?.collect::<rusqlite::Result<_>>()?;
         Ok((own, common(&db)?))
@@ -187,9 +238,11 @@ impl Service {
         admin(&self.store.db(), organization, user)?;
         let picture = n.picture.as_deref().filter(|p| !p.is_empty()).map(|p| safe_picture(&decoded(p)?)).transpose()?;
         let (description, url) = texts(n.description.as_deref().unwrap_or_default(), n.url.as_deref().unwrap_or_default())?;
+        let area = n.area()?.flatten().map(Area::id);
         let now = self.now();
         self.store.all(|t| {
             admin(t, organization, user)?;
+            let verdict = n.verdict(t, user, now)?.flatten().map(|v| serde_json::to_string(&v)).transpose()?;
             let name = free_name(t, organization, n.name.as_deref().unwrap_or_default(), "")?;
             let count: i64 = t.query_row("SELECT count(*) FROM technologies WHERE organization = ?", [organization], |r| r.get(0))?;
             if count >= MOST {
@@ -197,8 +250,8 @@ impl Service {
             }
             let id = new_id();
             t.execute(
-                "INSERT INTO technologies (id, organization, name, description, url, picture, made_by, created, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                params![id, organization, name, description, url, picture, user, now, now],
+                "INSERT INTO technologies (id, organization, name, description, url, picture, made_by, created, changed, area, verdict) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                params![id, organization, name, description, url, picture, user, now, now, area, verdict],
             )?;
             Ok(id)
         })
@@ -212,8 +265,21 @@ impl Service {
             Some(p) => Some(Some(safe_picture(&decoded(p)?)?)),
             None => None,
         };
+        let area = n.area()?;
         self.store.all(|t| {
             admin(t, organization, user)?;
+            // what's decided is the organization's own, and is no part of what's proposed for all
+            if let Some(a) = &area {
+                t.execute("UPDATE technologies SET area = ? WHERE id = ? AND organization = ?", params![a.map(Area::id), id, organization])?;
+            }
+            if let Some(v) = n.verdict(t, user, self.now())? {
+                let v = v.map(|v| serde_json::to_string(&v)).transpose()?;
+                t.execute("UPDATE technologies SET verdict = ? WHERE id = ? AND organization = ?", params![v, id, organization])?;
+            }
+            let own = (&n.name, &n.description, &n.url, &n.picture);
+            if own == (&None, &None, &None, &None) {
+                return kept(t, "technologies", id, Some(organization)).map(drop);
+            }
             let was = kept(t, "technologies", id, Some(organization))?;
             let name = match &n.name {
                 Some(name) => free_name(t, organization, name, id)?,
@@ -338,7 +404,7 @@ impl Service {
 fn common(t: &Connection) -> Result<Vec<Own>> {
     let mut q = t.prepare_cached("SELECT id, name, description, url, picture IS NOT NULL, created FROM common_technologies WHERE retired IS NULL ORDER BY name COLLATE NOCASE, id")?;
     let rows = q.query_map([], |r| {
-        Ok(Own { id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, url: r.get(3)?, picture: r.get(4)?, changed: r.get(5)?, state: "common".into(), reason: String::new() })
+        Ok(Own { id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, url: r.get(3)?, picture: r.get(4)?, changed: r.get(5)?, state: "common".into(), reason: String::new(), area: None, verdict: None })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

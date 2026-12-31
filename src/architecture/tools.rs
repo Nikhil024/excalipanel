@@ -5,7 +5,7 @@
 use super::context::{cleaned, cleaned_line};
 use super::flows::{self, Harm, Trouble};
 use super::{
-    ChangeSet, Command, Connection, Decision, Diagram, Effect, Flow, Graph, Id, Kind, Link, Model, Object, ObjectKind, Placement, Project, Record, Step,
+    ChangeSet, Command, Connection, Decision, Diagram, Effect, Flow, Graph, Id, Kind, Level, Link, Model, Object, ObjectKind, Placement, Project, Record, Step, Subtype,
     all_steps, arranged, convert, dependencies, draw_lines, lay_out, links, plain_name, plan, proposal::kind_of, reach, relocate, retarget, search,
     tried,
 };
@@ -19,7 +19,7 @@ pub const MOST_ROWS: usize = 200;
 pub const MOST_CHANGES: usize = 300;
 
 /// The kinds that can be listed, by the words the tools have for them.
-pub const KINDS: [(&str, Kind); 11] = [
+pub const KINDS: [(&str, Kind); 12] = [
     ("landscape", Kind::Landscape),
     ("domain", Kind::Domain),
     ("object", Kind::Object),
@@ -31,7 +31,11 @@ pub const KINDS: [(&str, Kind); 11] = [
     ("tag_group", Kind::TagGroup),
     ("technology", Kind::Technology),
     ("decision", Kind::Decision),
+    ("environment", Kind::Environment),
 ];
+
+/// The words for the kinds of objects.
+pub const TYPES: [&str; 10] = ["actor", "system", "app", "store", "component", "code", "group", "node", "infrastructure", "instance"];
 
 pub fn word_of(k: Kind) -> &'static str {
     KINDS.iter().find(|w| w.1 == k).map_or("diagram_group", |w| w.0)
@@ -75,12 +79,19 @@ pub struct Narrow {
     pub tag: Option<Id>,
     pub technology: Option<Id>,
     pub kind: Option<ObjectKind>,
+    pub subtype: Option<Subtype>,
+    pub environment: Option<Id>,
     pub status: Option<Value>,
+    /// For connections, what kind they are.
+    pub relation: Option<super::Relation>,
 }
 
 fn object_row(m: &Model, o: &Object) -> Value {
+    let deployed = o.kind.is_deployed();
+    let place = |kind: Kind, on: bool| if on { named(m, kind, &o.domain) } else { Value::Null };
     brief(json!({
-        "id": o.id, "name": o.name, "type": o.kind, "path": m.path_of(&o.id), "domain": named(m, Kind::Domain, &o.domain),
+        "id": o.id, "name": o.name, "type": o.kind, "subtype": o.subtype, "path": m.path_of(&o.id), "domain": place(Kind::Domain, !deployed),
+        "environment": place(Kind::Environment, deployed), "instance_of": o.of.as_ref().map(|i| named(m, Kind::Object, i)), "count": o.count,
         "status": kebab(o.status), "external": if o.external { json!(true) } else { Value::Null }, "caption": o.caption,
         "owners": all_named(m, Kind::Team, &o.teams),
     }))
@@ -89,7 +100,7 @@ fn object_row(m: &Model, o: &Object) -> Value {
 fn connection_row(m: &Model, c: &Connection) -> Value {
     brief(json!({
         "id": c.id, "name": c.name, "from": named(m, Kind::Object, &c.from), "to": named(m, Kind::Object, &c.to),
-        "via": c.via.as_ref().map(|v| named(m, Kind::Object, v)), "direction": kebab(c.direction), "status": kebab(c.status),
+        "via": c.via.as_ref().map(|v| named(m, Kind::Object, v)), "direction": kebab(c.direction), "relation": c.relation, "status": kebab(c.status),
     }))
 }
 
@@ -97,6 +108,7 @@ fn connection_row(m: &Model, c: &Connection) -> Value {
 fn scope_of(m: &Model, id: &str) -> Value {
     match domain_of_root(m, id) {
         Some(d) => json!({ "kind": "domain", "id": d, "name": m.name_of(Kind::Domain, &d) }),
+        None if m.landscape.id == id => json!({ "kind": "landscape", "id": id, "name": m.landscape.name }),
         None => json!({ "kind": "object", "id": id, "name": m.name_of(Kind::Object, id) }),
     }
 }
@@ -106,7 +118,9 @@ pub fn row(m: &Model, kind: Kind, id: &str) -> Value {
     match m.get(kind, id) {
         Some(Record::Object(o)) => object_row(m, &o),
         Some(Record::Connection(c)) => connection_row(m, &c),
-        Some(Record::Diagram(d)) => json!({ "id": d.id, "name": d.name, "level": d.level, "scope": scope_of(m, &d.scope), "objects": d.placements.len() }),
+        Some(Record::Diagram(d)) => brief(json!({
+            "id": d.id, "name": d.name, "level": d.level, "scope": scope_of(m, &d.scope), "environment": d.environment.as_ref().map(|e| named(m, Kind::Environment, e)), "objects": d.placements.len(),
+        })),
         Some(Record::Flow(f)) => json!({ "id": f.id, "name": f.name, "diagram": named(m, Kind::Diagram, &f.diagram), "steps": all_steps(&f.steps).len() }),
         Some(Record::Tag(t)) => json!({ "id": t.id, "name": t.name, "group": named(m, Kind::TagGroup, &t.group) }),
         Some(Record::Decision(d)) => brief(json!({ "id": d.id, "number": d.number, "name": d.title, "status": d.status, "date": d.date, "summary": d.summary })),
@@ -130,6 +144,8 @@ pub fn listed(m: &Model, kind: Kind, n: &Narrow) -> Vec<Id> {
                 o.kind != ObjectKind::Root
                     && in_domain(&o.id)
                     && n.kind.is_none_or(|k| o.kind == k)
+                    && n.subtype.is_none_or(|s| m.meant(o).subtype == Some(s))
+                    && n.environment.as_ref().is_none_or(|e| o.domain == *e)
                     && parent.as_ref().is_none_or(|p| o.parent.as_ref() == Some(p))
                     && shown.is_none_or(|d| d.placements.values().any(|p| p.object == o.id))
                     && has(&n.team, &o.teams)
@@ -146,13 +162,15 @@ pub fn listed(m: &Model, kind: Kind, n: &Narrow) -> Vec<Id> {
                     && shown.is_none_or(|d| d.edges.values().any(|e| e.connection == c.id))
                     && has(&n.tag, &c.tags)
                     && has(&n.technology, &c.technologies)
+                    && n.relation.is_none_or(|r| c.relation == Some(r))
                     && status(kebab(c.status))
             };
             m.connections.values().filter(fits).map(|c| (plain_name(&m.path_of(&c.from)) + &plain_name(&c.name), c.id.clone())).collect()
         }
         Kind::Diagram => {
             let parent = n.parent.as_ref().map(|p| m.domains.get(p).map_or(p, |d| &d.root).clone());
-            let fits = |d: &&Arc<Diagram>| in_domain(&d.scope) && parent.as_ref().is_none_or(|p| d.scope == *p);
+            let shows = |d: &Diagram| n.environment.as_ref().is_none_or(|e| d.environment.as_ref() == Some(e));
+            let fits = |d: &&Arc<Diagram>| in_domain(&d.scope) && shows(d) && parent.as_ref().is_none_or(|p| d.scope == *p);
             m.diagrams.values().filter(fits).map(|d| (format!("{} {}", d.level.depth(), plain_name(&d.name)), d.id.clone())).collect()
         }
         Kind::Flow => {
@@ -164,6 +182,7 @@ pub fn listed(m: &Model, kind: Kind, n: &Narrow) -> Vec<Id> {
         Kind::TagGroup => m.tag_groups.values().map(|r| (plain_name(&r.name), r.id.clone())).collect(),
         Kind::Tag => m.tags.values().map(|r| (plain_name(&r.name), r.id.clone())).collect(),
         Kind::Technology => m.technologies.values().map(|r| (plain_name(&r.name), r.id.clone())).collect(),
+        Kind::Environment => m.environments.values().map(|r| (format!("{:020.3}", r.order), r.id.clone())).collect(),
         Kind::DiagramGroup => vec![],
     };
     out.sort();
@@ -229,7 +248,9 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
         Record::Landscape(l) => json!({
             "id": l.id, "name": l.name, "description": l.description, "default_domain": l.default_domain,
             "domains": listed(m, Kind::Domain, &Narrow::default()).iter().map(|d| named(m, Kind::Domain, d)).collect::<Vec<_>>(),
-            "counts": { "objects": m.objects.len() - m.domains.len(), "connections": m.connections.len(), "diagrams": m.diagrams.len(), "flows": m.flows.len(), "decisions": m.decisions.len() },
+            "environments": listed(m, Kind::Environment, &Narrow::default()).iter().map(|d| named(m, Kind::Environment, d)).collect::<Vec<_>>(),
+            "diagrams": all_named(m, Kind::Diagram, g.diagrams(&l.id)), "words": if m.words() == super::Words::C4 { json!("c4") } else { Value::Null },
+            "counts": { "objects": m.objects.values().filter(|o| o.kind != ObjectKind::Root && !o.kind.is_deployed()).count(), "connections": m.connections.len(), "diagrams": m.diagrams.len(), "flows": m.flows.len(), "decisions": m.decisions.len() },
         }),
         Record::Domain(d) => json!({
             "id": d.id, "name": d.name, "description": d.description, "known_as": d.handles,
@@ -240,7 +261,11 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
         Record::Object(o) if o.kind == ObjectKind::Root => return None,
         Record::Object(o) => {
             let mut v = object_row(m, o);
-            let parent = o.parent.as_ref().filter(|p| domain_of_root(m, p).is_none());
+            let parent = o.parent.as_ref().filter(|p| domain_of_root(m, p).is_none() && !m.is_environment(p));
+            let runs = |i: &Id| {
+                let x = &m.objects[i];
+                brief(json!({ "instance": i, "environment": named(m, Kind::Environment, &x.domain), "nodes": m.nodes_of(i), "count": x.count, "of": if x.of.as_deref() == Some(id) { Value::Null } else { json!(x.name) } }))
+            };
             let lines = |out: bool| -> Vec<Value> {
                 let l = if out { g.outgoing(id) } else { g.incoming(id) };
                 l.iter().map(|c| connection_row(m, &m.connections[c])).collect()
@@ -250,6 +275,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
                 "technologies": all_named(m, Kind::Technology, &o.technologies), "tags": all_named(m, Kind::Tag, &o.tags),
                 "groups": all_named(m, Kind::Object, &o.groups), "group_parent": o.group_parent.as_ref().map(|p| named(m, Kind::Object, p)), "external_id": o.external_id, "known_as": o.handles, "labels": o.labels,
                 "inside": g.children(id).iter().map(|c| object_row(m, &m.objects[c])).collect::<Vec<_>>(),
+                "runs_on": super::runs_on(m, g, id).iter().map(runs).collect::<Vec<_>>(), "looks_like": super::suggested(m, o),
                 "outgoing": lines(true), "incoming": lines(false),
                 "shown_on": all_named(m, Kind::Diagram, g.shown_in(id)), "diagrams_inside": all_named(m, Kind::Diagram, g.diagrams(id)),
                 "flows": super::inventory::told_in(m, id).iter().map(|f| named(m, Kind::Flow, f)).collect::<Vec<_>>(), "decisions": decisions_about(m, id),
@@ -261,7 +287,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             let mut v = connection_row(m, c);
             let more = json!({
                 "description": c.description, "links": links_of(&c.links), "technologies": all_named(m, Kind::Technology, &c.technologies),
-                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "known_as": c.handles, "labels": c.labels, "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
+                "tags": all_named(m, Kind::Tag, &c.tags), "external_id": c.external_id, "known_as": c.handles, "labels": c.labels, "looks_like": super::likely(m, c), "shown_on": all_named(m, Kind::Diagram, g.drawn_in(id)),
                 "flows": super::inventory::told_in(m, id).iter().map(|f| named(m, Kind::Flow, f)).collect::<Vec<_>>(),
             });
             v.as_object_mut().zip(more.as_object()).into_iter().for_each(|(v, more)| v.extend(more.clone()));
@@ -269,6 +295,8 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
         }
         Record::Diagram(d) => json!({
             "id": d.id, "name": d.name, "description": d.description, "level": d.level, "scope": scope_of(m, &d.scope),
+            "environment": d.environment.as_ref().map(|e| named(m, Kind::Environment, e)), "key": if d.key.is_some() { json!(true) } else { Value::Null },
+            "not_on_it": all_named(m, Kind::Object, &super::belongs_on(m, d)),
             "objects": d.placements.values().map(|p| json!({ "object": p.object, "name": m.name_of(Kind::Object, &p.object), "x": p.x.round(), "y": p.y.round(), "width": p.width.round(), "height": p.height.round() })).collect::<Vec<_>>(),
             "connections": d.edges.values().map(|e| {
                 let at = |p: &Id| d.placements.get(p).map(|p| p.object.clone());
@@ -293,12 +321,23 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
         Record::TagGroup(t) => json!({ "id": t.id, "name": t.name, "tags": m.tags.values().filter(|x| x.group == t.id).map(|x| named(m, Kind::Tag, &x.id)).collect::<Vec<_>>() }),
         Record::Technology(t) => {
             let (objects, connections) = users(m, kind, &t.id);
-            json!({ "id": t.id, "name": t.name, "description": t.description, "url": t.url, "objects": objects, "connections": connections })
+            let mut v = json!({ "id": t.id, "name": t.name, "description": t.description, "url": t.url, "objects": objects, "connections": connections });
+            for (k, url) in [("docs", &t.docs), ("news", &t.news)].into_iter().filter(|x| !x.1.is_empty()) {
+                v[k] = json!(url);
+            }
+            v
         }
         Record::Decision(d) => json!({
             "id": d.id, "number": d.number, "title": d.title, "status": d.status, "date": d.date, "author": d.author, "summary": d.summary, "context": d.context,
             "decision": d.decision, "notes": d.notes, "links": links_of(&d.links), "objects": all_named(m, Kind::Object, &d.objects),
             "diagrams": all_named(m, Kind::Diagram, &d.diagrams), "decisions": all_named(m, Kind::Decision, &d.decisions),
+        }),
+        Record::Environment(e) => json!({
+            "id": e.id, "name": e.name, "description": e.description, "color": e.color,
+            "nodes": g.children(&e.id).iter().map(|o| object_row(m, &m.objects[o])).collect::<Vec<_>>(),
+            "instances": m.objects.values().filter(|o| o.kind == ObjectKind::Instance && o.domain == e.id).take(MOST_ROWS).map(|o| object_row(m, o)).collect::<Vec<_>>(),
+            "missing": super::compared(m, g, None).into_iter().filter(|c| c.cells[m.environments_in_order().iter().position(|x| x.id == e.id).unwrap_or(0)] == super::Cell::Missing).map(|c| named(m, Kind::Object, &c.object)).collect::<Vec<_>>(),
+            "diagrams": m.diagrams.values().filter(|d| d.environment.as_ref() == Some(&e.id)).map(|d| named(m, Kind::Diagram, &d.id)).collect::<Vec<_>>(),
         }),
         Record::DiagramGroup(g) => json!({ "id": g.id, "name": g.name }),
     };
@@ -360,15 +399,20 @@ type Fields = Map<String, Value>;
 pub fn fields_of(kind: Kind) -> &'static [&'static str] {
     match kind {
         Kind::Object => &[
-            "name", "type", "parent", "external", "status", "caption", "description", "links", "tags", "technologies", "teams", "groups", "group_parent", "external_id",
+            "name", "type", "subtype", "of", "count", "parent", "external", "status", "caption", "description", "links", "tags", "technologies", "teams", "groups", "group_parent", "external_id",
         ],
-        Kind::Connection => &["name", "from", "to", "via", "direction", "status", "description", "links", "tags", "technologies", "external_id"],
-        Kind::Diagram => &["name", "scope", "description", "objects"],
+        Kind::Connection => &["name", "from", "to", "via", "direction", "relation", "status", "description", "links", "tags", "technologies", "external_id"],
+        Kind::Diagram => &["name", "scope", "level", "environment", "key", "description", "objects"],
         Kind::Flow => &["name", "diagram", "description", "steps"],
         Kind::Decision => &["title", "status", "summary", "context", "decision", "notes", "date", "author", "links", "objects", "diagrams", "decisions"],
+        Kind::Environment => &["name", "description", "color"],
         _ => &[],
     }
 }
+
+/// What can be made and changed, in words.
+const CHANGEABLE: &str = "object, connection, diagram, flow, decision or environment";
+const NO_TYPE: &str = "type has to be actor, system, app, store, component, code, group, node, infrastructure or instance";
 
 fn text(f: &Fields, k: &str) -> Result<Option<String>, String> {
     match f.get(k) {
@@ -394,6 +438,11 @@ impl Asking<'_> {
     fn place(&self, s: &str) -> Result<Id, String> {
         if let Some(d) = self.now.domains.get(s) {
             return Ok(d.root.clone());
+        }
+        // what's made in the same call has another id by now
+        let environment = self.out.ids.get(s).map_or(s, |i| i);
+        if self.now.is_environment(environment) {
+            return Ok(environment.into());
         }
         self.id(Kind::Object, s).map_err(|_| format!("there's no domain or object with the id \"{s}\""))
     }
@@ -471,7 +520,7 @@ impl Asking<'_> {
         let kind = || {
             let k = v["kind"].as_str().ok_or("kind is missing")?;
             let k = KINDS.iter().find(|w| w.0 == k).map(|w| w.1).filter(|k| !fields_of(*k).is_empty());
-            k.ok_or_else(|| "kind has to be object, connection, diagram, flow or decision. Only the user can change the others".to_string())
+            k.ok_or_else(|| format!("kind has to be {CHANGEABLE}. Only the user can change the others"))
         };
         let empty = Fields::new();
         let f = match &v["fields"] {
@@ -490,8 +539,8 @@ impl Asking<'_> {
             "place" => &["diagram", "objects", "x", "y", "width", "height"],
             "take_off" => &["diagram", "objects", "connections"],
             "show" => &["diagram", "connections"],
-            "arrange" => &["diagram"],
-            _ => return Err("action has to be create, update, place, take_off, show or arrange. delete_from_model deletes".into()),
+            "arrange" | "fill" => &["diagram"],
+            _ => return Err("action has to be create, update, place, take_off, show, arrange or fill. delete_from_model deletes".into()),
         };
         if let Some(k) = v.as_object().into_iter().flatten().find(|(k, v)| *k != "action" && !v.is_null() && !used.contains(&k.as_str())).map(|f| f.0) {
             return Err(format!("\"{action}\" has no use for {k}, only for {}", used.join(", ")));
@@ -519,7 +568,7 @@ impl Asking<'_> {
     /// The fields that are the same whether it's new or not, with the names they have in a record.
     fn shared(&mut self, kind: Kind, own: Option<&str>, f: &Fields) -> Result<Fields, String> {
         let mut out = Fields::new();
-        for (k, to) in [("name", "name"), ("title", "title"), ("caption", "caption"), ("description", "description"), ("summary", "summary"), ("context", "context"), ("decision", "decision"), ("notes", "notes"), ("date", "date"), ("author", "author"), ("external_id", "externalId")] {
+        for (k, to) in [("name", "name"), ("title", "title"), ("caption", "caption"), ("description", "description"), ("summary", "summary"), ("context", "context"), ("decision", "decision"), ("notes", "notes"), ("date", "date"), ("author", "author"), ("color", "color"), ("external_id", "externalId")] {
             if let Some(s) = text(f, k)? {
                 if s.is_empty() && matches!(k, "name" | "title") && kind != Kind::Connection {
                     return Err(format!("{k} can't be empty"));
@@ -527,7 +576,7 @@ impl Asking<'_> {
                 out.insert(to.into(), if s.is_empty() { Value::Null } else { json!(s) });
             }
         }
-        for (k, v) in [("status", f.get("status")), ("direction", f.get("direction")), ("external", f.get("external"))] {
+        for (k, v) in [("status", f.get("status")), ("direction", f.get("direction")), ("external", f.get("external")), ("count", f.get("count")), ("subtype", f.get("subtype")), ("relation", f.get("relation"))] {
             if let Some(v) = v {
                 out.insert(k.into(), v.clone());
             }
@@ -545,6 +594,9 @@ impl Asking<'_> {
             if let Some(l) = self.many(f, k, *of)? {
                 out.insert(k.to_string(), json!(l));
             }
+        }
+        if let Some(v) = self.one(f, "of", Kind::Object)? {
+            out.insert("of".into(), v);
         }
         if let Some(v) = self.one(f, "via", Kind::Object)? {
             out.insert("via".into(), v);
@@ -633,11 +685,17 @@ impl Asking<'_> {
         own.insert("id".into(), json!(id));
         let word = match kind {
             Kind::Object => {
-                need("name")?;
-                let k = kind_of(need("type")?).ok_or("type has to be actor, system, app, store, component or group")?;
+                let k = kind_of(need("type")?).ok_or(NO_TYPE)?;
+                if k == ObjectKind::Instance {
+                    // it has the name of what it's of
+                    let of = self.id(Kind::Object, need("of")?).map_err(|e| format!("of: {e}"))?;
+                    own.insert("name".into(), json!(self.now.objects[&of].name));
+                } else {
+                    need("name")?;
+                }
                 let parent = self.place(need("parent")?).map_err(|e| format!("parent: {e}"))?;
                 own.insert("kind".into(), json!(k));
-                own.insert("domain".into(), json!(self.now.objects[&parent].domain));
+                own.insert("domain".into(), json!(self.now.objects.get(&parent).map_or(&parent, |p| &p.domain)));
                 own.insert("parent".into(), json!(parent));
                 "object"
             }
@@ -649,10 +707,22 @@ impl Asking<'_> {
             }
             Kind::Diagram => {
                 need("name")?;
-                let scope = self.place(need("scope")?).map_err(|e| format!("scope: {e}"))?;
-                let level = self.now.objects[&scope].kind.level_inside().ok_or("scope: nothing can be inside of that, so it has no diagrams")?;
+                let said = f.get("level").map(|l| serde_json::from_value::<Level>(l.clone()).map_err(|_| "level has to be landscape, context, app, component, code or deployment".to_string())).transpose()?;
+                let whole = said == Some(Level::Landscape) || f.get("scope").and_then(Value::as_str) == Some(self.now.landscape.id.as_str());
+                let environment = self.one(f, "environment", Kind::Environment)?.filter(|e| !e.is_null());
+                let (scope, level) = if whole {
+                    (self.now.landscape.id.clone(), Level::Landscape)
+                } else {
+                    let scope = self.place(need("scope")?).map_err(|e| format!("scope: {e}"))?;
+                    let usual = self.now.usual_level(&scope).ok_or("scope: nothing can be inside of that, so it has no diagrams")?;
+                    (scope, said.unwrap_or(if environment.is_some() { Level::Deployment } else { usual }))
+                };
                 let order = self.now.diagrams.values().filter(|d| d.scope == scope).map(|d| d.order + 1.0).fold(0.0, f64::max);
                 own.extend([("scope".into(), json!(scope)), ("level".into(), json!(level)), ("order".into(), json!(order))]);
+                own.extend(environment.map(|e| ("environment".to_string(), e)));
+                if f.get("key") == Some(&json!(true)) {
+                    own.insert("key".into(), json!({ "x": 0.0, "y": 0.0 }));
+                }
                 "diagram"
             }
             Kind::Flow => {
@@ -661,6 +731,11 @@ impl Asking<'_> {
                 let order = self.now.flows.values().map(|d| d.order + 1.0).fold(0.0, f64::max);
                 own.insert("order".into(), json!(order));
                 "flow"
+            }
+            Kind::Environment => {
+                need("name")?;
+                own.insert("order".into(), json!(self.now.environments.values().map(|e| e.order + 1.0).fold(0.0, f64::max)));
+                "environment"
             }
             _ => {
                 need("title")?;
@@ -675,12 +750,30 @@ impl Asking<'_> {
             objects.iter().try_for_each(|o| has_room(&self.now, &self.now.diagrams[&id], o))?;
             let c = lay_out(&self.now, &self.now.diagrams[&id], &objects, &|_| true, self.new_id);
             self.put(c)?;
+            // the key goes below what's there now
+            if let Some(d) = self.now.diagrams.get(&id).filter(|d| d.key.is_some()) {
+                let key = super::view::key_place(d);
+                self.put(vec![Command::Patch { kind, id: id.clone(), fields: Map::from_iter([("key".to_string(), json!(key))]) }])?;
+            }
         }
         Ok(())
     }
 
     fn update(&mut self, kind: Kind, id: &str, f: &Fields) -> Result<(), String> {
-        let shared = self.shared(kind, Some(id), f)?;
+        let mut shared = self.shared(kind, Some(id), f)?;
+        if let (Kind::Diagram, Some(k)) = (kind, f.get("key")) {
+            let on = k.as_bool().ok_or("key has to be true or false")?;
+            let d = &self.now.diagrams[id];
+            if on != d.key.is_some() {
+                shared.insert("key".into(), if on { json!(super::view::key_place(d)) } else { Value::Null });
+            }
+        }
+        if let (Kind::Diagram, Some(e)) = (kind, self.one(f, "environment", Kind::Environment)?) {
+            shared.insert("environment".into(), e);
+        }
+        if kind == Kind::Diagram && f.contains_key("level") {
+            return Err("level: a diagram stays what it is. Create another one".into());
+        }
         if !shared.is_empty() {
             self.put(vec![Command::Patch { kind, id: id.into(), fields: shared }])?;
         }
@@ -689,7 +782,7 @@ impl Asking<'_> {
         let plans = match kind {
             Kind::Object => {
                 let parent = s("parent")?.map(|p| self.place(p)).transpose().map_err(|e| format!("parent: {e}"))?;
-                let to = s("type")?.map(|k| kind_of(k).ok_or("type has to be actor, system, app, store, component or group")).transpose()?;
+                let to = s("type")?.map(|k| kind_of(k).ok_or(NO_TYPE)).transpose()?;
                 match (to, parent) {
                     (Some(k), p) => Some(convert(&self.now, id, k, p.as_deref(), self.time)),
                     (None, Some(p)) => Some(relocate(&self.now, id, &p, self.time)),
@@ -734,6 +827,10 @@ impl Asking<'_> {
         };
         let at = |o: &Id| d.placements.values().find(|p| p.object == *o);
         match action {
+            "fill" => {
+                let c = super::filled(&self.now, &d, self.new_id);
+                if c.is_empty() { Err("everything that belongs on it is there already".into()) } else { self.put(c) }
+            }
             "arrange" => {
                 let c = arranged(&self.now, &d).ok_or("there's nothing on it yet")?;
                 self.put(vec![c])
@@ -749,10 +846,13 @@ impl Asking<'_> {
                 }
                 let gone: HashSet<&Id> = objects.iter().filter_map(at).map(|p| &p.id).collect();
                 for x in &connections {
-                    let e = d.edges.values().find(|e| e.connection == *x).ok_or_else(|| format!("\"{}\" isn't on that diagram", self.now.name_of(Kind::Connection, x)))?;
-                    if !gone.contains(&e.from) && !gone.contains(&e.to) {
-                        c.push(Command::Hide { diagram: id.clone(), edge: e.id.clone() });
+                    // where things run, it has a line for each two instances
+                    let lines: Vec<_> = d.edges.values().filter(|e| e.connection == *x).collect();
+                    if lines.is_empty() {
+                        return Err(format!("\"{}\" isn't on that diagram", self.now.name_of(Kind::Connection, x)));
                     }
+                    let stay = lines.into_iter().filter(|e| !gone.contains(&e.from) && !gone.contains(&e.to));
+                    c.extend(stay.map(|e| Command::Hide { diagram: id.clone(), edge: e.id.clone() }));
                 }
                 // those that nobody asked to take off, but that can't stay without what they're at
                 let along = d.edges.values().filter(|e| (gone.contains(&e.from) || gone.contains(&e.to)) && !connections.contains(&e.connection));
@@ -766,8 +866,11 @@ impl Asking<'_> {
                 let mut c = vec![];
                 for x in connections {
                     let k = self.now.connections[&x].clone();
-                    let w = self.now.route_on(&d, &k).ok_or_else(|| format!("both ends of \"{}\" have to be on the diagram first", self.now.name_of(Kind::Connection, &x)))?;
-                    if w.shown.is_none() {
+                    let ways = self.now.ways_on(&d, &k);
+                    if ways.is_empty() {
+                        return Err(format!("both ends of \"{}\" have to be on the diagram first", self.now.name_of(Kind::Connection, &x)));
+                    }
+                    for w in ways.into_iter().filter(|w| w.shown.is_none()) {
                         let edge = super::EdgeView { id: (self.new_id)(), connection: w.connection, from: w.from, to: w.to, lower: w.lower, ..Default::default() };
                         c.push(Command::Show { diagram: id.clone(), edge });
                     }
@@ -788,7 +891,11 @@ impl Asking<'_> {
                 let new: Vec<Id> = objects.iter().filter(|o| at(o).is_none()).cloned().collect();
                 new.iter().try_for_each(|o| has_room(&self.now, &d, o))?;
                 // lines that somebody took off stay off
-                let mut c = lay_out(&self.now, &d, &new, &|k| new.contains(&k.from) || new.contains(&k.to), self.new_id);
+                let among = |k: &Connection| {
+                    let has = |end: &Id| new.iter().any(|n| n == end || self.now.objects.get(n).is_some_and(|o| o.of.as_ref() == Some(end)));
+                    has(&k.from) || has(&k.to)
+                };
+                let mut c = lay_out(&self.now, &d, &new, &among, self.new_id);
                 let mut to = Fields::new();
                 for (k, n) in [("x", x), ("y", y), ("width", w.map(|w| w.max(40.0))), ("height", h.map(|h| h.max(40.0)))] {
                     to.extend(n.map(|n| (k.to_string(), json!(n))));
@@ -811,9 +918,10 @@ impl Asking<'_> {
 /// Says why an object can't be on a diagram, before it'd be taken off again without a word.
 fn has_room(m: &Model, d: &Diagram, id: &str) -> Result<(), String> {
     let Some(o) = m.objects.get(id) else { return Ok(()) };
-    if o.kind.depth() > d.level.depth() || d.scope == id {
+    let elsewhere = d.environment.as_ref().is_some_and(|e| o.kind.is_deployed() && o.domain != *e);
+    if !d.level.shows(o.kind) || d.scope == id || elsewhere {
         let level = serde_json::to_value(d.level).ok().and_then(|l| l.as_str().map(String::from)).unwrap_or_default();
-        let why = if d.scope == id { "it's what that diagram looks into".into() } else { format!("{} has no place on a diagram of the level {level}", super::a(o.kind).to_lowercase()) };
+        let why = if d.scope == id { "it's what that diagram looks into".into() } else if elsewhere { "it's in another environment".into() } else { format!("{} has no place on a diagram of the level {level}", super::a(o.kind).to_lowercase()) };
         return Err(format!("\"{}\" can't be on \"{}\": {why} (wrong-target)", o.name, d.name));
     }
     Ok(())
@@ -849,7 +957,7 @@ pub fn translated(m: &Model, changes: &[Value], new_id: &mut dyn FnMut() -> Id, 
 /// What to delete, as commands. What goes with something else that's in the list isn't deleted twice.
 pub fn deleted(m: &Model, kind: Kind, ids: &[Id]) -> Result<Asked, String> {
     if fields_of(kind).is_empty() {
-        return Err("kind has to be object, connection, diagram, flow or decision. Only the user can delete the others".into());
+        return Err(format!("kind has to be {CHANGEABLE}. Only the user can delete the others"));
     }
     if ids.is_empty() {
         return Err("ids is empty".into());

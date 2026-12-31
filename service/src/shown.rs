@@ -9,7 +9,7 @@ use base64::Engine;
 use excalidraw_rs::architecture::flows::{self, Along, Trouble};
 use excalidraw_rs::architecture::report::web_address;
 use excalidraw_rs::architecture::{
-    Connection, Diagram, DiagramGroup, Direction, Domain, EdgeView, Flow, Graph, Id, Inside, Kind, Landscape, Level, Link, Model, Object, ObjectKind, Path,
+    Connection, Diagram, DiagramGroup, Direction, Domain, EdgeView, Environment, Flow, Graph, Id, Inside, KeyPlace, Kind, Landscape, Level, Link, Model, Object, ObjectKind, Path,
     Placement, Scope, Status, Step, StepKind, Style, Tag, TagGroup, Team, Technology, markdown, redacted, technologies, view,
 };
 use excalidraw_rs::export::{self, Settings};
@@ -114,6 +114,7 @@ fn allowed(m: &Model, what: &Scope, inside: bool) -> Option<Allowed> {
     match what {
         Scope::Landscape => {
             within(&mut a, &|_| true);
+            a.diagrams.extend(m.diagrams.values().filter(|d| d.scope == m.landscape.id).map(|d| d.id.clone()));
             a.domains.extend(m.domains.keys().cloned());
         }
         Scope::Domain(d) => {
@@ -153,6 +154,12 @@ fn allowed(m: &Model, what: &Scope, inside: bool) -> Option<Allowed> {
     for d in a.diagrams.clone().iter().filter_map(|d| m.diagrams.get(d)) {
         let t = if whole.contains(&d.id) { Told::All } else { Told::Drawn };
         d.placements.values().filter(|p| m.objects.get(&p.object).is_some_and(|o| real(o))).for_each(|p| a.object(&p.object, t));
+    }
+    // what an instance says on a diagram is that of what it's an instance of
+    for (id, t) in a.objects.clone() {
+        if let Some(of) = m.objects.get(&id).and_then(|o| o.of.as_ref()).filter(|of| m.objects.contains_key(*of)) {
+            a.object(of, t.min(Told::Drawn));
+        }
     }
     // a diagram by itself doesn't tell of connections that somebody left off it
     let undrawn = !matches!(what, Scope::Flow(_)) && (inside || !matches!(what, Scope::Diagram(_)));
@@ -251,9 +258,11 @@ fn step(s: &Step, a: &Allowed) -> Step {
 /// and with nothing said about them, so that a picture has its frames in the same order. They never get out.
 fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
     let mut new = Model::default();
+    // the words for kinds are on every diagram. The id is only there for diagrams of the whole landscape to refer to
+    new.landscape = Arc::new(Landscape { id: m.landscape.id.clone(), words: m.landscape.words, ..Default::default() });
     if *what == Scope::Landscape {
         let l = &m.landscape;
-        new.landscape = Arc::new(Landscape { name: say(&l.name), description: say_long(&l.description), default_domain: l.default_domain.clone(), ..Default::default() });
+        new.landscape = Arc::new(Landscape { id: l.id.clone(), words: l.words, name: say(&l.name), description: say_long(&l.description), default_domain: l.default_domain.clone(), ..Default::default() });
     }
     for d in m.domains.values().filter(|d| a.domains.contains(&d.id)) {
         let d = Domain { id: d.id.clone(), name: say(&d.name), root: d.root.clone(), description: say_long(&d.description), order: d.order, created: d.created, ..Default::default() };
@@ -264,8 +273,10 @@ fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
     for (id, t) in &a.objects {
         let Some(o) = m.objects.get(id) else { continue };
         let mut n = Object { id: o.id.clone(), name: say(&o.name), kind: o.kind, external: o.external, ..Default::default() };
+        n.of = o.of.clone().filter(|_| *t >= Told::Drawn);
         if *t >= Told::Drawn {
             (n.parent, n.domain, n.status, n.caption) = (o.parent.clone(), o.domain.clone(), o.status, say(&o.caption));
+            (n.subtype, n.count) = (o.subtype, o.count);
             (n.tags, n.technologies, n.icon, n.teams) = (o.tags.clone(), o.technologies.clone(), o.icon.clone(), o.teams.clone());
             (n.groups, n.group_parent) = (o.groups.clone(), o.group_parent.clone());
             bones.extend(o.parent.iter().chain(&o.groups).chain(&o.group_parent).cloned());
@@ -289,7 +300,7 @@ fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
     }
     for (id, t) in &a.connections {
         let Some(c) = m.connections.get(id) else { continue };
-        let mut n = Connection { id: c.id.clone(), name: say(&c.name), from: c.from.clone(), to: c.to.clone(), direction: c.direction, status: c.status, ..Default::default() };
+        let mut n = Connection { id: c.id.clone(), name: say(&c.name), from: c.from.clone(), to: c.to.clone(), direction: c.direction, relation: c.relation, status: c.status, ..Default::default() };
         n.via = c.via.clone().filter(|v| a.objects.contains_key(v));
         (n.tags, n.technologies) = (c.tags.clone(), c.technologies.clone());
         if *t == Told::All {
@@ -332,6 +343,8 @@ fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
             description: say_long(&d.description),
             level: d.level,
             scope: d.scope.clone(),
+            environment: d.environment.clone(),
+            key: d.key.as_ref().map(|k| KeyPlace { x: k.x, y: k.y, extra: Default::default() }),
             group: d.group.clone().filter(|_| matches!(what, Scope::Landscape | Scope::Domain(_) | Scope::Object(_))),
             order: d.order,
             created: d.created,
@@ -353,6 +366,11 @@ fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
         let steps = f.steps.iter().map(|s| step(s, a)).collect();
         let f = Flow { id: f.id.clone(), name: say(&f.name), diagram: f.diagram.clone(), description: say_long(&f.description), order: f.order, steps, created: f.created, ..Default::default() };
         new.flows.insert(f.id.clone(), Arc::new(f));
+    }
+    let places: BTreeSet<&Id> = new.diagrams.values().filter_map(|d| d.environment.as_ref()).chain(new.objects.values().filter(|o| o.kind.is_deployed() && !o.domain.is_empty()).map(|o| &o.domain)).collect();
+    for e in places.into_iter().filter_map(|e| m.environments.get(e)) {
+        let e = Environment { id: e.id.clone(), name: say(&e.name), color: e.color.clone(), order: e.order, created: e.created, ..Default::default() };
+        new.environments.insert(e.id.clone(), Arc::new(e));
     }
     // only those that something has
     let used = |of: &dyn Fn(&Object) -> Vec<Id>, on: &dyn Fn(&Connection) -> Vec<Id>| -> BTreeSet<Id> {
@@ -445,18 +463,34 @@ struct PDomain {
 }
 
 #[derive(Serialize)]
+struct PEnvironment {
+    id: String,
+    name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    color: String,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PObject {
     id: String,
     name: String,
     kind: ObjectKind,
     /// In words, such as "External system".
-    word: &'static str,
+    word: String,
+    /// What it's an instance of, and how many of it there are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    of: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<u32>,
     /// The nearest that it's in, of what's shown. If there's none, it's at the top.
     #[serde(skip_serializing_if = "Option::is_none")]
     parent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     domain: Option<String>,
+    /// Where it runs, for a node and what's on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    environment: Option<String>,
     status: Status,
     caption: String,
     description: Vec<Block>,
@@ -486,6 +520,9 @@ struct PConnection {
     #[serde(skip_serializing_if = "Option::is_none")]
     via_name: Option<String>,
     direction: Direction,
+    /// What kind of a connection it is, in words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relation: Option<&'static str>,
     status: Status,
     description: Vec<Block>,
     links: Vec<PLink>,
@@ -530,6 +567,8 @@ struct PDiagram {
     object: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     domain: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    environment: Option<String>,
     group: String,
     placements: Vec<PPlacement>,
     edges: Vec<PEdge>,
@@ -619,6 +658,8 @@ struct Projection {
     embeds: bool,
     start: Start,
     domains: Vec<PDomain>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    environments: Vec<PEnvironment>,
     objects: Vec<PObject>,
     connections: Vec<PConnection>,
     diagrams: Vec<PDiagram>,
@@ -679,9 +720,12 @@ impl Maker<'_> {
             id: self.id(&o.id),
             name: o.name.clone(),
             kind: o.kind,
-            word: view::kind_name(o),
+            word: view::type_name(m, o),
+            of: o.of.as_ref().filter(|of| self.known(of)).map(|of| self.id(of)),
+            count: o.count,
             parent: self.around(o).filter(|p| whole || together(p)),
             domain: Some(&o.domain).filter(|d| m.domains.contains_key(*d)).map(|d| self.id(d)),
+            environment: Some(&o.domain).filter(|e| m.environments.contains_key(*e)).map(|e| self.id(e)),
             status: o.status,
             caption: o.caption.clone(),
             description: blocks(&o.description),
@@ -707,6 +751,7 @@ impl Maker<'_> {
             via: c.via.as_ref().and_then(at),
             via_name: c.via.as_ref().map(|v| self.name(v)).filter(|n| !n.is_empty()),
             direction: c.direction,
+            relation: c.relation.map(|r| r.name()),
             status: c.status,
             description: blocks(&c.description),
             links: c.links.iter().map(|l| PLink { name: l.name.clone(), url: l.url.clone() }).collect(),
@@ -719,7 +764,9 @@ impl Maker<'_> {
     /// Where going into an object leads, of what this link has.
     fn into(&self, d: &Diagram, object: &str) -> Option<String> {
         let chosen = d.landings.get(object).filter(|l| self.m.diagrams.contains_key(*l));
-        chosen.or_else(|| self.g.diagrams(object).iter().find(|i| **i != d.id)).map(|i| self.id(i))
+        // into an instance is into what it's an instance of
+        let of = self.m.objects.get(object).map_or(object, |o| self.m.meant(o).id.as_str());
+        chosen.or_else(|| self.g.inside(self.m, of).iter().find(|i| **i != d.id)).map(|i| self.id(i))
     }
 
     fn diagram(&self, d: &Diagram) -> PDiagram {
@@ -736,6 +783,7 @@ impl Maker<'_> {
             level: d.level,
             object: Some(&d.scope).filter(|o| self.known(o)).map(|o| self.id(o)),
             domain: root.filter(|d| m.domains.contains_key(*d)).map(|d| self.id(d)),
+            environment: d.environment.as_ref().filter(|e| m.environments.contains_key(*e)).map(|e| self.id(e)),
             group: d.group.as_ref().and_then(|g| m.diagram_groups.get(g)).map(|g| g.name.clone()).unwrap_or_default(),
             placements: places.into_iter().map(|p| PPlacement {
                 id: self.names.part(&d.id, &p.id),
@@ -899,6 +947,7 @@ impl Shown {
             embeds,
             start,
             domains: domains.into_iter().map(|d| PDomain { id: x.id(&d.id), name: d.name.clone(), description: blocks(&d.description) }).collect(),
+            environments: model.environments_in_order().iter().map(|e| PEnvironment { id: x.id(&e.id), name: e.name.clone(), color: color(&e.color) }).collect(),
             objects: objects.into_iter().map(|o| x.object(o)).collect(),
             connections: connections.into_iter().map(|c| x.connection(c)).collect(),
             diagrams: sorted.iter().map(|d| x.diagram(d)).collect(),
@@ -943,7 +992,7 @@ impl Shown {
             (e.file_id, e.crop) = (Some(id.clone()), crop);
             files.insert(id.clone(), Arc::new(FileData { id, ..f }));
         }
-        let on: BTreeSet<&Id> = d.placements.values().filter_map(|p| self.model.objects.get(&p.object)).filter_map(|o| technologies::shown_on(&self.model, o)).filter(|t| t.custom).map(|t| &t.icon).collect();
+        let on: BTreeSet<&Id> = d.placements.values().filter_map(|p| self.model.objects.get(&p.object)).filter_map(|o| technologies::shown_on(&self.model, self.model.meant(o))).filter(|t| t.custom).map(|t| &t.icon).collect();
         for id in on {
             if let Some((f, _)) = image(id)?.and_then(|f| clean_for(&f, None, Some([64.0, 64.0]))) {
                 files.insert(id.clone(), Arc::new(FileData { id: id.clone(), ..f }));

@@ -209,7 +209,7 @@ fn nothing_done_is_no_revision() {
 
 #[test]
 fn names_count_where_they_are() {
-    use ObjectKind::*;
+    use ObjectKind::{App, Component, Group, Store};
     let mut t = Try::new();
     t.run(vec![
         t.system("orders", "Orders"),
@@ -237,7 +237,7 @@ fn names_count_where_they_are() {
 
 #[test]
 fn kinds_only_fit_where_c4_has_them() {
-    use ObjectKind::*;
+    use ObjectKind::{Actor, App, Component, Group, Store, System};
     let mut t = Try::new();
     let root = t.root.clone();
     t.run(vec![

@@ -9,12 +9,12 @@ use crate::orgs::{admin, caller, named};
 use crate::policy::Right;
 use crate::store::add_landscape;
 use crate::Service;
+use crate::sql::{OptionalExtension, params};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted};
-use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -140,7 +140,7 @@ impl Cleaner {
             let gone = all - l.len();
             self.out("links", gone);
         }
-        for key in ["url", "link"] {
+        for key in ["url", "docs", "news", "link"] {
             if m.get(key).and_then(Value::as_str).is_some_and(|u| self.text(u) != u) {
                 m.remove(key);
                 self.out("links", 1);
@@ -199,7 +199,7 @@ pub struct Both<'a> {
     pub there: &'a str,
 }
 
-fn admins_of_both(t: &rusqlite::Connection, landscape: &str, to: &str, by: Both) -> Result<()> {
+fn admins_of_both(t: &crate::sql::Connection, landscape: &str, to: &str, by: Both) -> Result<()> {
     let c = caller(t, landscape, by.here)?;
     c.check(Right::Manage)?;
     admin(t, &c.organization, by.here)?;
@@ -262,7 +262,7 @@ impl Service {
     /// Another landscape in the same organization with all that's in this one now, as the app makes of a file, but with the teams that own things.
     /// Its past stays behind. Whoever was given something else for this one than for all has the same for the other, so nobody sees more by it.
     pub fn duplicate_landscape(&self, landscape: &str, user: &str, request: &str, name: Option<&str>, seen: Option<u64>) -> Result<Id> {
-        let may = |t: &rusqlite::Connection| -> Result<Id> {
+        let may = |t: &crate::sql::Connection| -> Result<Id> {
             let c = caller(t, landscape, user)?;
             c.check(Right::Export)?;
             admin(t, &c.organization, user)?;
@@ -315,8 +315,19 @@ impl Service {
     }
 }
 
+#[derive(Deserialize)]
+struct Another {
+    request: Id,
+    name: Option<String>,
+}
+
+async fn duplicate(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(n): Json<Another>) -> Result<(StatusCode, Json<Value>)> {
+    let (l, r) = (checked(&l)?, checked(&n.request)?);
+    apart(move || Ok((StatusCode::CREATED, Json(json!({ "id": s.duplicate_landscape(&l, &me.user, &r, n.name.as_deref(), None)? }))))).await
+}
+
 pub fn routes() -> Router<App> {
-    Router::new().route("/landscapes/{l}/copy/preview", post(preview)).route("/landscapes/{l}/copy", post(copy))
+    Router::new().route("/landscapes/{l}/copy/preview", post(preview)).route("/landscapes/{l}/copy", post(copy)).route("/landscapes/{l}/duplicate", post(duplicate))
 }
 
 async fn preview(State(s): State<App>, Who(me): Who, Path(l): Path<String>, Json(c): Json<Copying>) -> Result<Json<Value>> {

@@ -13,17 +13,22 @@ of Excalidraw RS, the Excalidraw team, or IcePanel. If the drawing is what you n
 
 ## Architecture projects
 
-- One model of your actors, systems, apps, stores and components, as the C4 model has them. Rename one, and it has the new
-  name on every diagram
+- One model of your actors, systems, apps, stores and components. Rename one, and it has the new name on every diagram
+- [All diagrams of the C4 model](docs/architecture/c4.md): context, containers, components and code, the landscape of all
+  systems, what runs where, and flows as dynamic or sequence diagrams
+- [Motion](docs/architecture/motion.md) that tells something: marks that go along connections, flows that play by themselves, how far a change
+  reaches, and a time-lapse of all versions, also as a GIF. As much of it as you like, or none
 - Diagrams that lead into each other, groups for regions and networks, tags, technologies, teams, and flows that play step by
   step
 - Examples to start from, tables of all there is, search, import, and export as pictures, tables, documents and JSON
+- [What the model tells you](docs/architecture/insights.md): a radar of technologies, who owns what, rings and other findings, and how complete it is
 - Versions to look at and go back to, proposals that are worked out on a copy and merged field by field, and a record of
   decisions
 - AI only if you turn it on: texts and explanations with a preview of what's sent, and tools with which AI apps such as
   Claude Code read your models and, with your leave, change them
 - If you want it, [a server of your own](service/README.md) for landscapes that several people work on at once, with comments, teams, and links
-  that show a part of one in any browser. Without it nothing is missing, and nothing is ever sent
+  that show a part of one in any browser. People sign in with a password or with your identity provider, and it keeps all in one
+  file or in PostgreSQL. Without it nothing is missing, and nothing is ever sent
 - Everything in one `.excalipanel` file of yours. `.excalidraw` files stay regular ones
 
 See [the guide](docs/architecture/guide.md).

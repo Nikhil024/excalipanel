@@ -22,6 +22,7 @@ pub fn run(model: &mut Model, revision: &mut u64, t: &Transaction) -> Result<Cha
     for c in &t.commands {
         tx.carry_out(c)?;
     }
+    tx.follow();
     if let Some(e) = tx.model.problems().into_iter().next() {
         return Err(e);
     }
@@ -58,6 +59,7 @@ pub fn tried(model: &Model, commands: &[Command], time: i64) -> Result<Model, Er
     for c in commands {
         tx.carry_out(c)?;
     }
+    tx.follow();
     Ok(tx.model)
 }
 
@@ -88,6 +90,13 @@ pub(super) fn goes_with(m: &Model, r: &Record) -> Vec<(Kind, Id)> {
     let mut all: Vec<(Kind, Id)> = gone.into_iter().collect();
     all.sort_by_key(|(k, id)| (*k, m.above(id).len()));
     all
+}
+
+/// Gives all instances the names of what they're instances of.
+pub(super) fn follow(m: &mut Model) {
+    let mut tx = Tx::of(m);
+    tx.follow();
+    *m = tx.model;
 }
 
 /// Has nothing refer to something that's gone.
@@ -140,6 +149,7 @@ fn unknown(r: &Record) -> &Map<String, Value> {
         Record::Technology(r) => &r.extra,
         Record::Team(r) => &r.extra,
         Record::Decision(r) => &r.extra,
+        Record::Environment(r) => &r.extra,
     }
 }
 
@@ -204,6 +214,7 @@ impl Tx {
             Record::Connection(r) => stamp!(r, Connection),
             Record::Diagram(r) => stamp!(r, Diagram),
             Record::Flow(r) => stamp!(r, Flow),
+            Record::Environment(r) => stamp!(r, Environment),
             Record::Decision(mut r) => {
                 // every status it gets is kept, with who gave it
                 if r.transitions.last().is_none_or(|t| t.status != r.status) {
@@ -213,6 +224,18 @@ impl Tx {
                 stamp!(r, Decision)
             }
             r => r,
+        }
+    }
+
+    /// An instance is called what it's an instance of is called, whoever changed that. It's kept with it to have it at hand.
+    fn follow(&mut self) {
+        let name = |o: &Object| self.model.objects.get(o.of.as_ref()?).map(|x| x.name.clone()).filter(|n| *n != o.name);
+        let instances = self.model.objects.values().filter(|o| o.kind == ObjectKind::Instance);
+        let late: Vec<(Id, String)> = instances.filter_map(|o| Some((o.id.clone(), name(o)?))).collect();
+        for (id, name) in late {
+            let mut o = self.model.objects[&id].clone();
+            Arc::make_mut(&mut o).name = name;
+            self.set(Kind::Object, &id, Some(Record::Object(o)));
         }
     }
 
@@ -285,9 +308,19 @@ impl Tx {
             merge(inner, &Value::Object(fields.clone()));
         }
         let bad = |e: String| no(Code::InvalidField, id, "", format!("That can't be set: {e}."));
-        let new: Record = serde_json::from_value(v).map_err(|e| bad(e.to_string()))?;
+        let mut new: Record = serde_json::from_value(v).map_err(|e| bad(e.to_string()))?;
         if let Some(f) = unknown(&new).keys().find(|k| fields.contains_key(*k) && !unknown(&old).contains_key(*k)) {
             return Err(no(Code::InvalidField, id, f, format!("There's no field `{f}`.")));
+        }
+        if let (Record::Object(a), Record::Object(b)) = (&old, &mut new) {
+            if b.kind == ObjectKind::Instance && a.name != b.name {
+                let text = format!("“{}” is an instance, which has the name of what it's an instance of. Rename that to rename all of them.", a.name);
+                return Err(no(Code::InvalidField, id, "name", text));
+            }
+            // what kind of an app it was means nothing once it's no app
+            if a.kind != b.kind && !fields.contains_key("subtype") && b.subtype.is_some_and(|s| !b.kind.subtypes().contains(&s)) {
+                Arc::make_mut(b).subtype = None;
+            }
         }
         if let (Record::Decision(a), Record::Decision(b)) = (&old, &new) {
             decided(a, b)?;
@@ -313,16 +346,23 @@ impl Tx {
 
     fn move_to(&mut self, object: &str, parent: &str) -> Result<(), Error> {
         self.find(Kind::Object, object)?;
-        let Record::Object(p) = self.find(Kind::Object, parent)? else { unreachable!("it's of that kind") };
+        // what's right in an environment is in nothing else
+        let domain = match self.model.environments.get(parent) {
+            Some(e) => e.id.clone(),
+            None => {
+                let Record::Object(p) = self.find(Kind::Object, parent)? else { unreachable!("it's of that kind") };
+                p.domain.clone()
+            }
+        };
         if self.model.is_within(parent, object) {
             let name = self.model.name_of(Kind::Object, object);
             return Err(no(Code::Cycle, object, "parent", format!("“{name}” would be inside itself.")));
         }
         for id in self.inside(object) {
             let mut o = self.model.objects[&id].clone();
-            if id == object || o.domain != p.domain {
+            if id == object || o.domain != domain {
                 let n = Arc::make_mut(&mut o);
-                n.domain = p.domain.clone();
+                n.domain = domain.clone();
                 if id == object {
                     n.parent = Some(parent.into());
                 }
@@ -382,6 +422,7 @@ impl Tx {
         let all = all.chain(m.tags.values().cloned().map(Record::Tag));
         let all = all.chain(m.technologies.values().cloned().map(Record::Technology));
         let all = all.chain(m.teams.values().cloned().map(Record::Team));
+        let all = all.chain(m.environments.values().cloned().map(Record::Environment));
         all.chain(m.decisions.values().cloned().map(Record::Decision))
     }
 
@@ -392,10 +433,26 @@ impl Tx {
         let top = match r {
             Record::Domain(d) => Some(&d.root),
             Record::Object(o) => Some(&o.id),
+            Record::Environment(e) => Some(&e.id),
             _ => None,
         };
         if let Some(top) = top {
-            gone.extend(self.inside(top).into_iter().map(|id| (Kind::Object, id)));
+            gone.extend(self.inside(top).into_iter().filter(|id| m.objects.contains_key(id)).map(|id| (Kind::Object, id)));
+            // what no longer is can't run anywhere
+            let instance = |o: &&Arc<Object>| o.of.as_ref().is_some_and(|of| gone.contains(&(Kind::Object, of.clone())));
+            let instances: Vec<Id> = m.objects.values().filter(instance).map(|o| o.id.clone()).collect();
+            gone.extend(instances.into_iter().map(|id| (Kind::Object, id)));
+        }
+        // what's in it can also be in something that's gone already, once two sides are put together
+        if matches!(r, Record::Domain(_) | Record::Environment(_)) {
+            let all = |gone: &BTreeSet<(Kind, Id)>| -> Vec<Id> {
+                let of = |o: &Object| o.of.as_ref().is_some_and(|of| gone.contains(&(Kind::Object, of.clone())));
+                m.objects.values().filter(|o| o.domain == r.id() || of(o)).map(|o| o.id.clone()).collect()
+            };
+            let own = all(&gone);
+            gone.extend(own.into_iter().map(|id| (Kind::Object, id)));
+            let own = all(&gone);
+            gone.extend(own.into_iter().map(|id| (Kind::Object, id)));
         }
         let is = |gone: &BTreeSet<(Kind, Id)>, k: Kind, id: &Id| gone.contains(&(k, id.clone()));
         for c in m.connections.values() {
@@ -403,7 +460,8 @@ impl Tx {
                 gone.insert((Kind::Connection, c.id.clone()));
             }
         }
-        for d in m.diagrams.values().filter(|d| is(&gone, Kind::Object, &d.scope)).collect::<Vec<_>>() {
+        let shows = |d: &Diagram| d.environment.as_ref().is_some_and(|e| is(&gone, Kind::Environment, e));
+        for d in m.diagrams.values().filter(|d| is(&gone, Kind::Object, &d.scope) || shows(d)).collect::<Vec<_>>() {
             gone.insert((Kind::Diagram, d.id.clone()));
         }
         for g in m.diagram_groups.values().filter(|g| is(&gone, Kind::Object, &g.scope)).collect::<Vec<_>>() {

@@ -76,6 +76,7 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Idempotency-Key: ad
 | 422 | `wrong` | The model can't be like this. `wrong` has the record, the field and a code |
 | 429 | `too-many` | Wait for as many seconds as `Retry-After` says |
 | 503 | `busy` | The same is still being done, by its `Idempotency-Key`. Ask again with it after `Retry-After` |
+| 503 | `away` | The server can't reach its database just now, which can only be if that's [Postgres](postgres.md). Ask again, with an `Idempotency-Key` if something was to be changed |
 
 ## Limits
 
