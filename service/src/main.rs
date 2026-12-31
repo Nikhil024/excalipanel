@@ -310,6 +310,9 @@ async fn serve(c: Config) -> Result<(), String> {
     }
     if s.config.accounts {
         println!("People sign in with an account that's kept here");
+        if s.config.proxies.is_empty() && !listen.ip().is_loopback() {
+            println!("Say in EXCALIPANEL_PROXIES which proxy is before this server. Without that whoever is on the same network can say they're somewhere else, and guess passwords for longer");
+        }
         match s.locked().is_none().then(|| s.first_account()).transpose().map_err(|e| e.to_string())?.flatten() {
             Some(link) => println!("Nobody has been here yet. {} can choose a password here, once and within three days:\n\n  {link}\n", s.config.operators[0]),
             None if s.config.operators.is_empty() => println!("Set EXCALIPANEL_OPERATORS to your mail address, to be the first one"),

@@ -48,6 +48,18 @@ fn olga(s: &Server) -> User {
     chooses(s, &s.s.first_account().unwrap().expect("nobody was here yet"), "Olga", GOOD)
 }
 
+/// What's mailed within a moment, as some of it is done after the answer.
+fn mailed(s: &Server, b: &Mailbox, subject: &str) -> String {
+    for _ in 0..200 {
+        s.s.send_mail().unwrap();
+        if let Some(m) = b.all.lock().unwrap().iter().rev().find(|m| m.subject == subject) {
+            return m.text.clone();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("no mail: {subject}");
+}
+
 fn signs_in(s: &Server, email: &str, password: &str) -> Answer {
     post(s, "sign-in", json!({ "email": email, "password": password, "way": { "next": "/account" } }))
 }
@@ -182,17 +194,17 @@ fn another_password() {
 
     // forgotten: the answer is the same for whoever isn't there
     assert_eq!((post(&s, "forgot", json!({ "email": "olga@example.com" })).status, post(&s, "forgot", json!({ "email": "nobody@example.com" })).status), (204, 204));
-    s.s.send_mail().unwrap();
+    let text = mailed(&s, &mails, "A new password");
     let all = mails.take();
     assert_eq!(all.iter().map(|m| (m.to.as_str(), m.subject.as_str())).collect::<Vec<_>>(), [("olga@example.com", "Your password was changed"), ("olga@example.com", "A new password")]);
-    let link = all[1].text.lines().find(|l| l.contains('#')).unwrap().to_string();
+    let link = text.lines().find(|l| l.contains('#')).unwrap().to_string();
     assert_eq!(signs_in(&s, "olga@example.com", OTHER).status, 200, "until then the old one is good");
     let again = chooses(&s, &link, "Olga", GOOD);
     assert!(!is_in(&olga.token) && is_in(&again.token));
     // one that wasn't used runs out
     post(&s, "forgot", json!({ "email": "olga@example.com" }));
-    s.s.send_mail().unwrap();
-    let link = mails.take().into_iter().find(|m| m.subject == "A new password").unwrap().text.lines().find(|l| l.contains('#')).unwrap().to_string();
+    mails.take();
+    let link = mailed(&s, &mails, "A new password").lines().find(|l| l.contains('#')).unwrap().to_string();
     s.pass(61 * 60 * 1000);
     assert_eq!(post(&s, "choose", json!({ "token": token_of(&link), "password": OTHER })).status, 409);
 }

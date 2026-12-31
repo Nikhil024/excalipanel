@@ -109,6 +109,11 @@ impl Identity {
         Identity { provider: c.provider.clone(), back: format!("{}/sign-in/back", c.address), trusted: c.ca.clone(), begun: Mutex::default(), handoffs: Mutex::default() }
     }
 
+    /// Takes back what somebody was given to fetch a session with.
+    pub(crate) fn forget_ways(&self, user: &str) {
+        self.handoffs.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, h| h.user != user);
+    }
+
     pub fn provider(&self) -> Option<&str> {
         self.provider.as_ref().map(|p| p.name.as_str())
     }
@@ -245,7 +250,10 @@ impl Service {
                 AND NOT EXISTS (SELECT 1 FROM sso s WHERE s.organization = m.organization AND s.active <> 0)";
             let left: Vec<Id> = t.prepare_cached(q)?.query_map([email, crate::mail::domain_of(email)], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             if let Some(id) = known {
-                t.execute("UPDATE users SET email = ? WHERE id = ?", params![email, id])?;
+                // whoever has an account for it here is known by that address
+                if !crate::accounts::has_one(t, email)? {
+                    t.execute("UPDATE users SET email = ? WHERE id = ?", params![email, id])?;
+                }
                 // they're in there as somebody else, whom nobody can be any more. What they may do goes over to who they are now
                 for other in left {
                     let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND NOT EXISTS (SELECT 1 FROM members x WHERE x.organization = m.organization AND x.user = ?2)";
@@ -292,6 +300,10 @@ impl Service {
         let (token, id, now) = (secret(), new_id(), self.now());
         let device: String = device.chars().filter(|c| !c.is_control()).take(120).collect();
         self.store.all(|t| {
+            // whichever way they came
+            if crate::accounts::is_off(t, user)? {
+                return Err(Error::NotAllowed("This account is turned off. Whoever runs this server can turn it on again.".into()));
+            }
             t.execute("DELETE FROM sessions WHERE ends < ?1 OR seen < ?1 - ?2", params![now, UNUSED])?;
             let ends = proof.map_or(i64::MAX, |p| p.ends).min(now + LONGEST);
             let q = "INSERT INTO sessions (print, id, user, device, created, seen, ends, alone, only_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
@@ -335,6 +347,9 @@ impl Service {
         let q = "SELECT s.user, u.name, u.email, s.id, s.seen, s.alone <> 0 OR s.only_in IS NOT NULL, s.only_in FROM sessions s JOIN users u ON u.id = s.user WHERE s.print = ?1 AND s.ends > ?2 AND s.seen > ?2 - ?3";
         let found = db.query_row(q, params![print, now, UNUSED], |r| Ok((Me { user: r.get(0)?, name: r.get(1)?, email: r.get(2)?, session: r.get(3)?, alone: r.get(5)?, only: r.get(6)?, by_cookie }, r.get::<_, i64>(4)?))).optional()?;
         let (me, seen) = found.ok_or(Error::SignIn)?;
+        if crate::accounts::is_off(&db, &me.user)? {
+            return Err(Error::SignIn);
+        }
         // one that was begun at the name of an organization is good there and nowhere else, and no other one is good there
         if crate::request::now().is_some_and(|r| r.only != me.only) {
             return Err(Error::SignIn);

@@ -99,6 +99,8 @@ impl Address {
             config.application_name("excalipanel");
         }
         let host = match config.get_hosts().first() {
+            // what's before the last @ is the password, and with one that wasn't written as %40 that isn't clear any more
+            Some(Host::Tcp(h)) if h.contains('@') => return Err(bad("There's an @ too many. One in the password is written as %40.")),
             Some(Host::Tcp(h)) => format!("{h}:{}", config.get_ports().first().unwrap_or(&5432)),
             #[cfg(unix)]
             Some(Host::Unix(p)) => p.display().to_string(),
@@ -106,7 +108,10 @@ impl Address {
         };
         let shown = format!("Postgres at {host}/{}", config.get_dbname().or(config.get_user()).unwrap_or_default());
         // a name without a dot is of a container right next to this one
-        let near = !host.contains('.') || host.starts_with("127.") || host.starts_with('/');
+        let near = match config.get_hosts().first() {
+            Some(Host::Tcp(h)) => h.trim_matches(['[', ']']).parse::<std::net::IpAddr>().map_or(!h.contains('.'), |a| a.is_loopback()),
+            _ => true,
+        };
         Ok(Address { config, tls: trust.map(|t| t.tls(ca)).transpose()?, host, shown, trusting: !near && !mode.starts_with("verify") })
     }
 

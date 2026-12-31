@@ -252,7 +252,8 @@ fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
             serde_json::Value::Object(o) => {
                 out.extend(o.get("id").and_then(|i| i.as_str()).filter(|i| is_id(i)).map(String::from));
                 out.extend(o.get("groupIds").and_then(|g| g.as_array()).into_iter().flatten().filter_map(|g| g.as_str()).filter(|g| is_id(g)).map(String::from));
-                o.values().for_each(|v| ids(v, out));
+                // in these anybody can call something an id
+                o.iter().filter(|(k, _)| !matches!(k.as_str(), "labels" | "extra" | "customData")).for_each(|(_, v)| ids(v, out));
             }
             _ => {}
         }

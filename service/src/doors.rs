@@ -204,6 +204,13 @@ pub struct Hosts {
     arriving: Mutex<HashMap<String, Arriving>>,
 }
 
+impl Hosts {
+    /// Whoever is on the way to one has to begin anew.
+    pub(crate) fn forget_ways(&self, user: &str) {
+        self.arriving.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, a| a.user != user);
+    }
+}
+
 /// Somebody who's signed in at the main address, on the way to that of an organization.
 struct Arriving {
     user: Id,
@@ -228,6 +235,8 @@ enum Name {
 pub struct Door {
     pub only: Option<Id>,
     pub ip: Option<IpAddr>,
+    /// What the connection itself comes from, which can be a proxy.
+    pub peer: Option<IpAddr>,
     pub country: Option<String>,
 }
 
@@ -484,7 +493,7 @@ pub async fn gate(State(s): State<App>, mut r: Request, next: Next) -> Response 
             Some(o)
         }
     };
-    r.extensions_mut().insert(Arc::new(Door { only, ip, country }));
+    r.extensions_mut().insert(Arc::new(Door { only, ip, peer, country }));
     next.run(r).await
 }
 

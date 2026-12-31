@@ -546,7 +546,7 @@ pub async fn kept(State(s): State<App>, mut asked: Asked, next: Next) -> Respons
     let pattern = asked.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string()).unwrap_or_default();
     let rule = rule(asked.method(), &pattern);
     let d = asked.extensions().get::<Arc<crate::doors::Door>>().cloned().unwrap_or_default();
-    let r = Arc::new(Request { address: crate::viewer::line_of(d.ip), ip: d.ip, country: d.country.clone(), only: d.only.clone(), time: s.now(), ..Default::default() });
+    let r = Arc::new(Request { address: crate::viewer::line_of(d.ip), ip: d.ip, peer: d.peer, country: d.country.clone(), only: d.only.clone(), time: s.now(), ..Default::default() });
     if rule == Rule::Skip {
         return request::within(r, next.run(asked)).await;
     }

@@ -153,8 +153,9 @@ accounts)
   if ! said=$(server accounts-from-provider); then mv "$new.old" .env; up; fail "It didn't work, and all is as it was."; fi
   rm -f "$new.old"
   docker compose --profile dex rm -sf dex > /dev/null 2>&1 || true
-  up
+  # said before it's started, as nobody can read it again
   say "$said"
+  up
   say "Pass each address on to whom it's for. Dex isn't needed any more, and nor are the folder dex and the file people."
   ;;
 remove)
@@ -171,7 +172,7 @@ encrypt)
   compose stop excalipanel
   if in_postgres; then say "The data itself is in Postgres, and stays readable for whoever has this NAS. Backups are encrypted from now on."; fi
   [ -e key/excalipanel.key ] || compose run --rm --no-deps -T excalipanel excalipanel-server new-key /key/excalipanel.key
-  if ! in_postgres && [ -e data/server.db ]; then compose run --rm --no-deps -T -e EXCALIPANEL_KEY=file:/key/excalipanel.key excalipanel excalipanel-server encrypt; fi
+  if ! in_postgres && [ -e data/server.db ]; then compose run --rm --no-deps -T -e EXCALIPANEL_KEY=file:/key/excalipanel.key excalipanel excalipanel-server encrypt || { up; fail "It couldn't be encrypted. The server goes on as it was."; }; fi
   say "KEY=file:/key/excalipanel.key" >> .env
   up
   say "Copy key/excalipanel.key to somewhere that isn't this NAS, now. Without it nobody can ever read your data again."
@@ -191,7 +192,7 @@ postgres)
   new=$(fresh); say "$word" > "$new"; mv "$new" postgres/password
   new=$(fresh); say "postgres://excalipanel:$word@postgres:5432/excalipanel?sslmode=disable" > "$new"; mv "$new" postgres/address
   own postgres
-  back() { COMPOSE_FILE=$WITH_POSTGRES compose rm -sf postgres; rm -rf postgres; up; fail "$1 The server goes on with the file."; }
+  back() { COMPOSE_FILE=$WITH_POSTGRES compose rm -sf postgres; rm -rf postgres/data postgres/password postgres/address; rmdir postgres 2> /dev/null || true; up; fail "$1 The server goes on with the file."; }
   COMPOSE_FILE=$WITH_POSTGRES compose up -d --wait --wait-timeout 120 postgres || back "Postgres didn't start."
   compose stop excalipanel
   # it comes from the file, so there's no other database yet
@@ -225,6 +226,8 @@ restore)
   # one from before it was encrypted is encrypted now
   . ./.env
   if [ -n "${KEY:-}" ] && [ ! -e "$2.key" ] && ! in_postgres; then server encrypt; fi
+  # and in one from before there were accounts here nobody could sign in
+  if [ "${ACCOUNTS:-no}" = yes ] && said=$(server accounts-from-provider); then case $said in "0 people"*) ;; *) say "$said";; esac; fi
   up ;;
 update) compose pull --ignore-pull-failures; up; compose images ;;
 restart) compose restart excalipanel; up ;;

@@ -196,6 +196,9 @@ fn standing(db: &Connection, id: &str) -> Result<Option<Standing>> {
     let q = "SELECT k.organization, k.level, k.everywhere, k.person, u.name FROM keys k JOIN users u ON u.id = k.id WHERE k.id = ? AND k.revoked IS NULL";
     let found = db.prepare_cached(q)?.query_row([id], |r| Ok(Standing { organization: r.get(0)?, level: read(r.get(1)?)?, everywhere: r.get(2)?, person: r.get(3)?, name: r.get(4)? })).optional()?;
     let Some(mut k) = found else { return Ok(None) };
+    if let Some(p) = &k.person && crate::accounts::is_off(db, p)? {
+        return Ok(None);
+    }
     let s = settings_of(db, &k.organization)?;
     let fine = match &k.person {
         None => s.integrations,
