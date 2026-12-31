@@ -4,7 +4,7 @@
 //! What comes out is whole, whatever was chosen so far: something that can't be there next to what the other side did is
 //! taken back or out again, and that's a conflict too. So there's always a way to decide all of them.
 
-use super::{Change, Code, Decision, Draft, Error, Id, Kind, Model, ObjectKind, Record, history, is_open, plain_name, run};
+use super::{Change, Code, Decision, Diagram, Draft, EdgeView, Error, Id, Kind, Level, Model, ObjectKind, Record, history, is_open, plain_name, run};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -361,8 +361,8 @@ impl Joining<'_> {
         if list == "edges" {
             // a line goes with its ends, and one that both drew is there once
             if e.code == Code::AlreadyPlaced && there.edges.contains_key(&at) {
-                let of = &d.edges[&at].connection;
-                at = d.edges.values().find(|x| x.connection == *of && !there.edges.contains_key(&x.id)).map_or(at, |x| x.id.clone());
+                let of = &d.edges[&at];
+                at = d.edges.values().find(|x| same_line(&d, x, of) && !there.edges.contains_key(&x.id)).map_or(at, |x| x.id.clone());
             } else if self.whole || !matches!(field, "from" | "to") || e.code != Code::MissingReference {
                 // what goes without a word in the app is said to a program, which has nobody who'd see it
                 self.ask(Kind::Diagram, &e.id, &format!("edges.{at}"), Clash::Invalid(e.clone()));
@@ -465,7 +465,7 @@ impl Joining<'_> {
             let places = l.placements.values().filter(|p| back.contains(&p.object) && !n.placements.values().any(|x| x.object == p.object)).cloned().collect::<Vec<_>>();
             n.placements.extend(places.into_iter().map(|p| (p.id.clone(), p)));
             for e in l.edges.values().filter(|e| !d.edges.contains_key(&e.id)) {
-                let about = back.contains(&e.connection) && !n.edges.values().any(|x| x.connection == e.connection);
+                let about = back.contains(&e.connection) && !n.edges.values().any(|x| same_line(l, x, e));
                 if about && n.placements.contains_key(&e.from) && n.placements.contains_key(&e.to) {
                     n.edges.insert(e.id.clone(), e.clone());
                 }
@@ -475,6 +475,11 @@ impl Joining<'_> {
             }
         }
     }
+}
+
+/// Whether two lines on a diagram are the same one. Where things run, a connection has one for each two instances.
+fn same_line(d: &Diagram, a: &EdgeView, b: &EdgeView) -> bool {
+    a.connection == b.connection && (d.level != Level::Deployment || (&a.from, &a.to) == (&b.from, &b.to))
 }
 
 /// An object with the name that another state of it has, if that's another one.

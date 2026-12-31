@@ -772,6 +772,7 @@ impl App {
         self.canvas.finish(&mut self.ed);
         self.keep_changes();
         self.finish_typing();
+        self.finish_counting();
         self.finish_naming();
         self.finish_writing();
     }

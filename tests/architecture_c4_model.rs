@@ -404,3 +404,167 @@ fn locks_hold_for_instances() {
     assert!(ask(vec![patch(Kind::Object, "api-1", json!({ "count": 2 }))]).is_ok());
     assert!(ask(vec![patch(Kind::Object, "site", json!({ "name": "Front" }))]).is_ok(), "its instances follow without a word");
 }
+
+/// Whatever an environment is called, it's the same one once the diagram was read again.
+#[test]
+fn environments_with_odd_names_are_read_back() {
+    let mut s = shop();
+    diagram(&mut s, "where", "deployment", "shop", Some("staging"));
+    diagram(&mut s, "apps", "app", "shop", None);
+    let names = ["Live (EU)", "(EU) Live", "Live (EU) (2)", "a) b", "(", ":-)", "Live; \"old\" #1", "Live", "Stage-1", "%% environment: \"x\"", "\\\"", "Ünï (\u{1F980})"];
+    for name in names {
+        for title in ["Where", "Live", "Staging of the shop", "Where (Live)", name, "Where %% (x"] {
+            let live = if name == "Live" { "Other" } else { "Live" };
+            does(&mut s, vec![patch(Kind::Environment, "staging", json!({ "name": "Not yet" })), patch(Kind::Environment, "live", json!({ "name": live }))]);
+            does(&mut s, vec![patch(Kind::Environment, "staging", json!({ "name": name })), patch(Kind::Diagram, "where", json!({ "name": title }))]);
+            let m = s.model();
+            let text = format!("```mermaid\n{}```\n\n```mermaid\n{}```\n", mermaid_of(m, &m.diagrams["apps"]), mermaid_of(m, &m.diagrams["where"]));
+            let empty = Project::empty("Other", "Other").model;
+            let i = read_import(&empty, "", &text, Known::Update, &mut counter("i"), 1);
+            assert!(i.issues.is_empty(), "{:?}\n{text}", i.issues);
+            let after = tried(&empty, &i.finished(&empty, &mut counter("j"), 1), 1).unwrap();
+            assert_eq!(after.environments.values().map(|e| e.name.as_str()).collect::<Vec<_>>(), [name], "“{title}”\n{text}");
+            // and it stays the same however often that's done
+            let d = after.diagrams.values().find(|d| d.level == Level::Deployment).unwrap();
+            let again = mermaid_of(&after, d);
+            assert_eq!(again.lines().nth(1), text.lines().rfind(|l| l.trim_start().starts_with("title")), "the title doesn't get longer");
+        }
+    }
+}
+
+/// Somebody deletes a domain in a proposal, and somebody else puts something into it meanwhile, also deeper inside.
+#[test]
+fn a_domain_that_is_deleted_in_a_proposal_can_go_with_what_came_since() {
+    let mut s = shop();
+    let id = s.new_draft("No warehouse", "");
+    s.show(Showing::Draft(id.clone())).unwrap();
+    does(&mut s, vec![delete(Kind::Domain, "ware")]);
+    s.show(Showing::Current).unwrap();
+    let o = |id: &str, kind: &str, parent: &str, domain: &str| put("object", json!({ "id": id, "name": id, "kind": kind, "parent": parent, "domain": domain }));
+    does(&mut s, vec![o("shelves", "app", "stock", "ware"), o("mail", "system", "ware-root", "ware"), put("object", json!({ "id": "shelves-1", "name": "", "kind": "instance", "of": "shelves", "parent": "box", "domain": "staging" }))]);
+    does(&mut s, vec![put("connection", json!({ "id": "new", "name": "Asks", "from": "api", "to": "shelves" }))]);
+    let draft = s.draft(&id).unwrap().clone();
+    let open = merge::merge(&draft, s.model(), &Default::default());
+    assert!(open.model.problems().is_empty() && !open.is_ready());
+    for side in [merge::Side::Draft, merge::Side::Latest] {
+        let choices: merge::Choices = open.conflicts.iter().map(|c| (c.at.clone(), side)).collect();
+        let m = merge::merge(&draft, s.model(), &choices);
+        assert!(m.is_ready(), "{side:?}: {:?}", m.conflicts);
+        assert_eq!(m.model.problems(), vec![], "{side:?}");
+        let left = ["shelves", "mail", "shelves-1", "stock"].map(|i| m.model.objects.contains_key(i));
+        assert_eq!(left, [side == merge::Side::Latest; 4], "{side:?}");
+        assert_eq!(m.model.connections.contains_key("new"), side == merge::Side::Latest);
+    }
+}
+
+/// A file with more than anybody needs is opened with all of it, and can be changed. Nothing can make one like that.
+#[test]
+fn what_is_too_much_is_kept_but_not_made() {
+    let mut s = shop();
+    // any number that a file can have is one that can be set
+    does(&mut s, vec![patch(Kind::Object, "blue", json!({ "count": u32::MAX }))]);
+    assert_eq!(why(&s, vec![patch(Kind::Object, "blue", json!({ "count": u64::from(u32::MAX) + 1 }))]).0, Code::InvalidField);
+    let mut p = s.project().clone();
+    // nodes in each other, more than there can be
+    let deep = |i: usize, parent: String| json!({ "object": { "id": format!("n{i}"), "name": format!("N{i}"), "kind": "node", "parent": parent, "domain": "live" } });
+    for i in 0..=MOST_INSIDE + 3 {
+        let r: Record = serde_json::from_value(deep(i, if i == 0 { "live".into() } else { format!("n{}", i - 1) })).unwrap();
+        assert!(p.model.set(Kind::Object, &format!("n{i}"), Some(r)));
+    }
+    let mut s = Session::read(&Session::new(p).text()).unwrap();
+    assert_eq!((s.model().problems(), s.model().objects["blue"].count), (vec![], Some(u32::MAX)));
+    does(&mut s, vec![patch(Kind::Object, "blue", json!({ "name": "Blue one" })), patch(Kind::Object, "n3", json!({ "caption": "Deep" }))]);
+    assert_eq!(s.model().objects["blue"].count, Some(u32::MAX));
+    // what's there already can be left as deep as it is, or come up, but nothing goes further down
+    let new = |parent: &str| vec![put("object", json!({ "id": "new", "name": "New", "kind": "node", "parent": parent, "domain": "live" }))];
+    let last = format!("n{}", MOST_INSIDE + 3);
+    assert_eq!(why(&s, new(&last)).0, Code::InvalidField);
+    assert_eq!(why(&s, vec![Command::Move { object: "cloud".into(), parent: format!("n{}", MOST_INSIDE - 1) }]).0, Code::InvalidField, "what's on it would be too deep");
+    does(&mut s, new(&format!("n{}", MOST_INSIDE - 1)));
+    does(&mut s, vec![Command::Move { object: "n50".into(), parent: "live".into() }]);
+    assert!(s.model().dangling().is_empty());
+}
+
+/// Hundreds of frames in each other are worked out in no time, nodes as well as groups.
+#[test]
+fn many_frames_in_each_other_are_no_trouble() {
+    let mut p = shop().project().clone();
+    let n = 600;
+    let root = p.model.domains.values().find(|d| d.id != "ware").unwrap().clone();
+    let set = |m: &mut Model, v: serde_json::Value| { let r: Record = serde_json::from_value(v).unwrap(); let (k, id) = (r.kind(), r.id().to_string()); assert!(m.set(k, &id, Some(r))) };
+    let mut places = [serde_json::Map::new(), serde_json::Map::new()];
+    for i in 0..n {
+        let up = |w: &str, top: &str| if i == 0 { top.to_string() } else { format!("{w}{}", i - 1) };
+        set(&mut p.model, json!({ "object": { "id": format!("n{i}"), "name": format!("N{i}"), "kind": "node", "parent": up("n", "live"), "domain": "live" } }));
+        set(&mut p.model, json!({ "object": { "id": format!("g{i}"), "name": format!("G{i}"), "kind": "group", "parent": root.root, "domain": root.id, "groupParent": if i == 0 { None } else { Some(up("g", "")) } } }));
+        for (w, l) in ["n", "g"].iter().zip(&mut places) {
+            l.insert(format!("{w}p{i}"), json!({ "id": format!("{w}p{i}"), "object": format!("{w}{i}"), "x": i, "y": i, "width": 100, "height": 100 }));
+        }
+    }
+    let [nodes, groups] = places;
+    set(&mut p.model, json!({ "diagram": { "id": "deep", "name": "Deep", "level": "deployment", "scope": root.root, "environment": "live", "placements": nodes } }));
+    set(&mut p.model, json!({ "diagram": { "id": "round", "name": "Round", "level": "context", "scope": root.root, "placements": groups } }));
+    let start = std::time::Instant::now();
+    let m = &p.model;
+    assert_eq!(m.problems(), vec![]);
+    let all = members(m, &m.diagrams["deep"]);
+    assert_eq!((all["np0"].len(), all["np598"].len(), all["np599"].len()), (n - 1, 1, 0));
+    assert_eq!(members(m, &m.diagrams["round"])["gp0"].len(), n - 1);
+    let mut s = Session::new(p);
+    let c = refit(s.model());
+    does(&mut s, c);
+    let c = arranged(s.model(), &s.model().diagrams["deep"]).into_iter().collect();
+    does(&mut s, c);
+    assert!(refit(s.model()).is_empty());
+    for d in ["deep", "round"] {
+        view::project(s.model(), &s.model().diagrams[d], &Files::new());
+    }
+    assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
+}
+
+/// Filling is a single command, and does the same as putting one thing after the other.
+#[test]
+fn filling_is_one_command() {
+    let mut s = shop();
+    for (id, level, scope, place) in [("where", "deployment", "shop", Some("live")), ("apps", "app", "shop", None)] {
+        does(&mut s, vec![put("diagram", json!({ "id": id, "name": id, "level": level, "scope": scope, "environment": place }))]);
+        let c = filled(s.model(), &s.model().diagrams[id], &mut counter("p"));
+        assert_eq!(c.len(), 1);
+        does(&mut s, c);
+        // with something new, what's on it already keeps its look
+        let d = s.model().diagrams[id].clone();
+        let (p, e) = (d.placements.values().next().unwrap().id.clone(), d.edges.values().next().unwrap().id.clone());
+        does(&mut s, vec![patch(Kind::Diagram, id, json!({ "placements": { p.clone(): { "style": { "stroke": "#ff0000" } } }, "edges": { e.clone(): { "style": { "stroke": "#00ff00" } } } }))]);
+        let new = if id == "apps" {
+            let d = s.model().objects["api"].domain.clone();
+            put("object", json!({ "id": "mail", "name": "Mail", "kind": "app", "parent": "shop", "domain": d }))
+        } else {
+            put("object", json!({ "id": "api-3", "name": "", "kind": "instance", "of": "api", "parent": "cloud", "domain": "live" }))
+        };
+        does(&mut s, vec![new]);
+        let c = filled(s.model(), &s.model().diagrams[id], &mut counter("q"));
+        does(&mut s, c);
+        let now = &s.model().diagrams[id];
+        assert_eq!(now.placements.len(), d.placements.len() + 1);
+        assert_eq!((now.placements[&p].style.as_ref().unwrap().stroke.as_deref(), now.edges[&e].style.as_ref().unwrap().stroke.as_deref()), (Some("#ff0000"), Some("#00ff00")));
+        assert!(refit(s.model()).is_empty() && s.model().problems().is_empty());
+    }
+}
+
+/// What isn't only a frame that fits is still a change of a locked system's diagram.
+#[test]
+fn a_locked_diagram_is_only_let_alone_by_its_frames() {
+    let mut s = shop();
+    diagram(&mut s, "where", "deployment", "shop", Some("live"));
+    does(&mut s, vec![put("team", json!({ "id": "t", "name": "Orders" })), patch(Kind::Object, "shop", json!({ "teams": ["t"], "locked": true }))]);
+    let at = |o: &str| s.model().diagrams["where"].placements.values().find(|p| p.object == o).unwrap().id.clone();
+    let (door, blue) = (at("door"), at("blue"));
+    let ask = |c: Vec<Command>| {
+        let mut n = Session::new(s.project().clone());
+        let set = n.run("Try", None, c).unwrap();
+        locks::locks(s.model(), n.model(), &set, &BTreeSet::new())
+    };
+    assert!(ask(vec![patch(Kind::Object, "blue", json!({ "name": "Blue, and with quite a lot more to say than there's room for in here, really" }))]).is_ok());
+    assert!(ask(vec![patch(Kind::Diagram, "where", json!({ "placements": { door: { "x": 5.0 } } }))]).is_err());
+    assert!(ask(vec![patch(Kind::Diagram, "where", json!({ "placements": { blue: { "style": { "stroke": "#ff0000" } } } }))]).is_err());
+}

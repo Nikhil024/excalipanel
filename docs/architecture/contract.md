@@ -200,7 +200,7 @@ back any record by its `Kind` and id.
 | `not-found` | What a command is about isn't there |
 | `empty-name`, `duplicate-name`, `enclosing-name` | See the names above |
 | `in-use` | See deleting above. Also if something depends on it that this version doesn't know |
-| `invalid-field` | A value of the wrong type, one that isn't finite, or paths nested deeper than `MAX_PATH_DEPTH` |
+| `invalid-field` | A value of the wrong type, one that isn't finite, or paths nested deeper than `MAX_PATH_DEPTH`. Also what would be in more than `MOST_INSIDE` (100) others, but a file that has that is opened with all of it |
 
 ## What's shown
 
@@ -256,7 +256,7 @@ A project with any of these isn't opened for editing. The user is told what's wr
 
 Some references are allowed to lead nowhere, as what they're in is still of use. They have `"soft": true` in
 `expected.json`, and are only warned about. Deleting what they refer to leaves them, so undoing that mends them. A
-transaction can't add new ones: that's a `missing-reference`.
+transaction can't add new ones: that's a `missing-reference`. What's in more than `MOST_INSIDE` others is treated the same.
 
 | Refers to | What's shown instead | Fixture |
 |---|---|---|
@@ -277,7 +277,7 @@ transaction can't add new ones: that's a `missing-reference`.
 - Older files are brought up to date in memory, one step per schema, before they're read into the types. Opening doesn't
   write. The first save keeps the old file next to it as a backup.
 - **Schema 2** has `code`, `node`, `infrastructure` and `instance` as kinds, `landscape`, `code` and `deployment` as levels, `environments`, `subtype`, `of`,
-  `count`, `environment`, `key` and `words`. Nothing of schema 1 changed, so there's no step between them
+  `count`, `environment`, `key` and `words`, and groups of landscape diagrams. Nothing of schema 1 changed, so there's no step between them
 - A project is written with the oldest schema that has all that's in it (`Project::schema`), with its versions and proposals. So files that use nothing new
   stay as they are and open in older apps, and those say of the others that they're from a newer version
 - Transactions, change sets and errors aren't stored, so they can get new values at any time. The journal is stored, and

@@ -60,7 +60,9 @@ impl Model {
     pub fn schema(&self) -> u64 {
         let object = |o: &super::Object| o.kind.is_deployed() || o.kind == super::ObjectKind::Code || o.subtype.is_some() || o.of.is_some() || o.count.is_some();
         let diagram = |d: &super::Diagram| matches!(d.level, Level::Landscape | Level::Code | Level::Deployment) || d.environment.is_some() || d.key.is_some();
-        let new = !self.environments.is_empty() || self.landscape.words != Words::App || self.objects.values().any(|o| object(o)) || self.diagrams.values().any(|d| diagram(d));
+        let new = !self.environments.is_empty() || self.landscape.words != Words::App || self.objects.values().any(|o| object(o)) || self.diagrams.values().any(|d| diagram(d))
+            // it can be left over without any diagram in it
+            || self.diagram_groups.values().any(|g| g.scope == self.landscape.id);
         if new { 2 } else { 1 }
     }
 }

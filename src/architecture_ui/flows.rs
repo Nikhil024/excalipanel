@@ -1034,7 +1034,7 @@ impl App {
                 if all.is_empty() {
                     all = d.edges.values().map(word).collect();
                 }
-                let now = connection.as_ref().and_then(|c| d.edges.values().find(|e| e.connection == *c)).map(|e| e.id.clone());
+                let now = connection.as_ref().and_then(|c| flows::edge_of(d, c, from.as_ref(), to.as_ref()));
                 let label = t("arch.goes_along", "Goes along");
                 if let Some(Picked::One(e)) = search_pick(ui, &salt, label, now.as_ref(), t("arch.choose", "Choose…"), all, false)
                     && let Some(k) = flows::message(m, d, &e, from.as_deref())

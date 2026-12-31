@@ -99,7 +99,7 @@ changed, and what's wrong, each with its line. If anything is wrong, nothing is 
 
 - `exchange-2.json` is the [schema](exchange-2.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with
   `# yaml-language-server: $schema=https://diagrams.example.com/schemas/landscape.json`. And **Show an example** shows what it looks like
-- Version 2 has environments, nodes, instances, code, kinds of apps and [kinds of connections](insights.md#kinds-of-connections). A file without these says version 1, as before, and both are read. An instance is of the
+- Version 2 has environments, nodes, instances, code, kinds of apps, [kinds of connections](insights.md#kinds-of-connections), and `docs` and `news` of technologies. A file without these says version 1, as before, and both are read. An instance is of the
   `type` `instance`, on a node as its `parent`, and says what it's one `of`
 - What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
 - If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first
@@ -118,7 +118,7 @@ Mermaid is only drawn as shapes, by **Mermaid to Excalidraw** as before.
 |---|---|
 | `Person`, `System`, `Container`, `Component`, with `_Ext` for external ones | An actor, a system, an app, a component |
 | `ContainerDb`, `ContainerQueue` | A store that's a database or a queue |
-| `Deployment_Node`, `Node` | A node of the environment that the title has in brackets at its end, as in `Shop (Live)`. Without one it's Live |
+| `Deployment_Node`, `Node` | A node of the environment that the title has in brackets at its end, as in `Shop (Live)`. Without one it's Live. A name that a title can't have is also in a comment after it, `%% environment: "Live; EU"` |
 | What's in a `Deployment_Node` | An instance of the app, store or system with this name in the code, or else with the same name |
 | `C4Dynamic` with `RelIndex` or `Rel` | A diagram with a flow. Lines that answer end in `(response)` |
 | `System_Boundary`, `Container_Boundary` | The system or app that things are in. With only systems in it, a group |

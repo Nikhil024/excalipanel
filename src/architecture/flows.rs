@@ -377,8 +377,13 @@ fn joins(d: &Diagram, edge: &str, a: &str, b: &str) -> bool {
     ends(d, edge).is_some_and(|(x, y)| (x == a && y == b) || (x == b && y == a))
 }
 
-fn edge_of(d: &Diagram, connection: &str) -> Option<Id> {
-    d.edges.values().find(|e| e.connection == connection).map(|e| e.id.clone())
+/// The line that a message goes along. Where things run, a connection has one for each two instances, so it's the one between those
+/// that the step has. If there's none it's any line of the connection.
+pub fn edge_of(d: &Diagram, connection: &str, from: Option<&Id>, to: Option<&Id>) -> Option<Id> {
+    let mut all = d.edges.values().filter(|e| e.connection == connection);
+    let first = all.clone().next()?;
+    let fits = |e: &&super::EdgeView| from.zip(to).is_some_and(|(a, b)| joins(d, &e.id, a, b));
+    Some(all.find(fits).unwrap_or(first).id.clone())
 }
 
 fn placement_of(d: &Diagram, object: &str) -> Option<Id> {
@@ -400,7 +405,7 @@ pub fn trouble(m: &Model, f: &Flow, s: &Step) -> Option<Trouble> {
             if !m.connections.contains_key(c) {
                 return Some(Trouble::Gone);
             }
-            let Some((a, b)) = edge_of(d, c).and_then(|e| ends(d, &e)) else { return Some(Trouble::NotHere) };
+            let Some((a, b)) = edge_of(d, c, from.as_ref(), to.as_ref()).and_then(|e| ends(d, &e)) else { return Some(Trouble::NotHere) };
             let (Some(from), Some(to)) = (from, to) else { return None };
             let fits = (*from == a && *to == b) || (*from == b && *to == a);
             (!fits).then_some(Trouble::Moved)
@@ -466,9 +471,9 @@ pub fn mended(before: &Model, after: &Model, harms: &[Harm], how: Mend) -> Vec<s
                 Mend::Remove => drop(remove(&mut steps, &h.step)),
                 Mend::Follow => {
                     let Some(StepKind::Message { connection: Some(c), from, to, .. }) = step_mut(&mut steps, &h.step).map(|s| &mut s.kind) else { continue };
-                    let on = after.diagrams.get(&f.diagram).and_then(|d| ends(d, &edge_of(d, c)?));
+                    let on = after.diagrams.get(&f.diagram).and_then(|d| ends(d, &edge_of(d, c, from.as_ref(), to.as_ref())?));
                     // steps have what's drawn, which can be what the real ends are in
-                    let drawn = before.diagrams.get(&f.diagram).and_then(|d| ends(d, &edge_of(d, c)?));
+                    let drawn = before.diagrams.get(&f.diagram).and_then(|d| ends(d, &edge_of(d, c, from.as_ref(), to.as_ref())?));
                     let was = drawn.or_else(|| before.connections.get(c).map(|c| (c.from.clone(), c.to.clone())));
                     if let (Some((a, b)), Some(was)) = (on, was) {
                         // it's told in the same direction as before
@@ -583,8 +588,8 @@ pub fn lit(m: &Model, f: &Flow, s: &Step) -> Lit {
     let Some(d) = m.diagrams.get(&f.diagram) else { return out };
     match &s.kind {
         StepKind::Process { object: Some(o) } => out.placements.extend(placement_of(d, o)),
-        StepKind::Message { connection: Some(c), from, .. } if trouble(m, f, s).is_none() => {
-            let e = edge_of(d, c).expect("no trouble");
+        StepKind::Message { connection: Some(c), from, to, .. } if trouble(m, f, s).is_none() => {
+            let e = edge_of(d, c, from.as_ref(), to.as_ref()).expect("no trouble");
             let v = &d.edges[&e];
             out.placements.extend([v.from.clone(), v.to.clone()]);
             let back = ends(d, &e).is_some_and(|(a, b)| a != b && from.as_ref() == Some(&b));
@@ -616,7 +621,7 @@ pub fn on_canvas(m: &Model, f: &Flow) -> Vec<(Id, Vec<Id>)> {
     for s in all(&f.steps).into_iter().filter(|s| trouble(m, f, s).is_none()) {
         let at = match &s.kind {
             StepKind::Process { object: Some(o) } => placement_of(d, o),
-            StepKind::Message { connection: Some(c), .. } => edge_of(d, c),
+            StepKind::Message { connection: Some(c), from, to, .. } => edge_of(d, c, from.as_ref(), to.as_ref()),
             _ => None,
         };
         let Some(at) = at else { continue };

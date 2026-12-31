@@ -184,6 +184,10 @@ pub fn mermaid_of(m: &Model, d: &Diagram) -> String {
     let names = Aliases::of(m, boxes.iter().chain(&frames).cloned());
     let title = if d.environment.is_some() || d.name.trim().is_empty() { with_environment(m, d) } else { d.name.clone() };
     let mut w = Writer { m, names, out: format!("{word}\n    title {}\n", bare(&title)) };
+    // a title can't have all that a name can, so then it's said once more where only we read it
+    if let Some(e) = d.environment.as_ref().map(|e| m.place_name(e)).filter(|e| !e.is_empty() && super::environment_in(&bare(&title)) != *e) {
+        w.put(1, &format!("{} {}", super::ENVIRONMENT, serde_json::Value::from(e)));
+    }
     w.tree(&boxes, &frames);
     let mut lines: Vec<String> = vec![];
     for e in d.edges.values() {
@@ -200,14 +204,18 @@ pub fn mermaid_of(m: &Model, d: &Diagram) -> String {
     w.out
 }
 
+/// The title of a deployment diagram has the environment in brackets at its end, which is where it's read from. A name that says it
+/// already stays as it is, if it's read as that.
 fn with_environment(m: &Model, d: &Diagram) -> String {
     let e = d.environment.as_ref().map(|e| m.place_name(e)).unwrap_or_default();
-    if e.is_empty() || super::plain_name(&d.name).contains(&super::plain_name(&e)) { d.name.clone() } else { format!("{} ({e})", d.name) }
+    let name = bare(&d.name);
+    let said = super::environment_in(&name) == e && super::plain_name(&name).contains(&super::plain_name(&e)) || name.ends_with(&bare(&format!("({e})")));
+    if e.is_empty() || said { d.name.clone() } else { format!("{} ({e})", d.name) }
 }
 
 /// On one line, and nothing in it that would end it.
 fn bare(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ").replace(['#', ';', '"'], " ")
+    s.replace(['#', ';', '"'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Code has a kind of diagram of its own in Mermaid.
