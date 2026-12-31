@@ -5,7 +5,7 @@ mod support;
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 use excalidraw_rs::architecture::dynamic::Told;
-use excalidraw_rs::architecture_ui::{Format, Giving};
+use excalidraw_rs::architecture_ui::{Format, Giving, TEMPLATES};
 use excalidraw_rs::export;
 use serde_json::json;
 use support::*;
@@ -640,4 +640,21 @@ fn a_key_says_what_is_what() {
     let m = reopened(&h);
     assert_eq!(m.landscape.words, Words::C4);
     assert!(m.diagrams.values().any(|d| d.key.is_some()));
+}
+
+/// A project that's opened first of all has its diagram below the bar, whose height isn't known in the first frame.
+#[test]
+fn the_first_diagram_is_below_the_bar() {
+    let p = TEMPLATES.iter().find(|t| t.key == "explore").unwrap().instantiate();
+    let path = std::env::temp_dir().join(format!("excalipanel-first-{}.excalipanel", excalidraw_rs::model::new_id()));
+    std::fs::write(&path, p.to_file()).unwrap();
+    let mut h = start_in(None, None);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_path(&ctx, &path);
+    h.run_steps(4);
+    let c = &h.state().canvas;
+    let top = h.state().diagram().unwrap().placements.values().map(|p| p.y).fold(f64::MAX, f64::min);
+    let at = (top - c.view().0[1]) * c.view().1;
+    assert!(at > 120.0, "{at}");
+    std::fs::remove_file(path).unwrap();
 }

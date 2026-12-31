@@ -1802,7 +1802,9 @@ impl App {
         self.canvas.time = ctx.input(|i| i.time);
         if self.canvas.pending_fit {
             // how wide the sides are is only known after the first frame of the app, and with the model there's always one
-            self.canvas.pending_fit = self.arch.is_some() && self.canvas.left == 0.0;
+            // the same goes for the bar of a diagram, which isn't there yet in the first frame of a page
+            let bare = self.canvas.head == 0.0 && !self.prefs.zen && self.diagram().is_some();
+            self.canvas.pending_fit = self.arch.is_some() && (self.canvas.left == 0.0 || bare);
             self.fit(false);
         }
         self.begin_motion(&ctx);
