@@ -108,7 +108,7 @@ fn nothing() -> Response {
 /// Leads to where people say who they are, and back.
 async fn to_sign_in(s: &App, landscape: &str, next: &str, other: bool) -> Response {
     let t = s.clone();
-    let choice = crate::api::apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active)", [], |r| r.get::<_, bool>(0))?)).await;
+    let choice = crate::api::apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active <> 0)", [], |r| r.get::<_, bool>(0))?)).await;
     if choice.unwrap_or(true) || s.identity.provider().is_none() {
         // that page knows all the ways to sign in, and leads on to here
         return Redirect::to(&format!("/landscapes/{landscape}")).into_response();

@@ -290,6 +290,10 @@ impl Hub {
             }
             Err(e) => {
                 l.session = Session::new(before);
+                // with a database elsewhere it can have been kept although nobody heard of that. Then it's read again
+                if matches!(e, Error::Away(_)) && !self.store.seq(landscape).is_ok_and(|n| n == l.seq) {
+                    held(&self.open).remove(landscape);
+                }
                 Err(e)
             }
         }

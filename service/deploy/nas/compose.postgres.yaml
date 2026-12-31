@@ -1,0 +1,42 @@
+# The data in Postgres instead of a file, for whoever wants that. ./excalipanel.sh postgres moves it there and has this file be used along with
+# compose.yaml. For most at home the file is better, and docs/architecture/postgres.md says why.
+services:
+  excalipanel:
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      # a file with the address, so that the password is in no list of what's set
+      EXCALIPANEL_DATABASE: file:/database/address
+    volumes:
+      - ./postgres/address:/database/address:ro
+    networks: [inside, database]
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    user: "${PUID}:${PGID}"
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: excalipanel
+      POSTGRES_DB: excalipanel
+      POSTGRES_PASSWORD_FILE: /run/password
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./postgres/data:/var/lib/postgresql/data
+      - ./postgres/password:/run/password:ro
+    # what's begun is brought to an end
+    stop_grace_period: 1m
+    healthcheck:
+      # by the way that the server takes, which there isn't while it's being made
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U excalipanel"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    networks: [database]
+
+networks:
+  # only for these two, and with no way out
+  database:
+    internal: true

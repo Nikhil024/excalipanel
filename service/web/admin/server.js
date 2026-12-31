@@ -51,7 +51,7 @@ function placePart(v) {
   return [
     section('Where it is', h('p', {}, v.place ? [h('strong', {}, v.place), '. That’s what whoever runs the server says. The program can’t know.'] : 'Whoever runs the server hasn’t said where it stands.', v.dedicated && ' It’s for one organization only.'),
       h('table', { class: 'log' }, h('thead', {}, h('tr', {}, ['What', 'Where', 'For how long'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, v.stored.map(s => h('tr', {}, h('td', { 'data-of': 'What' }, s.what), h('td', { 'data-of': 'Where' }, h('div', {}, s.where, s.folder && [' ', h('code', {}, s.folder)])), h('td', { 'data-of': 'For how long' }, s.kept))))),
-      h('p', {}, 'Encrypted: ', v.encryption ? v.encryption : 'no. Whoever has the disk can read it.'),
+      h('p', {}, 'Encrypted: ', v.database ? v.database.encryption : v.encryption ? v.encryption : 'no. Whoever has the disk can read it.'),
       h('p', {}, v.backups.count ? `${many(v.backups.count, 'backup')}, the last one ${within(when(v.backups.last))}. ` : 'There’s no backup yet. ',
         r ? (r.worked ? `Everything was got back from one ${within(when(r.time))}, only to see that it works.` : h('span', { class: 'bad' }, `Getting everything back was tried ${within(when(r.time))}, and it didn’t work.`)) : 'None was tried out yet.')),
     section('Who else gets something', h('p', { class: 'weak' }, 'Worked out from what’s set now. Nobody else is sent anything by this server. Whoever runs it can read everything that it keeps, as with any server.'), othersTable(v.others)),

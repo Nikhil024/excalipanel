@@ -266,8 +266,7 @@ fn a_key_can_end() {
     // it's shown once, and neither listed nor kept
     assert!(!list.text.contains(&k.key) && list.json[0]["start"] == k.key[..8], "{}", list.text);
     ann.get(&at);
-    s.s.store.db().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
-    let whole = std::fs::read(s.data.join("server.db")).unwrap();
+    let whole = s.kept();
     assert!(!whole.windows(k.key.len()).any(|w| w == k.key.as_bytes()));
     // another secret, with a day to change it
     let new = ann.send("POST", &format!("{keys}/{}/rotate", k.id), Some(json!({ "hours": 24 }))).ok()["key"].as_str().unwrap().to_string();

@@ -9,13 +9,13 @@ use crate::keys::{is_key, people_only};
 use crate::mail::{self, Mail};
 use crate::orgs::{ABOUT_ADMINS, caller, read, role, settings_of, word};
 use crate::policy::{Access, Role};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, print_of, secret};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::{Id, plain_name};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -138,7 +138,7 @@ pub(crate) fn enter(t: &Connection, organization: &str, user: &str, g: &Given, b
         // one that was deleted since is left out
         t.execute(
             "INSERT INTO grants (landscape, user, access) SELECT id, ?2, ?3 FROM landscapes WHERE id = ?1 AND organization = ?4 AND deleted IS NULL
-                ON CONFLICT DO UPDATE SET access = excluded.access",
+                ON CONFLICT (landscape, user) DO UPDATE SET access = excluded.access",
             params![l, user, word(*a), organization],
         )?;
     }
@@ -169,7 +169,8 @@ pub(crate) fn left(t: &Connection, organization: &str, user: &str, taken_out: bo
     // nor do they hear of what's said there any more
     crate::comments::take_back_mail(t, organization, user)?;
     if taken_out {
-        t.execute("INSERT OR REPLACE INTO removed (organization, user, email, time) SELECT ?, id, email, ? FROM users WHERE id = ?", params![organization, now, user])?;
+        let q = "INSERT INTO removed (organization, user, email, time) SELECT ?, id, email, ? FROM users WHERE id = ? ON CONFLICT (organization, user) DO UPDATE SET email = excluded.email, time = excluded.time";
+        t.execute(q, params![organization, now, user])?;
     }
     Ok(())
 }
@@ -303,7 +304,7 @@ impl Service {
         let all = may_invite(&db, organization, user)? == Role::Admin;
         let now = self.now();
         let q = "SELECT i.id, i.email, i.role, i.everywhere, i.grants, u.name, i.created, i.ends, i.told, i.times, i.used, i.revoked FROM invitations i
-            JOIN names u ON u.id = i.made_by WHERE i.organization = ? AND (? OR i.made_by = ?) ORDER BY i.created DESC, i.email";
+            JOIN names u ON u.id = i.made_by WHERE i.organization = ? AND (? <> 0 OR i.made_by = ?) ORDER BY i.created DESC, i.email";
         let mut q = db.prepare_cached(q)?;
         let rows = q.query_map(params![organization, all, user], |r| {
             let grants: String = r.get(4)?;
@@ -323,7 +324,7 @@ impl Service {
     /// One that can still be taken, for whoever may do something with it.
     fn open_invitation(t: &Connection, organization: &str, user: &str, id: &str) -> Result<()> {
         let all = may_invite(t, organization, user)? == Role::Admin;
-        let q = "SELECT used IS NOT NULL, revoked IS NOT NULL FROM invitations WHERE id = ? AND organization = ? AND (? OR made_by = ?)";
+        let q = "SELECT used IS NOT NULL, revoked IS NOT NULL FROM invitations WHERE id = ? AND organization = ? AND (? <> 0 OR made_by = ?)";
         let found = t.query_row(q, params![id, organization, all, user], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
         match found.ok_or(Error::NotFound)? {
             (true, _) => Err(Error::Conflict("It was used already.".into())),

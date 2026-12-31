@@ -9,13 +9,13 @@ use crate::invites::{DAY, Given, Grants, are_here, enter, organization_name};
 use crate::mail::{self, Mail};
 use crate::orgs::{admin, read, word};
 use crate::policy::{Access, Role};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id, request, secret};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use excalidraw_rs::architecture::Id;
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -163,7 +163,7 @@ pub(crate) fn value_of(word: &str) -> String {
 
 const DOMAIN: &str = "SELECT id, domain, mode, role, everywhere, proven, checked, missing, word FROM domains";
 
-fn read_domain(r: &rusqlite::Row) -> rusqlite::Result<Domain> {
+fn read_domain(r: &crate::sql::Row) -> rusqlite::Result<Domain> {
     let domain: String = r.get(1)?;
     Ok(Domain {
         id: r.get(0)?, mode: read(r.get(2)?)?, role: read(r.get(3)?)?, everywhere: read(r.get(4)?)?, proven: r.get(5)?, checked: r.get(6)?, missing: r.get(7)?,
@@ -287,7 +287,7 @@ impl Service {
         let due: Vec<Domain> = {
             let db = self.store.db();
             let mut q = db.prepare_cached(&format!("{DOMAIN} WHERE proven IS NOT NULL AND checked < ?1 - CASE WHEN missing IS NULL THEN ?2 ELSE ?3 END
-                OR proven IS NULL AND checked < ?1 - ?3 AND EXISTS (SELECT 1 FROM sso s WHERE s.organization = domains.organization AND s.active) LIMIT 20"))?;
+                OR proven IS NULL AND checked < ?1 - ?3 AND EXISTS (SELECT 1 FROM sso s WHERE s.organization = domains.organization AND s.active <> 0) LIMIT 20"))?;
             q.query_map(params![now, LOOK, DAY], read_domain)?.collect::<rusqlite::Result<_>>()?
         };
         for d in &due {

@@ -20,6 +20,8 @@ Admins of an organization have a page **Data**. It lists what's kept, where and 
 **One place for everything:** a server keeps all it has in two folders, `EXCALIPANEL_DATA` and `EXCALIPANEL_BACKUPS`, and in what it says while it runs. Have all three where they should be. Who gets something else is in the list
 on that page. For data that has to stay in different places, run a server in each.
 
+With `EXCALIPANEL_DATABASE` it's in [Postgres](postgres.md) instead, and then whoever runs that is on the list of who gets something, with all of it.
+
 **You can read everything**, as anybody who runs a server can. With [encryption](encryption.md) whoever has the key can take that from you.
 
 ## Backups that work
@@ -32,7 +34,7 @@ record. If it didn't work, you get a mail. `excalipanel-server rehearse <file>` 
 1. **Announce it** on the page **This server**, 48 hours before (`EXCALIPANEL_NOTICE_HOURS`). Admins of all organizations get a mail, and one more a day before. Everybody sees it on the pages. If it can't wait, say why, and that's told as well
 2. **Update.** Before a newer version changes the database, it makes a copy next to it, `before-<number>.db`. Without that it doesn't start, so there has to be room for it. Only the last such copy is kept
 3. The record says by itself which version runs since when, and that the update was done
-4. **If it's no good:** stop it, `excalipanel-server go-back <data>/before-<number>.db`, and start the version before. What was changed since the update is only in the file that's put aside, so be quick
+4. **If it's no good:** stop it, `excalipanel-server go-back <data>/before-<number>.db`, and start the version before. What was changed since the update is only in the file that's put aside, so be quick. With [Postgres](postgres.md#whats-different) the newer version does the `go-back`
 
 ![Everybody is told](screenshots/474-an-update-is-planned.png)
 

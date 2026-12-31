@@ -3,13 +3,13 @@
 
 use crate::config::{Config, Provider};
 use crate::error::{Error, Result};
+use crate::sql::{OptionalExtension, params};
 use crate::sso::{Proof, only_here};
 use crate::{Service, audit, new_id, print_of, secret};
 use axum::http::{HeaderMap, header};
 use excalidraw_rs::architecture::Id;
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
 use openidconnect::{AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse, reqwest};
-use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -167,7 +167,7 @@ pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 
 impl Service {
     /// The browser is back from the provider. `brought` is what `begin` gave it.
-    pub async fn signed_in(&self, state: &str, code: &str, brought: Option<&str>, device: &str) -> Result<Signed> {
+    pub async fn signed_in(self: &std::sync::Arc<Self>, state: &str, code: &str, brought: Option<&str>, device: &str) -> Result<Signed> {
         let now = self.now();
         let begun = self.identity.begun.lock().unwrap_or_else(|e| e.into_inner()).remove(state);
         let begun = begun.filter(|b| now - b.time < PATIENCE).ok_or_else(|| Error::Conflict("It took too long to sign in. Try it once more.".into()))?;
@@ -185,12 +185,15 @@ impl Service {
             return Err(Error::NotAllowed(format!("{email} isn't confirmed yet. Confirm it with your identity provider, and sign in again.")));
         }
         let name = claims.name().and_then(|n| n.get(None)).map(|n| n.as_str().trim().to_string()).filter(|n| !n.is_empty());
-        let user = self.known_user(claims.issuer().as_str(), claims.subject().as_str(), &email, name.as_deref())?;
-        if let Some(app) = begun.app {
-            return Ok(Signed::App(self.hand_over(user, app, None)));
-        }
-        let token = self.add_session(&user, device)?;
-        Ok(Signed::Browser { token, next: begun.next })
+        let (s, issuer, subject, device) = (self.clone(), claims.issuer().to_string(), claims.subject().to_string(), device.to_string());
+        crate::api::apart(move || {
+            let user = s.known_user(&issuer, &subject, &email, name.as_deref())?;
+            if let Some(app) = begun.app {
+                return Ok(Signed::App(s.hand_over(user, app, None)));
+            }
+            let token = s.add_session(&user, &device)?;
+            Ok(Signed::Browser { token, next: begun.next })
+        }).await
     }
 
     /// Gives where the app waits for somebody who's signed in now, with something to fetch the session with.
@@ -239,7 +242,7 @@ impl Service {
             // they were only known by the single sign-on of an organization, which doesn't use that any more. Else they'd be strangers to it now
             let q = "SELECT u.id FROM users u JOIN members m ON m.user = u.id JOIN domains d ON d.organization = m.organization AND d.proven IS NOT NULL
                 WHERE u.email = ?1 COLLATE NOCASE AND u.issuer = 'saml:' || m.organization AND d.domain = ?2
-                AND NOT EXISTS (SELECT 1 FROM sso s WHERE s.organization = m.organization AND s.active)";
+                AND NOT EXISTS (SELECT 1 FROM sso s WHERE s.organization = m.organization AND s.active <> 0)";
             let left: Vec<Id> = t.prepare_cached(q)?.query_map([email, crate::mail::domain_of(email)], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             if let Some(id) = known {
                 t.execute("UPDATE users SET email = ? WHERE id = ?", params![email, id])?;
@@ -248,8 +251,10 @@ impl Service {
                     let q = "SELECT m.organization FROM members m WHERE m.user = ?1 AND NOT EXISTS (SELECT 1 FROM members x WHERE x.organization = m.organization AND x.user = ?2)";
                     let all: Vec<Id> = t.prepare_cached(q)?.query_map([&other, &id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
                     for o in all {
-                        t.execute("UPDATE OR IGNORE team_members SET user = ?1 WHERE user = ?2 AND team IN (SELECT id FROM teams WHERE organization = ?3)", params![id, other, o])?;
-                        t.execute("UPDATE OR IGNORE grants SET user = ?1 WHERE user = ?2 AND landscape IN (SELECT id FROM landscapes WHERE organization = ?3)", params![id, other, o])?;
+                        let q = "UPDATE team_members SET user = ?1 WHERE user = ?2 AND team IN (SELECT id FROM teams WHERE organization = ?3) AND team NOT IN (SELECT x.team FROM team_members x WHERE x.user = ?1)";
+                        t.execute(q, params![id, other, o])?;
+                        let q = "UPDATE grants SET user = ?1 WHERE user = ?2 AND landscape IN (SELECT id FROM landscapes WHERE organization = ?3) AND landscape NOT IN (SELECT x.landscape FROM grants x WHERE x.user = ?1)";
+                        t.execute(q, params![id, other, o])?;
                         t.execute("UPDATE members SET user = ?1 WHERE user = ?2 AND organization = ?3", params![id, other, o])?;
                     }
                 }
@@ -305,7 +310,7 @@ impl Service {
     pub(crate) fn prove(&self, me: &Me, p: &Proof) -> Result<()> {
         let now = self.now();
         self.store.all(|t| {
-            t.execute("INSERT INTO proofs (session, organization, ends) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET ends = excluded.ends", params![me.session, p.organization, p.ends])?;
+            t.execute("INSERT INTO proofs (session, organization, ends) VALUES (?, ?, ?) ON CONFLICT (session, organization) DO UPDATE SET ends = excluded.ends", params![me.session, p.organization, p.ends])?;
             if me.alone {
                 t.execute("UPDATE sessions SET ends = max(ends, min(?, created + ?)) WHERE id = ?", params![p.ends, LONGEST, me.session])?;
             }
@@ -327,7 +332,7 @@ impl Service {
     pub fn who_has(&self, token: &str, by_cookie: bool) -> Result<Me> {
         let (now, print) = (self.now(), print_of(token));
         let db = self.store.db();
-        let q = "SELECT s.user, u.name, u.email, s.id, s.seen, s.alone OR s.only_in IS NOT NULL, s.only_in FROM sessions s JOIN users u ON u.id = s.user WHERE s.print = ?1 AND s.ends > ?2 AND s.seen > ?2 - ?3";
+        let q = "SELECT s.user, u.name, u.email, s.id, s.seen, s.alone <> 0 OR s.only_in IS NOT NULL, s.only_in FROM sessions s JOIN users u ON u.id = s.user WHERE s.print = ?1 AND s.ends > ?2 AND s.seen > ?2 - ?3";
         let found = db.query_row(q, params![print, now, UNUSED], |r| Ok((Me { user: r.get(0)?, name: r.get(1)?, email: r.get(2)?, session: r.get(3)?, alone: r.get(5)?, only: r.get(6)?, by_cookie }, r.get::<_, i64>(4)?))).optional()?;
         let (me, seen) = found.ok_or(Error::SignIn)?;
         // one that was begun at the name of an organization is good there and nowhere else, and no other one is good there
@@ -337,7 +342,7 @@ impl Service {
         // not with every request
         if now - seen > 5 * 60 * 1000 {
             db.execute("UPDATE sessions SET seen = ? WHERE print = ?", params![now, print])?;
-            let q = "UPDATE members SET seen = ?1 WHERE user = ?2 AND (NOT ?3 OR organization = ?5 OR organization IN (SELECT organization FROM proofs WHERE session = ?4))";
+            let q = "UPDATE members SET seen = ?1 WHERE user = ?2 AND (?3 = 0 OR organization = ?5 OR organization IN (SELECT organization FROM proofs WHERE session = ?4))";
             db.execute(q, params![now, me.user, me.alone, me.session, me.only])?;
         }
         Ok(me)
@@ -352,7 +357,7 @@ impl Service {
 
     pub fn sessions(&self, me: &Me) -> Result<Vec<SessionInfo>> {
         let db = self.store.db();
-        let mut q = db.prepare_cached("SELECT id, device, created, seen FROM sessions WHERE user = ?1 AND ends > ?2 AND (NOT ?3 OR id = ?4) ORDER BY seen DESC, id")?;
+        let mut q = db.prepare_cached("SELECT id, device, created, seen FROM sessions WHERE user = ?1 AND ends > ?2 AND (?3 = 0 OR id = ?4) ORDER BY seen DESC, id")?;
         let rows = q.query_map(params![me.user, self.now(), me.alone, me.session], |r| {
             let id: String = r.get(0)?;
             Ok(SessionInfo { this_one: id == me.session, id, device: r.get(1)?, created: r.get(2)?, seen: r.get(3)? })

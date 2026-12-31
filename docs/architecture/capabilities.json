@@ -28,6 +28,7 @@
   {"name": "Backups each day, tried out each week", "state": "off until it's turned on", "about": "operating.md"},
   {"name": "Running on a NAS", "state": "partly", "about": "nas.md", "why": "The containers were tried on Linux, and not on a real NAS or on ARM"},
   {"name": "Encryption of all that's kept", "state": "off until it's turned on", "about": "encryption.md"},
+  {"name": "Keeping the data in Postgres instead of a file", "state": "off until it's turned on", "about": "postgres.md"},
   {"name": "Key services of AWS, Google and Azure", "state": "not there", "about": "encryption.md", "why": "Only the transit engine of OpenBao and Vault, and a file"},
   {"name": "A server for one organization", "state": "off until it's turned on", "about": "operating.md"},
   {"name": "Data in several places by one server", "state": "not there", "about": "operating.md", "why": "Each server keeps everything in one place. Run one in each"},

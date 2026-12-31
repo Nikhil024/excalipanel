@@ -44,6 +44,18 @@ x restore "$(ls backups/by-hand-*.db)" > /dev/null; check "a backup from before 
 check "and is encrypted now" "$(cat data/server.db* | grep -c 'ann@home.example')" 0
 sleep 1; x backup > /dev/null; x restore "$(ls -t backups/by-hand-*.db | head -n 1)" > /dev/null; check "so is an encrypted one" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
 x update > /dev/null; check "an update with an image of one's own goes on with that" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
+# over to Postgres and back
+./excalipanel.sh postgres > /dev/null 2>&1; check "what's encrypted isn't moved into Postgres without a yes" "$(ls -d postgres 2> /dev/null; person ann@home.example 'correct horse' look | part database)" False
+SURE=yes x postgres > /dev/null; check "the data is in Postgres, all of it" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
+check "and the page says that it isn't encrypted there" "$(person ann@home.example 'correct horse' look | part database)$(person ann@home.example 'correct horse' look | part encrypted)" TrueFalse
+check "the password is in no list of what's set, and in no log" "$(w=$(cat postgres/password); { docker inspect $(docker compose ps -q); docker compose logs; } 2> /dev/null | grep -c "$w")" 0
+check "nobody else gets to the database" "$(docker compose exec -T dex wget -q -T 3 -O - http://postgres:5432 2>&1 | grep -c 'bad address')$(docker compose port postgres 5432 2> /dev/null | grep -c '[1-9]')" 10
+sleep 1; x backup > /dev/null; x rehearse > /dev/null; check "a backup of it is encrypted" "$(cat "$(ls -t backups/by-hand-*.db | head -n 1)" | grep -c 'ann@home.example')" 0
+x restore "$(ls -t backups/by-hand-*.db | head -n 1)" > /dev/null; check "and is got back" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
+x stop > /dev/null; x start > /dev/null; x update > /dev/null; check "it's all there after a restart and an update" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
+x stop > /dev/null; check "commands find it also if all of it is stopped" "$(x server evidence | grep -c '"checks"')" 1; x start > /dev/null
+x file > /dev/null; check "and in a file again, encrypted" "$(person ann@home.example 'correct horse' look | part landscapes)$(person ann@home.example 'correct horse' look | part encrypted)$(cat data/server.db* | grep -c 'ann@home.example')" "['Checkout example']True0"
+check "without anything of Postgres that runs" "$(docker compose ps -a --format '{{.Service}}' | grep -c postgres)" 0
 begun=$(date +%s); x stop > /dev/null; check "it stops when it's told to, and isn't killed" "$([ $(($(date +%s) - begun)) -lt 9 ] && echo yes)" yes; x start > /dev/null
 x remove ben@home.example > /dev/null; sleep 2; check "Ben can't sign in any more" "$(person ben@home.example 'yet another horse' refused)" refused
 check "nothing in there runs as root" "$(docker compose top 2> /dev/null | grep -c '^root')" 0

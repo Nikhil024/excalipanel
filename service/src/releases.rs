@@ -6,6 +6,7 @@ use crate::asked::Who;
 use crate::error::{Error, Result, checked};
 use crate::identity::Me;
 use crate::mail::{self, Mail};
+use crate::sql::{OptionalExtension, Row, params};
 use crate::store::Store;
 use crate::{Service, new_id, record};
 use axum::extract::{Path, State};
@@ -13,7 +14,6 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -103,7 +103,7 @@ impl Service {
         })
     }
 
-    fn tell_admins(&self, t: &rusqlite::Connection, id: &str, what: &str, subject: &str, text: &str) -> Result<usize> {
+    fn tell_admins(&self, t: &crate::sql::Connection, id: &str, what: &str, subject: &str, text: &str) -> Result<usize> {
         if !self.has_mail() {
             return Ok(0);
         }
@@ -182,7 +182,7 @@ impl Service {
                 t.execute("UPDATE releases SET ended = ?, outcome = 'done' WHERE id = ?", params![now, r.id])?;
             }
             for (k, v) in [("version", new), ("steps", steps.as_str())] {
-                t.execute("INSERT OR REPLACE INTO about (key, value) VALUES (?, ?)", [k, v])?;
+                t.execute("INSERT INTO about (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [k, v])?;
             }
             t.execute("DELETE FROM about WHERE key = 'before'", [])?;
             let details = json!({ "version": new, "before": was, "database": steps, "databaseBefore": stage, "backup": before, "release": planned.map(|r| r.id) });
@@ -195,7 +195,7 @@ impl Service {
         let place = self.whereabouts(None)?;
         let db = self.store.db();
         let count = |q: &str| db.query_row(q, [], |r| r.get::<_, i64>(0));
-        let needed = count("SELECT count(*) FROM sso WHERE required")?;
+        let needed = count("SELECT count(*) FROM sso WHERE required <> 0")?;
         let last = |k: &str| record::last(&db, k);
         let check = |what: &str, state: &str, shown: Value| json!({ "what": what, "state": state, "shown": shown });
         let yes = |b: bool| if b { "yes" } else { "no" };
@@ -204,11 +204,13 @@ impl Service {
         let checks = vec![
             check("It's only reached with encryption", yes(self.config.is_secure()), json!(self.config.address)),
             check("What it keeps is encrypted", match &self.config.key {
+                None if self.config.database.is_some() => "not by this server: it's in Postgres, and whoever runs that has to see to it. Backups aren't",
+                Some(_) if self.config.database.is_some() => "only backups. The rest is in Postgres, and whoever runs that has to see to it",
                 None => "no",
                 Some(k) if k.host().is_some() => "yes, with a key that a key service has",
                 // where that is, the program can't know
                 Some(_) => "yes, with a key in a file. It only helps if that's somewhere else",
-            }, place["encryption"].clone()),
+            }, if self.config.database.is_some() { place["database"].clone() } else { place["encryption"].clone() }),
             check("There's a backup from the last two days", yes(place["backups"]["last"].as_i64().is_some_and(|t| self.now() - t < 48 * HOUR)), place["backups"].clone()),
             check("Everything was got back from a backup in the last month", yes(rehearsed.as_ref().is_some_and(|r| r["worked"] == true && self.now() - r["time"].as_i64().unwrap_or(0) < 31 * 24 * HOUR)), json!(rehearsed)),
             check("The version before can be gone back to", if went_back.is_some() { "done once" } else { "not tried here" }, json!(went_back)),
@@ -224,7 +226,7 @@ impl Service {
     }
 }
 
-fn one(t: &rusqlite::Connection, id: &str) -> Result<Release> {
+fn one(t: &crate::sql::Connection, id: &str) -> Result<Release> {
     t.query_row(&format!("{FIELDS} WHERE id = ?"), [id], read).optional()?.ok_or(Error::NotFound)
 }
 

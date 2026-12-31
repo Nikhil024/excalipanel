@@ -1,7 +1,7 @@
 //! The server. Without a command it runs, and with one it looks after what's kept.
 
 use excalipanel_service::config::{Config, key_service};
-use excalipanel_service::{Service, api, backups, crypt, jobs, real_clock, store};
+use excalipanel_service::{Service, api, backups, crypt, jobs, moving, real_clock, sql, store};
 use std::path::PathBuf;
 
 const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
@@ -36,6 +36,9 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
 
   excalipanel-server go-back <file>           puts a copy into the place of the database, after an update that didn't work out, or if it's
                                               damaged. What was there stays next to it
+  excalipanel-server move --to postgres://... moves all data from the file into Postgres, which has to be empty. The file stays as it is. An
+                                              address in a file, as file:/run/secrets/database, isn't seen by others on the same computer
+  excalipanel-server move --to <file>         and back, with EXCALIPANEL_DATABASE set to where it is now
 
   And for encryption, which docs/architecture/encryption.md explains:
 
@@ -83,14 +86,16 @@ fn run(args: &[&str]) -> Result<(), String> {
     // accounts can be there before the server was started for the first time
     let begun = || {
         let c = config()?;
-        if c.data.join("server.db").exists() { service() } else { Service::open(c, real_clock()).map_err(said) }
+        if c.database.is_some() || c.data.join("server.db").exists() { service() } else { Service::open(c, real_clock()).map_err(said) }
     };
     match args {
         [] => tokio::runtime::Runtime::new().map_err(|e| e.to_string())?.block_on(serve(config()?)),
         ["backup", to] => {
             let c = config()?;
-            let at = c.data.join("server.db");
-            let s = store::Store::open(&at, crypt::for_server(&c.data, c.key.as_deref(), now).map_err(said)?).map_err(said)?;
+            let s = match &c.database {
+                None => store::Store::open(&c.data.join("server.db"), crypt::for_server(&c.data, c.key.as_deref(), now).map_err(said)?),
+                Some(a) => store::Store::open_in(a, sql::How::Beside, &c.data.join(crypt::POSTGRES), crypt::of_postgres(&c.data, c.key.as_deref(), now).map_err(said)?),
+            }.map_err(said)?;
             backups::write(&s, &PathBuf::from(to)).map_err(said)?;
             println!("Written, and it's whole.");
             Ok(())
@@ -171,8 +176,33 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["go-back", file] => {
-            let aside = backups::go_back(&config()?.data, &PathBuf::from(file), key()?.as_deref(), now).map_err(said)?;
-            println!("The server has what's in {file} from now on. What was there is in {aside}, next to it. Start the version of the server now that this is of.");
+            let (c, file) = (config()?, PathBuf::from(file));
+            let aside = match &c.database {
+                None => backups::go_back(&c.data, &file, c.key.as_deref(), now),
+                Some(a) => moving::go_back(&c.data, a, &file, c.key.as_deref(), now),
+            }.map_err(said)?;
+            let place = if c.database.is_some() { "in the folder with the data" } else { "next to it" };
+            println!("The server has what's in {} from now on. What was there is in {aside}, {place}. Start the version of the server now that this is of.", file.display());
+            Ok(())
+        }
+        ["move", "--to", to] => {
+            let c = config()?;
+            let into = to.starts_with("postgres") || to.starts_with("file:");
+            let done = match &c.database {
+                None if into => moving::to_postgres(&c.data, &sql::Address::read(to, c.ca.as_deref())?, c.key.as_deref(), now),
+                None => return Err("The data is in a file already. Say postgres://... to move it into Postgres, or set EXCALIPANEL_DATABASE to where it is.".into()),
+                Some(_) if into => return Err("The data is in Postgres already. Move it into a file first, or take EXCALIPANEL_DATABASE away if it isn't.".into()),
+                Some(a) => moving::to_file(&c.data, a, &PathBuf::from(to), c.key.as_deref(), now),
+            }.map_err(said)?;
+            for t in &done {
+                println!("{:>10}  {}  {}", t.rows, &t.print[..16], t.table);
+            }
+            println!("All {} tables arrived, and were compared. What was there before is as it was.", done.len());
+            if into {
+                println!("Set EXCALIPANEL_DATABASE to that address before you start the server. What's in Postgres is only encrypted if whoever runs that sees to it. Delete {} once you're sure.", c.data.join("server.db").display());
+            } else {
+                println!("Take EXCALIPANEL_DATABASE away before you start the server, if this is where it's to look.");
+            }
             Ok(())
         }
         ["rehearse", file] => {
@@ -193,6 +223,9 @@ fn run(args: &[&str]) -> Result<(), String> {
         }
         ["encrypt"] => {
             let c = config()?;
+            if let Some(a) = &c.database {
+                return Err(format!("The data is in {a}, and this can't encrypt what's there: only whoever runs that can. Backups, and what secrets of webhooks are made of, are encrypted as soon as the server starts with EXCALIPANEL_KEY."));
+            }
             crypt::encrypt(&c.data, &*needed()?, now).map_err(said)?;
             println!("The data is encrypted from now on, and so are copies that were made before updates.");
             let plain: Vec<String> = c.backups.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|f| f.path())
@@ -203,7 +236,13 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["decrypt"] => {
-            crypt::decrypt(&config()?.data, &*needed()?, now).map_err(said)?;
+            let c = config()?;
+            if c.database.is_some() {
+                crypt::no_key_with_postgres(&c.data, &*needed()?, now).map_err(said)?;
+                println!("Backups from now on can be read by anybody who has them. Those from before keep their key. Take EXCALIPANEL_KEY away before you start the server.");
+                return Ok(());
+            }
+            crypt::decrypt(&c.data, &*needed()?, now).map_err(said)?;
             println!("The data can be read by anybody who has the file. Take EXCALIPANEL_KEY away before you start the server.");
             Ok(())
         }
@@ -216,7 +255,13 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["new-data-key"] => {
-            crypt::new_data_key(&config()?.data, &*needed()?, now).map_err(said)?;
+            let c = config()?;
+            if c.database.is_some() {
+                crypt::new_key_with_postgres(&c.data, &*needed()?, now).map_err(said)?;
+                println!("Backups have another key from now on. Those from before keep theirs. What's in Postgres has nothing to do with it.");
+                return Ok(());
+            }
+            crypt::new_data_key(&c.data, &*needed()?, now).map_err(said)?;
             println!("The data is encrypted with another key now. Backups from before keep theirs.");
             Ok(())
         }
@@ -249,10 +294,17 @@ async fn serve(c: Config) -> Result<(), String> {
     let l = tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("{listen} can't be listened on: {e}"))?;
     match (s.locked(), &s.config.key) {
         (Some(why), _) => println!("The data is locked until its key can be had: {why}"),
+        (None, Some(k)) if s.config.database.is_some() => println!("Backups are encrypted. Their key is with {}", k.about()),
         (None, Some(k)) => println!("The data is encrypted. Its key is with {}", k.about()),
         _ => {}
     }
-    println!("Listening on {listen} for {address}. Data is in {}", s.store.path.display());
+    if let Some(a) = s.config.database.as_ref().filter(|a| a.is_trusting()) {
+        println!("Somebody between here and {} could read what's in it, or answer in its place. Say sslmode=verify-full in the address, so that it's looked at who that is", a.host());
+    }
+    match &s.config.database {
+        None => println!("Listening on {listen} for {address}. Data is in {}", s.store.path.display()),
+        Some(a) => println!("Listening on {listen} for {address}. Data is in {a}, and what goes with it in {}. It's only encrypted there if whoever runs that sees to it: this server doesn't", s.config.data.display()),
+    }
     if let Some(p) = provider {
         println!("People sign in with {p:?}");
     }

@@ -218,8 +218,7 @@ fn an_address_is_shown_once() {
     assert!(t.len() > 40 && v["embed"].as_str().unwrap().contains(&format!("/embed/{t}")));
     let l = a.ann.get(&a.links());
     assert!(!l.text.contains(&t) && l.text.contains("For the auditors"));
-    a.s.s.store.db().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
-    let kept = std::fs::read(a.s.data.join("server.db")).unwrap();
+    let kept = a.s.kept();
     let there = |w: &str| kept.windows(w.len()).any(|x| x == w.as_bytes());
     assert!(!there(&t) && there("For the auditors"));
     let e = a.s.watch(&t, None);
@@ -418,8 +417,7 @@ fn passwords_are_nowhere() {
     let (id, t) = a.link(json!({ "what": { "kind": "landscape" }, "password": secret }));
     a.enter(&t, secret, "1.1.1.1").ok();
     a.enter(&t, "almost right one", "1.1.1.1");
-    a.s.s.store.db().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
-    let kept = String::from_utf8_lossy(&std::fs::read(a.s.data.join("server.db")).unwrap()).into_owned();
+    let kept = String::from_utf8_lossy(&a.s.kept()).into_owned();
     assert!(!kept.contains(secret) && !kept.contains("almost right one") && kept.contains("$argon2id$"));
     // requests that make no sense aren't repeated either
     let odd = [json!({ "password": [secret] }), json!({ "passwort": secret }), json!({ "password": { secret: 1 } }), json!({ "what": secret, "password": secret })];

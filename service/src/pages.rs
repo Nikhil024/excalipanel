@@ -74,7 +74,7 @@ async fn page() -> Response {
 async fn about(State(s): State<App>, who: std::result::Result<Who, Error>) -> Result<Json<Value>> {
     let provider = s.identity.provider().map(str::to_string);
     let t = s.clone();
-    let sso = apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active)", [], |r| r.get::<_, bool>(0))?)).await?;
+    let sso = apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active <> 0)", [], |r| r.get::<_, bool>(0))?)).await?;
     let me = match who {
         Ok(Who(me)) => me,
         Err(Error::SignIn) => return Ok(Json(json!({ "accounts": s.accounts.on, "mail": s.accounts.on && s.has_mail(), "provider": provider, "sso": sso, "signedIn": false }))),

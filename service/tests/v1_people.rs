@@ -193,8 +193,7 @@ fn a_copy_takes_keys_of_both() {
     assert_eq!((here.get(&format!("/landscapes/{l}")).status, there.get(&format!("/landscapes/{l}")).status), (404, 200));
     assert_eq!(c.dan.open(&l).p.journal.len(), 0);
     // neither key is anywhere on the disk
-    c.s.s.store.db().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
-    let whole = std::fs::read(c.s.data.join("server.db")).unwrap();
+    let whole = c.s.kept();
     for k in [&here, &there] {
         assert!(!whole.windows(k.key.len()).any(|w| w == k.key.as_bytes()));
     }
@@ -255,8 +254,7 @@ fn an_address_to_pass_on_is_told_once() {
     let token = token_in(a.json["items"][0]["address"].as_str().unwrap());
     let b = k.with("POST", &c.at("/invitations"), Some(n), &once);
     assert_eq!((b.status, &b.json["items"][0]["id"], b.json["items"][0].get("address")), (201, &a.json["items"][0]["id"], None));
-    c.s.s.store.db().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
-    assert!(!std::fs::read(c.s.data.join("server.db")).unwrap().windows(token.len()).any(|w| w == token.as_bytes()));
+    assert!(!c.s.kept().windows(token.len()).any(|w| w == token.as_bytes()));
     assert_eq!(c.eve.send("POST", &format!("/invitations/{token}"), None).status, 200);
 }
 

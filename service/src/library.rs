@@ -7,6 +7,7 @@ use crate::asked::Who;
 use crate::error::{Error, Result, checked};
 use crate::identity::Me;
 use crate::orgs::{admin, caller, named, role};
+use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -16,7 +17,6 @@ use axum::{Json, Router};
 use excalidraw_rs::architecture::links::{Target, target};
 use excalidraw_rs::architecture::technologies::{BadPicture, picture};
 use excalidraw_rs::architecture::{Id, plain_name};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -173,7 +173,7 @@ impl Service {
                 (SELECT CASE WHEN p.settled IS NULL THEN 'proposed' ELSE p.outcome END || char(10) || p.reason FROM proposed_technologies p
                     WHERE p.technology = t.id AND p.outcome <> 'withdrawn' ORDER BY p.created DESC, p.settled IS NULL DESC LIMIT 1)
             FROM technologies t WHERE t.organization = ? ORDER BY t.name COLLATE NOCASE, t.id";
-        let read = |r: &rusqlite::Row| -> rusqlite::Result<Own> {
+        let read = |r: &crate::sql::Row| -> rusqlite::Result<Own> {
             let last: Option<String> = r.get(6)?;
             let (state, reason) = last.as_deref().and_then(|l| l.split_once('\n')).unwrap_or(("private", ""));
             Ok(Own { id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, url: r.get(3)?, picture: r.get(4)?, changed: r.get(5)?, state: state.into(), reason: reason.into() })

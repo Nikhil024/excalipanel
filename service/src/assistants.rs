@@ -8,6 +8,7 @@ use crate::error::{Error, checked};
 use crate::keys::{Key, Level, NewKey};
 use crate::orgs::read;
 use crate::policy::Access;
+use crate::sql::{OptionalExtension, params};
 use crate::{Service, new_id, print_of, secret};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -17,7 +18,6 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use excalidraw_rs::architecture::Id;
-use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::Digest;
@@ -161,7 +161,7 @@ impl Service {
                 return Err(Error::TooMany);
             }
             // many together don't fill it up either, nor keep others out: those go that were never let in
-            let q = "DELETE FROM assistant_clients WHERE used IS NULL AND id IN (SELECT id FROM assistant_clients WHERE used IS NULL ORDER BY created DESC, id LIMIT -1 OFFSET ?)";
+            let q = "DELETE FROM assistant_clients WHERE used IS NULL AND id IN (SELECT id FROM assistant_clients WHERE used IS NULL ORDER BY created DESC, id LIMIT 9223372036854775807 OFFSET ?)";
             t.execute(q, [NEW - 1])?;
             let id = new_id();
             t.execute("INSERT INTO assistant_clients (id, name, back, origin, created) VALUES (?, ?, ?, ?, ?)", params![id, name, serde_json::to_string(back)?, origin, now])?;

@@ -79,6 +79,16 @@ helps for backups that are somewhere else. To be safe if the NAS itself is stole
 
 **Keep a copy of the key somewhere else.** Without it nobody can ever read the data again, and nobody can help you with that.
 
+## Postgres
+
+**You don't need it.** The file that the data is in is faster, is one program less to look after, and is the only one that can be encrypted. If you want it anyway, such as to look into the data with your own tools: `./excalipanel.sh postgres` makes a backup, starts a Postgres
+that only the server can reach, moves everything there, and compares it. `data/server.db` stays as it was, and you can delete it once you're sure. `./excalipanel.sh file` goes back.
+
+- Its data is in `postgres/data`, and its password in `postgres/password`. Have `backups` copied somewhere else as before, and not `postgres`
+- Everything else stays as it is: `backup`, `rehearse`, `restore`, `update` and `encrypt`, which only encrypts backups then
+- `update` stays with version 16 of Postgres. For a newer one go back to the file, set `POSTGRES_IMAGE=postgres:17` in `.env`, put the folder `postgres` somewhere else, and move again
+- To go back to an older version of the server after an update, run `./excalipanel.sh server go-back` **before** you set `IMAGE` to it. [More about it](postgres.md)
+
 ## Updates
 
 `./excalipanel.sh update`. Before a newer version changes the database it makes a copy, `data/before-<number>.db`. If the new version is no good, go back: set `IMAGE` in
@@ -102,7 +112,7 @@ What was changed since the update is only in the file that it says it put aside.
 
 ## What it's been tried with
 
-`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, editing in a browser, a second person, a new password, taking somebody out, backups, encrypting, a restart, `update` with an image of one's own, and getting
-backups back from before and after it was encrypted. That was on Linux with Docker 29 and an Intel processor.
+`service/tests/by-hand/nas.sh` does this with the real containers and a real browser: setting it up, starting, the certificate, signing in, editing in a browser, a second person, a new password, taking somebody out, backups, encrypting, a restart, `update` with an image of one's own, getting
+backups back from before and after it was encrypted, and moving to Postgres and back. That was on Linux with Docker 29 and an Intel processor.
 
-**Not tried:** a real Synology or QNAP, ARM, `update` with an image from GitHub, going back to a version before, a key on a stick, and all ways from elsewhere. The service on GitHub that builds the image has never run yet.
+**Not tried:** a real Synology or QNAP, ARM, another Postgres than 16, `update` with an image from GitHub, going back to a version before, a key on a stick, and all ways from elsewhere. The service on GitHub that builds the image has never run yet.

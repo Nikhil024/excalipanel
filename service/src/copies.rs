@@ -9,12 +9,12 @@ use crate::orgs::{admin, caller, named};
 use crate::policy::Right;
 use crate::store::add_landscape;
 use crate::Service;
+use crate::sql::{OptionalExtension, params};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted};
-use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -199,7 +199,7 @@ pub struct Both<'a> {
     pub there: &'a str,
 }
 
-fn admins_of_both(t: &rusqlite::Connection, landscape: &str, to: &str, by: Both) -> Result<()> {
+fn admins_of_both(t: &crate::sql::Connection, landscape: &str, to: &str, by: Both) -> Result<()> {
     let c = caller(t, landscape, by.here)?;
     c.check(Right::Manage)?;
     admin(t, &c.organization, by.here)?;
@@ -262,7 +262,7 @@ impl Service {
     /// Another landscape in the same organization with all that's in this one now, as the app makes of a file, but with the teams that own things.
     /// Its past stays behind. Whoever was given something else for this one than for all has the same for the other, so nobody sees more by it.
     pub fn duplicate_landscape(&self, landscape: &str, user: &str, request: &str, name: Option<&str>, seen: Option<u64>) -> Result<Id> {
-        let may = |t: &rusqlite::Connection| -> Result<Id> {
+        let may = |t: &crate::sql::Connection| -> Result<Id> {
             let c = caller(t, landscape, user)?;
             c.check(Right::Export)?;
             admin(t, &c.organization, user)?;

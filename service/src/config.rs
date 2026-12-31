@@ -6,8 +6,10 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// Where the database is.
+    /// Where the database is, and what goes with it.
     pub data: PathBuf,
+    /// Postgres, if the data is there instead of in a file.
+    pub database: Option<crate::sql::Address>,
     pub listen: SocketAddr,
     /// How browsers and the app reach it, without a `/` at the end.
     pub address: String,
@@ -95,7 +97,7 @@ pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&st
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, accounts: false, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
+        Config { data, database: None, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, accounts: false, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -148,6 +150,7 @@ impl Config {
             None => None,
             Some(k) => Some(key_service(&k, get, ca.as_deref())?),
         };
+        let database = get("DATABASE").map(|d| crate::sql::Address::read(&d, ca.as_deref()).map_err(|e| format!("EXCALIPANEL_DATABASE: {e}"))).transpose()?;
         let key_grace = match get("KEY_GRACE") {
             None => GRACE,
             Some(m) => std::time::Duration::from_secs(60 * m.parse::<u64>().ok().filter(|m| *m <= 7 * 24 * 60).ok_or("EXCALIPANEL_KEY_GRACE is in minutes, a week at most")?),
@@ -184,6 +187,7 @@ impl Config {
             ai,
             look: std::time::Duration::from_secs(60),
             data: get("DATA").unwrap_or("data".into()).into(),
+            database,
             listen: listen.parse().map_err(|_| format!("EXCALIPANEL_LISTEN has to be like 127.0.0.1:8080, and {listen} isn't"))?,
             address: address.trim_end_matches('/').into(),
             accounts: match get("ACCOUNTS").as_deref() {
