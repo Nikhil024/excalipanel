@@ -16,6 +16,16 @@ public final class ObjectsListQuery extends Thing {
         return this;
     }
 
+    /** Where it runs, for nodes and what's on them. */
+    public String environment() {
+        return read("environment", String.class);
+    }
+
+    public ObjectsListQuery environment(String value) {
+        put("environment", value);
+        return this;
+    }
+
     public Boolean external() {
         return read("external", Boolean.class);
     }
@@ -55,6 +65,16 @@ public final class ObjectsListQuery extends Thing {
         return this;
     }
 
+    /** What it's an instance of. */
+    public String of() {
+        return read("of", String.class);
+    }
+
+    public ObjectsListQuery of(String value) {
+        put("of", value);
+        return this;
+    }
+
     /** What it's directly in. */
     public String parent() {
         return read("parent", String.class);
@@ -71,6 +91,16 @@ public final class ObjectsListQuery extends Thing {
 
     public ObjectsListQuery status(Status value) {
         put("status", value);
+        return this;
+    }
+
+    /** What kind of an app, a store, code or a node it is. */
+    public Subtype subtype() {
+        return read("subtype", Subtype.class);
+    }
+
+    public ObjectsListQuery subtype(Subtype value) {
+        put("subtype", value);
         return this;
     }
 

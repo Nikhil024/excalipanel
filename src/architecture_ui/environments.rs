@@ -27,8 +27,11 @@ pub struct Environments {
     /// Only those that are missing somewhere.
     pub missing: bool,
     search: String,
-    made: Option<(Arc<Graph>, Option<Id>, Arc<Vec<Compared>>)>,
+    made: Option<Made>,
 }
+
+/// What was compared last, for which state of the model and which domain.
+type Made = (Arc<Graph>, Option<Id>, Arc<Vec<Compared>>);
 
 /// What's asked for a new environment.
 #[derive(Clone, Debug)]

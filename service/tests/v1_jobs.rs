@@ -493,9 +493,9 @@ fn landscapes_are_exported() {
     p.s.pass(60_000);
     // what makes no sense
     for (body, status) in [
-        (json!({}), 400), (json!({ "format": "word" }), 400), (json!({ "format": "json", "schemaVersion": 2 }), 400), (json!({ "format": "pdf", "schemaVersion": 1 }), 400), (json!({ "format": "json", "paper": "a4" }), 400),
+        (json!({}), 400), (json!({ "format": "word" }), 400), (json!({ "format": "json", "schemaVersion": 3 }), 400), (json!({ "format": "json", "schemaVersion": 0 }), 400), (json!({ "format": "pdf", "schemaVersion": 1 }), 400), (json!({ "format": "json", "paper": "a4" }), 400),
         (json!({ "format": "json", "object": "shop", "diagram": "business" }), 400), (json!({ "format": "excalipanel", "draft": "try" }), 400), (json!({ "format": "json", "draft": "try", "version": "v1" }), 400), (json!({ "format": "json", "colour": 1 }), 400),
-        (json!({ "format": "json", "object": "nothing" }), 404), (json!({ "format": "json", "draft": "nothing" }), 404), (json!({ "format": "json", "version": "nothing" }), 404),
+        (json!({ "format": "json", "schemaVersion": 2 }), 202), (json!({ "format": "json", "object": "nothing" }), 404), (json!({ "format": "json", "draft": "nothing" }), 404), (json!({ "format": "json", "version": "nothing" }), 404),
     ] {
         assert_eq!(p.begin("/exports", body.clone()).status, status, "{body}");
     }
@@ -520,6 +520,15 @@ fn diagrams_are_drawn_as_the_app_draws_them() {
     let whole = as_text(p.made(at, json!({ "format": "svg", "width": 900, "flow": "flow-order" })).0);
     let way = as_text(p.made(at, json!({ "format": "svg", "width": 900, "flow": "flow-order", "path": "o4b" })).0);
     assert!(whole == flow(None) && way == flow(Some("o4b")) && whole != way && whole != plain);
+    // a flow by itself, and a key for what's on the diagram
+    let f = &m.flows["flow-order"];
+    for (how, told) in [("dynamic", dynamic::Told::Dynamic), ("sequence", dynamic::Told::Sequence)] {
+        let own = picture::svg(&dynamic::told(&m, f, told, &Default::default()).unwrap(), &Look { width: 900.0, ..Default::default() }).unwrap();
+        assert!(as_text(p.made(at, json!({ "format": "svg", "width": 900, "flow": "flow-order", "flowAs": how })).0) == own, "{how}");
+    }
+    assert_eq!((p.begin(at, json!({ "flowAs": "dynamic" })).status, p.begin(at, json!({ "flow": "flow-order", "flowAs": "dynamic", "key": true })).status), (400, 400));
+    let keyed = picture::svg(&scene(Shown { key: true, ..Default::default() }), &Look { width: 900.0, ..Default::default() }).unwrap();
+    assert!(as_text(p.made(at, json!({ "format": "svg", "width": 900, "key": true })).0) == keyed && keyed != plain);
     // filters. What's hidden is in no part of the file
     let overlay = Overlay { focus: [tag("t-critical")].into(), hide: [tag("t-personal")].into(), ..Default::default() };
     let own = picture::svg(&scene(Shown { overlay, ..Default::default() }), &Look { width: 900.0, ..Default::default() }).unwrap();

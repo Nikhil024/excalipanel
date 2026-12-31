@@ -16,6 +16,15 @@ public final class ObjectFields extends Thing {
         return this;
     }
 
+    public Long count() {
+        return read("count", Long.class);
+    }
+
+    public ObjectFields count(Long value) {
+        put("count", value);
+        return this;
+    }
+
     public String description() {
         return read("description", String.class);
     }
@@ -139,6 +148,15 @@ public final class ObjectFields extends Thing {
 
     public ObjectFields status(Status value) {
         put("status", value);
+        return this;
+    }
+
+    public Subtype subtype() {
+        return read("subtype", Subtype.class);
+    }
+
+    public ObjectFields subtype(Subtype value) {
+        put("subtype", value);
         return this;
     }
 

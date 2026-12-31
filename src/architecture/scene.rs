@@ -489,7 +489,9 @@ fn details(m: &Model, files: &Files, o: &Object, has_inside: bool, r: &Element, 
     let form = of.subtype.map(|s| forms::form(s, [r.x, r.y, r.width, r.height], curve)).unwrap_or_default();
     if !frame {
         let caption = if o.caption.trim().is_empty() { &of.caption } else { &o.caption };
-        let inner = inner - form.sides[0] - form.sides[1];
+        // it's in the middle, so what takes room at one side takes it at both
+        let taken = form.sides[0].max(form.sides[1]);
+        let inner = if taken > 0.0 { (r.width - 2.0 * (taken + 4.0)).max(20.0) } else { inner };
         let y = name.y + name.height;
         let kind = text_at("type", &cut(&type_line(m, o), 13.0, inner, 1), 13.0, FAINT, &|w, _| [mid - w / 2.0, y + 1.0]);
         let y = kind.y + kind.height + 3.0;

@@ -1,6 +1,6 @@
 //! What's worth a look in how a landscape is put together, for programs that check it, such as in a pipeline.
 
-use super::{Answer, Operation, op};
+use super::{Operation, op};
 use crate::error::{Error, Result};
 use axum::http::Method;
 use excalidraw_rs::architecture::findings::{self, Rule, Severity};

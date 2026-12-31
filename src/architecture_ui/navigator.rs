@@ -360,7 +360,7 @@ impl App {
             if item(ui, t("arch.compare", "Compare environments"), "") {
                 self.show_environments(Some(&l.id));
             }
-            let Some(m) = self.session().map(|s| s.model().clone()) else { return None };
+            let m = self.session().map(|s| s.model().clone())?;
             if edit && item(ui, t("arch.rename", "Rename"), "") {
                 out = Some(Wanted::Rename(l.kind, l.id.clone(), l.name.clone()));
             }
