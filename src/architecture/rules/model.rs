@@ -210,7 +210,9 @@ impl<'a> Looker<'a> {
                 for (id, (mut who, connections)) in by {
                     who.extend(chain(m, id).last().filter(|o| o.kind == ObjectKind::System && o.id != id).map(|o| o.id.as_str()));
                     if who.len() > *most as usize {
-                        let names: Vec<String> = who.iter().take(5).map(|w| self.name(w)).collect();
+                        let mut names: Vec<String> = who.iter().map(|w| self.name(w)).collect();
+                        names.sort();
+                        names.truncate(5);
                         let v = [("name", self.name(id)), ("n", who.len().to_string()), ("most", most.to_string()), ("who", names.join(", "))];
                         let objects = std::iter::once(id).chain(who.iter().copied()).map(Id::from).collect();
                         out.push(Broken { key: id.into(), text: text("arch.breach_shared", "“{name}” is used by {n} systems, and {most} may: {who}", &v), objects, connections });

@@ -460,7 +460,9 @@ impl<'a> Reader<'a, '_> {
             all.push(p);
         }
         let bare = |l: &[Place]| l.iter().map(|p| (p.repository.clone(), p.branch.clone(), p.path.clone(), p.line)).collect::<Vec<_>>();
-        (bare(was) != bare(&all)).then(|| inner(&all))
+        // those in a repository that's gone aren't written, and stay
+        let (known, gone): (Vec<Place>, Vec<Place>) = was.iter().cloned().partition(|p| self.m.landscape.code.repositories.contains_key(&p.repository));
+        (bare(&known) != bare(&all)).then(|| inner(&[all, gone].concat()))
     }
 
     // ------------------------------------------------------------------------- what's of the whole

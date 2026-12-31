@@ -306,8 +306,10 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn places(&self, f: &mut Fields, l: &[Place]) {
+    fn places(&self, f: &mut Fields, places: &[Place]) {
         let all = &self.m.landscape.code.repositories;
+        let l: Vec<&Place> = places.iter().filter(|p| all.contains_key(&p.repository)).collect();
+        self.omit("places in repositories that are gone", places.len() - l.len());
         let one = |p: &Place| {
             let plain = p.branch.is_empty() && !p.path.is_empty() && all.len() == 1 && all.contains_key(&p.repository);
             if plain && crate::architecture::code::typed(&p.told()).is_some_and(|t| t == (p.path.clone(), p.line)) {
@@ -320,10 +322,10 @@ impl<'a> Writer<'a> {
             f.extend(p.line.map(|l| ("line".to_string(), whole(l))));
             Y::Map(f)
         };
-        match l {
+        match &l[..] {
             [] => {}
             [p] if matches!(one(p), Y::Text(_)) => f.push(("at".into(), one(p))),
-            l => f.push(("at".into(), Y::List(l.iter().map(one).collect()))),
+            l => f.push(("at".into(), Y::List(l.iter().map(|p| one(p)).collect()))),
         }
     }
 
@@ -678,11 +680,14 @@ impl<'a> Writer<'a> {
                 f.push(("kind".into(), Y::text(what.id())));
                 f.extend(l.into_iter().filter(|(k, _)| k != "kind"));
             }
-            let there = |k: &str| what.is_of_code() || self.m.connections.contains_key(k) || self.m.objects.contains_key(k);
-            let except: Vec<Y> = r.except.iter().filter(|e| there(e.0)).map(|(k, e)| {
+            // a rule about files has no use for those of things, which can be there if it was about these before
+            let there = |k: &str| what.is_of_code() != (self.m.connections.contains_key(k) || self.m.objects.contains_key(k));
+            let mut except: Vec<(String, String)> = r.except.iter().filter(|e| there(e.0)).map(|(k, e)| {
                 let of = if self.m.connections.contains_key(k) { Some(self.line_ref(k)).filter(|s| self.names.either(s) == Found::One(k.clone())).unwrap_or_else(|| self.by_id(k)) } else if self.m.objects.contains_key(k) { self.object_ref(k, None) } else { k.clone() };
-                Y::Map(vec![("what".into(), Y::text(of)), ("because".into(), Y::text(self.say(&e.reason)))])
+                (of, self.say(&e.reason))
             }).collect();
+            except.sort();
+            let except: Vec<Y> = except.into_iter().map(|(of, why)| Y::Map(vec![("what".into(), Y::text(of)), ("because".into(), Y::text(why))])).collect();
             if !except.is_empty() {
                 f.push(("except".into(), Y::List(except)));
             }

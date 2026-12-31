@@ -311,6 +311,9 @@ fn it_is_said_what_runs_where() {
     drop_in(&mut h, "Instance", "API", to);
     let api = instances(&h, "API");
     assert_eq!((api.len(), api[0].name.as_str(), api[0].parent.as_ref()), (1, "API", Some(&node(&h, "Cluster", "Live").id)));
+    // the whole tree is in sight without these
+    h.state_mut().prefs.skip_first_steps = true;
+    h.run_steps(3);
     let (from, to) = (in_tree(&h, "Website"), at_node(&h, "Cluster", 0.5, 0.9));
     drag(&mut h, from, to);
     h.run_steps(3);

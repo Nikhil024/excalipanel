@@ -142,7 +142,7 @@ impl<'a> Reader<'a, '_> {
         if gone != Gone::Keep {
             let mut more = rules.clone();
             if whole("rules") {
-                self.m.landscape.rules.iter().filter(|(id, r)| !self.from.contains_key(*id) && !r.is_adrift(self.m)).for_each(|(id, _)| drop(more.insert(id.clone(), Value::Null)));
+                self.m.landscape.rules.iter().filter(|(id, r)| !self.from.contains_key(*id) && r.what().is_some() && !r.is_adrift(self.m)).for_each(|(id, _)| drop(more.insert(id.clone(), Value::Null)));
             }
             rules = more;
         }
@@ -778,13 +778,13 @@ impl<'a> Reader<'a, '_> {
                         self.wrong(&e, "An exception says `what` it's about, and `because` of what.");
                         continue;
                     };
-                    let key = if of_code { Some(s) } else { self.refer(&e, &s, names.either(&s)) };
+                    let key = if of_code { Some(s) } else { self.refer(&e, &s, match names.either(&s) { Found::None => names.groups.find(&s, None), f => f }) };
                     let Some(key) = key else { continue };
                     let was = r.except.get(&key).filter(|w| w.reason == reason || redacted(&w.reason) == reason).cloned();
                     now.insert(key, was.unwrap_or(Except { reason, author: String::new(), time: self.time, extra: Map::new() }));
                 }
                 // what's gone isn't written, so nobody took it away
-                let gone = |k: &String| !of_code && !self.m.objects.contains_key(k) && !self.m.connections.contains_key(k);
+                let gone = |k: &String| of_code == (self.m.objects.contains_key(k) || self.m.connections.contains_key(k));
                 now.extend(std::mem::take(&mut r.except).into_iter().filter(|(k, _)| gone(k)));
                 r.except = now;
             }
@@ -898,7 +898,7 @@ impl<'a> Reader<'a, '_> {
                 self.commands.push(Command::Patch { kind: Kind::Landscape, id: m.landscape.id.clone(), fields: Map::from_iter([("code".to_string(), json!({ "repositories": old }))]) });
             }
         }
-        for r in m.landscape.rules.iter().filter(|r| rules && new(r.0) && !r.1.is_adrift(m)).map(|r| r.1) {
+        for r in m.landscape.rules.iter().filter(|r| rules && new(r.0) && r.1.what().is_some() && !r.1.is_adrift(m)).map(|r| r.1) {
             self.out.rows.push(Row { path: String::new(), kind: Kind::Landscape, name: format!("Rule {}", r.name), action: Action::Gone });
         }
     }

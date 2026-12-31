@@ -439,9 +439,8 @@
     },
     "ruleCheck": {
       "type": "object",
-      "description": "What's checked. code.md has the kinds with what each of them says. One that isn't known is kept and not checked.",
+      "description": "What's checked. `kind` says which way, and code.md has these with what each of them says. One that isn't known is kept and not checked.",
       "required": ["kind"],
-      "properties": { "kind": { "type": "string" } },
       "additionalProperties": true
     },
     "checks": {
