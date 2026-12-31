@@ -20,8 +20,10 @@ own() { if [ "$(id -u)" = 0 ]; then . ./.env; chown -hR "$PUID:$PGID" "$@"; fi; 
 # a new file, made where no container can put something in its way, and then put into its place at once
 fresh() { mktemp ./.new.XXXXXXXX; }
 secret() { head -c 32 /dev/urandom | base64 | tr -d '/+=\n'; }
-compose() { docker compose "$@"; }
-up() { compose up -d --wait --wait-timeout 120 || { compose logs --no-color --tail 5 excalipanel dex caddy >&2; fail "It didn't start. The lines above say why."; }; }
+# who was set up before the server had accounts of its own has Dex say who somebody is
+with_dex() { [ -e .env ] && ! grep -q '^ISSUER=' .env; }
+compose() { if with_dex; then docker compose --profile dex "$@"; else docker compose "$@"; fi; }
+up() { compose up -d --wait --wait-timeout 120 || { compose logs --no-color --tail 5 >&2; fail "It didn't start. The lines above say why."; }; }
 server() { compose run --rm --no-deps -T excalipanel excalipanel-server "$@"; }
 # what would mean something else in the files that it's put into
 plain() { case $1 in *[\'\"\\\`\$\|\#]*) fail "$1 has a quote or something else in it that can't be used here";; esac; }
@@ -50,7 +52,7 @@ write_dex() {
 one_of() { M="$1" awk -F'|' '$1 == ENVIRON["M"]' ./people; }
 all_but() { M="$1" awk -F'|' '$1 != ENVIRON["M"]' ./people; }
 
-add_person() {
+ask_person() {
   ask EMAIL "Mail address, which is also what they sign in with" ""
   EMAIL=$(printf '%s' "$EMAIL" | tr 'A-Z' 'a-z')
   ask WHO "Name" "${EMAIL%%@*}"
@@ -61,6 +63,18 @@ add_person() {
     stty -echo; printf 'Password, 10 letters at least: '; read -r PASSWORD; stty echo; say
   fi
   [ ${#PASSWORD} -ge 10 ] || fail "That's too short."
+}
+
+# an account that the server keeps, or another password for it. That's given by the way in, as others can see how a program was called
+add_account() {
+  if ! server accounts | cut -d' ' -f1 | grep -qxF "$EMAIL"; then server person "$EMAIL" "$WHO" > /dev/null; fi
+  printf '%s\n' "$PASSWORD" | server set-password "$EMAIL" > /dev/null || fail "Take another password. Nothing else was changed."
+  # they could have been taken out before
+  server with "$EMAIL" > /dev/null
+}
+
+# the same with Dex, which has them in ./people
+add_to_dex() {
   # given by the way in, as others can see how a program was called
   hash=$(printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | docker run --rm -i caddy:2 caddy hash-password --algorithm bcrypt 2>/dev/null | tail -n 1)
   case $hash in '$2'*) ;; *) fail "The password couldn't be kept.";; esac
@@ -87,18 +101,20 @@ setup)
   case $PORT in ''|*[!0-9]*) fail "$PORT isn't a port";; esac
   say "Now you, who looks after it."
   # nothing is there until all of it is, so that it can be begun again
-  trap 'rm -f .env .new.* people' EXIT
-  add_person
-  mkdir -p data backups caddy certificate dex key
+  trap 'rm -f .env .new.*' EXIT
+  ask_person
+  mkdir -p data backups caddy certificate key
   new=$(fresh)
   {
-    say "NAME=$NAME"; say "PORT=$PORT"; say "PLACE='$PLACE'"; say "PUID=${PUID:-$(id -u)}"; say "PGID=${PGID:-$(id -g)}"; say "CLIENT_SECRET=$(secret)"; say "TZ=${TZ:-UTC}"
+    say "NAME=$NAME"; say "PORT=$PORT"; say "PLACE='$PLACE'"; say "PUID=${PUID:-$(id -u)}"; say "PGID=${PGID:-$(id -g)}"; say "TZ=${TZ:-UTC}"
     say "OPERATORS=$EMAIL"; say "FOUNDERS=$EMAIL"
+    say "# who people sign in with: accounts that this server keeps. For another provider set ISSUER, CLIENT, CLIENT_SECRET and PROVIDER"
+    say "ACCOUNTS=yes"; say "ISSUER="; say "CLIENT="
     [ -z "${IMAGE:-}" ] || say "IMAGE=$IMAGE"
   } > "$new"
   mv "$new" .env
-  write_dex
-  own data backups caddy certificate dex key
+  own data backups caddy certificate key
+  add_account
   trap - EXIT
   say; say "Ready. Go on with:  ./excalipanel.sh start"
   ;;
@@ -112,9 +128,31 @@ start)
   say "Browsers and the app trust it once excalipanel-certificate.crt, which is in this folder, is known to each computer. How is in docs/architecture/nas.md."
   ;;
 stop) compose down ;;
-person) add_person; write_dex; compose restart dex; say "$WHO can sign in as $EMAIL. Invite them on the page of your organization." ;;
+person)
+  . ./.env
+  if with_dex; then ask_person; add_to_dex; write_dex; compose restart dex
+  elif [ "${ACCOUNTS:-no}" = yes ]; then ask_person; add_account
+  else fail "People sign in with $ISSUER, so that's where they get an account."; fi
+  say "$WHO can sign in as $EMAIL. Invite them on the page of your organization."
+  ;;
+accounts)
+  with_dex || fail "There's nothing to change: Dex isn't used."
+  mkdir -p backups
+  # the way back, if it's needed
+  server backup "/backups/before-accounts-$(date +%Y-%m-%d-%H%M%S).db"
+  compose stop excalipanel dex
+  new=$(fresh); { cat .env; say "ACCOUNTS=yes"; say "ISSUER="; say "CLIENT="; } > "$new"
+  cp .env "$new.old"; own "$new"; mv "$new" .env
+  if ! said=$(server accounts-from-provider); then mv "$new.old" .env; up; fail "It didn't work, and all is as it was."; fi
+  rm -f "$new.old"
+  docker compose --profile dex rm -sf dex > /dev/null 2>&1 || true
+  up
+  say "$said"
+  say "Pass each address on to whom it's for. Dex isn't needed any more, and nor are the folder dex and the file people."
+  ;;
 remove)
   [ -n "${2:-}" ] || fail "Whom? ./excalipanel.sh remove ann@example.com"
+  if ! with_dex; then server without "$2"; exit; fi
   [ -n "$(one_of "$2")" ] || fail "$2 isn't there"
   new=$(fresh); all_but "$2" > "$new"; mv "$new" ./people
   write_dex; compose restart dex
@@ -152,6 +190,7 @@ server) shift; server "$@" ;;
                 restart     also after a stick with the key was put in
                 person      somebody else who can sign in, or a new password for somebody
                 remove <address>
+                accounts    if you've had it for longer: does without Dex, and everybody keeps what they have
                 encrypt     encrypts all data, with a key in the folder key
                 backup      one more, besides that of each day
                 rehearse    gets everything back from the newest backup, only to see that it works

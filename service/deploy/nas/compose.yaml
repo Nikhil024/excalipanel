@@ -18,9 +18,11 @@ services:
       EXCALIPANEL_LISTEN: 0.0.0.0:8080
       EXCALIPANEL_DATA: /data
       EXCALIPANEL_BACKUPS: /backups
-      EXCALIPANEL_ISSUER: ${ISSUER:-https://${NAME}:${PORT}/dex}
-      EXCALIPANEL_CLIENT: ${CLIENT:-excalipanel}
-      EXCALIPANEL_CLIENT_SECRET: ${CLIENT_SECRET}
+      # accounts with a password that this server keeps, or somebody else who says who people are
+      EXCALIPANEL_ACCOUNTS: ${ACCOUNTS:-no}
+      EXCALIPANEL_ISSUER: ${ISSUER-https://${NAME}:${PORT}/dex}
+      EXCALIPANEL_CLIENT: ${CLIENT-excalipanel}
+      EXCALIPANEL_CLIENT_SECRET: ${CLIENT_SECRET:-}
       EXCALIPANEL_PROVIDER: ${PROVIDER:-your account at home}
       EXCALIPANEL_CA: ${CA:-/certificate/root.crt}
       EXCALIPANEL_OPERATORS: ${OPERATORS}
@@ -74,8 +76,9 @@ services:
         aliases: ["${NAME}"]
 
   dex:
-    # says who somebody is. Not needed if ISSUER is somebody else, such as Google
+    # says who somebody is, for those who set this up before the server had accounts of its own. ./excalipanel.sh accounts does without it
     image: dexidp/dex:v2.45.1
+    profiles: [dex]
     user: "${PUID}:${PGID}"
     restart: unless-stopped
     cap_drop: [ALL]

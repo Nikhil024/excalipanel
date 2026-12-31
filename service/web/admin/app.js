@@ -225,18 +225,26 @@ function alone(title, ...inside) {
   m.replaceChildren(h('h1', {}, title), ...inside.flat(9).filter(Boolean));
 }
 
+/** Something that isn't known yet. It's put in once it is. */
+function soon(p) {
+  const at = h('div', {});
+  p.then(e => at.replaceChildren(e));
+  return at;
+}
+
 const signInAt = other => '/sign-in?' + (other ? 'other=1&' : '') + 'next=' + encodeURIComponent(location.pathname + location.search);
 
 function signIn() {
   document.getElementById('top').replaceChildren();
-  if (!about.provider && !about.sso) {
+  if (!about.provider && !about.sso && !about.accounts) {
     return alone('Nobody can sign in here yet', h('p', {}, 'Whoever runs this server has to say first who people sign in with. How that’s done is in its README.'));
   }
   const invited = location.pathname.startsWith('/invitations/'), asked = location.pathname.startsWith('/assistants/');
   alone(invited ? 'You’re invited' : 'Excalipanel',
-    h('p', {}, asked ? 'An assistant wants to work with your landscapes. Sign in, and then decide what it may do.' : invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
-    about.sso ? chooseHow() : h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
-    h('p', { class: 'weak' }, 'No account is made here. ' + (about.sso ? 'Whoever knows you there' : about.provider) + ' tells this server your name and your mail address, and nothing else.'));
+    h('p', {}, asked ? 'An assistant wants to work with your landscapes. Sign in, and then decide what it may do.' : invited && about.accounts ? 'If you have an account here, sign in with the address that the invitation was sent to. If not, make one below. Then you can accept it.' : invited ? 'Sign in with the address that the invitation was sent to. Then you can accept it.' : 'Architecture diagrams that a team works on together. Sign in to get to your organizations.'),
+    about.sso || about.accounts ? chooseHow() : h('p', {}, h('a', { class: 'button main', href: signInAt() }, `Sign in with ${about.provider}`)),
+    invited && about.accounts && soon(invitedPart()),
+    (about.provider || about.sso) && h('p', { class: 'weak' }, (about.accounts ? 'With the other ways no account is made here. ' : 'No account is made here. ') + (about.sso ? 'Whoever knows you there' : about.provider) + ' tells this server your name and your mail address, and nothing else.'));
 }
 
 /** Somebody is in an organization, but has to say so once more by its single sign-on. */
@@ -719,8 +727,9 @@ const within = t => /^[A-Z][a-z]+ \d/.test(t) ? t : t.toLowerCase();
 async function account() {
   const all = await get('/sessions');
   const name = h('input', { value: me.name, required: true, maxLength: 80 });
-  show('You', h('h1', {}, me.name), h('p', { class: 'weak' }, me.email + ', as your identity provider told. To change it, change it there and sign in again.'),
+  show('You', h('h1', {}, me.name), h('p', { class: 'weak' }, me.email + (about.account ? '. If that changes, tell whoever runs this server.' : ', as your identity provider told. To change it, change it there and sign in again.')),
     section('Name', form(async () => { await api('PATCH', '/me', { name: name.value }); await start(); say('Saved'); }, h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field('How others see you', name)), h('button', {}, 'Save')))),
+    about.account && changePasswordPart(),
     about.mail && section('Mail', check('Write to me about comments', me.preferences.mail !== false,
       'When somebody mentions you, answers you or resolves what you said, and you haven’t seen it in the app within a minute.', async on => {
         try {
@@ -743,6 +752,7 @@ async function render() {
   const [, first, id, part = ''] = location.pathname.split('/');
   try {
     if (first === 'reference') return await reference();
+    if (first === 'sign-in' && id === 'password') return await passwordPage();
     if (first === 'sign-in') return alone('How do you like to sign in?', location.search.includes('app=') && h('p', {}, 'Excalipanel on your computer waits for you.'), chooseHow());
     if (!me) return signIn();
     me = await get('/me');

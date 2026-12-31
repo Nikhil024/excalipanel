@@ -119,6 +119,7 @@ impl Service {
         let c = &self.config;
         let (server, own) = ("whoever runs the server", "an admin of the organization");
         let mut out = vec![];
+        // with accounts that are kept here nobody else gets anything for that
         if let Some(p) = &c.provider {
             out.push(Other { who: host(&p.issuer), what: "Names and mail addresses of people, and when they sign in. It has their passwords, which this server never sees", why: "Signing in", chosen: server });
         }

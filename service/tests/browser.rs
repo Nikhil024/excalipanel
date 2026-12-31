@@ -169,3 +169,23 @@ fn pages_of_the_server() {
     }
     assert!(r.status().unwrap().success(), "see above");
 }
+
+/// The pages about accounts that are kept here.
+#[test]
+#[ignore = "needs node and playwright"]
+fn accounts_in_a_browser() {
+    let s = Server::with(folder("accounts-in-a-browser"), |c| {
+        c.provider = None;
+        c.accounts = true;
+        c.operators = vec!["olga@example.com".into()];
+    });
+    s.time.store(excalidraw_rs::model::now_ms(), std::sync::atomic::Ordering::SeqCst);
+    let file = s.data.join("input.json");
+    std::fs::write(&file, json!({ "address": s.address, "first": s.s.first_account().unwrap() }).to_string()).unwrap();
+    let mut r = Run::new("node");
+    r.arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/browser/accounts.cjs")).arg(&file);
+    if let Some(s) = std::env::var_os("EXCALIPANEL_SHOTS") {
+        r.arg(s);
+    }
+    assert!(r.status().unwrap().success(), "see above");
+}

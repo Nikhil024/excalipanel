@@ -23,6 +23,15 @@ const HELP: &str = "excalipanel-server: shared landscapes for Excalipanel
   excalipanel-server make-admin <organization> <address>
                                               makes a member an admin, if there's none left who gets in
 
+  For accounts that are kept here, which docs/architecture/accounts.md explains:
+
+  excalipanel-server accounts                 lists them
+  excalipanel-server person <address> <name>  makes one, and gives the address to choose its password with
+  excalipanel-server new-password <address>   gives such an address again, to somebody who forgot it
+  excalipanel-server set-password <address>   takes the password from the standard input instead
+  excalipanel-server without <address>        turns one off, and ends what's open with it. with <address> turns it on again
+  excalipanel-server accounts-from-provider   gives everybody who came in by the identity provider an account, with all they have
+
   With the server stopped:
 
   excalipanel-server go-back <file>           puts a copy into the place of the database, after an update that didn't work out, or if it's
@@ -48,6 +57,12 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1);
     }
+}
+
+/// The account with an address.
+fn whose(s: &Service, email: &str) -> Result<String, String> {
+    let all = s.accounts().map_err(|e| e.to_string())?;
+    all.into_iter().find(|a| a.email == email.trim().to_lowercase()).map(|a| a.user).ok_or_else(|| format!("{email} has no account here"))
 }
 
 fn run(args: &[&str]) -> Result<(), String> {
@@ -111,6 +126,43 @@ fn run(args: &[&str]) -> Result<(), String> {
         ["make-admin", organization, email] => {
             service()?.make_admin(organization, email).map_err(said)?;
             println!("{email} is an admin now.");
+            Ok(())
+        }
+        ["accounts"] => {
+            for a in service()?.accounts().map_err(said)? {
+                println!("{}  {}{}", a.email, a.name, if a.off { ", turned off" } else if a.ready { "" } else { ", has no password yet" });
+            }
+            Ok(())
+        }
+        ["person", email, name] => {
+            let link = service()?.add_account(email, name, true).map_err(said)?.unwrap_or_default();
+            println!("{name} can choose a password here, once and within three days:\n\n  {link}\n");
+            Ok(())
+        }
+        ["new-password", email] => {
+            let s = service()?;
+            let link = s.renew_account(&whose(&s, email)?, true).map_err(said)?.unwrap_or_default();
+            println!("Another password can be chosen here, once and within three days:\n\n  {link}\n");
+            Ok(())
+        }
+        ["set-password", email] => {
+            // not as an argument, which others on the same computer can see
+            let mut p = String::new();
+            std::io::stdin().read_line(&mut p).map_err(|e| e.to_string())?;
+            service()?.set_password(email, p.trim_end_matches(['\r', '\n'])).map_err(said)?;
+            println!("{email} has this password from now on.");
+            Ok(())
+        }
+        [on @ ("with" | "without"), email] => {
+            let s = service()?;
+            s.turn_account(&whose(&s, email)?, *on == "without").map_err(said)?;
+            println!("{email} {}.", if *on == "with" { "gets in again" } else { "doesn't get in any more" });
+            Ok(())
+        }
+        ["accounts-from-provider"] => {
+            let all = service()?.accounts_from_provider().map_err(said)?;
+            println!("{} people have an account here from now on, with all they had. Each can choose a password at their address, once and within three days:\n", all.len());
+            all.iter().for_each(|(email, link)| println!("  {email}\n  {link}\n"));
             Ok(())
         }
         ["go-back", file] => {
@@ -196,9 +248,18 @@ async fn serve(c: Config) -> Result<(), String> {
         _ => {}
     }
     println!("Listening on {listen} for {address}. Data is in {}", s.store.path.display());
-    match provider {
-        Some(p) => println!("People sign in with {p:?}"),
-        None => println!("Nobody can sign in, as EXCALIPANEL_ISSUER and EXCALIPANEL_CLIENT aren't set"),
+    if let Some(p) = provider {
+        println!("People sign in with {p:?}");
+    }
+    if s.config.accounts {
+        println!("People sign in with an account that's kept here");
+        match s.locked().is_none().then(|| s.first_account()).transpose().map_err(|e| e.to_string())?.flatten() {
+            Some(link) => println!("Nobody has been here yet. {} can choose a password here, once and within three days:\n\n  {link}\n", s.config.operators[0]),
+            None if s.config.operators.is_empty() => println!("Set EXCALIPANEL_OPERATORS to your mail address, to be the first one"),
+            None => {}
+        }
+    } else if s.identity.provider().is_none() {
+        println!("Nobody can sign in, as EXCALIPANEL_ISSUER and EXCALIPANEL_CLIENT aren't set, and EXCALIPANEL_ACCOUNTS is no");
     }
     tokio::spawn(jobs::run(s.clone()));
     let (done, ending) = (s.clone(), s.clone());

@@ -141,7 +141,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["joinable", "*"]) => Do("request.made"),
         ("DELETE", ["joinable", "*"]) => Do("request.withdrawn"),
         // what operators of the server do isn't an organization's
-        (_, ["proposals" | "operations" | "releases", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
+        (_, ["accounts" | "proposals" | "operations" | "releases", ..]) | ("DELETE", ["technologies", "*"]) => Skip,
 
         ("POST", ["organizations"]) => Do("organization.created"),
         ("PATCH", ["organizations", "*"]) => Do("organization.changed"),
@@ -430,10 +430,10 @@ pub(crate) fn arrived(t: &Connection, organization: &str, user: &str, landscape:
 pub(crate) fn signed_in(t: &Connection, user: &str, only: Option<&str>, device: &str, now: i64) -> Result<()> {
     let r = request::now();
     let address = r.map(|r| r.address.clone()).unwrap_or_default();
-    let (name, email): (String, String) = t.query_row("SELECT name, email FROM users WHERE id = ?", [user], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let (name, email, here): (String, String, bool) = t.query_row("SELECT name, email, issuer = ? FROM users WHERE id = ?", [crate::accounts::HERE, user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     let all: Vec<Id> = t.prepare_cached("SELECT organization FROM members WHERE user = ?1 AND (?2 IS NULL OR organization = ?2)")?.query_map(params![user, only], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     for o in all {
-        let mut details = Map::from_iter([("device".into(), json!(device)), ("with".into(), json!(if only.is_some() { "single-sign-on" } else { "password-provider" }))]);
+        let mut details = Map::from_iter([("device".into(), json!(device)), ("with".into(), json!(if only.is_some() { "single-sign-on" } else if here { "password" } else { "password-provider" }))]);
         if only.is_none() && crate::sso::is_required(t, &o)? {
             // either they get no further there, or they're the one who may without it
             details.insert("singleSignOnMissing".into(), json!(true));

@@ -13,6 +13,8 @@ pub struct Config {
     pub address: String,
     /// Who people sign in with. Without one nobody can.
     pub provider: Option<Provider>,
+    /// Whether people can have accounts that are kept here, with a password.
+    pub accounts: bool,
     /// Addresses of those who may make organizations. Empty for anybody who can sign in.
     pub founders: Vec<String>,
     pub backups: Option<PathBuf>,
@@ -93,7 +95,7 @@ pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&st
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
+        Config { data, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, accounts: false, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -184,6 +186,13 @@ impl Config {
             data: get("DATA").unwrap_or("data".into()).into(),
             listen: listen.parse().map_err(|_| format!("EXCALIPANEL_LISTEN has to be like 127.0.0.1:8080, and {listen} isn't"))?,
             address: address.trim_end_matches('/').into(),
+            accounts: match get("ACCOUNTS").as_deref() {
+                // somebody has to get in somehow
+                None => provider.is_none(),
+                Some("yes") => true,
+                Some("no") => false,
+                _ => return Err("EXCALIPANEL_ACCOUNTS is yes or no".into()),
+            },
             provider,
             founders: people("FOUNDERS"),
             operators: people("OPERATORS"),

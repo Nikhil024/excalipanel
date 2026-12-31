@@ -13,8 +13,8 @@ function chooseHow() {
   }, h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field('Your mail address at work', email)), h('button', {}, 'Continue')));
   const usual = new URLSearchParams(q);
   usual.set('with', 'provider');
-  return [about.provider && h('p', {}, h('a', { class: 'button main', href: '/sign-in?' + usual }, `Sign in with ${about.provider}`)),
-    h('section', { class: 'card', 'aria-label': 'Single sign-on' }, h('h2', {}, 'Single sign-on'), h('p', { class: 'weak' }, 'If your company has its own way to sign in, use that.'), go)];
+  return [about.accounts && passwordPart(wayOf()), about.provider && h('p', {}, h('a', { class: 'button main', href: '/sign-in?' + usual }, `Sign in with ${about.provider}`)),
+    about.sso && h('section', { class: 'card', 'aria-label': 'Single sign-on' }, h('h2', {}, 'Single sign-on'), h('p', { class: 'weak' }, 'If your company has its own way to sign in, use that.'), go)];
 }
 
 const PROVIDERS = [

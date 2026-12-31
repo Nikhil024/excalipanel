@@ -29,8 +29,8 @@ check "somebody whose address is the end of another one is somebody else" "$(per
 x remove n@home.example > /dev/null; sleep 2
 check "and only they are taken out" "$(person ben@home.example 'yet another horse' look | part name)" Ben
 check "the server can't read what makes certificates" "$(docker compose exec -T excalipanel sh -c 'ls /caddy; find / -name root.key 2> /dev/null' 2> /dev/null | grep -c key)" 0
-ln -s "$D/compose.yaml" dex/dex.yaml.new; before=$(sha256sum < compose.yaml); EMAIL=ben@home.example WHO=Ben PASSWORD='yet another horse' x person > /dev/null; sleep 2
-check "nothing in there can have another file be written over" "$(sha256sum < compose.yaml)" "$before"
+check "nobody else is asked who somebody is" "$(docker ps --format '{{.Names}}' | grep -c dex)" 0
+EMAIL=n@home.example WHO=N PASSWORD='a fourth horse' x person > /dev/null; check "whoever was taken out can be put in again" "$(person n@home.example 'a fourth horse' look | part name)" N
 echo rubbish > backups/rubbish.db; ./excalipanel.sh restore backups/rubbish.db > /dev/null 2>&1
 check "a restore that can't be done stops nothing" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
 rm backups/rubbish.db

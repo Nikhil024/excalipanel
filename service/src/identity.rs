@@ -259,6 +259,9 @@ impl Service {
                 t.execute("UPDATE users SET issuer = ?, subject = ?, email = ? WHERE id = ?", params![issuer, subject, email, id])?;
                 return Ok(id.clone());
             }
+            if crate::accounts::has_one(t, email)? {
+                return Err(Error::NotAllowed(format!("{email} has an account with a password here. Sign in with that.")));
+            }
             let id = new_id();
             let name: String = name.unwrap_or(email.split('@').next().unwrap_or(email)).chars().filter(|c| !c.is_control()).take(80).collect();
             t.execute("INSERT INTO users (id, issuer, subject, email, name, created) VALUES (?, ?, ?, ?, ?, ?)", params![id, issuer, subject, email, name, now])?;

@@ -1,5 +1,6 @@
 //! A server for landscapes that several people work on. `docs/architecture/sharing.md` tells what it promises.
 
+pub mod accounts;
 pub mod activity;
 pub mod api;
 pub mod asked;
@@ -57,6 +58,7 @@ pub struct Service {
     pub store: Arc<store::Store>,
     pub hub: hub::Hub,
     pub identity: identity::Identity,
+    pub accounts: accounts::Accounts,
     pub meters: keys::Meters,
     pub asked: v1::Asked,
     /// Whoever is on the way to an identity provider of an organization.
@@ -115,7 +117,8 @@ impl Service {
         let store = Arc::new(store);
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
-        let s = Service { hub, store, identity, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
+        let accounts = accounts::Accounts::new(config.accounts);
+        let s = Service { hub, store, identity, accounts, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
         s.has_key_since(s.now(), why);
         if begins && !s.store.is_locked() {
             s.begin()?;

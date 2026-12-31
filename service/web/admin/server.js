@@ -115,7 +115,7 @@ async function yearPage({ o, to }) {
 
 // ------------------------------------------------------------------------------------------ the server
 
-const KINDS = { 'restore.rehearsed': 'Got everything back from a backup, to try it', 'version.started': 'Began to run another version', 'version.went-back': 'Went back to a copy', 'release.announced': 'Announced an update', 'release.reminded': 'Reminded of an update', 'release.done': 'The update was done', 'release.called-off': 'Called an update off' };
+const KINDS = { 'account.made': 'Made an account', 'account.password-reset': 'Gave somebody a new password to choose', 'account.turned-off': 'Turned an account off', 'account.turned-on': 'Turned an account on', 'account.taken-over': 'Gave those of the identity provider accounts', 'restore.rehearsed': 'Got everything back from a backup, to try it', 'version.started': 'Began to run another version', 'version.went-back': 'Went back to a copy', 'release.announced': 'Announced an update', 'release.reminded': 'Reminded of an update', 'release.done': 'The update was done', 'release.called-off': 'Called an update off' };
 
 function recordText(e) {
   const d = e.details;
@@ -123,6 +123,8 @@ function recordText(e) {
     case 'restore.rehearsed': return e.worked ? `${d.backup}: ${many(d.landscapes, 'landscape')}, ${many(d.changes, 'change')}, ${many(d.people, 'person', 'people')}` : `${d.backup}: ${d.why}`;
     case 'version.started': return [d.version, d.before && `before: ${d.before}`, d.backup && `copy from before: ${d.backup}`].filter(Boolean).join(', ');
     case 'version.went-back': return `To ${d.to}. What was there is in ${d.putAside}`;
+    case 'account.taken-over': return many(d.accounts, 'account');
+    case 'account.made': case 'account.password-reset': case 'account.turned-off': case 'account.turned-on': return d.email;
     default: return [d.version, d.hoursOfNotice !== undefined && `${d.hoursOfNotice} hours before`, d.told && `${many(d.told, 'mail')}`, d.urgent].filter(Boolean).join(', ');
   }
 }
@@ -143,6 +145,7 @@ async function operations() {
     section('Updates', open ? h('div', { class: 'card' }, h('div', { class: 'head' }, h('h3', {}, `${open.version}, on ${moment(open.starts)}`), h('div', { class: 'row' }, open.starts <= Date.now() && act('It’s done', { class: 'main' }, async () => { await api('POST', `/releases/${open.id}/done`, {}); await start_(); }),
       act('Call it off…', { class: 'danger' }, () => ask('Call it off?', h('p', {}, 'Whoever was told of it is told that too.'), 'Call it off', async () => { await api('DELETE', '/releases/' + open.id); await start_(); }, true)))), h('p', { class: 'text' }, open.about), h('p', { class: 'weak' }, `About ${many(open.minutes, 'minute')}. Announced ${within(when(open.created))}.`))
       : [h('p', {}, `None is planned. People are told ${v.notice} hours before, on their pages, and admins by mail as well.`), h('div', {}, act('Announce an update…', { class: 'main' }, plan))]),
+    about.accounts && await accountsPart(),
     placePart(v.place),
     h('div', { class: 'row' }, v.place.backups.count > 0 && act('Try the last backup out now', {}, async () => { const r = await api('POST', '/operations/rehearsal', {}); await render(); say(`All of it can be got back: ${many(r.landscapes, 'landscape')}, ${many(r.people, 'person', 'people')}`); }), h('a', { class: 'button', href: '/api/operations/evidence' }, 'Download what there is to show')),
     section('What was done', h('table', { class: 'log' }, h('thead', {}, h('tr', {}, ['When', 'What', 'Outcome'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, v.record.map(e => h('tr', {}, h('td', { 'data-of': 'When' }, h('time', { dateTime: new Date(e.time).toISOString() }, moment(e.time))), h('td', { 'data-of': 'What' }, h('div', {}, KINDS[e.kind] || e.kind, h('p', { class: 'weak' }, recordText(e)))), h('td', { 'data-of': 'Outcome' }, e.worked ? mark('Done') : mark('Failed', 'bad')))))),
