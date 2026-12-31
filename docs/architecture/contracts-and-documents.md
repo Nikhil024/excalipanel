@@ -120,7 +120,9 @@ end counts for both.
 ![A document](screenshots/740-a-document.png)
 
 A document has a title, a text in Markdown, tags, and links to as many objects, diagrams and decisions as it's about. Objects and decisions list it
-at their side. A diagram has it behind the page in its bar at the top, below its own words. **Write…** opens a window with the text next to how it looks. What's typed is kept as you go, and is one step to undo.
+at their side. A diagram has it behind the page in its bar at the top, below its own words.
+
+**Write…** opens a window with the text next to how it looks. What's typed is kept as you go, and is one step to undo.
 
 ![Writing](screenshots/744-writing-a-document.png)
 

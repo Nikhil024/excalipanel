@@ -36,7 +36,7 @@ const small = (t) => (t ? el('small', {}, t) : null);
 
 function fields(l) {
   return el('ul', { class: 'fields' }, l.map((f) => el('li', {},
-    el('code', {}, f.name || '—'), ' ', small([f.type || f.kind, f.required || f.needed ? 'needed' : ''].filter(Boolean).join(', ')), f.description || f.about ? el('p', { class: 'weak' }, f.description || f.about) : null,
+    el('code', {}, f.name || 'without a name'), ' ', small([f.type || f.kind, f.required || f.needed ? 'needed' : ''].filter(Boolean).join(', ')), f.description || f.about ? el('p', { class: 'weak' }, f.description || f.about) : null,
     f.fields?.length ? fields(f.fields) : null)));
 }
 
