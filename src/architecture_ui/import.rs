@@ -3,7 +3,7 @@
 use super::inspector::pick;
 use super::{App, Page};
 use crate::app::Ask;
-use crate::architecture::{Action, Import, Kind, Known, read_import};
+use crate::architecture::{Action, Import, Kind, Known, Model, read_import};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
@@ -34,7 +34,49 @@ impl Importing {
     }
 }
 
+/// Whether there's so little yet that somebody may want to begin with what's written down elsewhere.
+fn is_small(m: &Model) -> bool {
+    let objects = m.objects.values().filter(|o| o.kind != crate::architecture::ObjectKind::Root).count();
+    objects < 20 && m.connections.len() < 10 && m.diagrams.len() < 3
+}
+
 impl App {
+    /// Offers to import on the first page, while there's little in the landscape. It's for each landscape until somebody closes it.
+    pub(super) fn offer_import(&mut self, ui: &mut Ui) {
+        let Some((m, id)) = self.session().map(|s| (s.model().clone(), s.project().id.clone())) else { return };
+        if self.view || !self.may("replace") || !is_small(&m) || self.usage().no_import_offer {
+            return;
+        }
+        let v = ui.visuals().clone();
+        egui::Frame::new().fill(v.widgets.inactive.bg_fill).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_width(ui.available_width());
+                let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                icons::paint(ui.painter(), r, Page::Import.icon(), v.text_color(), 1.4);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::ui::icon_button(ui, icons::CLOSE, t("arch.no_import_offer", "Don't offer it here again"), false, true, 26.0, "").clicked() {
+                        self.with_usage_of(id, |u| u.no_import_offer = true);
+                    }
+                    if ui.button(t("arch.import_model", "Import a model…")).clicked() {
+                        self.ask_import();
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let about = t("arch.import_offer", "Is it written down somewhere already? YAML, JSON and Mermaid can be imported, also what an AI made of your code.");
+                        ui.add(egui::Label::new(RichText::new(about).size(13.0)).wrap());
+                    });
+                });
+            });
+        });
+        ui.add_space(8.0);
+    }
+
+    /// The same at a table.
+    pub(super) fn import_button(&mut self, ui: &mut Ui) {
+        if !self.view && self.may("replace") && ui.add(egui::Button::new(t("arch.import_short", "Import…")).min_size(vec2(76.0, 28.0))).clicked() {
+            self.ask_import();
+        }
+    }
+
     /// Opens the page to import something into the project in front.
     pub fn ask_import(&mut self) {
         if !self.may("replace") {
@@ -160,6 +202,11 @@ impl App {
         }
         import_notes(ui, &found.notes, &mut self.architecture.importing.line);
         for (what, n) in &found.skipped {
+            if what == crate::architecture::ONLY_IDS {
+                let en = "Technologies of which the file only has the id: {count}. They're called by that. Rename them, or replace them by others, on the page Technologies";
+                ui.colored_label(crate::ui::accent(ui.visuals().dark_mode), RichText::new(fill("arch.only_ids", en, &[("count", &n.to_string())])).size(12.0));
+                continue;
+            }
             let what = match &**what {
                 "diagrams" => t("arch.diagrams", "Diagrams"),
                 "flows" => t("arch.flows", "Flows"),

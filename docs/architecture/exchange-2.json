@@ -138,6 +138,12 @@
           "url": {
             "type": "string"
           },
+          "docs": {
+            "type": "string"
+          },
+          "news": {
+            "type": "string"
+          },
           "icon": {
             "type": "string"
           }

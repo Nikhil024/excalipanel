@@ -24,12 +24,30 @@ public final class LandscapeTechnologyFields extends Thing {
         return this;
     }
 
+    public String docs() {
+        return read("docs", String.class);
+    }
+
+    public LandscapeTechnologyFields docs(String value) {
+        put("docs", value);
+        return this;
+    }
+
     public String name() {
         return read("name", String.class);
     }
 
     public LandscapeTechnologyFields name(String value) {
         put("name", value);
+        return this;
+    }
+
+    public String news() {
+        return read("news", String.class);
+    }
+
+    public LandscapeTechnologyFields news(String value) {
+        put("news", value);
         return this;
     }
 

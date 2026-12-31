@@ -18,6 +18,13 @@ pub enum Other {
     File(PathBuf),
 }
 
+/// The beginning of a description, as there's room for in a list.
+pub(super) fn first_words(text: &str) -> String {
+    const MOST: usize = 110;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= MOST { line } else { format!("{}…", line.chars().take(MOST - 1).collect::<String>().trim_end()) }
+}
+
 impl App {
     /// The domain that lists are about, or nothing for all.
     pub fn chosen_domain(&self) -> Option<Id> {
@@ -37,15 +44,38 @@ impl App {
         }
         let mut domains: Vec<_> = m.domains.values().collect();
         domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
-        let mut all: Vec<(Option<Id>, String)> = domains.iter().map(|d| (Some(d.id.clone()), visual(&d.name))).collect();
-        all.insert(0, (None, t("arch.all_domains", "All domains").into()));
+        let mut all: Vec<(Option<Id>, String, String)> = domains.iter().map(|d| (Some(d.id.clone()), visual(&d.name), first_words(&d.description))).collect();
+        all.insert(0, (None, t("arch.all_domains", "All domains").into(), String::new()));
         let width = ui.available_width();
         ui.scope(|ui| {
             // it fills a panel, but not a page
             ui.set_max_width(if width > 320.0 { 180.0 } else { width });
-            if let Some(v) = super::inspector::pick(ui, salt, t("arch.domain", "Domain"), &self.chosen_domain(), &all) {
-                self.architecture.domain = v;
-            }
+            let now = self.chosen_domain();
+            let shown = all.iter().find(|a| a.0 == now).map_or(String::new(), |a| a.1.clone());
+            let b = egui::ComboBox::from_id_salt(salt).width(ui.available_width()).truncate().height(320.0).selected_text(shown.clone()).show_ui(ui, |ui| {
+                ui.set_min_width(230.0);
+                for (id, name, about) in &all {
+                    let mut resp = ui.selectable_label(*id == now, name);
+                    // what it's about is below its name, and belongs to what's clicked
+                    if !about.is_empty() {
+                        let l = egui::Label::new(RichText::new(visual(about)).size(11.5).weak()).wrap().sense(egui::Sense::click()).selectable(false);
+                        let room = egui::Layout::left_to_right(egui::Align::Min);
+                        resp |= ui.with_layout(room, |ui| {
+                            ui.add_space(6.0);
+                            ui.add(l)
+                        }).inner;
+                    }
+                    if resp.clicked() {
+                        self.architecture.domain = id.clone();
+                        ui.close();
+                    }
+                }
+            });
+            b.response.widget_info(|| {
+                let mut w = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("arch.domain", "Domain"));
+                w.current_text_value = Some(shown.clone());
+                w
+            });
         });
     }
 

@@ -48,6 +48,7 @@ mod scene;
 pub mod search;
 pub mod shared;
 mod schedule;
+pub mod score;
 mod session;
 mod sketch;
 mod tables;

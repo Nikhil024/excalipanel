@@ -33,10 +33,31 @@ pub enum Goal {
     Connection { from: End, to: End, first: Vec<Command>, instead_of: Option<Id> },
 }
 
+/// Where the objects are that are on offer. What's new isn't any of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum From {
+    /// On this diagram already.
+    Here,
+    /// Right in what the diagram is about.
+    Inside,
+    OtherDomains,
+}
+
+impl From {
+    fn has(self, m: &Model, d: &Diagram, o: &Object, there: bool) -> bool {
+        match self {
+            From::Here => there,
+            From::Inside => o.parent.as_ref() == Some(&d.scope),
+            From::OtherDomains => m.objects.get(&d.scope).is_some_and(|s| s.domain != o.domain),
+        }
+    }
+}
+
 pub struct Chooser {
     pub goal: Goal,
     /// Only this kind, and what's new is of it.
     kind: Option<ObjectKind>,
+    from: Option<From>,
     external: bool,
     pub text: String,
     at: usize,
@@ -46,7 +67,7 @@ pub struct Chooser {
 
 impl Chooser {
     pub fn new(goal: Goal, kind: Option<ObjectKind>) -> Self {
-        Chooser { goal, kind, external: false, text: String::new(), at: 0, fresh: true, problem: None }
+        Chooser { goal, kind, from: None, external: false, text: String::new(), at: 0, fresh: true, problem: None }
     }
 }
 
@@ -159,12 +180,17 @@ impl App {
 
     /// Asks what the selected object is to be connected to.
     pub fn ask_other_end(&mut self) {
+        self.ask_other_end_at(None);
+    }
+
+    /// The same, with a place for something new.
+    pub(super) fn ask_other_end_at(&mut self, at: Option<Pt>) {
         self.settle();
         let (Some(d), Some(crate::architecture::view::Part::Node { placement, object })) = (self.diagram(), self.selected_part()) else {
             return self.tell(t("arch.select_first", "Select an object first"));
         };
         if !self.view {
-            let at = free_place(&d, self.canvas.view_center());
+            let at = at.map_or_else(|| free_place(&d, self.canvas.view_center()), |p| free_place(&d, p));
             self.architecture.chooser = Some(Chooser::new(Goal::Other { from: End { placement, object }, at, to_it: false }, None));
         }
     }
@@ -244,6 +270,7 @@ impl App {
             let mut l: Vec<Row> = matches(m, d, &c.text, c.kind)
                 .into_iter()
                 .filter(|(o, _)| Some(&o.id) != not && (not.is_none() || o.kind != ObjectKind::Group))
+                .filter(|(o, there)| c.from.is_none_or(|f| f.has(m, d, o, *there)))
                 .map(|(o, there)| Row::Object(o, there))
                 .collect();
             if d.level == Level::Deployment && matches!(c.goal, Goal::Object { .. }) && matches!(c.kind, None | Some(ObjectKind::Instance)) {
@@ -352,7 +379,8 @@ impl App {
         let hint = if connection { t("arch.connection_name", "What does it do? For example: reads orders") } else { t("arch.find_or_name", "Find one, or name a new one") };
         let edit = crate::ui::search_box(ui, &mut c.text, hint, 300.0);
         let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        if !edit.has_focus() {
+        // Tab goes on to the choices below it
+        if !edit.has_focus() && (c.fresh || ui.memory(|m| m.focused().is_none())) {
             edit.request_focus();
         }
         if edit.changed() {
@@ -377,6 +405,9 @@ impl App {
                 }
             });
         }
+        if !connection && d.level != Level::Deployment {
+            self.where_from(ui, c, d);
+        }
         let rows = self.rows(c, d);
         let n = rows.len();
         if n > 0 {
@@ -387,7 +418,7 @@ impl App {
         egui::ScrollArea::vertical().max_height(230.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             for (i, row) in rows.iter().enumerate() {
-                let r = row_in(ui, &m, row, c, i == c.at);
+                let r = row_in(ui, &m, d, row, c, i == c.at);
                 if r.clicked() {
                     chosen = Some(i);
                 }
@@ -416,6 +447,29 @@ impl App {
             Some(row) => self.choose_row(c, d, row),
             None => false,
         }
+    }
+
+    /// The choices of where the objects on offer are, as far as there are any there.
+    fn where_from(&self, ui: &mut Ui, c: &mut Chooser, d: &Diagram) {
+        let Some(m) = self.session().map(|s| s.model()) else { return };
+        let mut all = vec![(From::Here, t("arch.on_this_diagram", "On this diagram").to_string())];
+        if m.objects.contains_key(&d.scope) {
+            all.push((From::Inside, fill("arch.in_named", "In {name}", &[("name", &m.scope_name(&d.scope))])));
+            if m.domains.len() > 1 {
+                all.push((From::OtherDomains, t("arch.other_domains", "Other domains").into()));
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
+            for (f, name) in all {
+                let on = c.from == Some(f);
+                let name = if name.chars().count() > 24 { format!("{}…", name.chars().take(23).collect::<String>()) } else { name };
+                let b = ui.selectable_label(on, RichText::new(visual(&name)).size(12.0));
+                if b.on_hover_text(t("arch.only_from", "Only offers what's there")).clicked() {
+                    (c.from, c.at) = ((!on).then_some(f), 0);
+                }
+            }
+        });
     }
 
     /// Does what was chosen. Returns whether that was all.
@@ -608,20 +662,28 @@ fn can_run(m: &Model, d: &Diagram, wanted: &str) -> Vec<Arc<Object>> {
     l.into_iter().map(|x| x.1).collect()
 }
 
-fn row_in(ui: &mut Ui, m: &Model, row: &Row, c: &Chooser, lit: bool) -> egui::Response {
+/// What an object is in. The domain is only said if the diagram is about another one.
+fn within(m: &Model, d: &Diagram, o: &Object) -> String {
+    let above = m.above(&o.id);
+    let mut l: Vec<&str> = above.iter().rev().filter(|o| o.kind != ObjectKind::Root).map(|o| o.name.as_str()).collect();
+    let here = m.objects.get(&d.scope).map(|s| &s.domain);
+    let domain = m.domains.get(&o.domain).filter(|x| Some(&x.id) != here);
+    l.splice(0..0, domain.map(|x| x.name.as_str()));
+    if l.is_empty() { String::new() } else { format!(" · {}", l.join(" / ")) }
+}
+
+fn row_in(ui: &mut Ui, m: &Model, d: &Diagram, row: &Row, c: &Chooser, lit: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
     let here = t("arch.on_this_diagram", "On this diagram");
     let name = c.text.split_whitespace().collect::<Vec<_>>().join(" ");
     let (icon, title, about): (&str, String, String) = match row {
         Row::Object(o, there) => {
-            let path = m.path_of(&o.id);
-            let within = path.rsplit_once(" / ").map_or(String::new(), |p| format!(" · {}", p.0));
+            let within = within(m, d, o);
             let about = format!("{}{within}", view::type_name(m, o));
             (super::shown_icon(m, o), o.name.clone(), if *there { format!("{about} · {here}") } else { about })
         }
         Row::NewInstance(o) => {
-            let path = m.path_of(&o.id);
-            let within = path.rsplit_once(" / ").map_or(String::new(), |p| format!(" · {}", p.0));
+            let within = within(m, d, o);
             (super::shown_icon(m, o), fill("arch.run_named", "Run {name} here", &[("name", &o.name)]), format!("{}{within}", view::type_name(m, o)))
         }
         Row::NewObject(k) => {

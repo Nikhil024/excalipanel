@@ -238,6 +238,9 @@ fn several_rows_are_chosen_with_ctrl_and_shift() {
     assert_eq!(chosen(&h), ["Bank"]);
     // the diagram behind doesn't hear any of it
     assert!(h.state().ed.selected.is_empty());
+    // what's chosen goes first, and then the page
+    press(&mut h, Key::Escape);
+    assert!(chosen(&h).is_empty() && h.state().page() == Some(Page::Objects));
     press(&mut h, Key::Escape);
     assert_eq!(h.state().page(), None);
 }
@@ -288,6 +291,8 @@ fn parallel_connections_are_apart_and_changed_at_once() {
 #[test]
 fn hidden_lines_stay_and_counts_follow() {
     let mut h = shop();
+    // all of the side is to be seen
+    h.set_size(vec2(1440.0, 1000.0));
     let pays = model(&h).connections.values().find(|c| c.name == "Pays").unwrap().id.clone();
     let on = |h: &H| h.state().session().unwrap().graph().drawn_in(&pays).len();
     let of = |h: &H, name: &str| h.state().session().unwrap().graph().shown_in(&object(h, name).id).len();

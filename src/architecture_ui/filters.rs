@@ -240,6 +240,12 @@ impl App {
             there.entry(f.clone()).or_default();
         }
         let mut hovered = None;
+        if !self.view && ui.button(RichText::new(t("arch.new_tag_more", "New tag…")).size(12.5)).on_hover_text(t("arch.new_tag_about", "In a group there is, or in a new one. What's selected gets it")).clicked() {
+            let (objects, connections) = if self.page().is_none() { self.selected_parts() } else { Default::default() };
+            let on = if !objects.is_empty() { Some((Kind::Object, objects)) } else { (!connections.is_empty()).then_some((Kind::Connection, connections)) };
+            self.ask_new_tag("", on);
+        }
+        let height = height - if self.view { 0.0 } else { 28.0 };
         egui::ScrollArea::vertical().max_height(height - 92.0).min_scrolled_height(height - 92.0).show(ui, |ui| {
             for a in About::ALL {
                 let mut all: Vec<(&Facet, (usize, usize))> = there.iter().filter(|f| f.0.about == a).map(|(f, n)| (f, *n)).collect();

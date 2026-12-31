@@ -321,7 +321,11 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
         Record::TagGroup(t) => json!({ "id": t.id, "name": t.name, "tags": m.tags.values().filter(|x| x.group == t.id).map(|x| named(m, Kind::Tag, &x.id)).collect::<Vec<_>>() }),
         Record::Technology(t) => {
             let (objects, connections) = users(m, kind, &t.id);
-            json!({ "id": t.id, "name": t.name, "description": t.description, "url": t.url, "objects": objects, "connections": connections })
+            let mut v = json!({ "id": t.id, "name": t.name, "description": t.description, "url": t.url, "objects": objects, "connections": connections });
+            for (k, url) in [("docs", &t.docs), ("news", &t.news)].into_iter().filter(|x| !x.1.is_empty()) {
+                v[k] = json!(url);
+            }
+            v
         }
         Record::Decision(d) => json!({
             "id": d.id, "number": d.number, "title": d.title, "status": d.status, "date": d.date, "author": d.author, "summary": d.summary, "context": d.context,

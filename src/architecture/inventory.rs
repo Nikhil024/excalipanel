@@ -256,6 +256,11 @@ pub enum Column {
     Place,
     Steps,
     Changed,
+    Tags,
+    /// How many people worked on it, and how often it was opened and changed in a time.
+    People,
+    Opened,
+    Edits,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -267,7 +272,7 @@ pub struct Sort {
 impl Sort {
     /// What a click on the head of a column makes of it. Numbers start with the largest.
     pub fn clicked(self, by: Column) -> Sort {
-        if self.by == by { Sort { down: !self.down, ..self } } else { Sort { by, down: matches!(by, Column::Usage | Column::Description | Column::Steps | Column::Changed) } }
+        if self.by == by { Sort { down: !self.down, ..self } } else { Sort { by, down: matches!(by, Column::Usage | Column::Description | Column::Steps | Column::Changed | Column::People | Column::Opened | Column::Edits) } }
     }
 }
 
@@ -291,6 +296,19 @@ pub struct Row {
     pub fits: bool,
 }
 
+/// Where each tag is, going by the order that the user gave them and their groups.
+fn tag_places(m: &Model) -> HashMap<Id, usize> {
+    tags_in_order(m).into_iter().flat_map(|g| g.1).enumerate().map(|(i, t)| (t.id.clone(), i)).collect()
+}
+
+/// What sorts by tags: those with the first tag come first, and among them those with the second. Without any it's last, whichever way
+/// it goes.
+fn tag_key(places: &HashMap<Id, usize>, tags: &[Id], down: bool) -> (usize, Vec<usize>) {
+    let mut l: Vec<usize> = tags.iter().filter_map(|t| places.get(t).copied()).collect();
+    l.sort_unstable();
+    (usize::from(l.is_empty() != down), l)
+}
+
 /// The objects as a tree. With a filter it has those that fit, and what they're in. What's in `open` shows all that's
 /// in it, whether that fits or not.
 pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<Id>) -> Vec<Row> {
@@ -312,21 +330,25 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
         open: &'a HashSet<Id>,
         fits: F,
         holds: H,
+        /// Where each tag is among all, if it's sorted by these.
+        tags: HashMap<Id, usize>,
         out: Vec<Row>,
     }
     impl<F: Fn(&Id) -> bool, H: Fn(&Id) -> bool> Tree<'_, F, H> {
         fn branch(&mut self, of: &str, depth: usize, every: bool) {
             let inside = self.g.children(of).iter().filter(|c| every || (self.fits)(c) || (self.holds)(c)).cloned().collect();
             let o = |id: &Id| &self.m.objects[id];
-            let key = |id: &Id| match self.sort.by {
+            let number = |n: usize| (n, vec![]);
+            let key = |id: &Id| number(match self.sort.by {
+                Column::Tags => return tag_key(&self.tags, &o(id).tags, self.sort.down),
                 Column::Type => o(id).kind as usize * 100 + self.m.meant(o(id)).subtype.map_or(0, |s| s as usize + 1),
                 Column::Status => o(id).status as usize,
                 Column::Usage => self.g.shown_in(id).len(),
                 Column::Description => o(id).description.trim().chars().count(),
                 _ => 0,
-            };
+            });
             let mut inside = sorted(inside, self.sort, |id| plain_name(&o(id).name), key);
-            if self.sort.down && !matches!(self.sort.by, Column::Type | Column::Status | Column::Usage | Column::Description) {
+            if self.sort.down && !matches!(self.sort.by, Column::Type | Column::Status | Column::Usage | Column::Description | Column::Tags) {
                 inside.reverse();
             }
             for id in inside {
@@ -339,7 +361,7 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
             }
         }
     }
-    let mut t = Tree { m, g, sort, open, fits: |id: &Id| all || fits.contains(id), holds: |id: &Id| holds.contains(id), out: vec![] };
+    let mut t = Tree { m, g, sort, open, fits: |id: &Id| all || fits.contains(id), holds: |id: &Id| holds.contains(id), tags: if sort.by == Column::Tags { tag_places(m) } else { HashMap::new() }, out: vec![] };
     let mut domains: Vec<_> = m.domains.values().filter(|d| f.domain.as_ref().is_none_or(|f| d.id == *f)).collect();
     domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
     let several = domains.len() > 1;
@@ -369,15 +391,20 @@ pub fn connection_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort) -> Vec<Id> 
     let name = |id: &Id| m.objects.get(id).map(|o| plain_name(&o.name)).unwrap_or_default();
     // those without a name go last
     let own = |id: &Id| (c(id).name.trim().is_empty(), plain_name(&c(id).name), name(&c(id).from), name(&c(id).to));
-    let word = |s: String| (0, s);
-    let number = |n: usize| (n, String::new());
+    let word = |s: String| (0, s, vec![]);
+    let number = |n: usize| (n, String::new(), vec![]);
+    let places = if sort.by == Column::Tags { tag_places(m) } else { HashMap::new() };
     let key = |id: &Id| match sort.by {
         // those without one go last
         Column::Type => number(c(id).relation.map_or(usize::MAX, |r| r as usize)),
-        Column::Name | Column::Place | Column::Steps | Column::Changed => number(0),
+        Column::Name | Column::Place | Column::Steps | Column::Changed | Column::People | Column::Opened | Column::Edits => number(0),
+        Column::Tags => {
+            let (none, l) = tag_key(&places, &c(id).tags, sort.down);
+            (none, String::new(), l)
+        }
         Column::From => word(name(&c(id).from)),
         Column::To => word(name(&c(id).to)),
-        Column::Via => c(id).via.as_ref().map_or((1, String::new()), |v| word(name(v))),
+        Column::Via => c(id).via.as_ref().map_or((1, String::new(), vec![]), |v| word(name(v))),
         Column::Status => number(c(id).status as usize),
         Column::Usage => number(g.drawn_in(id).len()),
         Column::Description => number(c(id).description.trim().chars().count()),

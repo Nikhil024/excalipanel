@@ -221,5 +221,6 @@ It's worked out once for each change of the model, and only while the page is op
 - Owners are teams. People can't own something by themselves
 - A finding goes by what the model says. What isn't in it isn't found
 - The radar isn't exported as a picture, and neither is the map of owners
+- A [link for others](links.md) leaves out a filter by kinds of connections that's on when it's made. The kinds themselves are there
 - What was decided for an organization reaches others who have a landscape open when they open it the next time
 - Reading `libs.versions.toml`, lock files, `Directory.Packages.props` and files that include others isn't done. A requirements file that says `-r other.txt` is read, and the other one only if it's chosen too

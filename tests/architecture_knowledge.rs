@@ -439,6 +439,8 @@ fn objects_have_the_icon_of_a_technology() {
     assert_eq!((glyphs(&h), letters(&h).len()), (2, 0));
     select(&mut h, "Shop");
     find(&mut h, "Add a technology", "rust");
+    // it asks first, as a system isn't written in anything
+    push(&mut h, "Add it anyway");
     find(&mut h, "Add a technology", "apache kafka");
     find(&mut h, "Add a technology", "AWS Lambda");
     let o = object(&h, "Shop");
@@ -672,6 +674,7 @@ fn the_pages_fit_in_the_dark_and_when_small() {
     select(&mut h, "Shop");
     find(&mut h, "Add a tag", "Risk");
     find(&mut h, "Add a technology", "rust");
+    push(&mut h, "Add it anyway");
     h.state_mut().prefs.dark = true;
     h.run_steps(3);
     turn(&mut h, "Objects");

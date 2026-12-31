@@ -12,6 +12,8 @@ pub struct Link {
     pub landscape: String,
     /// What people said there, if it's about that.
     pub thread: Option<String>,
+    /// The object that it's about.
+    pub object: Option<String>,
 }
 
 fn decoded(s: &str) -> Option<String> {
@@ -49,13 +51,15 @@ pub fn read(s: &str) -> Option<Link> {
     }
     let get = |k: &str| asked.split('&').find_map(|p| decoded(p.strip_prefix(k)?.strip_prefix('=')?));
     let id = |s: String| Some(s).filter(|s| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
-    Some(Link { server: tidy_address(&get("server")?).ok()?, landscape: id(get("landscape")?)?, thread: get("thread").and_then(id) })
+    Some(Link { server: tidy_address(&get("server")?).ok()?, landscape: id(get("landscape")?)?, thread: get("thread").and_then(id), object: get("object").and_then(id) })
 }
 
 #[test]
 fn links_are_read() {
     let l = read("excalipanel://open?server=https%3A%2F%2Fa.example.com%2F&landscape=x-1").unwrap();
     assert_eq!((l.server.as_str(), l.landscape.as_str(), l.thread), ("https://a.example.com", "x-1", None));
+    let l = read("excalipanel://open?server=https%3A%2F%2Fa.example.com&landscape=x&object=shop_1").unwrap();
+    assert_eq!(l.object.as_deref(), Some("shop_1"));
     for bad in [
         "excalipanel://open?server=http%3A%2F%2Fa.example.com&landscape=x", "excalipanel://open?server=https%3A%2F%2Fa.example.com&landscape=..%2Fme",
         "excalipanel://open?landscape=x", "excalipanel://delete?server=https%3A%2F%2Fa.example.com&landscape=x", "excalipanel://open?server=https%3A%2F%2Fa%40b.example&landscape=x",

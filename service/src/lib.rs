@@ -30,6 +30,7 @@ pub mod logs;
 pub mod orgs;
 pub mod outside;
 pub mod pages;
+pub mod pins;
 pub mod place;
 pub mod plans;
 pub mod policy;

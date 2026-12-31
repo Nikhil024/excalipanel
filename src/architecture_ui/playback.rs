@@ -16,6 +16,11 @@ use egui::{Align2, Color32, Context, Key, Pos2, Rect, RichText, Sense, Stroke, U
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+/// A number with words after it.
+const TITLES: &str = "O5.5 10 3.5 3.5 M11.5 7.5 L18 7.5 M11.5 12.5 L16 12.5";
+/// How wide a title gets on the diagram.
+const TITLE: f32 = 190.0;
+
 /// What was there before the flow was told.
 struct Before {
     diagram: Id,
@@ -39,6 +44,8 @@ pub(crate) struct Playing {
     height: f32,
     details: bool,
     names: bool,
+    /// Whether the title of the step is next to its number on the diagram. With `all` it's those of all steps.
+    titles: bool,
     /// Nothing is dimmed, and all numbers are the same.
     all: bool,
     pub(super) by_itself: super::autoplay::ByItself,
@@ -69,11 +76,34 @@ impl App {
         };
         let project = v.project;
         self.architecture.chooser = None;
-        self.architecture.flows.playing = Some(Playing { player, project, look: true, smaller: None, height: 140.0, details: true, names: true, all: false, by_itself: Default::default(), before });
+        self.architecture.flows.playing = Some(Playing { player, project, look: true, smaller: None, height: 140.0, details: true, names: true, titles: true, all: false, by_itself: Default::default(), before });
         self.ed.selected.clear();
         self.tool = Tool::Select;
         self.view = true;
         self.follow_player();
+    }
+
+    /// Goes from writing a flow to playing it from the step that's chosen, and from playing it to the step that's told. Without a flow
+    /// in front it plays the first one of the diagram.
+    pub fn play_or_edit(&mut self) {
+        if let Some(p) = &self.architecture.flows.playing {
+            let (id, at) = (p.player.flow().to_string(), p.player.at().to_string());
+            self.stop_flow(true);
+            self.edit_flow(&id);
+            return self.choose_step(&at);
+        }
+        let here = self.session().zip(self.diagram()).map(|(s, d)| super::flows::flows_of(s.model(), &d.id)).unwrap_or_default();
+        let f = self.architecture.flows.editing.as_ref().and_then(|e| here.iter().find(|f| f.id == *e)).or(here.first()).cloned();
+        let Some(f) = f else { return self.tell(t("arch.no_flow_here", "There's no flow on this diagram yet")) };
+        if f.steps.is_empty() {
+            self.edit_flow(&f.id);
+            return self.tell(t("arch.no_steps_yet", "It has no steps yet"));
+        }
+        let at = match &self.architecture.flows.chosen {
+            Some(Chosen::Step(s)) if flows::step(&f.steps, s).is_some() => Some(s.clone()),
+            _ => None,
+        };
+        self.play_flow(&f.id, at.as_deref());
     }
 
     /// Whether a flow is being told.
@@ -155,6 +185,10 @@ impl App {
     }
 
     pub(super) fn playing_key(&mut self, key: Key, physical: Option<Key>, m: egui::Modifiers) -> bool {
+        if self.prefs.keys.find(key, physical, m) == Some(Action::PlayFlow) {
+            self.play_or_edit();
+            return true;
+        }
         if m.is_none() {
             match key {
                 Key::P => self.set_playing_by_itself(!self.plays_by_itself()),
@@ -207,7 +241,7 @@ impl App {
         let numbers = flows::numbers(&f.steps);
         let Some(p) = &self.architecture.flows.playing else { return };
         let (has_next, has_previous) = (p.player.has_next(m), p.player.has_previous());
-        let (details, names, all) = (p.details, p.names, p.all);
+        let (details, names, titles, all) = (p.details, p.names, p.titles, p.all);
         ui.horizontal(|ui| {
             if icon_button(ui, icons::CHEVRON_BACK, &with_keys(t("arch.previous_step", "Previous step"), "Left"), false, has_previous, 30.0, "").clicked() {
                 self.move_player(|p, _| p.previous());
@@ -221,8 +255,13 @@ impl App {
                 if icon_button(ui, icons::CLOSE, &with_keys(t("arch.stop_playing", "Stop playing"), "Escape"), false, true, 30.0, "").clicked() {
                     return self.stop_flow(true);
                 }
+                let back = with_keys(t("arch.to_its_steps", "Change its steps"), &self.keys(Action::PlayFlow));
+                if !self.architecture.flows.playing.as_ref().is_some_and(|p| p.before.only_looks) && icon_button(ui, icons::PENCIL, &back, false, true, 30.0, "").clicked() {
+                    return self.play_or_edit();
+                }
                 let toggles = [
                     (icons::EYE, t("arch.show_all_steps", "Show everything"), all),
+                    (TITLES, t("arch.titles_there", "Titles on the diagram"), titles),
                     (icons::TEXT, t("arch.connection_names", "Names of connections"), names),
                     (icons::LEFT, t("arch.show_details", "Details"), details),
                 ];
@@ -230,7 +269,7 @@ impl App {
                     if icon_button(ui, icon, label, on, true, 30.0, "").clicked()
                         && let Some(p) = &mut self.architecture.flows.playing
                     {
-                        let which = [&mut p.all, &mut p.names, &mut p.details].into_iter().nth(i).expect("one of three");
+                        let which = [&mut p.all, &mut p.titles, &mut p.names, &mut p.details].into_iter().nth(i).expect("one of four");
                         *which = !*which;
                     }
                 }
@@ -534,12 +573,30 @@ impl App {
     /// The numbers where the steps happen. Gives the one that was clicked.
     fn show_badges(&mut self, ui: &mut Ui, m: &Model, f: &Flow, on: &[Id]) -> Option<Id> {
         let numbers = flows::numbers(&f.steps);
+        let (titles, all) = self.architecture.flows.playing.as_ref().map_or((false, false), |p| (p.titles, p.all));
+        // what's written next to a number, which then has a row of its own
+        let title = |id: &Id, room: f32| {
+            let s = flows::step(&f.steps, id).filter(|_| titles && (all || on.contains(id)))?;
+            let job = egui::text::LayoutJob::simple(visual(&step_name(m, s)), egui::FontId::proportional(12.5), ui.visuals().text_color(), room);
+            let job = egui::text::LayoutJob { wrap: egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, ..Default::default() }, ..job };
+            Some(ui.painter().layout_job(job))
+        };
         let mut clicked = None;
         for (at, steps) in flows::on_canvas(m, f) {
             let Some(e) = self.ed.get(&at).filter(|e| !self.ed.is_veiled(e)).cloned() else { continue };
-            let widths: Vec<f32> = steps.iter().map(|s| badge_width(ui, &numbers[s])).collect();
-            // in rows of a few
-            let rows: Vec<Vec<usize>> = (0..steps.len()).collect::<Vec<_>>().chunks(5).map(<[usize]>::to_vec).collect();
+            let own: Vec<f32> = steps.iter().map(|s| badge_width(ui, &numbers[s])).collect();
+            // at a line it's kept from covering what's at its ends, as far as it's still read then
+            let room = if e.has_points() { (e.width as f32 * self.canvas.zoom as f32 - 50.0).clamp(90.0, TITLE) } else { TITLE };
+            let titles: Vec<Option<Arc<egui::Galley>>> = steps.iter().map(|s| title(s, room)).collect();
+            let widths: Vec<f32> = own.iter().zip(&titles).map(|(w, t)| w + t.as_ref().map_or(0.0, |t| t.size().x + 13.0)).collect();
+            // in rows of a few, and those with a title by themselves
+            let mut rows: Vec<Vec<usize>> = vec![];
+            for i in 0..steps.len() {
+                match rows.last_mut().filter(|r| r.len() < 5 && titles[i].is_none() && titles[r[0]].is_none()) {
+                    Some(r) => r.push(i),
+                    None => rows.push(vec![i]),
+                }
+            }
             let height = rows.len() as f32 * 21.0;
             let is_line = e.has_points();
             let (middle, mut y) = if is_line {
@@ -566,9 +623,15 @@ impl App {
                     let number = &numbers[&steps[i]];
                     let resp = ui.interact(r, egui::Id::unique(("step badge", &steps[i])), Sense::click());
                     let label = fill("arch.show_step", "Show step {n}", &[("n", number)]);
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    let whole = if titles[i].is_some() { format!("{label}: {}", flows::step(&f.steps, &steps[i]).map(|s| step_name(m, s)).unwrap_or_default()) } else { label };
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &whole));
                     let is_on = on.contains(&steps[i]);
-                    paint_badge(ui.painter(), r, number, is_on, ui.visuals());
+                    if let Some(g) = &titles[i] {
+                        let v = ui.visuals();
+                        ui.painter().rect(r, 9.5, v.panel_fill, Stroke::new(1.2, if is_on { accent(v.dark_mode) } else { v.weak_text_color() }), egui::StrokeKind::Inside);
+                        ui.painter().galley(pos2(r.left() + own[i] + 5.0, r.center().y - g.size().y / 2.0), g.clone(), v.text_color());
+                    }
+                    paint_badge(ui.painter(), r.with_max_x(r.left() + own[i]), number, is_on, ui.visuals());
                     if resp.hovered() {
                         ui.painter().rect_stroke(r.expand(1.5), r.height() / 2.0, Stroke::new(1.5, accent(ui.visuals().dark_mode)), egui::StrokeKind::Outside);
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

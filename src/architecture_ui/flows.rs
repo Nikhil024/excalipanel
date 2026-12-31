@@ -672,6 +672,14 @@ impl App {
             self.duplicate_flow(&f.id);
         }
         self.told_entries(ui, &f.id);
+        self.copy_flow_entries(ui, &f.id);
+        if !self.view && danger_item(ui, t("arch.delete_flow", "Delete flow")) {
+            self.delete_flow(&f.id);
+        }
+    }
+
+    /// A flow as text for something else, in each way there is.
+    pub(super) fn copy_flow_entries(&mut self, ui: &mut Ui, id: &str) {
         type Write = fn(&Model, &Flow) -> String;
         let all: [(&str, Write); 4] = [
             (t("arch.copy_text", "Copy as text"), flow_text::outline),
@@ -682,15 +690,12 @@ impl App {
         for (label, write) in all {
             if item(ui, label, "") {
                 self.settle();
-                let text = self.session().and_then(|s| Some(write(s.model(), s.model().flows.get(&f.id)?)));
+                let text = self.session().and_then(|s| Some(write(s.model(), s.model().flows.get(id)?)));
                 if let Some(text) = text {
                     ui.ctx().copy_text(text);
                     self.tell(t("arch.copied", "Copied"));
                 }
             }
-        }
-        if !self.view && danger_item(ui, t("arch.delete_flow", "Delete flow")) {
-            self.delete_flow(&f.id);
         }
     }
 

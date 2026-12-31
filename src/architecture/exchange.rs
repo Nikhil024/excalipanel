@@ -121,6 +121,10 @@ pub struct XTechnology {
     pub description: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub url: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub docs: String,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub news: String,
     /// The name of an icon of the app. Pictures of one's own aren't exported.
     #[serde(default, skip_serializing_if = "unset")]
     pub icon: String,
@@ -795,11 +799,14 @@ impl Export<'_> {
             .filter(|t| all || technologies.contains(&t.id))
             .map(|t| {
                 left.out("pictures of technologies", usize::from(t.custom));
+                let public = |url: &String| if self.redact && (is_local(url) || has_secret(url)) { String::new() } else { url.clone() };
                 XTechnology {
                     id: t.id.clone(),
                     name: self.text(&t.name),
                     description: self.text(&t.description),
-                    url: if self.redact && (is_local(&t.url) || has_secret(&t.url)) { String::new() } else { t.url.clone() },
+                    url: public(&t.url),
+                    docs: public(&t.docs),
+                    news: public(&t.news),
                     icon: if t.custom { String::new() } else { t.icon.clone() },
                 }
             })

@@ -51,6 +51,15 @@ impl Objects {
         if self.filter.is_open() { &mut self.open } else { &mut self.revealed }
     }
 
+    /// Shows or folds what's in something, and in all that's in it.
+    fn toggle_all(&mut self, g: &Graph, id: &str, open: bool) {
+        let all: Vec<Id> = g.with_inside(id).into_iter().filter(|o| !g.children(o).is_empty()).collect();
+        let set = self.unfolded();
+        for o in all {
+            if open { set.insert(o) } else { set.remove(&o) };
+        }
+    }
+
     fn toggle(&mut self, id: &str) {
         let set = self.unfolded();
         if !set.remove(id) {
@@ -153,6 +162,8 @@ impl App {
             Page::Tags => a.tags.table.chosen.one(),
             Page::Technologies => a.technologies.table.chosen.one(),
             Page::Teams => a.teams.table.chosen.one(),
+            Page::Dependencies => a.dependencies.chosen.as_ref(),
+            Page::Viewer => a.viewer.chosen(),
             _ => None,
         }
         .cloned()
@@ -284,6 +295,7 @@ impl App {
                     if first_button(ui, t("arch.new_object", "New object"), vec2(110.0, 28.0)).clicked() {
                         self.ask_new_object();
                     }
+                    self.import_button(ui);
                 });
             }
         });
@@ -366,8 +378,10 @@ impl App {
                 Some(Pressed::Delete) if !self.view => self.ask_delete_all(Kind::Object, &table.chosen.ids),
                 Some(p @ (Pressed::Fold | Pressed::Unfold)) => {
                     let one = table.chosen.one().and_then(|id| rows.iter().find(|r| r.id == *id));
-                    if let Some(id) = one.filter(|r| r.folds == Some(p == Pressed::Fold)).map(|r| r.id.clone()) {
-                        self.architecture.objects.toggle(&id);
+                    let (open, whole) = (p == Pressed::Unfold, ui.input(|i| i.modifiers.shift));
+                    // with Shift all that's in there too, even if it's open itself already
+                    if let Some(id) = one.filter(|r| r.folds == Some(!open) || whole && r.folds.is_some()).map(|r| r.id.clone()) {
+                        self.fold_row(&id, open, whole);
                     }
                 }
                 _ => {}
@@ -381,7 +395,7 @@ impl App {
             Col { name: t("arch.name", "Name"), width: -3.0, sort: Some(Column::Name) },
             Col { name: t("arch.type", "Type"), width: 122.0, sort: Some(Column::Type) },
             Col { name: t("arch.status", "Status"), width: 92.0, sort: Some(Column::Status) },
-            Col { name: t("arch.tags", "Tags"), width: -1.6, sort: None },
+            Col { name: t("arch.tags", "Tags"), width: -1.6, sort: Some(Column::Tags) },
             Col { name: t("arch.diagrams", "Diagrams"), width: 84.0, sort: Some(Column::Usage) },
             Col { name: t("arch.description", "Description"), width: -2.4, sort: Some(Column::Description) },
         ];
@@ -418,7 +432,7 @@ impl App {
             if let Some(open) = row.folds
                 && arrow(ui, square(x + 7.0, r, 13.0), &o.id, &word, open)
             {
-                toggle = Some(o.id.clone());
+                toggle = Some((o.id.clone(), !open));
             }
             let icon = self.session().and_then(|s| technologies::shown_on(s.model(), s.model().meant(&o)).cloned());
             let at = square(x + 25.0, r, 17.0);
@@ -454,12 +468,35 @@ impl App {
         });
         table.chosen = chosen;
         self.architecture.objects.table = table;
-        if let Some(id) = toggle {
-            self.architecture.objects.toggle(&id);
+        if let Some((id, open)) = toggle {
+            self.fold_row(&id, open, modifiers.shift);
         }
         if let Some(id) = show {
             self.show_or_tell(Kind::Object, &id);
         }
+    }
+
+    fn fold_row(&mut self, id: &str, open: bool, whole: bool) {
+        let g = self.session().map(|s| s.graph().clone());
+        match g.filter(|_| whole) {
+            Some(g) => self.architecture.objects.toggle_all(&g, id, open),
+            None => self.architecture.objects.toggle(id),
+        }
+    }
+
+    /// Lets go of what's chosen on a page. Tells whether anything was, as Escape only leaves the page if not.
+    pub(crate) fn let_go_of_rows(&mut self) -> bool {
+        let a = &mut self.architecture;
+        let page = self.arch.as_ref().map(|v| v.page);
+        let c = match page {
+            Some(Page::Objects) => &mut a.objects.table.chosen,
+            Some(Page::Connections) => &mut a.connections.table.chosen,
+            Some(Page::Dependencies) => return a.dependencies.chosen.take().is_some(),
+            _ => return false,
+        };
+        let some = !c.ids.is_empty();
+        c.clear();
+        some
     }
 
     /// What can be done with the rows that are chosen.

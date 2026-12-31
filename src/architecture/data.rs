@@ -839,6 +839,12 @@ pub struct Technology {
     pub description: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub url: String,
+    /// Where its documentation is.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub docs: String,
+    /// Where it says what's new in it.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub news: String,
     /// A file id if it's custom, and else the name of an icon that comes with the app.
     #[serde(default, skip_serializing_if = "unset")]
     pub icon: String,

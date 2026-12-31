@@ -1296,7 +1296,9 @@ export type LandscapeSummaryPage = {
 export type LandscapeTechnologyFields = {
   area?: Area | null;
   description?: string | null;
+  docs?: string | null;
   name?: string | null;
+  news?: string | null;
   url?: string | null;
   verdict?: Verdict | null;
 };
@@ -1554,8 +1556,12 @@ export type NewLandscapeTechnology = {
   /** What it's for, if that isn't known by its name. */
   area?: Area | null;
   description?: string;
+  /** Where its documentation is. */
+  docs?: string;
   id?: string | null;
   name: string;
+  /** Where it says what's new in it. */
+  news?: string;
   url?: string;
   /** What was decided about it for this landscape. */
   verdict?: Verdict | null;
@@ -2426,10 +2432,14 @@ export type Technology = {
   area?: Area | null;
   custom?: boolean;
   description?: string;
+  /** Where its documentation is. */
+  docs?: string;
   /** A file id if it's custom, and else the name of an icon that comes with the app. */
   icon?: string;
   id: string;
   name: string;
+  /** Where it says what's new in it. */
+  news?: string;
   url?: string;
   /** What was decided about it. */
   verdict?: Verdict | null;

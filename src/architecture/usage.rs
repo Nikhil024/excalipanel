@@ -76,6 +76,11 @@ impl Tally {
         l
     }
 
+    /// The last day on which something was counted, as far as days are still known one by one.
+    pub fn last_day(&self, id: &str) -> Option<Day> {
+        self.days.iter().rev().find(|(_, m)| m.contains_key(id)).map(|(d, _)| *d)
+    }
+
     pub fn last(&self) -> &[(Id, i64)] {
         &self.last
     }
@@ -90,6 +95,9 @@ pub struct Usage {
     pub found: BTreeMap<String, Id>,
     pub opened: Tally,
     pub changed: Tally,
+    /// Whether an import isn't to be offered any more while there's little in it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_import_offer: bool,
 }
 
 impl Usage {

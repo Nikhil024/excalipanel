@@ -1903,6 +1903,7 @@ impl App {
             Action::SearchModel => self.ask_search(),
             Action::Diagrams => self.turn_to(architecture_ui::Page::Diagrams),
             Action::Flows => self.open_flows(!self.shows_flows()),
+            Action::PlayFlow => self.play_or_edit(),
             Action::Filters => self.architecture.filters.open ^= true,
             Action::WriteDocs => self.write_about_selected(),
             Action::Connect => self.ask_other_end(),
@@ -2056,7 +2057,12 @@ impl App {
                 if let egui::Event::Key { key, physical_key, pressed: true, modifiers: m, .. } = e {
                     match self.prefs.keys.find(key, physical_key, m).filter(|a| a.works_on_a_page()) {
                         Some(a) => self.act(ctx, a),
-                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) && !self.architecture.typed => self.turn_to(architecture_ui::Page::Diagram),
+                        None if key == Key::Escape && !egui::Popup::is_any_open(ctx) && !self.architecture.typed => {
+                            // what's chosen goes first
+                            if !self.let_go_of_rows() {
+                                self.turn_to(architecture_ui::Page::Diagram);
+                            }
+                        }
                         None => {}
                     }
                 }

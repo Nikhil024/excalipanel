@@ -372,6 +372,12 @@ struct NewLandscapeTechnology {
     description: String,
     #[serde(default)]
     url: String,
+    /// Where its documentation is.
+    #[serde(default)]
+    docs: String,
+    /// Where it says what's new in it.
+    #[serde(default)]
+    news: String,
     /// What it's for, if that isn't known by its name.
     area: Option<Area>,
     /// What was decided about it for this landscape.
@@ -385,6 +391,8 @@ struct LandscapeTechnologyFields {
     name: Option<String>,
     description: Option<String>,
     url: Option<String>,
+    docs: Option<String>,
+    news: Option<String>,
     area: Option<Area>,
     verdict: Option<Verdict>,
 }
@@ -476,7 +484,7 @@ fn technology_operations() -> Vec<Operation> {
                 let n: NewLandscapeTechnology = c.body()?;
                 records::create(c, Kind::Technology, n.id.as_deref(), &format!("Add technology {}", n.name), |m, id| {
                     free(&n.name, &id, m.technologies.values().map(|t| (&t.id, &t.name)))?;
-                    let t = Technology { id, name: n.name.clone(), description: n.description.clone(), url: n.url.clone(), area: n.area, verdict: n.verdict.clone(), ..Default::default() };
+                    let t = Technology { id, name: n.name.clone(), description: n.description.clone(), url: n.url.clone(), docs: n.docs.clone(), news: n.news.clone(), area: n.area, verdict: n.verdict.clone(), ..Default::default() };
                     Ok(vec![Command::Put { record: Record::Technology(t.into()) }])
                 })
             }),

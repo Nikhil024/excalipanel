@@ -2,7 +2,7 @@
 
 use super::inspector::{Picked, connection_name, parent_name, search_pick, status_word};
 use super::{App, Page, kind_icon};
-use crate::architecture::{Dependency, Id, Kind, Model, ObjectKind, dependencies, most_connected, plain_name, reach, view};
+use crate::architecture::{Dependency, Id, Kind, Model, ObjectKind, dependencies, most_connected, plain_name, reach, through, view};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{accent, search_box};
@@ -15,14 +15,16 @@ pub struct Dependencies {
     search: String,
     direct: bool,
     lower: bool,
+    /// What only goes through the object, such as a queue.
+    through: bool,
     /// Only what goes through something.
     via: bool,
-    chosen: Option<Id>,
+    pub(super) chosen: Option<Id>,
 }
 
 impl Default for Dependencies {
     fn default() -> Self {
-        Dependencies { focus: None, trail: vec![], search: String::new(), direct: true, lower: true, via: false, chosen: None }
+        Dependencies { focus: None, trail: vec![], search: String::new(), direct: true, lower: true, through: true, via: false, chosen: None }
     }
 }
 
@@ -55,7 +57,13 @@ impl App {
             ui.label(RichText::new(t("arch.nothing_in_model", "There's nothing in the model yet.")).weak());
             return;
         };
-        let all = dependencies(&m, &g, &focus);
+        let mut all = dependencies(&m, &g, &focus);
+        let direct = all.iter().filter(|d| !d.lower).count();
+        let lower = all.len() - direct;
+        let passing = through(&m, &g, &focus);
+        // each of these is there once for each end
+        let n_passing = passing.iter().map(|d| &d.connection.id).collect::<std::collections::BTreeSet<_>>().len();
+        all.extend(passing);
         let mut to: Option<Id> = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
@@ -77,6 +85,9 @@ impl App {
             let d = &mut self.architecture.dependencies;
             ui.checkbox(&mut d.direct, t("arch.direct_ones", "Direct"));
             ui.checkbox(&mut d.lower, t("arch.lower_ones", "Of what's inside"));
+            if n_passing > 0 {
+                ui.checkbox(&mut d.through, t("arch.passing", "Through it"));
+            }
             ui.checkbox(&mut d.via, t("arch.only_via", "Only through something"));
         });
         ui.add_space(10.0);
@@ -85,15 +96,31 @@ impl App {
         let fits = |d: &&Dependency| {
             let via = d.connection.via.as_ref().and_then(|v| m.objects.get(v)).map(|v| plain_name(&v.name));
             let text = format!("{} {} {}", plain_name(&d.connection.name), plain_name(&m.path_of(&d.far)), via.clone().unwrap_or_default());
-            (if d.lower { st.lower } else { st.direct }) && (!st.via || via.is_some()) && text.contains(&words)
+            (if d.through { st.through } else if d.lower { st.lower } else { st.direct }) && (!st.via || via.is_some()) && text.contains(&words)
         };
         let shown: Vec<&Dependency> = all.iter().filter(fits).collect();
         let chosen = st.chosen.clone().filter(|c| shown.iter().any(|d| d.connection.id == *c));
-        let whole = ui.available_rect_before_wrap();
-        let below = if chosen.is_some() { 170.0 } else { 0.0 };
+        let mut whole = ui.available_rect_before_wrap();
+        // what's known of the one that's chosen is at the side, as in the tables, and is changed there
+        const PANE: f32 = 280.0;
+        if let Some(c) = &chosen {
+            let r = whole.with_min_x(whole.right() - PANE);
+            whole.max.x -= PANE + 18.0;
+            ui.painter().vline(r.left() - 9.0, r.y_range(), ui.visuals().widgets.noninteractive.bg_stroke);
+            ui.scope_builder(UiBuilder::new().max_rect(r).id_salt("chosen"), |ui| {
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    ui.set_width(PANE - 12.0);
+                    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                    self.about_rows(ui, Kind::Connection, std::slice::from_ref(c));
+                });
+            });
+            if self.page() != Some(Page::Dependencies) {
+                return;
+            }
+        }
         let middle = 240.0;
         let side = ((whole.width() - middle) / 2.0 - 14.0).max(150.0);
-        let height = whole.height() - below;
+        let height = whole.height();
         let left = Rect::from_min_size(whole.min, vec2(side, height));
         let right = Rect::from_min_size(pos2(whole.right() - side, whole.top()), vec2(side, height));
         let center = Rect::from_min_max(pos2(left.right() + 14.0, whole.top()), pos2(right.left() - 14.0, whole.top() + height));
@@ -117,7 +144,7 @@ impl App {
         }
         // the one in the middle
         let o = m.objects[&focus].clone();
-        let card = Rect::from_min_size(center.min + vec2(0.0, 26.0), vec2(center.width(), 206.0));
+        let card = Rect::from_min_size(center.min + vec2(0.0, 26.0), vec2(center.width(), if n_passing > 0 { 224.0 } else { 206.0 }));
         let v = ui.visuals().clone();
         ui.painter().rect(card, 10.0, v.extreme_bg_color, egui::Stroke::new(1.5, accent(v.dark_mode)), egui::StrokeKind::Inside);
         let mut inner = ui.new_child(UiBuilder::new().max_rect(card.shrink(12.0)));
@@ -127,10 +154,12 @@ impl App {
             ui.add(egui::Label::new(RichText::new(visual(&o.name)).size(16.0).strong()).truncate());
         });
         inner.label(RichText::new(view::type_name(&m, &o)).weak());
-        let direct = all.iter().filter(|d| !d.lower).count();
         let count = |n: usize| n.to_string();
-        let line = fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &count(direct)), ("lower", &count(all.len() - direct))]);
+        let line = fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &count(direct)), ("lower", &count(lower))]);
         inner.label(RichText::new(line).size(12.0));
+        if n_passing > 0 {
+            inner.label(RichText::new(fill("arch.n_through", "Go through it: {n}", &[("n", &count(n_passing))])).size(12.0));
+        }
         let (needs, needed) = (reach(&m, &g, &focus, true).len(), reach(&m, &g, &focus, false).len());
         let further = fill("arch.reach", "In the end it needs {needs} objects, and {needed} need it", &[("needs", &count(needs)), ("needed", &count(needed))]);
         inner.label(RichText::new(further).size(12.0).weak());
@@ -144,13 +173,6 @@ impl App {
                 self.show_reach(&focus, super::motion::ReachSide::Both);
             }
             return;
-        }
-        if let Some(c) = &chosen {
-            let r = Rect::from_min_max(pos2(whole.left(), whole.bottom() - below + 8.0), whole.max);
-            let mut ui = ui.new_child(UiBuilder::new().max_rect(r));
-            if self.connection_facts(&mut ui, &m, c, &mut to) {
-                return;
-            }
         }
         if let Some(c) = chose {
             self.architecture.dependencies.chosen = c;
@@ -188,6 +210,9 @@ impl App {
         }
         if let Some(o) = c.via.as_ref().and_then(|o| m.objects.get(o)) {
             about += &format!(", via {}", visual(&o.name));
+        }
+        if d.through && !d.lower {
+            about += &format!(" · {}", t("arch.through_it", "through it"));
         }
         if d.lower {
             about += &format!(" · {}", m.objects.get(&d.near).map(|o| visual(&o.name)).unwrap_or_default());
