@@ -59,6 +59,7 @@ fn without_plans_there_is_nothing_of_them() {
     assert_eq!(c.change(&c.ben), 403);
     let config = excalipanel_service::config::Config { plans: None, ..c.s.s.config.clone() };
     let t = c.s.time.clone();
+    power_cut(&config.data);
     let s = excalipanel_service::Service::open(config, Arc::new(move || t.load(std::sync::atomic::Ordering::SeqCst))).unwrap();
     c.s.serve(s);
     assert_eq!(c.change(&c.ben), 200);

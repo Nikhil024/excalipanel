@@ -444,7 +444,7 @@ fn what_fails_is_not_told() {
     // the same if it goes wrong at the very end, as it's kept
     a.c.s.s.store.db().execute_batch("CREATE TRIGGER no BEFORE UPDATE ON landscapes BEGIN SELECT RAISE(ABORT, 'no'); END").unwrap();
     assert_eq!(c.does(rename("shop", "Lost")).status, 500);
-    a.c.s.s.store.db().execute_batch("DROP TRIGGER no").unwrap();
+    end_trigger(&a.c.s.s.store.db(), "no", "landscapes");
     assert!(a.got().is_empty() && a.events("").is_empty());
     // whoever asks twice is told of once
     let r = c.change(rename("shop", "Kept"));

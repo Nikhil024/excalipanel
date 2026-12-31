@@ -11,6 +11,7 @@ use excalidraw_rs::architecture::{Command, Id, Kind, Model, Project};
 use excalidraw_rs::architecture_ui::example;
 use excalidraw_rs::model::new_id;
 use excalipanel_service::config::{Config, Provider};
+use excalipanel_service::sql::{Address, Connection, How};
 use excalipanel_service::{Service, api};
 use openidconnect::core::*;
 use openidconnect::{
@@ -20,7 +21,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -38,6 +39,62 @@ pub fn folder(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("excalipanel-service-{name}-{}", new_id()));
     std::fs::create_dir_all(&d).unwrap();
     d
+}
+
+/// Where the data of a folder is if it isn't in there: each folder has a schema of its own in what `EXCALIPANEL_TEST_DATABASE` says, such as
+/// `postgres://postgres:secret@127.0.0.1:5432/tests`. Without that everything is in files. So is what begins with a file that's there already.
+pub fn database(data: &Path) -> Option<Address> {
+    let a = Address::read(&database_at(data)?, None).unwrap();
+    power_cut(data);
+    Some(a)
+}
+
+/// Whoever had the database of a folder doesn't any more, as if their computer had lost its power. With files there's nothing to do for that.
+pub fn power_cut(data: &Path) {
+    if let Some(a) = database_at(data) {
+        let (a, name) = (Address::read(&format!("{a}&application_name=tests"), None).unwrap(), schema_of(data));
+        Connection::to(&a, How::Beside).unwrap().query_row("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name = ?", [name], |_| Ok(())).unwrap();
+    }
+}
+
+/// Takes a trigger away again. Only Postgres wants to know which table it's of.
+pub fn end_trigger(db: &Connection, name: &str, table: &str) {
+    let of = if matches!(db, Connection::File(_)) { String::new() } else { format!(" ON {table}") };
+    db.execute_batch(&format!("DROP TRIGGER \"{name}\"{of}")).unwrap();
+}
+
+fn schema_of(data: &Path) -> String {
+    format!("t_{}_{}", std::process::id(), &excalipanel_service::print_of(data.to_str().unwrap())[..16])
+}
+
+/// The same as it's set.
+pub fn database_at(data: &Path) -> Option<String> {
+    static BASE: OnceLock<Option<String>> = OnceLock::new();
+    let base = BASE.get_or_init(|| {
+        let b = std::env::var("EXCALIPANEL_TEST_DATABASE").ok().filter(|b| !b.is_empty())?;
+        // what's left of tests that are over
+        let db = Connection::to(&Address::read(&b, None).unwrap(), How::Beside).unwrap();
+        let q = "SELECT nspname FROM pg_namespace WHERE substr(nspname, 1, 2) = 't_'";
+        let all: Vec<String> = db.prepare(q).unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+        for s in all.iter().filter(|s| !Path::new("/proc").join(s.split('_').nth(1).unwrap_or_default()).exists()) {
+            let _ = db.execute_batch(&format!("DROP SCHEMA {s} CASCADE;"));
+        }
+        Some(b)
+    }).as_ref()?;
+    if data.join("server.db").exists() || FILES.load(Ordering::SeqCst) {
+        return None;
+    }
+    let schema = schema_of(data);
+    Connection::to(&Address::read(base, None).unwrap(), How::Beside).unwrap().execute_batch(&format!("CREATE SCHEMA IF NOT EXISTS {schema};")).unwrap();
+    let and = if base.contains('?') { '&' } else { '?' };
+    Some(format!("{base}{and}options=-csearch_path%3D{schema}&application_name={schema}"))
+}
+
+static FILES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For tests of what there only is with files, whatever the others go by.
+pub fn only_files() {
+    FILES.store(true, Ordering::SeqCst);
 }
 
 fn listen(r: axum::Router) -> SocketAddr {
@@ -242,6 +299,7 @@ impl Server {
         let wire = Wire::new();
         let address = format!("http://127.0.0.1:{}", wire.port);
         let mut c = Config::at(data.clone(), &address);
+        c.database = database(&data);
         c.provider = Some(Provider { issuer: idp.address.clone(), client: "excalipanel".into(), secret: "shared".into(), name: "Test".into() });
         change(&mut c);
         let t = time.clone();
@@ -263,11 +321,22 @@ impl Server {
 
     /// Has another server take its place at the same address, with other data.
     pub fn go_on_with(&mut self, data: PathBuf) {
-        let c = Config { data: data.clone(), ..self.s.config.clone() };
+        let c = Config { data: data.clone(), database: database(&data), ..self.s.config.clone() };
         let t = self.time.clone();
         self.s = Service::open(c, Arc::new(move || t.load(Ordering::SeqCst))).unwrap();
         self.data = data;
         *self.wire.to.lock().unwrap() = Some(listen(api::router(self.s.clone())).port());
+    }
+
+    /// All that's kept, as somebody finds it who has the disk or a backup.
+    pub fn kept(&self) -> Vec<u8> {
+        if self.s.config.database.is_some() {
+            let at = self.data.join(format!("{}.db", new_id()));
+            excalipanel_service::backups::write(&self.s.store, &at).unwrap();
+            return std::fs::read(at).unwrap();
+        }
+        self.s.store.db().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+        std::fs::read(self.data.join("server.db")).unwrap()
     }
 
     pub fn pass(&self, ms: i64) {

@@ -341,6 +341,7 @@ fn a_plan_that_somebody_has_stays() {
     card(&c, "works");
     choose(&c, "small", 1, 1).ok();
     let less = Arc::new(Offer::read(r#"{"currency":"EUR","trialDays":14,"plans":[{"key":"tiny","name":"Small","editor":900,"admin":900}]}"#).unwrap());
+    power_cut(&c.s.data);
     let e = Service::open(Config { plans: Some(less), ..c.s.s.config.clone() }, Arc::new(|| START)).err().unwrap().to_string();
     assert!(e.contains("the plan small"), "{e}");
 }
@@ -399,6 +400,7 @@ fn a_year_says_since_when_it_is_counted() {
     // a server that was there before, which put older days together already
     c.s.s.store.db().execute_batch(&format!("DELETE FROM about WHERE key = 'years-since'; INSERT INTO activity (landscape, item, what, day, user, count, last) VALUES ('{}', 'x', 'view', 0, '', 9, 1)", c.l)).unwrap();
     let (config, t) = (c.s.s.config.clone(), c.s.time.clone());
+    power_cut(&c.s.data);
     let s = Service::open(config, Arc::new(move || t.load(Ordering::SeqCst))).unwrap();
     let u = s.known_user("test", "sub-ben", "ben@example.com", None).unwrap();
     assert_eq!(s.recap(&c.o, &u, 2026).unwrap()["since"], "2026-10-04");

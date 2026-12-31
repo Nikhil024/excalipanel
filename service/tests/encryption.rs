@@ -67,6 +67,7 @@ fn started(c: &mut Company, key: Option<Arc<dyn KeyService>>) {
 
 #[test]
 fn nothing_is_written_in_plain_text() {
+    only_files();
     let plain = company("plain");
     assert_eq!(telling(&plain.s.data).first().map(String::as_str), Some("server.db"), "what's looked for is there otherwise");
     let b = Bao::start();
@@ -95,6 +96,7 @@ fn nothing_is_written_in_plain_text() {
 /// The acceptance test, first half: a key that's rotated still reads what there is, and gets it back from a backup.
 #[test]
 fn a_new_version_of_the_key_still_reads_and_restores() {
+    only_files();
     let b = Bao::start();
     let mut c = encrypted("rotated", &b);
     let dir = folder("rotated-backups");
@@ -130,6 +132,7 @@ fn a_new_version_of_the_key_still_reads_and_restores() {
 /// The second half: once the key is turned off nothing is read or written, and nothing is done in plain text instead.
 #[test]
 fn a_key_that_was_turned_off_stops_everything() {
+    only_files();
     let b = Bao::start();
     let c = encrypted("off", &b);
     let link = c.ann.send("POST", &format!("/landscapes/{}/links", c.l), Some(json!({ "name": "For all", "source": { "kind": "live" } })));
@@ -177,6 +180,7 @@ fn a_key_that_was_turned_off_stops_everything() {
 /// Somebody who has the key can be away for a while, which isn't the same as saying no.
 #[test]
 fn it_goes_on_for_a_while_if_nobody_answers() {
+    only_files();
     let b = Bao::start();
     let c = encrypted("away", &b);
     b.says(Some(503));
@@ -195,6 +199,7 @@ fn it_goes_on_for_a_while_if_nobody_answers() {
 /// A server that's there already gets encrypted, and what came before works on.
 #[test]
 fn what_is_there_gets_encrypted_and_back() {
+    only_files();
     let r = Receiver::start();
     let origin = r.origin.clone();
     let mut c = company_with("turned", |c| c.outside.inside = vec![origin]);
@@ -232,6 +237,7 @@ fn what_is_there_gets_encrypted_and_back() {
 /// Cut off at any point, a database has one of the two keys that are next to it.
 #[test]
 fn a_new_data_key_can_be_cut_off() {
+    only_files();
     let b = Bao::start();
     let mut c = encrypted("cut", &b);
     c = stopped(c);
@@ -260,6 +266,7 @@ fn a_new_data_key_can_be_cut_off() {
 /// On a computer at home the key can be in a file on a stick.
 #[test]
 fn a_key_in_a_file() {
+    only_files();
     let stick = folder("stick").join("excalipanel.key");
     crypt::new_key_file(&stick).unwrap();
     let by: Arc<dyn KeyService> = Arc::new(InFile(stick.clone()));

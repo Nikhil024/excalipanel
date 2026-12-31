@@ -91,7 +91,11 @@ fn who_gets_something_is_listed() {
         v["others"].as_array().or(v["place"]["others"].as_array()).unwrap().iter().map(|o| format!("{}: {}", o["who"].as_str().unwrap(), o["why"].as_str().unwrap())).collect()
     };
     let at = c.at("/whereabouts");
-    assert_eq!(who(&c.ann, &at), ["127.0.0.1: Signing in", "mail.test-region.example: Invitations and news by mail", &format!("127.0.0.1:{}: Encryption", bao.key().host().unwrap().split(':').nth(1).unwrap()), "the DNS that this computer asks: Finding other servers, and seeing whose a domain is"]);
+    let mut all = who(&c.ann, &at);
+    if let Some(a) = &c.s.s.config.database {
+        assert_eq!(all.remove(0), format!("{}: The database is there", a.host()));
+    }
+    assert_eq!(all, ["127.0.0.1: Signing in", "mail.test-region.example: Invitations and news by mail", &format!("127.0.0.1:{}: Encryption", bao.key().host().unwrap().split(':').nth(1).unwrap()), "the DNS that this computer asks: Finding other servers, and seeing whose a domain is"]);
     // an organization that allows AI, and sends its log somewhere
     c.ann.send("PATCH", &c.at(""), Some(json!({ "settings": { "ai": true } }))).ok();
     c.ann.send("PUT", &c.at("/audit/stream"), Some(json!({ "url": format!("{}/log", r.origin), "active": true }))).ok();
@@ -223,7 +227,8 @@ fn evidence_says_what_is_missing() {
     let (c, olga) = run_by_olga("evidence", |_| {});
     let state = |v: &Value, what: &str| v["checks"].as_array().unwrap().iter().find(|c| c["what"].as_str().unwrap().contains(what)).unwrap()["state"].as_str().unwrap().to_string();
     let v = olga.get("/operations/evidence").ok();
-    for (what, is) in [("reached with encryption", "no"), ("keeps is encrypted", "no"), ("backup from the last two days", "no"), ("got back from a backup", "no"), ("version before", "not tried here"), ("announced", "none was yet"), ("single sign-on", "0 of 2")] {
+    let kept = if c.s.s.config.database.is_some() { "not by this server: it's in Postgres, and whoever runs that has to see to it. Backups aren't" } else { "no" };
+    for (what, is) in [("reached with encryption", "no"), ("keeps is encrypted", kept), ("backup from the last two days", "no"), ("got back from a backup", "no"), ("version before", "not tried here"), ("announced", "none was yet"), ("single sign-on", "0 of 2")] {
         assert_eq!(state(&v, what), is, "{what}");
     }
     assert!(v["notClaimed"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("ISO 27001")));
