@@ -392,3 +392,30 @@ fn channels_from_the_model_keep_who_came_since() {
     h.run_steps(3);
     assert_eq!(model(&h).channels["ch"].producers, [two.clone(), one.clone()]);
 }
+
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// Whoever only looks can still drop another project on any page to open it.
+#[test]
+fn a_project_is_opened_by_dropping_it_while_only_looking() {
+    let (mut h, _) = writing("review-drop");
+    press(&mut h, Key::Escape);
+    h.state_mut().turn_to(excalidraw_rs::architecture_ui::Page::Objects);
+    h.state_mut().view = true;
+    h.run_steps(3);
+    let other = folder("review-dropped").join("other.excalipanel");
+    std::fs::write(&other, Project::empty("Quite another", "Sales").to_file()).unwrap();
+    h.input_mut().dropped_files.push(Arc::new(Dropped(other)));
+    h.run_steps(5);
+    assert_eq!(model(&h).landscape.name, "Quite another");
+}

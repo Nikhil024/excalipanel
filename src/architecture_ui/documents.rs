@@ -336,8 +336,9 @@ impl App {
 
     /// Whether a page takes what's dropped on it, and does so.
     pub(crate) fn take_dropped_here(&mut self, paths: &[std::path::PathBuf]) -> bool {
+        // then another project can still be opened like that, and nothing else is taken
         if self.view {
-            return self.page().is_some();
+            return false;
         }
         match self.page() {
             Some(super::Page::Documents) if self.architecture.documents.chosen.is_some() || self.architecture.writing.is_some() => self.attach_files(paths),
