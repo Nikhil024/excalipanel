@@ -27,6 +27,7 @@ public abstract class Api {
     public final DraftsApi drafts = new DraftsApi();
     public final EnvironmentsApi environments = new EnvironmentsApi();
     public final ExportsApi exports = new ExportsApi();
+    public final FindingsApi findings = new FindingsApi();
     public final FlowsApi flows = new FlowsApi();
     public final HistoryApi history = new HistoryApi();
     public final ImportsApi imports = new ImportsApi();
@@ -1263,6 +1264,39 @@ public abstract class Api {
         /** Begins to export a landscape, or a part of it, as a file. Needs a key that can read. */
         public Answer<Job> begin(String landscape, NewExport body, Options options) {
             return Api.this.one(new Operation("POST", "/landscapes/{landscape}/exports", "application/json"), new String[] {landscape}, null, body, options, Job.class);
+        }
+    }
+
+    public final class FindingsApi {
+
+        /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+        public Answer<FindingPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/findings", null), new String[] {landscape}, null, null, Options.NONE, FindingPage.class);
+        }
+
+        /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+        public Answer<FindingPage> list(String landscape, FindingsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/findings", null), new String[] {landscape}, query, null, Options.NONE, FindingPage.class);
+        }
+
+        /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+        public Answer<FindingPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/findings", null), new String[] {landscape}, null, null, options, FindingPage.class);
+        }
+
+        /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+        public Answer<FindingPage> list(String landscape, FindingsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/findings", null), new String[] {landscape}, query, null, options, FindingPage.class);
+        }
+
+        /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+        public Iterable<Finding> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/findings", null), new String[] {landscape}, null, Options.NONE, Finding.class);
+        }
+
+        /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+        public Iterable<Finding> all(String landscape, FindingsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/findings", null), new String[] {landscape}, query, Options.NONE, Finding.class);
         }
     }
 

@@ -572,7 +572,7 @@ impl App {
             return;
         }
         if self.architecture.radar.deciding.as_ref().is_none_or(|d| d.technology != tech.id) {
-            self.architecture.radar.deciding = Some(Deciding { technology: tech.id.clone(), reason: String::new(), for_all: b.shared || self.view });
+            self.architecture.radar.deciding = Some(Deciding { technology: tech.id.clone(), reason: String::new(), for_all: admin && (b.shared || self.view) });
         }
         let telling = self.architecture.radar.telling.is_some();
         let view = self.view;

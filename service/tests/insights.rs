@@ -21,10 +21,10 @@ fn items(v: &Value) -> &Vec<Value> {
 
 /// Three systems of which two need each other, and a store that all of them get at.
 fn three(k: &Program, l: &str) {
-    for (id, name, kind, parent, external) in [("shop", "Shop", "system", None, false), ("stock", "Stock", "system", None, false), ("bank", "Bank", "system", None, true), ("db", "Orders", "store", Some("shop"), false)] {
+    for (id, name, kind, parent, external) in [("till", "Till", "system", None, false), ("depot", "Depot", "system", None, false), ("lender", "Lender", "system", None, true), ("db", "Receipts", "store", Some("till"), false)] {
         k.send("POST", &format!("/landscapes/{l}/objects"), Some(json!({ "id": id, "name": name, "kind": kind, "parent": parent, "external": external, "caption": "Is there" }))).ok();
     }
-    for (id, from, to, relation) in [("c1", "shop", "stock", Some("calls")), ("c2", "stock", "shop", None), ("c3", "bank", "db", Some("reads-from"))] {
+    for (id, from, to, relation) in [("c1", "till", "depot", Some("calls")), ("c2", "depot", "till", None), ("c3", "lender", "db", Some("reads-from"))] {
         k.send("POST", &format!("/landscapes/{l}/connections"), Some(json!({ "id": id, "from": from, "to": to, "relation": relation }))).ok();
     }
 }
@@ -62,7 +62,7 @@ fn programs_ask_for_findings() {
     assert_eq!(all("?rule=ring").len(), 1);
     let v = reads.get(&format!("{at}?rule=ring")).ok();
     let f = &items(&v)[0];
-    assert_eq!((f["title"].as_str(), f["objects"].as_array().unwrap().len(), f["connections"].as_array().unwrap().len()), (Some("In a ring: Shop > Stock > Shop"), 2, 2), "{f}");
+    assert_eq!((f["title"].as_str(), f["objects"].as_array().unwrap().len(), f["connections"].as_array().unwrap().len()), (Some("In a ring: Depot > Till > Depot"), 2, 2), "{f}");
     assert!(f["advice"].as_str().unwrap().len() > 20 && f["left"].is_null());
     // page by page it's the same
     let (mut paged, mut next) = (vec![], String::new());
@@ -74,7 +74,7 @@ fn programs_ask_for_findings() {
     }
     assert_eq!(paged, items(&reads.get(&at).ok()).iter().map(|f| f["key"].as_str().unwrap().to_string()).collect::<Vec<_>>());
     // somebody leaves it as it is, and two people at once say something about two of them
-    let (mut ann, mut ben) = (c.ann.open(l), c.ben.open(l));
+    let (ann, ben) = (c.ann.open(l), c.ben.open(l));
     let landscape = ann.p.model.landscape.id.clone();
     let found = findings::findings(&ann.p.model, &Graph::new(&ann.p.model), None);
     let note = |rule: findings::Rule, why: &str| {
@@ -91,8 +91,14 @@ fn programs_ask_for_findings() {
     let cleo = c.cleo.open(l);
     assert_eq!(c.cleo.ask(l, &cleo.request(Deed::Change { draft: None, label: "Leave it".into(), commands: note(findings::Rule::Ring, "x") })).status, 403);
     // with one more connection it's another ring
-    k.send("POST", &format!("/landscapes/{l}/connections"), Some(json!({ "id": "c9", "from": "stock", "to": "shop", "name": "Asks again" }))).ok();
+    k.send("POST", &format!("/landscapes/{l}/connections"), Some(json!({ "id": "c9", "from": "depot", "to": "till", "name": "Asks again" }))).ok();
     assert_eq!(all("?severity=high").len(), 1);
+    // in a proposal it's as it would be: without the bank there's nothing of it at the database
+    c.ann.open(l).ask(Deed::NewDraft { id: Some("plan".into()), name: "Plan".into(), description: String::new() }).ok();
+    let without = vec![Command::Delete { kind: Kind::Connection, id: "c3".into() }];
+    c.ann.ask(l, &c.ann.open(l).request(Deed::Change { draft: Some("plan".into()), label: "Leave it out".into(), commands: without })).ok();
+    let outside = |q: &str| items(&reads.get(&format!("{at}?rule=outside-at-data&left=true{q}")).ok()).len();
+    assert_eq!((outside(""), outside("&draft=plan")), (1, 0));
     // others don't get to see any of it
     assert_eq!(c.dan.program(&c.other, "Theirs", "admin", &[]).get(&at).status, 404);
     assert_eq!((reads.get(&format!("{at}?rule=nothing")).status, reads.get(&format!("{at}?domain=nothing")).status), (400, 404));

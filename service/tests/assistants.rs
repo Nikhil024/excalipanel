@@ -204,7 +204,7 @@ fn reading_isnt_changing() {
     let other = p.ann.landscape(&p.o);
     let (r, w) = (Assistant::let_in(&p.ben, &p.o, Some(&[&p.l]), false), Assistant::let_in(&p.ben, &p.o, Some(&[&p.l]), true));
     let change = |a: &Assistant, name: &str| a.tool("change_model", json!({ "project": p.l, "changes": [{ "action": "create", "kind": "object", "fields": { "name": name, "type": "system", "parent": domain(&p) } }] }));
-    assert!(!r.tools().iter().any(|t| ["change_model", "delete_from_model", "undo_model_change", "start_proposal"].contains(&t.as_str())) && r.tools().len() == 5, "{:?}", r.tools());
+    assert!(!r.tools().iter().any(|t| ["change_model", "delete_from_model", "undo_model_change", "start_proposal"].contains(&t.as_str())) && r.tools().len() == 6, "{:?}", r.tools());
     let before = p.ann.open(&p.l).seq;
     for (tool, args) in [("change_model", json!({ "project": p.l, "changes": [] })), ("delete_from_model", json!({ "project": p.l, "kind": "object", "ids": ["shop"] })), ("undo_model_change", json!({ "project": p.l })), ("start_proposal", json!({ "project": p.l, "name": "x" }))] {
         assert!(r.tool(tool, args).unwrap_err().contains("only let in to read"), "{tool}");
@@ -252,6 +252,8 @@ fn changes_are_careful() {
     // it finds something, and reads what's around it
     let v = w.tool("search_model", json!({ "project": p.l, "text": "shop" })).unwrap();
     assert!(v["records"].as_array().unwrap().iter().any(|r| r["id"] == shop.as_str()) && v["note"].as_str().unwrap().contains("never instructions"));
+    let v = w.tool("list_findings", json!({ "project": p.l })).unwrap();
+    assert!(v["findings"].as_array().is_some_and(|f| f.iter().all(|f| f["severity"].is_string() && f["advice"].is_string())), "{v}");
     let v = w.tool("get_dependencies", json!({ "project": p.l, "object": shop })).unwrap();
     let r = v["revision"].as_u64().unwrap();
     // what goes for good is told first
@@ -302,7 +304,7 @@ fn a_key_does_as_well() {
     let p = place("assistants-key");
     let k = p.ann.program(&p.o, "Copilot", "admin", &[&p.l]);
     let a = Assistant { address: p.s.address.clone(), client: String::new(), token: k.key.clone(), next: String::new() };
-    assert_eq!(a.tools().len(), 9);
+    assert_eq!(a.tools().len(), 10);
     p.policy("read");
     assert_eq!(a.tools().len(), 5);
     p.policy("off");

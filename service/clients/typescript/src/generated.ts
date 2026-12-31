@@ -30,6 +30,9 @@ export type Anchor = {
   y: number;
 };
 
+/** What a technology is for, as far as the radar tells it apart. */
+export type Area = "languages" | "frameworks" | "data" | "infrastructure";
+
 /** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
 export type ByType = {
   /** How much the server did by itself. That's in none of the other numbers. */
@@ -153,6 +156,8 @@ export type Connection = {
   links?: Array<Link>;
   /** What's written on it. Can be empty. */
   name?: string;
+  /** What kind of a connection it is, if somebody said so. */
+  relation?: Relation | null;
   status?: Status;
   tags?: Array<string>;
   technologies?: Array<string>;
@@ -181,6 +186,7 @@ export type ConnectionFields = {
   labels?: Record<string, string | null> | null;
   links?: Array<Link> | null;
   name?: string | null;
+  relation?: Relation | null;
   status?: Status | null;
   tags?: Array<string> | null;
   technologies?: Array<string> | null;
@@ -926,6 +932,36 @@ export type FileIssue = {
   path: string;
 };
 
+/** Something that's worth a look. It's worked out by fixed rules from the model, so asking again gives the same. */
+export type Finding = {
+  /** What one can do about it. */
+  advice: string;
+  connections: Array<string>;
+  /** How many there are of what's counted, and from how many on it's found. Only of rules with a limit. */
+  count?: number | null;
+  /** Stays the same for as long as it's about the same. */
+  key: string;
+  left?: LeftAsItIs | null;
+  limit?: number | null;
+  /** The objects it's about, the most important first. For a ring these are its things in their order. */
+  objects: Array<Part>;
+  rule: Rule;
+  severity: Severity;
+  /** Who looks after it. */
+  team?: Part | null;
+  /** What was found, in one line. */
+  title: string;
+  /** Why it's as severe as that. */
+  why: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type FindingPage = {
+  items: Array<Finding>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** A story told on a diagram, step by step. */
 export type Flow = {
   created?: number;
@@ -1258,9 +1294,19 @@ export type LandscapeSummaryPage = {
 };
 
 export type LandscapeTechnologyFields = {
+  area?: Area | null;
   description?: string | null;
   name?: string | null;
   url?: string | null;
+  verdict?: Verdict | null;
+};
+
+/** Why somebody left it as it is. */
+export type LeftAsItIs = {
+  author: string;
+  reason: string;
+  /** In milliseconds since 1970. */
+  time: number;
 };
 
 export type LeftOut = {
@@ -1364,6 +1410,8 @@ export type NewConnection = {
   links?: Array<Link>;
   /** What's written on it. Can be empty. */
   name?: string;
+  /** What kind of a connection it is, if that's to be said. */
+  relation?: Relation | null;
   status?: Status;
   tags?: Array<string>;
   technologies?: Array<string>;
@@ -1445,6 +1493,8 @@ export type NewExport = {
   domain?: string | null;
   /** A proposal, rather than how it is now. */
   draft?: string | null;
+  /** Whether a report also has what was found in how things are put together. Only for `pdf`, `html`, `markdown` and `llms`. */
+  findings?: boolean | null;
   /** What the steps of a flow are about. */
   flow?: string | null;
   format: ExportFormat;
@@ -1501,10 +1551,14 @@ export type NewLandscape = {
 
 /** One that a landscape gets for itself. It has no picture. */
 export type NewLandscapeTechnology = {
+  /** What it's for, if that isn't known by its name. */
+  area?: Area | null;
   description?: string;
   id?: string | null;
   name: string;
   url?: string;
+  /** What was decided about it for this landscape. */
+  verdict?: Verdict | null;
 };
 
 /** What's asked for to have a new link. It has a password in it, so it's never written anywhere. */
@@ -1552,12 +1606,18 @@ export type NewObject = {
 
 /** One that the organization has for itself. */
 export type NewOrganizationTechnology = {
+  /** What it's for, if that isn't known by its name. */
+  area?: Area | null;
   description?: string;
   name: string;
   /** In base64: a PNG, JPEG, GIF, WebP, BMP or SVG of up to 4 MB. It can also be sent as it is, to `…/picture`. */
   picture?: string;
+  /** What the organization decided about it. */
+  ring?: Ring | null;
   /** A page about it. */
   url?: string;
+  /** Why it was decided. Only along with `ring`. */
+  why?: string | null;
 };
 
 export type NewPath = {
@@ -1773,6 +1833,8 @@ export type OrganizationPage = {
 };
 
 export type OrganizationTechnology = {
+  /** What it's for, if that was said. */
+  area?: Area | null;
   changed: number;
   description: string;
   id: string;
@@ -1784,14 +1846,22 @@ export type OrganizationTechnology = {
   /** `private`, `proposed`, `accepted` or `rejected`: what became of the last time that it was proposed. */
   state: string;
   url: string;
+  /** What the organization decided about it. Those that all have don't have any. */
+  verdict?: Verdict | null;
 };
 
 export type OrganizationTechnologyFields = {
+  /** What it's for. Null to go by what's known of it. */
+  area?: Area | null;
   description?: string | null;
   name?: string | null;
   /** In base64. Null or empty takes it away. */
   picture?: string | null;
+  /** What the organization decided about it. Null takes it back. */
+  ring?: Ring | null;
   url?: string | null;
+  /** Why it was decided. Only along with `ring`. */
+  why?: string | null;
 };
 
 /** A part of a list. With `next` as `cursor` there's more of it. */
@@ -1836,6 +1906,11 @@ export type OwnedObjectPage = {
 };
 
 export type PaperSize = "a3" | "a4" | "a5" | "letter" | "legal" | "tabloid";
+
+export type Part = {
+  id: string;
+  name: string;
+};
 
 export type Path = {
   id: string;
@@ -1917,6 +1992,9 @@ export type ReaderPage = {
   next?: string | null;
 };
 
+/** The kinds of connections. Each is a word that stands between what it starts from and what it leads to. */
+export type Relation = "uses" | "calls" | "reads-from" | "writes-to" | "sends-to" | "receives-from" | "publishes-to" | "consumes-from" | "depends-on" | "implements" | "extends" | "reads-and-writes";
+
 /** An answer to a comment. */
 export type Reply = {
   /** The comment that it's an answer to. */
@@ -1974,6 +2052,9 @@ export type Reviewed = {
   model: number;
 };
 
+/** What was decided about a technology. */
+export type Ring = "adopt" | "trial" | "assess" | "hold";
+
 export type Role = "viewer" | "editor" | "admin";
 
 /** How long the secret before goes on. */
@@ -1983,6 +2064,9 @@ export type Rotation = {
 };
 
 export type Route = "curved" | "straight" | "orthogonal";
+
+/** What's looked for. */
+export type Rule = "many-in" | "many-out" | "no-description" | "ring" | "single-point" | "outside-at-data" | "still-needed" | "shared-store" | "many-in-all" | "alone" | "almost-the-same";
 
 export type Running = "runs" | "within" | "missing" | "unknown";
 
@@ -2056,6 +2140,8 @@ export type SettingsFields = {
   line?: string | null;
   links?: boolean | null;
 };
+
+export type Severity = "high" | "medium" | "low";
 
 /** One field that was changed, or a whole record that came or went. */
 export type Single = {
@@ -2336,6 +2422,8 @@ export type TeamMember = {
 };
 
 export type Technology = {
+  /** What it's for, if that isn't what the catalog says. */
+  area?: Area | null;
   custom?: boolean;
   description?: string;
   /** A file id if it's custom, and else the name of an icon that comes with the app. */
@@ -2343,6 +2431,8 @@ export type Technology = {
   id: string;
   name: string;
   url?: string;
+  /** What was decided about it. */
+  verdict?: Verdict | null;
 };
 
 /** What another program is sent. `R` is the record as it is in the model. */
@@ -2405,6 +2495,15 @@ export type Transition = {
   author?: string;
   status: DecisionStatus;
   time: number;
+};
+
+/** A decision about a technology, with who made it and why. It's one thing: a new one takes the place of all of it. */
+export type Verdict = {
+  author?: string;
+  reason?: string;
+  ring: Ring;
+  /** In milliseconds since 1970. */
+  time?: number;
 };
 
 /** Nothing else of a version can change. */
@@ -2585,6 +2684,7 @@ export const operations = {
   'environments.list': { method: 'GET', path: '/landscapes/{landscape}/environments', file: false, body: null },
   'environments.update': { method: 'PATCH', path: '/landscapes/{landscape}/environments/{environment}', file: false, body: 'application/json' },
   'exports.begin': { method: 'POST', path: '/landscapes/{landscape}/exports', file: false, body: 'application/json' },
+  'findings.list': { method: 'GET', path: '/landscapes/{landscape}/findings', file: false, body: null },
   'flows.addPath': { method: 'POST', path: '/landscapes/{landscape}/flows/{flow}/steps/{step}/paths', file: false, body: 'application/json' },
   'flows.addStep': { method: 'POST', path: '/landscapes/{landscape}/flows/{flow}/steps', file: false, body: 'application/json' },
   'flows.code': { method: 'GET', path: '/landscapes/{landscape}/flows/{flow}/code', file: true, body: null },
@@ -2801,12 +2901,12 @@ export class Connections {
   }
 
   /** Lists connections by name. Needs a key that can read. */
-  list(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ConnectionPage> {
+  list(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; relation?: Relation; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ConnectionPage> {
     return this.call.one('connections.list', at, undefined, options) as Promise<ConnectionPage>;
   }
 
   /** The same, one after the other, however many pages that takes. */
-  all(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Connection> {
+  all(at: { landscape: string; domain?: string; externalId?: string; from?: string; handle?: string; label?: string; relation?: Relation; status?: Status; tag?: string; technology?: string; text?: string; to?: string; via?: string; within?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Connection> {
     return this.call.all('connections.list', at, options) as AsyncIterable<Connection>;
   }
 
@@ -3105,6 +3205,20 @@ export class Exports {
   /** Begins to export a landscape, or a part of it, as a file. Needs a key that can read. */
   begin(at: { landscape: string }, body: NewExport, options?: Changing): Promise<Job> {
     return this.call.one('exports.begin', at, body, options) as Promise<Job>;
+  }
+}
+
+export class Findings {
+  constructor(private readonly call: Call) {}
+
+  /** Lists what's worth a look in how a landscape is put together, the most severe first. Needs a key that can read. */
+  list(at: { landscape: string; domain?: string; left?: boolean; rule?: Rule; severity?: Severity; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<FindingPage> {
+    return this.call.one('findings.list', at, undefined, options) as Promise<FindingPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; domain?: string; left?: boolean; rule?: Rule; severity?: Severity; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Finding> {
+    return this.call.all('findings.list', at, options) as AsyncIterable<Finding>;
   }
 }
 
@@ -3976,6 +4090,7 @@ export abstract class Groups {
   readonly drafts: Drafts;
   readonly environments: Environments;
   readonly exports: Exports;
+  readonly findings: Findings;
   readonly flows: Flows;
   readonly history: History;
   readonly imports: Imports;
@@ -4014,6 +4129,7 @@ export abstract class Groups {
     this.drafts = new Drafts(call);
     this.environments = new Environments(call);
     this.exports = new Exports(call);
+    this.findings = new Findings(call);
     this.flows = new Flows(call);
     this.history = new History(call);
     this.imports = new Imports(call);

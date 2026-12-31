@@ -79,6 +79,15 @@ public final class ConnectionFields extends Thing {
         return this;
     }
 
+    public Relation relation() {
+        return read("relation", Relation.class);
+    }
+
+    public ConnectionFields relation(Relation value) {
+        put("relation", value);
+        return this;
+    }
+
     public Status status() {
         return read("status", Status.class);
     }
