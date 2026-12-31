@@ -1792,7 +1792,7 @@ impl App {
             }
             self.end_flowchart();
         }
-        if key == Key::Escape && (self.stop_picking() || !self.canvas.busy() && !egui::Popup::is_any_open(ctx) && self.end_reach()) {
+        if key == Key::Escape && (self.stop_picking() || !self.canvas.busy() && !egui::Popup::is_any_open(ctx) && (self.end_reach() || self.end_through())) {
             return;
         }
         if let Some(a) = self.prefs.keys.find(key, physical, m) {

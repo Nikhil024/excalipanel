@@ -4,6 +4,7 @@
 import { Canvas, parsePicture } from './canvas.js';
 import { hidden, ofConnection, ofShown, seenOn } from './filters.js';
 import { Player, all as allSteps, around, pathsOf, stepOf } from './play.js';
+import { through, turnsOf } from './through.js';
 import * as beside from './written.js';
 import { blocks, button, day, el, icon, iconButton, outside, statusWord, stepName, stepWord, ways } from './words.js';
 
@@ -59,6 +60,7 @@ let m = null; // what was sent, with maps of it by id
 let diagram = null;
 let selected = null; // the id of an object or a connection
 let player = null;
+let onlyNext = false; // whether a click lights up only what's next to it
 let everything = false; // whether nothing is dimmed while a flow is told
 let record = null; // a contract, channel or document: its kind and id
 let side = null; // what's at the side: thing, flows, filters, share, written, record
@@ -311,6 +313,8 @@ function render() {
     canvas.filter(s);
     canvas.select(selected && partOf(selected));
     canvas.light(player?.step, !everything);
+    const lit = !player && selected && partOf(selected);
+    canvas.trace(lit ? through(diagram, m.byId.connections, lit, onlyNext) : null, lit);
     const flow = player && m.byId.flows.get(player.flow);
     canvas.badges(flow ? flow.marks.map(([p, l]) => [p, l.map((i) => stepOf(flow.steps, i))]) : [], onNow(), seen);
   }
@@ -572,6 +576,7 @@ function thing() {
     heading(c.name || 'Connection'),
     el('p', { class: 'weak' }, 'Connection', c.relation ? ` · ${c.relation}` : '', c.status === 'live' ? '' : ` · ${statusWord[c.status]}`),
     el('p', {}, end(c.from, c.fromName), arrow, end(c.to, c.toName), c.viaName ? [', through ', end(c.via, c.viaName)] : ''),
+    followed(c.id),
     el('div', { class: 'text' }, blocks(c.description)),
     part('Links', linkList(c.links)),
     part('Technologies', pills(c.technologies, 'technology')),
@@ -579,6 +584,18 @@ function thing() {
     elsewhere(c),
     tellsOf(c.id),
   ];
+}
+
+// How far what goes through it is followed, and which colour is what.
+function followed(id) {
+  const at = diagram && !player && partOf(id);
+  if (!at) return null;
+  const all = through(diagram, m.byId.connections, at, onlyNext);
+  const turns = turnsOf(all);
+  if (!all.edges.size) return el('p', { class: 'weak' }, 'Nothing goes through it on this diagram.');
+  const one = (label, next) => button(label, { class: 'mini' + (onlyNext === next ? ' on' : ''), 'aria-pressed': String(onlyNext === next), 'data-keep': 'far' + next, onclick: () => { onlyNext = next; render(); } }, label);
+  const key = (is, how, text) => (is ? el('span', {}, el('i', { class: how }), text) : null);
+  return el('div', { class: 'key' }, one('All the way', false), one('What’s next to it', true), key(turns.some((n) => n < 0), 'comes', 'Comes to it'), key(turns.some((n) => n > 0), 'goes', 'Goes on from it'));
 }
 
 const elsewhere = (x) => (x.whole ? null : el('p', { class: 'weak' }, 'It’s not a part of what this link is for, so there’s only what the diagram says about it.'));
@@ -603,6 +620,7 @@ function about(o) {
     o.count > 1 ? el('p', { class: 'weak' }, `There are ${o.count} of it.`) : null,
     into.filter((d) => d !== diagram).map((d) => button('Go into it', { class: 'first wide', onclick: () => go(d.id) }, icon('into'), into.length > 1 ? d.name : 'Go into it')),
     o.caption ? el('p', { class: 'caption' }, o.caption) : null,
+    followed(o.id),
     el('div', { class: 'text' }, blocks(o.description)),
     part('Links', linkList(o.links)),
     part('Technologies', pills(o.technologies, 'technology')),

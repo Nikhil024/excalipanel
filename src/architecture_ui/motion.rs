@@ -11,11 +11,13 @@ mod lines;
 mod reach;
 mod stage;
 pub mod system;
+mod through;
 
 pub use engine::{Curve, Span, Values};
 pub use lines::{Path, STILL, ink, marks};
 pub(super) use lines::{Drift, Line, Look, Way, paint_drift, paint_glow, paint_line, paint_marks, tint};
 pub use reach::{Reach, Side as ReachSide};
+pub use through::{AWAY, HOP, Light};
 
 use super::{App, Part};
 use crate::app::Tool;
@@ -98,6 +100,9 @@ pub struct Motion {
     alphas: HashMap<Id, f64>,
     drifting: bool,
     pub(super) reach: Option<Reach>,
+    light: Option<Light>,
+    /// What's selected while nothing can be changed, so that it's noticed once that's something else.
+    picked: Option<Id>,
     /// How many lines had marks on them in the last frame, for tests.
     pub drifted: usize,
 }
@@ -154,7 +159,7 @@ impl Motion {
 
     fn stop(&mut self) {
         let old = std::mem::take(self);
-        (self.system, self.asked, self.reach) = (old.system, old.asked, old.reach);
+        (self.system, self.asked, self.reach, self.light, self.picked) = (old.system, old.asked, old.reach, old.light, old.picked);
     }
 }
 
@@ -363,7 +368,8 @@ impl App {
         let amount = self.motion();
         let now = self.canvas.time;
         self.look_after_reach();
-        let reach = self.architecture.motion.reach.is_some();
+        self.look_after_through(ctx);
+        let reach = self.architecture.motion.reach.is_some() || self.architecture.motion.light.is_some();
         if self.architecture.motion.place.is_none() && !reach {
             if !self.architecture.motion.alphas.is_empty() {
                 self.architecture.motion.stop();
@@ -405,6 +411,7 @@ impl App {
             && self.dialog.is_none()
             && !self.is_playing()
             && self.architecture.motion.reach.is_none()
+            && self.architecture.motion.light.is_none()
             && self.architecture.chooser.is_none()
             && self.overlay().is_empty()
             && !ctx.egui_wants_keyboard_input()
@@ -435,7 +442,7 @@ impl App {
         let now = self.canvas.time;
         let focus = self.focused_now(ctx, amount);
         let other = focus != self.architecture.motion.focus;
-        let (levels, fresh) = self.reached_parts();
+        let (levels, fresh) = if self.architecture.motion.light.is_some() { self.lit_parts() } else { self.reached_parts() };
         let m = &mut self.architecture.motion;
         let ended = levels.is_none() && std::mem::replace(&mut m.reached, levels.is_some());
         if m.went {
@@ -557,6 +564,7 @@ impl App {
         self.architecture.motion.seen = Some(self.canvas.placed());
         self.paint_left_behind(painter);
         self.paint_reach(ui, painter);
+        self.paint_through(painter);
         if self.architecture.motion.place.is_none() {
             return;
         }
@@ -593,7 +601,7 @@ impl App {
                     paint_line(painter, c, &l.path, &l.e, Look { width: look.width * (1.0 + 0.4 * glow as f32), ..look }, 1.0, &l.gaps, way * now * marks(&l.e.stroke_style).speed);
                     drifted += 1;
                 }
-            } else if drifts && m.reach.is_none() {
+            } else if drifts && m.reach.is_none() && m.light.is_none() {
                 paint_drift(painter, c, &Drift { line: l, color, alpha, strength: glow, now });
                 drifted += 1;
             }

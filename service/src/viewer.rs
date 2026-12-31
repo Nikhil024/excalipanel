@@ -41,6 +41,7 @@ const FILES: [(&str, &str, &str); 8] = [
     ("canvas.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/canvas.js")),
     ("play.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/play.js")),
     ("filters.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/filters.js")),
+    ("through.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/through.js")),
     ("words.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/words.js")),
     ("written.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/written.js")),
     ("embed.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/embed.js")),

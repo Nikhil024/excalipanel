@@ -105,7 +105,7 @@ fn the_page_is_for_anybody() {
         let found: Vec<&str> = r.text.split('"').filter(|w| w.starts_with("../viewer/")).collect();
         assert_eq!(found.len(), 2);
         let edition = found[0].split('/').nth(2).unwrap();
-        for f in ["viewer.css", "viewer.js", "canvas.js", "play.js", "filters.js", "words.js", "embed.js"] {
+        for f in ["viewer.css", "viewer.js", "canvas.js", "play.js", "filters.js", "through.js", "words.js", "embed.js"] {
             let r = http("GET", &format!("{}/viewer/{edition}/{f}", a.s.address), &[], None);
             assert_eq!(r.status, 200, "{f}");
             assert!(r.header("cache-control").unwrap().contains("immutable"));
@@ -224,7 +224,7 @@ fn node() -> bool {
 /// Runs a script with what the viewer has, and gives what it says.
 fn script(name: &str, code: &str, input: &Value) -> Value {
     let dir = folder(name);
-    for (f, s) in [("play.mjs", include_str!("../web/viewer/play.js")), ("filters.mjs", include_str!("../web/viewer/filters.js")), ("run.mjs", code)] {
+    for (f, s) in [("play.mjs", include_str!("../web/viewer/play.js")), ("filters.mjs", include_str!("../web/viewer/filters.js")), ("through.mjs", include_str!("../web/viewer/through.js")), ("run.mjs", code)] {
         std::fs::write(dir.join(f), s).unwrap();
     }
     std::fs::write(dir.join("input.json"), input.to_string()).unwrap();
@@ -381,6 +381,67 @@ process.stdout.write(JSON.stringify(out));
     for (i, (a, b)) in got.as_array().unwrap().iter().zip(&wanted).enumerate() {
         assert_eq!(a, &json!(b), "{}", cases[i]);
     }
+}
+
+/// What a click lights up is the same as in the app, for everything on the examples and with connections that go any way.
+#[test]
+fn what_goes_through_something_is_as_in_the_app() {
+    use excalidraw_rs::architecture::through::{Along, Far, through};
+    if !node() {
+        return;
+    }
+    let explore = Project::parse(include_str!("../../assets/architecture/templates/explore.excalipanel")).unwrap().model;
+    let mut models = vec![fixed().model, explore.clone()];
+    for _ in 0..4 {
+        let mut m = explore.clone();
+        for c in m.connections.values_mut() {
+            std::sync::Arc::make_mut(c).direction = [Direction::Outgoing, Direction::Outgoing, Direction::Both, Direction::None][dice(4)];
+        }
+        models.push(m);
+    }
+    let mut lines = 0;
+    for (n, m) in models.iter().enumerate() {
+        let x = Shown::new(m, &Scope::Landscape, false, None, false, "salt").unwrap();
+        let sent: Value = serde_json::from_str(&x.json).unwrap();
+        let (mut cases, mut wanted) = (vec![], vec![]);
+        for d in m.diagrams.values() {
+            for part in d.placements.keys().chain(d.edges.keys()) {
+                for far in [Far::All, Far::Next] {
+                    let t = through(m, d, part, far);
+                    let name = |i: &str| x.name_in(&d.id, i);
+                    let way = |a| match a {
+                        Along::Onward => "onward",
+                        Along::Back => "back",
+                        Along::Both => "both",
+                        Along::Still => "still",
+                    };
+                    lines += t.edges.len();
+                    cases.push(json!([x.name_for(Kind::Diagram, &d.id), name(part), far == Far::Next]));
+                    wanted.push(json!([
+                        t.placements.iter().map(|(i, n)| (name(i), *n)).collect::<BTreeMap<_, _>>(),
+                        t.edges.iter().map(|(i, h)| (name(i), json!([h.step, way(h.along)]))).collect::<BTreeMap<_, _>>(),
+                        t.turns(),
+                    ]));
+                }
+            }
+        }
+        let code = r#"
+import { readFileSync } from 'node:fs';
+import { through, turnsOf } from './through.mjs';
+const { model, cases } = JSON.parse(readFileSync(process.argv[2]));
+const by = (l) => new Map(l.map((r) => [r.id, r]));
+const [c, d] = [by(model.connections), by(model.diagrams)];
+process.stdout.write(JSON.stringify(cases.map(([i, part, next]) => {
+  const t = through(d.get(i), c, part, next);
+  return [Object.fromEntries(t.placements), Object.fromEntries([...t.edges].map(([k, h]) => [k, [h.step, h.along]])), turnsOf(t)];
+})));
+"#;
+        let got = script(&format!("through{n}"), code, &json!({ "model": sent, "cases": cases }));
+        for (i, (a, b)) in got.as_array().unwrap().iter().zip(&wanted).enumerate() {
+            assert_eq!(a, b, "model {n}: {}", cases[i]);
+        }
+    }
+    assert!(lines > 1000, "{lines} is too little to say much");
 }
 
 // ---------------------------------------------------------------------- S03

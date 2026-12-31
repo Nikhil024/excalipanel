@@ -137,6 +137,40 @@ fn all_of_c4_in_a_link() {
     assert!(r.status().unwrap().success(), "see above");
 }
 
+/// What a click in a link lights up: `browser/through.cjs` has what's done.
+#[test]
+#[ignore = "needs node with Playwright and Chromium"]
+fn a_click_in_a_link_lights_up_what_goes_through() {
+    let s = Server::start("browser-through");
+    let ann = s.user("Ann");
+    let o = ann.organization("Acme");
+    ann.send("PATCH", &format!("/organizations/{o}"), Some(json!({ "settings": { "links": true } }))).ok();
+    let p = Project::parse(include_str!("../../assets/architecture/templates/explore.excalipanel")).unwrap();
+    let d = p.model.diagrams.values().find(|d| d.name == "Inside the store").unwrap().id.clone();
+    let l = ann.publish(&o, &p);
+    let link = ann.send("POST", &format!("/landscapes/{l}/links"), Some(json!({ "what": { "kind": "landscape" }, "view": { "diagram": d } }))).ok();
+    let moments = folder("browser-through-moments");
+    let shots = std::env::var_os("EXCALIPANEL_SHOTS").map(|s| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(s));
+    let mut r = Run::new("node");
+    r.arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/browser/through.cjs")).arg(link["address"].as_str().unwrap()).arg(&moments);
+    r.args(&shots);
+    assert!(r.status().unwrap().success(), "see above");
+    let Some(shots) = shots else { return };
+    // each moment stays for as long as it did in the browser
+    let mut all: Vec<_> = std::fs::read_dir(&moments).unwrap().map(|f| f.unwrap().path()).collect();
+    all.sort();
+    let at = |f: &std::path::Path| f.file_stem().unwrap().to_str().unwrap().parse::<u64>().unwrap();
+    let (w, h) = (825, 540);
+    let seen: Vec<Vec<u8>> = all.iter().map(|f| image::imageops::resize(&image::open(f).unwrap().to_rgba8(), w, h, image::imageops::FilterType::CatmullRom).into_raw()).collect();
+    let samples: Vec<Vec<u8>> = seen.iter().step_by((seen.len() / 12).max(1)).cloned().collect();
+    let mut g = excalidraw_rs::architecture_ui::gif::Gif::new(w as usize, h as usize, &samples).unwrap();
+    for (i, p) in seen.iter().enumerate() {
+        let long = all.get(i + 1).map_or(100, |n| at(n) - at(&all[i]));
+        g.add(p, (long as f64 / 10.0).round() as u16).unwrap();
+    }
+    std::fs::write(shots.join("829-a-click-in-a-link.gif"), g.finish().unwrap()).unwrap();
+}
+
 /// Contracts, channels and documents in a link: `browser/written.cjs` has what's done.
 #[test]
 #[ignore = "needs node with Playwright and Chromium"]

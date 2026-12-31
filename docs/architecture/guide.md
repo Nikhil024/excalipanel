@@ -214,6 +214,8 @@ Marks drift along connections the way these go, what's added or moved goes to it
 you selected an object for a moment, what has nothing to do with it steps back. **Show its dependencies here** in its menu colours what it needs and
 what needs it by how far away that is. All of that is only drawing.
 
+While you only look, a click on an object or a line lights up [what goes through it](motion.md#what-goes-through-something).
+
 **Motion** in the preferences has less of it, or none. At first it's as your computer is set. [Motion](motion.md) has all about it.
 
 ## Several landscapes

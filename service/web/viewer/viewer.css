@@ -1,10 +1,10 @@
 :root {
-  --ink: #1b1b1f; --weak: #5c5f66; --paper: #ffffff; --ground: #f1f0f7; --line: #dcdae6; --accent: #5b57d1; --on-accent: #ffffff;
+  --ink: #1b1b1f; --weak: #5c5f66; --paper: #ffffff; --ground: #f1f0f7; --line: #dcdae6; --accent: #5b57d1; --comes: #0b7285; --on-accent: #ffffff;
   --soft: #e6e4fb; --bad: #b42318; --shade: 0 1px 4px rgb(0 0 0 / .14);
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --ink: #e8e8ec; --weak: #a9abb3; --paper: #232329; --ground: #17171b; --line: #3a3a44; --accent: #a8a5ff; --on-accent: #17171b;
+  --ink: #e8e8ec; --weak: #a9abb3; --paper: #232329; --ground: #17171b; --line: #3a3a44; --accent: #a8a5ff; --comes: #66d9e8; --on-accent: #17171b;
   --soft: #393858; --bad: #ffa8a0; --shade: 0 1px 5px rgb(0 0 0 / .5);
   color-scheme: dark;
 }
@@ -132,6 +132,23 @@ ul.plain small { margin-left: 6px; }
 .reach-name { fill: transparent; pointer-events: all; cursor: pointer; }
 .hit:focus, .into:focus, .wire:focus { outline: none; }
 .hit:focus-visible, .into:focus-visible { stroke: var(--accent); stroke-width: 5; }
+.base.steps-back > * { opacity: .2; transition: opacity .25s; }
+.base.steps-back > .through { opacity: 1; }
+.base.steps-back > .through.dim { opacity: .5; }
+.paper { --light: var(--accent); }
+.comes { --light: var(--comes); }
+.hit.far { stroke: color-mix(in srgb, var(--light) 80%, transparent); stroke-width: 2.5; }
+.hit.on { stroke: var(--light); stroke-width: 4; }
+.shine.far .line { stroke: var(--light); }
+.shine.far.on .line { stroke-width: 4.5; }
+.light .tail { fill: none; stroke: var(--light); stroke-linecap: round; opacity: .38; }
+.light circle { fill: var(--light); }
+.light circle:first-child { opacity: .28; }
+.light circle:last-child { fill: #fff; }
+.flare { fill: none; stroke: var(--light); pointer-events: none; }
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; font-size: 13px; color: var(--weak); }
+.key i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--accent); }
+.key i.comes { background: var(--comes); }
 @keyframes along { from { stroke-dashoffset: 19; } to { stroke-dashoffset: 0; } }
 .into { cursor: pointer; }
 .into circle { fill: var(--paper); stroke: var(--line); }

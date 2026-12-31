@@ -1,7 +1,15 @@
 // The picture of a diagram, and moving around in it. The picture is drawn by the server as the app draws it. Over it lies a layer of
 // this page's own that can be clicked and reached with the keyboard, in the coordinates of the diagram.
 
+import { turnsOf } from './through.js';
 import { svg } from './words.js';
+
+// How long a light takes along one line, how long it's away before it starts anew, and how long what it came to stays bright, in ms.
+const HOP = 700;
+const AWAY = 800;
+const FLARE = 600;
+// With more lines than this nothing runs, as nobody could follow it.
+const MOST_RUNNING = 150;
 
 const LEAST = 0.05;
 const MOST = 8;
@@ -262,6 +270,83 @@ export class Canvas {
       if (way !== 'backward') heads.append(this.head(l.line, true));
       if (way !== 'forward') heads.append(this.head(l.line, false));
       l.at.append(heads);
+    }
+  }
+
+  // Lights up what goes through a part, as `through` found it, and has a light run along it. Nothing takes it all back.
+  trace(found, part) {
+    const key = found && this.base ? JSON.stringify([part, [...found.placements], [...found.edges]]) : '';
+    if (key && this.traced?.key === key && this.traced.base === this.base) return;
+    cancelAnimationFrame(this.traced?.frame);
+    this.traced = null;
+    this.root.querySelectorAll('.through, .comes, .far, .light, .flare').forEach((e) => (e.matches('.light, .flare') ? e.remove() : e.classList.remove('through', 'comes', 'far')));
+    this.base?.classList.toggle('steps-back', !!key);
+    if (!key) return;
+    const t = { key, base: this.base, turns: turnsOf(found), lines: [], boxes: [], since: performance.now() + 250 };
+    const lit = (id, how) => (this.of.get(id) || []).forEach((g) => g.classList.add(how));
+    for (const [id, n] of found.placements) {
+      lit(id, 'through');
+      const b = this.boxes.get(id);
+      if (!b) continue;
+      b.hit.classList.add('far');
+      b.hit.classList.toggle('comes', n < 0);
+      t.boxes.push({ ...b, n });
+    }
+    for (const [id, h] of found.edges) {
+      lit(id, 'through');
+      const l = this.lines.get(id);
+      if (!l) continue;
+      l.shine.classList.add('through', 'far');
+      l.shine.classList.toggle('comes', h.step < 0);
+      if (h.along !== 'still') t.lines.push({ ...h, l, length: l.line.getTotalLength() });
+    }
+    this.traced = t;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !t.lines.length || t.lines.length > MOST_RUNNING) return;
+    const run = (now) => {
+      if (this.traced !== t) return;
+      this.run(t, now - t.since);
+      t.frame = requestAnimationFrame(run);
+    };
+    t.frame = requestAnimationFrame(run);
+  }
+
+  // Where the light is by now, and what it came to just before.
+  run(t, now) {
+    if (now < 0) return;
+    const at = now % (t.turns.length * HOP + AWAY);
+    const i = Math.floor(at / HOP);
+    if (i !== t.i) {
+      t.i = i;
+      this.root.querySelectorAll('.light').forEach((e) => e.remove());
+      t.now = t.lines.filter((x) => x.step === t.turns[i]).flatMap((x) => (x.along === 'both' ? [false, true] : [x.along === 'back']).map((back) => {
+        const tail = Math.min(160, Math.max(30, x.length * 0.45));
+        const d = x.l.line.getAttribute('d');
+        const parts = [[1, 4], [0.6, 7], [0.3, 10]].map(([k, width]) => [tail * k, svg('path', { d, class: 'tail', 'stroke-width': width })]);
+        const head = svg('g', { class: 'head-light' }, svg('circle', { r: 17 }), svg('circle', { r: 8.5 }), svg('circle', { r: 4.6 }));
+        x.l.at.append(svg('g', { class: 'light' + (x.step < 0 ? ' comes' : '') }, parts.map((p) => p[1]), head));
+        return { ...x, back, parts, head };
+      }));
+      // what was left at the start of a turn, and what was come to at the end of the one before
+      const begins = t.turns[i];
+      const ended = t.turns[i - 1];
+      const middle = begins === undefined ? ended < 0 : begins >= 0 && !(ended >= 0);
+      for (const b of t.boxes.filter((x) => (x.n < 0 && x.n === begins) || (x.n > 0 && x.n === ended) || (x.n === 0 && middle))) {
+        const r = svg('rect', { class: 'flare' + (b.n < 0 ? ' comes' : ''), x: b.x, y: b.y, width: b.width, height: b.height, rx: b.hit.getAttribute('rx') });
+        r.animate([{ strokeWidth: 5, opacity: 0.9 }, { strokeWidth: 26, opacity: 0 }], { duration: FLARE, easing: 'ease-out' }).onfinish = () => r.remove();
+        this.frames.before(r);
+      }
+    }
+    let u = (at % HOP) / HOP;
+    u = u * u * (3 - 2 * u);
+    for (const x of i < t.turns.length ? t.now : []) {
+      const far = u * x.length;
+      const p = x.l.line.getPointAtLength(x.back ? x.length - far : far);
+      x.head.setAttribute('transform', `translate(${p.x} ${p.y})`);
+      for (const [tail, e] of x.parts) {
+        const long = Math.min(tail, far);
+        const from = x.back ? x.length - far : far - long;
+        e.setAttribute('stroke-dasharray', `0 ${from} ${long} ${x.length + 10}`);
+      }
     }
   }
 

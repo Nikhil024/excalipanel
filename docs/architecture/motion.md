@@ -80,6 +80,28 @@ the number of steps, with the number at the corner. The marks go the way the dep
 what's needed. Select another object to have it be about that one. `Escape` ends it. It's all of the model that counts, also ways over what isn't on this
 diagram, and it says how many are reached that aren't.
 
+## What goes through something
+
+![A light runs along it](screenshots/825-a-light-runs-along-it.gif)
+
+While a drawing is only looked at (**View mode**, `Alt+R`, a landscape that you may only see, or a version of the past), click an object or a line.
+What goes through it lights up and the rest steps back. A light sets off from what's furthest before it, comes to what you clicked, and goes on
+until it ends, over and over. What it comes to shines for a moment.
+
+- What comes to it has one colour, and what goes on from it another. It goes by the arrows as they're drawn on this diagram, so all that lights up can be
+  seen. **Show how far it reaches** is about all of the model
+- **All the way** follows it to the end, and **What's next to it** only one line far. That stays so for the next click
+- A frame stands for all that's in it. A line that goes both ways has a light each way. One without a direction shows what's next to an object, and nothing
+  goes along it
+- If a flow tells of it, its name is there too, and plays it
+- Going on to something else in the tree at the side takes the light along. A click beside everything, or `Escape`, ends it. Moving the canvas doesn't, and a double click goes
+  into something as ever
+- With **Little** and **None** all of it is lit at once and nothing runs. That's also so for more than 150 lines
+
+[A shared link](links.md) does the same in the browser, and its address has what's lit in it.
+
+![In a link](screenshots/829-a-click-in-a-link.gif)
+
 ## Time-lapse
 
 ![The time-lapse](screenshots/669-the-film.gif)
@@ -133,6 +155,7 @@ something doesn't have to know of it. That has a few parts:
 | `motion/lines.rs` | Ways along lines, the marks, and lines while they move |
 | `motion/camera.rs` | From one view to another. `Canvas::view` is where it goes, and `Canvas::placed` where it is |
 | `motion/reach.rs` | Dependencies by distance |
+| `motion/through.rs` | The light along what goes through something. What that is says `architecture/through.rs`, and for links `service/web/viewer/through.js` |
 | `motion/system.rs` | What the computer is set to |
 | `autoplay.rs` | Flows that tell themselves |
 | `film.rs`, `timelapse.rs`, `gif.rs` | What a film shows at a moment, the window with it, and the file. The screen and the file are drawn by the same code |
@@ -156,6 +179,8 @@ Nothing moves unless `App::follow_system_motion` was called or `Preferences::mot
 | The camera | `the_camera_glides` | [650](screenshots/650-into-a-system.png), [651](screenshots/651-to-what-was-found.png) |
 | Flows | `a_flow_plays_by_itself` | [652](screenshots/652-a-message-travels.png), [653](screenshots/653-which-way.png), [654](screenshots/654-a-flow.gif) |
 | Dependencies | `dependencies_are_coloured_by_distance` | [655](screenshots/655-how-far-it-reaches.png), [656](screenshots/656-how-far-in-the-dark.png), [657](screenshots/657-how-far-without-motion.png) |
+| What goes through something | `a_click_lights_up_what_goes_through`, `a_light_runs_along_it`, tests in `architecture/through.rs` | [820](screenshots/820-what-goes-through-it.png), [821](screenshots/821-all-the-way.png), [822](screenshots/822-whats-next-to-it.png), [823](screenshots/823-through-a-line.png), [824](screenshots/824-through-a-line-in-the-dark.png), [825](screenshots/825-a-light-runs-along-it.gif) |
+| The same in a link | `what_goes_through_something_is_as_in_the_app` in `service/tests/viewer.rs`, `a_click_in_a_link_lights_up_what_goes_through` in `service/tests/browser.rs` | [826](screenshots/826-a-click-in-a-link.png), [827](screenshots/827-a-click-in-a-link-in-the-dark.png), [828](screenshots/828-a-click-on-a-phone.png), [829](screenshots/829-a-click-in-a-link.gif) |
 | Pointers of others | `cursors_of_others_glide` | [658](screenshots/658-somebody-else-moves.png) |
 | How much | `how_much_moves_is_chosen` | [659](screenshots/659-how-much-moves.png) |
 | Time-lapse | `versions_are_told_as_a_film`, `a_film_becomes_a_file`, `a_film_needs_a_past` | [660](screenshots/660-the-way-to-the-film.png) to [669](screenshots/669-the-film.gif) |

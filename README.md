@@ -17,7 +17,7 @@ of Excalidraw RS, the Excalidraw team, or IcePanel. If the drawing is what you n
 - [All diagrams of the C4 model](docs/architecture/c4.md): context, containers, components and code, the landscape of all
   systems, what runs where, and flows as dynamic or sequence diagrams
 - [Motion](docs/architecture/motion.md) that tells something: marks that go along connections, flows that play by themselves, how far a change
-  reaches, and a time-lapse of all versions, also as a GIF. As much of it as you like, or none
+  reaches, a light that runs along what goes through something you click while looking, and a time-lapse of all versions, also as a GIF. As much of it as you like, or none
 - Diagrams that lead into each other, groups for regions and networks, tags, technologies, teams, and flows that play step by
   step
 - Examples to start from, tables of all there is, search, import, and export as pictures, tables, documents and JSON

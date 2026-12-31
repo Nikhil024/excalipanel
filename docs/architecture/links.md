@@ -110,13 +110,15 @@ itself, nginx needs `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for
 |---|---|
 | Drag, wheel | Move it |
 | `Ctrl` and wheel, two fingers, `+`, `-`, `0` | Zoom, and all of it |
-| Click, `Enter` | What's written about it |
+| Click, `Enter` | What's written about it, with [what goes through it](motion.md#what-goes-through-something) lit up |
 | Double click, or the arrow in the corner | Go into it |
 | `/` | Search what the link shows |
 | `Left`, `Right`, `Escape` | Tell a flow, and stop |
 
 The address in the browser always has what's in view behind the `#`: the diagram, what's in the middle and how large, what's selected, the filters,
 and the step of a flow. Copy it to show somebody the same. That part never gets to the server.
+
+The light runs along what goes through it, unless your computer is set to show fewer animations. **All the way** and **What’s next to it** at the side say how far.
 
 ## In other pages
 
