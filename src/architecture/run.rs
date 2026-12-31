@@ -443,6 +443,17 @@ impl Tx {
             let instances: Vec<Id> = m.objects.values().filter(instance).map(|o| o.id.clone()).collect();
             gone.extend(instances.into_iter().map(|id| (Kind::Object, id)));
         }
+        // what's in it can also be in something that's gone already, once two sides are put together
+        if matches!(r, Record::Domain(_) | Record::Environment(_)) {
+            let all = |gone: &BTreeSet<(Kind, Id)>| -> Vec<Id> {
+                let of = |o: &Object| o.of.as_ref().is_some_and(|of| gone.contains(&(Kind::Object, of.clone())));
+                m.objects.values().filter(|o| o.domain == r.id() || of(o)).map(|o| o.id.clone()).collect()
+            };
+            let own = all(&gone);
+            gone.extend(own.into_iter().map(|id| (Kind::Object, id)));
+            let own = all(&gone);
+            gone.extend(own.into_iter().map(|id| (Kind::Object, id)));
+        }
         let is = |gone: &BTreeSet<(Kind, Id)>, k: Kind, id: &Id| gone.contains(&(k, id.clone()));
         for c in m.connections.values() {
             if is(&gone, Kind::Object, &c.from) || is(&gone, Kind::Object, &c.to) {
