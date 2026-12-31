@@ -28,6 +28,7 @@ name and notes can be changed later, and nothing else.
 - **Mark what differs** marks what's different now: blue is changed, red is gone by now
 - The page of a version lists all that changed since. **For what** lists only what has to do with one object, split into what's
   in it, connections that go out of it, and what others use as well
+- **Time-lapse** shows all versions one after the other, [as a short film](motion.md#time-lapse) that can be exported
 
 ### Going back
 

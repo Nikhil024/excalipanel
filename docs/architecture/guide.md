@@ -142,6 +142,16 @@ That's only a way to look at it. Nothing in the project changes, and it isn't sa
 
 They can be changed in the preferences, and are only for architecture projects.
 
+## What moves
+
+![Marks on connections](screenshots/641-marks-drift.gif)
+
+Marks drift along connections the way these go, what's added or moved goes to its place, and going into a system is a short way there. After
+you selected an object for a moment, what has nothing to do with it steps back. **Show its dependencies here** in its menu colours what it needs and
+what needs it by how far away that is. All of that is only drawing.
+
+**Motion** in the preferences has less of it, or none. At first it's as your computer is set. [Motion](motion.md) has all about it.
+
 ## Several landscapes
 
 The menu next to the name of the landscape switches to another one, copies it, or copies all of it into another. Domains can be
@@ -150,8 +160,9 @@ same one, and is still where it was on diagrams.
 
 ## More
 
-- [Flows](flows.md): what happens on a diagram, step by step
-- [History, versions, proposals and decisions](history.md)
+- [Flows](flows.md): what happens on a diagram, step by step. They can [play by themselves](motion.md#flows)
+- [History, versions, proposals and decisions](history.md), and the [time-lapse](motion.md#time-lapse) of the versions
+- [Motion](motion.md): what moves on diagrams, and how to have less of it
 - [Import and export](exchange.md)
 - [Shared landscapes](working-together.md), [comments and the health check](comments.md), [links for others](links.md), and [organizations](organizations.md): with a server of
   your own
