@@ -888,3 +888,50 @@ fn instructions_in_texts_do_nothing() {
     }
     let _ = About::default();
 }
+
+/// What C4 has besides systems, apps and components: nodes and instances, code, kinds of apps, and diagrams that are filled.
+#[test]
+fn deployment_and_code_are_changed_by_tools() {
+    let mut h = start_in(None, None);
+    let project = checkout(&mut h);
+    allow(&mut h);
+    show(&mut h, "Business");
+    let (shop, api) = (one(&h, &project, "Checkout"), one(&h, &project, "Orders API"));
+    let land = model(&h).landscape.id.clone();
+    let revision = h.state().session().unwrap().revision();
+    let changes = json!([
+        { "action": "create", "kind": "environment", "id": "live", "fields": { "name": "Live" } },
+        { "action": "create", "kind": "object", "id": "cluster", "fields": { "name": "Cluster", "type": "node", "subtype": "cluster", "parent": "live", "count": 2 } },
+        { "action": "create", "kind": "object", "id": "api-1", "fields": { "type": "instance", "of": api.id, "parent": "cluster", "count": 3 } },
+        { "action": "update", "kind": "object", "id": api.id, "fields": { "subtype": "api" } },
+        { "action": "create", "kind": "diagram", "id": "where", "fields": { "name": "Where it runs", "level": "deployment", "scope": shop.id, "environment": "live", "key": true } },
+        { "action": "fill", "diagram": "where" },
+        { "action": "create", "kind": "diagram", "id": "all", "fields": { "name": "All of it", "level": "landscape" } },
+        { "action": "fill", "diagram": "all" },
+    ]);
+    let v = ok(&mut h, "change_model", json!({ "project": project, "changes": changes, "expected_revision": revision }));
+    assert_eq!(v["done"], json!(true), "{v}");
+    let m = of(&h, &project);
+    let id = |n: &str| v["ids"][n].as_str().unwrap().to_string();
+    let (live, cluster, one_of, place, all) = (id("live"), id("cluster"), id("api-1"), id("where"), id("all"));
+    let i = &m.objects[&one_of];
+    assert_eq!((i.name.as_str(), i.of.as_ref(), i.count, &i.domain), ("Orders API", Some(&api.id), Some(3), &live));
+    assert_eq!((m.objects[&api.id].subtype, m.objects[&cluster].count), (Some(Subtype::Api), Some(2)));
+    assert_eq!((m.diagrams[&place].placements.len(), m.diagrams[&place].key.is_some()), (2, true));
+    assert!(m.diagrams[&all].scope == land && m.diagrams[&all].placements.len() > 3);
+    let v = ok(&mut h, "list_records", json!({ "project": project, "kind": "object", "environment": live, "type": "instance" }));
+    assert_eq!(v["records"].as_array().unwrap().len(), 1);
+    let v = ok(&mut h, "get_record", json!({ "project": project, "kind": "environment", "id": live }));
+    assert_eq!(v["record"]["name"], "Live");
+    let v = ok(&mut h, "get_record", json!({ "project": project, "kind": "object", "id": one_of }));
+    assert_eq!(v["record"]["instance_of"]["name"], "Orders API", "{v}");
+    let v = ok(&mut h, "list_records", json!({ "project": project, "kind": "object", "subtype": "api" }));
+    assert!(v["records"].as_array().unwrap().iter().any(|r| r["id"] == api.id.as_str()), "{v}");
+    // an instance has the name of its app, and it's said why another can't be given
+    let revision = h.state().session().unwrap().revision();
+    let c = json!([{ "action": "update", "kind": "object", "id": one_of, "fields": { "name": "Mine" } }]);
+    refused(&mut h, "change_model", json!({ "project": project, "changes": c, "expected_revision": revision }), "Rename that");
+    // all of it is one step
+    undo(&mut h);
+    assert!(model(&h).environments.is_empty() && !model(&h).diagrams.contains_key(&all));
+}

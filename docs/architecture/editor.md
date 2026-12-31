@@ -10,7 +10,7 @@ So every gesture of a drawing also works on a diagram, and the model stays the o
 | The line of a connection | That of the edge | `{ "edge", "connection" }` |
 | The name of either | The same with `-name` | `{ "role": "name" }` |
 | Type, caption, icon, status, tags | The box's with `-<role>` | `{ "of": <box>, "role" }`. Locked, and made again when the box moves |
-| The lines of its shape, such as those of a drum | `<box>-form-<n>` | The same |
+| The lines of its shape, such as those of a drum | `<box>-form<n>` | The same |
 | The key | `diagram-key`, and that with `-<n>` | `{ "role": "key" }`. Only its place is stored |
 | Anything else | Its own | Whatever it has. It's the user's drawing, kept in `drawing` and `under` |
 

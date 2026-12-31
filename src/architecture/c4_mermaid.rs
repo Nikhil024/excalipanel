@@ -326,6 +326,8 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
 
     let mut things: BTreeMap<String, Thing> = BTreeMap::new();
     let mut order: Vec<String> = vec![];
+    // what's there several times in a deployment diagram has another name each time
+    let mut same: HashMap<String, String> = HashMap::new();
     let mut relations: Vec<Rel> = vec![];
     // the lines of dynamic diagrams: which diagram, what it's made with, and where it is
     let mut told: Vec<(usize, String, usize)> = vec![];
@@ -459,6 +461,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
                 // between nodes of this environment, or else what's between the things themselves
                 let node = |x: &str| things.get(&inside_env(x, e)).is_some_and(|t| t.kind.is_deployed()).then(|| inside_env(x, e));
                 let (a, b) = (node(&from), node(&to));
+                (from, to) = (same.get(&from).cloned().unwrap_or(from), same.get(&to).cloned().unwrap_or(to));
                 if a.is_none() && b.is_none() && known_joined(&from, &to) {
                     continue;
                 }
@@ -479,7 +482,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
         let name = Some(arg(1, "$label")).filter(|s| !s.is_empty()).unwrap_or_else(|| id.clone());
         // the groups up to what it's part of, and that
         let groups: Vec<String> = open.iter().rev().take_while(|o| is_group(&o.id, o.kind)).take(1).map(|o| o.id.clone()).collect();
-        let owner = open.iter().rev().find(|o| !is_group(&o.id, o.kind)).map(|o| o.id.clone());
+        let mut owner = open.iter().rev().find(|o| !is_group(&o.id, o.kind)).map(|o| o.id.clone());
         let mut t = Thing { name, line: n, link: named.get("$link").cloned().unwrap_or_default(), subtype: drawn_as(&word), ..Default::default() };
         // where it runs: nodes are of this environment, and what's on them is an instance
         if let Some(e) = deployed.clone() {
@@ -509,15 +512,20 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
                     if let (Some(_), Some((bare, _))) = (count, t.name.clone().rsplit_once(" (×")) {
                         t.name = bare.to_string();
                     }
-                    let i = Thing { name: t.name.clone(), kind: ObjectKind::Instance, of: Some(id.clone()), parent: Some(node), environment: Some(e), line: n, count, ..Default::default() };
+                    let called = |x: &Thing| x.kind == kind && plain_name(&x.name) == plain_name(&t.name);
+                    let of = if things.contains_key(&id) || known(&id).is_some() { id.clone() } else { order.iter().find(|o| called(&things[*o])).cloned().unwrap_or(id.clone()) };
+                    same.insert(id.clone(), of.clone());
+                    let i = Thing { name: t.name.clone(), kind: ObjectKind::Instance, of: Some(of.clone()), parent: Some(node), environment: Some(e), line: n, count, ..Default::default() };
                     view.objects.push(own.clone());
                     if !things.contains_key(&own) {
                         order.push(own.clone());
                     }
                     things.entry(own).or_insert(i);
-                    if things.contains_key(&id) || known(&id).is_some() {
+                    if things.contains_key(&of) || known(&of).is_some() {
                         continue;
                     }
+                    // a node says nothing about what it's a part of
+                    owner = None;
                 } else {
                     bad(&mut out, n, &id, format!("“{}” can't run on a node. Only systems and containers do.", t.name));
                     continue;

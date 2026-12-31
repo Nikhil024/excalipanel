@@ -5,7 +5,7 @@ use super::inspector::{head, pick};
 use super::{App, ArchitectureDialog, fields};
 use crate::app::Dialog;
 use crate::architecture::view::key_place;
-use crate::architecture::{Command, Diagram, Kind, Level, Link, Model, Object, ObjectKind, Subtype, Words, belongs_on, filled, suggested};
+use crate::architecture::{Command, Diagram, Kind, Level, Link, Model, Object, ObjectKind, Subtype, Words, arranged, belongs_on, filled, suggested};
 use crate::lang::{fill, t, visual};
 use crate::model::new_id;
 use crate::ui::{bad, first_button, icon_button, island};
@@ -211,6 +211,15 @@ impl App {
         }
     }
 
+    /// Puts what's on the diagram in front in layers.
+    pub fn arrange_diagram(&mut self) {
+        self.settle();
+        let Some(c) = self.session().zip(self.diagram()).and_then(|(s, d)| arranged(s.model(), &d)) else { return };
+        if self.carry_out("Arrange", vec![c]) {
+            self.canvas.reset();
+        }
+    }
+
     /// What could be on the diagram in front and isn't.
     fn left_off(&self) -> usize {
         self.session().zip(self.diagram()).map_or(0, |(s, d)| belongs_on(s.model(), &d).len())
@@ -218,6 +227,9 @@ impl App {
 
     pub(super) fn fill_entry(&mut self, ui: &mut Ui) {
         let n = self.left_off();
+        if crate::ui::item(ui, t("arch.arrange_all", "Arrange all of it"), "") {
+            self.arrange_diagram();
+        }
         if n > 0 && crate::ui::item(ui, &fill("arch.fill_n", "Put all that belongs here on it ({count})", &[("count", &n.to_string())]), "") {
             self.fill_diagram();
         }

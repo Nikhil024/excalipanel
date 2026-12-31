@@ -449,7 +449,7 @@ impl Check<'_> {
                     self.no(Code::WrongTarget, &o.id, "parent", text);
                 }
                 Some((_, Some(p))) if p.domain != o.domain => {
-                    self.no(Code::WrongTarget, &o.id, "domain", format!("“{who}” isn't in the domain of “{}”.", p.name));
+                    self.no(Code::WrongTarget, &o.id, "domain", format!("“{who}” isn't in the {} of “{}”.", if deployed { "environment" } else { "domain" }, p.name));
                 }
                 _ => {}
             }

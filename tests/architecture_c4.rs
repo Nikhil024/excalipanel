@@ -257,7 +257,8 @@ fn add_known(h: &mut H, name: &str, to: (f32, f32)) {
     write(h, name);
     press(h, Key::Enter);
     h.run_steps(3);
-    assert!(placed(h, &h.state().diagram().unwrap().name.clone(), name).is_some(), "{name}");
+    let m = model(h);
+    assert!(h.state().diagram().unwrap().placements.values().any(|p| m.objects[&p.object].name == name), "{name}");
 }
 
 // -------------------------------------------------------------------------------------- deployment
@@ -325,9 +326,9 @@ fn it_is_said_what_runs_where() {
     assert_eq!((lines, m.connections.len()), (vec!["Calls", "Reads and writes"], 4));
     // arranged
     key(&mut h, Key::Escape, NONE);
-    let cmd = arranged(&model(&h), &diagram(&h, "Shop, live")).unwrap();
-    run(&mut h, vec![cmd]);
-    h.state_mut().canvas.reset();
+    crumb(&mut h, "Shop, live");
+    h.run_steps(3);
+    push(&mut h, "Arrange all of it");
     h.run_steps(4);
     // how many there are, what kind of node it is
     let p = at_node(&h, "Cluster", 0.2, 0.0) + vec2(0.0, 12.0);
@@ -363,7 +364,10 @@ fn it_is_said_what_runs_where() {
     h.state_mut().show_diagram("inside");
     h.run_steps(3);
     add_known(&mut h, "API", (500.0, 350.0));
-    select(&mut h, "API");
+    // its instances have the same name, so it's looked for on this diagram
+    let p = { let d = h.state().diagram().unwrap(); let p = d.placements.values().next().unwrap().clone(); h.state().canvas.to_screen([p.x + p.width * 0.5, p.y + p.height * 0.9]) };
+    pause(&mut h);
+    click(&mut h, p);
     assert!(says(&h, "Runs on") && says(&h, "Live ×3, Cloud / Cluster"), "{:?}", labels(&h));
     both(&mut h, "618-where-an-app-runs");
     // deleting it says what goes with it
