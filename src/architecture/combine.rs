@@ -285,6 +285,7 @@ impl Project {
             name: name.into(),
             description: l.description.clone(),
             words: l.words,
+            checks: { let mut c = l.checks.clone(); c.remap(&ids); c },
             default_domain,
             created: time,
             updated: time,
@@ -353,7 +354,10 @@ fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
                     }
                     _ => renewed(&mut v, ids, later),
                 }
-                m.insert(ids.get(&k).cloned().unwrap_or(k), v);
+                // some have an id after what it's about, such as `ring:…`
+                let part = |s: &str| ids.get(s).cloned().unwrap_or_else(|| s.into());
+                let k = if k.contains(':') { k.split(':').map(part).collect::<Vec<_>>().join(":") } else { part(&k) };
+                m.insert(k, v);
             }
         }
         _ => {}

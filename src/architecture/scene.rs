@@ -356,7 +356,33 @@ fn technology(icon: &technologies::Icon, of: &str, at: Pt) -> Vec<Element> {
     }
 }
 
-/// What's shown on a connection besides its name: what it goes through, its technologies and its tags, in rows below.
+/// How large the mark is that says what kind of a connection a line is.
+pub(super) const MARK: f64 = 22.0;
+
+/// A round mark with an icon in it, around a place.
+pub(super) fn relation_mark(r: super::Relation, of: &str, at: Pt) -> Vec<Element> {
+    let new = |kind: Kind, role: &str| {
+        let mut e = element(kind, format!("{of}-{role}"), json!({ "of": of, "role": role }));
+        (e.stroke_width, e.roughness, e.stroke_color) = (1.0, 0.0, FAINT.into());
+        e
+    };
+    let mut round = new(Kind::Ellipse, "relation");
+    [round.x, round.y] = [at[0] - MARK / 2.0, at[1] - MARK / 2.0];
+    (round.width, round.height) = (MARK, MARK);
+    (round.background_color, round.fill_style) = ("#ffffff".into(), "solid".into());
+    let mut out = vec![round];
+    let k = 0.62;
+    for (i, l) in forms::lines_of(r.path()).iter().enumerate() {
+        let mut e = new(Kind::Line, &format!("relation{i}"));
+        set_global_points(&mut e, &l.iter().map(|p| add(at, mul(sub(*p, [10.0, 10.0]), k))).collect::<Vec<_>>());
+        e.stroke_width = 1.3;
+        out.push(e);
+    }
+    out
+}
+
+/// What's shown on a connection besides its name: what kind it is next to that, and what it goes through, its technologies and
+/// its tags in rows below.
 fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) -> Vec<Element> {
     let mut rows: Vec<Vec<(String, String, String, String)>> = vec![];
     if a.custom(KEY).and_then(|k| k.get("lower")).is_some() {
@@ -377,7 +403,7 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
     };
     let tags: Vec<_> = c.tags.iter().filter_map(|t| m.tags.get(t)).enumerate().map(tag).collect();
     rows.extend((!tags.is_empty()).then_some(tags));
-    if rows.is_empty() {
+    if rows.is_empty() && c.relation.is_none() {
         return vec![];
     }
     let (mid, mut y) = match name {
@@ -388,6 +414,18 @@ fn line_details(m: &Model, c: &Connection, a: &Element, name: Option<&Element>) 
         }
     };
     let mut out = vec![];
+    if let Some(r) = c.relation {
+        let at = match name {
+            Some(n) => [n.x - MARK / 2.0 - 4.0, n.y + n.height / 2.0],
+            None => {
+                // the rows make room for it
+                let at = [mid, y + 10.0];
+                y = at[1] + MARK / 2.0 + 3.0;
+                at
+            }
+        };
+        out.extend(relation_mark(r, &a.id, at));
+    }
     for row in rows {
         let width: f64 = row.iter().map(|r| text::measure(FONT, 12.0, 1.25, &r.1).0 + 2.0 * PILL + BETWEEN).sum::<f64>() - BETWEEN;
         let mut x = mid - width / 2.0;
@@ -658,6 +696,9 @@ pub fn project(m: &Model, d: &Diagram, files: &Files) -> Scene {
 /// The same with a key that also tells of what's in focus, and of nothing that's hidden.
 pub fn project_as(m: &Model, d: &Diagram, files: &Files, look: &Overlay) -> Scene {
     let mut s = projected(m, d, files);
+    if look.by_owner {
+        super::ownership::paint(m, d, &mut s.elements, &stands_with);
+    }
     if let Some(k) = &d.key {
         s.elements.extend(super::key::elements(m, d, look, [k.x, k.y]).into_iter().map(|mut e| {
             (e.version, e.version_nonce, e.updated) = (1, e.seed, 1);

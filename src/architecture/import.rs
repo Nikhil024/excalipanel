@@ -340,6 +340,11 @@ impl Lists<'_> {
                 if let Some(Value::String(k)) = o.get_mut("type") {
                     *k = kind_of(k).to_string();
                 }
+                if let Some(Value::String(r)) = o.get_mut("relation")
+                    && let Some(known) = super::Relation::read(r)
+                {
+                    *r = known.id().into();
+                }
                 // ids that look like numbers are still ids
                 for k in ["id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent", "of", "environment"] {
                     if let Some(n @ Value::Number(_)) = o.get_mut(k) {
@@ -811,7 +816,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         match x {
             Some(x) => {
                 let f = json!({
-                    "name": c.name, "from": a, "to": b, "via": via, "direction": c.direction, "status": c.status,
+                    "name": c.name, "from": a, "to": b, "via": via, "direction": c.direction, "relation": c.relation, "status": c.status,
                     "description": c.description, "tags": tags, "technologies": technologies,
                 });
                 let was = serde_json::to_value(&**x).unwrap_or_default();
@@ -832,6 +837,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                     to: b,
                     via,
                     direction: c.direction,
+                    relation: c.relation,
                     status: c.status,
                     description: c.description.clone(),
                     links: links(&c.links, new_id),

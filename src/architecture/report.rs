@@ -424,6 +424,9 @@ pub fn report(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<Repor
             _ => " to ",
         };
         let mut facts = vec![("Between", vec![a, Bit::Text(word.into()), b]), ("Status", text(status_name(c.status)))];
+        if let Some(r) = c.relation {
+            facts.push(("Kind", text(r.name())));
+        }
         if let Some(v) = &c.via {
             let v = x.to(Kind::Object, v);
             facts.push(("Goes through", vec![v]));

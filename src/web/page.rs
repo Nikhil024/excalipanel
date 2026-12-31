@@ -85,7 +85,7 @@ impl App {
             let path = self.name_for(ask).replace(['/', '\\'], "-").into();
             return self.answered(ctx, ask, vec![path]);
         }
-        let answer = super::choose(ask.kind().1, ask == Ask::Image);
+        let answer = super::choose(ask.kind().1, matches!(ask, Ask::Image | Ask::Manifests));
         self.wait_for_dialog(ask, web_time::Instant::now(), answer);
     }
 

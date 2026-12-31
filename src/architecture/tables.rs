@@ -94,7 +94,7 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
     let s = select(m, scope)?;
     let head = [
         "id", "name", "sender_id", "sender", "sender_type", "receiver_id", "receiver", "receiver_type", "direction", "via_id", "via", "status",
-        "description", "tags", "technologies", "sender_teams", "receiver_teams", "links", "diagrams", "external_id", "created", "updated",
+        "description", "tags", "technologies", "sender_teams", "receiver_teams", "links", "diagrams", "external_id", "created", "updated", "relation",
     ];
     let text = |t: &str| said(t, redact);
     let rows = m.connections.values().filter(|c| s.connections.contains(&c.id)).map(|c| {
@@ -123,6 +123,7 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
             text(c.external_id.as_deref().unwrap_or_default()),
             date(c.created),
             date(c.updated),
+            c.relation.map(|r| r.id().to_string()).unwrap_or_default(),
         ]
     });
     Some(table(&head, rows.collect()))
@@ -152,6 +153,9 @@ pub fn dependencies_json(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> O
                 }
                 if let Some(via) = &d.connection.via {
                     v["via"] = json!(via);
+                }
+                if let Some(r) = d.connection.relation {
+                    v["relation"] = json!(r);
                 }
                 if d.connection.direction != Direction::Outgoing {
                     v["direction"] = json!(d.connection.direction);

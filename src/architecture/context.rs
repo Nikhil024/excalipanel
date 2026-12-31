@@ -190,7 +190,8 @@ impl Writer<'_> {
         let name = if c.name.trim().is_empty() { "(without a name)".into() } else { quoted(&c.name) };
         let via = c.via.clone().filter(|v| self.may_object(v)).map(|v| format!(", through {}", self.name(Kind::Object, &v))).unwrap_or_default();
         let status = if c.status == Status::Live { String::new() } else { format!(". Status: {}", status_name(c.status).to_lowercase()) };
-        self.line(&format!("[{n}] {name}: {way}{via}{status}"));
+        let kind = c.relation.map(|r| format!(". Kind: {}", r.name().to_lowercase())).unwrap_or_default();
+        self.line(&format!("[{n}] {name}: {way}{via}{kind}{status}"));
         self.field("Description", &c.description);
         self.list("Technologies", self.names(Kind::Technology, &c.technologies));
     }

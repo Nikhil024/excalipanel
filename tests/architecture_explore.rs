@@ -162,6 +162,7 @@ fn made() -> Project {
     let mut go = |days: i64, who: &str, d: Deed| {
         carry_out(&mut s, &d, who, THEN - days * DAY).unwrap_or_else(|e| panic!("{e:?}"));
         when.resize(s.project().journal.len(), THEN - days * DAY);
+        s.model().clone()
     };
     let change = |label: &str, commands: Vec<Command>| Deed::Change { draft: None, label: label.into(), commands };
 
@@ -201,6 +202,29 @@ fn made() -> Project {
         "objects": [i.of("goods"), i.of("front")], "diagrams": [i.of("d-store")],
         "transitions": [at("draft", "Ben", 12)], "created": THEN - 12 * DAY, "updated": THEN - 12 * DAY,
     }))]));
+    // what's worth a look: two services that need each other, besides a printer that goes and is still asked for labels
+    let ring = [("asks-prices", "Asks for prices", "ordering", "catalogue", "calls"), ("asks-sells", "Asks what sells", "catalogue", "ordering", "calls")];
+    let mut commands: Vec<Command> = ring.iter().map(|(id, name, a, b, r)| put(Kind::Connection, json!({ "id": i.of(id), "name": name, "from": i.of(a), "to": i.of(b), "relation": r }))).collect();
+    for ((id, _, a, b, _), at) in ring.iter().zip([0.3, 0.3]) {
+        let Command::Show { diagram, mut edge } = i.line("d-store", id, a, b) else { unreachable!() };
+        edge.label_at = at;
+        commands.push(Command::Show { diagram, edge });
+    }
+    let m = go(10, "Ben", change("The two services ask each other", commands));
+    let kinds = m.connections.values().filter(|c| c.name != "Hands over orders" && c.status == Status::Live).filter_map(|c| Some(patch(Kind::Connection, &c.id, json!({ "relation": likely(&m, c)? })))).collect();
+    let m = go(9, "Ann", change("Say what kinds of connections these are", kinds));
+    let decided = [
+        ("Kotlin", "adopt", "All three teams know it, and it's what our services are made with."), ("PostgreSQL", "adopt", "One kind of database is enough to look after."),
+        ("Apache Kafka", "adopt", "See decision 1."), ("Next.js", "trial", "The storefront is made with it. The range desk is next if that goes well."),
+        ("OpenSearch", "assess", "Decision 2 is still open: we may buy a search."), ("Vue.js", "hold", "Two ways to make pages are one too many. New ones are made with Next.js."),
+    ];
+    let verdicts = decided.iter().map(|(name, ring, reason)| {
+        let t = m.technologies.values().find(|t| t.name == *name).unwrap_or_else(|| panic!("no {name}"));
+        patch(Kind::Technology, &t.id, json!({ "verdict": { "ring": ring, "reason": reason, "author": "Ann", "time": THEN - 8 * DAY } }))
+    }).collect();
+    go(8, "Ann", change("Decide about technologies", verdicts));
+    // so that there's something that nobody owns
+    go(8, "Ben", change("The warehouse system waits for an owner", vec![patch(Kind::Object, &i.of("warehouse"), json!({ "teams": [] }))]));
     let why = "Customers asked for them before every holiday. A partner makes the codes, so we don't have to keep money for others.";
     go(5, "Ben", Deed::NewDraft { id: Some(i.of("proposal")), name: "Gift cards".into(), description: why.into() });
     let commands = vec![
@@ -272,6 +296,14 @@ fn it_has_something_of_everything() {
     for s in [Status::Live, Status::Future, Status::Deprecated] {
         assert!(p.model.objects.values().any(|o| o.status == s), "{s:?}");
     }
+    // and something for the pages about how it's put together
+    let g = Graph::new(&p.model);
+    let found: Vec<_> = findings::findings(&p.model, &g, None).iter().map(|f| (f.rule, f.severity)).collect();
+    assert_eq!(found, [(findings::Rule::Ring, findings::Severity::High), (findings::Rule::StillNeeded, findings::Severity::Medium)]);
+    assert_eq!(p.model.technologies.values().filter(|t| t.verdict.is_some()).count(), 6);
+    assert!(p.model.connections.values().filter_map(|c| c.relation).collect::<std::collections::BTreeSet<_>>().len() > 5);
+    let owned = ownership::map(&p.model, None, false);
+    assert!(owned.between.len() >= 3 && owned.teams.iter().any(|t| t.team.is_none()));
     assert!(p.journal.len() >= 6 && p.versions.iter().all(|v| !v.notes.is_empty()));
 }
 

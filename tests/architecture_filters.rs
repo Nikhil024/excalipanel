@@ -18,7 +18,7 @@ fn named(m: &Model, about: About, name: &str) -> Facet {
         About::Tag => m.tags.values().find(|t| t.name == name).map(|t| t.id.clone()),
         About::Technology => m.technologies.values().find(|t| t.name == name).map(|t| t.id.clone()),
         About::Team => m.teams.values().find(|t| t.name == name).map(|t| t.id.clone()),
-        About::Status | About::Type => Some(name.into()),
+        About::Status | About::Type | About::Relation => Some(name.into()),
     };
     Facet::new(about, &id.unwrap_or_else(|| panic!("there's no {name}")))
 }
@@ -94,6 +94,7 @@ fn counts_agree_with_the_tables() {
             About::Technology => table.technology = Want::One(f.value.clone()),
             About::Team => table.team = Want::One(f.value.clone()),
             About::Type => table.subtype = serde_json::from_value(serde_json::json!(f.value)).ok(),
+            About::Relation => table.relation = Want::One(f.value.clone()),
             About::Status => table.status = Some(if f.value == "live" { Status::Live } else { Status::Future }),
         }
         let o = Overlay { focus: [f.clone()].into(), ..Default::default() };

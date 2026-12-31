@@ -216,7 +216,7 @@ fn row(ui: &mut Ui, path: &Path, folder: bool, on: bool) -> egui::Response {
 fn list(folder: &Path, endings: &[&str]) -> std::io::Result<Vec<(PathBuf, bool)>> {
     let all = std::fs::read_dir(folder)?.flatten().map(|e| e.path());
     let mut list: Vec<_> = all.filter(|p| !file_name(p).starts_with('.')).map(|p| (p.is_dir(), p)).collect();
-    let fits = |p: &Path| p.extension().is_some_and(|e| endings.iter().any(|x| e.eq_ignore_ascii_case(x)));
+    let fits = |p: &Path| endings.contains(&"*") || p.extension().is_some_and(|e| endings.iter().any(|x| e.eq_ignore_ascii_case(x)));
     list.retain(|(folder, p)| *folder || fits(p));
     list.sort_by_cached_key(|(folder, p)| (!folder, file_name(p).to_lowercase()));
     Ok(list.into_iter().map(|(folder, p)| (p, folder)).collect())

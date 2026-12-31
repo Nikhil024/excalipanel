@@ -1,4 +1,4 @@
-//! What's shown clearly, dimmed or hidden of a model, going by tags, technologies, status and teams. This is only a way to
+//! What's shown clearly, dimmed or hidden of a model, going by tags, technologies, status, teams and kinds. This is only a way to
 //! look at it: nothing in the model or on its diagrams changes.
 //!
 //! What's focused has to fit one of the choices in each category that has any. What's hidden only has to fit one at all.
@@ -15,10 +15,12 @@ pub enum About {
     Team,
     /// What kind of an app or a store it is.
     Type,
+    /// What kind of a connection it is. The ends of those that fit are seen as well.
+    Relation,
 }
 
 impl About {
-    pub const ALL: [About; 5] = [About::Tag, About::Technology, About::Status, About::Team, About::Type];
+    pub const ALL: [About; 6] = [About::Tag, About::Technology, About::Status, About::Team, About::Type, About::Relation];
 }
 
 /// A tag, a technology and the like, by its id. A status is given by its name in the file.
@@ -50,7 +52,7 @@ impl Facet {
         match self.about {
             About::Tag => m.tags.contains_key(&self.value),
             About::Technology => m.technologies.contains_key(&self.value),
-            About::Status | About::Type => true,
+            About::Status | About::Type | About::Relation => true,
             About::Team => m.teams.contains_key(&self.value),
         }
     }
@@ -70,6 +72,8 @@ pub struct Overlay {
     pub hide: BTreeSet<Facet>,
     /// Those that stay when another diagram is opened.
     pub pinned: BTreeSet<Facet>,
+    /// Whether everything has the colour of who owns it. It hides nothing, and stays until it's switched off.
+    pub by_owner: bool,
 }
 
 fn of<'a>(tags: &'a [Id], technologies: &'a [Id], teams: &'a [Id], status: Option<Status>, subtype: Option<Subtype>) -> impl Fn(&Facet) -> bool + 'a {
@@ -79,6 +83,7 @@ fn of<'a>(tags: &'a [Id], technologies: &'a [Id], teams: &'a [Id], status: Optio
         About::Status => status.is_some_and(|s| status_id(s) == f.value),
         About::Team => teams.contains(&f.value),
         About::Type => subtype.is_some_and(|s| s.id() == f.value),
+        About::Relation => false,
     }
 }
 
@@ -95,7 +100,8 @@ fn of_shown<'a>(m: &'a Model, o: &'a Object) -> impl Fn(&Facet) -> bool + 'a {
 
 /// The same for a connection, which belongs to no team.
 fn of_connection(c: &Connection) -> impl Fn(&Facet) -> bool + '_ {
-    of(&c.tags, &c.technologies, &[], Some(c.status), None)
+    let has = of(&c.tags, &c.technologies, &[], Some(c.status), None);
+    move |f| if f.about == About::Relation { c.relation.is_some_and(|r| r.id() == f.value) } else { has(f) }
 }
 
 impl Overlay {
@@ -113,6 +119,16 @@ impl Overlay {
     /// Whether an object is one of those that are focused. All are if nothing is.
     pub fn fits_object(&self, m: &Model, o: &Object) -> bool {
         o.kind != ObjectKind::Root && self.fits(of_shown(m, o))
+    }
+
+    /// The ends of the connections that fit, if it's asked for a kind of these. Objects have none, so nothing else would be left
+    /// of what they're between.
+    fn ends(&self, m: &Model, connections: impl Iterator<Item = Id>) -> HashSet<Id> {
+        if !self.focus.iter().any(|f| f.about == About::Relation) {
+            return HashSet::new();
+        }
+        let fitting = connections.filter_map(|c| m.connections.get(&c)).filter(|c| self.fits_connection(c) && !self.hides_connection(c));
+        fitting.flat_map(|c| [c.from.clone(), c.to.clone()]).collect()
     }
 
     pub fn fits_connection(&self, c: &Connection) -> bool {
@@ -182,7 +198,7 @@ impl Overlay {
     }
 
     pub fn clear(&mut self) {
-        *self = Overlay::default();
+        *self = Overlay { by_owner: self.by_owner, ..Default::default() };
     }
 
     /// What's left of it on another diagram.
@@ -211,11 +227,19 @@ impl Overlay {
             return out;
         }
         let hidden = self.hidden(m);
+        let ends = self.ends(m, d.edges.values().map(|e| e.connection.clone()));
+        // what's shown for something inside of it is an end of a line as well
+        let lines: HashSet<&Id> = if ends.is_empty() { HashSet::new() } else {
+            let on = |e: &&super::EdgeView| m.connections.get(&e.connection).is_some_and(|c| self.fits_connection(c) && !self.hides_connection(c));
+            d.edges.values().filter(on).flat_map(|e| [&e.from, &e.to]).collect()
+        };
         let mut fits: HashSet<&Id> = HashSet::new();
         for p in d.placements.values() {
             let Some(o) = m.objects.get(&p.object) else { continue };
             if hidden.contains(&o.id) {
                 out.insert(p.id.clone(), Seen::Hidden);
+            } else if lines.contains(&p.id) {
+                // it's seen, but a line of another kind between two of these isn't
             } else if self.fits_object(m, o) {
                 fits.insert(&p.id);
             } else {
@@ -249,9 +273,10 @@ impl Overlay {
         let hidden = self.hidden(m);
         let objects: BTreeSet<&Id> = objects.collect();
         let connections: BTreeSet<&Id> = connections.collect();
+        let ends = self.ends(m, connections.iter().map(|c| (*c).clone()));
         let fine = |c: &Connection| self.fits_connection(c) && !self.hides_connection(c) && !hidden.contains(&c.from) && !hidden.contains(&c.to);
         (
-            objects.into_iter().filter_map(|o| m.objects.get(o)).filter(|o| self.fits_object(m, o) && !hidden.contains(&o.id)).count(),
+            objects.into_iter().filter_map(|o| m.objects.get(o)).filter(|o| (ends.contains(&o.id) || self.fits_object(m, o)) && !hidden.contains(&o.id)).count(),
             connections.into_iter().filter_map(|c| m.connections.get(c)).filter(|c| fine(c)).count(),
         )
     }
@@ -275,7 +300,8 @@ pub fn facets<'a>(m: &Model, objects: impl Iterator<Item = &'a Id>, connections:
         has.into_iter().for_each(|f| out.entry(f).or_default().0 += 1);
     }
     for c in connections.collect::<BTreeSet<_>>().into_iter().filter_map(|c| m.connections.get(c)) {
-        all(&c.tags, &c.technologies, &[], Some(c.status), None).into_iter().for_each(|f| out.entry(f).or_default().1 += 1);
+        let kind = c.relation.map(|r| Facet::new(About::Relation, r.id()));
+        all(&c.tags, &c.technologies, &[], Some(c.status), None).into_iter().chain(kind).for_each(|f| out.entry(f).or_default().1 += 1);
     }
     out
 }

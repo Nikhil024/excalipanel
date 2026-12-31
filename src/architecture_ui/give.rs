@@ -136,11 +136,13 @@ pub struct Giving {
     /// Whether pages lie on their long side.
     pub landscape: bool,
     pub paper: Paper,
+    /// Whether what's to read also has what was found in how things are put together.
+    pub findings: bool,
 }
 
 impl Giving {
     pub fn new(scope: Scope, format: Format) -> Giving {
-        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, told: Told::OnDiagram, key: false, landscape: false, paper: Paper::A4 }
+        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, told: Told::OnDiagram, key: false, landscape: false, paper: Paper::A4, findings: false }
     }
 }
 
@@ -253,6 +255,9 @@ impl App {
         let report = || {
             let mut r = report::report(m, graph, &g.scope, g.redact).ok_or_else(no_such)?;
             r.source = label.clone();
+            if g.findings {
+                r.add_findings(m, graph, &g.scope);
+            }
             Ok::<_, String>(r)
         };
         let text = match g.format {
@@ -527,6 +532,9 @@ impl App {
             let about = t("arch.drawing_about", "What's meant is lost: elsewhere these are only shapes, arrows and texts.");
             ui.label(RichText::new(about).size(12.0).weak());
         } else {
+            if matches!(g.format, Format::Pdf | Format::Markdown | Format::Html | Format::Llms) {
+                ui.checkbox(&mut g.findings, t("arch.with_findings", "With findings"));
+            }
             ui.checkbox(&mut g.redact, t("arch.redact", "Leave out what could be private"));
             let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions are only in what's to read, and only those that were made. What's drawn is only in pictures.");
             ui.label(RichText::new(about).size(12.0).weak());

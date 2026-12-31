@@ -792,6 +792,7 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 30.0;
                 ui.vertical(|ui| {
                     ui.set_width(width);
+                    self.findings_way(ui);
                     for (kind, title) in [(Kind::Object, t("arch.objects", "Objects")), (Kind::Connection, t("arch.connections", "Connections"))] {
                         let gaps = inventory::gaps(&m, &g, kind, domain.as_ref());
                         let n: usize = gaps.iter().map(|g| g.1).sum();

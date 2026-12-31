@@ -183,6 +183,9 @@ impl App {
         let weak = v.weak_text_color();
         ui.painter().galley(pos2(r.left() + 36.0, r.top() + 4.0), line(visual(&m.path_of(&far.id)), 13.0, v.text_color()), weak);
         let mut about = if c.name.is_empty() { t("arch.unnamed", "Without a name").to_string() } else { visual(&c.name) };
+        if let Some(r) = c.relation {
+            about += &format!(" · {}", super::relation_word(r));
+        }
         if let Some(o) = c.via.as_ref().and_then(|o| m.objects.get(o)) {
             about += &format!(", via {}", visual(&o.name));
         }
@@ -215,6 +218,9 @@ impl App {
                         if ui.link(visual(&m.path_of(&o.id))).clicked() {
                             *to = Some(o.id.clone());
                         }
+                    }
+                    if let Some(r) = c.relation {
+                        ui.label(RichText::new(super::relation_word(r)).weak());
                     }
                     ui.label(RichText::new(status_word(c.status)).weak());
                 });

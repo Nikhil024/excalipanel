@@ -496,6 +496,9 @@ impl App {
                     ui.label(RichText::new(t("arch.connection", "Connection")).strong());
                     self.row_buttons(ui, kind, ids);
                 });
+                if let Some(r) = c.relation.filter(|_| self.view) {
+                    ui.label(RichText::new(super::relation_word(r)).weak());
+                }
                 if self.view { self.read_about(ui, kind, id, &name, &c.description) } else { self.connection_fields(ui, id) }
                 self.references(ui, kind, id);
                 head(ui, t("arch.its_ends", "Its ends"));

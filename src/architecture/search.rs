@@ -48,8 +48,10 @@ pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram
     let mut add = |order: usize, target: Target, name: String, place: String| {
         let plain = plain_name(&name);
         let whole = format!("{plain} {}", plain_name(&place));
+        // what kind of a connection it is counts as its own
+        let kind = if let Target::Connection(c) = &target { m.connections[c].relation.map(|r| plain_name(r.name())).unwrap_or_default() } else { String::new() };
         // something of its own name has to fit, or all that's in a system would be found by the name of that
-        if !words.iter().all(|w| whole.contains(w)) || !words.iter().any(|w| plain.contains(w)) {
+        if !words.iter().all(|w| whole.contains(w)) || !words.iter().any(|w| plain.contains(w) || kind.contains(w)) {
             return;
         }
         let rank = match () {
@@ -70,8 +72,9 @@ pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram
     let connections: Vec<&Id> = on.map(|d| d.edges.values().map(|e| &e.connection).collect()).unwrap_or_else(|| m.connections.keys().collect());
     for c in connections.into_iter().filter_map(|c| m.connections.get(c)) {
         let ends = [&c.from, &c.to].map(|o| m.name_of(Kind::Object, o));
-        let name = if c.name.trim().is_empty() { format!("{} to {}", ends[0], ends[1]) } else { c.name.clone() };
-        add(2, Target::Connection(c.id.clone()), name, format!("{} to {}", ends[0], ends[1]));
+        let between = format!("{} {} {}", ends[0], c.relation.map_or("to".into(), |r| r.name().to_lowercase()), ends[1]);
+        let name = if c.name.trim().is_empty() { between.clone() } else { c.name.clone() };
+        add(2, Target::Connection(c.id.clone()), name, between);
     }
     for f in m.flows.values().filter(|f| on.is_none_or(|d| f.diagram == d.id)) {
         let place = m.diagrams.get(&f.diagram).map(|d| format!("{} / {}", place_of(m, &d.scope), d.name)).unwrap_or_default();

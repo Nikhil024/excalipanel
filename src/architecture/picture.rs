@@ -78,6 +78,9 @@ pub fn picture(m: &Model, d: &Diagram, files: &Files, what: &Shown) -> Scene {
     };
     let mut s = super::as_drawing(m, d, files, &what.project, what.keep_marks);
     let parts: BTreeMap<Id, Id> = view::project(m, d, files).elements.iter().filter_map(|e| Some((e.id.clone(), view::stands_with(e)?))).collect();
+    if what.overlay.by_owner {
+        super::ownership::paint(m, d, &mut s.elements, &|e| parts.get(&e.id).cloned());
+    }
     let mut seen = what.overlay.on(m, d);
     let flow = what.flow.as_ref().and_then(|f| m.flows.get(f)).filter(|f| f.diagram == d.id);
     let mut numbers: BTreeMap<Id, Vec<String>> = BTreeMap::new();

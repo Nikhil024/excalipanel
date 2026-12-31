@@ -80,6 +80,23 @@ impl Teller<'_> {
                         out.push((format!("{path}.{id}"), part(x, y).filter(|v| v.to_string().len() <= LONGEST), part(y, x).filter(|v| v.to_string().len() <= LONGEST)));
                     }
                 }
+                // each limit and each finding by itself, without the ids that it's known again by
+                "checks" if at.is_empty() => self.fields(&map(a.get(k)), &map(b.get(k)), &path, out),
+                "limits" | "notes" if at == "checks" => {
+                    let (a, b) = (map(a.get(k)), map(b.get(k)));
+                    let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+                    let brief = |v: Option<&Value>| match v {
+                        Some(Value::Object(o)) => {
+                            let team = o.get("team").and_then(|t| self.said("teams", &json!([t])));
+                            let reason = o.get("left").and_then(|l| self.said("reason", l.get("reason")?));
+                            Some(json!([reason, team.and_then(|t| t.get(0).cloned())].into_iter().flatten().collect::<Vec<_>>()))
+                        }
+                        v => v.cloned(),
+                    };
+                    for i in keys.into_iter().filter(|i| a.get(*i) != b.get(*i)) {
+                        out.push((format!("{path}.{i}"), brief(a.get(i)), brief(b.get(i))));
+                    }
+                }
                 "drawing" | "under" | "steps" | "points" => {
                     let count = |v: Option<&Value>| Some(json!(v.and_then(Value::as_array).map_or(0, Vec::len)));
                     out.push((path, count(a.get(k)), count(b.get(k))));
