@@ -52,6 +52,9 @@ pub enum Part {
 }
 
 type Read = Arc<Result<Outline, Trouble>>;
+type Told = Arc<Result<Comparison, Trouble>>;
+/// What a contract can be compared with, and what that's called.
+type Others = Vec<(Against, String)>;
 
 #[derive(Default)]
 pub struct ContractsPage {
@@ -66,9 +69,9 @@ pub struct ContractsPage {
     pub(super) trail: Vec<Part>,
     pub against: Option<Against>,
     pub(super) read: Option<(ContractKind, String, Read)>,
-    pub(super) compared: Option<(Arc<Contract>, Against, Arc<Result<Comparison, Trouble>>)>,
+    pub(super) compared: Option<(Arc<Contract>, Against, Told)>,
     /// Versions with another text of one, for a contract and a state.
-    pub(super) others: Option<((Id, u64, u64), Vec<(Against, String)>)>,
+    pub(super) others: Option<((Id, u64, u64), Others)>,
     pub(super) lines: Option<(String, Vec<String>)>,
 }
 

@@ -225,6 +225,7 @@ impl App {
             }
         }
         self.evidence(ui, &d, edit);
+        self.written_about(ui, Kind::Decision, &d.id);
         head(ui, t("arch.how_it_went", "How it went"));
         for x in &d.transitions {
             let text = fill("arch.transition", "{status}: {when} by {who}", &[("status", status_word(x.status)), ("when", &when(x.time)), ("who", &who(&x.author))]);

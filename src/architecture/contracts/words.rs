@@ -246,11 +246,10 @@ impl Words {
             match self.next() {
                 None => return self.no("a closing bracket"),
                 Some(Word::Sign(c @ ('{' | '(' | '['))) => open.push(match c { '{' => '}', '(' => ')', _ => ']' }),
-                Some(Word::Sign(c @ ('}' | ')' | ']'))) => {
-                    if open.pop() != Some(c) {
-                        self.at -= 1;
-                        return self.no("another bracket");
-                    }
+                // the last one is closed by asking for it
+                Some(Word::Sign(c @ ('}' | ')' | ']'))) if open.pop() != Some(c) => {
+                    self.at -= 1;
+                    return self.no("another bracket");
                 }
                 _ => {}
             }

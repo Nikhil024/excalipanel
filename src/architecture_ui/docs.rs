@@ -128,6 +128,7 @@ impl App {
         let (mut close, mut copy) = (false, false);
         let mut open = None;
         let source = w.is_source();
+        let place = (self.page(), self.diagram().map(|d| d.id.clone()));
         if !self.view && w.kind == Kind::Document {
             self.attach_what_comes(ctx, &mut w);
         }
@@ -171,6 +172,13 @@ impl App {
                     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                         ui.set_width(r.width() - 12.0);
                         open = if source { self.source_told(ui, &mut w); None } else { self.page_of(ui, &mut w) };
+                        // a diagram has no other place at which it's told what's about it
+                        if w.kind == Kind::Diagram {
+                            ui.add_space(10.0);
+                            ui.separator();
+                            self.decisions_about(ui, w.kind, &w.id);
+                            self.written_about(ui, w.kind, &w.id);
+                        }
                     });
                 });
                 if left.is_some() {
@@ -181,6 +189,8 @@ impl App {
         // another window may be above it
         close |= self.dialog.is_none() && self.files.is_none() && !self.is_asking() && modal.should_close();
         close |= !self.view && self.dialog.is_none() && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
+        // something else was chosen in it
+        close |= place != (self.page(), self.diagram().map(|d| d.id.clone()));
         let (kind, id) = (w.kind, w.id.clone());
         self.architecture.writing = Some(w);
         if copy {

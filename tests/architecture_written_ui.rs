@@ -156,7 +156,7 @@ fn a_contract_comes_from_a_file() {
     let n = model(&h).contracts.len();
     answer(&mut h, Ask::Contract, binary);
     let large = dir.join("large.yaml");
-    std::fs::write(&large, vec![b' '; MOST_WRITTEN as usize + 1]).unwrap();
+    std::fs::write(&large, vec![b' '; MOST_WRITTEN + 1]).unwrap();
     answer(&mut h, Ask::Contract, large);
     assert_eq!(model(&h).contracts.len(), n);
     // by hand
@@ -319,8 +319,45 @@ fn names_in_a_description_at_the_side() {
     click(&mut h, c);
     write(&mut h, "first.");
     select(&mut h, "Customer");
+    h.run_steps(2);
     let d = object(&h, "Recommendations").description.clone();
     assert!(d.contains("See [Paid orders](record:channel/ExplorePaidChannel) first."), "{d}");
+}
+
+/// A08: what's about a diagram is told where its own words are, and leads there. What was typed meanwhile is kept.
+#[test]
+fn a_diagram_says_what_is_about_it() {
+    let (mut h, _) = explore("diagram-about");
+    show(&mut h, "Inside the store");
+    push(&mut h, "Documentation of this diagram");
+    h.run_steps(3);
+    assert!(says(&h, "Documents about it") && says(&h, "Decisions about it"));
+    at_the_end(&mut h);
+    write(&mut h, ". More words.");
+    shot(&mut h, "749-what-is-about-a-diagram");
+    begin(&mut h, "Moving to orders 1.3");
+    h.run_steps(3);
+    assert_eq!((h.state().page(), h.state().architecture.documents.chosen.as_deref()), (Some(Page::Documents), Some("ExploreChangeDocument")));
+    assert!(h.state().architecture.writing.is_none() && diagram(&h, "Inside the store").description.contains("More words."));
+}
+
+/// A08: a decision names a channel by the same list, is read with the name that has now, and says where it's named itself.
+#[test]
+fn names_in_a_decision() {
+    let (mut h, _) = explore("decision-names");
+    turn(&mut h, "Decisions");
+    let id = model(&h).decisions.values().find(|d| d.number == 1).unwrap().id.clone();
+    h.state_mut().show_decision(&id);
+    h.run_steps(4);
+    assert!(says(&h, "Mentioned in") && says(&h, "How an order is packed"));
+    shot(&mut h, "748-a-decision-that-is-named");
+    // what was decided stays as it's written, so it's the other one
+    let id = model(&h).decisions.values().find(|d| d.number == 2).unwrap().id.clone();
+    h.state_mut().show_decision(&id);
+    act(&mut h, vec![patch(Kind::Decision, &id, json!({ "notes": "Goes by [old name](record:channel/ExplorePaidChannel)." }))]);
+    h.state_mut().view = true;
+    h.run_steps(4);
+    assert!(says(&h, "Goes by Paid orders."), "it's what it's called now");
 }
 
 /// A08: a folder of Markdown is only read, shown first, and taken in with its links and pictures. Nothing outside of it is.
@@ -449,7 +486,8 @@ fn how_long_large_ones_take() {
         let names: String = (0..10).map(|k| mentions::written("x", Kind::Object, &of(i + k)) + " ").collect();
         let d = Document { id: format!("d{i}"), title: name, text: names + &about, objects: vec![of(i)], ..Default::default() };
         for r in [Record::Contract(small.into()), Record::Channel(channel.into()), Record::Document(d.into())] {
-            let _ = p.model.set(r.kind(), &r.id().to_string(), Some(r));
+            let id = r.id().to_string();
+            let _ = p.model.set(r.kind(), &id, Some(r));
         }
     }
     let _ = p.model.set(Kind::Contract, "large", Some(Record::Contract(Contract { id: "large".into(), name: "Large".into(), ..c }.into())));

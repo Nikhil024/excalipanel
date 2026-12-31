@@ -68,8 +68,8 @@ fn programs_work_with_all_three() {
     assert!(reads.get(&at("contracts/orders/contents")).ok()["trouble"].is_string());
     // what can't be is refused, and names what's wrong
     for (path, body) in [
-        ("contracts", json!({ "name": "X", "kind": "openapi", "providers": ["nothing"] })), ("contracts", json!({ "name": "", "kind": "openapi" })), ("contracts", json!({ "name": "X", "kind": "openapi", "text": "x".repeat((MOST_WRITTEN + 1) as usize) })),
-        ("channels", json!({ "name": "X", "producers": [bank, "nothing"] })), ("documents", json!({ "title": "X", "text": "x".repeat((MOST_IN_DOCUMENT + 1) as usize) })),
+        ("contracts", json!({ "name": "X", "kind": "openapi", "providers": ["nothing"] })), ("contracts", json!({ "name": "", "kind": "openapi" })), ("contracts", json!({ "name": "X", "kind": "openapi", "text": "x".repeat(MOST_WRITTEN + 1) })),
+        ("channels", json!({ "name": "X", "producers": [bank, "nothing"] })), ("documents", json!({ "title": "X", "text": "x".repeat(MOST_IN_DOCUMENT + 1) })),
     ] {
         let a = k.send("POST", &at(path), Some(body));
         assert!([400, 422].contains(&a.status), "{path}: {} {}", a.status, a.text);
@@ -293,7 +293,10 @@ fn files_go_along_with_a_landscape() {
     }
     let a = c.ann.get(&format!("/landscapes/{l}/files/f1"));
     assert_eq!((a.status, a.text.as_str()), (200, "the words of a file"));
-    // a copy in another organization has its own
+    // a copy as a file has it in it, which is how the version for the browser gives one
+    let copy = Project::parse(&c.ann.get(&format!("/landscapes/{l}/file")).text).unwrap();
+    assert_eq!(copy.files["f1"].bytes().unwrap(), b"the words of a file");
+    // a copy next to it has its own
     let copied = c.ann.send("POST", &format!("/landscapes/{l}/duplicate"), Some(json!({ "name": "Copy", "request": "again" })));
     if copied.status < 300 {
         let l2 = copied.json["id"].as_str().unwrap().to_string();

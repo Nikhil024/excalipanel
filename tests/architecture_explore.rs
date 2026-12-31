@@ -218,7 +218,8 @@ If a box has to go now, write the address by hand and set the order to sent. {} 
     ];
     let put = |m: &mut Model, contracts: &[Contract]| {
         for r in contracts.iter().map(|c| Record::Contract(Arc::new(c.clone()))).chain(channels.iter().map(|c| Record::Channel(Arc::new(c.clone())))).chain(documents.iter().map(|d| Record::Document(Arc::new(d.clone())))) {
-            assert!(m.set(r.kind(), &r.id().to_string(), Some(r)));
+            let id = r.id().to_string();
+            assert!(m.set(r.kind(), &id, Some(r)));
         }
     };
     put(&mut p.model, &contracts);

@@ -60,7 +60,9 @@ fn parts(m: &Model, c: &Connection, store: &str) -> (bool, bool) {
 
 /// All channels that the model has in it, in the order of their names.
 pub fn told(m: &Model, new_id: &mut dyn FnMut() -> Id) -> Vec<Told> {
-    let mut found: BTreeMap<&Id, (Vec<Id>, Vec<Id>, Vec<Id>)> = m.objects.values().filter(|o| passes_on(o)).map(|o| (&o.id, Default::default())).collect();
+    /// Who puts in, who takes out, and the connections that say so.
+    type Ends = (Vec<Id>, Vec<Id>, Vec<Id>);
+    let mut found: BTreeMap<&Id, Ends> = m.objects.values().filter(|o| passes_on(o)).map(|o| (&o.id, Default::default())).collect();
     let put = |l: &mut Vec<Id>, id: &Id| {
         if !l.contains(id) {
             l.push(id.clone());

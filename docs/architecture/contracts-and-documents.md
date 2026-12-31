@@ -33,7 +33,10 @@ offer the same one, and several can use it, whatever level they're of.
 - **It's all read here.** Nothing is fetched and nothing is run. An address is opened in your browser if you click it, and never by itself. What a
   contract takes in from other files or addresses (`$ref`, `import`) isn't followed, and is named as it's written there
 - If a text can't be read, it's shown as it's written, with the reason and the line if that's known
-- At the side of an object are the contracts that it offers and those it uses
+- At the side of an object are the contracts that it offers and those it uses, the channels it has a part in, and documents about it. **Write about it**
+  begins a new one of each
+
+![At the side of an object](screenshots/746-at-the-side-of-an-object.png)
 
 ![Services of gRPC](screenshots/732-a-contract-of-services.png)
 
@@ -116,10 +119,12 @@ end counts for both.
 
 ![A document](screenshots/740-a-document.png)
 
-A document has a title, a text in Markdown, tags, and links to as many objects, diagrams and decisions as it's about. It's listed at the side of all of
-these. **Write…** opens a window with the text next to how it looks. What's typed is kept as you go, and is one step to undo.
+A document has a title, a text in Markdown, tags, and links to as many objects, diagrams and decisions as it's about. Objects and decisions list it
+at their side. A diagram has it behind the page in its bar at the top, below its own words. **Write…** opens a window with the text next to how it looks. What's typed is kept as you go, and is one step to undo.
 
 ![Writing](screenshots/744-writing-a-document.png)
+
+![What's about a diagram](screenshots/749-what-is-about-a-diagram.png)
 
 Texts are shown as text. HTML in them is shown as it's typed, and never does anything.
 
@@ -141,10 +146,15 @@ it a plain word.
 - It can be an object, a diagram, a decision, a document, a contract or a channel
 - It's shown with the name that it has **now**, and leads there. If it's gone, its last name is shown struck out with *(gone)*. If that comes back, for
   example by undoing, so does the link
+
+  ![Gone](screenshots/745-a-name-that-is-gone.png)
+
 - What's named says so at its own end, below **Mentioned in**
 - In the text it's `[Shop](record:object/x4f)`, a link like any other. An attached file is `[Prices](attachment:x5a)`, with `!` in front for a picture
 
 ![Mentioned in](screenshots/742-mentioned-in.png)
+
+![A decision that's named](screenshots/748-a-decision-that-is-named.png)
 
 ### A folder of Markdown
 
@@ -181,12 +191,18 @@ every [backup](operating.md), and gone with the landscape. When a landscape is m
 what it can't read, and tells it why: *There are contracts, channels or documents in this landscape, which this version of the app doesn't know*. It
 doesn't ask again and again, and what was done in it and not sent yet stays there. It works again once these are gone.
 
+![A document that two people write](screenshots/753-a-document-that-is-shared.png)
+
 ## In links
 
 A [link](links.md) can have what's written as well. When you make one, **Also the documents, contracts and channels that are about it** is ticked if there are
 any. Files are another box, which isn't. Links from before, and those that a program makes without saying so, have none of it.
 
+![What a link has](screenshots/754-what-a-link-has.png)
+
 ![In a browser, without an account](screenshots/750-in-a-link.png)
+
+![A contract in a link](screenshots/751-a-contract-in-a-link.png)
 
 - A contract or a channel is in it if one of those at its ends is told of as a whole. A document is if it's about such an object, or about a diagram of the
   link. All others aren't there, and nothing says that they are
@@ -252,4 +268,13 @@ A build can stop if a change would break others: send the new text to `compare`,
   anybody's back
 - An outline is read once for each text, and a comparison once for each pair
 
-Times, on the machine that the tests run on, in a build without optimizations: TIMES
+How long it takes, in a build without optimizations and on a machine that was busy with other things. A release is several times faster, but that wasn't
+measured. `cargo test --test architecture_written_ui -- --ignored --nocapture` measures it again.
+
+| | |
+|---|---|
+| A contract of 794 kB with 2,000 operations and 2,000 types is read | 363 ms, once |
+| It's compared with another text, both of which are read for that | 632 ms, once |
+| Names in the texts of 1,000 documents are looked up, for **Mentioned in** | 81 ms after each change |
+| A frame of the page with that contract and 1,000 others | 18 ms |
+| A frame of 1,000 channels, and of 1,000 documents | 13 ms and 12 ms |

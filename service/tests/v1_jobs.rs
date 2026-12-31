@@ -493,7 +493,7 @@ fn landscapes_are_exported() {
     p.s.pass(60_000);
     // what makes no sense
     for (body, status) in [
-        (json!({}), 400), (json!({ "format": "word" }), 400), (json!({ "format": "json", "schemaVersion": 3 }), 400), (json!({ "format": "json", "schemaVersion": 0 }), 400), (json!({ "format": "pdf", "schemaVersion": 1 }), 400), (json!({ "format": "json", "paper": "a4" }), 400),
+        (json!({}), 400), (json!({ "format": "word" }), 400), (json!({ "format": "json", "schemaVersion": 4 }), 400), (json!({ "format": "json", "schemaVersion": 0 }), 400), (json!({ "format": "pdf", "schemaVersion": 1 }), 400), (json!({ "format": "json", "paper": "a4" }), 400),
         (json!({ "format": "json", "object": "shop", "diagram": "business" }), 400), (json!({ "format": "excalipanel", "draft": "try" }), 400), (json!({ "format": "json", "draft": "try", "version": "v1" }), 400), (json!({ "format": "json", "colour": 1 }), 400),
         (json!({ "format": "json", "schemaVersion": 2 }), 202), (json!({ "format": "json", "object": "nothing" }), 404), (json!({ "format": "json", "draft": "nothing" }), 404), (json!({ "format": "json", "version": "nothing" }), 404),
     ] {

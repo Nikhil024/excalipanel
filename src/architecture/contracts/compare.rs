@@ -109,19 +109,19 @@ pub fn compare(kind: ContractKind, before: &Outline, after: &Outline) -> Compari
         match after.types.get(name) {
             Some(y) => c.typed(name, x, y, u),
             // where it was used something else is said to be there now
-            None => c.say(Weight::Fine, How::Removed, &[name.clone()], text("arch.diff_type_gone", "This type isn't there any more", &[])),
+            None => c.say(Weight::Fine, How::Removed, std::slice::from_ref(name), text("arch.diff_type_gone", "This type isn't there any more", &[])),
         }
     }
     for name in after.types.keys().filter(|n| !before.types.contains_key(*n)) {
-        c.say(Weight::Fine, How::Added, &[name.clone()], text("arch.diff_type_new", "This type is new", &[]));
+        c.say(Weight::Fine, How::Added, std::slice::from_ref(name), text("arch.diff_type_new", "This type is new", &[]));
     }
     let urls = |o: &Outline| o.servers.iter().map(|s| s.0.clone()).collect::<BTreeSet<_>>();
     let (a, b) = (urls(before), urls(after));
     for s in a.difference(&b) {
-        c.say(Weight::Look, How::Removed, &[s.clone()], text("arch.diff_server_gone", "This address isn't named any more", &[]));
+        c.say(Weight::Look, How::Removed, std::slice::from_ref(s), text("arch.diff_server_gone", "This address isn't named any more", &[]));
     }
     for s in b.difference(&a) {
-        c.say(Weight::Fine, How::Added, &[s.clone()], text("arch.diff_server_new", "This address is new", &[]));
+        c.say(Weight::Fine, How::Added, std::slice::from_ref(s), text("arch.diff_server_new", "This address is new", &[]));
     }
     c.out.texts += usize::from(before.about != after.about);
     c.out.all.sort_by_key(|d| d.weight);
@@ -297,14 +297,14 @@ impl Compares<'_> {
                         let order: Vec<&str> = path.split('{').skip(1).filter_map(|s| s.split('}').next()).collect();
                         p.fields.iter().map(|f| Field { name: order.iter().position(|o| *o == f.name).map_or(f.name.clone(), |i| format!("{{{}}}", i + 1)), ..f.clone() }).collect()
                     };
-                    self.fields(&by_place(p, &x.name), &by_place(q, &y.name), Used::of(p.way), &[&at[..], &[p.name.clone()]].concat());
+                    self.fields(&by_place(p, &x.name), &by_place(q, &y.name), Used::of(p.way), &[&at[..], std::slice::from_ref(&p.name)].concat());
                 }
                 Some(q) => {
                     self.out.texts += usize::from(p.about != q.about);
-                    self.fields(&p.fields, &q.fields, Used::of(p.way), &[&at[..], &[p.name.clone()]].concat());
+                    self.fields(&p.fields, &q.fields, Used::of(p.way), &[&at[..], std::slice::from_ref(&p.name)].concat());
                 }
                 None => {
-                    let at = [&at[..], &[p.name.clone()]].concat();
+                    let at = [&at[..], std::slice::from_ref(&p.name)].concat();
                     if self.is_whole(p) {
                         let w = if p.way == Way::Out && !is_success(&p.name) && self.kind == ContractKind::Openapi { Weight::Fine } else { Weight::Breaks };
                         self.say(w, How::Removed, &at, text("arch.diff_part_gone", "It's gone", &[]));
@@ -315,7 +315,7 @@ impl Compares<'_> {
             }
         }
         for q in y.parts.iter().filter(|q| !x.parts.iter().any(|p| name(p) == name(q))) {
-            let at = [&at[..], &[q.name.clone()]].concat();
+            let at = [&at[..], std::slice::from_ref(&q.name)].concat();
             match () {
                 _ if !self.is_whole(q) => self.fields(&[], &q.fields, Used::of(q.way), &at),
                 _ if q.way == Way::Out && (self.kind != ContractKind::Openapi || is_success(&q.name)) => {
@@ -349,7 +349,7 @@ impl Compares<'_> {
         let index = |l: &[Field]| l.iter().enumerate().map(|(i, f)| (key(f), i)).collect::<HashMap<_, _>>();
         let (ia, ib) = (index(a), index(b));
         for f in a {
-            let at = [at, &[f.name.clone()]].concat();
+            let at = [at, std::slice::from_ref(&f.name)].concat();
             match ib.get(&key(f)) {
                 Some(i) => self.field(f, &b[*i], u, &at),
                 None => {
@@ -367,7 +367,7 @@ impl Compares<'_> {
             }
         }
         for g in b.iter().filter(|g| !ia.contains_key(&key(g)) && !(g.number.is_some() && a.iter().any(|f| f.name == g.name))) {
-            let at = [at, &[g.name.clone()]].concat();
+            let at = [at, std::slice::from_ref(&g.name)].concat();
             if u.comes && g.needed && g.usual.is_empty() {
                 self.say(Weight::Breaks, How::Added, &at, text("arch.diff_field_needed", "It's new, and has to be sent", &[]));
             } else {

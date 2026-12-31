@@ -273,7 +273,9 @@ impl App {
                 ui.label(RichText::new(self.last_changed(&d)).size(12.0).weak());
             });
             let about = t("arch.about_diagram", "Documentation of this diagram");
-            if icon_button(ui, super::links::FILE, about, !d.description.is_empty(), true, 28.0, "").clicked() {
+            let has = |s: &crate::architecture::Session| s.model().documents.values().any(|x| x.diagrams.contains(&d.id)) || s.model().decisions.values().any(|x| x.diagrams.contains(&d.id));
+            let said = !d.description.is_empty() || self.session().is_some_and(has);
+            if icon_button(ui, super::links::FILE, about, said, true, 28.0, "").clicked() {
                 self.write_about(crate::architecture::Kind::Diagram, &d.id);
             }
             self.connections_button(ui);
