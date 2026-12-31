@@ -11,7 +11,7 @@ use crate::architecture::inventory::{Column, leading_to};
 use crate::architecture::{Flow, Id, Kind, Model, Range, plain_name};
 use crate::icons;
 use crate::lang::{fill, t, visual};
-use crate::ui::{BAD, danger_item, first_button, icon_button, wrapped};
+use crate::ui::{BAD, danger_item, first_button, wrapped};
 use egui::{Rect, RichText, Sense, Ui, vec2};
 use std::sync::Arc;
 
@@ -206,11 +206,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t("arch.flow", "Flow")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let on = self.is_pinned(&f.id);
-                let label = if on { fill("arch.unpin", "Unpin {name}", &[("name", &f.name)]) } else { fill("arch.pin", "Pin {name}", &[("name", &f.name)]) };
-                if icon_button(ui, if on { icons::STAR_FULL } else { icons::STAR }, &label, false, true, 26.0, "").clicked() {
-                    self.toggle_pin(&f.id);
-                }
+                self.pin_button(ui, &f.id, &f.name);
             });
         });
         if self.view {

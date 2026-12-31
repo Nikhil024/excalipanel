@@ -88,6 +88,10 @@ pub struct Shared {
     /// What the organization has for all of its landscapes, to choose from.
     pub teams: Vec<Team>,
     pub technologies: Vec<Technology>,
+    /// What's pinned for everybody. Nothing if the server doesn't know of that, so that everybody has their own.
+    pub pins: Option<Vec<Id>>,
+    /// How much everybody opened and changed things in a time, and who's in the teams.
+    pub(super) everybody: super::everybody::Everybody,
     /// By the window that they're in.
     pub here: BTreeMap<Id, Person>,
     /// Images that are on both sides, or were asked for.
@@ -117,6 +121,10 @@ impl Shared {
 
     fn is_admin(&self) -> bool {
         self.info.role == "admin"
+    }
+
+    pub(super) fn line(&self) -> Option<&Line> {
+        self.line.as_ref()
     }
 }
 
@@ -297,6 +305,7 @@ impl App {
             return;
         }
         self.look_for_object();
+        self.look_after_everybody(ctx);
         let front = self.arch.as_ref().map(|v| v.project);
         let keys: Vec<u64> = self.projects.iter().filter(|p| p.shared.is_some()).map(|p| p.key).collect();
         for key in keys {
@@ -410,6 +419,7 @@ impl App {
                     if let Ok(all) = serde_json::from_value(v["people"].clone()) {
                         x.talk.people = all;
                     }
+                    x.pins = serde_json::from_value(v["pins"].clone()).ok();
                     x.teams = serde_json::from_value(v["teams"].clone()).unwrap_or_default();
                     // who's in them isn't the landscape's to know
                     x.teams.iter_mut().for_each(|t| t.extra.clear());
@@ -419,6 +429,7 @@ impl App {
                         l.into_iter().map(move |t| Technology { at: format!("{at}/{}/picture", t.id), ..t })
                     }).collect();
                 }
+                Said::Other(name, v) if name == "pins" => x.pins = serde_json::from_value(v).ok(),
                 Said::Other(name, v) if name == "inbox" => {
                     let all: Vec<super::comments::Notice> = serde_json::from_value(v).unwrap_or_default();
                     let new = all.iter().find(|n| !n.seen && x.talk.known && !x.talk.inbox.iter().any(|o| o.id == n.id));
@@ -937,6 +948,8 @@ impl App {
             talk: Default::default(),
             teams: vec![],
             technologies: vec![],
+            pins: None,
+            everybody: Default::default(),
             here: BTreeMap::new(),
             images,
             kept: None,
@@ -1551,6 +1564,9 @@ impl App {
         if self.shared().is_some() {
             if self.may("share") && item(ui, t("arch.links_more", "Links for others…"), "") {
                 self.ask_links(&ctx);
+            }
+            if self.may_invite() && item(ui, t("arch.invite_more", "Invite somebody…"), "") {
+                self.ask_invite();
             }
             let may = self.shared().is_some_and(|x| x.info.may("export"));
             if may && item(ui, t("arch.copy_as_file", "Make a copy as a file…"), "") {

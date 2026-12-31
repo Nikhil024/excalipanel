@@ -77,11 +77,31 @@ impl App {
     }
 
     pub fn is_pinned(&self, id: &str) -> bool {
-        self.usage().pins.iter().any(|p| p == id)
+        self.pins().iter().any(|p| p == id)
+    }
+
+    /// What's pinned: for everybody on a server, and in a file for whoever uses this computer.
+    pub fn pins(&self) -> Vec<Id> {
+        self.shared().and_then(|x| x.pins.clone()).unwrap_or_else(|| self.usage().pins)
+    }
+
+    /// Whether whoever is here can say what's pinned.
+    pub(super) fn may_pin(&self) -> bool {
+        self.shared().is_none_or(|x| x.pins.is_none() || x.info.may("change"))
     }
 
     pub fn toggle_pin(&mut self, id: &str) {
+        if self.shared().is_some_and(|x| x.pins.is_some()) {
+            return self.pin_for_all(id, None, self.is_pinned(id));
+        }
         self.with_usage(|u| u.toggle_pin(id));
+    }
+
+    fn move_pin(&mut self, id: &str, before: Option<&str>) {
+        if self.shared().is_some_and(|x| x.pins.is_some()) {
+            return self.pin_for_all(id, before, false);
+        }
+        self.with_usage(|u| u.move_pin(id, before));
     }
 
     pub(super) fn overview_page(&mut self, ui: &mut Ui) {
@@ -99,7 +119,7 @@ impl App {
                 None => Item { id: id.clone(), name: d.name.clone(), place, flow: false },
             })
         };
-        let u = self.usage();
+        let (u, pinned) = (self.usage(), self.pins());
         let started = Instant::now();
         let mut wanted = None;
         let mut open: Option<Id> = None;
@@ -146,21 +166,27 @@ impl App {
                 });
                 ui.add_space(8.0);
             }
-            ui.label(RichText::new(t("arch.pinned", "Pinned")).size(15.0).strong());
-            let pins: Vec<Arc<Diagram>> = u.pins.iter().filter_map(|p| m.diagrams.get(p)).filter(|d| fits(d)).cloned().collect();
-            if pins.is_empty() && !u.pins.iter().any(|p| m.flows.contains_key(p)) {
+            let for_all = self.shared().is_some_and(|x| x.pins.is_some());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(t("arch.pinned", "Pinned")).size(15.0).strong());
+                if for_all {
+                    ui.label(RichText::new(t("arch.pinned_for_all", "For everybody here")).size(12.0).weak());
+                }
+            });
+            let pins: Vec<Arc<Diagram>> = pinned.iter().filter_map(|p| m.diagrams.get(p)).filter(|d| fits(d)).cloned().collect();
+            if pins.is_empty() && !pinned.iter().any(|p| m.flows.contains_key(p)) {
                 let about = t("arch.no_pins", "Pin the diagrams you often need with the star on their card, and flows in their list.");
                 ui.label(RichText::new(about).size(13.0).weak());
             }
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
                 for d in &pins {
-                    if let Some(w) = self.diagram_card(ui, &m, d, false, true, &started) {
+                    if let Some(w) = self.diagram_card(ui, &m, d, false, self.may_pin(), &started) {
                         wanted = Some(w);
                     }
                 }
             });
-            let flows: Vec<(Item, String)> = u.pins.iter().filter(|p| m.flows.contains_key(*p)).filter_map(|p| Some((find(p)?, steps_text(&m.flows[p])))).collect();
+            let flows: Vec<(Item, String)> = pinned.iter().filter(|p| m.flows.contains_key(*p)).filter_map(|p| Some((find(p)?, steps_text(&m.flows[p])))).collect();
             if !flows.is_empty() {
                 ui.add_space(4.0);
                 self.lines_of(ui, t("arch.pinned", "Pinned"), &flows, &mut open);
@@ -179,6 +205,7 @@ impl App {
                 }
             });
             ui.add_space(10.0);
+            let all = self.everybody_in(self.architecture.local.range);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(t("arch.most_used", "Used most")).size(15.0).strong());
                 ui.scope(|ui| {
@@ -187,6 +214,10 @@ impl App {
                         self.architecture.local.range = r;
                     }
                 });
+                if self.shared().is_some() {
+                    let who = if all.is_some() { t("arch.by_everybody", "By everybody") } else { t("arch.by_you", "Only by you, as the server didn't say yet") };
+                    ui.label(RichText::new(who).size(12.0).weak());
+                }
             });
             let (range, now) = (self.architecture.local.range, today());
             ui.horizontal_top(|ui| {
@@ -195,9 +226,20 @@ impl App {
                     let l = tally.top(range, now).into_iter().filter_map(|(id, n)| Some((find(&id)?, fill(key, one, &[("count", &n.to_string())]))));
                     l.take(6).collect()
                 };
+                // with how many people that was, where it's known of everybody
+                let of_all = |changed: bool, one: &'static str, key: &'static str| -> Option<Vec<(Item, String)>> {
+                    let mut l: Vec<_> = all.as_ref()?.iter().map(|(id, u)| (id, if changed { (u.often.changed, u.changed_by) } else { (u.often.opened, u.viewers) })).filter(|x| x.1.0 > 0).collect();
+                    l.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+                    let l = l.into_iter().filter_map(|(id, (n, people))| {
+                        let times = fill(key, one, &[("count", &n.to_string())]);
+                        let about = if people > 1 { fill("arch.times_by", "{times}, by {n} people", &[("times", &times), ("n", &people.to_string())]) } else { times };
+                        Some((find(id)?, about))
+                    });
+                    Some(l.take(6).collect())
+                };
                 for (title, l) in [
-                    (t("arch.most_opened", "Opened"), top(&u.opened, "Opened: {count}", "arch.opened_times")),
-                    (t("arch.most_changed", "Changed"), top(&u.changed, "Changed: {count}", "arch.changed_times")),
+                    (t("arch.most_opened", "Opened"), of_all(false, "Opened: {count}", "arch.opened_times").unwrap_or_else(|| top(&u.opened, "Opened: {count}", "arch.opened_times"))),
+                    (t("arch.most_changed", "Changed"), of_all(true, "Changed: {count}", "arch.changed_times").unwrap_or_else(|| top(&u.changed, "Changed: {count}", "arch.changed_times"))),
                 ] {
                     ui.vertical(|ui| {
                         ui.set_width(width);
@@ -211,14 +253,14 @@ impl App {
             self.architecture.diagrams.held = None;
         }
         match (wanted, open) {
-            (Some(Wanted::Before(id, before)), _) => self.with_usage(|u| u.move_pin(&id, Some(&before))),
-            (Some(Wanted::Shift(id, forward)), _) => self.with_usage(|u| {
-                let at = u.pins.iter().position(|p| *p == id).unwrap_or(0);
-                let before = if forward { at.checked_sub(1) } else { Some(at + 2) }.and_then(|i| u.pins.get(i)).cloned();
+            (Some(Wanted::Before(id, before)), _) => self.move_pin(&id, Some(&before)),
+            (Some(Wanted::Shift(id, forward)), _) if pinned.contains(&id) => {
+                let at = pinned.iter().position(|p| *p == id).unwrap_or(0);
+                let before = if forward { at.checked_sub(1) } else { Some(at + 2) }.and_then(|i| pinned.get(i)).cloned();
                 if !forward || before.is_some() {
-                    u.move_pin(&id, before.as_deref());
+                    self.move_pin(&id, before.as_deref());
                 }
-            }),
+            }
             (Some(w), _) => self.do_with_diagrams(&m, &g, w),
             (None, Some(id)) if m.flows.contains_key(&id) => self.show_flow(&id, None),
             (None, Some(d)) => self.show_diagram(&d),
@@ -258,6 +300,16 @@ impl App {
     /// The star on a card.
     pub(super) fn pin_button(&mut self, ui: &mut Ui, id: &str, name: &str) {
         let on = self.is_pinned(id);
+        if !self.may_pin() {
+            if on {
+                // it's only told
+                let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+                let label = fill("arch.is_pinned", "{name} is pinned", &[("name", name)]);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+                icons::paint(ui.painter(), r.shrink(4.0), icons::STAR_FULL, ui.visuals().text_color(), 1.2);
+            }
+            return;
+        }
         let label = if on { fill("arch.unpin", "Unpin {name}", &[("name", name)]) } else { fill("arch.pin", "Pin {name}", &[("name", name)]) };
         if icon_button(ui, if on { icons::STAR_FULL } else { icons::STAR }, &label, false, true, 24.0, "").clicked() {
             self.toggle_pin(id);

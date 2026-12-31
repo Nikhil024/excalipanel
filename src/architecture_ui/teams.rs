@@ -102,6 +102,10 @@ impl App {
                 ui.label(visual(&team.name));
                 wrapped(ui, &team.description, |t| t);
             }
+            if self.shared().is_some() {
+                head(ui, t("arch.members_of_team", "Who's in it"));
+                self.members_part(ui, &team.id, true);
+            }
             let domain = self.chosen_domain();
             let mut owned: Vec<Arc<Object>> = self
                 .session()
@@ -141,7 +145,7 @@ impl App {
             }
         }
         ui.add_space(10.0);
-        let about = t("arch.teams_about", "Teams say who looks after what. They're only names here, and give nobody access to anything.");
+        let about = if self.shared().is_some() { t("arch.shared_teams_about", "Teams say who looks after what. What they own can be locked for others, and gives them no more access than they have.") } else { t("arch.teams_about", "Teams say who looks after what. They're only names here, and give nobody access to anything.") };
         ui.label(RichText::new(about).size(12.0).weak());
     }
 }

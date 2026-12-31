@@ -291,7 +291,7 @@ impl App {
         head(ui, title);
         let object = if let ([id], Kind::Object) = (&ids[..], kind) { m.objects.get(id).cloned() } else { None };
         let main = object.as_ref().filter(|o| list == List::Technologies && o.technologies.len() > 1).and_then(|o| technologies::shown_on(m, o)).map(|t| t.id.clone());
-        let mut done = None;
+        let (mut done, mut unfold) = (None, None);
         let mut chips = |ui: &mut Ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
             for (id, n) in &all {
@@ -307,14 +307,18 @@ impl App {
                 .unwrap_or_default();
                 let some = (*n < ids.len()).then_some((*n, ids.len()));
                 let about = match (some, &main) {
-                    _ if !edit => String::new(),
+                    _ if !edit && !(list == List::Teams && some.is_none() && self.shared().is_some()) => String::new(),
                     (Some(_), _) => t("arch.give_to_all", "Click to give it to all of them").into(),
                     (None, Some(m)) if m == id => t("arch.is_icon", "Its icon is on the diagrams").into(),
                     (None, Some(_)) => t("arch.make_icon", "Click to have its icon on the diagrams").into(),
+                    _ if list == List::Teams && self.shared().is_some() => t("arch.see_members", "Click to see who's in it").into(),
                     _ => String::new(),
                 };
-                match chip(ui, &Chip { name: &name, colors, icon, some, lit: main.as_ref() == Some(id), about, removable: edit }) {
+                let unfolds = list == List::Teams && some.is_none() && self.shared().is_some();
+                let lit = main.as_ref() == Some(id) || unfolds && self.architecture.open_team.as_ref() == Some(id);
+                match chip(ui, &Chip { name: &name, colors, icon, some, lit, about, removable: edit }) {
                     Did::Removed => done = Some((name, id.clone(), false)),
+                    Did::Clicked if unfolds => unfold = Some(id.clone()),
                     Did::Clicked if edit && (some.is_some() || main.as_ref().is_some_and(|m| m != id)) => done = Some((name, id.clone(), true)),
                     _ => {}
                 }
@@ -322,6 +326,13 @@ impl App {
         };
         if !all.is_empty() {
             ui.horizontal_wrapped(&mut chips);
+        }
+        if let Some(id) = unfold {
+            let now = &mut self.architecture.open_team;
+            *now = if now.as_ref() == Some(&id) { None } else { Some(id) };
+        }
+        if let Some(team) = self.architecture.open_team.clone().filter(|t| list == List::Teams && all.iter().any(|a| a.0 == *t)) {
+            ui.indent("members", |ui| self.members_part(ui, &team, false));
         }
         if let Some((name, id, on)) = done {
             if let (true, Some(_), Some(o)) = (on, &main, &object) {

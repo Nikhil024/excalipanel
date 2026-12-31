@@ -17,6 +17,7 @@ mod dialogs;
 mod docs;
 mod drafts;
 mod edges;
+mod everybody;
 pub mod film;
 mod environments;
 mod filters;
@@ -67,6 +68,7 @@ pub use autoplay::{SPEEDS, time_for};
 pub use choose::{Chooser, Goal};
 pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;
+pub use everybody::Inviting;
 pub use drafts::{DraftDialog, DraftsPage, Merging};
 pub use history::{HistoryDialog, HistoryPage, Which};
 pub use give::{Format, Giving};
@@ -161,6 +163,10 @@ pub struct Panels {
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
     pub(crate) worked: worked::Worked,
+    /// The team whose people are shown at an object.
+    pub(crate) open_team: Option<Id>,
+    /// An invitation that's on its way.
+    inviting: Option<everybody::Coming>,
     pub importing: Importing,
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,

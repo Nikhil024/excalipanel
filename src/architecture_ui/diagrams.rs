@@ -318,7 +318,7 @@ impl App {
         }
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(more).id_salt(&d.id));
         let b = icon_button(&mut child, icons::MORE, &fill("arch.more_about", "More for {name}", &[("name", &d.name)]), false, true, 26.0, "");
-        let pinned = self.is_pinned(&d.id);
+        let (pinned, may_pin) = (self.is_pinned(&d.id), self.may_pin());
         let mut menu = |ui: &mut Ui| {
             ui.set_width(210.0);
             if item(ui, t("arch.open", "Open"), "") {
@@ -327,7 +327,7 @@ impl App {
             if item(ui, t("arch.open_in_tab", "Open in a new tab"), "") {
                 out = Some(Wanted::Tab(d.id.clone()));
             }
-            if item(ui, if pinned { t("arch.unpin_it", "Unpin from the overview") } else { t("arch.pin_it", "Pin to the overview") }, "") {
+            if may_pin && item(ui, if pinned { t("arch.unpin_it", "Unpin from the overview") } else { t("arch.pin_it", "Pin to the overview") }, "") {
                 out = Some(Wanted::Pin(d.id.clone()));
             }
             if self.view {

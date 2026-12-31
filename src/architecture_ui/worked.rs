@@ -55,6 +55,9 @@ impl App {
     /// How often each of these was opened and changed in the time that's chosen.
     pub(super) fn how_often(&mut self, ids: &[Id]) -> HashMap<Id, Often> {
         let (u, range, now) = (self.usage(), self.architecture.local.range, today());
+        if let Some(all) = self.everybody_in(range) {
+            return ids.iter().map(|id| (id.clone(), all.get(id).map(|u| u.often).unwrap_or_default())).collect();
+        }
         ids.iter().map(|id| (id.clone(), Often { opened: u.opened.count(id, range, now), changed: u.changed.count(id, range, now) })).collect()
     }
 
