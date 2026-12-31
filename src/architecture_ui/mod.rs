@@ -54,6 +54,7 @@ pub mod timelapse;
 mod told;
 mod viewer;
 mod ways;
+mod worked;
 
 pub(crate) use c4::{speak, subtype_word};
 pub(crate) use canvas::{kind_icon, kind_word, shown_icon};
@@ -159,6 +160,7 @@ pub struct Panels {
     pub timelapse: timelapse::Timelapses,
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
+    pub(crate) worked: worked::Worked,
     pub importing: Importing,
     /// The domain that lists are about. All of them if there's none.
     pub domain: Option<Id>,

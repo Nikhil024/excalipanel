@@ -503,3 +503,146 @@ fn technologies_have_addresses_and_a_place() {
     let text = h.state().session().unwrap().text();
     assert!(text.contains("\"docs\"") && !Session::new(Project::empty("A", "B")).text().contains("\"docs\""));
 }
+
+// ------------------------------------------------------------------------------- lists and tables
+
+fn page_of(h: &mut H, p: Page) {
+    h.state_mut().turn_to(p);
+    h.run_steps(4);
+}
+
+/// Chooses in a list without a search. The one at the left if there are several, as the panel at the side has some of them too.
+fn choose(h: &mut H, label: &str, option: &str) {
+    let r = h.get_all_by_role_and_label(Role::ComboBox, label).map(|n| n.rect()).min_by(|a, b| a.left().total_cmp(&b.left())).unwrap_or_else(|| panic!("no {label}"));
+    click(h, r.center());
+    h.run_steps(3);
+    let all: Vec<_> = h.get_all_by_label(option).map(|n| n.rect().center()).collect();
+    let near = all.into_iter().filter(|p| p.x > r.left() - 10.0 && p.x < r.right() + 60.0 && !r.contains(*p)).min_by(|a, b| (a.y - r.center().y).abs().total_cmp(&(b.y - r.center().y).abs()));
+    click(h, near.unwrap_or_else(|| panic!("no {option} in {label}")));
+    h.run_steps(3);
+}
+
+/// How far down each row of a table is, by the names that are asked for.
+fn order(h: &H, names: &[&str]) -> Vec<String> {
+    let mut all: Vec<(f32, String)> = names.iter().filter_map(|n| Some((h.query_all_by_label(n).map(|n| n.rect()).find(|r| r.width() > 300.0)?.top(), n.to_string()))).collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all.into_iter().map(|a| a.1).collect()
+}
+
+/// G14 and G23: objects go by their tags, `Esc` lets go of what's chosen before it leaves, and `Shift` opens all of what's in something.
+#[test]
+fn the_table_of_objects_goes_by_tags_and_keys() {
+    let mut h = shop();
+    let (bank, shop_id) = (object(&h, "Bank").id.clone(), object(&h, "Shop").id.clone());
+    let tag = |id: &str, name: &str, order: f64| Command::Put { record: Record::Tag(Arc::new(Tag { id: id.into(), name: name.into(), group: "g".into(), order, ..Default::default() })) };
+    let g = TagGroup { id: "g".into(), name: "Risk".into(), ..Default::default() };
+    let m = model(&h);
+    run(&mut h, vec![
+        Command::Put { record: Record::TagGroup(Arc::new(g)) }, tag("high", "High", 0.0), tag("low", "Low", 1.0),
+        thing(&m, "mail", "Mail", ObjectKind::System, ""),
+    ]);
+    run(&mut h, vec![patch(Kind::Object, &shop_id, json!({ "tags": ["high"] })), patch(Kind::Object, &bank, json!({ "tags": ["low"] }))]);
+    let m = model(&h);
+    run(&mut h, vec![thing(&m, "cart", "Cart", ObjectKind::Component, "api")]);
+    page_of(&mut h, Page::Objects);
+    let names = ["Bank, System", "Shop, System", "Mail, System"];
+    assert_eq!(order(&h, &names), ["Bank, System", "Mail, System", "Shop, System"]);
+    push(&mut h, "Sort by Tags");
+    assert_eq!(order(&h, &names), ["Shop, System", "Bank, System", "Mail, System"]);
+    shot(&mut h, "689-objects-by-tags");
+    push(&mut h, "Sort by Tags");
+    assert_eq!(order(&h, &names), ["Bank, System", "Shop, System", "Mail, System"], "those without any stay last");
+    // Shift opens all of it at once
+    let there = |h: &H, n: &str| h.query_by_label(n).is_some();
+    assert!(!there(&h, "Cart, Component"));
+    let p = at(&h, "Unfold Shop");
+    h.event(Event::PointerMoved(p));
+    h.step();
+    for pressed in [true, false] {
+        button(&mut h, p, pressed, Modifiers::SHIFT);
+    }
+    h.run_steps(3);
+    assert!(there(&h, "Cart, Component") && there(&h, "API, App"));
+    click(&mut h, p);
+    assert!(!there(&h, "API, App"));
+    // and so does the keyboard
+    push(&mut h, "Shop, System");
+    key(&mut h, Key::ArrowRight, Modifiers::SHIFT);
+    assert!(there(&h, "Cart, Component"));
+    key(&mut h, Key::ArrowLeft, Modifiers::SHIFT);
+    press(&mut h, Key::ArrowRight);
+    assert!(there(&h, "API, App") && !there(&h, "Cart, Component"), "that was folded too");
+    assert!(!h.state().architecture.objects.table.chosen.ids.is_empty());
+    press(&mut h, Key::Escape);
+    assert!(h.state().architecture.objects.table.chosen.ids.is_empty() && h.state().page() == Some(Page::Objects));
+    press(&mut h, Key::Escape);
+    assert!(h.state().page().is_none());
+}
+
+/// G15, G16 and G17: diagrams and flows go by who worked on them and how much they were used in a time, and a flow is copied from its list.
+#[test]
+fn diagrams_and_flows_go_by_use_and_people() {
+    let mut h = shop();
+    let (business, support) = (diagram(&h, "Business").id.clone(), diagram(&h, "Support").id.clone());
+    let step = Step { id: "s1".into(), title: "Pays".into(), detail: String::new(), kind: StepKind::Information, extra: Default::default() };
+    let flow = |id: &str, name: &str, on: &str| Command::Put { record: Record::Flow(Arc::new(Flow { id: id.into(), name: name.into(), diagram: on.into(), steps: vec![step.clone()], ..Default::default() })) };
+    h.state_mut().session_mut().unwrap().author = "Ann".into();
+    run(&mut h, vec![flow("buy", "Buying", &business), flow("help", "Asking for help", &support)]);
+    for who in ["Ben", "Cleo"] {
+        h.state_mut().session_mut().unwrap().author = who.into();
+        run(&mut h, vec![patch(Kind::Diagram, &support, json!({ "description": who })), patch(Kind::Flow, "help", json!({ "description": who }))]);
+    }
+    let shop_id = object(&h, "Shop").id.clone();
+    run(&mut h, vec![view("apps", "Apps", Level::App, &shop_id, 0.0)]);
+    for d in ["Support", "Apps", "Support", "Apps", "Support"] {
+        show(&mut h, d);
+    }
+    page_of(&mut h, Page::Diagrams);
+    let first = |h: &H| {
+        let mut all: Vec<_> = h.query_all_by(|n| n.label().is_some_and(|l| (l.starts_with("Business") || l.starts_with("Support")) && n.role() == Role::Button)).filter(|n| n.rect().height() > 180.0).map(|n| (n.rect().left(), n.accesskit_node().label().unwrap())).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all[0].1.clone()
+    };
+    choose(&mut h, "Sort", "Most people first");
+    assert_eq!(first(&h), "Support, By Ben, Cleo");
+    choose(&mut h, "Sort", "Most opened first");
+    assert!(first(&h).starts_with("Support, Opened: "), "{}", first(&h));
+    shot(&mut h, "690-diagrams-by-use");
+    choose(&mut h, "Time that's counted", "Yesterday");
+    assert!(first(&h).ends_with("Opened: 0"));
+    choose(&mut h, "Time that's counted", "All the time");
+    page_of(&mut h, Page::Flows);
+    push(&mut h, "Sort by People");
+    let names = ["Buying, flow", "Asking for help, flow"];
+    assert_eq!(order(&h, &names), ["Asking for help, flow", "Buying, flow"]);
+    push(&mut h, "Sort by People");
+    assert_eq!(order(&h, &names), ["Buying, flow", "Asking for help, flow"]);
+    push(&mut h, "Sort by Edits");
+    assert_eq!(order(&h, &names), ["Asking for help, flow", "Buying, flow"]);
+    push(&mut h, "Asking for help, flow");
+    assert!(says(&h, "Ben, Cleo"));
+    push(&mut h, "Copy as…");
+    h.run_steps(3);
+    shot(&mut h, "691-copy-a-flow-from-the-list");
+    push(&mut h, "Copy as PlantUML");
+    let copied = h.output().platform_output.commands.iter().find_map(|c| if let egui::OutputCommand::CopyText(t) = c { Some(t.clone()) } else { None });
+    assert!(copied.is_some_and(|t| t.starts_with("@startuml")) || h.state().toast.as_ref().is_some_and(|t| t.0 == "Copied"));
+}
+
+/// G37 and G38: the tables for spreadsheets have links to objects, and what's known of both ends of a connection. What was there before stays where it was.
+#[test]
+fn tables_say_more_at_their_end() {
+    let mut h = shop();
+    let bank = object(&h, "Bank").id.clone();
+    let tag = Tag { id: "t".into(), name: "Risky".into(), group: "g".into(), ..Default::default() };
+    run(&mut h, vec![Command::Put { record: Record::TagGroup(Arc::new(TagGroup { id: "g".into(), name: "G".into(), ..Default::default() })) }, Command::Put { record: Record::Tag(Arc::new(tag)) }, patch(Kind::Object, &bank, json!({ "tags": ["t"] }))]);
+    let (m, g) = { let s = h.state().session().unwrap(); (s.model().clone(), s.graph().clone()) };
+    let plain = objects_csv(&m, &g, &Scope::Landscape, true).unwrap();
+    let at = objects_csv_at(&m, &g, &Scope::Landscape, true, Some("https://diagrams.example.com/landscapes/l1")).unwrap();
+    assert!(plain.lines().next().unwrap().ends_with(",count,link") && plain.lines().skip(1).all(|l| l.ends_with(',')));
+    assert!(at.lines().any(|l| l.ends_with(&format!(",https://diagrams.example.com/landscapes/l1?object={bank}"))));
+    let lines = connections_csv(&m, &g, &Scope::Landscape, true).unwrap();
+    let head = lines.lines().next().unwrap();
+    assert!(head.ends_with(",updated,sender_external,sender_tags,sender_technologies,receiver_external,receiver_tags,receiver_technologies"));
+    assert!(lines.lines().any(|l| l.contains("Authorizes payment") && l.ends_with(",no,,,yes,Risky,")), "{lines}");
+}

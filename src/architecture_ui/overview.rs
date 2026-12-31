@@ -16,7 +16,7 @@ use web_time::Instant;
 #[derive(Default)]
 pub struct Local {
     pub(crate) projects: BTreeMap<Id, Usage>,
-    range: Range,
+    pub(super) range: Range,
 }
 
 /// Today, where the user is.

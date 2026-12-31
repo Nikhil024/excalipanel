@@ -326,7 +326,7 @@ fn it_goes_out_and_comes_back() {
     let g = Graph::new(&m);
     let csv = objects_csv(&m, &g, &Scope::Landscape, false).unwrap();
     let (first, rest) = csv.split_once('\n').unwrap();
-    assert!(first.trim_end().ends_with("subtype,environment,instance_of,count"), "{first}");
+    assert!(first.trim_end().ends_with("subtype,environment,instance_of,count,link"), "{first}");
     assert!(rest.lines().any(|l| l.contains("api-1") && l.contains("Live")), "{rest}");
     // documentation tells of it
     let r = report::report(&m, &g, &Scope::Landscape, false).unwrap();

@@ -23,6 +23,18 @@ enum Sort {
     Order,
     Name,
     Changed,
+    /// All of them in one list, by what they show, by how many people worked on them, and by how often they were opened and changed.
+    Level,
+    People,
+    Opened,
+    Edits,
+}
+
+impl Sort {
+    /// Whether places and groups don't matter for it.
+    fn is_flat(self) -> bool {
+        matches!(self, Sort::Level | Sort::People | Sort::Opened | Sort::Edits)
+    }
 }
 
 /// How many small pictures are kept.
@@ -78,6 +90,10 @@ impl App {
                 (Sort::Order, t("arch.sort_order", "In their order").to_string()),
                 (Sort::Name, t("arch.sort_name", "By name").into()),
                 (Sort::Changed, t("arch.sort_changed", "Last changed first").into()),
+                (Sort::Level, t("arch.sort_level", "By level").into()),
+                (Sort::People, t("arch.sort_people", "Most people first").into()),
+                (Sort::Opened, t("arch.sort_opened", "Most opened first").into()),
+                (Sort::Edits, t("arch.sort_edits", "Most changed first").into()),
             ];
             ui.scope(|ui| {
                 ui.set_max_width(170.0);
@@ -89,6 +105,9 @@ impl App {
                 ui.set_max_width(190.0);
                 self.domain_pick(ui, "domain of diagrams");
             });
+            if matches!(self.architecture.diagrams.sort, Sort::Opened | Sort::Edits) {
+                self.range_pick(ui, "time of diagrams");
+            }
         });
         ui.add_space(8.0);
         let (words, only, sort) = {
@@ -120,7 +139,22 @@ impl App {
         let title = |o: &Arc<Object>| if o.id == m.landscape.id { t("arch.whole_landscape", "The whole landscape").to_string() } else { parent_name(&m, o) };
         let started = Instant::now();
         let mut some = false;
+        // in one list, each says where it is and why it's there
+        let mut flat: Vec<(Arc<Diagram>, String)> = vec![];
+        if sort.is_flat() {
+            some = m.diagrams.values().any(|d| fits(d));
+            flat = self.flat_list(&m, m.diagrams.values().filter(|d| fits(d)).cloned().collect(), sort);
+            scopes.clear();
+        }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+                for (d, about) in &flat {
+                    if let Some(w) = self.diagram_card_with(ui, &m, d, false, false, &started, Some(about)) {
+                        wanted = Some(w);
+                    }
+                }
+            });
             for scope in &scopes {
                 let all: Vec<Arc<Diagram>> = g.diagrams(&scope.id).iter().map(|d| m.diagrams[d].clone()).filter(|d| fits(d)).collect();
                 let mut groups: Vec<&Arc<DiagramGroup>> = m.diagram_groups.values().filter(|x| x.scope == scope.id).collect();
@@ -150,6 +184,7 @@ impl App {
                         Sort::Order => {}
                         Sort::Name => part.sort_by_cached_key(|d| plain_name(&d.name)),
                         Sort::Changed => part.sort_by_key(|d| -d.updated),
+                        _ => {}
                     }
                     if let Some(x) = group {
                         ui.horizontal(|ui| {
@@ -194,10 +229,45 @@ impl App {
         }
     }
 
+    /// Diagrams in one order, wherever they are, with what that goes by.
+    fn flat_list(&mut self, m: &Model, mut all: Vec<Arc<Diagram>>, sort: Sort) -> Vec<(Arc<Diagram>, String)> {
+        let ids: Vec<Id> = all.iter().map(|d| d.id.clone()).collect();
+        let (people, often) = (self.people_at(), if matches!(sort, Sort::Opened | Sort::Edits) { self.how_often(&ids) } else { HashMap::new() });
+        let count = |d: &Diagram| {
+            let o = often.get(&d.id).copied().unwrap_or_default();
+            match sort {
+                Sort::People => people.get(&d.id).map_or(0, |l| l.len()) as i64,
+                Sort::Opened => i64::from(o.opened),
+                Sort::Edits => i64::from(o.changed),
+                _ => -(d.level as i64),
+            }
+        };
+        all.sort_by_cached_key(|d| (std::cmp::Reverse(count(d)), plain_name(&d.name), d.id.clone()));
+        let about = |d: &Diagram| {
+            let n = count(d).to_string();
+            match sort {
+                Sort::People => match super::worked::names_of(people.get(&d.id)) {
+                    l if l.is_empty() => fill("arch.n_people", "People: {n}", &[("n", &n)]),
+                    l => fill("arch.by_people", "By {names}", &[("names", &l)]),
+                },
+                Sort::Opened => fill("arch.opened_times", "Opened: {count}", &[("count", &n)]),
+                Sort::Edits => fill("arch.changed_times", "Changed: {count}", &[("count", &n)]),
+                _ => m.scope_name(&d.scope),
+            }
+        };
+        all.into_iter().map(|d| { let a = about(&d); (d, a) }).collect()
+    }
+
     pub(super) fn diagram_card(&mut self, ui: &mut Ui, m: &Model, d: &Arc<Diagram>, first: bool, movable: bool, started: &Instant) -> Option<Wanted> {
+        self.diagram_card_with(ui, m, d, first, movable, started, None)
+    }
+
+    /// The same, with something to say about it in place of when it was changed.
+    #[allow(clippy::too_many_arguments)]
+    fn diagram_card_with(&mut self, ui: &mut Ui, m: &Model, d: &Arc<Diagram>, first: bool, movable: bool, started: &Instant, about: Option<&str>) -> Option<Wanted> {
         let size = vec2(218.0, 204.0);
         let (r, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &d.name));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, about.map_or(d.name.clone(), |a| format!("{}, {a}", d.name))));
         let mut out = None;
         let v = ui.visuals().clone();
         let held = self.architecture.diagrams.held.clone();
@@ -229,10 +299,11 @@ impl App {
             Some(e) => format!("{}, {e}", level_word(d.level)),
             None => level_word(d.level).to_string(),
         };
-        let about = if d.description.trim().is_empty() { kind } else { d.description.replace('\n', " ") };
-        text(visual(&about), 12.0, weak, 151.0, size.x - 20.0);
+        let line = if about.is_some() { format!("{kind} · {}", m.scope_name(&d.scope)) } else if d.description.trim().is_empty() { kind } else { d.description.replace('\n', " ") };
+        text(visual(&line), 12.0, weak, 151.0, size.x - 20.0);
         let changed = std::time::UNIX_EPOCH + std::time::Duration::from_millis(d.updated.max(d.created).max(0) as u64);
-        text(fill("arch.changed", "Changed {when}", &[("when", &crate::home::day(changed))]), 12.0, weak, 172.0, 130.0);
+        let changed = fill("arch.changed", "Changed {when}", &[("when", &crate::home::day(changed))]);
+        text(about.map_or(changed, visual), 12.0, weak, 172.0, if about.is_some() { size.x - 20.0 } else { 130.0 });
         if first {
             let s = t("arch.opens_first", "Opens first");
             let g = ui.painter().layout_no_wrap(s.into(), FontId::proportional(11.0), accent(v.dark_mode));

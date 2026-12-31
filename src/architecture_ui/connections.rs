@@ -152,7 +152,7 @@ impl App {
             Col { name: t("arch.to", "To"), width: -1.5, sort: Some(Column::To) },
             Col { name: t("arch.through_short", "Through"), width: -1.3, sort: Some(Column::Via) },
             Col { name: t("arch.status", "Status"), width: 92.0, sort: Some(Column::Status) },
-            Col { name: t("arch.tags", "Tags"), width: -1.4, sort: None },
+            Col { name: t("arch.tags", "Tags"), width: -1.4, sort: Some(Column::Tags) },
             Col { name: t("arch.diagrams", "Diagrams"), width: 84.0, sort: Some(Column::Usage) },
             Col { name: t("arch.description", "Description"), width: -1.8, sort: Some(Column::Description) },
         ];

@@ -178,6 +178,8 @@ fn tables_are_for_others() {
     let rows: Vec<&str> = a.text.trim_start_matches('\u{feff}').lines().collect();
     assert_eq!(rows.len(), 4, "{rows:?}");
     assert!(rows[0].starts_with("id,name,type,") && rows.iter().any(|r| r.starts_with("intake,Intake,app,")));
+    // each has where people find it
+    assert!(rows.iter().any(|r| r.ends_with(&format!(",{}/landscapes/{l}?object=intake", c.s.address))), "{rows:?}");
     // nothing in it is calculated, and it has nobody's address
     let a = reads.get(&format!("/landscapes/{l}/connections.csv"));
     assert!(a.text.contains("c1,'=1+1,intake") && !a.text.contains("jo@example.com"), "{}", a.text);
