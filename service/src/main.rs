@@ -80,6 +80,11 @@ fn run(args: &[&str]) -> Result<(), String> {
             None => Ok(s),
         }
     };
+    // accounts can be there before the server was started for the first time
+    let begun = || {
+        let c = config()?;
+        if c.data.join("server.db").exists() { service() } else { Service::open(c, real_clock()).map_err(said) }
+    };
     match args {
         [] => tokio::runtime::Runtime::new().map_err(|e| e.to_string())?.block_on(serve(config()?)),
         ["backup", to] => {
@@ -129,13 +134,13 @@ fn run(args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["accounts"] => {
-            for a in service()?.accounts().map_err(said)? {
+            for a in begun()?.accounts().map_err(said)? {
                 println!("{}  {}{}", a.email, a.name, if a.off { ", turned off" } else if a.ready { "" } else { ", has no password yet" });
             }
             Ok(())
         }
         ["person", email, name] => {
-            let link = service()?.add_account(email, name, true).map_err(said)?.unwrap_or_default();
+            let link = begun()?.add_account(email, name, true).map_err(said)?.unwrap_or_default();
             println!("{name} can choose a password here, once and within three days:\n\n  {link}\n");
             Ok(())
         }

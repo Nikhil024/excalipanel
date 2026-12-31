@@ -3,7 +3,7 @@
 # Docker, node, Playwright and the history of this repository.
 set -u
 H=$(cd "$(dirname "$0")" && pwd); D=$(mktemp -d); N=nas.home.arpa; P=${NAS_PORT:-8444}; A=https://$N:$P; bad=0; OLD=957f8fd
-git -C "$H" archive $OLD:service/deploy/nas | tar x -C "$D" || exit 2
+git -C "$H/../../.." archive $OLD:service/deploy/nas | tar x -C "$D" || exit 2
 cd "$D" || exit 2; chmod 755 "$D"
 trap 'docker compose --profile dex down -t 3 > /dev/null 2>&1; cd /; rm -rf "$D"' EXIT
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "WRONG $1: $2 instead of $3"; bad=1; fi; }
