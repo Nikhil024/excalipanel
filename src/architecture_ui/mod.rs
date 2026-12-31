@@ -26,6 +26,7 @@ mod knowledge;
 mod landscapes;
 mod links;
 mod mend;
+pub mod motion;
 mod navigator;
 mod objects;
 mod overview;
@@ -141,6 +142,7 @@ pub struct Panels {
     pub inspector: Inspector,
     pub(crate) diagrams: diagrams::Diagrams,
     pub(crate) dependencies: dependencies::Dependencies,
+    pub motion: motion::Motion,
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
     pub importing: Importing,

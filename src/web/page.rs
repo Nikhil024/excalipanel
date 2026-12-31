@@ -24,6 +24,10 @@ impl App {
         app.save_preferences();
         // it's known who writes here
         app.prefs.author = account.name.clone();
+        // tests in a browser click on things, and those have to stay where they are
+        if !cfg!(feature = "browser-tests") {
+            app.follow_system_motion();
+        }
         let server = account.server.clone();
         app.architecture.sharing = Sharing::of(account);
         app.architecture.comments.wanted = thread;

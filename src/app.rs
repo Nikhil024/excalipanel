@@ -266,6 +266,8 @@ pub struct Preferences {
     pub hide_hints: bool,
     /// Where the toolbar is.
     pub toolbar: Toolbar,
+    /// How much moves on diagrams, unless it's as the computer has it.
+    pub motion: Option<architecture_ui::motion::Amount>,
     /// Start with drawing tools staying active.
     pub keep_tool: bool,
     /// Whether the selection box and the lasso also take what they only touch.
@@ -757,6 +759,7 @@ impl App {
 
     /// Completes what's being drawn or typed.
     pub fn settle(&mut self) {
+        self.canvas.arrive();
         self.keep_link();
         self.canvas.finish(&mut self.ed);
         self.keep_changes();
@@ -1738,7 +1741,7 @@ impl App {
             }
             self.end_flowchart();
         }
-        if key == Key::Escape && self.stop_picking() {
+        if key == Key::Escape && (self.stop_picking() || !self.canvas.busy() && !egui::Popup::is_any_open(ctx) && self.end_reach()) {
             return;
         }
         if let Some(a) = self.prefs.keys.find(key, physical, m) {
@@ -1838,6 +1841,7 @@ impl App {
         if self.view && !action.works_in_view_mode() || !action.is_there() {
             return;
         }
+        self.canvas.arrive();
         self.keep_link();
         self.stop_picking();
         let placing = matches!(self.canvas.gesture, Gesture::Points { .. });
@@ -2152,6 +2156,7 @@ impl eframe::App for App {
         if let Some(m) = news {
             self.say(ctx, m);
         }
+        self.look_at_system_motion(focused && !self.focused);
         self.focused = focused;
         self.open_for_later_starts(ctx);
         self.hear_dialog(ctx);
