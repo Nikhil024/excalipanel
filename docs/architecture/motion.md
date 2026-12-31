@@ -162,6 +162,6 @@ Nothing moves unless `App::follow_system_motion` was called or `Preferences::mot
 
 ### Not shown
 
-- **Windows** and a real browser: nobody has looked at motion there. For the browser the code was checked by the compiler, and for Windows not even that yet
+- **Windows** and a real browser: nobody has looked at motion there. The code for both was only checked by the compiler
 - **The settings of desktops:** reading their answers is tested, but no desktop was at hand to give one
 - **A server:** the pointers of others and what they change were told to the app by a test
