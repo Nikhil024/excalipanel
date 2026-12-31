@@ -127,7 +127,7 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
         0 => ("environment", false, vec![put("environment", json!({ "id": id, "name": format!("{name}{}", n % 5), "order": (n % 7) as f64 - 3.0, "color": "#2f9e44" }))]),
         1 | 2 => {
             let (p, e) = place(d)?;
-            let kind = if n % 3 == 0 { "infrastructure" } else { "node" };
+            let kind = if n.is_multiple_of(3) { "infrastructure" } else { "node" };
             ("node", false, vec![put("object", json!({ "id": id, "name": format!("{name}{}", n % 9), "kind": kind, "parent": p, "domain": e }))])
         }
         3 | 4 => {
@@ -142,15 +142,15 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
         8 => ("moves", true, planned(relocate(m, &object(d)?.id, &d.any(&m.objects)?.id.clone(), 1))?),
         9 | 10 => {
             let kind: ObjectKind = serde_json::from_value(json!(kinds[d.roll(kinds.len())])).unwrap();
-            let parent = if n % 2 == 0 { Some(d.any(&m.objects)?.id.clone()) } else { None };
+            let parent = if n.is_multiple_of(2) { Some(d.any(&m.objects)?.id.clone()) } else { None };
             ("another kind", true, planned(convert(m, &object(d)?.id, kind, parent.as_deref(), 1))?)
         }
-        11 => ("connection", false, vec![put("connection", json!({ "id": id, "name": name, "from": object(d)?.id, "to": object(d)?.id, "via": if n % 4 == 0 { Some(object(d)?.id.clone()) } else { None }, "relation": Relation::ALL[n % Relation::ALL.len()].id() }))]),
+        11 => ("connection", false, vec![put("connection", json!({ "id": id, "name": name, "from": object(d)?.id, "to": object(d)?.id, "via": if n.is_multiple_of(4) { Some(object(d)?.id.clone()) } else { None }, "relation": Relation::ALL[n % Relation::ALL.len()].id() }))]),
         12 => {
             let r = [json!(null), json!("calls"), json!("publishes-to"), json!("extends")][n % 4].clone();
             ("relation", true, vec![patch(Kind::Connection, &d.any(&m.connections)?.id, json!({ "relation": r, "direction": (["none", "both", "outgoing"][n % 3]), "status": (["live", "removed", "future", "deprecated"][n % 4]) }))])
         }
-        13 => ("type", false, vec![patch(Kind::Object, &object(d)?.id, json!({ "subtype": if n % 5 == 0 { json!(null) } else { json!(subtypes[n % subtypes.len()]) } }))]),
+        13 => ("type", false, vec![patch(Kind::Object, &object(d)?.id, json!({ "subtype": if n.is_multiple_of(5) { json!(null) } else { json!(subtypes[n % subtypes.len()]) } }))]),
         14 => ("count", false, vec![patch(Kind::Object, &of_kind(d, &|k| k.is_deployed())?.id, json!({ "count": ([json!(null), json!(0), json!(1), json!(4_294_967_295u32)][n % 4].clone()) }))]),
         15 => ("of", false, vec![patch(Kind::Object, &of_kind(d, &|k| k == ObjectKind::Instance)?.id, json!({ "of": object(d)?.id }))]),
         16 => ("name", false, vec![patch(Kind::Object, &object(d)?.id, json!({ "name": name }))]),
@@ -180,7 +180,7 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
         }
         27 if m.objects.len() < 90 => ("duplicate", true, inventory::duplicate(m, &Graph::new(m), &[object(d)?.id.clone()], &mut new_id).ok()?.0),
         28 => ("diagram copied", true, vec![Command::Put { record: Record::Diagram(Arc::new(copy_of(m, d.any(&m.diagrams)?, &mut new_id))) }]),
-        29 if m.objects.len() < 60 && n % 5 == 0 => ("all of it again", true, copied_into(m, m, &mut new_id).0),
+        29 if m.objects.len() < 60 && n.is_multiple_of(5) => ("all of it again", true, copied_into(m, m, &mut new_id).0),
         30 => ("diagram moves", true, planned(move_diagram(m, &d.any(&m.diagrams)?.id.clone(), &d.any(&m.objects)?.id.clone(), 1))?),
         31 => ("retarget", true, planned(retarget(m, &d.any(&m.connections)?.id.clone(), &object(d)?.id, &object(d)?.id, 1))?),
         32 | 33 => {
@@ -196,7 +196,7 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
         35 => ("verdict", true, vec![patch(Kind::Technology, &d.any(&m.technologies)?.id, json!({ "verdict": ([json!(null), json!({ "ring": "hold", "reason": name })][n % 2].clone()), "area": ([json!(null), json!("languages")][n % 2].clone()) }))]),
         36 => ("key", true, vec![patch(Kind::Diagram, &d.any(&m.diagrams)?.id, json!({ "key": ([json!(null), json!({ "x": n, "y": -5 })][n % 2].clone()) }))]),
         37 => ("goes", false, vec![delete([Kind::Technology, Kind::Team, Kind::TagGroup, Kind::DiagramGroup, Kind::Flow, Kind::Domain][n % 6], match n % 6 { 0 => &d.any(&m.technologies)?.id, 1 => &d.any(&m.teams)?.id, 2 => &d.any(&m.tag_groups)?.id, 3 => &d.any(&m.diagram_groups)?.id, 4 => &d.any(&m.flows)?.id, _ => &d.any(&m.domains)?.id })]),
-        38 => ("belongs", false, vec![patch(Kind::Object, &object(d)?.id, json!({ "teams": [d.any(&m.teams)?.id], "technologies": [d.any(&m.technologies)?.id], "external": n % 2 == 0 }))]),
+        38 => ("belongs", false, vec![patch(Kind::Object, &object(d)?.id, json!({ "teams": [d.any(&m.teams)?.id], "technologies": [d.any(&m.technologies)?.id], "external": n.is_multiple_of(2) }))]),
         _ => ("anything", false, vec![anything(m, d, mark)?]),
     })
 }
@@ -1170,7 +1170,7 @@ fn spoiled(text: &str, d: &mut Dice, times: usize) -> String {
             Value::String(s) => *s = match k % 4 { 0 => String::new(), 1 => "\u{202e}\u{1F980}".repeat(k), _ => ids[d.roll(ids.len())].clone() },
             Value::Number(_) => *x = [json!(0), json!(-1), json!(1e12), json!(4_294_967_295u32), json!(0.5), json!(-1e-12)][k % 6].clone(),
             Value::Object(o) if !o.is_empty() => { let key = o.keys().nth(k % o.len()).unwrap().clone(); o.remove(&key); }
-            Value::Array(l) if !l.is_empty() => { let n = k % l.len(); if k % 2 == 0 { l.truncate(n) } else { let c = l[n].clone(); l.push(c) } }
+            Value::Array(l) if !l.is_empty() => { let n = k % l.len(); if k.is_multiple_of(2) { l.truncate(n) } else { let c = l[n].clone(); l.push(c) } }
             Value::Bool(b) => *b = !*b,
             _ => {}
         }
@@ -1547,7 +1547,6 @@ fn the_eye_is_about_all_lines_of_a_connection() {
     h.run_steps(5);
     let tab = h.query_all_by_label_contains("Connections (").next().expect("the tab at the side");
     tab.click();
-    drop(tab);
     h.run_steps(5);
     let count = |h: &H| lines(&h.state().session().unwrap().model().diagrams["where"], &c);
     let press = |h: &mut H, word: &str| {
