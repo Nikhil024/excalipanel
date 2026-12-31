@@ -1887,6 +1887,9 @@ impl App {
             a if a.is_for_projects() && self.arch.is_none() => {}
             Action::AddObject | Action::Model => {}
             Action::AddKind(k) => self.ask_kind(k),
+            Action::Key => self.toggle_key(),
+            Action::FillDiagram => self.fill_diagram(),
+            Action::LandscapeDiagram => self.ask_landscape_diagram(),
             Action::SearchModel => self.ask_search(),
             Action::Diagrams => self.turn_to(architecture_ui::Page::Diagrams),
             Action::Flows => self.open_flows(!self.shows_flows()),
@@ -2186,6 +2189,7 @@ impl eframe::App for App {
             self.prefs.dark = t == egui::Theme::Dark;
         }
         crate::ui::apply_theme(&ctx, self.prefs.dark);
+        crate::architecture_ui::speak(self.session().map(|s| s.model().words()).unwrap_or_default());
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);

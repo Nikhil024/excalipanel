@@ -31,6 +31,9 @@ const ROW: f32 = 46.0;
 impl App {
     /// Shows what an object needs, and what needs it.
     pub fn show_dependencies(&mut self, object: &str) {
+        // those of an instance are those of what it's an instance of
+        let meant = self.session().and_then(|s| Some(s.model().meant(s.model().objects.get(object)?).id.clone()));
+        let object = meant.as_deref().unwrap_or(object);
         self.turn_to(Page::Dependencies);
         let d = &mut self.architecture.dependencies;
         if let Some(f) = d.focus.replace(object.into()).filter(|f| f != object) {
@@ -123,7 +126,7 @@ impl App {
             icons::paint(ui.painter(), r, kind_icon(o.kind), v.text_color(), 1.3);
             ui.add(egui::Label::new(RichText::new(visual(&o.name)).size(16.0).strong()).truncate());
         });
-        inner.label(RichText::new(view::kind_name(&o)).weak());
+        inner.label(RichText::new(view::type_name(&m, &o)).weak());
         let direct = all.iter().filter(|d| !d.lower).count();
         let count = |n: usize| n.to_string();
         let line = fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &count(direct)), ("lower", &count(all.len() - direct))]);

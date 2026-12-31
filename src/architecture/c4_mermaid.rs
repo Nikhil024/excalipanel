@@ -5,7 +5,7 @@
 
 use super::exchange::{FORMAT, FORMAT_VERSION};
 use super::import::Issue;
-use super::{Command, Diagram, Id, Kind, Level, Model, ObjectKind, Record, lay_out, plain_name};
+use super::{Command, Diagram, Id, Kind, Level, Flow, Model, ObjectKind, Record, Step, StepKind, Subtype, lay_out, plain_name};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -36,6 +36,10 @@ pub struct View {
     pub scope: Option<String>,
     pub objects: Vec<String>,
     pub connections: Vec<String>,
+    /// What a deployment diagram shows.
+    pub environment: Option<String>,
+    /// What a dynamic diagram tells: from where, to where, what, and whether that's an answer.
+    pub steps: Option<Vec<(String, String, String, bool)>>,
 }
 
 /// The diagrams in a text with the numbers of their lines. If it has blocks of Mermaid these are it, and else all of it.
@@ -133,6 +137,15 @@ fn arguments(s: &str) -> Option<(Vec<String>, BTreeMap<String, String>, &str)> {
     None
 }
 
+/// What kind of a store or an app it's drawn as, which is all that Mermaid can say of it.
+fn drawn_as(word: &str) -> Option<Subtype> {
+    match word.strip_suffix("_Ext").unwrap_or(word) {
+        "ContainerDb" => Some(Subtype::Database),
+        "ContainerQueue" => Some(Subtype::Queue),
+        _ => None,
+    }
+}
+
 /// What a word at the start of a line makes, and whether that's somebody else's.
 fn element(word: &str) -> Option<(ObjectKind, bool)> {
     let (base, external) = word.strip_suffix("_Ext").map_or((word, false), |w| (w, true));
@@ -152,6 +165,8 @@ enum Bound {
     Enterprise,
     System,
     Container,
+    /// Of a deployment diagram.
+    Node,
     Other,
 }
 
@@ -161,6 +176,7 @@ fn boundary(word: &str) -> Option<Bound> {
         "System_Boundary" => Bound::System,
         "Container_Boundary" => Bound::Container,
         "Boundary" => Bound::Other,
+        "Deployment_Node" | "Node" | "Node_L" | "Node_R" => Bound::Node,
         _ => return None,
     })
 }
@@ -192,6 +208,44 @@ struct Thing {
     line: usize,
     /// It was only named by a boundary, so its own line says more.
     slight: bool,
+    subtype: Option<Subtype>,
+    /// For what's in an environment.
+    of: Option<String>,
+    count: Option<u32>,
+    environment: Option<String>,
+}
+
+/// The type and the technologies of a node, as in "Cluster: Kubernetes, Helm" or "[Load balancer: nginx] In front of all". With the
+/// kind it is, how many there are, and what else is said.
+fn node_type(s: &str) -> Option<(ObjectKind, Option<Subtype>, String, Option<u32>, String)> {
+    let (what, rest) = match s.trim().strip_prefix('[').and_then(|r| r.split_once(']')) {
+        Some((w, r)) => (w, r.trim()),
+        None => (s.trim(), ""),
+    };
+    let times = |s: &str| s.rsplit_once('×').and_then(|(a, n)| Some((a.trim().to_string(), n.split_whitespace().next()?.parse::<u32>().ok().filter(|n| *n > 0)?)));
+    let (what, count) = times(what).map_or((what.to_string(), None), |(w, n)| (w, Some(n)));
+    let (rest, count) = match rest.strip_prefix('×').map(|r| r.split_once(' ').unwrap_or((r, ""))) {
+        Some((n, r)) => (r.trim().to_string(), n.parse().ok()),
+        None => (rest.to_string(), count),
+    };
+    let (word, tech) = what.split_once(':').map_or((what.as_str(), ""), |(a, b)| (a.trim(), b.trim()));
+    let word = plain_name(word);
+    for kind in [ObjectKind::Node, ObjectKind::Infrastructure] {
+        let plain = word == kind.word() || word == "node" && kind == ObjectKind::Node;
+        let subtype = kind.subtypes().iter().copied().find(|t| t.name().to_lowercase() == word && *t != Subtype::Other);
+        if plain || subtype.is_some() {
+            return Some((kind, subtype, tech.to_string(), count, rest));
+        }
+    }
+    None
+}
+
+/// The number that a line of a dynamic diagram begins with, as in "3a.1. ".
+fn without_number(s: &str) -> &str {
+    let n = s.len() - s.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '.').len();
+    let head = &s[..n];
+    let is_number = head.starts_with(|c: char| c.is_ascii_digit()) && (head.ends_with('.') || head.chars().all(|c| c.is_ascii_digit())) && s[n..].starts_with(char::is_whitespace);
+    if is_number { s[n..].trim_start() } else { s }
 }
 
 struct Opened {
@@ -211,7 +265,7 @@ struct Rel {
 }
 
 /// Reads all diagrams in a text. `known` tells what the model has under a name already.
-pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
+pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joined: &dyn Fn(&str, &str) -> bool) -> C4 {
     let mut out = C4::default();
     let mut lines: Vec<(usize, &str)> = vec![];
     // where each diagram of a document begins
@@ -261,7 +315,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
     }
     let is_group = |id: &str, b: Bound| match b {
         Bound::Enterprise | Bound::Other => true,
-        Bound::Container => false,
+        Bound::Container | Bound::Node => false,
         Bound::System => {
             let inside = holds.get(id);
             let parts = inside.is_some_and(|h| h.iter().any(|k| k.fits_in(ObjectKind::System)));
@@ -272,7 +326,11 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
 
     let mut things: BTreeMap<String, Thing> = BTreeMap::new();
     let mut order: Vec<String> = vec![];
+    // what's there several times in a deployment diagram has another name each time
+    let mut same: HashMap<String, String> = HashMap::new();
     let mut relations: Vec<Rel> = vec![];
+    // the lines of dynamic diagrams: which diagram, what it's made with, and where it is
+    let mut told: Vec<(usize, String, usize)> = vec![];
     let mut views: Vec<View> = vec![];
     let mut open: Vec<Opened> = vec![];
     let mut in_front = false;
@@ -307,12 +365,20 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
                 "C4Context" => Some(Level::Context),
                 "C4Container" => Some(Level::App),
                 "C4Component" => Some(Level::Component),
+                "C4Deployment" => Some(Level::Deployment),
+                // how far down it is shows by what's on it
+                "C4Dynamic" => Some(Level::Context),
                 _ => None,
             };
             passing = level.is_none();
             match level {
-                Some(level) => views.push(View { title: std::mem::take(&mut front_title), level, ..Default::default() }),
-                None => bad(&mut out, n, kind, format!("`{kind}` isn't read. Only C4Context, C4Container and C4Component are.")),
+                Some(level) => {
+                    // an environment is only known by its name, and a title with another one comes later
+                    let environment = (level == Level::Deployment).then(|| environment_in(&front_title));
+                    let steps = (kind == "C4Dynamic").then(Vec::new);
+                    views.push(View { title: std::mem::take(&mut front_title), level, environment, steps, ..Default::default() });
+                }
+                None => bad(&mut out, n, kind, format!("`{kind}` isn't read. Only C4Context, C4Container, C4Component, C4Deployment and C4Dynamic are.")),
             }
             continue;
         }
@@ -320,11 +386,14 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
             continue;
         }
         let Some(view) = views.last_mut() else {
-            bad(&mut out, n, "", "It has to begin with C4Context, C4Container or C4Component.".into());
+            bad(&mut out, n, "", "It has to begin with C4Context, C4Container, C4Component, C4Deployment or C4Dynamic.".into());
             return out;
         };
         if let Some(t) = l.strip_prefix("title").filter(|t| t.starts_with(char::is_whitespace)) {
             view.title = t.trim().to_string();
+            if view.environment.is_some() {
+                view.environment = Some(environment_in(&view.title));
+            }
             continue;
         }
         if l == "}" {
@@ -338,17 +407,24 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
             out.notes.push(Issue { path: word.clone(), line: Some(n), message: format!("`{word}` isn't read. How it looks is up to the diagram here.") });
             continue;
         }
+        let counted = word == "RelIndex";
+        let word = if counted { "Rel".to_string() } else { word };
         let what = (element(&word), boundary(&word), relation(&word));
         if what == (None, None, None) {
             let shown: String = if word.is_empty() { l.chars().take(40).collect() } else { word.clone() };
             bad(&mut out, n, &shown, format!("`{shown}` isn't known here."));
             continue;
         }
-        let given = l[word.len()..].trim_start().strip_prefix('(').and_then(arguments);
-        let Some((args, named, rest)) = given else {
+        let given = l[l.find('(').unwrap_or(l.len())..].strip_prefix('(').and_then(arguments);
+        let Some((mut args, named, rest)) = given else {
             bad(&mut out, n, &word, "A closing bracket or a quote is missing.".into());
             continue;
         };
+        if counted && !args.is_empty() {
+            args.remove(0);
+        }
+        let deployed = view.environment.clone();
+        let inside_env = |id: &str, e: &str| format!("{}: {id}", plain_name(e));
         let rest = rest.trim();
         let arg = |i: usize, name: &str| {
             let v = named.get(name).or_else(|| args.get(i)).cloned().unwrap_or_default();
@@ -374,6 +450,28 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
                 continue;
             }
             let (name, technology) = (arg(2, "$label"), arg(3, "$techn"));
+            if let Some(steps) = &mut view.steps {
+                let name = without_number(&name).to_string();
+                let answers = name.strip_suffix("(response)").map(|n| n.trim().to_string());
+                steps.push((from, to, answers.clone().unwrap_or(name), answers.is_some()));
+                told.push((views.len() - 1, technology, n));
+                continue;
+            }
+            if let Some(e) = &deployed {
+                // between nodes of this environment, or else what's between the things themselves
+                let node = |x: &str| things.get(&inside_env(x, e)).is_some_and(|t| t.kind.is_deployed()).then(|| inside_env(x, e));
+                let (a, b) = (node(&from), node(&to));
+                (from, to) = (same.get(&from).cloned().unwrap_or(from), same.get(&to).cloned().unwrap_or(to));
+                if a.is_none() && b.is_none() && known_joined(&from, &to) {
+                    continue;
+                }
+                if a.is_some() || b.is_some() {
+                    // an end that isn't a node is what runs there
+                    let instance = |x: &str| view.objects.iter().find(|o| things.get(*o).is_some_and(|t| t.of.as_deref() == Some(x))).cloned();
+                    from = a.or_else(|| instance(&from)).unwrap_or(from);
+                    to = b.or_else(|| instance(&to)).unwrap_or(to);
+                }
+            }
             let id = format!("{from} -> {to}: {name}");
             if !relations.iter().any(|r| r.id == id) {
                 relations.push(Rel { id: id.clone(), from, to, name, technology, both, line: n });
@@ -384,8 +482,59 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
         let name = Some(arg(1, "$label")).filter(|s| !s.is_empty()).unwrap_or_else(|| id.clone());
         // the groups up to what it's part of, and that
         let groups: Vec<String> = open.iter().rev().take_while(|o| is_group(&o.id, o.kind)).take(1).map(|o| o.id.clone()).collect();
-        let owner = open.iter().rev().find(|o| !is_group(&o.id, o.kind)).map(|o| o.id.clone());
-        let mut t = Thing { name, line: n, link: named.get("$link").cloned().unwrap_or_default(), ..Default::default() };
+        let mut owner = open.iter().rev().find(|o| !is_group(&o.id, o.kind)).map(|o| o.id.clone());
+        let mut t = Thing { name, line: n, link: named.get("$link").cloned().unwrap_or_default(), subtype: drawn_as(&word), ..Default::default() };
+        // where it runs: nodes are of this environment, and what's on them is an instance
+        if let Some(e) = deployed.clone() {
+            let on = open.iter().rev().find(|o| o.kind == Bound::Node).map(|o| inside_env(&o.id, &e));
+            let said = if matches!(what.0, Some((ObjectKind::System, _))) { node_type(&arg(2, "$descr")).filter(|_| arg(2, "$descr").starts_with('[')) } else { None };
+            if what.1 == Some(Bound::Node) || said.is_some() {
+                let own = inside_env(&id, &e);
+                let (kind, subtype, technology, count, text) = said.or_else(|| node_type(&arg(2, "$type"))).unwrap_or((ObjectKind::Node, None, arg(2, "$type"), None, String::new()));
+                (t.kind, t.subtype, t.technology, t.count) = (kind, subtype, technology, count);
+                t.text = if what.1.is_some() { arg(3, "$descr") } else { text };
+                (t.parent, t.environment) = (on, Some(e));
+                if opens {
+                    open.push(Opened { id, kind: Bound::Node, line: n });
+                }
+                view.objects.push(own.clone());
+                if !things.contains_key(&own) {
+                    order.push(own.clone());
+                }
+                things.entry(own).or_insert(t);
+                continue;
+            }
+            if let (Some((kind, _)), Some(node)) = (what.0, on) {
+                // the thing itself is known from another diagram, or from the model
+                if kind.runs() {
+                    let own = format!("{node} / {id}");
+                    let count = t.name.rsplit_once(" (×").and_then(|(_, c)| c.trim_end_matches(')').parse().ok());
+                    if let (Some(_), Some((bare, _))) = (count, t.name.clone().rsplit_once(" (×")) {
+                        t.name = bare.to_string();
+                    }
+                    let called = |x: &Thing| x.kind == kind && plain_name(&x.name) == plain_name(&t.name);
+                    let of = if things.contains_key(&id) || known(&id).is_some() { id.clone() } else { order.iter().find(|o| called(&things[*o])).cloned().unwrap_or(id.clone()) };
+                    same.insert(id.clone(), of.clone());
+                    let i = Thing { name: t.name.clone(), kind: ObjectKind::Instance, of: Some(of.clone()), parent: Some(node), environment: Some(e), line: n, count, ..Default::default() };
+                    view.objects.push(own.clone());
+                    if !things.contains_key(&own) {
+                        order.push(own.clone());
+                    }
+                    things.entry(own).or_insert(i);
+                    if things.contains_key(&of) || known(&of).is_some() {
+                        continue;
+                    }
+                    // a node says nothing about what it's a part of
+                    owner = None;
+                } else {
+                    bad(&mut out, n, &id, format!("“{}” can't run on a node. Only systems and containers do.", t.name));
+                    continue;
+                }
+            } else if what.0.is_some() {
+                bad(&mut out, n, &id, format!("“{}” isn't on any node. Put it in a Deployment_Node.", t.name));
+                continue;
+            }
+        }
         match what {
             (Some((kind, external)), ..) => {
                 // what it's made with is only said of parts
@@ -416,8 +565,8 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
             }
             _ => unreachable!("one of the three"),
         }
-        // what's only around others there isn't a box of its own
-        if !(t.slight && view.level != Level::Context) {
+        // the thing that an instance is of isn't on that diagram itself
+        if deployed.is_none() && !(t.slight && view.steps.is_some()) && !(t.slight && view.level != Level::Context) {
             view.objects.push(id.clone());
         }
         match things.get_mut(&id) {
@@ -456,6 +605,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
                 fill(&mut was.text, t.text);
                 fill(&mut was.technology, t.technology);
                 fill(&mut was.link, t.link);
+                was.subtype = was.subtype.or(t.subtype);
                 was.parent = was.parent.take().or(t.parent);
                 was.group_parent = was.group_parent.take().or(t.group_parent);
                 was.groups.extend(t.groups.into_iter().filter(|g| !was.groups.contains(g)).collect::<Vec<_>>());
@@ -464,6 +614,27 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
     }
     if let Some(o) = open.first() {
         bad(&mut out, o.line, &o.id, "This boundary isn't closed.".into());
+    }
+    // what a dynamic diagram tells goes along the connection that there is, or along a new one
+    let mut nth: HashMap<usize, usize> = HashMap::new();
+    for (v, technology, line) in told {
+        let deepest = views[v].objects.iter().filter_map(|o| things.get(o)).map(|t| [Level::Context, Level::App, Level::Component][t.kind.depth().min(2)]).max();
+        views[v].level = views[v].level.max(deepest.unwrap_or_default());
+        let k = nth.entry(v).or_default();
+        let step = views[v].steps.as_ref().and_then(|s| s.get(*k)).cloned();
+        *k += 1;
+        let Some((from, to, name, answers)) = step else { continue };
+        let there = relations.iter().any(|r| r.from == from && r.to == to || r.from == to && r.to == from) || known_joined(&from, &to);
+        if !there {
+            let (from, to) = if answers { (to, from) } else { (from, to) };
+            let id = format!("{from} -> {to}: {name}");
+            relations.push(Rel { id, from, to, name, technology, both: false, line });
+        }
+    }
+    for v in views.iter_mut().filter(|v| v.steps.is_some()) {
+        let on: HashSet<(String, String)> = v.steps.iter().flatten().map(|s| (s.0.clone(), s.1.clone())).collect();
+        let mine = |r: &&Rel| on.contains(&(r.from.clone(), r.to.clone())) || on.contains(&(r.to.clone(), r.from.clone()));
+        v.connections = relations.iter().filter(mine).map(|r| r.id.clone()).collect();
     }
     for id in &order {
         let t = &things[id];
@@ -487,6 +658,12 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>) -> C4 {
     out
 }
 
+/// The environment that the title of a deployment diagram names in brackets, as in "Shop (Staging)". Without any it's Live.
+fn environment_in(title: &str) -> String {
+    let named = title.trim().strip_suffix(')').and_then(|t| t.rsplit_once('(')).map(|t| t.1.trim());
+    named.filter(|n| !n.is_empty()).unwrap_or("Live").to_string()
+}
+
 fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, relations: &[Rel]) {
     let mut technologies: BTreeMap<String, String> = BTreeMap::new();
     let mut used = |s: &str| -> Vec<String> {
@@ -494,6 +671,7 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
         names.map(|n| { let id = format!("technology {}", plain_name(n)); technologies.entry(id.clone()).or_insert(n.into()); id }).collect()
     };
     let mut objects = vec![];
+    let mut environments: Vec<String> = vec![];
     for id in order {
         let t = &things[id];
         let mut o = json!({ "id": id, "name": t.name, "type": t.kind });
@@ -501,6 +679,22 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
         // only what's said, so that nothing else is taken away from what's there already
         if t.external {
             put("external", json!(true));
+        }
+        if let Some(e) = &t.environment {
+            let e = e.clone();
+            put("environment", json!(e));
+            if !environments.contains(&e) {
+                environments.push(e);
+            }
+        }
+        if let Some(s) = t.subtype.filter(|s| t.kind.subtypes().contains(s)) {
+            put("subtype", json!(s));
+        }
+        if let Some(of) = &t.of {
+            put("of", json!(of));
+        }
+        if let Some(c) = t.count {
+            put("count", json!(c));
         }
         if let Some(p) = &t.parent {
             put("parent", json!(p));
@@ -538,7 +732,8 @@ fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, 
         known.map_or_else(|| json!({ "id": id, "name": name }), |k| json!({ "id": id, "name": name, "icon": k.key, "url": k.url, "description": k.about }))
     });
     let technologies: Vec<Value> = technologies.collect();
-    out.file = json!({ "format": FORMAT, "version": FORMAT_VERSION, "technologies": technologies, "objects": objects, "connections": connections });
+    let environments: Vec<Value> = environments.into_iter().map(|e| json!({ "id": e, "name": e })).collect();
+    out.file = json!({ "format": FORMAT, "version": FORMAT_VERSION, "technologies": technologies, "environments": environments, "objects": objects, "connections": connections });
 }
 
 /// A diagram that's there or is to be made, with what goes on it.
@@ -547,6 +742,8 @@ struct Shown {
     is_new: bool,
     objects: Vec<Id>,
     connections: HashSet<Id>,
+    /// What dynamic diagrams tell on it, by the name and the steps.
+    flows: Vec<(String, Vec<StepKind>, Vec<String>)>,
 }
 
 /// Which diagram each of them is, once all of it is in the model. One that has the same name and looks into the same is
@@ -561,19 +758,46 @@ fn shown(m: &Model, views: &[View], new_id: &mut dyn FnMut() -> Id) -> Vec<Shown
         // without a boundary it's what most of its parts are in
         let parents = ids.iter().filter_map(|i| m.objects.get(i)?.parent.clone()).find(|p| m.objects.get(p).and_then(|p| p.kind.level_inside()) == Some(v.level));
         let scope = v.scope.as_deref().and_then(|s| objects.get(s)).map(|o| o.id.clone()).or(parents);
+        let environment = v.environment.as_ref().and_then(|e| m.environments.values().find(|x| plain_name(&x.name) == plain_name(e))).map(|e| e.id.clone());
+        if v.environment.is_some() && environment.is_none() {
+            continue;
+        }
+        // a deployment diagram is of the system that all of it is of, or else of the domain
+        let systems: HashSet<Id> = ids.iter().filter_map(|i| m.objects.get(i)).filter(|o| o.kind == ObjectKind::Instance).filter_map(|o| {
+            let of = m.meant(o);
+            if of.kind == ObjectKind::System { Some(of.id.clone()) } else { of.parent.clone() }
+        }).collect();
+        let scope = if environment.is_some() { systems.iter().next().filter(|_| systems.len() == 1).cloned() } else { scope };
         let Some(scope) = scope.or_else(|| Some(m.domains.get(m.landscape.default_domain.as_ref()?)?.root.clone())) else { continue };
         let Some(level) = m.objects.get(&scope).and_then(|o| o.kind.level_inside()) else { continue };
+        let level = if environment.is_some() { Level::Deployment } else { level };
         let of = m.objects.get(&scope).map(|o| if o.kind == ObjectKind::Root { m.name_of(Kind::Domain, &o.domain) } else { o.name.clone() }).unwrap_or_default();
         let name = if v.title.trim().is_empty() { of } else { v.title.split_whitespace().collect::<Vec<_>>().join(" ") };
         let above: HashSet<Id> = m.above(&scope).iter().map(|o| o.id.clone()).chain([scope.clone()]).collect();
-        let fits = |id: &Id| m.objects.get(id).is_some_and(|o| o.kind.depth() <= level.depth()) && !above.contains(id);
+        let fits = |id: &Id| m.objects.get(id).is_some_and(|o| level.shows(o.kind)) && !above.contains(id);
         let ids = ids.into_iter().filter(fits);
         let lines = v.connections.iter().filter_map(|c| connections.get(c.as_str())).map(|c| (*c).clone());
-        let same = |d: &Diagram| d.scope == scope && plain_name(&d.name) == plain_name(&name);
+        // the steps go along what's between these two
+        let flow = |name: &str| v.steps.as_ref().map(|steps| {
+            let id = |s: &str| objects.get(s).map(|o| o.id.clone());
+            let along = |a: &Option<Id>, b: &Option<Id>, says: &str| {
+                let (a, b) = (a.as_ref()?, b.as_ref()?);
+                let mut fits: Vec<_> = m.connections.values().filter(|c| c.from == *a && c.to == *b || c.from == *b && c.to == *a).collect();
+                fits.sort_by_key(|c| (plain_name(&c.name) != plain_name(says), c.from != *a, c.id.clone()));
+                fits.first().map(|c| c.id.clone())
+            };
+            let kinds = steps.iter().map(|(a, b, says, response)| {
+                let (from, to) = (id(a), id(b));
+                StepKind::Message { connection: along(&from, &to, says), from, to, response: *response }
+            });
+            (name.to_string(), kinds.collect(), steps.iter().map(|s| s.2.clone()).collect())
+        });
+        let same = |d: &Diagram| d.scope == scope && d.level == level && d.environment == environment && plain_name(&d.name) == plain_name(&name);
         // the next one in the code can be the same diagram
         if let Some(s) = out.iter_mut().find(|s| same(&s.diagram)) {
             s.objects.extend(ids);
             s.connections.extend(lines);
+            s.flows.extend(flow(&name));
             continue;
         }
         let there = m.diagrams.values().find(|d| same(d)).cloned();
@@ -581,10 +805,11 @@ fn shown(m: &Model, views: &[View], new_id: &mut dyn FnMut() -> Id) -> Vec<Shown
         let diagram = there.unwrap_or_else(|| {
             let orders = m.diagrams.values().chain(out.iter().map(|s| &s.diagram)).filter(|d| d.scope == scope).map(|d| d.order + 1.0);
             let order = orders.fold(0.0, f64::max);
-            Arc::new(Diagram { id: new_id(), name: name.clone(), level, scope: scope.clone(), order, ..Default::default() })
+            Arc::new(Diagram { id: new_id(), name: name.clone(), level, scope: scope.clone(), environment: environment.clone(), order, ..Default::default() })
         });
         let (objects, connections) = (ids.collect(), lines.collect());
-        out.push(Shown { diagram, is_new, objects, connections });
+        let flows = flow(&name).into_iter().collect();
+        out.push(Shown { diagram, is_new, objects, connections, flows });
     }
     out
 }
@@ -598,7 +823,8 @@ pub fn views_told(m: &Model, views: &[View]) -> Vec<(String, Option<bool>)> {
             let all: HashSet<&Id> = on.iter().copied().chain(&s.objects).collect();
             // a line to what's inside of something isn't drawn by itself
             let line = |c: &Id| !drawn.contains(c) && m.connections.get(c).is_some_and(|c| all.contains(&c.from) && all.contains(&c.to));
-            s.objects.iter().any(|o| !on.contains(o)) || s.connections.iter().any(line)
+            let flow = |f: &(String, Vec<StepKind>, Vec<String>)| !m.flows.values().any(|x| x.diagram == s.diagram.id && plain_name(&x.name) == plain_name(&f.0));
+            s.objects.iter().any(|o| !on.contains(o)) || s.connections.iter().any(line) || s.flows.iter().any(flow)
         };
         let what = if s.is_new { Some(true) } else { gets().then_some(false) };
         (s.diagram.name.clone(), what)
@@ -610,9 +836,26 @@ pub fn views_told(m: &Model, views: &[View]) -> Vec<(String, Option<bool>)> {
 pub fn views_drawn(m: &Model, views: &[View], new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
     let mut out = vec![];
     for s in shown(m, views, new_id) {
-        let more = lay_out(m, &s.diagram, &s.objects, &|c| s.connections.contains(&c.id), new_id);
+        let told = |new_id: &mut dyn FnMut() -> Id| -> Vec<Command> {
+            let new = s.flows.iter().filter(|f| !m.flows.values().any(|x| x.diagram == s.diagram.id && plain_name(&x.name) == plain_name(&f.0)));
+            new.enumerate().map(|(i, (name, kinds, says))| {
+                let steps = kinds.iter().zip(says).map(|(k, t)| {
+                    // what it says is only told apart from the connection if it's something else
+                    let own = if let StepKind::Message { connection: Some(c), .. } = k { m.connections.get(c).map(|c| c.name.clone()) } else { None };
+                    let title = if own.is_some_and(|o| plain_name(&o) == plain_name(t)) { String::new() } else { t.clone() };
+                    Step { id: new_id(), title, detail: String::new(), kind: k.clone(), extra: Default::default() }
+                });
+                let steps = steps.collect();
+                let f = Flow { id: new_id(), name: name.clone(), diagram: s.diagram.id.clone(), order: i as f64, steps, ..Default::default() };
+                Command::Put { record: Record::Flow(Arc::new(f)) }
+            }).collect()
+        };
+        // instances are joined by what's between the things they're of, as far as it's in this code
+        let deployed = s.diagram.level == Level::Deployment;
+        let more = lay_out(m, &s.diagram, &s.objects, &|c| s.connections.contains(&c.id) || deployed && m.objects.get(&c.from).is_some_and(|o| !o.kind.is_deployed()), new_id);
         if !s.is_new {
             out.extend(more);
+            out.extend(told(new_id));
             continue;
         }
         // all at once, as each command on its own takes a copy of the diagram
@@ -627,6 +870,7 @@ pub fn views_drawn(m: &Model, views: &[View], new_id: &mut dyn FnMut() -> Id) ->
         }
         out.push(Command::Put { record: Record::Diagram(Arc::new(d)) });
         out.extend(rest);
+        out.extend(told(new_id));
     }
     out
 }

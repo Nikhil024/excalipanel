@@ -808,6 +808,7 @@ impl App {
                         }
                         ui.add_space(10.0);
                     }
+                    self.deployment_health(ui, &m, &g, domain.as_deref());
                 });
                 ui.vertical(|ui| {
                     ui.set_width(width);

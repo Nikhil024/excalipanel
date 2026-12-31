@@ -9,6 +9,10 @@ be looked at in versions with `?version=<id>`. The examples leave out the beginn
 searched by `text`, `scope`, `domain`, `level`, `group` and by an `object` that's on it. `scope` can be a domain or an object. With
 `grouped=true`, those of the same scope and group come together, in the order that the app has them in.
 
+A new one gets its `level` from its `scope`. For a landscape diagram say `"level": "landscape"` with the landscape as the scope, for deployment also the
+`environment`, and `code` if it's right in an app. `"fill": true` puts all on it that belongs there, and `POST /diagrams/<id>/fill` does that for one that's there.
+`GET /diagrams/<id>/mermaid` gives it as a C4 diagram for Mermaid.
+
 Groups are at `/diagram-groups`. If one is deleted, its diagrams stay.
 
 ## What's on a diagram

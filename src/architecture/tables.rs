@@ -53,6 +53,7 @@ pub fn objects_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<
     let head = [
         "id", "name", "type", "domain", "parent_id", "path", "external", "status", "caption", "description", "teams", "tags", "technologies", "groups",
         "links", "diagrams", "connections_direct", "connections_inside", "external_id", "created", "updated",
+        "subtype", "environment", "instance_of", "count",
     ];
     let text = |t: &str| said(t, redact);
     let rows = m.objects.values().filter(|o| s.objects.contains(&o.id)).map(|o: &std::sync::Arc<Object>| {
@@ -61,7 +62,7 @@ pub fn objects_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<
             o.id.clone(),
             text(&o.name),
             word(&o.kind),
-            text(&m.name_of(Kind::Domain, &o.domain)),
+            if o.kind.is_deployed() { String::new() } else { text(&m.name_of(Kind::Domain, &o.domain)) },
             o.parent.clone().filter(|p| m.objects.get(p).is_some_and(|p| p.parent.is_some())).unwrap_or_default(),
             text(&m.path_of(&o.id)),
             yes(o.external),
@@ -79,6 +80,10 @@ pub fn objects_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Option<
             text(o.external_id.as_deref().unwrap_or_default()),
             date(o.created),
             date(o.updated),
+            o.subtype.map(|s| s.id()).unwrap_or_default(),
+            if o.kind.is_deployed() { text(&m.place_name(&o.domain)) } else { String::new() },
+            o.of.clone().unwrap_or_default(),
+            o.count.map(|c| c.to_string()).unwrap_or_default(),
         ]
     });
     Some(table(&head, rows.collect()))
@@ -93,7 +98,7 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
     ];
     let text = |t: &str| said(t, redact);
     let rows = m.connections.values().filter(|c| s.connections.contains(&c.id)).map(|c| {
-        let end = |id: &Id| m.objects.get(id).map(|o| (text(&m.path_of(id)), kind_name(o).to_string(), names(m, Kind::Team, &o.teams, redact))).unwrap_or_default();
+        let end = |id: &Id| m.objects.get(id).map(|o| (text(&m.path_of(id)), kind_name(m, o), names(m, Kind::Team, &o.teams, redact))).unwrap_or_default();
         let (from, to) = (end(&c.from), end(&c.to));
         vec![
             c.id.clone(),

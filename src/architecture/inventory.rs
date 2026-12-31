@@ -1,7 +1,7 @@
 //! Tables of all that's in a model, whether it's on a diagram or not: which rows there are and in what order, what's
 //! missing in them, how often things are used, and the commands to change several at once.
 
-use super::{Command, Connection, Error, Graph, Id, Kind, Model, Object, ObjectKind, Record, Status, Step, StepKind, Tag, TagGroup, plain_name, would};
+use super::{Command, Connection, Error, Graph, Id, Kind, Model, Object, ObjectKind, Record, Status, Step, StepKind, Subtype, Tag, TagGroup, plain_name, would};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -33,6 +33,8 @@ pub struct Filter {
     /// All of them if there's none. A connection is in the domains of both of its ends.
     pub domain: Option<Id>,
     pub kind: Option<ObjectKind>,
+    /// What kind of an app, a store and so on.
+    pub subtype: Option<Subtype>,
     pub status: Option<Status>,
     pub external: Option<bool>,
     pub named: Option<bool>,
@@ -157,6 +159,11 @@ pub fn leading_to(m: &Model, id: &str) -> Vec<Id> {
     m.flows.values().filter(|f| f.id != id && led_to(f).iter().any(|t| t == id)).map(|f| f.id.clone()).collect()
 }
 
+/// Whether something would have a diagram of what's in it. A component only if there's code in it, as most have none here.
+pub fn has_inside(g: &Graph, o: &Object) -> bool {
+    o.kind.level_inside().is_some() && (o.kind != ObjectKind::Component || !g.children(&o.id).is_empty())
+}
+
 impl<'a> Finder<'a> {
     pub fn new(m: &'a Model, g: &'a Graph, f: &'a Filter) -> Finder<'a> {
         let mut all = HashSet::new();
@@ -173,19 +180,21 @@ impl<'a> Finder<'a> {
 
     pub fn object(&self, o: &Object) -> bool {
         let f = self.f;
-        // groups only hold things together, so nothing is missing in them
-        let group = o.kind == ObjectKind::Group;
+        // groups only hold things together, and nodes are told about by what's on them, so nothing is missing in them
+        let group = o.kind == ObjectKind::Group || o.kind.is_deployed();
+        let status = o.kind != ObjectKind::Group;
         let has = |want: Option<bool>, is: bool| yes(want, is) && !(group && want == Some(false));
         let some = |want: &Want, list: &[Id]| want.fits(list) && !(group && *want == Want::None);
         o.kind != ObjectKind::Root
             && f.domain.as_ref().is_none_or(|d| o.domain == *d)
             && f.kind.is_none_or(|k| o.kind == k)
-            && f.status.is_none_or(|s| o.status == s && !group)
-            && f.external.is_none_or(|e| o.external == e && !group)
+            && f.subtype.is_none_or(|s| self.m.meant(o).subtype == Some(s))
+            && f.status.is_none_or(|s| o.status == s && status)
+            && f.external.is_none_or(|e| self.m.meant(o).external == e && status)
             && has(f.caption, !o.caption.trim().is_empty())
             && has(f.description, !o.description.trim().is_empty())
             && has(f.shown, !self.g.shown_in(&o.id).is_empty())
-            && f.inside.is_none_or(|i| o.kind.level_inside().is_some() && self.g.diagrams(&o.id).is_empty() != i)
+            && f.inside.is_none_or(|i| has_inside(self.g, o) && self.g.inside(self.m, &o.id).is_empty() != i)
             && yes(f.told, self.told.contains(&o.id))
             && some(&f.tag, &o.tags)
             && some(&f.technology, &o.technologies)
@@ -266,7 +275,7 @@ fn sorted<T: Ord>(mut all: Vec<Id>, sort: Sort, name: impl Fn(&Id) -> String, ke
 /// A row in the table of objects.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
-    /// An object, or the root of a domain where there are several.
+    /// An object, the root of a domain where there are several, or an environment, which is no object.
     pub id: Id,
     pub depth: usize,
     /// Whether all that's in it is shown. Nothing if there isn't anything.
@@ -284,6 +293,7 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
     let mut holds: HashSet<&Id> = HashSet::new();
     for id in &fits {
         let mut up = m.objects[*id].parent.as_ref();
+        // it ends at an environment, which is noted as well
         while let Some(p) = up.filter(|p| holds.insert(p)) {
             up = m.objects.get(p).and_then(|o| o.parent.as_ref());
         }
@@ -302,7 +312,7 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
             let inside = self.g.children(of).iter().filter(|c| every || (self.fits)(c) || (self.holds)(c)).cloned().collect();
             let o = |id: &Id| &self.m.objects[id];
             let key = |id: &Id| match self.sort.by {
-                Column::Type => o(id).kind as usize,
+                Column::Type => o(id).kind as usize * 100 + self.m.meant(o(id)).subtype.map_or(0, |s| s as usize + 1),
                 Column::Status => o(id).status as usize,
                 Column::Usage => self.g.shown_in(id).len(),
                 Column::Description => o(id).description.trim().chars().count(),
@@ -332,6 +342,13 @@ pub fn object_rows(m: &Model, g: &Graph, f: &Filter, sort: Sort, open: &HashSet<
         } else if all || (t.holds)(&d.root) {
             t.out.push(Row { id: d.root.clone(), depth: 0, folds: None, fits: true });
             t.branch(&d.root, 1, all);
+        }
+    }
+    // where things run comes after what there is
+    for e in m.environments_in_order().into_iter().filter(|_| f.domain.is_none()) {
+        if all || (t.holds)(&e.id) {
+            t.out.push(Row { id: e.id.clone(), depth: 0, folds: None, fits: true });
+            t.branch(&e.id, 1, all);
         }
     }
     t.out

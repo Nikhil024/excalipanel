@@ -51,7 +51,7 @@ that you let in, and for what others do in a shared landscape, whose pointers gl
 
 ![Arranging](screenshots/648-arranging.png)
 
-What was moved by something else than your hand goes to its place in 0.4 seconds: **Arrange it anew** in the menu of a diagram's name,
+What was moved by something else than your hand goes to its place in 0.4 seconds: **Arrange all of it** in the menu of a diagram's name,
 opening an object where it is, undo, or somebody else. What you drag is where your pointer is. If more than 600 objects
 change at once, they're just there.
 

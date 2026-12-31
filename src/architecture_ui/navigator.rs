@@ -1,8 +1,8 @@
 //! The panel with the whole model: its domains, what's in them, and the diagrams of each.
 
-use super::{Carried, kind_icon};
+use super::Carried;
 use crate::app::App;
-use crate::architecture::{Command, Graph, Id, Kind, ObjectKind, plain_name};
+use crate::architecture::{Command, Graph, Id, Kind, Level, ObjectKind, plain_name};
 use crate::icons;
 use crate::lang::{t, visual};
 use crate::ui::{Naming, danger_item, icon_button, item, search_box};
@@ -19,6 +19,8 @@ pub struct Navigator {
     focus: bool,
     /// What's folded. The others show what's in them.
     folded: HashSet<Id>,
+    /// Environments of which that's shown.
+    unfolded: HashSet<Id>,
     /// How often something was folded or unfolded, to notice it.
     folds: u64,
     lines: Option<(Known, Rc<Vec<Line>>)>,
@@ -88,6 +90,10 @@ impl App {
         let wanted = plain_name(&n.search);
         let mut out = vec![];
         let only = self.chosen_domain();
+        // the whole landscape first
+        for d in g.diagrams(&m.landscape.id).iter().filter(|_| only.is_none()) {
+            out.push(Line { kind: Kind::Diagram, id: d.clone(), name: m.diagrams[d].name.clone(), icon: icons::MAP, depth: 0, folds: None, object: None });
+        }
         let mut domains: Vec<_> = m.domains.values().filter(|d| only.as_ref().is_none_or(|o| *o == d.id)).collect();
         domains.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
         for d in domains {
@@ -96,6 +102,15 @@ impl App {
             out.push(Line { kind: Kind::Domain, id: d.id.clone(), name: d.name.clone(), icon: icons::FOLDER, depth: 0, folds: some.then_some(open), object: None });
             if open {
                 self.branch(&d.root, 1, &mut out);
+            }
+        }
+        for e in m.environments_in_order().into_iter().filter(|_| only.is_none()) {
+            let some = !g.children(&e.id).is_empty();
+            // what runs where is a lot to see for somebody who looks for an app, so it's folded at first
+            let open = n.unfolded.contains(&e.id) || !wanted.is_empty();
+            out.push(Line { kind: Kind::Environment, id: e.id.clone(), name: e.name.clone(), icon: super::environments::RUNS, depth: 0, folds: some.then_some(open), object: None });
+            if open {
+                self.branch(&e.id, 1, &mut out);
             }
         }
         if !wanted.is_empty() {
@@ -122,15 +137,21 @@ impl App {
         let (m, g) = (s.model(), s.graph());
         let n = &self.architecture.navigator;
         for d in g.diagrams(scope) {
-            let name = m.diagrams[d].name.clone();
-            out.push(Line { kind: Kind::Diagram, id: d.clone(), name, icon: icons::DIAGRAM, depth, folds: None, object: None });
+            let x = &m.diagrams[d];
+            let icon = if x.level == Level::Deployment { super::environments::RUNS } else { icons::DIAGRAM };
+            // several can have the same name, each for another environment
+            let name = match x.environment.as_ref().map(|e| m.place_name(e)) {
+                Some(e) if !plain_name(&x.name).contains(&plain_name(&e)) => format!("{} ({e})", x.name),
+                _ => x.name.clone(),
+            };
+            out.push(Line { kind: Kind::Diagram, id: d.clone(), name, icon, depth, folds: None, object: None });
         }
         let mut inside: Vec<_> = g.children(scope).iter().map(|c| &m.objects[c]).collect();
         inside.sort_by_cached_key(|o| (o.kind, plain_name(&o.name), o.id.clone()));
         for o in inside {
             let some = !g.children(&o.id).is_empty() || !g.diagrams(&o.id).is_empty();
             let open = !n.folded.contains(&o.id) || !n.search.trim().is_empty();
-            let line = Line { kind: Kind::Object, id: o.id.clone(), name: o.name.clone(), icon: kind_icon(o.kind), depth, folds: some.then_some(open), object: Some(o.kind) };
+            let line = Line { kind: Kind::Object, id: o.id.clone(), name: o.name.clone(), icon: super::shown_icon(m, o), depth, folds: some.then_some(open), object: Some(o.kind) };
             out.push(line);
             if some && open {
                 self.branch(&o.id, depth + 1, out);
@@ -189,6 +210,7 @@ impl App {
                         self.tell(t("arch.on_none", "That isn't on any diagram"));
                     }
                 }
+                Some((Kind::Environment, id)) => self.show_environments(Some(&id)),
                 Some((_, id)) => self.show_diagram(&id),
                 None => {}
             }
@@ -222,7 +244,8 @@ impl App {
                     let fold = ui.interact(at.expand(3.0), resp.id.with("fold"), Sense::click());
                     icons::paint(ui.painter(), at, if open { icons::DOWN } else { icons::CHEVRON }, v.weak_text_color(), 1.3);
                     if fold.clicked() {
-                        let f = &mut self.architecture.navigator.folded;
+                        let n = &mut self.architecture.navigator;
+                        let f = if l.kind == Kind::Environment { &mut n.unfolded } else { &mut n.folded };
                         if !f.remove(&l.id) {
                             f.insert(l.id.clone());
                         }
@@ -246,6 +269,7 @@ impl App {
                 match l.kind {
                     Kind::Diagram if new_tab => wanted = Some(Wanted::OpenInTab(l.id.clone())),
                     Kind::Diagram if resp.clicked() => wanted = Some(Wanted::Open(l.id.clone())),
+                    Kind::Environment if resp.clicked() => self.show_environments(Some(&l.id)),
                     Kind::Object if resp.double_clicked() => wanted = Some(Wanted::Show(l.id.clone())),
                     Kind::Object if resp.clicked() && on.contains(&l.id) => {
                         let d = self.diagram();
@@ -282,7 +306,8 @@ impl App {
             Some(Wanted::Delete(kind, id)) => self.ask_delete(kind, &id),
             Some(Wanted::NewDiagram(object)) => {
                 let o = self.session().and_then(|s| s.model().objects.get(&object).cloned());
-                if let Some((o, level)) = o.and_then(|o| Some((o.clone(), o.kind.level_inside()?))) {
+                let level = self.session().and_then(|s| s.model().usual_level(&object));
+                if let Some((o, level)) = o.zip(level) {
                     self.settle();
                     self.ask_new_diagram(&o, level);
                 }
@@ -331,6 +356,19 @@ impl App {
                 out = Some(Wanted::OpenInTab(l.id.clone()));
             }
         }
+        if l.kind == Kind::Environment {
+            if item(ui, t("arch.compare", "Compare environments"), "") {
+                self.show_environments(Some(&l.id));
+            }
+            let Some(m) = self.session().map(|s| s.model().clone()) else { return None };
+            if edit && item(ui, t("arch.rename", "Rename"), "") {
+                out = Some(Wanted::Rename(l.kind, l.id.clone(), l.name.clone()));
+            }
+            if let Some(e) = m.environments.get(&l.id) {
+                self.environment_entries(ui, &m, e, &m.environments_in_order());
+            }
+            return out;
+        }
         if matches!(l.kind, Kind::Diagram | Kind::Object) && item(ui, t("arch.documentation", "Documentation…"), "") {
             self.write_about(l.kind, &l.id);
         }
@@ -359,8 +397,10 @@ impl App {
         if edit && matches!(l.kind, Kind::Domain | Kind::Diagram) && item(ui, t("arch.name_and_description", "Name and description…"), "") {
             self.ask_details(l.kind, &l.id);
         }
-        if edit && item(ui, t("arch.rename", "Rename"), "") {
-            out = Some(Wanted::Rename(l.kind, l.id.clone(), l.name.clone()));
+        // an instance has the name of what it's of
+        if edit && l.object != Some(ObjectKind::Instance) && item(ui, t("arch.rename", "Rename"), "") {
+            let name = self.session().map(|s| s.model().name_of(l.kind, &l.id)).unwrap_or_default();
+            out = Some(Wanted::Rename(l.kind, l.id.clone(), name));
         }
         if edit && danger_item(ui, t("arch.delete_from_model", "Delete from the model…")) {
             out = Some(Wanted::Delete(l.kind, l.id.clone()));

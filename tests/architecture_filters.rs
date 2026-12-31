@@ -18,7 +18,7 @@ fn named(m: &Model, about: About, name: &str) -> Facet {
         About::Tag => m.tags.values().find(|t| t.name == name).map(|t| t.id.clone()),
         About::Technology => m.technologies.values().find(|t| t.name == name).map(|t| t.id.clone()),
         About::Team => m.teams.values().find(|t| t.name == name).map(|t| t.id.clone()),
-        About::Status => Some(name.into()),
+        About::Status | About::Type => Some(name.into()),
     };
     Facet::new(about, &id.unwrap_or_else(|| panic!("there's no {name}")))
 }
@@ -55,7 +55,7 @@ fn categories_are_combined() {
     let m = excalidraw_rs::architecture_ui::example().model;
     let f = |a, n| named(&m, a, n);
     let of = |o: &Overlay| {
-        let mut l: Vec<&str> = m.objects.values().filter(|x| o.fits_object(x)).map(|x| x.name.as_str()).collect();
+        let mut l: Vec<&str> = m.objects.values().filter(|x| o.fits_object(&m, x)).map(|x| x.name.as_str()).collect();
         l.sort_unstable();
         l.join(", ")
     };
@@ -93,6 +93,7 @@ fn counts_agree_with_the_tables() {
             About::Tag => table.tag = Want::One(f.value.clone()),
             About::Technology => table.technology = Want::One(f.value.clone()),
             About::Team => table.team = Want::One(f.value.clone()),
+            About::Type => table.subtype = serde_json::from_value(serde_json::json!(f.value)).ok(),
             About::Status => table.status = Some(if f.value == "live" { Status::Live } else { Status::Future }),
         }
         let o = Overlay { focus: [f.clone()].into(), ..Default::default() };

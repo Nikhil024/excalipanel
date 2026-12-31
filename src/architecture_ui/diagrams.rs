@@ -112,6 +112,12 @@ impl App {
             }
             down(&m, &g, &d.root, &mut scopes);
         }
+        if only.is_none() {
+            // as if it was a domain, though there's no such object
+            let l = &m.landscape;
+            scopes.insert(0, Arc::new(Object { id: l.id.clone(), name: l.name.clone(), kind: crate::architecture::ObjectKind::Root, ..Default::default() }));
+        }
+        let title = |o: &Arc<Object>| if o.id == m.landscape.id { t("arch.whole_landscape", "The whole landscape").to_string() } else { parent_name(&m, o) };
         let started = Instant::now();
         let mut some = false;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -126,9 +132,9 @@ impl App {
                 }
                 some = true;
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(visual(&parent_name(&m, scope))).size(15.0).strong());
+                    ui.label(RichText::new(visual(&title(scope))).size(15.0).strong());
                     if !self.view {
-                        let of = |s: &str| format!("{s} ({})", visual(&parent_name(&m, scope)));
+                        let of = |s: &str| format!("{s} ({})", visual(&title(scope)));
                         if icon_button(ui, icons::PLUS, &of(t("arch.new_diagram", "New diagram…")), false, true, 24.0, "").clicked() {
                             wanted = Some(Wanted::New(scope.id.clone()));
                         }
@@ -137,7 +143,7 @@ impl App {
                         }
                     }
                 });
-                let first = g.diagrams(&scope.id).first().cloned();
+                let first = g.inside(&m, &scope.id).first().cloned();
                 for group in std::iter::once(None).chain(groups.into_iter().map(Some)) {
                     let mut part: Vec<&Arc<Diagram>> = all.iter().filter(|d| d.group.as_ref() == group.map(|g| &g.id)).collect();
                     match sort {
@@ -219,7 +225,11 @@ impl App {
         };
         let weak = v.weak_text_color();
         text(visual(&d.name), 14.0, v.text_color(), 130.0, size.x - 50.0);
-        let about = if d.description.trim().is_empty() { level_word(d.level).to_string() } else { d.description.replace('\n', " ") };
+        let kind = match d.environment.as_ref().map(|e| m.place_name(e)) {
+            Some(e) => format!("{}, {e}", level_word(d.level)),
+            None => level_word(d.level).to_string(),
+        };
+        let about = if d.description.trim().is_empty() { kind } else { d.description.replace('\n', " ") };
         text(visual(&about), 12.0, weak, 151.0, size.x - 20.0);
         let changed = std::time::UNIX_EPOCH + std::time::Duration::from_millis(d.updated.max(d.created).max(0) as u64);
         text(fill("arch.changed", "Changed {when}", &[("when", &crate::home::day(changed))]), 12.0, weak, 172.0, 130.0);
@@ -341,7 +351,9 @@ impl App {
             Wanted::Tab(id) => self.show_diagram_in_tab(&id),
             Wanted::Pin(id) => self.toggle_pin(&id),
             Wanted::New(scope) => {
-                if let Some((o, level)) = m.objects.get(&scope).and_then(|o| Some((o, o.kind.level_inside()?))) {
+                if scope == m.landscape.id {
+                    self.ask_landscape_diagram();
+                } else if let Some((o, level)) = m.objects.get(&scope).zip(m.usual_level(&scope)) {
                     self.ask_new_diagram(o, level);
                 }
             }
@@ -413,7 +425,7 @@ impl App {
     /// Where going into an object leads from this diagram.
     pub(super) fn landing_section(&mut self, ui: &mut Ui, object: &str) {
         let (Some(s), Some(d)) = (self.session(), self.diagram()) else { return };
-        let (m, inside) = (s.model().clone(), s.graph().diagrams(object).to_vec());
+        let (m, inside) = (s.model().clone(), s.graph().inside(s.model(), object).to_vec());
         let Some(first) = inside.first() else { return };
         let label = t("arch.leads_to", "Going into it opens");
         ui.add_space(3.0);

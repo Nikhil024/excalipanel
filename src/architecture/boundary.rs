@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// The room between a frame and what's in it.
-const ROOM: f64 = 26.0;
+pub(super) const ROOM: f64 = 26.0;
 /// The same at the top, where the name is.
-const TOP: f64 = 46.0;
+pub(super) const TOP: f64 = 46.0;
 /// How far frames that don't belong in each other keep apart.
 const APART: f64 = 14.0;
 
@@ -19,7 +19,7 @@ type Box4 = [f64; 4];
 
 /// Whether this goes around others there.
 pub fn is_boundary(o: &Object, p: &Placement) -> bool {
-    o.kind == ObjectKind::Group || p.inside.as_ref().is_some_and(|i| i.open)
+    matches!(o.kind, ObjectKind::Group | ObjectKind::Node) || p.inside.as_ref().is_some_and(|i| i.open)
 }
 
 impl Model {
@@ -97,6 +97,10 @@ pub fn fitted(m: &Model, d: &Diagram) -> BTreeMap<Id, Box4> {
                 r[side] += way * APART;
             }
         }
+        // the name of a node is on one line with what it is
+        if let Some(o) = m.objects.get(&d.placements[b].object).filter(|o| o.kind == ObjectKind::Node) {
+            r[2] = r[2].max(r[0] + super::view::title_width(m, o).ceil());
+        }
         boxes.insert(b.clone(), r);
         done.push(b);
     }
@@ -121,7 +125,8 @@ pub fn refit_after(before: &Model, m: &Model) -> Vec<Command> {
         if (b.kind, &b.parent, &b.groups, &b.group_parent) != (o.kind, &o.parent, &o.groups, &o.group_parent) {
             return refit(m);
         }
-        if b.name != o.name {
+        let title = |o: &Object| (o.subtype, o.count, o.technologies.clone());
+        if b.name != o.name || o.kind == ObjectKind::Node && title(b) != title(o) {
             renamed.insert(&o.id);
         }
     }

@@ -5,7 +5,7 @@ use super::knowledge::shade;
 use super::table::cell;
 use super::{App, Page};
 use crate::architecture::overlay::{About, Facet, Overlay, Seen, facets, shown_on};
-use crate::architecture::{Id, Kind, Model, Status, plain_name, view};
+use crate::architecture::{Id, Kind, Model, Status, Subtype, plain_name, view};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{accent, icon_button, island};
@@ -30,6 +30,8 @@ pub struct Filters {
     more: HashSet<About>,
     /// Where these are for: the project, and the diagram unless it's the viewer.
     place: Option<(u64, Option<Id>)>,
+    /// What the key on the diagram was last made for.
+    keyed: Overlay,
     /// Whether what a step is about is shown even if it's hidden.
     pub reveal: bool,
 }
@@ -46,6 +48,7 @@ fn facet_name(m: &Model, f: &Facet) -> String {
         About::Tag => m.name_of(Kind::Tag, &f.value),
         About::Technology => m.name_of(Kind::Technology, &f.value),
         About::Team => m.name_of(Kind::Team, &f.value),
+        About::Type => Subtype::ALL.into_iter().find(|s| s.id() == f.value).map(super::subtype_word).unwrap_or_default().into(),
         About::Status => STATUSES.into_iter().find(|s| Facet::status(*s) == *f).map(status_word).unwrap_or_default().into(),
     }
 }
@@ -65,6 +68,7 @@ fn category(a: About) -> &'static str {
         About::Technology => t("arch.technologies", "Technologies"),
         About::Status => t("arch.status", "Status"),
         About::Team => t("arch.teams", "Teams"),
+        About::Type => t("arch.kinds", "Kinds"),
     }
 }
 
@@ -134,6 +138,18 @@ impl App {
             let through = ways.iter().flat_map(|e| ["-via", "-via-back"].map(|w| (format!("{e}{w}"), 0.0)));
             self.ed.elements().iter().filter_map(|e| look(e)).chain(through).collect()
         };
+        // the key on a diagram tells of what's in focus
+        let focus = self.architecture.filters.overlay.clone();
+        if self.architecture.filters.keyed != focus {
+            self.architecture.filters.keyed = focus;
+            if self.diagram().is_some_and(|d| d.key.is_some()) && !self.canvas.busy() {
+                self.settle();
+                if let Some(v) = &mut self.arch {
+                    v.forget();
+                }
+                self.sync();
+            }
+        }
         if veil != self.ed.veil {
             self.ed.selected.retain(|i| veil.get(i) != Some(&0.0));
             self.ed.veil = veil;
@@ -264,6 +280,11 @@ impl App {
             About::Tag => dot(m.tags.get(&f.value).map_or("", |t| &t.color)),
             About::Team => dot(m.teams.get(&f.value).map_or("", |t| &t.color)),
             About::Status => dot(STATUSES.into_iter().find(|s| Facet::status(*s) == *f).map_or("", status_color)),
+            About::Type => {
+                if let Some(s) = Subtype::ALL.into_iter().find(|s| s.id() == f.value) {
+                    icons::paint(ui.painter(), Rect::from_center_size(at, vec2(15.0, 15.0)), view::path_of(s), ui.visuals().text_color(), 1.2);
+                }
+            }
             About::Technology => match m.technologies.get(&f.value).and_then(|t| self.technology_icon(ui.ctx(), t)) {
                 Some(i) => i.paint(ui.painter(), Rect::from_center_size(at, vec2(15.0, 15.0)), true),
                 None => dot(""),

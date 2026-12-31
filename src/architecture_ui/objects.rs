@@ -71,7 +71,8 @@ impl Objects {
         self.table.chosen.keep(|id| m.objects.contains_key(id));
         let open = if self.filter.is_open() { &self.open } else { &self.revealed };
         let rows = inventory::object_rows(m, g, &self.filter, self.table.sort, open);
-        let real = |r: &&Row| m.objects[&r.id].kind != ObjectKind::Root;
+        // an environment is a line in between, as a domain is
+        let real = |r: &&Row| m.objects.get(&r.id).is_some_and(|o| o.kind != ObjectKind::Root);
         self.made = Some(Made {
             graph: g.clone(),
             filter: self.filter.clone(),
@@ -287,8 +288,14 @@ impl App {
         });
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-            let kinds = [ObjectKind::Actor, ObjectKind::System, ObjectKind::App, ObjectKind::Store, ObjectKind::Component, ObjectKind::Group];
-            narrow(ui, "f kind", t("arch.type_filter", "Filter by type"), &mut f.kind, t("arch.any_type", "Any type"), kinds.map(|k| (k, kind_word(k).to_string())).into(), 108.0);
+            let kinds = self.session().map(|s| super::c4::kinds_in(s.model())).unwrap_or_default();
+            let kinds = kinds.into_iter().map(|k| (k, kind_word(k).to_string())).collect();
+            narrow(ui, "f kind", t("arch.type_filter", "Filter by type"), &mut f.kind, t("arch.any_type", "Any type"), kinds, 108.0);
+            let there: std::collections::BTreeSet<_> = self.session().map(|s| s.model().objects.values().filter_map(|o| o.subtype).collect()).unwrap_or_default();
+            if !there.is_empty() || f.subtype.is_some() {
+                let all = there.into_iter().map(|s| (s, super::subtype_word(s).to_string())).collect();
+                narrow(ui, "f subtype", t("arch.kind_filter", "Filter by kind of app or store"), &mut f.subtype, t("arch.any_kind", "Any kind"), all, 118.0);
+            }
             status_filter(ui, &mut f);
             let sides = yes_no(t("arch.external", "External"), t("arch.internal", "Internal"));
             narrow(ui, "f external", t("arch.external_filter", "Filter by external"), &mut f.external, t("arch.inside_or_out", "Internal or not"), sides, 122.0);
@@ -383,6 +390,12 @@ impl App {
         let dark = self.prefs.dark;
         table.show(ui, &cols, rows.len(), |ui, i, r, cells| {
             let row = &rows[i];
+            if let Some(e) = self.session().and_then(|s| s.model().environments.get(&row.id).cloned()) {
+                let ink = ui.visuals().text_color();
+                icons::paint(ui.painter(), square(cells[0].left() + 8.0, r, 15.0), super::environments::RUNS, ink, 1.2);
+                cell(ui.painter(), r.with_min_x(cells[0].left() + 22.0), &visual(&e.name), ink, 13.5);
+                return;
+            }
             let Some((o, shown)) = self.session().and_then(|s| Some((s.model().objects.get(&row.id)?.clone(), s.graph().shown_in(&row.id).len()))) else { return };
             let ink = ui.visuals().text_color();
             let ink = if row.fits { ink } else { ink.gamma_multiply(0.45) };
@@ -394,7 +407,11 @@ impl App {
                 return;
             }
             let on = chosen.has(&o.id);
-            let resp = ground(ui, r, &o.id, &format!("{}, {}", o.name, kind_word(o.kind)), on);
+            let word = match o.subtype.map(super::subtype_word) {
+                Some(w) => w,
+                None => kind_word(o.kind),
+            };
+            let resp = ground(ui, r, &o.id, &format!("{}, {word}", o.name), on);
             let name = [("name", o.name.as_str())];
             let word = if row.folds == Some(true) { fill("arch.fold", "Fold {name}", &name) } else { fill("arch.unfold", "Unfold {name}", &name) };
             if let Some(open) = row.folds
@@ -402,14 +419,17 @@ impl App {
             {
                 toggle = Some(o.id.clone());
             }
-            let icon = self.session().and_then(|s| technologies::shown_on(s.model(), &o).cloned());
+            let icon = self.session().and_then(|s| technologies::shown_on(s.model(), s.model().meant(&o)).cloned());
             let at = square(x + 25.0, r, 17.0);
             match icon.and_then(|t| self.technology_icon(ui.ctx(), &t)) {
                 Some(i) => i.paint(ui.painter(), at, row.fits),
-                None => icons::paint(ui.painter(), at, kind_icon(o.kind), ink, 1.2),
+                None => icons::paint(ui.painter(), at, self.session().map_or(kind_icon(o.kind), |s| super::shown_icon(s.model(), &o)), ink, 1.2),
             }
             cell(ui.painter(), cells[0].with_min_x(x + 39.0), &visual(&o.name), ink, 13.5);
-            let kind = if o.external { fill("arch.external_kind", "External {kind}", &[("kind", &kind_word(o.kind).to_lowercase())]) } else { kind_word(o.kind).into() };
+            // what kind of an app it is says more than that it's one
+            let kind = if o.subtype.is_some_and(|s| s != crate::architecture::Subtype::Other) {
+                self.session().map(|s| crate::architecture::view::type_name(s.model(), &o)).unwrap_or_default()
+            } else if o.external { fill("arch.external_kind", "External {kind}", &[("kind", &kind_word(o.kind).to_lowercase())]) } else { kind_word(o.kind).into() };
             cell(ui.painter(), cells[1], &kind, ink, 12.0);
             if o.kind != ObjectKind::Group {
                 paint_status(ui, cells[2], o.status, ink, dark);
@@ -495,7 +515,7 @@ impl App {
         self.settle();
         let Some(m) = self.session().map(|s| s.model()) else { return };
         // next to or in what's chosen
-        let near = self.architecture.objects.table.chosen.one().and_then(|id| m.objects.get(id));
+        let near = self.architecture.objects.table.chosen.one().and_then(|id| m.objects.get(id)).filter(|o| !o.kind.is_deployed());
         let root = self.chosen_domain().and_then(|d| m.domains.get(&d)).or(m.domains.values().next()).map(|d| d.root.clone());
         let kind = near.map_or(ObjectKind::System, |o| if o.kind == ObjectKind::Group { ObjectKind::System } else { o.kind });
         let parent = near.and_then(|o| o.parent.clone()).or(root).unwrap_or_default();
@@ -653,8 +673,11 @@ pub(super) fn nothing_here(ui: &mut Ui, none_at_all: bool, (title, about): (&str
 
 /// What an object is called in a list with all of them.
 pub(super) fn listed(m: &Model, o: &Arc<Object>) -> (Id, String) {
-    let domain = m.domains.get(&o.domain).map_or("", |d| d.name.as_str());
+    let place = m.place_name(&o.domain);
+    let domain = place.as_str();
     let name = match o.kind {
+        // the environment always says something
+        k if k.is_deployed() => format!("{domain} / {}", m.path_of(&o.id)),
         ObjectKind::Root => domain.to_string(),
         // the domain only says something if there are several
         _ if m.domains.len() > 1 => format!("{domain} / {}", m.path_of(&o.id)),

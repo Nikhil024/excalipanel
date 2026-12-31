@@ -93,7 +93,7 @@ impl App {
         let find = |id: &Id| {
             let f = m.flows.get(id);
             let d = m.diagrams.get(f.map_or(id, |f| &f.diagram)).filter(|d| fits(d))?;
-            let place = m.objects.get(&d.scope).map(|o| parent_name(&m, o)).unwrap_or_default();
+            let place = m.objects.get(&d.scope).map(|o| parent_name(&m, o)).unwrap_or_else(|| m.scope_name(&d.scope));
             Some(match f {
                 Some(f) => Item { id: id.clone(), name: f.name.clone(), place: format!("{place} / {}", d.name), flow: true },
                 None => Item { id: id.clone(), name: d.name.clone(), place, flow: false },
@@ -119,6 +119,32 @@ impl App {
                 ui.label(RichText::new(fill("arch.amounts", en, &[("objects", &o), ("connections", &c), ("diagrams", &d)])).weak());
             });
             ui.add_space(8.0);
+            // the diagrams of all of it, which belong to no domain
+            if domain.is_none() {
+                let whole: Vec<Arc<Diagram>> = g.diagrams(&m.landscape.id).iter().filter_map(|d| m.diagrams.get(d)).cloned().collect();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(t("arch.whole_landscape", "The whole landscape")).size(15.0).strong());
+                    if !self.view && icon_button(ui, icons::PLUS, t("arch.new_landscape_diagram", "New landscape diagram"), false, true, 24.0, "").clicked() {
+                        self.ask_landscape_diagram();
+                    }
+                });
+                if whole.is_empty() {
+                    let about = t("arch.no_landscape_diagram", "A landscape diagram has the people and systems of all domains, and what's between them.");
+                    ui.label(RichText::new(about).size(13.0).weak());
+                    if !self.view && ui.button(t("arch.first_landscape_diagram", "Make a landscape diagram")).clicked() {
+                        self.ask_landscape_diagram();
+                    }
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+                    for d in &whole {
+                        if let Some(w) = self.diagram_card(ui, &m, d, false, false, &started) {
+                            wanted = Some(w);
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+            }
             ui.label(RichText::new(t("arch.pinned", "Pinned")).size(15.0).strong());
             let pins: Vec<Arc<Diagram>> = u.pins.iter().filter_map(|p| m.diagrams.get(p)).filter(|d| fits(d)).cloned().collect();
             if pins.is_empty() && !u.pins.iter().any(|p| m.flows.contains_key(p)) {

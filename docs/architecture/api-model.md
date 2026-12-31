@@ -13,6 +13,8 @@ at=https://diagrams.example.com/api/v1
 | | Where | |
 |---|---|---|
 | Domains, objects, connections | `/landscapes/$L/domains`, `objects`, `connections` | Look, add, change, delete |
+| Environments | `/landscapes/$L/environments` | Look, add, change, delete |
+| What runs where | `/landscapes/$L/deployments` | Look |
 | What needs what | `/landscapes/$L/objects/{object}/dependencies` | Look |
 | Tables | `/landscapes/$L/objects.csv`, `connections.csv`, `dependencies.json` | Counted as an export |
 | Tags | `/landscapes/$L/tag-groups`, `tags` | Look, add, change, delete |
@@ -54,6 +56,22 @@ api "$at/landscapes/$L/connections?via=queue"
   `?adapt=true` to have that
 - Tables and `dependencies.json` are for the whole landscape, or for a `domain`, `object`, `diagram` or `flow`. Mail addresses and links with a key in them are left out, as in all
   [exports](exchange.md#leaving-out-whats-private)
+
+### Where things run
+
+A node in an environment, and three of an app on it:
+
+```bash
+api -X POST $at/landscapes/$L/environments -d '{ "id": "live", "name": "Live" }'
+api -X POST $at/landscapes/$L/objects -d '{ "id": "cluster", "name": "Cluster", "kind": "node", "subtype": "cluster", "parent": "live" }'
+api -X POST $at/landscapes/$L/objects -d '{ "id": "web-live", "name": "", "kind": "instance", "of": "web", "parent": "cluster", "count": 3 }'
+api "$at/landscapes/$L/deployments?missing=true"
+```
+
+- An instance always has the name of what it's an instance of, whatever is sent. With that one it's renamed and deleted
+- `deployments` has each app and store with its `state` in every environment: `runs`, `within` for only with the system it's in, `missing` if another environment
+  has it, or `unknown`
+- Objects can be looked for by `environment`, `of` and `subtype` as well. More about it is in [the diagrams of C4](c4.md#what-runs-where)
 
 ### Have a description suggested
 

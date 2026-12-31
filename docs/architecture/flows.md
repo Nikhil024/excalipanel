@@ -78,11 +78,16 @@ The page **Flows** at the side has those of all diagrams. Sort them, look for th
 mended, or for those you changed lately. Pin one to have it on the overview. The side of an object or a connection lists the
 flows that tell of it, each leading to the first step that does.
 
+## As a diagram of its own
+
+The menu of a flow shows it as a [dynamic diagram of C4](c4.md#what-happens-in-which-order), with numbered lines, or as a sequence diagram. Both can be exported as
+PNG, SVG, PDF and Mermaid. They're made of the flow, so there's nothing to change on them.
+
 ## Copying as text
 
 The menu of a flow has three texts: an outline, [Mermaid](https://mermaid.js.org/syntax/sequenceDiagram.html) and
 [PlantUML](https://plantuml.com/sequence-diagram). They have the same participants, and the same steps in the same order
-with the same numbers. These are in English, whatever the language of the app.
+with the same numbers. A fourth one is `C4Dynamic` for Mermaid, which has only the messages. All of these are in English, whatever the language of the app.
 
 What a sequence diagram has no words for is told as close as can be:
 

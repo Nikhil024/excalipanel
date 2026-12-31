@@ -28,6 +28,10 @@ pub(super) fn also_known_as(k: ObjectKind) -> &'static str {
         ObjectKind::Store => t("arch.also_store", "Something that keeps data: a database, queue or bucket"),
         ObjectKind::Component => t("arch.also_component", "A part of an app: a module or a package"),
         ObjectKind::Group => t("arch.also_group", "A frame around things that belong together: a region or a cluster"),
+        ObjectKind::Code => t("arch.also_code", "A class, a function, a table or the like"),
+        ObjectKind::Node => t("arch.also_node", "Where something runs: a cloud, a cluster or a server. Others can be in it"),
+        ObjectKind::Infrastructure => t("arch.also_infrastructure", "What's needed to run things: a load balancer, a firewall or DNS"),
+        ObjectKind::Instance => t("arch.also_instance", "An app, a store or a system as it runs on a node"),
         ObjectKind::Root => kind_word(k),
     }
 }

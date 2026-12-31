@@ -14,7 +14,7 @@ use std::path::Path;
 /// A small model that has one of everything.
 pub const SAMPLE: &str = include_str!("../../assets/architecture/sample.yaml");
 /// What can be in a file, as a JSON Schema.
-pub const SCHEMA: &str = include_str!("../../docs/architecture/exchange-1.json");
+pub const SCHEMA: &str = include_str!("../../docs/architecture/exchange-2.json");
 
 #[derive(Default)]
 pub struct Importing {

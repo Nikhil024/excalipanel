@@ -1,13 +1,14 @@
 //! The text of an `.excalipanel` file. Reading and writing the disk is up to the app.
 
-use super::data::Project;
+use super::data::{Level, Model, Project, Words};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// What `type` says in a project's file.
 pub const TYPE: &str = "excalipanel";
-/// The version of the format this app writes, and the newest it reads.
-pub const SCHEMA: u64 = 1;
+/// The newest version of the format this app reads. It writes the oldest one that has all that's in a project, so that older apps
+/// still open those that use nothing new.
+pub const SCHEMA: u64 = 2;
 
 /// Why a text can't be opened as a project. Nothing was changed in any of these cases.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,7 +55,23 @@ struct Written<'a> {
     project: &'a Project,
 }
 
+impl Model {
+    /// The oldest version of the format that has room for it.
+    pub fn schema(&self) -> u64 {
+        let object = |o: &super::Object| o.kind.is_deployed() || o.kind == super::ObjectKind::Code || o.subtype.is_some() || o.of.is_some() || o.count.is_some();
+        let diagram = |d: &super::Diagram| matches!(d.level, Level::Landscape | Level::Code | Level::Deployment) || d.environment.is_some() || d.key.is_some();
+        let new = !self.environments.is_empty() || self.landscape.words != Words::App || self.objects.values().any(|o| object(o)) || self.diagrams.values().any(|d| diagram(d));
+        if new { 2 } else { 1 }
+    }
+}
+
 impl Project {
+    /// The same for all of it, with what's in versions and proposals.
+    pub fn schema(&self) -> u64 {
+        let models = std::iter::once(&self.model).chain(self.versions.iter().map(|v| &*v.model)).chain(self.drafts.iter().flat_map(|d| [&*d.base, &d.model]));
+        models.map(Model::schema).max().unwrap_or(1)
+    }
+
     /// Reads a project. Whether its records fit together isn't checked here.
     pub fn parse(text: &str) -> Result<Project, ReadError> {
         let text = text.trim_start_matches('\u{feff}');
@@ -79,7 +96,7 @@ impl Project {
     }
 
     pub fn to_file(&self) -> String {
-        let w = Written { kind: TYPE, schema: SCHEMA, project: self };
+        let w = Written { kind: TYPE, schema: self.schema(), project: self };
         serde_json::to_string_pretty(&w).expect("projects are plain data")
     }
 }

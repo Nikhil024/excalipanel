@@ -23,6 +23,9 @@ fn put(kind: Kind, v: Value) -> Command {
     let record = match kind {
         Kind::Object => Record::Object(Arc::new(serde_json::from_value(v).unwrap())),
         Kind::Connection => Record::Connection(Arc::new(serde_json::from_value(v).unwrap())),
+        Kind::Environment => Record::Environment(Arc::new(serde_json::from_value(v).unwrap())),
+        Kind::Technology => Record::Technology(Arc::new(serde_json::from_value(v).unwrap())),
+        Kind::Diagram => Record::Diagram(Arc::new(serde_json::from_value(v).unwrap())),
         _ => Record::Decision(Arc::new(serde_json::from_value(v).unwrap())),
     };
     Command::Put { record }
@@ -52,7 +55,87 @@ impl Ids {
     }
 }
 
-const NOTE: &str = "Start here\n1. Double-click Store to go inside\n2. Flows, up there: play \"Buy something\"\n3. Proposals: look at \"Gift cards\", and merge it\n4. History: compare with \"At launch\"\n5. Change whatever you like. It's yours";
+/// Has a new diagram with all that belongs on it.
+fn full(m: &Model, before: &[Command], v: Value) -> Vec<Command> {
+    let new = put(Kind::Diagram, v.clone());
+    let after = tried(m, &[before, &[new.clone()]].concat(), 0).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut out = vec![new];
+    out.extend(filled(&after, &after.diagrams[v["id"].as_str().unwrap()], &mut new_id));
+    out.extend(refit(&tried(m, &[before, &out].concat(), 0).unwrap()));
+    out
+}
+
+/// What kinds of apps there are, where they run, what the price check is made of, and all of it at once.
+fn deeper(i: &mut Ids, m: &Model) -> Vec<(&'static str, Vec<Command>)> {
+    let kinds = [
+        ("front", "web-app"), ("desk", "web-app"), ("ordering", "service"), ("catalogue", "service"), ("intake", "service"), ("stock", "service"), ("handheld", "mobile-app"),
+        ("catalogue-db", "database"), ("order-db", "database"), ("stock-db", "database"), ("goods", "search"), ("events", "topic"),
+    ];
+    let mut all = vec![("Say what kinds of apps these are", kinds.iter().map(|(o, s)| patch(Kind::Object, &i.of(o), json!({ "subtype": s }))).collect())];
+
+    // where it runs
+    let mut now = vec![
+        put(Kind::Technology, json!({ "id": i.of("tech-kubernetes"), "name": "Kubernetes", "icon": "kubernetes" })),
+        put(Kind::Technology, json!({ "id": i.of("tech-docker"), "name": "Docker", "icon": "docker" })),
+        put(Kind::Environment, json!({ "id": i.of("live"), "name": "Live", "color": "#2f9e44", "description": "What customers use." })),
+        put(Kind::Environment, json!({ "id": i.of("staging"), "name": "Staging", "color": "#1971c2", "order": 1.0, "description": "Every change is here for a day before it goes live." })),
+    ];
+    let mut node = |i: &mut Ids, id: &str, name: &str, kind: &str, subtype: &str, parent: &str, place: &str, tech: Option<&str>, count: Option<u32>| {
+        let tech: Vec<Id> = tech.iter().map(|t| i.of(t)).collect();
+        now.push(put(Kind::Object, json!({ "id": i.of(id), "name": name, "kind": kind, "subtype": subtype, "parent": i.of(parent), "domain": i.of(place), "technologies": tech, "count": count })));
+    };
+    node(i, "frankfurt", "Frankfurt", "node", "region", "live", "live", None, None);
+    node(i, "door", "Front door", "infrastructure", "load-balancer", "frankfurt", "live", None, None);
+    node(i, "shop-cluster", "Shop cluster", "node", "cluster", "frankfurt", "live", Some("tech-kubernetes"), None);
+    node(i, "data-server", "Data server", "node", "server", "frankfurt", "live", None, Some(2));
+    node(i, "warehouse-server", "Warehouse server", "node", "server", "live", "live", None, None);
+    node(i, "handhelds", "Handhelds", "node", "other", "live", "live", None, Some(12));
+    node(i, "test-server", "Test server", "node", "server", "staging", "staging", None, None);
+    node(i, "test-containers", "Containers", "node", "container-runtime", "test-server", "staging", Some("tech-docker"), None);
+    let runs = [
+        ("front", "shop-cluster", 3), ("ordering", "shop-cluster", 3), ("catalogue", "shop-cluster", 2), ("desk", "shop-cluster", 1), ("order-db", "data-server", 1), ("catalogue-db", "data-server", 1),
+        ("goods", "data-server", 1), ("events", "data-server", 1), ("intake", "warehouse-server", 1), ("stock", "warehouse-server", 1), ("stock-db", "warehouse-server", 1), ("handheld", "handhelds", 1),
+        ("front", "test-containers", 1), ("ordering", "test-containers", 1), ("catalogue", "test-containers", 1), ("order-db", "test-server", 1), ("catalogue-db", "test-server", 1), ("events", "test-server", 1),
+    ];
+    for (of, on, count) in runs {
+        let place = if on.starts_with("test") { "staging" } else { "live" };
+        let count = Some(count).filter(|c| *c > 1);
+        now.push(put(Kind::Object, json!({ "id": i.of(&format!("{of}-{place}")), "name": m.objects[&i.of(of)].name, "kind": "instance", "of": i.of(of), "parent": i.of(on), "domain": i.of(place), "count": count })));
+    }
+    now.push(put(Kind::Connection, json!({ "id": i.of("lets-in"), "name": "Passes requests on", "from": i.of("door"), "to": i.of("front-live") })));
+    let live = full(m, &now, json!({ "id": i.of("d-live"), "name": "The store, live", "level": "deployment", "scope": i.of("store"), "environment": i.of("live"), "order": 1.0 }));
+    let staging = full(m, &now, json!({ "id": i.of("d-staging"), "name": "The store on staging", "level": "deployment", "scope": i.of("store"), "environment": i.of("staging"), "order": 2.0 }));
+    now.extend(live.into_iter().chain(staging));
+    all.push(("Say where the store runs", now));
+
+    // the code of one component
+    let mut now = vec![];
+    let code = [
+        ("k-check", "PriceCheck", "class", "Adds a basket up, and refuses one that changed", "PriceCheck.kt", 14), ("k-list", "PriceList", "interface", "What goods cost right now", "PriceList.kt", 6),
+        ("k-stored", "StoredPrices", "class", "Reads prices once a minute", "StoredPrices.kt", 11), ("k-discount", "Discount", "enum", "None, some percent, or a fixed amount", "Discount.kt", 3),
+        ("k-total", "total", "function", "All lines, less the discount", "PriceCheck.kt", 58), ("k-line", "BasketLine", "struct", "Goods and how many of them", "Basket.kt", 9),
+    ];
+    for (id, name, subtype, caption, file, line) in code {
+        let link = json!({ "id": new_id(), "name": format!("{file}:{line}"), "url": format!("./orders/src/prices/{file}") });
+        now.push(put(Kind::Object, json!({ "id": i.of(id), "name": name, "kind": "code", "subtype": subtype, "caption": caption, "parent": i.of("prices"), "domain": i.of("selling"), "technologies": [i.of("tech-kotlin")], "links": [link] })));
+    }
+    for (id, a, b, name) in [("k1", "k-check", "k-list", "Asks for prices"), ("k2", "k-stored", "k-list", "Implements"), ("k3", "k-check", "k-total", "Calls"), ("k4", "k-total", "k-line", "Adds up"), ("k5", "k-total", "k-discount", "Takes off")] {
+        now.push(put(Kind::Connection, json!({ "id": i.of(id), "name": name, "from": i.of(a), "to": i.of(b) })));
+    }
+    let d = full(m, &now, json!({ "id": i.of("d-code"), "name": "Code of the price check", "level": "code", "scope": i.of("prices") }));
+    now.extend(d);
+    all.push(("Show the code of the price check", now));
+
+    // and all of it at once
+    let id = i.of("d-landscape");
+    let mut now = full(m, &[], json!({ "id": id, "name": "Everything we have", "level": "landscape", "scope": m.landscape.id }));
+    let after = tried(m, &now, 0).unwrap();
+    now.push(patch(Kind::Diagram, &id, json!({ "key": view::key_place(&after.diagrams[&id]) })));
+    all.push(("Draw the whole landscape", now));
+    all
+}
+
+const NOTE: &str = "Start here\n1. Double-click Store to go inside\n2. Flows, up there: play \"Buy something\"\n3. Proposals: look at \"Gift cards\", and merge it\n4. History: compare with \"At launch\"\n5. Environments: see what runs where\n6. Change whatever you like. It's yours";
 
 fn made() -> Project {
     let store = TEMPLATES.iter().find(|t| t.key == "commerce").unwrap().project();
@@ -71,7 +154,8 @@ fn made() -> Project {
     i.0.insert("d-context".into(), first.clone());
     Arc::make_mut(&mut p.model.landscape).description = "Begin here. A store that has been worked on for months: with versions to compare, a proposal and decisions.".into();
     let d = Arc::make_mut(p.model.diagrams.get_mut(&first).unwrap());
-    d.drawing = serde_json::from_value(json!([{ "id": new_id(), "type": "text", "x": 60.0, "y": 720.0, "width": 430.0, "height": 150.0, "text": NOTE, "originalText": NOTE, "fontSize": 20, "fontFamily": 5, "textAlign": "left", "verticalAlign": "top", "strokeColor": "#1971c2", "lineHeight": 1.25, "autoResize": true }])).unwrap();
+    d.drawing = serde_json::from_value(json!([{ "id": new_id(), "type": "text", "x": 60.0, "y": 720.0, "width": 430.0, "height": 175.0, "text": NOTE, "originalText": NOTE, "fontSize": 20, "fontFamily": 5, "textAlign": "left", "verticalAlign": "top", "strokeColor": "#1971c2", "lineHeight": 1.25, "autoResize": true }])).unwrap();
+    let more = deeper(&mut i, &p.model);
     let mut s = Session::new(p);
     // versions, proposals and notes of the journal are always of now, so it's written down when they were to be
     let mut when: Vec<i64> = vec![];
@@ -93,6 +177,9 @@ fn made() -> Project {
     ]));
     let about = "Turns a basket into an order, and is the only one that knows what an order costs.\n\n## What it promises\n\n- An order is only accepted once its payment is\n- Goods are held for 15 minutes until then\n- Every paid order is told exactly once\n\n## If it's down\n\nCustomers can look around, but not buy. The warehouse goes on with what it has. Call the **Orders** team, day and night.";
     go(41, "Ann", change("Describe the order service", vec![patch(Kind::Object, &i.of("ordering"), json!({ "description": about }))]));
+    for (days, (label, commands)) in [38, 37, 36, 35].into_iter().zip(more) {
+        go(days, "Ann", change(label, commands));
+    }
     go(33, "Ben", change("The carrier prints labels by itself", vec![patch(Kind::Object, &i.of("labels"), json!({ "status": "deprecated", "description": "The carrier prints labels when it picks parcels up from autumn on. Then this goes." }))]));
     go(30, "Ann", Deed::KeepVersion { id: Some(new_id()), name: "Before the spring sale".into(), notes: "Recommendations are planned, and the label printer is on its way out.".into() });
     let day = |n: i64| chrono::DateTime::from_timestamp_millis(THEN - n * DAY).unwrap().format("%Y-%m-%d").to_string();
@@ -144,7 +231,8 @@ fn made() -> Project {
 /// All that can be referred to, by a name that stays when ids are renewed: what it's called, and where it is.
 fn named(m: &Model) -> Vec<(String, Id)> {
     let mut out: Vec<(String, Id)> = vec![];
-    let name = |o: &Id| m.objects.get(o).map(|o| format!("{:?} {} {}", o.kind, o.name, m.domains[&o.domain].name)).unwrap_or_default();
+    let name = |o: &Id| m.objects.get(o).map(|o| format!("{:?} {} {}", o.kind, o.name, m.place_name(&o.domain))).unwrap_or_default();
+    out.extend(m.environments.values().map(|e| (format!("environment {}", e.name), e.id.clone())));
     out.extend(m.domains.values().map(|d| (format!("domain {}", d.name), d.id.clone())));
     out.extend(m.objects.keys().map(|o| (format!("object {}", name(o)), o.clone())));
     let line = |c: &Connection| format!("{} from {} to {}", c.name, name(&c.from), name(&c.to));
@@ -176,7 +264,11 @@ fn it_has_something_of_everything() {
     }
     let p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert!(p.model.problems().is_empty() && p.dangling().is_empty(), "{:?} {:?}", p.model.problems(), p.dangling());
-    assert_eq!([p.versions.len(), p.drafts.len(), p.model.decisions.len(), p.model.flows.len(), p.model.diagrams.len()], [2, 1, 2, 2, 4]);
+    assert_eq!([p.versions.len(), p.drafts.len(), p.model.decisions.len(), p.model.flows.len(), p.model.diagrams.len()], [2, 1, 2, 2, 8]);
+    assert_eq!(p.model.environments.len(), 2);
+    for l in [Level::Landscape, Level::Context, Level::App, Level::Component, Level::Code, Level::Deployment] {
+        assert!(p.model.diagrams.values().any(|d| d.level == l && !d.placements.is_empty()), "{l:?}");
+    }
     for s in [Status::Live, Status::Future, Status::Deprecated] {
         assert!(p.model.objects.values().any(|o| o.status == s), "{s:?}");
     }
@@ -206,6 +298,26 @@ fn each_is_ones_own_and_of_today() {
     // and it stays whole when it's saved
     let again = Session::read(&a.to_file()).unwrap();
     assert_eq!((again.project().versions.len(), again.project().drafts.len()), (2, 1));
+}
+
+/// What C4 has besides systems, apps and components.
+#[test]
+fn it_shows_all_of_c4() {
+    for dark in [false, true] {
+        let mut h = start_in(None, None);
+        push(&mut h, "Architecture examples");
+        h.run_steps(20);
+        push(&mut h, "Online store, to explore");
+        h.run_steps(5);
+        h.state_mut().prefs.dark = dark;
+        let name = |n: &str| format!("{n}{}", if dark { "-dark" } else { "" });
+        for (d, n) in [("Everything we have", "600-a-landscape-diagram"), ("The store, live", "601-a-deployment-diagram"), ("The store on staging", "602-the-same-on-staging"), ("Code of the price check", "603-code"), ("Inside the store", "604-kinds-of-apps")] {
+            show(&mut h, d);
+            h.state_mut().canvas.reset();
+            h.run_steps(6);
+            shot(&mut h, &name(n));
+        }
+    }
 }
 
 /// As somebody does it who has just got the app.

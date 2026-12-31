@@ -638,7 +638,7 @@ impl App {
         if self.tool == Tool::Select && !self.canvas.busy() {
             use crate::architecture::view::Part;
             match self.selected_part() {
-                Some(Part::Node { .. }) if self.goes_somewhere() => {
+                Some(Part::Node { .. }) if self.selected_object().is_some_and(|o| self.goes_in(&o.id)) => {
                     return one("arch.object_hint", "Double-click to go into it, or press {shortcut} to rename it", "Enter");
                 }
                 Some(Part::Node { .. }) => return one("arch.leaf_hint", "Double-click or press {shortcut} to rename it", "Enter"),
@@ -1785,10 +1785,12 @@ impl App {
     fn show_entries(&self, ui: &mut Ui, groups: &[Vec<Entry>]) -> Option<Do> {
         ui.set_width(menu_width(ui, groups.iter().flatten().map(|e| (&e.label[..], &e.keys[..]))));
         ui.spacing_mut().item_spacing.y = 1.0;
-        // in a low window it scrolls, below the title bar
-        let height = ui.ctx().content_rect().height() - 56.0;
-        ui.set_max_height(height);
-        egui::ScrollArea::vertical().max_height(height).show(ui, |ui| self.entry_rows(ui, groups)).inner
+        // in a low window it scrolls, below the title bar. What's above it already stays there
+        let height = ui.ctx().content_rect().height() - 56.0 - ui.min_rect().height();
+        ui.scope(|ui| {
+            ui.set_max_height(height);
+            egui::ScrollArea::vertical().max_height(height).show(ui, |ui| self.entry_rows(ui, groups)).inner
+        }).inner
     }
 
     fn entry_rows(&self, ui: &mut Ui, groups: &[Vec<Entry>]) -> Option<Do> {

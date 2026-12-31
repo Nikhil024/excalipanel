@@ -634,7 +634,11 @@ pub fn kind_of(s: &str) -> Option<ObjectKind> {
         "app" | "container" | "application" | "service" => ObjectKind::App,
         "store" | "database" | "queue" => ObjectKind::Store,
         "component" => ObjectKind::Component,
+        "code" | "class" | "code element" => ObjectKind::Code,
         "group" => ObjectKind::Group,
+        "node" | "deployment node" => ObjectKind::Node,
+        "infrastructure" | "infrastructure node" => ObjectKind::Infrastructure,
+        "instance" => ObjectKind::Instance,
         _ => return None,
     })
 }

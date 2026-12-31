@@ -144,6 +144,8 @@ pub struct Canvas {
     pub top: f32,
     /// How high the toolbar is if it lies over the canvas, with the space above it.
     pub bar: f32,
+    /// How much of the canvas below that is taken by what's at the top of a diagram.
+    pub head: f32,
     /// And the panel at the other side.
     pub right: f32,
     pub gesture: Gesture,
@@ -206,6 +208,7 @@ impl Default for Canvas {
             left: 0.0,
             top: 0.0,
             bar: 0.0,
+            head: 0.0,
             right: 0.0,
             gesture: Gesture::None,
             before: Default::default(),
@@ -254,7 +257,7 @@ impl Canvas {
 
     /// One in the same place, with nothing on it.
     fn successor(&self) -> Self {
-        Canvas { rect: self.rect, left: self.left, top: self.top, bar: self.bar, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
+        Canvas { rect: self.rect, left: self.left, top: self.top, bar: self.bar, head: self.head, right: self.right, pointer: self.pointer, time: self.time, ..Default::default() }
     }
 
     /// Has everything be drawn again.
@@ -265,7 +268,7 @@ impl Canvas {
     /// Comes in the place of another drawing's canvas.
     pub fn take_over(&mut self, other: &mut Canvas) {
         (self.rect, self.left, self.top, self.right) = (other.rect, other.left, other.top, other.right);
-        (self.bar, self.pointer, self.time) = (other.bar, other.pointer, other.time);
+        (self.bar, self.head, self.pointer, self.time) = (other.bar, other.head, other.pointer, other.time);
         // they'd take up memory for nothing
         other.cache.clear();
         other.images.drop_unused();
@@ -349,7 +352,7 @@ impl Canvas {
     }
     pub fn fit(&mut self, b: Bounds) {
         // next to the toolbar, below the tabs and the hint, and above what's at the bottom
-        let (left, top) = (self.left as f64 + 24.0, (crate::ui::TOP + self.bar) as f64 + 40.0);
+        let (left, top) = (self.left as f64 + 24.0, (crate::ui::TOP + self.bar) as f64 + self.head.max(40.0) as f64);
         let (w, h) = (self.rect.width() as f64 - left - self.right as f64 - 24.0, self.rect.height() as f64 - top - 68.0);
         let zoom = (w / b.width().max(1.0)).min(h / b.height().max(1.0));
         self.zoom = zoom.clamp(MIN_ZOOM, 1.0);
@@ -2646,7 +2649,7 @@ impl App {
             _ => {}
         }
 
-        let shown = self.arch.is_none() || self.diagram().is_some() && self.architecture.chooser.is_none();
+        let shown = self.arch.is_none() || self.diagram().is_some() && self.architecture.chooser.is_none() && !self.offers_to_fill();
         if self.ed.elements().is_empty() && shown && !self.canvas.busy() && !self.prefs.zen && !self.view {
             let c = self.canvas.rect.center();
             let grey = Color32::from_gray(if self.prefs.dark { 110 } else { 160 });

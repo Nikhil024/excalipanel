@@ -11,7 +11,13 @@ use std::sync::Arc;
 
 pub enum ArchitectureDialog {
     NewProject { landscape: String, domain: String, diagram: String, fresh: bool },
-    NewDiagram { scope: Id, inside: String, level: Level, name: String, fresh: bool, problem: Option<String> },
+    /// With the levels that it can have there, and for a deployment diagram the environment, or the name of a new one.
+    NewDiagram { scope: Id, inside: String, level: Level, levels: Vec<Level>, environment: Option<Id>, place: String, name: String, fresh: bool, problem: Option<String> },
+    NewEnvironment(super::NewEnvironment),
+    /// On which node of an environment something is to run.
+    NewInstance { of: Id, environment: Id, node: Option<Id> },
+    /// Where the code of something is.
+    Source { of: Id, path: String, line: String, fresh: bool },
     NewDomain { name: String, fresh: bool, problem: Option<String> },
     /// A group of diagrams, with one to put in it.
     NewGroup { scope: Id, with: Option<Id>, name: String, fresh: bool, problem: Option<String> },
@@ -45,7 +51,14 @@ pub enum ArchitectureDialog {
 }
 
 pub fn level_word(l: Level) -> &'static str {
+    let c4 = super::c4::words() == crate::architecture::Words::C4;
     match l {
+        Level::Landscape if c4 => t("arch.c4_landscape_diagram", "System landscape diagram"),
+        Level::Context if c4 => t("arch.c4_context_diagram", "System context diagram"),
+        Level::App if c4 => t("arch.c4_container_diagram", "Container diagram"),
+        Level::Landscape => t("arch.landscape_diagram", "Landscape diagram"),
+        Level::Code => t("arch.code_diagram", "Code diagram"),
+        Level::Deployment => t("arch.deployment_diagram", "Deployment diagram"),
         Level::Context => t("arch.context_diagram", "Context diagram"),
         Level::App => t("arch.app_diagram", "App diagram"),
         Level::Component => t("arch.component_diagram", "Component diagram"),
@@ -73,6 +86,11 @@ pub(super) fn consequences(m: &Model, set: &ChangeSet, asked: &[Id], changed: &s
     };
     for c in set.changes.iter().filter(|c| !asked.contains(&c.id)) {
         match (&c.before, &c.after) {
+            (Some(Record::Object(o)), None) if o.kind == crate::architecture::ObjectKind::Instance => {
+                note(t("arch.goes_instances", "Where it runs"), format!("{}: {}", m.place_name(&o.domain), m.path_of(&o.id)))
+            }
+            // it only has the name of something else
+            (Some(Record::Object(a)), Some(Record::Object(b))) if a.kind == crate::architecture::ObjectKind::Instance && (Object { name: b.name.clone(), ..(**a).clone() }) == **b => {}
             (Some(Record::Object(o)), None) if o.kind != crate::architecture::ObjectKind::Root => {
                 note(t("arch.goes_objects", "Objects inside it"), format!("{} ({})", o.name, kind_word(o.kind).to_lowercase()))
             }
@@ -125,9 +143,15 @@ impl App {
 
     /// Asks what a new diagram in an object is called. It's only made once that's answered.
     pub fn ask_new_diagram(&mut self, scope: &Object, level: Level) {
-        let domain = self.session().and_then(|s| s.model().domains.values().find(|d| d.root == scope.id).map(|d| d.name.clone()));
-        let inside = domain.unwrap_or_else(|| scope.name.clone());
-        let d = ArchitectureDialog::NewDiagram { scope: scope.id.clone(), name: inside.clone(), inside, level, fresh: true, problem: None };
+        let inside = self.session().map(|s| s.model().scope_name(&scope.id)).unwrap_or_default();
+        self.ask_diagram_of(&scope.id, inside, level, scope.kind.levels().to_vec());
+    }
+
+    pub(super) fn ask_diagram_of(&mut self, scope: &str, inside: String, level: Level, levels: Vec<Level>) {
+        // the only one there is needn't be chosen
+        let environment = self.session().and_then(|s| super::c4::only(&s.model().environments_in_order())).map(|e| e.id.clone());
+        let place = t("arch.live", "Live").to_string();
+        let d = ArchitectureDialog::NewDiagram { scope: scope.into(), name: inside.clone(), inside, level, levels, environment, place, fresh: true, problem: None };
         self.dialog = Some(Dialog::Architecture(d));
     }
 
@@ -274,10 +298,36 @@ impl App {
                 });
                 keep
             }
-            ArchitectureDialog::NewDiagram { scope, inside, level, name, fresh, problem } => {
+            ArchitectureDialog::NewEnvironment(n) => self.environment_dialog(ui, n),
+            ArchitectureDialog::NewInstance { of, environment, node } => self.instance_dialog(ui, of, environment, node),
+            ArchitectureDialog::Source { of, path, line, fresh } => self.source_dialog(ui, of, path, line, fresh),
+            ArchitectureDialog::NewDiagram { scope, inside, level, levels, environment, place, name, fresh, problem } => {
                 ui.set_width(360.0);
                 ui.heading(fill("arch.new_diagram_in", "New diagram of {name}", &[("name", inside)]));
-                ui.label(RichText::new(level_word(*level)).weak());
+                if levels.len() > 1 {
+                    let all: Vec<(Level, String)> = levels.iter().map(|l| (*l, level_word(*l).to_string())).collect();
+                    super::inspector::head(ui, t("arch.kind_of_diagram", "Kind of diagram"));
+                    if let Some(l) = super::inspector::pick(ui, "level", t("arch.kind_of_diagram", "Kind of diagram"), level, &all) {
+                        (*level, *problem) = (l, None);
+                    }
+                } else {
+                    ui.label(RichText::new(level_word(*level)).weak());
+                }
+                if *level == Level::Deployment {
+                    let all = self.session().map(|s| s.model().environments_in_order()).unwrap_or_default();
+                    if all.is_empty() {
+                        field(ui, t("arch.new_environment", "New environment"), place, None);
+                    } else {
+                        let mut list: Vec<(Option<Id>, String)> = all.iter().map(|e| (Some(e.id.clone()), visual(&e.name))).collect();
+                        if environment.is_none() {
+                            list.insert(0, (None, t("arch.choose_one", "Choose one").into()));
+                        }
+                        super::inspector::head(ui, t("arch.environment", "Environment"));
+                        if let Some(e) = super::inspector::pick(ui, "environment", t("arch.environment", "Environment"), environment, &list) {
+                            (*environment, *problem) = (e, None);
+                        }
+                    }
+                }
                 let edit = field(ui, t("arch.name", "Name"), name, Some(fresh));
                 if let Some(p) = problem {
                     ui.colored_label(bad(ui), visual(p));
@@ -294,8 +344,18 @@ impl App {
                         });
                         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
                         let label = format!("Add diagram {name}");
-                        let d = Diagram { id: id.clone(), name, level: *level, scope: scope.clone(), order, created: time, updated: time, ..Default::default() };
-                        let commands = vec![Command::Put { record: Record::Diagram(Arc::new(d)) }];
+                        let mut commands = vec![];
+                        let shows = if *level != Level::Deployment {
+                            None
+                        } else if self.session().is_some_and(|s| s.model().environments.is_empty()) {
+                            let (e, c) = self.environment_made(&place.split_whitespace().collect::<Vec<_>>().join(" "));
+                            commands.push(c);
+                            Some(e)
+                        } else {
+                            environment.clone()
+                        };
+                        let d = Diagram { id: id.clone(), name, level: *level, scope: scope.clone(), environment: shows, order, created: time, updated: time, ..Default::default() };
+                        commands.push(Command::Put { record: Record::Diagram(Arc::new(d)) });
                         match self.session().and_then(|s| would(s.model(), &commands, time).err()) {
                             Some(e) => (*problem, *fresh) = (Some(e.message), true),
                             None => {
@@ -347,6 +407,10 @@ impl App {
                     }
                     None if *kind == Kind::Domain => {
                         wrapped(ui, &fill_plain("arch.delete_domain", "The domain “{name}” is deleted with all that's in it.", &[("name", name)]), |t| t);
+                        consequence_list(ui, gone);
+                    }
+                    None if *kind == Kind::Environment => {
+                        wrapped(ui, &fill_plain("arch.delete_environment", "The environment “{name}” is deleted with all its nodes and what runs on them. The apps themselves stay.", &[("name", name)]), |t| t);
                         consequence_list(ui, gone);
                     }
                     None if *kind == Kind::DiagramGroup || *kind == Kind::Diagram => {

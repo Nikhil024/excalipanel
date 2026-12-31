@@ -671,9 +671,11 @@ impl App {
         if !self.view && item(ui, t("arch.duplicate", "Duplicate"), "") {
             self.duplicate_flow(&f.id);
         }
+        self.told_entries(ui, &f.id);
         type Write = fn(&Model, &Flow) -> String;
-        let all: [(&str, Write); 3] = [
+        let all: [(&str, Write); 4] = [
             (t("arch.copy_text", "Copy as text"), flow_text::outline),
+            (t("arch.copy_c4_mermaid", "Copy as Mermaid C4Dynamic"), crate::architecture::mermaid_dynamic),
             (t("arch.copy_mermaid", "Copy as Mermaid"), flow_text::mermaid),
             (t("arch.copy_plantuml", "Copy as PlantUML"), flow_text::plantuml),
         ];

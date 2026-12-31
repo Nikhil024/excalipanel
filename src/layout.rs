@@ -24,6 +24,8 @@ pub struct Layout {
     pub centers: Vec<Pt>,
     /// Where each line bends, from its first box to its second.
     pub bends: Vec<Vec<Pt>>,
+    /// The middle of what's written on each line, if anything is.
+    pub labels: Vec<Option<Pt>>,
 }
 
 /// What's to be arranged.
@@ -81,10 +83,11 @@ pub fn layered(plan: &Plan) -> Layout {
     let plan = &Plan { sizes: &sizes, labels: &labels, ..*plan };
     let mut centers = vec![[0.0, 0.0]; sizes.len()];
     let mut bends = vec![vec![]; edges.len()];
+    let mut written = vec![None; edges.len()];
     let mut placed = vec![];
     for part in parts(sizes.len(), edges) {
         let own: Vec<usize> = (0..edges.len()).filter(|e| part.contains(&edges[*e].0) && edges[*e].0 != edges[*e].1).collect();
-        let b = place(&part, &own, plan, &mut centers, &mut bends);
+        let b = place(&part, &own, plan, &mut centers, &mut bends, &mut written);
         placed.push((part, own, b));
     }
     // next to each other, in several rows when that would get very wide
@@ -98,7 +101,7 @@ pub fn layered(plan: &Plan) -> Layout {
         }
         let d = [at[0] - b.x1, at[1] - b.y1];
         part.iter().for_each(|i| centers[*i] = add(centers[*i], d));
-        own.iter().for_each(|e| bends[*e].iter_mut().for_each(|p| *p = add(*p, d)));
+        own.iter().for_each(|e| bends[*e].iter_mut().chain(&mut written[*e]).for_each(|p| *p = add(*p, d)));
         at[0] += b.width() + 60.0;
         below = f64::max(below, at[1] + b.height());
     }
@@ -111,8 +114,8 @@ pub fn layered(plan: &Plan) -> Layout {
         }
     };
     centers.iter_mut().for_each(turn);
-    bends.iter_mut().flatten().for_each(turn);
-    Layout { centers, bends }
+    bends.iter_mut().flatten().chain(written.iter_mut().flatten()).for_each(turn);
+    Layout { centers, bends, labels: written }
 }
 
 /// The boxes that are connected with each other.
@@ -139,8 +142,9 @@ fn place(
     plan: &Plan,
     centers: &mut [Pt],
     bends: &mut [Vec<Pt>],
+    labels: &mut [Option<Pt>],
 ) -> Bounds {
-    let Plan { sizes, edges, labels, .. } = *plan;
+    let Plan { sizes, edges, .. } = *plan;
     // lines that go back to where they came from count the other way around
     let n = part.len();
     let at = |i: usize| part.iter().position(|p| *p == i).expect("in this part");
@@ -149,7 +153,7 @@ fn place(
     let down: Vec<(usize, usize)> = lines.iter().zip(&back).map(|(l, b)| if *b { (l.1, l.0) } else { *l }).collect();
     let pin = |i: usize| plan.pins.get(part[i]).copied().flatten();
     // what's written on lines gets a layer of its own in between
-    let written = |k: usize| labels.get(own[k]).copied().unwrap_or_default();
+    let written = |k: usize| plan.labels.get(own[k]).copied().unwrap_or_default();
     let step = if (0..own.len()).any(|k| written(k)[0] > 0.0) { 2 } else { 1 };
     let gap = plan.gap / step as f64;
     let mut layer = vec![0usize; n];
@@ -213,10 +217,8 @@ fn place(
         };
         links.iter().enumerate().map(|(k, l)| links[k + 1..].iter().filter(|m| crosses(l, m)).count()).sum::<usize>()
     };
-    let mut best = (crossings(&rows), rows.clone());
-    for round in 0..12 {
-        let up = round % 2 == 0;
-        let order: Vec<usize> = if up { (1..count).collect() } else { (0..count.saturating_sub(1)).rev().collect() };
+    let sweep = |rows: &mut [Vec<usize>], up: bool, from: usize| {
+        let order: Vec<usize> = if up { (from.max(1)..count).collect() } else { (0..from.min(count.saturating_sub(1))).rev().collect() };
         for r in order {
             let other = if up { &rows[r - 1] } else { &rows[r + 1] };
             let key = |i: usize, k: usize| {
@@ -231,9 +233,31 @@ fn place(
             sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
             rows[r] = sorted.into_iter().map(|s| s.1).collect();
         }
+    };
+    let mut best = (crossings(&rows), rows.clone());
+    for round in 0..12 {
+        let up = round % 2 == 0;
+        sweep(&mut rows, up, if up { 0 } else { count });
         let c = crossings(&rows);
         if c < best.0 {
             best = (c, rows.clone());
+        }
+    }
+    // two that are the wrong way around keep everything above and below them so. Only for as many lines as one could follow anyhow
+    let mut better = links.len() <= 200;
+    while better && best.0 > 0 {
+        better = false;
+        for r in 0..count {
+            for k in 1..best.1[r].len() {
+                let mut rows = best.1.clone();
+                rows[r].swap(k - 1, k);
+                sweep(&mut rows, true, r + 1);
+                sweep(&mut rows, false, r);
+                let c = crossings(&rows);
+                if c < best.0 {
+                    (best, better) = ((c, rows), true);
+                }
+            }
         }
     }
     let rows = best.1;
@@ -293,6 +317,7 @@ fn place(
         if let Some(i) = chain.iter().find(|i| **i >= n && tall[**i] > 0.0) {
             let half = [width[*i] / 2.0 - 12.0, tall[*i] / 2.0 - 12.0].map(|h: f64| h.max(1.0));
             written_at.push(k);
+            labels[own[k]] = Some([x[*i], y(*i)]);
             inner.push(Bounds::from_corners(sub([x[*i], y(*i)], half), add([x[*i], y(*i)], half)));
         }
     }
