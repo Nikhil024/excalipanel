@@ -351,6 +351,45 @@ impl App {
         }
     }
 
+    /// How many comments are open on the diagram, with a list of them.
+    pub(super) fn open_comments_button(&mut self, ui: &mut Ui, diagram: &str) {
+        let (Some(x), Some(draft)) = (self.talk(), self.talked_about()) else { return };
+        let mut all: Vec<Thread> = x.threads.values().filter(|t| t.resolved.is_none() && t.anchor.diagram == diagram && t.anchor.draft == draft).cloned().collect();
+        if all.is_empty() {
+            return;
+        }
+        all.sort_by_key(|t| (std::cmp::Reverse(t.pinned), std::cmp::Reverse(t.last()), t.id.clone()));
+        let n = all.len().to_string();
+        let label = if all.len() == 1 { t("arch.one_open_here", "1 open comment on this diagram").into() } else { fill("arch.n_open_here", "{n} open comments on this diagram", &[("n", &n)]) };
+        let (r, resp) = ui.allocate_exact_size(vec2(22.0 + 7.0 * n.len() as f32, 28.0), Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+        let v = ui.visuals();
+        let ink = accent(v.dark_mode);
+        let round = Rect::from_center_size(r.center(), vec2(r.width() - 2.0, 18.0));
+        ui.painter().rect(round, 9.0, if resp.hovered() || resp.has_focus() { v.widgets.active.bg_fill } else { v.panel_fill }, egui::Stroke::new(1.2, ink), egui::StrokeKind::Inside);
+        ui.painter().text(round.center(), Align2::CENTER_CENTER, &n, FontId::proportional(12.0), ink);
+        let resp = resp.on_hover_text(&label);
+        let mut to = None;
+        egui::Popup::menu(&resp).show(|ui| {
+            ui.set_width(320.0);
+            ui.label(RichText::new(&label).size(12.5).strong());
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for th in &all {
+                    let text = th.messages.first().map(|m| with_names(&m.text, |u| th.people.get(u).cloned())).unwrap_or_default().replace('\n', " ");
+                    let by = th.messages.first().map(|m| m.name.clone()).unwrap_or_default();
+                    let about = format!("{}  ·  {by}  ·  {}", th.about, super::overview::ago(th.last()));
+                    if row(ui, category_icon(th.category), category_color(th.category), &text, &about, false, th.pinned).clicked() {
+                        to = Some(th.id.clone());
+                        ui.close();
+                    }
+                }
+            });
+        });
+        if let Some(id) = to {
+            self.show_thread(&ui.ctx().clone(), &id);
+        }
+    }
+
     // --------------------------------------------------------------------- on a diagram
 
     pub(super) fn show_comments(&mut self, ctx: &Context) {
@@ -391,7 +430,9 @@ impl App {
             if on {
                 beside = Some(at);
             }
-            if resp.clicked() {
+            // what's pinned is to be read without a click
+            let told = th.pinned && !on && held.is_none() && pinned_text(ctx, th, at, seen);
+            if resp.clicked() || told {
                 let c = &mut self.architecture.comments;
                 (c.open, c.new, c.placing, c.problem) = (if on { None } else { Some(th.id.clone()) }, None, false, None);
                 self.note_seen(ctx, Some(&th.id));
@@ -870,6 +911,33 @@ fn marker(ctx: &Context, th: &Thread, at: Pos2, on: bool) -> egui::Response {
         }
         resp
     }).inner
+}
+
+/// The text of a pinned one, next to its marker. Tells whether it was clicked.
+fn pinned_text(ctx: &Context, th: &Thread, at: Pos2, seen: Rect) -> bool {
+    const WIDE: f32 = 190.0;
+    let text = th.messages.first().map(|m| with_names(&m.text, |u| th.people.get(u).cloned())).unwrap_or_default();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return false;
+    }
+    let area = egui::Area::new(egui::Id::unique(("pinned text", &th.id))).order(egui::Order::Middle).constrain(false);
+    // at the other side of the marker if there's no room at the right
+    let right = at.x + 32.0 + WIDE + 16.0 < seen.right();
+    let area = area.fixed_pos(at + vec2(if right { 32.0 } else { -6.0 }, -30.0)).pivot(if right { Align2::LEFT_TOP } else { Align2::RIGHT_TOP });
+    area.show(ctx, |ui| {
+        let v = ui.visuals().clone();
+        let mut job = egui::text::LayoutJob::simple(visual(&text), FontId::proportional(12.5), v.text_color(), WIDE);
+        job.wrap.max_rows = 4;
+        let g = ui.painter().layout_job(job);
+        let (r, resp) = ui.allocate_exact_size(g.size() + vec2(16.0, 10.0), Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, fill("arch.pinned_comment", "Pinned: {text}", &[("text", &text)])));
+        let ink = category_color(th.category);
+        ui.painter().rect(r, 6.0, v.panel_fill, egui::Stroke::new(if resp.hovered() || resp.has_focus() { 2.0 } else { 1.2 }, ink), egui::StrokeKind::Inside);
+        ui.painter().galley(r.min + vec2(8.0, 5.0), g, v.text_color());
+        resp.clicked()
+    })
+    .inner
 }
 
 fn row(ui: &mut Ui, icon: &str, ink: Color32, title: &str, about: &str, on: bool, star: bool) -> egui::Response {

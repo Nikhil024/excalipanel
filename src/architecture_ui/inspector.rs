@@ -6,12 +6,15 @@ use crate::app::App;
 use crate::architecture::view::{Part, name_id};
 use crate::architecture::{Command, Direction, EdgeView, Id, Kind, Object, ObjectKind, Route, Status, would};
 use crate::icons;
-use crate::lang::{t, visual};
+use crate::lang::{fill, t, visual};
 use crate::model::now_ms;
 use crate::ui::{bad, danger_item, icon_button};
 use egui::{RichText, Ui, vec2};
 use serde_json::{Value, json};
 use std::sync::Arc;
+
+/// A short text that's longer than this isn't one any more. How much of it is seen depends on the box.
+const CAPTION: usize = 120;
 
 /// The field that's being typed in.
 struct Typing {
@@ -143,7 +146,7 @@ pub(super) fn pick_from(
             }
             let name = text.split_whitespace().collect::<Vec<_>>().join(" ");
             if new && !name.is_empty() && !exact {
-                let make = crate::lang::fill("arch.create_this", "Create “{name}”", &[("name", &name)]);
+                let make = fill("arch.create_this", "Create “{name}”", &[("name", &name)]);
                 if ui.selectable_label(fits.is_empty(), make).clicked() || enter && fits.is_empty() {
                     out = Some(Picked::New(name));
                 }
@@ -245,6 +248,29 @@ impl App {
         if let Some(p) = wrong {
             ui.colored_label(bad(ui), RichText::new(visual(&p)).size(12.0));
         }
+    }
+
+    /// How long the short text is by now, once that's worth knowing. Longer ones are kept, and only cut on diagrams. It's at the right of the
+    /// field's name, so that nothing moves when it comes and goes.
+    fn caption_length(&self, ui: &mut Ui, id: &str, kept: &str) {
+        let typed = self.architecture.inspector.typing.as_ref().filter(|t| t.id == id && t.field == "caption");
+        let n = typed.map_or(kept, |t| &t.text).trim().chars().count();
+        let v = [("n", &*n.to_string()), ("most", &*CAPTION.to_string())];
+        let shown = self.selected_part().and_then(|p| if let Part::Node { placement, .. } = p { self.ed.get(&format!("{placement}-caption")).cloned() } else { None });
+        let cut = typed.is_none() && shown.is_some_and(|e| e.source_text().ends_with('…') && !kept.trim_end().ends_with('…'));
+        let (text, about, ink) = if n > CAPTION {
+            (fill("arch.caption_long", "Too long: {n} of {most}", &v), t("arch.caption_long_about", "That's too long for a diagram. It's kept, and cut there"), bad(ui))
+        } else if cut {
+            (t("arch.caption_cut", "Cut in this box").to_string(), t("arch.caption_cut_about", "Not all of it fits in the box on this diagram. Make that larger, or this shorter"), ui.visuals().weak_text_color())
+        } else if typed.is_some() || n > CAPTION * 3 / 4 {
+            (fill("arch.caption_length", "{n} of {most}", &v), t("arch.caption_length_about", "How many characters it has, and how many are enough for a diagram"), ui.visuals().weak_text_color())
+        } else {
+            return;
+        };
+        let row = egui::Rect::from_min_size(ui.cursor().min + vec2(0.0, 3.0), vec2(ui.available_width(), 17.0));
+        let right = egui::Layout::right_to_left(egui::Align::Center);
+        let mut at = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(right).id_salt("caption length"));
+        at.label(RichText::new(text).size(12.0).color(ink)).on_hover_text(about);
     }
 
     pub(crate) fn inspector(&mut self, ui: &mut Ui) {
@@ -357,6 +383,7 @@ impl App {
             self.text_field(ui, of, "name", &o.name, t("arch.name", "Name"), 1);
         }
         if o.kind != ObjectKind::Group {
+            self.caption_length(ui, id, &o.caption);
             self.text_field(ui, of, "caption", &o.caption, t("arch.caption", "Caption"), 2);
         }
         self.text_field(ui, of, "description", &o.description, t("arch.description", "Description"), 3);
@@ -433,7 +460,7 @@ impl App {
             // an instance has those of what it's an instance of
             let c = self.session().map(|s| s.model().counts(s.graph(), &s.model().meant(&o).id)).unwrap_or_default();
             let (direct, lower) = (c.direct.to_string(), c.lower.to_string());
-            let counts = crate::lang::fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &direct), ("lower", &lower)]);
+            let counts = fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &direct), ("lower", &lower)]);
             ui.label(RichText::new(counts).size(12.0).weak());
         }
     }

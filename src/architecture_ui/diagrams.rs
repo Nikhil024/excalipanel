@@ -304,6 +304,69 @@ impl App {
         out
     }
 
+    /// What was opened and what was changed last, to go there from the menu on a diagram. Gives the one that was chosen.
+    pub(super) fn last_diagrams(&mut self, ui: &mut Ui, here: &str) -> Option<Id> {
+        /// More than this is what the overview is for.
+        const MOST: usize = 8;
+        let m = self.session()?.model().clone();
+        let place = |d: &Diagram| if d.scope == m.landscape.id { m.landscape.name.clone() } else { m.scope_name(&d.scope) };
+        let u = self.usage();
+        let opened: Vec<_> = u.opened.last().iter().filter_map(|(id, at)| Some((m.diagrams.get(id)?.clone(), *at))).filter(|d| d.0.id != here).take(MOST).collect();
+        // whoever changed them
+        let mut changed: Vec<_> = m.diagrams.values().filter(|d| d.id != here).map(|d| (d.clone(), d.updated.max(d.created))).collect();
+        changed.sort_by_key(|d| std::cmp::Reverse(d.1));
+        changed.truncate(MOST);
+        let mut out = None;
+        ui.separator();
+        for (title, all) in [(t("arch.last_opened", "Opened last"), opened), (t("arch.last_changed", "Changed last"), changed)] {
+            ui.menu_button(title, |ui| {
+                ui.set_min_width(240.0);
+                if all.is_empty() {
+                    ui.label(RichText::new(t("arch.no_others", "No others yet")).weak());
+                }
+                for (d, at) in &all {
+                    let about = format!("{} · {}", place(d), super::overview::ago(*at));
+                    let b = egui::Button::selectable(false, visual(&d.name)).right_text(RichText::new(visual(&about)).size(11.5).weak());
+                    if ui.add(b).clicked() {
+                        out = Some(d.id.clone());
+                        ui.close();
+                    }
+                }
+            });
+        }
+        ui.separator();
+        out
+    }
+
+    /// When a diagram was changed last, and by whom if that's known.
+    pub(super) fn last_changed(&self, d: &Diagram) -> String {
+        let when = super::overview::ago(d.updated.max(d.created));
+        let journal = self.session().map(|s| &s.project().journal[..]).unwrap_or_default();
+        let by = crate::architecture::history::of(journal, Kind::Diagram, &d.id).first().map(|e| e.author.clone()).filter(|a| !a.is_empty());
+        match by {
+            Some(who) => fill("arch.changed_by", "Changed {when} by {who}", &[("when", &when), ("who", &who)]),
+            None => fill("arch.changed", "Changed {when}", &[("when", &when)]),
+        }
+    }
+
+    /// What can be done with the diagram in front as a whole. Its card has the same.
+    pub(super) fn own_entries(&mut self, ui: &mut Ui, d: &Diagram) {
+        let id = || d.id.clone();
+        let mut wanted = None;
+        if item(ui, t("arch.name_and_description", "Name and description…"), "") {
+            wanted = Some(Wanted::Details(id()));
+        }
+        if item(ui, t("arch.duplicate", "Duplicate"), "") {
+            wanted = Some(Wanted::Copy(id()));
+        }
+        if item(ui, t("arch.move_diagram", "Move to…"), "") {
+            wanted = Some(Wanted::Move(id()));
+        }
+        if let (Some(w), Some((m, g))) = (wanted, self.session().map(|s| (s.model().clone(), s.graph().clone()))) {
+            self.do_with_diagrams(&m, &g, w);
+        }
+    }
+
     /// A small picture of a diagram. They're made one after the other, as there's time.
     pub(super) fn diagram_picture(&mut self, ui: &Ui, d: &Diagram, r: Rect, started: &Instant) {
         let Some((key, s)) = self.arch.as_ref().map(|v| v.project).zip(self.session()) else { return };
@@ -439,9 +502,6 @@ impl App {
             Some(Picked::Nothing) => Value::Null,
             _ => return,
         };
-        let f = json!({ "landings": { object: to } });
-        let selected = self.ed.selected.clone();
-        self.carry_out("Change where it leads", vec![Command::Patch { kind: Kind::Diagram, id: d.id.clone(), fields: fields(f) }]);
-        self.ed.selected = selected;
+        self.lead_to(object, to);
     }
 }

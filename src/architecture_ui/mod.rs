@@ -16,6 +16,7 @@ mod diagrams;
 mod dialogs;
 mod docs;
 mod drafts;
+mod edges;
 pub mod film;
 mod environments;
 mod filters;
@@ -189,6 +190,12 @@ pub struct Panels {
     pub(crate) differed: std::cell::RefCell<HashMap<String, Arc<Vec<crate::architecture::history::Difference>>>>,
     /// Where the marks are that lead into objects, by the placement.
     pub(crate) marks: Vec<(Id, egui::Rect)>,
+    /// The diagrams inside an object, while its mark is pointed at.
+    pub inside_list: edges::InsideList,
+    /// The name that was clicked once more, where, and when.
+    pub(crate) name_clicked: Option<(Id, egui::Pos2, f64)>,
+    /// Whether the line that's drawn began at a button beside an object, so that the tool is only for that one.
+    pub(crate) from_edge: bool,
     /// Whether the copies that turn up on the diagram are to be objects of their own.
     pub(crate) cloning: bool,
     pub objects: objects::Objects,
