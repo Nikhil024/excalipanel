@@ -558,9 +558,12 @@ impl App {
                     self.architecture.history.about = None;
                 }
             }
-            at_right(ui, 130.0, |ui| {
+            at_right(ui, 230.0, |ui| {
                 if self.may("change") && first_button(ui, t("arch.keep_version", "Keep a version…"), vec2(130.0, 28.0)).clicked() {
                     self.ask_keep_version();
+                }
+                if self.can_show_timelapse() && ui.add(egui::Button::new(t("arch.timelapse", "Time-lapse")).min_size(vec2(0.0, 28.0))).clicked() {
+                    self.show_timelapse();
                 }
             });
         });

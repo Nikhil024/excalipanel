@@ -15,9 +15,11 @@ mod diagrams;
 mod dialogs;
 mod docs;
 mod drafts;
+pub mod film;
 mod filters;
 mod flow_index;
 mod flows;
+pub mod gif;
 mod give;
 mod guide;
 mod history;
@@ -45,6 +47,7 @@ mod tags;
 mod teams;
 mod technologies;
 mod templates;
+pub mod timelapse;
 mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
@@ -145,6 +148,7 @@ pub struct Panels {
     pub(crate) diagrams: diagrams::Diagrams,
     pub(crate) dependencies: dependencies::Dependencies,
     pub motion: motion::Motion,
+    pub timelapse: timelapse::Timelapses,
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
     pub importing: Importing,

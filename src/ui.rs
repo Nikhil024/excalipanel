@@ -1918,7 +1918,7 @@ impl App {
 
     // --------------------------------------------------------------- dialogs
 
-    fn show_toast(&mut self, ctx: &Context) {
+    pub(crate) fn show_toast(&mut self, ctx: &Context) {
         let Some((message, until)) = &self.toast else { return };
         let left = until - ctx.input(|i| i.time);
         if left <= 0.0 {
@@ -1935,7 +1935,7 @@ impl App {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
     }
 
-    fn show_dialog(&mut self, ctx: &Context) {
+    pub(crate) fn show_dialog(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.dialog.take() else { return };
         let mut keep = true;
         let mut cancelled = false;

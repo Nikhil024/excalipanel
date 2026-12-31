@@ -176,6 +176,8 @@ pub enum Ask {
     ExportSvg,
     ExportPdf,
     ExportPptx,
+    /// The time-lapse of an architecture project.
+    ExportFilm,
     OpenLibrary,
     /// A model for the architecture project.
     ImportModel,
@@ -211,6 +213,7 @@ impl Ask {
             Ask::ExportSvg => ("SVG", &["svg"]),
             Ask::ExportPdf => ("PDF", &["pdf"]),
             Ask::ExportPptx => ("PowerPoint", &["pptx"]),
+            Ask::ExportFilm => ("GIF", &["gif"]),
         }
     }
 }
@@ -1252,6 +1255,10 @@ impl App {
                     let result = self.export_svg().map(String::into_bytes);
                     self.finish_export(ctx, ask, &p, result);
                 }
+                Ask::ExportFilm => {
+                    let result = self.made_film();
+                    self.finish_export(ctx, ask, &p, result);
+                }
                 Ask::ExportPdf | Ask::ExportPptx => {
                     let result = self.export_pages(ask == Ask::ExportPptx);
                     self.finish_export(ctx, ask, &p, result);
@@ -2190,7 +2197,7 @@ impl eframe::App for App {
                 self.leave(&ctx, Next::Quit);
             }
         }
-        if self.presented().is_none() && self.dialog.is_none() && self.files.is_none() {
+        if self.presented().is_none() && self.dialog.is_none() && self.files.is_none() && !self.shows_timelapse() {
             self.keyboard(&ctx);
             if !ctx.input(|i| i.modifiers.command) {
                 self.end_flowchart();
@@ -2201,7 +2208,7 @@ impl eframe::App for App {
             }
         }
         self.follow_fonts(&ctx);
-        let presenting = self.presented().is_some() && self.show_presentation(ui);
+        let presenting = self.presented().is_some() && self.show_presentation(ui) || self.timelapse_shown(ui);
         if self.home.open {
             self.show_home(ui);
             self.show_panels(&ctx);
