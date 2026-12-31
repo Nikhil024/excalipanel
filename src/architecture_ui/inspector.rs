@@ -504,6 +504,13 @@ impl App {
                 wanted = Some(change("Reset line", json!({ "points": null, "x": null, "y": null, "start": null, "end": null })));
             }
         });
+        if self.motion() == super::motion::Amount::Full {
+            // it's kept with the line, as somebody may want one to be calm for all
+            let mut moves = v.extra.get(super::motion::STILL).is_none_or(|s| s != true);
+            if ui.checkbox(&mut moves, t("arch.marks_drift", "Marks drift along it")).changed() {
+                wanted = Some(change("Change line", json!({ "still": if moves { Value::Null } else { json!(true) } })));
+            }
+        }
         if !name.is_empty() {
             head(ui, t("arch.label_position", "Place of the name"));
             let key = egui::Id::unique(("label at", edge));
@@ -553,6 +560,9 @@ impl App {
             }
             if item(ui, t("arch.dependencies", "Dependencies"), "") {
                 return self.show_dependencies(id);
+            }
+            if item(ui, t("arch.reach_here", "Show its dependencies here"), "") {
+                return self.show_reach(id, super::motion::ReachSide::Both);
             }
             if item(ui, t("arch.duplicate", "Duplicate"), "Ctrl+D") {
                 return self.duplicate_selected();

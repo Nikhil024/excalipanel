@@ -135,6 +135,8 @@ pub struct Canvas {
     /// The scene point at the top left of the canvas.
     scroll: Pt,
     pub zoom: f64,
+    /// Where the view is on its way to, if it glides. The file and all else that asks gets to know this one.
+    heading: Option<(Pt, f64)>,
     pub rect: Rect,
     /// How far the toolbar reaches into it.
     pub left: f32,
@@ -155,6 +157,8 @@ pub struct Canvas {
     pub flow: Option<Flow>,
     pub images: Images,
     cache: HashMap<String, Cached>,
+    /// What was seen before it was reset: the pictures of elements, where they were and how strong.
+    pub(crate) left_behind: HashMap<String, (TextureHandle, Rect, f32)>,
     pub pointer: Option<Pos2>,
     /// Whether the mouse is over the canvas and not over a panel.
     hovered: bool,
@@ -197,6 +201,7 @@ impl Default for Canvas {
         Canvas {
             scroll: [0.0, 0.0],
             zoom: 1.0,
+            heading: None,
             rect: Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0)),
             left: 0.0,
             top: 0.0,
@@ -210,6 +215,7 @@ impl Default for Canvas {
             flow: None,
             images: Images::default(),
             cache: HashMap::new(),
+            left_behind: HashMap::new(),
             pointer: None,
             hovered: false,
             clicked: None,
@@ -236,7 +242,14 @@ impl Default for Canvas {
 
 impl Canvas {
     pub fn reset(&mut self) {
-        *self = Canvas { pending_fit: true, ..self.successor() };
+        let seen = self.cache.iter().filter(|c| c.1.frame == self.frame);
+        let left_behind = seen.map(|(id, c)| {
+            let k = (self.zoom / c.scale) as f32;
+            let at = self.to_screen([c.element.x, c.element.y]) + vec2(c.region.x as f32, c.region.y as f32) * k;
+            let r = Rect::from_min_size(at, vec2(c.region.w as f32, c.region.h as f32) * k);
+            (id.clone(), (c.texture.clone(), r, (c.element.opacity / 100.0) as f32))
+        });
+        *self = Canvas { pending_fit: true, left_behind: left_behind.collect(), ..self.successor() };
     }
 
     /// One in the same place, with nothing on it.
@@ -346,10 +359,23 @@ impl Canvas {
 
     /// What part of the drawing is shown, to go back to it.
     pub fn view(&self) -> (Pt, f64) {
-        (self.scroll, self.zoom)
+        self.heading.unwrap_or((self.scroll, self.zoom))
     }
     pub fn set_view(&mut self, (scroll, zoom): (Pt, f64)) {
-        (self.scroll, self.zoom) = (scroll, zoom);
+        (self.scroll, self.zoom, self.heading) = (scroll, zoom, None);
+    }
+    /// What part is shown at this moment.
+    pub fn placed(&self) -> (Pt, f64) {
+        (self.scroll, self.zoom)
+    }
+    /// Is here for now, on its way to there.
+    pub fn glide(&mut self, here: (Pt, f64), to: (Pt, f64)) {
+        self.set_view(here);
+        self.heading = Some(to);
+    }
+    /// Ends a glide at once.
+    pub fn arrive(&mut self) {
+        self.set_view(self.view());
     }
     /// The same for one that has just come, in place of fitting it in.
     pub fn show_at(&mut self, view: (Pt, f64)) {
@@ -1760,6 +1786,7 @@ impl App {
             self.canvas.pending_fit = self.arch.is_some() && self.canvas.left == 0.0;
             self.fit(false);
         }
+        self.begin_motion(&ctx);
         let response = ui.interact(rect, ui.scope_id().with("canvas"), Sense::click_and_drag());
         let modal = self.dialog.is_some();
         let over = response.contains_pointer() && !modal;
@@ -1882,8 +1909,10 @@ impl App {
         self.dress_moving();
 
         let painter = ui.painter_at(rect);
+        self.stage_motion(&ctx);
         self.paint_scene(&ctx, &painter, None);
         self.paint_links(&painter);
+        self.paint_motion(ui, &painter);
         self.show_marks(ui);
         self.paint_overlays(&painter);
         self.paint_sample(&painter);
@@ -2028,14 +2057,18 @@ impl App {
         let part = slide.map(|f| self.canvas.rect_to_screen(shape::unrotated_bounds(f)));
         let painter = &painter.with_clip_rect(part.map_or(painter.clip_rect(), |r| r.intersect(painter.clip_rect())));
         let ppp = ctx.pixels_per_point();
-        let scale = self.canvas.zoom * ppp as f64;
+        // while it glides they're drawn as large as they get, once, so that they're sharp and need no work on the way
+        let (glides, to) = (self.canvas.heading.is_some(), self.canvas.view().1 * ppp as f64);
+        let now = self.canvas.zoom * ppp as f64;
+        let scale = if glides { to.max(now) } else { now };
         let max_side = ctx.input(|i| i.max_texture_side).min(8192) as i64;
         let view = self.canvas.view_bounds();
         let started = Instant::now();
         let mut stale = false;
 
         let all = self.ed.scene.elements.clone();
-        let mut elements = slide.map_or_else(|| all.clone(), |f| crate::present::contents(&all, f));
+        let moving = self.architecture.motion.staged();
+        let mut elements = slide.map_or_else(|| moving.unwrap_or_else(|| all.clone()), |f| crate::present::contents(&all, f));
         if let Some(e) = self.cropping().filter(|e| slide.is_none() && e.crop.is_some())
             && let Some(at) = elements.iter().position(|o| o.id == e.id)
         {
@@ -2051,7 +2084,8 @@ impl App {
             _ => self.canvas.flow.iter().flat_map(|f| f.new.iter().cloned()).collect(),
         };
         for e in &elements {
-            let seen_as = self.ed.veil.get(&e.id).copied().unwrap_or(1.0);
+            let steps_back = if slide.is_none() { self.architecture.motion.alpha(&e.id) } else { 1.0 };
+            let seen_as = self.ed.veil.get(&e.id).copied().unwrap_or(1.0) * steps_back;
             if seen_as == 0.0 {
                 continue;
             }
@@ -2120,7 +2154,7 @@ impl App {
             let usable = fresh && old.as_ref().is_some_and(|c| same_hole(c.hole, hole));
             let exact = usable && old.as_ref().is_some_and(|c| c.scale == scale && holds(&c.region));
             // when only the zoom changed, the old picture will do until there's time
-            let busy = started.elapsed().as_millis() > 10;
+            let busy = started.elapsed().as_millis() > 10 || glides && old.as_ref().is_some_and(|c| c.scale >= to);
             let covers = usable && old.as_ref().is_some_and(|c| c.scale != scale && c.region.w > 1);
             let entry = match old {
                 Some(mut c) if exact || (covers && busy) => {
@@ -2174,7 +2208,7 @@ impl App {
                 }
             };
 
-            let (r, k) = (entry.region, scale / entry.scale);
+            let (r, k) = (entry.region, now / entry.scale);
             // whole pixels, or everything would be slightly blurred
             let origin = self.canvas.to_screen([e.x, e.y]);
             let snap = |v: f32| (v * ppp).round();

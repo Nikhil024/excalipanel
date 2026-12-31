@@ -98,6 +98,8 @@ impl App {
             self.save_preferences();
         }
         ui.add_space(14.0);
+        self.motion_choice(ui);
+        ui.add_space(14.0);
         ui.strong(t("labels.canvasBackground", "Canvas background"));
         let now = self.ed.scene.background().to_string();
         if let Some(c) = color_row(ui, "canvas", &color::CANVAS_PICKS, &now, self.prefs.dark) {

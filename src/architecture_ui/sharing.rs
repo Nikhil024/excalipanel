@@ -99,6 +99,14 @@ pub struct Shared {
     told: Option<(Value, Instant)>,
 }
 
+impl Sharing {
+    /// For tests: somebody else with their pointer at a place on the diagram.
+    pub fn guest_for_tests(&mut self, name: &str, point: [f64; 2]) {
+        self.guests.retain(|g| g.0 != name);
+        self.guests.push((name.into(), Person { user: name.into(), name: name.into(), diagram: None, shown: None, point: Some(point), seen: Instant::now() }));
+    }
+}
+
 impl Shared {
     /// It's known what came of a request. That may be told twice, by the time the next one is on its way.
     fn landed(&mut self, request: &str) {
@@ -121,6 +129,8 @@ type Signing = (Receiver<Result<Account, String>>, Arc<std::sync::atomic::Atomic
 /// What goes on that has to do with servers, whatever landscape is in front.
 #[derive(Default)]
 pub struct Sharing {
+    /// For tests: others at a diagram that isn't shared.
+    guests: Vec<(Id, Person)>,
     shelf: Option<Shelf>,
     signing: Option<Signing>,
     organizations: Option<Coming<Vec<Organization>>>,
@@ -1470,12 +1480,29 @@ impl App {
     }
 
     /// The cursors of others on the diagram in front.
-    pub(super) fn show_cursors(&self, ui: &Ui) {
-        let Some(x) = self.shared() else { return };
+    pub(super) fn show_cursors(&mut self, ui: &Ui) {
+        let Some(x) = self.shared() else {
+            // tests have nobody at a server
+            let some = std::mem::take(&mut self.architecture.sharing.guests);
+            if !some.is_empty() {
+                self.paint_cursors(ui, &some);
+            }
+            self.architecture.sharing.guests = some;
+            return;
+        };
         let (on, shown) = (self.arch.as_ref().and_then(|v| v.diagram.as_ref()), self.session().and_then(|s| shown_id(s.showing())));
+        let there: Vec<(Id, Person)> = x.here.iter().filter(|p| p.1.diagram.as_ref() == on && p.1.shown == shown).map(|p| (p.0.clone(), p.1.clone())).collect();
+        self.paint_cursors(ui, &there);
+    }
+
+    /// Cursors with the names of whose they are.
+    pub(super) fn paint_cursors(&mut self, ui: &Ui, there: &[(Id, Person)]) {
         let mut some = false;
-        for p in x.here.values().filter(|p| p.diagram.as_ref() == on && p.shown == shown) {
-            let Some(at) = p.point.map(|at| self.canvas.to_screen(at)).filter(|a| self.canvas.rect.contains(*a)) else { continue };
+        for (window, p) in there {
+            let Some(at) = p.point.map(|at| self.gliding_cursor(window, at)).map(|at| self.canvas.to_screen(at)) else { continue };
+            if !self.canvas.rect.contains(at) {
+                continue;
+            }
             some = true;
             let c = color_of(&p.user);
             let w = |x: f32, y: f32| at + vec2(x, y);
@@ -1487,7 +1514,9 @@ impl App {
             ui.painter().rect_filled(r, 5.0, c);
             ui.painter().galley(r.min + vec2(5.0, 2.0), g, Color32::WHITE);
         }
-        if some {
+        if some && self.cursors_glide() && super::motion::is_seen(ui.ctx()) {
+            ui.ctx().request_repaint();
+        } else if some {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
     }

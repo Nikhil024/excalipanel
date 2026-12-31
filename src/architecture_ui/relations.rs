@@ -387,6 +387,17 @@ impl App {
         };
         self.carry_out_asking(&c.0, c.1);
     }
+
+    /// Puts all objects of the diagram in front in rows, by what needs what. It's one step to undo.
+    pub fn arrange_diagram(&mut self) {
+        self.settle();
+        let (Some(s), Some(d)) = (self.session(), self.diagram()) else { return };
+        if let Some(c) = architecture::arranged(s.model(), &d)
+            && self.carry_out(&format!("Arrange {}", d.name), vec![c])
+        {
+            self.fit(false);
+        }
+    }
 }
 
 /// A group with those it's in.

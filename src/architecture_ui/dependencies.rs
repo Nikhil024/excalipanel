@@ -114,7 +114,7 @@ impl App {
         }
         // the one in the middle
         let o = m.objects[&focus].clone();
-        let card = Rect::from_min_size(center.min + vec2(0.0, 26.0), vec2(center.width(), 178.0));
+        let card = Rect::from_min_size(center.min + vec2(0.0, 26.0), vec2(center.width(), 206.0));
         let v = ui.visuals().clone();
         ui.painter().rect(card, 10.0, v.extreme_bg_color, egui::Stroke::new(1.5, accent(v.dark_mode)), egui::StrokeKind::Inside);
         let mut inner = ui.new_child(UiBuilder::new().max_rect(card.shrink(12.0)));
@@ -134,6 +134,12 @@ impl App {
         inner.add_space(4.0);
         if !g.shown_in(&focus).is_empty() && inner.button(t("arch.show_on_diagram", "Show on a diagram")).clicked() {
             self.show_where(Kind::Object, &focus, None);
+            return;
+        }
+        if !g.shown_in(&focus).is_empty() && inner.button(t("arch.reach_on_diagram", "Show how far it reaches")).clicked() {
+            if self.show_where(Kind::Object, &focus, None) {
+                self.show_reach(&focus, super::motion::ReachSide::Both);
+            }
             return;
         }
         if let Some(c) = &chosen {

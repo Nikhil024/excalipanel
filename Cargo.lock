@@ -2031,6 +2031,7 @@ dependencies = [
  "egui_system_font_provider",
  "flate2",
  "getrandom 0.4.4",
+ "gif",
  "image",
  "js-sys",
  "libc",

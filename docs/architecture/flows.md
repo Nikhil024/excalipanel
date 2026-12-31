@@ -52,7 +52,7 @@ step has nothing chosen, as nothing new may lead nowhere.
 
 ![A response while a flow is told](screenshots/76-in-the-dark.png)
 
-`Right` and `Left` go on and back, `Escape` ends it. Any step can be clicked in the list, or by its number on the
+`Right` and `Left` go on and back, `Escape` ends it. With `P` it [plays by itself](motion.md#flows), and waits where you have to choose. Any step can be clicked in the list, or by its number on the
 diagram. Buttons show everything instead of dimming the rest, and hide the details and the names of connections.
 
 - At a choice, take one of the paths. Going on without it takes the one that was taken last, or else the first. The same

@@ -176,6 +176,8 @@ pub enum Ask {
     ExportSvg,
     ExportPdf,
     ExportPptx,
+    /// The time-lapse of an architecture project.
+    ExportFilm,
     OpenLibrary,
     /// A model for the architecture project.
     ImportModel,
@@ -211,6 +213,7 @@ impl Ask {
             Ask::ExportSvg => ("SVG", &["svg"]),
             Ask::ExportPdf => ("PDF", &["pdf"]),
             Ask::ExportPptx => ("PowerPoint", &["pptx"]),
+            Ask::ExportFilm => ("GIF", &["gif"]),
         }
     }
 }
@@ -266,6 +269,8 @@ pub struct Preferences {
     pub hide_hints: bool,
     /// Where the toolbar is.
     pub toolbar: Toolbar,
+    /// How much moves on diagrams, unless it's as the computer has it.
+    pub motion: Option<architecture_ui::motion::Amount>,
     /// Start with drawing tools staying active.
     pub keep_tool: bool,
     /// Whether the selection box and the lasso also take what they only touch.
@@ -757,6 +762,7 @@ impl App {
 
     /// Completes what's being drawn or typed.
     pub fn settle(&mut self) {
+        self.canvas.arrive();
         self.keep_link();
         self.canvas.finish(&mut self.ed);
         self.keep_changes();
@@ -1249,6 +1255,10 @@ impl App {
                     let result = self.export_svg().map(String::into_bytes);
                     self.finish_export(ctx, ask, &p, result);
                 }
+                Ask::ExportFilm => {
+                    let result = self.made_film();
+                    self.finish_export(ctx, ask, &p, result);
+                }
                 Ask::ExportPdf | Ask::ExportPptx => {
                     let result = self.export_pages(ask == Ask::ExportPptx);
                     self.finish_export(ctx, ask, &p, result);
@@ -1738,7 +1748,7 @@ impl App {
             }
             self.end_flowchart();
         }
-        if key == Key::Escape && self.stop_picking() {
+        if key == Key::Escape && (self.stop_picking() || !self.canvas.busy() && !egui::Popup::is_any_open(ctx) && self.end_reach()) {
             return;
         }
         if let Some(a) = self.prefs.keys.find(key, physical, m) {
@@ -1838,6 +1848,7 @@ impl App {
         if self.view && !action.works_in_view_mode() || !action.is_there() {
             return;
         }
+        self.canvas.arrive();
         self.keep_link();
         self.stop_picking();
         let placing = matches!(self.canvas.gesture, Gesture::Points { .. });
@@ -2152,6 +2163,7 @@ impl eframe::App for App {
         if let Some(m) = news {
             self.say(ctx, m);
         }
+        self.look_at_system_motion(focused && !self.focused);
         self.focused = focused;
         self.open_for_later_starts(ctx);
         self.hear_dialog(ctx);
@@ -2185,7 +2197,7 @@ impl eframe::App for App {
                 self.leave(&ctx, Next::Quit);
             }
         }
-        if self.presented().is_none() && self.dialog.is_none() && self.files.is_none() {
+        if self.presented().is_none() && self.dialog.is_none() && self.files.is_none() && !self.shows_timelapse() {
             self.keyboard(&ctx);
             if !ctx.input(|i| i.modifiers.command) {
                 self.end_flowchart();
@@ -2196,7 +2208,7 @@ impl eframe::App for App {
             }
         }
         self.follow_fonts(&ctx);
-        let presenting = self.presented().is_some() && self.show_presentation(ui);
+        let presenting = self.presented().is_some() && self.show_presentation(ui) || self.timelapse_shown(ui);
         if self.home.open {
             self.show_home(ui);
             self.show_panels(&ctx);

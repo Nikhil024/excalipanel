@@ -5,6 +5,7 @@
 
 mod ai_settings;
 mod assist;
+mod autoplay;
 mod canvas;
 mod choose;
 mod connections;
@@ -14,9 +15,11 @@ mod diagrams;
 mod dialogs;
 mod docs;
 mod drafts;
+pub mod film;
 mod filters;
 mod flow_index;
 mod flows;
+pub mod gif;
 mod give;
 mod guide;
 mod history;
@@ -26,6 +29,7 @@ mod knowledge;
 mod landscapes;
 mod links;
 mod mend;
+pub mod motion;
 mod navigator;
 mod objects;
 mod overview;
@@ -43,12 +47,14 @@ mod tags;
 mod teams;
 mod technologies;
 mod templates;
+pub mod timelapse;
 mod viewer;
 
 pub(crate) use canvas::{kind_icon, kind_word};
 pub use ai_settings::AiSettings;
 pub(crate) use assist::ASSISTS;
 pub use assist::{Asking, Assist, Purpose};
+pub use autoplay::{SPEEDS, time_for};
 pub use choose::{Chooser, Goal};
 pub use decisions::DecisionsPage;
 pub use dialogs::ArchitectureDialog;
@@ -141,6 +147,8 @@ pub struct Panels {
     pub inspector: Inspector,
     pub(crate) diagrams: diagrams::Diagrams,
     pub(crate) dependencies: dependencies::Dependencies,
+    pub motion: motion::Motion,
+    pub timelapse: timelapse::Timelapses,
     pub(crate) viewer: viewer::Viewer,
     pub local: overview::Local,
     pub importing: Importing,

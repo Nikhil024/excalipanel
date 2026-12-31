@@ -102,6 +102,7 @@ impl App {
             });
             below = strip.response.rect.bottom() + 8.0;
         }
+        below += self.show_reach_bar(ctx, pos2(left + 12.0, below));
         self.show_filters(ctx, pos2(left + 12.0, below), 76.0, None);
         if !self.view {
             let width = ctx.content_rect().width() - left - right;
@@ -204,6 +205,9 @@ impl App {
                     if crate::ui::item(ui, t("arch.shapes_menu", "Make objects of shapes…"), "") {
                         self.ask_shapes();
                     }
+                    if crate::ui::item(ui, t("arch.arrange_anew", "Arrange it anew"), "") {
+                        self.arrange_diagram();
+                    }
                     ui.separator();
                     if crate::ui::item(ui, t("arch.decide_about", "Write a decision about it"), "") {
                         self.new_decision(Some((crate::architecture::Kind::Diagram, d.id.clone())));
@@ -304,7 +308,7 @@ impl App {
             let corner = self.canvas.to_screen([e.x + e.width, e.y + e.height]);
             let selected = self.ed.selected.contains(&e.id);
             // too small to be hit
-            if (e.width * self.canvas.zoom) < 70.0 || !(some || selected) || (self.view && !some) {
+            if self.architecture.motion.is_loose(&e.id) || (e.width * self.canvas.zoom) < 70.0 || !(some || selected) || (self.view && !some) {
                 continue;
             }
             // one that's only there while it's selected goes above the row of tags, which has no room for it
