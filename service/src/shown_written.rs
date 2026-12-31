@@ -49,6 +49,8 @@ pub(crate) fn told(m: &Model, names: &Names, shows: &dyn Fn(Kind, &str) -> bool,
     if !text.contains("](") {
         return text;
     }
+    // what's in brackets can have such a link in it as well
+    let plain = |label: &str| told(m, names, shows, None, label);
     markdown::with_links(&text, &mut |label, a| {
         if let Some((k, i)) = mentions::read(a) {
             return Some(match mentions::name(m, k, &i).filter(|_| shows(k, &i)) {
@@ -56,10 +58,14 @@ pub(crate) fn told(m: &Model, names: &Names, shows: &dyn Fn(Kind, &str) -> bool,
                 None => HIDDEN.into(),
             });
         }
+        // of a kind that can't be named
+        if a.starts_with("record:") {
+            return Some(HIDDEN.into());
+        }
         let id = mentions::attached(a)?;
         Some(match files.filter(|d| d.attachments.contains_key(id)) {
-            Some(_) => format!("[{label}]({}{})", mentions::ATTACHED, names.record(id)),
-            None => label.into(),
+            Some(_) => format!("[{}]({}{})", plain(label), mentions::ATTACHED, names.record(id)),
+            None => plain(label),
         })
     })
 }

@@ -41,7 +41,7 @@ pub(super) fn read(n: &Node) -> Result<Outline, Trouble> {
                     o.notes.push(n);
                 }
             }
-            Some(Part { name: name.into(), way, about: String::new(), fields })
+            Some(Part { name: name.into(), way, about: String::new(), fields, forms: vec![], optional: false })
         };
         let parts = [part("inputSchema", "Takes", Way::In, &mut o), part("outputSchema", "Gives", Way::Out, &mut o)].into_iter().flatten().collect();
         let hints = t.get("annotations");

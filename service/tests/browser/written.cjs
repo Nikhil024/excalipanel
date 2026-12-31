@@ -33,6 +33,8 @@ const [, , whole, bare, shots] = process.argv;
   const side = (p) => p.locator('#side');
 
   const p = await fresh();
+  const files = [];
+  p.on('request', (r) => { if (r.url().includes('/files/')) files.push(r.url()); });
   await p.goto(whole);
   await p.waitForSelector('#stage .base > g', { state: 'attached' });
   await p.getByRole('button', { name: 'Documents' }).click();
@@ -42,6 +44,12 @@ const [, , whole, bare, shots] = process.argv;
   await p.waitForFunction(() => document.querySelector('img.attached')?.naturalWidth > 100);
   assert.equal(await side(p).locator('script').count(), 0);
   await shot(p, '750-in-a-link');
+  // it's asked for once, however often the page around it is made anew
+  for (const name of ['Dark', 'Light']) {
+    await p.getByRole('button', { name }).click();
+    await p.waitForFunction(() => document.querySelector('img.attached')?.naturalWidth > 100);
+  }
+  assert.equal(files.length, 1);
   const [d] = await Promise.all([p.waitForEvent('download'), side(p).getByRole('button', { name: 'shelves.csv' }).first().click()]);
   assert.equal(d.suggestedFilename(), 'shelves.csv');
   assert(fs.readFileSync(await d.path(), 'utf8').startsWith('Aisle,Goods'));

@@ -861,7 +861,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             l.issue(&format!("{path}.id"), format!("The id `{id}` is there twice, or is empty."));
             continue;
         }
-        let f = match fields {
+        let mut f = match fields {
             Ok(f) => f,
             Err((field, why)) => {
                 l.issue(&format!("{path}.{field}"), why);
@@ -874,6 +874,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         let act = match there {
             Some(x) => {
                 new_ids.insert(id, x.id().into());
+                super::exchange_written::as_it_was(&x, &mut f);
                 let was = serde_json::to_value(&x).ok().and_then(|v| v.as_object()?.values().next().cloned()).unwrap_or_default();
                 let known_keys: Vec<String> = keys.iter().map(|k| if k == "type" { "kind".to_string() } else { k.clone() }).collect();
                 let changes = pick(&f, &known_keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));

@@ -100,15 +100,43 @@ pub(super) struct Written {
     pub unknown: usize,
 }
 
+/// What others get of a text.
+fn shared_text(s: &str) -> String {
+    redacted(&markdown::without_local_links(s))
+}
+
+fn shared_servers(l: &[Address]) -> Vec<XServer> {
+    l.iter().filter(|s| web_address(&s.url, true).is_some()).map(|s| XServer { url: s.url.clone(), description: shared_text(&s.description) }).collect()
+}
+
+/// Has fields that were read be what's there already, if they're only that without what others don't get. So an export that comes back takes
+/// nothing away.
+pub(super) fn as_it_was(x: &Record, f: &mut Value) {
+    let mut keep = |field: &str, shared: Value, was: Value| {
+        if f[field] == shared {
+            f[field] = was;
+        }
+    };
+    match x {
+        Record::Contract(c) => {
+            keep("description", json!(shared_text(&c.description)), json!(c.description));
+            keep("servers", json!(shared_servers(&c.servers).into_iter().map(|s| Address { url: s.url, description: s.description, extra: Default::default() }).collect::<Vec<_>>()), json!(c.servers));
+        }
+        Record::Channel(c) => keep("description", json!(shared_text(&c.description)), json!(c.description)),
+        Record::Document(d) => keep("text", json!(shared_text(&d.text)), json!(d.text)),
+        _ => {}
+    }
+}
+
 pub(super) fn written(m: &Model, scope: &Scope, objects: &BTreeSet<Id>, diagrams: &BTreeSet<Id>, redact: bool) -> Written {
     let mut out = Written::default();
-    let text = |s: &str| if redact { redacted(&markdown::without_local_links(s)) } else { s.to_string() };
+    let text = |s: &str| if redact { shared_text(s) } else { s.to_string() };
     let source = |s: &str| if redact { redacted_source(s) } else { s.to_string() };
     let public = |u: &str| !redact || web_address(u, true).is_some();
     for (kind, id) in super::report_written::told_of(m, scope, objects, diagrams) {
         match m.get(kind, &id) {
             Some(Record::Contract(c)) => {
-                let servers: Vec<XServer> = c.servers.iter().filter(|s| public(&s.url)).map(|s| XServer { url: s.url.clone(), description: text(&s.description) }).collect();
+                let servers: Vec<XServer> = if redact { shared_servers(&c.servers) } else { c.servers.iter().map(|s| XServer { url: s.url.clone(), description: s.description.clone() }).collect() };
                 let url = if public(&c.url) { c.url.clone() } else { String::new() };
                 out.private += c.servers.len() - servers.len() + usize::from(url != c.url);
                 out.unknown += c.extra.len();

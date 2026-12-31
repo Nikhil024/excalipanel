@@ -374,8 +374,7 @@ impl App {
         let Some(s) = self.session() else { return With::default() };
         let Some(d) = s.model().documents.get(document) else { return With::default() };
         let files = &s.project().files;
-        let picture = |id: &Id| -> Option<egui::TextureHandle> {
-            let f = files.get(id).filter(|f| is_picture(&f.mime_type))?;
+        let unpacked = |id: &Id, f: &FileData| -> Option<egui::TextureHandle> {
             if let Some(t) = self.architecture.pictures.borrow().get(id) {
                 return Some(t.clone());
             }
@@ -393,6 +392,14 @@ impl App {
             let t = ctx.load_texture(id, image, egui::TextureOptions::LINEAR);
             self.architecture.pictures.borrow_mut().insert(id.clone(), t.clone());
             Some(t)
+        };
+        let picture = |id: &Id| {
+            let f = files.get(id).filter(|f| is_picture(&f.mime_type) && !self.architecture.no_pictures.borrow().contains(id))?;
+            let t = unpacked(id, f);
+            if t.is_none() {
+                self.architecture.no_pictures.borrow_mut().insert(id.clone());
+            }
+            t
         };
         // only those that the text shows are unpacked
         let shown = |id: &Id| d.text.contains(id.as_str()) || self.architecture.writing.is_some();

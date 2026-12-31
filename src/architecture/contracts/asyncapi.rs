@@ -2,7 +2,7 @@
 //! that's the other way round in the text, as `publish` there is what others may do.
 
 use super::node::Node;
-use super::schema::{Schemas, avro};
+use super::schema::{Schemas, avro, short};
 use super::{Field, Group, Item, Outline, Part, Trouble, Way, brief};
 
 pub(super) fn read(n: &Node) -> Result<Outline, Trouble> {
@@ -35,7 +35,7 @@ pub(super) fn read(n: &Node) -> Result<Outline, Trouble> {
     } else {
         for (name, x) in n.get("channels").map() {
             let x = s.follow(x);
-            let mut g = Group { name: name.into(), about: brief(x.get("description").text()), items: vec![] };
+            let mut g = Group { name: name.into(), about: s.budget.say(x.get("description").text()), items: vec![] };
             for (key, verb, way) in [("subscribe", "sends", Way::Out), ("publish", "receives", Way::In)] {
                 let op = x.get(key);
                 if !op.is_map() || !s.budget.item() {
@@ -45,7 +45,7 @@ pub(super) fn read(n: &Node) -> Result<Outline, Trouble> {
                 let all: Vec<&Node> = if m.get("oneOf").list().is_empty() { vec![m] } else { m.get("oneOf").list().iter().take(200).collect() };
                 let mut parts = parameters(&mut s, x);
                 parts.extend(all.into_iter().filter(|m| m.is_map()).map(|m| message(&mut s, m, "", way, &mut foreign)));
-                g.items.push(item(op, verb, name, parts));
+                g.items.push(item(&mut s, op, verb, name, parts));
             }
             o.groups.push(g);
         }
@@ -62,9 +62,9 @@ pub(super) fn read(n: &Node) -> Result<Outline, Trouble> {
     Ok(o)
 }
 
-fn item(op: &Node, verb: &str, name: &str, parts: Vec<Part>) -> Item {
+fn item(s: &mut Schemas, op: &Node, verb: &str, name: &str, parts: Vec<Part>) -> Item {
     let title = [op.get("summary"), op.get("title"), op.get("operationId")].into_iter().map(Node::text).find(|t| !t.is_empty()).unwrap_or_default();
-    Item { verb: verb.into(), name: name.into(), summary: brief(title), about: brief(op.get("description").text()), old: op.get("deprecated").is_true(), parts }
+    Item { verb: verb.into(), name: name.into(), summary: s.budget.say(title), about: s.budget.say(op.get("description").text()), old: op.get("deprecated").is_true(), parts }
 }
 
 fn parameters<'a>(s: &mut Schemas<'a>, x: &'a Node) -> Vec<Part> {
@@ -78,7 +78,7 @@ fn parameters<'a>(s: &mut Schemas<'a>, x: &'a Node) -> Vec<Part> {
         }
         fields.push(f);
     }
-    if fields.is_empty() { vec![] } else { vec![Part { name: "In the address".into(), way: Way::In, about: String::new(), fields }] }
+    if fields.is_empty() { vec![] } else { vec![Part { name: "In the address".into(), way: Way::In, about: String::new(), fields, forms: vec![], optional: false }] }
 }
 
 /// What the last part of a pointer says something is called.
@@ -90,6 +90,7 @@ fn message<'a>(s: &mut Schemas<'a>, m: &'a Node, key: &str, way: Way, foreign: &
     let known = last(m);
     let m = s.follow(m);
     let name = [m.get("name").text(), key, known.as_str(), m.get("title").text(), "Message"].into_iter().find(|t| !t.is_empty()).unwrap_or_default().to_string();
+    let name = short(name);
     let about = if m.get("summary").text().is_empty() { m.get("description").text() } else { m.get("summary").text() };
     let mut fields = vec![];
     // a schema can stand next to the language it's in
@@ -98,7 +99,7 @@ fn message<'a>(s: &mut Schemas<'a>, m: &'a Node, key: &str, way: Way, foreign: &
         p => (p, m.get("schemaFormat").text()),
     };
     if format.contains("avro") {
-        match avro(payload) {
+        match avro(payload, &mut s.budget) {
             Ok(a) => {
                 let of = a.groups.first().and_then(|g| g.items.first()).and_then(|i| i.parts.first()).and_then(|p| p.fields.first()).and_then(|f| f.of.first()).cloned();
                 fields = of.and_then(|t| a.types.get(&t).cloned()).map(|t| t.fields).unwrap_or_default();
@@ -111,12 +112,12 @@ fn message<'a>(s: &mut Schemas<'a>, m: &'a Node, key: &str, way: Way, foreign: &
         fields = s.whole("payload", payload, true);
     } else {
         *foreign = true;
-        fields.push(Field { name: "payload".into(), kind: format.into(), needed: true, ..Default::default() });
+        fields.push(Field { name: "payload".into(), kind: short(format.into()), needed: true, ..Default::default() });
     }
     for f in s.whole("headers", m.get("headers"), true) {
         fields.push(Field { name: format!("{} (header)", f.name), ..f });
     }
-    Part { name, way, about: brief(about), fields }
+    Part { name, way, about: s.budget.say(about), fields, forms: vec![], optional: false }
 }
 
 fn third_version<'a>(s: &mut Schemas<'a>, n: &'a Node, o: &mut Outline, foreign: &mut bool) {
@@ -125,7 +126,7 @@ fn third_version<'a>(s: &mut Schemas<'a>, n: &'a Node, o: &mut Outline, foreign:
         let x = s.follow(x);
         let address = x.get("address").text();
         let about = if x.get("description").text().is_empty() { x.get("summary").text() } else { x.get("description").text() };
-        (key, Group { name: if address.is_empty() { key.into() } else { address.into() }, about: brief(about), items: vec![] })
+        (key, Group { name: if address.is_empty() { key.into() } else { short(address.into()) }, about: s.budget.say(about), items: vec![] })
     }).collect();
     let mut used: Vec<&str> = vec![];
     for (name, op) in n.get("operations").map() {
@@ -146,7 +147,7 @@ fn third_version<'a>(s: &mut Schemas<'a>, n: &'a Node, o: &mut Outline, foreign:
                 parts.push(message(s, m, key, way, foreign));
             }
         }
-        let mut i = item(op, verb, &g.name, parts);
+        let mut i = item(s, op, verb, &g.name, parts);
         if i.summary.is_empty() {
             i.summary = name.into();
         }
@@ -158,7 +159,7 @@ fn third_version<'a>(s: &mut Schemas<'a>, n: &'a Node, o: &mut Outline, foreign:
         if x.get("messages").is_map() && s.budget.item() {
             let mut parts = parameters(s, x);
             parts.extend(x.get("messages").map().take(200).map(|(k, m)| message(s, m, k, Way::Out, foreign)));
-            g.items.push(Item { verb: "has".into(), name: g.name.clone(), summary: brief(x.get("title").text()), parts, ..Default::default() });
+            g.items.push(Item { verb: "has".into(), name: g.name.clone(), summary: s.budget.say(x.get("title").text()), parts, ..Default::default() });
         }
     }
     o.groups = groups.into_iter().map(|g| g.1).collect();

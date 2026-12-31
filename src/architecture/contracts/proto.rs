@@ -122,7 +122,7 @@ impl Reads {
         let n = self.w.name("a number")?;
         let (minus, digits) = n.strip_prefix('-').map_or((1, n.as_str()), |d| (-1, d));
         let read = digits.strip_prefix("0x").or(digits.strip_prefix("0X")).map_or_else(|| digits.parse(), |h| i64::from_str_radix(h, 16));
-        read.map(|n| n * minus).map_err(|_| Trouble::new(Some(line), &format!("“{}” isn't a number", n.chars().take(40).collect::<String>())))
+        read.ok().and_then(|n: i64| n.checked_mul(minus)).ok_or_else(|| Trouble::new(Some(line), &format!("“{}” isn't a number", n.chars().take(40).collect::<String>())))
     }
 
     fn reserved(&mut self, free: &mut Vec<String>) -> Result<(), Trouble> {
@@ -316,6 +316,8 @@ impl Reads {
                 name: name.into(),
                 way,
                 about: String::new(),
+                forms: vec![],
+                optional: false,
                 fields: vec![Field { name: "message".into(), kind: if stream { format!("stream of {of}") } else { of.clone() }, of: vec![of], needed: true, ..Default::default() }],
             };
             if self.budget.item() {

@@ -151,6 +151,7 @@ impl App {
             (a.radar, a.ownership, a.findings, a.lights) = Default::default();
             (a.contracts, a.channels, a.documents) = Default::default();
             a.pictures.borrow_mut().clear();
+            a.no_pictures.borrow_mut().clear();
         }
     }
 

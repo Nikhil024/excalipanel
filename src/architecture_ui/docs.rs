@@ -4,7 +4,7 @@
 use super::connection_name;
 use crate::app::App;
 use crate::architecture::markdown::{self, Block, Mark, Span};
-use crate::architecture::{Command, Id, Kind};
+use crate::architecture::{Command, Id, Kind, MOST_IN_DOCUMENT, MOST_WRITTEN};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::ui::{accent, first_button, icon_button, with_keys};
@@ -26,6 +26,8 @@ pub struct Writing {
     /// Which of its texts it is. One with a language of its own isn't Markdown.
     field: &'static str,
     pub text: String,
+    /// What it was when it was opened or last kept. If that's what's here, nothing was typed.
+    was: String,
     pub shows: Shows,
     fresh: bool,
     /// What was read of a text, to not read it anew all the time.
@@ -37,6 +39,15 @@ pub struct Writing {
 /// Which text of a record is written in the window.
 fn text_field_of(kind: Kind) -> &'static str {
     if kind == Kind::Document { "text" } else { "description" }
+}
+
+/// How long such a text can be, in bytes.
+fn most_of(kind: Kind, field: &str) -> usize {
+    match (kind, field) {
+        (Kind::Document, "text") => MOST_IN_DOCUMENT,
+        (Kind::Contract, "text") | (Kind::Channel, "schema") => MOST_WRITTEN,
+        _ => usize::MAX,
+    }
 }
 
 const STRONG: &str = "M5.5 3 L5.5 17 M5.5 3 L10 3 C14.5 3 14.5 9.5 10 9.5 L5.5 9.5 M10 9.5 C15.5 9.5 15.5 17 10 17 L5.5 17";
@@ -63,7 +74,7 @@ impl App {
         let Some(project) = self.arch.as_ref().map(|v| v.project) else { return };
         let Some(text) = self.description_of(kind, id, field) else { return };
         let shows = if self.view { Shows::Page } else { Shows::Both };
-        self.architecture.writing = Some(Writing { project, kind, id: id.into(), field, text, shows, fresh: true, read: None, checked: None });
+        self.architecture.writing = Some(Writing { project, kind, id: id.into(), field, was: text.clone(), text, shows, fresh: true, read: None, checked: None });
     }
 
     /// About the selected object or connection, or the diagram if there's none.
@@ -96,14 +107,29 @@ impl App {
     /// Keeps what's typed so far, letter by letter as it is. The window stays.
     pub(crate) fn finish_writing(&mut self) {
         // while it's taken out, nothing else tries to keep it
-        let Some(w) = self.architecture.writing.take() else { return };
+        let Some(mut w) = self.architecture.writing.take() else { return };
         let here = self.arch.as_ref().is_some_and(|v| v.project == w.project);
-        if here && !self.view && self.description_of(w.kind, &w.id, w.field).is_some_and(|d| d != w.text) {
+        // if nothing was typed, what's there now is from somebody else
+        if here && !self.view && w.text != w.was && self.description_of(w.kind, &w.id, w.field).is_some_and(|d| d != w.text) {
             let name = self.session().map(|s| if w.kind == Kind::Connection { connection_name(s.model(), &w.id) } else { s.model().name_of(w.kind, &w.id) }).unwrap_or_default();
             let f = super::fields(serde_json::json!({ w.field: w.text }));
-            self.carry_out(&if w.field == "description" { format!("Document {name}") } else { format!("Edit {name}") }, vec![Command::Patch { kind: w.kind, id: w.id.clone(), fields: f }]);
+            if self.carry_out(&if w.field == "description" { format!("Document {name}") } else { format!("Edit {name}") }, vec![Command::Patch { kind: w.kind, id: w.id.clone(), fields: f }]) {
+                w.was = w.text.clone();
+            }
         }
         self.architecture.writing = Some(w);
+    }
+
+    /// If somebody else changed the text while the window is open: theirs is taken in as long as nothing was typed here, and else that's said, as
+    /// what's typed here takes its place.
+    fn take_others_text(&mut self, w: &mut Writing) {
+        let Some(now) = self.description_of(w.kind, &w.id, w.field).filter(|n| *n != w.was) else { return };
+        if w.text == w.was {
+            w.text = now.clone();
+        } else if w.text != now {
+            self.tell(t("arch.others_wrote", "Somebody else changed this text as well. Yours will take its place, and theirs stays in the history"));
+        }
+        w.was = now;
     }
 
     /// A button that opens the window.
@@ -122,6 +148,7 @@ impl App {
             return;
         }
         let Some(mut w) = self.architecture.writing.take() else { return };
+        self.take_others_text(&mut w);
         let screen = ctx.content_rect().size();
         let size = vec2((screen.x - 80.0).min(1040.0), (screen.y - 90.0).min(680.0));
         let frame = egui::Frame::window(&ctx.global_style()).inner_margin(16);
@@ -202,7 +229,10 @@ impl App {
         }
         if close {
             self.finish_writing();
-            self.architecture.writing = None;
+            // what's too long to be kept stays, to be made shorter
+            if self.view || self.architecture.writing.as_ref().is_none_or(|w| w.text.len() <= most_of(w.kind, w.field)) {
+                self.architecture.writing = None;
+            }
         }
         if let Some(link) = open {
             self.follow_link(&link);

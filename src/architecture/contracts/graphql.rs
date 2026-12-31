@@ -42,10 +42,10 @@ pub(super) fn read(text: &str) -> Result<Outline, Trouble> {
             let takes = r.takes.remove(&(name.clone(), f.name.clone())).unwrap_or_default();
             let mut parts = vec![];
             if !takes.is_empty() {
-                parts.push(Part { name: "Takes".into(), way: Way::In, about: String::new(), fields: takes });
+                parts.push(Part { name: "Takes".into(), way: Way::In, about: String::new(), fields: takes, forms: vec![], optional: false });
             }
             let (item, about, old) = (f.name.clone(), f.about.clone(), f.old);
-            parts.push(Part { name: "Gives".into(), way: Way::Out, about: String::new(), fields: vec![Field { name: "answer".into(), about: String::new(), old: false, ..f }] });
+            parts.push(Part { name: "Gives".into(), way: Way::Out, about: String::new(), fields: vec![Field { name: "answer".into(), about: String::new(), old: false, ..f }], forms: vec![], optional: false });
             g.items.push(Item { verb: verb.into(), name: item, about, old, parts, ..Default::default() });
         }
         o.groups.push(g);

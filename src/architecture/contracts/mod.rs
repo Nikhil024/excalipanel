@@ -100,6 +100,10 @@ pub struct Part {
     pub way: Way,
     pub about: String,
     pub fields: Vec<Field>,
+    /// In which ways it can be written, such as `application/json`. Only OpenAPI says so.
+    pub forms: Vec<String>,
+    /// Whether all of it can be left out, whatever is needed in it.
+    pub optional: bool,
 }
 
 /// Something with a name and a type.
@@ -183,12 +187,14 @@ struct Budget {
     fields: usize,
     /// How much may still be looked at, as a few types that are made of each other can come to a great deal.
     steps: usize,
+    /// How many bytes of texts may still be kept, as one that many refer to is there for each of them.
+    texts: usize,
     cut: bool,
 }
 
 impl Default for Budget {
     fn default() -> Self {
-        Budget { items: MOST_ITEMS, fields: MOST_FIELDS, steps: 500_000, cut: false }
+        Budget { items: MOST_ITEMS, fields: MOST_FIELDS, steps: 500_000, texts: 16 << 20, cut: false }
     }
 }
 
@@ -203,6 +209,24 @@ impl Budget {
         self.cut |= self.steps == 0;
         self.steps = self.steps.saturating_sub(1);
         self.steps > 0
+    }
+
+    /// The same for something that takes several steps at once.
+    fn spend(&mut self, n: usize) -> bool {
+        self.steps = self.steps.saturating_sub(n);
+        self.step() && !self.cut
+    }
+
+    fn keeps(&mut self, bytes: usize) -> bool {
+        self.cut |= self.texts < bytes;
+        self.texts = self.texts.saturating_sub(bytes);
+        !self.cut
+    }
+
+    /// A text as it's shown, if there's room for it.
+    fn say(&mut self, s: &str) -> String {
+        let s = brief(s);
+        if self.keeps(s.len()) { s } else { String::new() }
     }
 
     fn field(&mut self) -> bool {
@@ -289,7 +313,7 @@ pub fn message(format: MessageFormat, text: &str) -> Result<Outline, Trouble> {
         }
         MessageFormat::Avro => {
             let n = node::read(text)?;
-            schema::avro(&n)
+            schema::avro(&n, &mut Budget::default())
         }
         MessageFormat::Protobuf => proto::read(text),
         MessageFormat::Text => Err(Trouble::new(None, "It's only a text")),

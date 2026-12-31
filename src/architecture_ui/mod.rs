@@ -257,6 +257,8 @@ pub struct Panels {
     pub(crate) paged: Option<u64>,
     /// The pictures of technologies, by their files.
     pub(crate) pictures: std::cell::RefCell<HashMap<Id, egui::TextureHandle>>,
+    /// Attached files that can't be shown as one, so that they aren't unpacked for each frame.
+    pub no_pictures: std::cell::RefCell<std::collections::HashSet<Id>>,
     /// How much tags and the like are used, for which model and which domain.
     pub(crate) uses: std::cell::RefCell<Option<Counted>>,
     /// What's dragged onto the canvas from a panel.

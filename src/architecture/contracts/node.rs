@@ -8,7 +8,8 @@ use yaml_rust2::scanner::TScalarStyle;
 
 use super::Trouble;
 
-/// How deep it can go, and how much there can be in it, with what stands for something else counted each time.
+/// How deep it can go, and how much there can be in it, with what stands for something else counted each time. A long text counts as
+/// several things.
 const DEEPEST: usize = 100;
 const MOST: usize = 400_000;
 
@@ -123,7 +124,8 @@ impl Node {
     fn count(&self) -> usize {
         1 + match self {
             Node::List(l) => l.iter().map(Node::count).sum(),
-            Node::Map(t) => t.list.iter().map(|x| x.1.count()).sum(),
+            Node::Map(t) => t.list.iter().map(|x| x.0.len() / 64 + x.1.count()).sum(),
+            Node::Text(s) | Node::Number(s) => s.len() / 64,
             _ => 0,
         }
     }
@@ -287,7 +289,7 @@ fn yaml(text: &str) -> Result<Node, Trouble> {
             Event::Scalar(s, style, a, _) => {
                 let n = if is_name || style != TScalarStyle::Plain { Node::Text(s) } else { plain(s) };
                 if a > 0 {
-                    known.insert(a, (n.clone(), 1));
+                    known.insert(a, (n.clone(), n.count()));
                 }
                 n
             }
