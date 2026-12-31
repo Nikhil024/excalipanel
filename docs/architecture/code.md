@@ -229,7 +229,8 @@ A [key](api.md#keys) that reads is enough for all but `apply`, which needs one t
 [Examples for GitHub and GitLab](../../service/examples/ci/README.md) are to be copied.
 
 - `check` fails for what's severe. `--fail-on medium`, `low` or `never` changes that, and `--least 80` wants so many of a hundred in the code
-- `--changed` with files looks only at these, so that a pull request isn't about all the rest: `git diff --name-only main... | excalipanel-cli check --changed -`
+- `--changed` with files reads only these for the rules about code, so that a pull request isn't about all the rest. Rules about the model are still about
+  all of it: `git diff --name-only main... | excalipanel-cli check --changed -`
 - `--as github` marks lines in a pull request, `--as gitlab` is for the code quality of a merge request, and `--as sarif` for code scanning and editors.
   What was found has the same fingerprint each time, by names and not by ids, so that others know what's new
 - What's left as it is isn't told, unless with `--all`

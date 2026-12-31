@@ -979,7 +979,8 @@ impl App {
                         self.ask_open(u);
                     }
                     if let Some(f) = folders.get(&p.repository).filter(|_| !crate::IN_A_PAGE) && item(ui, t("arch.open_here", "Open on this computer…"), "") {
-                        self.ask_open(&Path::new(f).join(&p.path).to_string_lossy());
+                        // what's in a file from elsewhere leads nowhere else
+                        self.ask_open(&Path::new(f).join(tidy(&p.path).unwrap_or_default()).to_string_lossy());
                     }
                     if item(ui, t("arch.copy_path", "Copy the path"), "") {
                         ui.ctx().copy_text(p.told());

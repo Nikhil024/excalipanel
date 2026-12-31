@@ -36,7 +36,7 @@ documentation, so compare them with that if one doesn't connect.
 | Tool | Does | Only if changing was allowed |
 |---|---|---|
 | `list_projects` | The landscapes it was let into, with their domains and open proposals | |
-| `list_records`, `search_model`, `get_record`, `get_dependencies`, `list_findings` | As [in the app](agents.md) | |
+| `list_records`, `search_model`, `get_record`, `get_dependencies`, `list_findings`, `check_rules`, `find_by_code`, `get_brief` | As [in the app](agents.md) | |
 | `start_proposal` | Starts a [proposal](history.md#proposals), to be looked at by people first | Yes |
 | `change_model`, `delete_from_model` | As in the app: all or nothing, and what goes for good is told before it's done | Yes |
 | `undo_model_change` | Takes back its last change, if nobody changed anything since | Yes |

@@ -237,7 +237,7 @@ fn other_files_are_only_read_from_the_same_folder() {
     // a file that includes itself ends
     let i = looked(&empty(), &files(&[("workspace.dsl", "workspace {\n  !include workspace.dsl\n}\n")]), "workspace.dsl");
     assert!(!i.issues.is_empty());
-    let mut s = empty();
+    let s = empty();
     let i = looked(&s, &alone("w.dsl", "workspace extends https://example.com/w.dsl {\n}\n"), "w.dsl");
     assert!(i.issues[0].message.contains("isn't fetched"));
 }

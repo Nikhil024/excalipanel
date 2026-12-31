@@ -306,7 +306,7 @@ pub fn page(p: &Project, g: &Graph, object: &str, shared: &Verdicts) -> Option<S
             Some(What::Text { files, .. } | What::FileNames { files, .. } | What::Imports { files, .. }) if !files.is_empty() => format!(" In `{files}`."),
             _ => String::new(),
         };
-        format!("- **{}** ({}){}{}", line(&r.name), r.severity.name().to_lowercase(), if r.why.is_empty() { String::new() } else { format!(": {}", line(&r.why)) }, files)
+        format!("- **{}** ({}){}{}", line(&r.name), r.severity.name().to_lowercase(), if r.why.is_empty() { String::new() } else { format!(": {}{}", line(&r.why), if files.is_empty() || r.why.trim_end().ends_with(['.', '!', '?']) { "" } else { "." }) }, files)
     }).collect();
     if !kept.is_empty() {
         out += &format!("## Rules to keep\n\n{}\n\n", kept.join("\n"));
