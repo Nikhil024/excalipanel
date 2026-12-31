@@ -115,27 +115,48 @@ impl App {
         }
     }
 
-    /// How many of a node or an instance there are.
+    /// How many of a node or an instance there are. It's kept once the field is left, as one step for all of a drag and for all that's typed.
     pub(super) fn count_part(&mut self, ui: &mut Ui, o: &Object) {
         let label = t("arch.count", "How many");
-        let key = egui::Id::unique(("count of", &o.id));
-        let mut n = ui.data(|d| d.get_temp::<u32>(key)).unwrap_or(o.count.unwrap_or(1));
+        let mine = self.architecture.counting.as_ref().filter(|c| c.0 == o.id).map(|c| c.1);
+        let mut n = mine.unwrap_or(o.count.unwrap_or(1));
+        let now = ui.ctx().cumulative_frame_nr();
         ui.add_space(3.0);
         ui.horizontal(|ui| {
             let l = ui.label(RichText::new(label).size(12.0));
-            let r = ui.add(egui::DragValue::new(&mut n).range(1..=100_000).speed(0.1)).labelled_by(l.id);
+            // the same as a file can have, so that looking at it changes nothing
+            let r = ui.add(egui::DragValue::new(&mut n).range(1..=u32::MAX).clamp_existing_to_range(false).speed(0.1)).labelled_by(l.id);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, label));
-            // one step for all of a drag, and for all that's typed
-            if r.dragged() || r.has_focus() {
-                ui.data_mut(|d| d.insert_temp(key, n));
-            } else {
-                ui.data_mut(|d| d.remove::<u32>(key));
-                if n != o.count.unwrap_or(1) {
-                    let count = Some(n).filter(|n| *n > 1);
-                    self.patch(&format!("Change count of {}", o.name), Kind::Object, &o.id, json!({ "count": count }));
+            if r.changed() || mine.is_some() && (r.dragged() || r.has_focus()) {
+                self.architecture.counting = Some((o.id.clone(), n, now));
+            } else if mine.is_some() {
+                if ui.input(|i| i.key_pressed(Key::Escape)) {
+                    self.architecture.counting = None;
                 }
+                self.finish_counting();
             }
         });
+    }
+
+    /// Keeps a count that was typed, also if what it's of isn't at the side any more.
+    pub(crate) fn finish_counting(&mut self) {
+        let Some((id, n, _)) = self.architecture.counting.take() else { return };
+        let Some(o) = self.session().and_then(|s| s.model().objects.get(&id).cloned()) else { return };
+        if n != o.count.unwrap_or(1) {
+            let count = Some(n).filter(|n| *n > 1);
+            self.patch(&format!("Change count of {}", o.name), Kind::Object, &id, json!({ "count": count }));
+        }
+    }
+
+    /// The same once the field isn't shown any more, as something else was selected or another page is open.
+    pub(crate) fn look_after_counting(&mut self, ctx: &egui::Context) {
+        let Some((id, _, seen)) = &self.architecture.counting else { return };
+        let another = self.page().is_none() && self.selected_object().is_none_or(|o| o.id != *id);
+        if another || seen + 1 < ctx.cumulative_frame_nr() {
+            self.finish_counting();
+        } else if *seen < ctx.cumulative_frame_nr() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
     }
 
     /// A button that asks where the code of something is.

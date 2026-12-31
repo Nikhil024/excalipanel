@@ -195,6 +195,8 @@ pub struct Panels {
     pub decisions: DecisionsPage,
     pub environments: Environments,
     pub telling: Telling,
+    /// How many of a node or an instance there are to be, while that's typed or dragged, and the last frame that had the field.
+    pub(crate) counting: Option<(Id, u32, u64)>,
     /// Whether what differs in a version or proposal is marked on its diagrams.
     pub marks_changes: bool,
     /// When it's looked again whether a version is due.

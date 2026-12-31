@@ -106,6 +106,7 @@ impl App {
             self.keep_scheduled();
         }
         self.look_after_inspector();
+        self.look_after_counting(ctx);
         self.look_after_filters();
         self.show_writing(ctx);
         if let Some(p) = self.page() {
