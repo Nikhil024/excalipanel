@@ -9,7 +9,7 @@ To try it first, without setting up anything: `cargo run --release -p excalipane
 
 ## What it needs
 
-- A computer that's always on, with a folder for its data. One program does all of it; there's no other database to set up
+- A computer that's always on, with a folder for its data. One program does all of it; there's no other database to set up. It can also use [Postgres](../docs/architecture/postgres.md), if you have that anyway
 - An **identity provider that speaks OpenID Connect**, for signing in. Google, Microsoft, GitLab, Auth0, Okta and Keycloak do. It has to
   confirm mail addresses, and say so in what it sends (`email_verified`)
 - A name with a certificate, and a proxy that has it, such as Caddy or nginx. The server speaks plain HTTP to that
@@ -35,6 +35,7 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_ISSUER`, `_CLIENT`, `_CLIENT_SECRET` | The identity provider, and what this server is called there. Without these nobody can sign in |
 | `EXCALIPANEL_PROVIDER` | What the button says, such as `Google` |
 | `EXCALIPANEL_DATA` | The folder with the data. `data` where it's started, if nothing is said |
+| `EXCALIPANEL_DATABASE` | [Postgres instead of a file](../docs/architecture/postgres.md): `postgres://...`, or `file:/run/secrets/database` with that in it. Without it everything is in a file in the folder above, which is better for most |
 | `EXCALIPANEL_LISTEN` | Where it listens, `127.0.0.1:8080` if nothing is said |
 | `EXCALIPANEL_FOUNDERS` | Mail addresses of those who may make organizations, with commas. Anybody who can sign in, if it's empty |
 | `EXCALIPANEL_OPERATORS` | Mail addresses of those who run it, with commas. They decide which technologies all organizations get. Without any, nothing can be proposed for all |
@@ -43,7 +44,7 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_MAIL_FROM` | Who mail is from, such as `Excalipanel <diagrams@example.com>`. Needed along with `_SMTP` |
 | `EXCALIPANEL_BACKUPS` | A folder for a backup each day. The last 14 are kept, and once a week the newest is [tried out](../docs/architecture/operating.md#backups-that-work) |
 | `EXCALIPANEL_KEY`, `_KEY_TOKEN`, `_KEY_TOKEN_FILE`, `_KEY_GRACE` | What has the key that [everything is encrypted with](../docs/architecture/encryption.md). Without it nothing is encrypted |
-| `EXCALIPANEL_CA` | A file with certificates of whom to trust for signing in and for the key, besides whom everybody trusts. For a server at home with a certificate of its own |
+| `EXCALIPANEL_CA` | A file with certificates of whom to trust for signing in, for the key and for Postgres, besides whom everybody trusts. For a server at home with a certificate of its own |
 | `EXCALIPANEL_NAMES` | Other names that the server is reached by, with commas. Only needed once an organization has [a name of its own](../docs/architecture/access.md) |
 | `EXCALIPANEL_PROXIES`, `_COUNTRIES` | Whose word counts for where somebody comes from, and [which address is in which country](../docs/architecture/access.md) |
 | `EXCALIPANEL_PLACE`, `_DEDICATED`, `_NOTICE_HOURS` | Where it stands, whether it's for one organization only, and how early people hear of an update. See [running a server for others](../docs/architecture/operating.md) |
@@ -92,7 +93,7 @@ Programs with a key can [have descriptions of connections suggested](../docs/arc
   `write` in `EXCALIPANEL_API_LIMITS` allows. That's on your bill. Three are asked for at once at most
 - If the service doesn't answer, why that is is only in the log, without the key
 
-**One at a time:** two servers mustn't use the same folder. Nothing breaks, but each would tell only its own people of a change.
+**One at a time:** two servers mustn't use the same folder, and with Postgres a second one doesn't start. Nothing breaks, but each would tell only its own people of a change.
 
 ## Backups
 
@@ -117,4 +118,5 @@ kept:
 ## What it's been tried with
 
 Linux, one process, a small identity provider that's part of the tests, and people made up by the tests. A real Keycloak, for the single sign-on of an organization. Dex, Caddy and OpenBao in containers, as in
-[the guide for a NAS](../docs/architecture/nas.md). **No other real identity provider, and no load of many people.** Tests: `cargo test -p excalipanel-service`.
+[the guide for a NAS](../docs/architecture/nas.md). **No other real identity provider, and no load of many people.** Tests: `cargo test -p excalipanel-service`, and the
+same with Postgres if `EXCALIPANEL_TEST_DATABASE` has the address of one that may be filled and emptied.

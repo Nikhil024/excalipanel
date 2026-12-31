@@ -13,6 +13,7 @@ For E04 to E09 and Z01. What each does is in [running a server](operating.md), [
 | E08 Plans | `plans`: `without_plans_there_is_nothing_of_them`, `whoever_sees_bills_sees_nothing_else_by_that`, `seats_are_counted`, `a_trial_ends_without_a_loss`, `paying_can_fail`, `nobody_is_kept_from_signing_in` | [475](screenshots/475-bills.png) |
 | E09 A year | `recap`: `totals_are_those_of_the_year`, `only_for_whoever_wants_it` | [477](screenshots/477-a-year.png) |
 | Z01 The whole | `qualified`: `every_way_in_gives_the_same_answer`, `what_there_is_is_written_down` | |
+| The data in Postgres | `postgres`: `all_of_it_moves_there_and_back`, `a_connection_that_goes_takes_nothing_along`, `what_was_said_to_be_kept_is_there`, `only_one_server_at_a_time`, `texts_are_the_same_in_both`, `a_backup_is_a_file_that_can_be_gone_back_to`, and all other tests of the server as well, with `EXCALIPANEL_TEST_DATABASE`. By hand, with certificates and a restart of the database: `service/tests/by-hand/postgres.sh` | |
 
 The pages are gone through in a real browser by `cargo test -p excalipanel-service --test browser -- --ignored pages_of_the_server`, which also made the pictures but for those of the NAS.
 

@@ -2,7 +2,7 @@
 
 The app needs no server, and never will for files of your own. A server is for landscapes that several people work on at the
 same time, for discussing them, and for showing them to people without the app. You run it yourself: it's one program,
-`excalipanel-server` from the folder `service`, and one folder with its data. [How to run it](../../service/README.md).
+`excalipanel-server` from the folder `service`, and one folder with its data, or [Postgres](postgres.md) if you want that. [How to run it](../../service/README.md).
 
 This is how it's built, and what it promises. Whatever is checked is checked by the server. The app hides what somebody can't
 do, but nothing depends on that.
