@@ -39,7 +39,7 @@ pub struct RulesPage {
     search: String,
     editing: Option<Editing>,
     /// What the rule that's being written would find, for this text of it.
-    preview: Option<(Arc<Graph>, String, Arc<Outcome>, Vec<usize>)>,
+    preview: Option<Preview>,
     made: Option<Made>,
     /// Of the list beside the findings.
     pub breaches: Table,
@@ -51,6 +51,9 @@ pub struct RulesPage {
     /// Those that were marked in the last frame, for tests.
     pub marked: Vec<Id>,
 }
+
+/// For which state of the model and text of the rule, what it'd find, and how many things it's about.
+type Preview = (Arc<Graph>, String, Arc<Outcome>, Vec<usize>);
 
 /// What came of all rules, for which state of the model, decisions of the organization and look at the code.
 type Made = (Arc<Graph>, String, usize, Arc<Outcome>);
@@ -171,8 +174,7 @@ impl App {
     pub fn rules_here(&mut self) -> Arc<Outcome> {
         let shared = self.shared_verdicts();
         let print = shared.iter().map(|(k, v)| format!("{k}{:?}", v.ring)).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<String>();
-        let code = self.code_outcome();
-        let n = code.as_ref().map_or(0, |c| c.breaches.len() * 1000 + c.files + c.states.len());
+        let n = self.architecture.code.looks;
         let Some(g) = self.session().map(|s| s.graph().clone()) else { return Default::default() };
         if let Some((of, p, c, o)) = &self.architecture.rules.made
             && Arc::ptr_eq(of, &g) && *p == print && *c == n
@@ -181,7 +183,7 @@ impl App {
         }
         let Some(s) = self.session() else { return Default::default() };
         let mut o = check_model(s.model(), &g, &shared);
-        if let Some(c) = code {
+        if let Some(c) = self.code_outcome() {
             o = o.and(c);
         }
         let o = Arc::new(o);
@@ -1002,7 +1004,8 @@ impl App {
         }
         ui.label(RichText::new(if open.len() == 1 { t("arch.rule_broken_once", "Broken once").to_string() } else { fill("arch.rule_broken", "Broken {n} times", &[("n", &open.len().to_string())]) }).strong());
         for b in open.iter().take(8) {
-            wrapped(ui, &format!("·  {}", said(&b.text)), |t| t.size(12.5));
+            let line = b.file.as_ref().and_then(|f| f.2).map(|l| format!(", {}", fill("arch.line_number", "line {number}", &[("number", &l.to_string())]))).unwrap_or_default();
+            wrapped(ui, &format!("·  {}{line}", said(&b.text)), |t| t.size(12.5));
         }
         if open.len() > 8 {
             ui.label(RichText::new(fill("arch.n_more", "{n} more", &[("n", &(open.len() - 8).to_string())])).size(12.0).weak());

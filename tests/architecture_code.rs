@@ -123,7 +123,7 @@ fn the_code_is_held_against_the_model() {
     assert!(new.contains(&"gift-cards".into()) && new.contains(&"newsletter".into()) && !new.iter().any(|n| n.contains("load-test") || n.contains("node_modules")), "{new:?}");
     let p = begins(&h, "Newsletter");
     click(&mut h, p);
-    shots(&mut h, "793-what-the-model-does-not-have");
+    shot(&mut h, "793-what-the-model-does-not-have");
     push(&mut h, "Propose it");
     h.run_steps(5);
     let s = h.state().session().unwrap();
@@ -196,7 +196,7 @@ fn places_are_kept_and_said() {
     h.run_steps(20);
     write(&mut h, "catalogue/");
     h.run_steps(3);
-    shots(&mut h, "795-where-something-is");
+    shot(&mut h, "795-where-something-is");
     push(&mut h, "src");
     h.run_steps(3);
     push(&mut h, "Save");
@@ -370,7 +370,7 @@ fn models_come_from_files_and_go_there() {
     assert!(found.issues.is_empty(), "{:?}", found.issues);
     let changed: Vec<_> = found.rows.iter().filter(|r| r.action != Action::Keep).map(|r| r.name.clone()).collect();
     assert_eq!(changed, ["Order service"]);
-    shots(&mut h, "803-by-hand-and-back");
+    shot(&mut h, "803-by-hand-and-back");
     push(&mut h, "Import");
     h.run_steps(5);
     assert!(model(&h).objects.values().any(|o| o.name == "Order service" && o.caption == "Makes orders of baskets"));
@@ -387,7 +387,7 @@ fn models_come_from_files_and_go_there() {
     assert!(h.query_by_label("The file that's seen").is_some(), "both can be looked at");
     let found = h.state().architecture.importing.found().unwrap();
     assert!(found.issues.is_empty() && found.notes.iter().any(|n| n.message.contains("script")), "{:?} {:?}", found.issues, found.notes);
-    shots(&mut h, "804-from-another-tool");
+    shot(&mut h, "804-from-another-tool");
     push(&mut h, "Import");
     h.run_steps(5);
     assert_eq!(object(&h, "Driver app").kind, ObjectKind::App);

@@ -233,7 +233,7 @@ pub fn read(m: &mut Making, main: &str, shelf: &dyn Shelf) {
                 continue;
             }
             let s = text(&e.v, &["spec", "system"]);
-            let system = Some(refer(s, "system", space)).filter(|_| !s.is_empty());
+            let system = (!s.is_empty()).then(|| refer(s, "system", space));
             let known = system.clone().filter(|s| m.things.contains_key(s));
             let system = known.unwrap_or_else(|| {
                 match system {

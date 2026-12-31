@@ -13,6 +13,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 const MOST_TOKENS: usize = 2_000_000;
 const DEEP: usize = 60;
 
+/// Its name, its kind, what it's in, what it's of, and what's said of it.
+type Deployed = (String, String, Option<String>, Option<String>, Thing);
+
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
     Word(String),
@@ -198,7 +201,7 @@ struct Reader<'m> {
     later: Vec<Later>,
     views: Vec<ViewSaid>,
     /// Nodes and what runs on them: the kind of each, what it's in, and what it's of.
-    deployed: Vec<(String, String, Option<String>, Option<String>, Thing)>,
+    deployed: Vec<Deployed>,
     deployed_lines: Vec<Later>,
 }
 

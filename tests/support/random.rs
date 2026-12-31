@@ -81,14 +81,14 @@ pub fn anything(m: &Model, dice: &mut Dice, mark: &str) -> Option<Command> {
         // where something is in the code, and which repositories there are
         15 => {
             let r = format!("repository{}", n % 3);
-            let v = if n % 5 == 0 && m.landscape.code.repositories.contains_key(&r) { json!(null) } else { json!({ "name": format!("Code {}{}", n % 3, if n % 2 == 0 { " and more" } else { "" }), "url": format!("https://github.com/example/code{}", n % 3) }) };
+            let v = if n.is_multiple_of(5) && m.landscape.code.repositories.contains_key(&r) { json!(null) } else { json!({ "name": format!("Code {}{}", n % 3, if n.is_multiple_of(2) { " and more" } else { "" }), "url": format!("https://github.com/example/code{}", n % 3) }) };
             patch(Kind::Landscape, &m.landscape.id, json!({ "code": { "repositories": { r: v } } }))
         }
         16 => {
             let r = m.landscape.code.repositories.keys().nth(n % 3)?.clone();
             let o = dice.any(&m.objects).filter(|o| code::has_places(o.kind))?;
-            let line = (n % 4 == 0).then_some(n + 1);
-            patch(Kind::Object, &o.id, json!({ "places": if n % 6 == 0 { json!(null) } else { json!([{ "repository": r, "path": format!("src/{}", n % 9), "line": line }]) } }))
+            let line = n.is_multiple_of(4).then_some(n + 1);
+            patch(Kind::Object, &o.id, json!({ "places": if n.is_multiple_of(6) { json!(null) } else { json!([{ "repository": r, "path": format!("src/{}", n % 9), "line": line }]) } }))
         }
         // what's to be so, and what's left as it is
         17 => {

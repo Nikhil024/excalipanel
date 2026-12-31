@@ -45,9 +45,7 @@ fn first_lines(text: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut inside = false;
     for l in text.trim_start_matches('\u{feff}').lines().take(3000).map(str::trim) {
-        if inside {
-            inside = !l.contains("*/");
-        } else if l.starts_with("/*") {
+        if inside || l.starts_with("/*") {
             inside = !l.contains("*/");
         } else if !l.is_empty() && !l.starts_with("//") && !l.starts_with('#') {
             out.push(l);
@@ -71,7 +69,7 @@ pub fn which(name: &str, text: &str) -> Option<Foreign> {
     }
     if text.contains("backstage.io/") && text.contains("apiVersion") {
         let own = |l: &&str| l.trim_start_matches(['"', '-', ' ', '{', '[']).starts_with("apiVersion") && l.contains("backstage.io/");
-        if l.iter().any(|l| own(&l)) || text.trim_start().starts_with(['{', '[']) {
+        if l.iter().any(own) || text.trim_start().starts_with(['{', '[']) {
             return Some(Foreign::Backstage);
         }
     }
@@ -118,7 +116,8 @@ pub fn main_of(files: &dyn Shelf) -> Option<String> {
     let mut all: Vec<(String, String)> = files.names().into_iter().filter(|n| is_text(n)).filter_map(|n| Some((n.clone(), files.text(&n).ok()?))).collect();
     all.sort_by_key(|(n, _)| (n.matches('/').count(), n.clone()));
     let hand = |n: &str, t: &str| super::hand::is_by_hand(t) && !n.is_empty();
-    let order: [&dyn Fn(&str, &str) -> bool; 6] = [
+    type Fits<'a> = &'a dyn Fn(&str, &str) -> bool;
+    let order: [Fits; 6] = [
         &hand,
         &|n, t| n.ends_with("workspace.dsl") && which(n, t) == Some(Foreign::Structurizr),
         &|n, t| which(n, t) == Some(Foreign::Structurizr),
@@ -290,7 +289,7 @@ fn store_technology(s: &str) -> Option<Option<Subtype>> {
         let k = technologies::CATALOG.iter().find(|k| plain_name(k.name) == plain_name(n))?;
         match k.category {
             "Database" => Some(None),
-            "Messaging" => Some(Some(Subtype::Queue)).filter(|_| !matches!(k.key, "kafka")).or(Some(None)),
+            "Messaging" => Some((k.key != "kafka").then_some(Subtype::Queue)),
             _ => None,
         }
     };

@@ -507,7 +507,7 @@ pub fn taken(m: &Model, g: &Graph, all: &[New], parents: &BTreeMap<String, Id>, 
         let said = parents.get(&n.key()).or(n.parent.as_ref()).and_then(|p| m.objects.get(p));
         let root = said.is_some_and(|p| p.kind == ObjectKind::Root);
         // something that's taken over with it can be what it's in
-        let beside = n.path.match_indices('/').filter_map(|(i, _)| by_path.get(&(&n.repository, &n.path[..i]))).last().cloned();
+        let beside = n.path.rmatch_indices('/').find_map(|(i, _)| by_path.get(&(&n.repository, &n.path[..i]))).cloned();
         let (parent, kind) = match (said, beside) {
             (Some(p), _) if root => (p.id.clone(), ObjectKind::System),
             (_, Some((id, k))) if n.kind.fits_in(k) => (id, n.kind),

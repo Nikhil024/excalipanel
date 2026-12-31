@@ -37,6 +37,8 @@ A copy of an object doesn't take its places along, as it'd say that two things a
 
 The page **Code** holds the model against the folders that you chose.
 
+![Before a folder is chosen](screenshots/790-before-a-folder-is-chosen.png)
+
 ![The code against the model](screenshots/791-the-code-against-the-model.png)
 
 **Only names and places of files are looked at.** Nothing in them is read, run or sent. What `.gitignore` leaves out isn't there, nor what nobody writes
@@ -101,6 +103,10 @@ everybody has the same ones, they're merged with proposals, and builds can check
 - A rule has a **name**, which is best a sentence, **why** it's there, a **severity**, and what's checked. It can be off
 - **What it finds now** is below while you write it, so you see what it comes to before it's there
 - For a rule about files, look at the code first
+
+![A new rule](screenshots/798-a-new-rule.png)
+![A rule about the code](screenshots/802-a-rule-about-the-code.png)
+
 - What breaks rules is on the page **Findings** under **Broken rules**, and on diagrams with **Mark what breaks a rule** in **Filters**
 - **Leave it** makes an exception with a reason: for an object with all that's in it, a connection, or a file. Exceptions are listed at the rule and can
   be ended there. For files they can be a pattern, such as `legacy/**`
@@ -265,4 +271,15 @@ On a server, rules, what breaks those about the model, and repositories are part
   letter by letter. An older app keeps what it doesn't know, also in a shared landscape, so there's no other `schema`
 - What a rule says of something is by its id, and an exception too. Merging a proposal takes rules and repositories one by one
 
-TIMES
+How long it takes with 50,000 files and a model with 5,000 objects, in the middle of three times, on a computer with 4 cores and with a program that isn't
+optimized:
+
+| | |
+|---|---|
+| Looking through the folder | 125 ms |
+| The model against it | 220 ms |
+| Whose each of the files is | 100 ms |
+| Rules about the model, all collections | 110 ms |
+| Rules about the code, all collections, with every file read | 3.5 s |
+
+The model is held against it once for each change, and only while the page is open. Files are only read when somebody asks to look.

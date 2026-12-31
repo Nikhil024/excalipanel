@@ -375,15 +375,18 @@ pub fn without_repository(m: &Model, repository: &str) -> Vec<Command> {
     out
 }
 
+/// An object at a place, with how far in it is and the line.
+type Owned = (Id, usize, Option<u32>);
+
 /// Which object each file is of. Made once, and asked for each file.
 pub struct Owners {
     /// By the repository and then by the folder or file.
-    at: HashMap<Id, HashMap<String, Vec<(Id, usize, Option<u32>)>>>,
+    at: HashMap<Id, HashMap<String, Vec<Owned>>>,
 }
 
 impl Owners {
     pub fn new(m: &Model) -> Owners {
-        let mut at: HashMap<Id, HashMap<String, Vec<(Id, usize, Option<u32>)>>> = HashMap::new();
+        let mut at: HashMap<Id, HashMap<String, Vec<Owned>>> = HashMap::new();
         for o in m.objects.values().filter(|o| has_places(o.kind)) {
             for (p, _) in places_of(m, o) {
                 let l = at.entry(p.repository).or_default().entry(p.path).or_default();

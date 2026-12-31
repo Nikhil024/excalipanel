@@ -187,7 +187,7 @@ impl<'a> Looker<'a> {
                         if hit.is_some() == *only {
                             continue;
                         }
-                        let t = hit.unwrap_or(&y[0]);
+                        let t = hit.unwrap_or(y[0]);
                         let v = [("from", self.name(&f.id)), ("to", self.name(&t.id))];
                         let said = if *only { text("arch.breach_uses_only", "“{from}” uses “{to}”, which isn't one of those that it may use", &v) } else { text("arch.breach_uses", "“{from}” uses “{to}”", &v) };
                         out.push(Broken { key: format!("{}{}", l.c.id, if i > 0 { ":back" } else { "" }), text: said, objects: vec![f.id.clone(), t.id.clone()], connections: vec![l.c.id.clone()] });

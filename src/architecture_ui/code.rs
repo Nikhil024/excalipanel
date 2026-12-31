@@ -92,6 +92,9 @@ pub struct CodePage {
     looking: Option<Looking>,
     looked: Option<(Id, Looked)>,
     made: Option<(Arc<Graph>, Id, Arc<Against>)>,
+    /// Goes up with each look that ended, and with each answer of the web.
+    pub(super) looks: usize,
+    lines: Option<(Shown, Arc<Lines>)>,
     /// What new things are to be in, where somebody chose that.
     parents: BTreeMap<String, Id>,
     reason: String,
@@ -113,6 +116,15 @@ struct Line {
     what: String,
     at: String,
     bad: bool,
+}
+
+/// What the rows are for: the state of the model, the part, what's searched for, whether what was left out is there, and the look.
+type Shown = (Arc<Graph>, Part, String, bool, usize);
+
+/// The rows of the table, and how many links lead nowhere, which is said whatever part is seen.
+struct Lines {
+    rows: Vec<Line>,
+    dead: usize,
 }
 
 /// How much of the model is in the code, as people say it.
@@ -216,6 +228,7 @@ impl App {
                 Ok(l) => {
                     c.answers.extend(l);
                     c.asked = None;
+                    c.looks += 1;
                 }
                 Err(TryRecvError::Disconnected) => c.asked = None,
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(150)),
@@ -226,6 +239,7 @@ impl App {
             Ok(x) => {
                 c.looked = Some((l.project.clone(), x));
                 (c.looking, c.made) = (None, None);
+                c.looks += 1;
                 false
             }
             Err(TryRecvError::Disconnected) => {
@@ -302,7 +316,7 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
             let missing = a.rows.iter().filter(|r| matches!(r.state, State::Gone | State::Unknown)).count();
             let found = a.rows.iter().filter(|r| matches!(r.state, State::Found(_))).count();
-            let links = self.dead_links(&m, &a).len();
+            let links = self.code_rows(&a).dead;
             let parts = [
                 (Part::Missing, t("arch.code_missing", "Not found"), missing), (Part::New, t("arch.code_new", "Not in the model"), a.new.len()), (Part::Links, t("arch.code_links", "Links to nowhere"), links),
                 (Part::Found, t("arch.code_found", "Found"), found),
@@ -365,6 +379,7 @@ impl App {
                             if icon_button(ui, icons::CLOSE, &fill("arch.forget_folder", "Forget the folder of {name}", &[("name", &r.name)]), false, true, 22.0, "").clicked() {
                                 self.set_code_folder(id, None);
                                 self.architecture.code.looked = None;
+                                self.architecture.code.looks += 1;
                             }
                         }
                         None => {
@@ -581,6 +596,21 @@ impl App {
         out
     }
 
+    /// The rows as they're seen, made once for each change.
+    fn code_rows(&mut self, a: &Against) -> Arc<Lines> {
+        let c = &self.architecture.code;
+        let Some((g, m)) = self.session().map(|s| (s.graph().clone(), s.model())) else { return Arc::new(Lines { rows: vec![], dead: 0 }) };
+        let key: Shown = (g, c.part, c.search.clone(), c.with_passed, c.looks);
+        if let Some((k, l)) = &c.lines
+            && Arc::ptr_eq(&k.0, &key.0) && (k.1, &k.2, k.3, k.4) == (key.1, &key.2, key.3, key.4)
+        {
+            return l.clone();
+        }
+        let l = Arc::new(Lines { rows: self.code_lines(a), dead: self.dead_links(m, a).len() });
+        self.architecture.code.lines = Some((key, l.clone()));
+        l
+    }
+
     fn code_lines(&self, a: &Against) -> Vec<Line> {
         let Some(m) = self.session().map(|s| s.model()) else { return vec![] };
         let c = &self.architecture.code;
@@ -620,7 +650,8 @@ impl App {
     }
 
     fn code_table(&mut self, ui: &mut Ui, a: &Against) {
-        let rows = self.code_lines(a);
+        let made = self.code_rows(a);
+        let rows = &made.rows;
         let mut table = std::mem::take(&mut self.architecture.code.table);
         table.chosen.keep(|k| rows.iter().any(|r| r.key == *k));
         count_line(ui, rows.len(), rows.len(), table.chosen.ids.len());
@@ -701,15 +732,13 @@ impl App {
                     return self.show_row(Kind::Object, &o.id);
                 }
                 self.place_part(ui, &o.id);
-                if r.state == State::Gone || r.state == State::Unknown {
-                    if !self.view {
-                        head(ui, t("arch.or_else", "Or else"));
-                        if ui.button(t("arch.mark_removed", "It was removed")).on_hover_text(t("arch.mark_removed_about", "Its status says so then. It stays in the model")).clicked() {
-                            self.patch("Mark as removed", Kind::Object, &o.id, json!({ "status": Status::Removed }));
-                        }
-                        if ui.button(t("arch.mark_planned", "It isn't there yet")).clicked() {
-                            self.patch("Mark as planned", Kind::Object, &o.id, json!({ "status": Status::Future }));
-                        }
+                if matches!(r.state, State::Gone | State::Unknown) && !self.view {
+                    head(ui, t("arch.or_else", "Or else"));
+                    if ui.button(t("arch.mark_removed", "It was removed")).on_hover_text(t("arch.mark_removed_about", "Its status says so then. It stays in the model")).clicked() {
+                        self.patch("Mark as removed", Kind::Object, &o.id, json!({ "status": Status::Removed }));
+                    }
+                    if ui.button(t("arch.mark_planned", "It isn't there yet")).clicked() {
+                        self.patch("Mark as planned", Kind::Object, &o.id, json!({ "status": Status::Future }));
                     }
                 }
             }
@@ -834,7 +863,7 @@ impl App {
     fn propose_new(&mut self, commands: Vec<Command>, new: &[New]) {
         let n = new.len();
         let name = if let [one] = new { format!("{} from the code", one.name) } else { format!("{n} things from the code") };
-        let about: String = new.iter().take(50).map(|n| format!("- {}: `{}` ({})\n", n.name, if n.path.is_empty() { "/" } else { &n.path }, n.by)).collect();
+        let about: String = new.iter().take(50).map(|n| format!("{}: {} ({})\n", n.name, if n.path.is_empty() { "/" } else { &n.path }, n.by)).collect();
         let Some(id) = self.session_mut().map(|s| s.new_draft(&name, &format!("Found in the code, and not in the model.\n\n{about}"))) else { return };
         self.open_draft(&id);
         let made: Vec<Id> = commands.iter().filter_map(|c| if let Command::Put { record } = c { Some(record.id().into()) } else { None }).collect();
@@ -1103,6 +1132,7 @@ impl App {
     #[doc(hidden)]
     pub fn web_said(&mut self, l: &[(&str, Answer)]) {
         self.architecture.code.answers.extend(l.iter().map(|(u, a)| (u.to_string(), a.clone())));
+        self.architecture.code.looks += 1;
     }
 }
 

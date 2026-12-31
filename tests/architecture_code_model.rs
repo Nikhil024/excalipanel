@@ -525,10 +525,8 @@ fn it_is_quick_for_large_repositories() {
     for set in &SETS {
         l.rules.extend(from_set(set.key, None, std::iter::empty(), &mut new_id));
     }
-    let mut n = 0;
-    for o in p.model.objects.values_mut().filter(|o| o.kind == ObjectKind::App) {
+    for (n, o) in p.model.objects.values_mut().filter(|o| o.kind == ObjectKind::App).enumerate() {
         Arc::make_mut(o).places = vec![Place { repository: "r".into(), path: format!("services/service-{}", n % 120), ..Default::default() }];
-        n += 1;
     }
     let time = |what: &str, most: u128, f: &mut dyn FnMut() -> usize| {
         let mut all: Vec<_> = (0..3).map(|_| { let t = Instant::now(); let n = f(); (t.elapsed(), n) }).collect();

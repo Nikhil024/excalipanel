@@ -135,6 +135,8 @@ takes the ZIP. **Nothing in the files is ever run, and no address is fetched.** 
 
 ### To Structurizr
 
+![Export for others](screenshots/805-export-for-others.png)
+
 **Export**, *Structurizr DSL*, writes people, systems, containers, components, deployment, groups and tags with those diagrams that it has a word for. What it
 hasn't is told of after saving: flows with branches, code, decisions, rules, and where things are on a diagram, which it lays out itself.
 
@@ -152,4 +154,5 @@ hasn't is told of after saving: flows with branches, code, decisions, rules, and
 - By hand: 200 files, 16 MB together. Files of others: 2,000 files, 32 MB together. 8 MB for one, and 20,000 records in all
 - A ZIP is unpacked in memory with the same limits, and never to a folder. A path in it that leads out of it is an error
 - The order of things in lists isn't kept, but written by name
+- With 5,000 objects it's 1.4 MB. Writing it takes 0.8 s, and looking what it'd change 2 s, with a program that isn't optimized
 - A model by hand can't be a part of a landscape. For that there are domains, or a proposal

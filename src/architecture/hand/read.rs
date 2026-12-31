@@ -781,7 +781,8 @@ impl<'a> Reader<'a, '_> {
     fn place(&mut self, mut items: Vec<Item<'a>>) {
         let mut waiting: Vec<Item<'a>> = vec![];
         let mut runs: Vec<Item<'a>> = vec![];
-        let mut inside: HashMap<(&'a str, Option<&'a str>, String), Vec<&'a Arc<Object>>> = HashMap::new();
+        type Where<'a> = (&'a str, Option<&'a str>, String);
+        let mut inside: HashMap<Where<'a>, Vec<&'a Arc<Object>>> = HashMap::new();
         for o in self.m.objects.values().filter(|o| !matches!(o.kind, ObjectKind::Root | ObjectKind::Instance)) {
             let group = o.group_parent.as_deref().filter(|_| o.kind == ObjectKind::Group);
             inside.entry((o.parent.as_deref().unwrap_or_default(), group, plain_name(&o.name))).or_default().push(o);

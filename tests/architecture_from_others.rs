@@ -238,7 +238,7 @@ fn other_files_are_only_read_from_the_same_folder() {
     let i = looked(&empty(), &files(&[("workspace.dsl", "workspace {\n  !include workspace.dsl\n}\n")]), "workspace.dsl");
     assert!(!i.issues.is_empty());
     let mut s = empty();
-    let i = looked(&mut s, &alone("w.dsl", "workspace extends https://example.com/w.dsl {\n}\n"), "w.dsl");
+    let i = looked(&s, &alone("w.dsl", "workspace extends https://example.com/w.dsl {\n}\n"), "w.dsl");
     assert!(i.issues[0].message.contains("isn't fetched"));
 }
 
@@ -547,7 +547,7 @@ fn a_catalogue_of_backstage_becomes_a_model() {
         assert!(told.iter().any(|t| t.contains(&what.replace('`', ""))), "{what}: {told:#?}");
     }
     // and as the API of it gives it
-    let v: Vec<serde_json::Value> = CATALOG.split("---\n").map(|d| yaml(d)).collect();
+    let v: Vec<serde_json::Value> = CATALOG.split("---\n").map(yaml).collect();
     for json in [serde_json::json!(v), serde_json::json!({ "items": v })] {
         let mut t = empty();
         taken(&mut t, &alone("catalog.json", &json.to_string()), "catalog.json");

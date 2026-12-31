@@ -148,11 +148,11 @@ impl Files<'_> {
                 continue;
             }
             let text = self.filled(&(std::mem::take(&mut whole) + l));
-            if let Some((head, rest)) = text.split_once("\"\"\"") {
-                if !rest.contains("\"\"\"") {
-                    block = Some((from, head.to_string(), if rest.trim().is_empty() { String::new() } else { format!("{}\n", rest.trim()) }));
-                    continue;
-                }
+            if let Some((head, rest)) = text.split_once("\"\"\"")
+                && !rest.contains("\"\"\"")
+            {
+                block = Some((from, head.to_string(), if rest.trim().is_empty() { String::new() } else { format!("{}\n", rest.trim()) }));
+                continue;
             }
             let mut w = words(&text.replace("\"\"\"", "\""));
             let opens = w.last().is_some_and(|x| x == "{") && text.ends_with('{');
@@ -588,7 +588,7 @@ impl Reader<'_> {
                     _ => t.name = get(1),
                 }
             }
-            w if w.is_empty() => {}
+            "" => {}
             w => self.note(l, format!("“{w}” isn't a word that's known, so it isn't read.")),
         }
     }

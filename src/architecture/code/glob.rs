@@ -180,7 +180,7 @@ impl Ignore {
 
     /// What it says of a path that begins in its folder: left out, brought back, or nothing. The last line that fits counts.
     pub fn says(&self, path: &str, folder: bool) -> Option<bool> {
-        let fits = self.all.matches(path).into_iter().filter(|i| folder || !self.lines[*i].1).last()?;
+        let fits = self.all.matches(path).into_iter().rfind(|i| folder || !self.lines[*i].1)?;
         Some(!self.lines[fits].0)
     }
 }
