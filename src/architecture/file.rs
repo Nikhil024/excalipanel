@@ -8,7 +8,7 @@ use serde_json::Value;
 pub const TYPE: &str = "excalipanel";
 /// The newest version of the format this app reads. It writes the oldest one that has all that's in a project, so that older apps
 /// still open those that use nothing new.
-pub const SCHEMA: u64 = 2;
+pub const SCHEMA: u64 = 3;
 
 /// Why a text can't be opened as a project. Nothing was changed in any of these cases.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,7 +63,16 @@ impl Model {
         let new = !self.environments.is_empty() || self.landscape.words != Words::App || self.objects.values().any(|o| object(o)) || self.diagrams.values().any(|d| diagram(d))
             // it can be left over without any diagram in it
             || self.diagram_groups.values().any(|g| g.scope == self.landscape.id);
-        if new { 2 } else { 1 }
+        match () {
+            _ if self.is_third() => 3,
+            _ if new => 2,
+            _ => 1,
+        }
+    }
+
+    /// Whether there's something in it that only the third has room for.
+    fn is_third(&self) -> bool {
+        !self.contracts.is_empty() || !self.channels.is_empty() || !self.documents.is_empty()
     }
 }
 

@@ -844,7 +844,13 @@ fn read_only(message: &str) -> Error {
 
 /// An older model with the decisions of today. What they're about may be gone, which they can stand.
 fn with_decisions(old: &Model, now: &Model) -> Model {
-    Model { decisions: now.decisions.clone(), ..old.clone() }
+    let mut m = Model { decisions: now.decisions.clone(), ..old.clone() };
+    // a document can't stand that
+    let lost = |d: &&Arc<super::Document>| d.decisions.iter().any(|i| !now.decisions.contains_key(i));
+    for id in m.documents.values().filter(lost).map(|d| d.id.clone()).collect::<Vec<_>>() {
+        Arc::make_mut(m.documents.get_mut(&id).expect("just seen")).decisions.retain(|i| now.decisions.contains_key(i));
+    }
+    m
 }
 
 /// What a draft makes of a transaction: whatever it adds is there in the future, and what's there already stays what and

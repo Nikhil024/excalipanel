@@ -8,13 +8,16 @@ mod assist;
 mod autoplay;
 mod c4;
 mod canvas;
+pub mod channels;
 mod choose;
 mod connections;
+pub mod contracts;
 mod decisions;
 mod dependencies;
 mod diagrams;
 mod dialogs;
 mod docs;
+pub mod documents;
 mod drafts;
 mod edges;
 mod everybody;
@@ -36,11 +39,13 @@ mod lights;
 mod links;
 mod mend;
 pub mod motion;
+mod naming;
 mod navigator;
 mod objects;
 mod overview;
 pub mod ownership;
 mod pages;
+pub mod pages_from;
 mod playback;
 mod project_check;
 pub mod radar;
@@ -63,6 +68,7 @@ mod told;
 mod viewer;
 mod ways;
 mod worked;
+mod written;
 
 pub(crate) use c4::{speak, subtype_word};
 pub(crate) use relation::relation_word;
@@ -194,6 +200,19 @@ pub struct Panels {
     pub drafts: DraftsPage,
     pub decisions: DecisionsPage,
     pub environments: Environments,
+    pub contracts: contracts::ContractsPage,
+    pub channels: channels::ChannelsPage,
+    pub documents: documents::DocumentsPage,
+    pub(crate) named_at: written::NamedAt,
+    /// The list of what can be named in the text that's typed.
+    pub naming: naming::Naming,
+    /// Files that somebody chose here since the app was started, so that they can be read again.
+    pub(crate) known_files: std::collections::HashSet<std::path::PathBuf>,
+    /// The document that the file is for that's being chosen, and the attached file that's being saved.
+    pub(crate) attach_to: Option<Id>,
+    pub(crate) saving: Option<Id>,
+    /// What was attached while a document is written, to be named in it.
+    pub(crate) attached_now: Vec<(Id, String, bool)>,
     pub telling: Telling,
     /// How many of a node or an instance there are to be, while that's typed or dragged, and the last frame that had the field.
     pub(crate) counting: Option<(Id, u32, u64)>,

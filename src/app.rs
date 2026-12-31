@@ -190,12 +190,21 @@ pub enum Ask {
     BringIn,
     /// What the window for exports has.
     Give,
+    /// A new contract, and another text of the one that's shown.
+    Contract,
+    ContractAgainst,
+    /// Something for a document, and where something from one goes.
+    Attach,
+    SaveAttachment,
+    /// Markdown files that become documents and decisions, or a folder of them.
+    Pages,
+    PagesFolder,
     SaveLibrary,
 }
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder | Ask::Contract | Ask::ContractAgainst | Ask::Attach | Ask::Pages | Ask::PagesFolder)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -208,6 +217,9 @@ impl Ask {
             Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
             // these have all kinds of names
             Ask::Manifests | Ask::ManifestFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
+            Ask::Contract | Ask::ContractAgainst => (plain("arch.contract_files", "Contracts"), &["yaml", "yml", "json", "proto", "graphql", "graphqls", "gql", "txt"]),
+            Ask::Attach | Ask::SaveAttachment => (plain("app.all_files", "All files"), &["*"]),
+            Ask::Pages | Ask::PagesFolder => ("Markdown", &["md", "markdown"]),
             Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
@@ -1137,7 +1149,7 @@ impl App {
         }
         let (about, endings) = ask.kind();
         #[cfg(windows)]
-        if ask.saves()
+        if ask.saves() && ask != Ask::SaveAttachment
             && let Ok(path) = crate::savewindow::ask(frame, about, endings[0], &self.name_for(ask))
         {
             return self.answered(ctx, ask, path.into_iter().collect());
@@ -1150,8 +1162,10 @@ impl App {
             d = d.set_file_name(self.name_for(ask));
         }
         let run = move || match ask {
-            Ask::Image | Ask::Manifests => d.pick_files().unwrap_or_default(),
-            Ask::ManifestFolder => d.pick_folder().into_iter().collect(),
+            Ask::Image | Ask::Manifests | Ask::Attach | Ask::Pages => d.pick_files().unwrap_or_default(),
+            Ask::ManifestFolder | Ask::PagesFolder => d.pick_folder().into_iter().collect(),
+            // it has its own ending, whatever that is
+            Ask::SaveAttachment => d.save_file().into_iter().collect(),
             _ if ask.saves() => d.save_file().map(|p| with_ending(p, endings[0])).into_iter().collect(),
             _ => d.pick_file().into_iter().collect(),
         };
@@ -1175,6 +1189,9 @@ impl App {
         if ask == Ask::Give {
             let (name, ending) = self.given_name();
             return format!("{name}.{ending}");
+        }
+        if ask == Ask::SaveAttachment {
+            return self.attachment_name().unwrap_or_else(|| "file".into());
         }
         format!("{name}.{}", ask.kind().1[0])
     }
@@ -1242,6 +1259,15 @@ impl App {
         if matches!(ask, Ask::Manifests | Ask::ManifestFolder) && !paths.is_empty() {
             return self.check_paths(&paths);
         }
+        if paths.is_empty() {
+            (self.architecture.attach_to, self.architecture.saving) = (None, None);
+        } else if ask == Ask::Attach {
+            return self.attach_files(&paths);
+        } else if matches!(ask, Ask::Pages | Ask::PagesFolder) {
+            // the app's own window has no way to choose a folder, so it's the one that the file is in
+            let folder = paths.first().filter(|p| ask == Ask::PagesFolder && p.is_file()).and_then(|p| p.parent()).map(|p| vec![p.to_path_buf()]);
+            return self.read_pages(&folder.unwrap_or(paths));
+        }
         for p in paths {
             match ask {
                 Ask::Open => self.open_path(ctx, &p),
@@ -1257,7 +1283,10 @@ impl App {
                     self.insert_image_file(ctx, &p, at);
                 }
                 Ask::Picture => self.take_picture(&p),
-                Ask::Manifests | Ask::ManifestFolder => {}
+                Ask::Contract => self.contract_from(&p),
+                Ask::ContractAgainst => self.contract_against(&p),
+                Ask::SaveAttachment => self.save_attachment_to(&p),
+                Ask::Manifests | Ask::ManifestFolder | Ask::Attach | Ask::Pages | Ask::PagesFolder => {}
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);
@@ -1479,6 +1508,10 @@ impl App {
     }
 
     fn drop_files(&mut self, ctx: &Context, files: &[egui::DroppedFileHandle]) {
+        let here = !self.home.open && self.take_dropped_here(&files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>());
+        if here {
+            return;
+        }
         for f in files {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();

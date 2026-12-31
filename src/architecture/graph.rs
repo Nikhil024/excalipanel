@@ -3,6 +3,7 @@
 use super::{
     Code, Diagram, Error, Id, Kind, Level, MAX_PATH_DEPTH, Model, Object, ObjectKind, Project, Record, Step, StepKind,
 };
+use super::{MOST_ATTACHED, MOST_ATTACHED_IN_ALL, MOST_IN_DOCUMENT, MOST_WRITTEN};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -234,6 +235,9 @@ impl Model {
             Record::Technology(r) => r.name.clone(),
             Record::Team(r) => r.name.clone(),
             Record::Decision(r) => r.title.clone(),
+            Record::Contract(r) => r.name.clone(),
+            Record::Channel(r) => r.name.clone(),
+            Record::Document(r) => r.title.clone(),
         }
     }
 
@@ -381,6 +385,23 @@ impl Check<'_> {
                 self.no(Code::InvalidField, &o.id, field, format!("“{}” would be in more than {MOST_INSIDE} others.", o.name));
             }
         }
+        let m = self.m;
+        let texts = m.contracts.values().map(|c| (&c.id, &c.name, "text", &c.text, MOST_WRITTEN));
+        let texts = texts.chain(m.channels.values().map(|c| (&c.id, &c.name, "schema", &c.schema, MOST_WRITTEN)));
+        let texts = texts.chain(m.documents.values().map(|d| (&d.id, &d.title, "text", &d.text, MOST_IN_DOCUMENT)));
+        for (id, name, field, _, most) in texts.filter(|t| t.3.len() > t.4).collect::<Vec<_>>() {
+            self.no(Code::InvalidField, id, field, format!("The text of “{name}” would be larger than {} kB.", most >> 10));
+        }
+        let mut all = 0u64;
+        for d in m.documents.values() {
+            let size = d.attachments.values().map(|a| a.size).fold(0, u64::saturating_add);
+            all = all.saturating_add(size);
+            if d.attachments.values().any(|a| a.size > MOST_ATTACHED) {
+                self.no(Code::InvalidField, &d.id, "attachments", format!("A file at “{}” is larger than {} MB.", d.title, MOST_ATTACHED >> 20));
+            } else if size > 0 && all > MOST_ATTACHED_IN_ALL {
+                self.no(Code::InvalidField, &d.id, "attachments", format!("All attached files together would be larger than {} MB.", MOST_ATTACHED_IN_ALL >> 20));
+            }
+        }
     }
 
     fn no(&mut self, code: Code, id: &str, field: &str, message: String) {
@@ -413,6 +434,7 @@ impl Check<'_> {
         let mut seen: HashSet<&str> = HashSet::from([m.landscape.id.as_str()]);
         let all = m.domains.keys().chain(m.objects.keys()).chain(m.connections.keys()).chain(m.diagrams.keys());
         let all = all.chain(m.environments.keys()).chain(m.diagram_groups.keys()).chain(m.flows.keys()).chain(m.tag_groups.keys()).chain(m.tags.keys());
+        let all = all.chain(m.contracts.keys()).chain(m.channels.keys()).chain(m.documents.keys());
         for id in all.chain(m.technologies.keys()).chain(m.teams.keys()).chain(m.decisions.keys()) {
             if !seen.insert(id) {
                 self.no(Code::DuplicateId, id, "id", format!("Two records have the id {id}."));
@@ -835,6 +857,41 @@ impl Check<'_> {
             self.name(&d.id, &d.title, "decision");
             if d.decisions.contains(&d.id) {
                 self.no(Code::Cycle, &d.id, "decisions", format!("“{}” can't refer to itself.", d.title));
+            }
+        }
+        self.written();
+    }
+
+    /// Contracts, channels and documents. What they're about is let go of when it's deleted.
+    fn written(&mut self) {
+        let m = self.m;
+        for c in m.contracts.values() {
+            self.name(&c.id, &c.name, "contract");
+            self.parties(&c.id, &c.name, [("providers", &c.providers), ("consumers", &c.consumers)]);
+        }
+        for c in m.channels.values() {
+            self.name(&c.id, &c.name, "channel");
+            self.parties(&c.id, &c.name, [("producers", &c.producers), ("consumers", &c.consumers)]);
+            if let Some(o) = &c.object {
+                self.parties(&c.id, &c.name, [("object", std::slice::from_ref(o))]);
+            }
+        }
+        for d in m.documents.values() {
+            self.name(&d.id, &d.title, "document");
+            self.all_there(&d.id, &d.title, "tags", Kind::Tag, &d.tags);
+            self.parties(&d.id, &d.title, [("objects", &d.objects)]);
+            self.all_there(&d.id, &d.title, "diagrams", Kind::Diagram, &d.diagrams);
+            self.all_there(&d.id, &d.title, "decisions", Kind::Decision, &d.decisions);
+        }
+    }
+
+    /// The hidden top of a domain has no part in anything.
+    fn parties<const N: usize>(&mut self, id: &str, who: &str, lists: [(&str, &[Id]); N]) {
+        for (field, l) in lists {
+            for o in l {
+                if self.there(id, who, field, Kind::Object, o) && self.at[o.as_str()].kind == ObjectKind::Root {
+                    self.no(Code::WrongTarget, id, field, format!("“{who}” can't be about the hidden top of a domain."));
+                }
             }
         }
     }

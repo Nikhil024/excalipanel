@@ -54,6 +54,8 @@ fn forget_unknown(r: &mut Record) {
             links(&mut d.links);
             d.transitions.iter_mut().for_each(|t| t.extra.clear());
         }
+        Record::Contract(c) if !c.servers.is_empty() => Arc::make_mut(c).servers.iter_mut().for_each(|a| a.extra.clear()),
+        Record::Document(d) if !d.attachments.is_empty() => Arc::make_mut(d).attachments.values_mut().for_each(|a| a.extra.clear()),
         Record::Diagram(d) => {
             let d = Arc::make_mut(d);
             places(&mut d.placements);
@@ -117,6 +119,7 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
     }
     all!(TagGroup tag_groups, Tag tags, Technology technologies, Team teams, Domain domains, Environment environments, Object objects, Connection connections);
     all!(DiagramGroup diagram_groups, Diagram diagrams, Flow flows, Decision decisions);
+    all!(Contract contracts, Channel channels, Document documents);
     for d in source.diagrams.values() {
         let inside = d.placements.values().filter_map(|p| p.inside.as_ref());
         let folded = inside.flat_map(|i| i.placements.keys().chain(i.edges.keys()));
@@ -157,10 +160,11 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
     (commands, ids)
 }
 
-/// The images that a model shows, whether they're there or not.
+/// The images that a model shows and the files that are attached in it, whether they're there or not.
 pub fn images_of(m: &Model) -> Vec<Id> {
     let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());
-    drawn.chain(m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone())).collect()
+    let icons = m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone());
+    drawn.chain(icons).chain(m.documents.values().flat_map(|d| d.attachments.keys().cloned())).collect()
 }
 
 /// What's left of a project that's to be shown to others, and what was changed for that.
@@ -183,6 +187,8 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
     let mut told = Prepared::default();
     let made = |m: &Model, told: &mut Prepared| -> Result<(Model, usize, usize), super::Error> {
         let mut m = clean(m, &mut told.cleaned)?;
+        // where it was on this computer means nothing there
+        m.contracts.values_mut().filter(|c| !c.file.is_empty()).for_each(|c| Arc::make_mut(c).file.clear());
         // who decided something is history as well
         for d in m.decisions.values_mut().filter(|d| !d.author.is_empty() || d.transitions.iter().any(|t| !t.author.is_empty())) {
             let d = Arc::make_mut(d);
@@ -258,17 +264,17 @@ fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
             _ => {}
         }
     }
-    fn walk(v: &mut serde_json::Value, known: &HashSet<String>, count: &mut usize) {
+    fn walk(v: &mut serde_json::Value, known: &HashSet<String>, count: &mut usize, of: &dyn Fn(&str) -> String) {
         match v {
             serde_json::Value::String(s) if !known.contains(s) => {
-                let c = super::redacted(s);
+                let c = of(s);
                 if c != *s {
                     *count += 1;
                     *s = c;
                 }
             }
-            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, known, count)),
-            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, known, count)),
+            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, known, count, of)),
+            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, known, count, of)),
             _ => {}
         }
     }
@@ -276,7 +282,20 @@ fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
     let mut v = serde_json::to_value(m).expect("a model is plain data");
     let mut known = HashSet::new();
     ids(&v, &mut known);
-    walk(&mut v, &known, count);
+    // what's written in a language of its own has paths that aren't of this computer
+    let mut source = vec![];
+    for (list, fields) in [("contracts", &["text"][..]), ("channels", &["schema", "topic"])] {
+        for (id, r) in v.get_mut(list).and_then(|l| l.as_object_mut()).into_iter().flatten() {
+            for f in fields {
+                if let Some(mut x) = r.as_object_mut().and_then(|r| r.remove(*f)) {
+                    walk(&mut x, &known, count, &super::redacted_source);
+                    source.push((list, id.clone(), *f, x));
+                }
+            }
+        }
+    }
+    walk(&mut v, &known, count, &super::redacted);
+    source.into_iter().for_each(|(list, id, f, x)| v[list][&id][f] = x);
     if *count == before {
         return Ok(m.clone());
     }
@@ -285,11 +304,9 @@ fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
     serde_json::from_value(v).map_err(e)
 }
 
-/// The images that a model shows, out of those there are.
+/// The same out of those there are.
 pub fn files_of(m: &Model, files: &Files) -> Files {
-    let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());
-    let icons = m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone());
-    drawn.chain(icons).filter_map(|id| Some((id.clone(), files.get(&id)?.clone()))).collect()
+    images_of(m).into_iter().filter_map(|id| Some((id.clone(), files.get(&id)?.clone()))).collect()
 }
 
 impl Project {
@@ -366,8 +383,9 @@ fn found<'a>(v: &'a Value, tell: &mut dyn FnMut(&'a str, &'a Value)) {
 fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
     match v {
         Value::String(s) => {
-            if let Some(new) = ids.get(s) {
-                *s = new.clone();
+            match ids.get(s) {
+                Some(new) => *s = new.clone(),
+                None => super::mentions::remap(s, ids),
             }
         }
         Value::Array(l) => l.iter_mut().for_each(|v| renewed(v, ids, later)),

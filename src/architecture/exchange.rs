@@ -373,6 +373,29 @@ pub fn redacted(s: &str) -> String {
     without(s, true)
 }
 
+/// The same for what's written in a language of its own, such as a contract. What looks like a path in there is one of the interface.
+pub fn redacted_source(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut put = |word: &str| {
+        let bare = word.trim_matches(['.', ':', ';', '\'']);
+        let mail = !bare.contains('/') && bare.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.') && b.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-')));
+        match () {
+            _ if mail => out += &word.replace(bare, "(address left out)"),
+            _ if bare.get(..5).is_some_and(|b| b.eq_ignore_ascii_case("file:")) => out += &word.replace(bare, "(path left out)"),
+            _ => out += word,
+        }
+    };
+    let s = without_words(s, false);
+    let mut from = 0;
+    for (i, c) in s.char_indices().filter(|c| is_around(c.1)) {
+        put(&s[from..i]);
+        put(&s[i..i + c.len_utf8()]);
+        from = i + c.len_utf8();
+    }
+    put(&s[from..]);
+    out
+}
+
 /// The links that others get, without those that only work here or let somebody in.
 pub fn shared_links(l: &[Link]) -> Vec<XLink> {
     let private = |l: &&Link| is_local(&l.url) || has_secret(&l.url) || l.url.trim().to_lowercase().starts_with("mailto:") || redacted(&l.url) != l.url;
@@ -496,6 +519,11 @@ fn without_paths(s: &str) -> String {
 }
 
 fn without(s: &str, all: bool) -> String {
+    // an id that's in there could look like anything
+    super::mentions::beside(s, &|s| without_text(s, all))
+}
+
+fn without_text(s: &str, all: bool) -> String {
     if !all {
         return without_words(s, false);
     }

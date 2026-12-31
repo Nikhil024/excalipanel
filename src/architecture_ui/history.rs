@@ -117,6 +117,9 @@ pub(super) fn kind_word(k: Kind) -> &'static str {
         Kind::Team => t("arch.team", "Team"),
         Kind::Decision => t("arch.decision", "Decision"),
         Kind::Environment => t("arch.environment", "Environment"),
+        Kind::Contract => t("arch.contract", "Contract"),
+        Kind::Channel => t("arch.channel", "Channel"),
+        Kind::Document => t("arch.document", "Document"),
     }
 }
 
@@ -143,6 +146,18 @@ pub(super) fn field_word(f: &str) -> String {
         "teams" => t("arch.teams", "Teams").into(),
         "technologies" => t("arch.technologies", "Technologies").into(),
         "links" => t("arch.links", "Links").into(),
+        "text" => t("arch.contract_as_text", "Text").into(),
+        "schema" => t("arch.message", "Message").into(),
+        "format" => t("arch.message_format", "Format of the messages").into(),
+        "topic" => t("arch.topic", "Topic or queue").into(),
+        "broker" => t("arch.broker", "Broker").into(),
+        "servers" => t("arch.servers", "Servers").into(),
+        "attachments" => t("arch.attached", "Attached files").into(),
+        "providers" => t("arch.who_offers", "Who offers it").into(),
+        "consumers" => t("arch.who_uses", "Who uses it").into(),
+        "producers" => t("arch.who_puts_in", "Who puts messages in").into(),
+        "file" => t("arch.contract_file", "Read from").into(),
+        "object" => t("arch.on_diagrams_as", "On diagrams as").into(),
         "docs" => t("arch.its_docs", "Address of its documentation").into(),
         "news" => t("arch.its_news", "Address of what's new").into(),
         "groups" => t("arch.groups", "Groups").into(),

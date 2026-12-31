@@ -38,9 +38,9 @@ pub fn name_in(m: &Model, id: &str) -> Option<String> {
 /// Fields that only change along with others.
 const QUIET: [&str; 3] = ["updated", "created", "camera"];
 /// Fields that hold ids, which mean nothing to people once what they're of is gone.
-const IDS: [&str; 19] = [
+const IDS: [&str; 23] = [
     "of", "environment", "parent", "domain", "tags", "technologies", "teams", "groups", "groupParent", "icon", "from", "to", "via", "scope", "group", "diagram", "objects",
-    "diagrams", "decisions",
+    "diagrams", "decisions", "providers", "consumers", "producers", "object",
 ];
 
 struct Teller<'a> {
@@ -96,6 +96,17 @@ impl Teller<'_> {
                     for i in keys.into_iter().filter(|i| a.get(*i) != b.get(*i)) {
                         out.push((format!("{path}.{i}"), brief(a.get(i)), brief(b.get(i))));
                     }
+                }
+                // each file by its name, as its id says nothing
+                "attachments" if at.is_empty() => {
+                    let (a, b) = (map(a.get(k)), map(b.get(k)));
+                    let ids: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+                    let name = |v: Option<&Value>| v.and_then(|v| self.said("name", v.get("name")?));
+                    out.extend(ids.into_iter().filter(|i| a.get(*i) != b.get(*i)).map(|i| (format!("{path}.{i}"), name(a.get(i)), name(b.get(i)))));
+                }
+                "servers" if at.is_empty() => {
+                    let all = |v: Option<&Value>| Some(v?.as_array()?.iter().filter_map(|s| self.said("url", s.get("url")?)).collect::<Value>());
+                    out.push((path, all(a.get(k)), all(b.get(k))));
                 }
                 "drawing" | "under" | "steps" | "points" => {
                     let count = |v: Option<&Value>| Some(json!(v.and_then(Value::as_array).map_or(0, Vec::len)));
@@ -228,7 +239,7 @@ pub fn differences(from: &Model, to: &Model) -> Vec<Difference> {
         let name = c.after.as_ref().map(|r| to.title(r)).or(c.before.as_ref().map(|r| from.title(r))).unwrap_or_default();
         Some(Difference { kind: c.kind, id: c.id.clone(), name, how, fields })
     }).collect();
-    let order = |k: Kind| [Kind::Object, Kind::Connection, Kind::Diagram, Kind::Flow, Kind::Decision].iter().position(|x| *x == k).unwrap_or(9);
+    let order = |k: Kind| [Kind::Object, Kind::Connection, Kind::Diagram, Kind::Flow, Kind::Decision, Kind::Contract, Kind::Channel, Kind::Document].iter().position(|x| *x == k).unwrap_or(9);
     out.sort_by_cached_key(|d| (order(d.kind), d.how, plain_name(&d.name), d.id.clone()));
     out
 }

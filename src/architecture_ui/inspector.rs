@@ -221,7 +221,7 @@ impl App {
     fn keep_typed(&mut self, t: Typing) {
         let Some(s) = self.session() else { return };
         // these can have Markdown, where lines mean something
-        let has_lines = matches!(t.field, "description" | "context" | "decision" | "notes");
+        let has_lines = matches!(t.field, "description" | "context" | "decision" | "notes" | "text" | "schema");
         let text = if has_lines { if t.text.trim().is_empty() { String::new() } else { t.text } } else { t.text.split_whitespace().collect::<Vec<_>>().join(" ") };
         let Some(r) = s.model().get(t.kind, &t.id) else { return };
         let now = serde_json::to_value(&r).ok().and_then(|v| v.as_object()?.values().next()?.get(t.field).cloned());
@@ -252,14 +252,23 @@ impl App {
         let mut text = if mine { i.typing.as_ref().expect("checked").text.clone() } else { now.to_string() };
         let wrong = i.problem.as_ref().filter(|p| p.0 == id && p.1 == field).map(|p| p.2.clone());
         let width = ui.available_width();
-        let edit = if lines > 1 { egui::TextEdit::multiline(&mut text).desired_rows(lines) } else { egui::TextEdit::singleline(&mut text) };
-        let edit = ui.add(edit.id(egui::Id::unique(("field", id, field))).desired_width(width).margin(egui::Margin::symmetric(6, 4)));
+        let at = egui::Id::unique(("field", id, field));
+        // in these others can be named
+        let names = lines > 1 && matches!(field, "description" | "context" | "decision" | "notes");
+        let (edit, typed) = if names {
+            self.naming_field(ui, at, &mut text, id, |s| egui::TextEdit::multiline(s).desired_rows(lines).desired_width(width).margin(egui::Margin::symmetric(6, 4)))
+        } else {
+            let edit = if lines > 1 { egui::TextEdit::multiline(&mut text).desired_rows(lines) } else { egui::TextEdit::singleline(&mut text) };
+            let edit = ui.add(edit.id(at).desired_width(width).margin(egui::Margin::symmetric(6, 4)));
+            let typed = edit.has_focus();
+            (edit, typed)
+        };
         edit.widget_info(|| {
             let mut w = egui::WidgetInfo::text_edit(true, &text, &text, "");
             w.label = Some(label.into());
             w
         });
-        if edit.has_focus() {
+        if typed {
             if edit.changed() {
                 self.architecture.inspector.problem = None;
             }

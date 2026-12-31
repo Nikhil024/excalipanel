@@ -268,6 +268,7 @@ fn inline(c: &[char], like: &Span, depth: usize, out: &mut Vec<Span>) {
     let mut i = 0;
     // marks that are known not to end again, so that it isn't looked for each time
     let mut open: Vec<(char, usize)> = vec![];
+    let mut close = 0;
     while i < c.len() {
         let next = c.get(i + 1);
         match c[i] {
@@ -306,7 +307,7 @@ fn inline(c: &[char], like: &Span, depth: usize, out: &mut Vec<Span>) {
                     continue;
                 }
             }
-            '[' if like.link.is_none() && depth < DEEPEST => {
+            '[' if like.link.is_none() && depth < DEEPEST && may_close(c, i, &mut close) => {
                 if let Some((text, address, end)) = link(c, i) {
                     let like = Span { link: Some(address), ..like.clone() };
                     inline(&c[text], &like, depth + 1, out);
@@ -421,13 +422,48 @@ pub fn plain(text: &str) -> String {
     out.join("\n")
 }
 
+/// The same text with something else in place of some links, by the text and the address of each.
+pub fn with_links(text: &str, other: &mut dyn FnMut(&str, &str) -> Option<String>) -> String {
+    let c: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let (mut i, mut close) = (0, 0);
+    while i < c.len() {
+        if c[i] == '['
+            && may_close(&c, i, &mut close)
+            && let Some((name, address, end)) = link(&c, i)
+            && let Some(new) = other(&c[name].iter().collect::<String>(), &address)
+        {
+            // what's no link any more is no picture either
+            if !new.starts_with('[') && out.ends_with('!') {
+                out.pop();
+            }
+            out.push_str(&new);
+            i = end;
+        } else {
+            out.push(c[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Whether there's an end for a bracket near enough. `known` is where the last one was found, so that a text full of brackets is only
+/// gone through once.
+fn may_close(c: &[char], at: usize, known: &mut usize) -> bool {
+    if *known < at {
+        *known = c[at..].iter().position(|x| *x == ']').map_or(usize::MAX, |n| at + n);
+    }
+    *known != usize::MAX && *known - at < 2 * LONGEST
+}
+
 /// The same text, but links to files on this computer are only their names.
 pub fn without_local_links(text: &str) -> String {
     let c: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
-    let mut i = 0;
+    let (mut i, mut close) = (0, 0);
     while i < c.len() {
         if c[i] == '['
+            && may_close(&c, i, &mut close)
             && let Some((name, address, end)) = link(&c, i)
             && links::is_local(&address)
         {
@@ -518,6 +554,9 @@ pub fn about(m: &Model, kind: Kind, id: &Id) -> String {
         Kind::Object => m.objects.get(id).map(|o| (o.caption.as_str(), o.description.as_str(), &o.links[..])).unwrap_or_default(),
         Kind::Connection => m.connections.get(id).map(|c| ("", c.description.as_str(), &c.links[..])).unwrap_or_default(),
         Kind::Diagram => m.diagrams.get(id).map(|d| ("", d.description.as_str(), &[][..])).unwrap_or_default(),
+        Kind::Contract => m.contracts.get(id).map(|c| ("", c.description.as_str(), &[][..])).unwrap_or_default(),
+        Kind::Channel => m.channels.get(id).map(|c| ("", c.description.as_str(), &[][..])).unwrap_or_default(),
+        Kind::Document => m.documents.get(id).map(|d| ("", d.text.as_str(), &[][..])).unwrap_or_default(),
         _ => Default::default(),
     };
     let mut parts = vec![format!("# {}", m.name_of(kind, id))];
@@ -525,7 +564,7 @@ pub fn about(m: &Model, kind: Kind, id: &Id) -> String {
         parts.push(caption.trim().into());
     }
     if !description.trim().is_empty() {
-        parts.push(without_local_links(description).trim().into());
+        parts.push(super::mentions::as_names(m, &without_local_links(description)).trim().into());
     }
     let links = links::shareable(all).iter().map(|l| format!("- [{}]({})", if l.name.is_empty() { &l.url } else { &l.name }, l.url)).collect::<Vec<_>>();
     if !links.is_empty() {

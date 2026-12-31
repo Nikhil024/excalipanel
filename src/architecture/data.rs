@@ -2,6 +2,7 @@
 //!
 //! Defaults are left out when writing. Fields this app doesn't know are kept in the `extra` maps.
 
+use super::{Channel, Contract, Document};
 use crate::geom::Pt;
 use crate::model::{Element, Files};
 use serde::{Deserialize, Serialize};
@@ -138,6 +139,13 @@ pub struct Model {
     /// Where things run, such as Live and Staging.
     #[serde(default, skip_serializing_if = "no_records", with = "shared")]
     pub environments: Shared<Environment>,
+    /// Since schema 3, and so are the next two.
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub contracts: Shared<Contract>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub channels: Shared<Channel>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub documents: Shared<Document>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -1199,6 +1207,9 @@ records! {
     Team teams,
     Decision decisions,
     Environment environments,
+    Contract contracts,
+    Channel channels,
+    Document documents,
 }
 
 /// Something that's stored under its own id.

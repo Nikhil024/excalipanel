@@ -139,7 +139,7 @@ pub fn move_diagram(m: &Model, diagram: &str, scope: &str, time: i64) -> Plan {
     Plan { commands, effects, blocked }
 }
 
-/// Puts other ids in place of those in the map, wherever a record refers to something. Texts that look the same stay.
+/// Puts other ids in place of those in the map, wherever a record refers to something, also in a text that names it. Texts that only look the same stay.
 pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
     let one = |id: &mut Id| {
         if let Some(n) = ids.get(id) {
@@ -148,6 +148,8 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
     };
     let some = |id: &mut Option<Id>| id.iter_mut().for_each(one);
     let all = |l: &mut Vec<Id>| l.iter_mut().for_each(one);
+    // what a text names
+    let words = |s: &mut String| super::mentions::remap(s, ids);
     match r {
         Record::Landscape(r) => {
             let r = Arc::make_mut(r);
@@ -164,6 +166,7 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             let r = Arc::make_mut(r);
             one(&mut r.id);
             one(&mut r.domain);
+            words(&mut r.description);
             [&mut r.parent, &mut r.icon, &mut r.group_parent, &mut r.of].into_iter().for_each(some);
             [&mut r.tags, &mut r.technologies, &mut r.teams, &mut r.groups].into_iter().for_each(all);
         }
@@ -171,12 +174,14 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             let r = Arc::make_mut(r);
             [&mut r.id, &mut r.from, &mut r.to].into_iter().for_each(one);
             some(&mut r.via);
+            words(&mut r.description);
             [&mut r.tags, &mut r.technologies].into_iter().for_each(all);
         }
         Record::Diagram(r) => {
             let r = Arc::make_mut(r);
             [&mut r.id, &mut r.scope].into_iter().for_each(one);
             [&mut r.group, &mut r.environment].into_iter().for_each(some);
+            words(&mut r.description);
             remap_places(&mut r.placements, ids);
             remap_lines(&mut r.edges, ids);
             r.landings = std::mem::take(&mut r.landings).into_iter().map(|(mut o, mut d)| {
@@ -207,7 +212,27 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
         Record::Decision(r) => {
             let r = Arc::make_mut(r);
             one(&mut r.id);
+            [&mut r.context, &mut r.decision, &mut r.notes].into_iter().for_each(words);
             [&mut r.objects, &mut r.diagrams, &mut r.decisions].into_iter().for_each(all);
+        }
+        Record::Contract(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            words(&mut r.description);
+            [&mut r.providers, &mut r.consumers].into_iter().for_each(all);
+        }
+        Record::Channel(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            some(&mut r.object);
+            words(&mut r.description);
+            [&mut r.producers, &mut r.consumers].into_iter().for_each(all);
+        }
+        Record::Document(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            words(&mut r.text);
+            [&mut r.tags, &mut r.objects, &mut r.diagrams, &mut r.decisions].into_iter().for_each(all);
         }
     }
 }

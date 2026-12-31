@@ -32,6 +32,10 @@ pub enum KnowledgeDialog {
     Link { kind: Kind, of: Id, id: Option<Id>, name: String, url: String, fresh: bool },
     /// Where a link leads, before it's opened.
     Open { link: String },
+    /// Channels that the model has already.
+    Channels(super::channels::Finding),
+    /// Pages of Markdown to be taken over.
+    Pages(super::pages_from::Pages),
 }
 
 /// A diagram with a line through it.
@@ -518,6 +522,7 @@ impl App {
             self.told_in_flows(ui, id);
         }
         self.decisions_about(ui, kind, id);
+        self.written_about(ui, kind, id);
         let n = self.history_count(kind, id);
         if n > 0 && Self::way(ui, super::history::CLOCK, &fill("arch.history_n", "History ({n})", &[("n", &n.to_string())]), true) {
             self.show_history_of(kind, id);
@@ -727,6 +732,8 @@ impl App {
         let cancel = |ui: &mut Ui| ui.button(t("buttons.cancel", "Cancel")).clicked();
         let mut keep = true;
         match d {
+            KnowledgeDialog::Channels(f) => return self.channels_dialog(ui, f),
+            KnowledgeDialog::Pages(x) => return self.pages_dialog(ui, x),
             KnowledgeDialog::Change { title, about, comes, problem, button, label, commands } => {
                 ui.set_width(420.0);
                 ui.heading(&**title);

@@ -8,7 +8,7 @@ use super::table::{cell, ground, pill};
 use super::{App, KnowledgeDialog, Page, kind_icon};
 use crate::app::Dialog;
 use crate::architecture::links::Target;
-use crate::architecture::{Command, Decision, DecisionStatus, Id, Kind, Record, Showing, is_open, markdown, plain_name};
+use crate::architecture::{Command, Decision, DecisionStatus, Id, Kind, Record, Showing, is_open, plain_name};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::new_id;
@@ -204,7 +204,7 @@ impl App {
             self.text_field(ui, of, "context", &d.context, t("arch.decision_context", "Context"), 4);
             self.text_field(ui, of, "decision", &d.decision, t("arch.decision", "Decision"), 4);
             self.text_field(ui, of, "notes", &d.notes, t("arch.other_notes", "Other notes"), 2);
-            ui.label(RichText::new(t("arch.markdown_hint", "Context, decision and notes can have Markdown.")).size(11.5).weak());
+            ui.label(RichText::new(t("arch.markdown_hint", "Context, decision and notes can have Markdown. Type # to name an object, a diagram, a document and so on.")).size(11.5).weak());
         } else {
             ui.label(RichText::new(visual(&d.title)).size(18.0));
             ui.label(RichText::new(visual(&format!("{} · {}", day_text(&d), who(&d.author)))).size(12.0).weak());
@@ -216,9 +216,10 @@ impl App {
                     continue;
                 }
                 head(ui, title);
-                let open = ui.push_id(title, |ui| super::docs::show_blocks(ui, &markdown::parse(text))).inner;
+                let read = self.read_text(text);
+                let open = ui.push_id(title, |ui| super::docs::show_blocks(ui, &read)).inner;
                 if let Some(l) = open {
-                    self.ask_open(&l);
+                    self.follow_link(&l);
                 }
                 ui.spacing_mut().item_spacing.y = 4.0;
             }
