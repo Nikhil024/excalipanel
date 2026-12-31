@@ -4,6 +4,7 @@ use super::inspector::{Picked, parent_name, pick, search_pick};
 use super::{App, ArchitectureDialog};
 use crate::app::{Ask, Dialog};
 use crate::architecture::overlay::Overlay;
+use crate::architecture::{foreign, hand};
 use crate::architecture::dynamic::{self, Told};
 use crate::architecture::picture::{self, Look, Shown};
 use crate::architecture::{flow_text, flows, mermaid_dynamic, mermaid_of, report, report_pdf};
@@ -30,13 +31,16 @@ pub enum Format {
     Pdf,
     /// The code of a diagram.
     Mermaid,
+    /// The whole model as a text to go on with by hand.
+    ByHand,
+    Structurizr,
 }
 
 /// What formats are for.
 const GROUPS: [(&str, &str, &[Format]); 3] = [
     ("arch.for_reading", "To read", &[Format::Pdf, Format::Html, Format::Markdown, Format::Llms]),
     ("arch.for_showing", "As a picture", &[Format::Png, Format::Svg, Format::Drawing]),
-    ("arch.for_programs", "For other programs", &[Format::Model, Format::Objects, Format::Connections, Format::Dependencies, Format::Mermaid]),
+    ("arch.for_programs", "For other programs", &[Format::ByHand, Format::Model, Format::Structurizr, Format::Objects, Format::Connections, Format::Dependencies, Format::Mermaid]),
 ];
 
 impl Format {
@@ -53,6 +57,8 @@ impl Format {
         Format::Llms,
         Format::Pdf,
         Format::Mermaid,
+        Format::ByHand,
+        Format::Structurizr,
     ];
 
     pub fn name(self) -> &'static str {
@@ -69,6 +75,8 @@ impl Format {
             Format::Llms => t("arch.format_llms", "For language models (llms.txt)"),
             Format::Pdf => t("arch.format_pdf", "PDF"),
             Format::Mermaid => t("arch.format_mermaid", "Mermaid (C4)"),
+            Format::ByHand => t("arch.format_by_hand", "Model by hand (YAML)"),
+            Format::Structurizr => t("arch.format_structurizr", "Structurizr DSL"),
         }
     }
 
@@ -84,6 +92,8 @@ impl Format {
             Format::Llms => "txt",
             Format::Pdf => "pdf",
             Format::Mermaid => "mmd",
+            Format::ByHand => "yaml",
+            Format::Structurizr => "dsl",
         }
     }
 
@@ -91,6 +101,8 @@ impl Format {
     pub fn fits(self, s: &Scope) -> bool {
         match (self, s) {
             (Format::Drawing, s) => matches!(s, Scope::Diagram(_)),
+            // a part of it would look as if the rest were gone
+            (Format::ByHand | Format::Structurizr, s) => matches!(s, Scope::Landscape),
             // a flow is shown on its diagram
             (Format::Svg | Format::Png | Format::Mermaid, s) => matches!(s, Scope::Diagram(_) | Scope::Flow(_)),
             _ => true,
@@ -138,11 +150,13 @@ pub struct Giving {
     pub paper: Paper,
     /// Whether what's to read also has what was found in how things are put together.
     pub findings: bool,
+    /// Whether each thing has its id beside its name.
+    pub ids: bool,
 }
 
 impl Giving {
     pub fn new(scope: Scope, format: Format) -> Giving {
-        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, told: Told::OnDiagram, key: false, landscape: false, paper: Paper::A4, findings: false }
+        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, told: Told::OnDiagram, key: false, landscape: false, paper: Paper::A4, findings: false, ids: false }
     }
 }
 
@@ -260,7 +274,11 @@ impl App {
             }
             Ok::<_, String>(r)
         };
+        // a comment in both of these
+        let head = if other { format!("# {}\n", label.split_whitespace().collect::<Vec<_>>().join(" ")) } else { String::new() };
         let text = match g.format {
+            Format::ByHand => head + &hand::write(m, hand::Ways { ids: g.ids, without_places: false, redact: g.redact }).text,
+            Format::Structurizr => head + &foreign::structurizr(m, graph, g.redact).0,
             Format::Png => return picture::png(&picture(&shown)?, &g.look).map_err(too_large),
             Format::Svg => picture::svg(&picture(&shown)?, &g.look).map_err(too_large)?,
             Format::Pdf => return Ok(report_pdf::pdf(&report()?, m, &s.project().files, g.paper, g.landscape)),
@@ -313,7 +331,12 @@ impl App {
         match done {
             Ok(()) => {
                 self.dialog = None;
-                self.say(ctx, fill("arch.given", "Saved {name}", &[("name", &crate::app::file_name(path))]));
+                let mut said = fill("arch.given", "Saved {name}", &[("name", &crate::app::file_name(path))]);
+                let left = self.left_out_of(&g);
+                if !left.is_empty() {
+                    said = format!("{said}. {}", fill("arch.given_without", "There was no place for: {what}", &[("what", &left)]));
+                }
+                self.say(ctx, said);
             }
             Err(e) => {
                 if let Some(Dialog::Architecture(ArchitectureDialog::Give(g))) = &mut self.dialog {
@@ -321,6 +344,17 @@ impl App {
                 }
             }
         }
+    }
+
+    /// What a text of the whole model has no place for.
+    fn left_out_of(&self, g: &Giving) -> String {
+        let Some(m) = self.session().and_then(|s| s.model_of(&g.from)) else { return String::new() };
+        let left = match g.format {
+            Format::ByHand => hand::write(m, hand::Ways { ids: g.ids, without_places: false, redact: g.redact }).omitted,
+            Format::Structurizr => foreign::structurizr(m, &Graph::new(m), g.redact).1,
+            _ => vec![],
+        };
+        left.iter().map(|(w, n)| format!("{w} ({n})")).collect::<Vec<_>>().join(", ")
     }
 
     /// The name of the file to begin with.
@@ -535,8 +569,12 @@ impl App {
             if matches!(g.format, Format::Pdf | Format::Markdown | Format::Html | Format::Llms) {
                 ui.checkbox(&mut g.findings, t("arch.with_findings", "With findings"));
             }
+            if g.format == Format::ByHand {
+                ui.checkbox(&mut g.ids, t("arch.with_ids", "With ids, so that names can be changed in it"));
+            }
             ui.checkbox(&mut g.redact, t("arch.redact", "Leave out what could be private"));
-            let about = t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions are only in what's to read, and only those that were made. What's drawn is only in pictures.");
+            let whole = "Local paths, mail addresses and links with keys. Comments, proposals and versions aren't in it. It can be changed in any editor, and imported again: what's known is updated.";
+            let about = if g.format == Format::ByHand { t("arch.by_hand_about", whole) } else { t("arch.redact_about", "Local paths, mail addresses and links with keys. Decisions are only in what's to read, and only those that were made. What's drawn is only in pictures.") };
             ui.label(RichText::new(about).size(12.0).weak());
         }
         if let Some(p) = &g.problem {

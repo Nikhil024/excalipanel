@@ -207,7 +207,7 @@ impl Ask {
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
-            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
+            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md", "dsl", "c4", "likec4", "zip"]),
             // these have all kinds of names
             Ask::Manifests | Ask::ManifestFolder | Ask::CodeFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
             Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
@@ -1486,7 +1486,7 @@ impl App {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid") || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid" | "dsl" | "c4" | "likec4") || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }

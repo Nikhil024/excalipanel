@@ -1101,13 +1101,18 @@ impl<'a> Reader<'a, '_> {
 
     fn connections(&mut self, docs: &[Node<'a>], after: &AllNames) {
         // from where, and what's written there
-        let mut all: Vec<(Option<Id>, Node<'a>)> = vec![];
+        let mut all: Vec<(Option<Id>, Node<'a>, Option<&'a String>)> = vec![];
         for id in &self.order {
             let o = &self.objects[id];
             if o.n.is_map() && let Some(u) = o.n.get("uses") {
                 self.lined.insert(id.clone());
+                // also without the lines before each: `Bank: Has it paid`
+                if u.v.as_object().is_some_and(|o| !o.keys().any(|k| LINE_FIELDS.contains(&k.as_str()))) {
+                    all.extend(u.entries().into_iter().map(|(k, x)| (Some(id.clone()), x, Some(k))));
+                    continue;
+                }
                 let l = if u.is_list() { u.items() } else if u.is_nothing() { vec![] } else { vec![u] };
-                all.extend(l.into_iter().map(|x| (Some(id.clone()), x)));
+                all.extend(l.into_iter().map(|x| (Some(id.clone()), x, None)));
             }
         }
         for n in docs {
@@ -1116,7 +1121,7 @@ impl<'a> Reader<'a, '_> {
                 if !c.is_list() && !c.is_nothing() {
                     self.wrong(&c, "Connections are a list, such as `- Web -> API: Asks`.");
                 }
-                all.extend(c.items().into_iter().map(|x| (None, x)));
+                all.extend(c.items().into_iter().map(|x| (None, x, None)));
             }
         }
         struct Line<'a> {
@@ -1128,18 +1133,23 @@ impl<'a> Reader<'a, '_> {
             old: Option<Arc<Connection>>,
         }
         let mut lines: Vec<Line> = vec![];
-        for (from, n) in all {
-            let single = n.v.as_object().filter(|o| o.len() == 1).and_then(|o| o.iter().next()).filter(|(k, _)| !LINE_FIELDS.contains(&k.as_str()));
+        for (from, n, key) in all {
+            let one = || n.v.as_object().filter(|o| o.len() == 1).and_then(|o| o.keys().next()).filter(|k| !LINE_FIELDS.contains(&k.as_str()));
+            let (n, single) = match key.or_else(one) {
+                Some(k) if key.is_some() => (n.clone(), Some((k, n.v))),
+                Some(k) => { let x = n.get(k).unwrap_or(n.clone()); let v = x.v; (x, Some((k, v))) }
+                None => (n, None),
+            };
             let near = from.as_deref();
-            let (ends, name, full) = if let Some(t) = n.text() {
-                (self.ends(&n, from.clone(), &t, after), Some(String::new()), false)
-            } else if let Some((k, v)) = single {
+            let (ends, name, full) = if let Some((k, v)) = single {
                 let name = v.as_str().map(String::from).or_else(|| v.is_null().then(String::new)).or_else(|| (v.is_number() || v.is_boolean()).then(|| v.to_string()));
                 if name.is_none() {
                     self.wrong(&n, "Behind the name there's what it does, in one line. For more, write `to:` and the rest below each other.");
                     continue;
                 }
                 (self.ends(&n, from.clone(), k, after), name, false)
+            } else if let Some(t) = n.text() {
+                (self.ends(&n, from.clone(), &t, after), Some(String::new()), false)
             } else if n.is_map() {
                 let to = n.get("to").and_then(|x| Some((x.text()?, x)));
                 let a = match (from.clone(), n.get("from").and_then(|x| Some((x.text()?, x)))) {

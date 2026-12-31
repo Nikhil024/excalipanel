@@ -135,6 +135,42 @@ fn deeper(i: &mut Ids, m: &Model) -> Vec<(&'static str, Vec<Command>)> {
     all
 }
 
+/// Where things are in two repositories, how much of it was found in the last months, and some rules.
+fn coded(m: &Model) -> Vec<Command> {
+    let of = |name: &str| m.objects.values().find(|o| o.name == name && !o.kind.is_deployed()).unwrap_or_else(|| panic!("no {name}")).id.clone();
+    let (shop, warehouse) = ("rK2vQm8LxT4nBc7YhZp1d", "wT9sHb3NfE6jUq1XaRk5o");
+    let places: [(&str, &str, &str, Option<u32>); 20] = [
+        ("Store", shop, "", None), ("Storefront", shop, "storefront", None), ("Catalogue service", shop, "catalogue", None), ("Order service", shop, "orders", None), ("Range desk", shop, "range-desk", None),
+        ("Price check", shop, "orders/src/prices", None), ("Checkout", shop, "orders/src/checkout", None), ("Payment client", shop, "orders/src/payment", None), ("Outbox", shop, "orders/src/outbox/Outbox.kt", Some(14)),
+        ("Catalogue database", shop, "catalogue/migrations", None), ("PriceCheck", shop, "orders/src/prices/PriceCheck.kt", Some(14)), ("total", shop, "orders/src/prices/PriceCheck.kt", Some(58)),
+        ("PriceList", shop, "orders/src/prices/PriceList.kt", Some(6)), ("StoredPrices", shop, "orders/src/prices/StoredPrices.kt", Some(11)), ("BasketLine", shop, "orders/src/prices/Basket.kt", Some(9)),
+        ("Discount", shop, "orders/src/prices/Discount.kt", Some(3)), ("Warehouse system", warehouse, "", None), ("Order intake", warehouse, "cmd/intake", None), ("Stock service", warehouse, "cmd/stock", None),
+        ("Picking app", warehouse, "apps/picking", None),
+    ];
+    let mut out: Vec<Command> = places.iter().map(|(name, r, path, line)| patch(Kind::Object, &of(name), json!({ "places": [{ "repository": r, "path": path, "line": line }] }))).collect();
+    let days = [("2026-03-02", 9, 18), ("2026-03-30", 11, 19), ("2026-05-04", 14, 21), ("2026-06-01", 17, 21), ("2026-06-22", 18, 22)].map(|(d, found, counted)| (d.to_string(), json!({ "found": found, "counted": counted })));
+    let rule = |n: f64, name: &str, why: &str, severity: &str, check: Value| json!({ "name": name, "why": why, "severity": severity, "check": check, "order": n });
+    let mut held = rule(3.0, "Nothing new with what is on hold", "What is on hold is looked after until it is gone, and no more is made with it.", "medium", json!({ "kind": "made-with", "of": { "kinds": ["app"] }, "rings": ["hold"] }));
+    held["except"] = json!({ of("Range desk"): { "reason": "It is written anew with Next.js until autumn. See the radar.", "author": "Ann", "time": THEN - 9 * DAY } });
+    let fields = json!({
+        "code": {
+            "repositories": { shop: { "name": "shop", "url": "https://github.com/example/shop" }, warehouse: { "name": "warehouse", "url": "https://github.com/example/warehouse" } },
+            "days": serde_json::Map::from_iter(days),
+            "passed": { format!("{shop}:tools/load-test"): { "reason": "It only puts load on the test server, and nobody deploys it.", "author": "Ben", "time": THEN - 30 * DAY } },
+        },
+        "rules": {
+            "n4Gx7PdVwJq2MsLk9RbYt": rule(1.0, "Whatever runs has an owner", "When something is down at night, it has to be clear whom to call.", "high", json!({ "kind": "has", "of": { "kinds": ["app", "store"], "external": false }, "needs": ["owner"] })),
+            "c8Zt1HfRmUe5KaXo3WvQj": rule(2.0, "Pages only use services", "A page that reads a store by itself breaks whenever that store changes, and nobody is told.", "medium", json!({ "kind": "uses", "from": { "kinds": ["app"], "subtypes": ["web-app", "mobile-app"] }, "to": { "kinds": ["store"] } })),
+            "q6Lb9YsDgCi4TnPz2ExFm": held,
+            "h3Vk8JrNaWo7BuSd5GyTc": rule(4.0, "A database belongs to one system", "With two of them nobody can change a table any more.", "medium", json!({ "kind": "shared", "of": { "kinds": ["store"], "subtypes": ["database"] }, "most": 1 })),
+            "e5Mw2QxKpHt9ZlFj1CnRv": rule(5.0, "No keys in the code", "Whoever can read the repository could use them.", "high", json!({ "kind": "text", "files": "**/*.{kt,go,ts,tsx,yaml}", "never": "(?i)(api[_-]?key|secret)\\s*[:=]\\s*[\"'][A-Za-z0-9_-]{16,}" })),
+            "a7Rf4UbLyOi6XsVe8DhGp": rule(6.0, "Prices know nothing of pages", "They are worked out the same way for the storefront and for whoever calls.", "low", json!({ "kind": "imports", "files": "orders/src/prices/**", "paths": "orders/src/{checkout,payment}/**" })),
+        },
+    });
+    out.push(patch(Kind::Landscape, &m.landscape.id, fields));
+    out
+}
+
 const NOTE: &str = "Start here\n1. Double-click Store to go inside\n2. Flows, up there: play \"Buy something\"\n3. Proposals: look at \"Gift cards\", and merge it\n4. History: compare with \"At launch\"\n5. Environments: see what runs where\n6. Change whatever you like. It's yours";
 
 fn made() -> Project {
@@ -225,6 +261,7 @@ fn made() -> Project {
     go(8, "Ann", change("Decide about technologies", verdicts));
     // so that there's something that nobody owns
     go(8, "Ben", change("The warehouse system waits for an owner", vec![patch(Kind::Object, &i.of("warehouse"), json!({ "teams": [] }))]));
+    go(8, "Ann", change("Say where it is in the code, and what's to be so", coded(&m)));
     let why = "Customers asked for them before every holiday. A partner makes the codes, so we don't have to keep money for others.";
     go(5, "Ben", Deed::NewDraft { id: Some(i.of("proposal")), name: "Gift cards".into(), description: why.into() });
     let commands = vec![
@@ -301,6 +338,10 @@ fn it_has_something_of_everything() {
     let found: Vec<_> = findings::findings(&p.model, &g, None).iter().map(|f| (f.rule, f.severity)).collect();
     assert_eq!(found, [(findings::Rule::Ring, findings::Severity::High), (findings::Rule::StillNeeded, findings::Severity::Medium)]);
     assert_eq!(p.model.technologies.values().filter(|t| t.verdict.is_some()).count(), 6);
+    let o = rules::check_model(&p.model, &g, &Default::default());
+    assert_eq!((o.open().count(), o.breaches.len(), p.model.landscape.rules.len()), (3, 4, 6), "{:?}", o.breaches);
+    assert_eq!((p.model.landscape.code.repositories.len(), p.model.landscape.code.days.len()), (2, 5));
+    assert_eq!(p.model.objects.values().filter(|o| !o.places.is_empty()).count(), 20);
     assert!(p.model.connections.values().filter_map(|c| c.relation).collect::<std::collections::BTreeSet<_>>().len() > 5);
     let owned = ownership::map(&p.model, None, false);
     assert!(owned.between.len() >= 3 && owned.teams.iter().any(|t| t.team.is_none()));
@@ -324,6 +365,8 @@ fn each_is_ones_own_and_of_today() {
         let made = chrono::NaiveDate::parse_from_str(one.date.as_ref().unwrap(), "%Y-%m-%d").unwrap();
         let today = chrono::DateTime::from_timestamp_millis(now_ms()).unwrap().date_naive();
         assert!((19..=21).contains(&(today - made).num_days()), "{made}");
+        let kept = chrono::NaiveDate::parse_from_str(p.model.landscape.code.days.keys().last().unwrap(), "%Y-%m-%d").unwrap();
+        assert!((3..=8).contains(&(today - kept).num_days()), "{kept}");
     }
     // the same but for that: what's in it is what's in the file
     assert_eq!(named(&a.model).iter().map(|n| &n.0).collect::<HashSet<_>>(), named(&file.model).iter().map(|n| &n.0).collect::<HashSet<_>>());

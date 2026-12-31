@@ -121,7 +121,7 @@ fn number_text(n: Option<u32>) -> String {
 }
 
 /// Local files that links lead to and that aren't there.
-fn dead_files(m: &Model, project: Option<&Path>) -> BTreeSet<(Id, Id)> {
+fn dead_files(m: &Model, project: Option<&Path>, roots: &BTreeMap<Id, PathBuf>) -> BTreeSet<(Id, Id)> {
     let mut out = BTreeSet::new();
     let all = m.objects.values().map(|o| (&o.id, &o.links)).chain(m.connections.values().map(|c| (&c.id, &c.links))).chain(m.decisions.values().map(|d| (&d.id, &d.links)));
     for (of, l) in all.flat_map(|(of, l)| l.iter().map(move |l| (of, l))) {
@@ -129,6 +129,8 @@ fn dead_files(m: &Model, project: Option<&Path>) -> BTreeSet<(Id, Id)> {
             // the line behind the name of a file isn't a part of it
             && let Some(full) = links::full_path(p.rsplit_once(':').filter(|x| x.0.len() > 1 && x.1.bytes().all(|b| b.is_ascii_digit())).map_or(p.as_str(), |x| x.0), project)
             && !full.exists()
+            // some are written as from the top of a repository on
+            && !roots.values().any(|r| tidy(&p).is_some_and(|p| p != full.to_string_lossy() && r.join(p.rsplit_once(':').map_or(p.as_str(), |x| x.0)).exists()))
         {
             out.insert((of.clone(), l.id.clone()));
         }
@@ -201,7 +203,7 @@ impl App {
             let sources: Vec<Source> = trees.iter().filter_map(|(r, t)| Some(Source { repository: r.clone(), tree: t.as_ref().ok()?.clone(), only: None })).collect();
             let read = |r: &Id, f: &str| roots.get(r).map_or(Err("can't be read"), |root| folder::text(root, f));
             let rules = check_code(&m, &sources, &read, &stop);
-            let _ = send.send(Looked { trees, rules, of: m.landscape.rules.clone(), dead: dead_files(&m, path.as_deref()) });
+            let _ = send.send(Looked { trees, rules, of: m.landscape.rules.clone(), dead: dead_files(&m, path.as_deref(), &roots) });
         };
         if cfg!(target_arch = "wasm32") { work() } else { drop(std::thread::spawn(work)) }
     }
@@ -595,7 +597,7 @@ impl App {
                 let o = m.objects.get(&r.object)?;
                 let what = match r.state {
                     State::Gone => t("arch.state_gone", "Nothing is there any more"),
-                    State::Unknown => t("arch.state_unknown", "Doesn't say where it is, and no folder has its name"),
+                    State::Unknown => t("arch.state_unknown", "Not said, and no folder fits"),
                     State::NotLooked => "",
                     State::Found(By::Place) => t("arch.state_place", "Where it says"),
                     State::Found(By::Name) => t("arch.state_name", "By its name"),
@@ -614,7 +616,7 @@ impl App {
         let all = &m.landscape.code.repositories;
         let name = all.get(&p.repository).map_or(t("arch.repository_gone", "a repository that's gone"), |r| r.name.as_str());
         let branch = if p.branch.is_empty() { String::new() } else { format!(" ({})", p.branch) };
-        if all.len() == 1 && all.contains_key(&p.repository) && !p.path.is_empty() { format!("{}{branch}", p.told()) } else { format!("{name} {}{branch}", p.told()) }
+        if all.len() == 1 && all.contains_key(&p.repository) && !p.path.is_empty() { format!("{}{branch}", p.told()) } else { if p.path.is_empty() { format!("{name}{branch}") } else { format!("{name}: {}{branch}", p.told()) } }
     }
 
     fn code_table(&mut self, ui: &mut Ui, a: &Against) {
@@ -640,7 +642,7 @@ impl App {
         if self.dialog.is_none() {
             table.keys(ui, &ids);
         }
-        let cols = [Col { name: t("arch.name", "Name"), width: -2.0, sort: None }, Col { name: t("arch.what_became", "What came of it"), width: -1.7, sort: None }, Col { name: t("arch.where", "Where"), width: -2.0, sort: None }];
+        let cols = [Col { name: t("arch.name", "Name"), width: -2.0, sort: None }, Col { name: if self.architecture.code.part == Part::New { t("arch.told_by", "Told by") } else { t("arch.what_became", "What came of it") }, width: -1.7, sort: None }, Col { name: t("arch.where", "Where"), width: -2.0, sort: None }];
         let modifiers = ui.input(|i| i.modifiers);
         let mut chosen = std::mem::take(&mut table.chosen);
         let mut show = None;
@@ -1005,6 +1007,7 @@ impl App {
         e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
         if std::mem::take(&mut p.fresh) {
             e.request_focus();
+            e.scroll_to_me(Some(egui::Align::Center));
         }
         let read = typed(&p.text);
         // names that go on from what's typed, once a folder was looked through

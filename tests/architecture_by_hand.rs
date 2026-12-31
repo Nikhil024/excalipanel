@@ -500,6 +500,17 @@ fn what_is_private_stays_here_and_comes_back_all_the_same() {
     assert!(i.issues.is_empty() && i.commands.is_empty(), "{:?}", i.commands);
 }
 
+/// Connections by the names of what's used, without a list. That's how most people write it at first.
+#[test]
+fn what_is_used_can_be_a_list_of_names() {
+    let mut s = empty();
+    fine(&mut s, "excalipanel: 1\nsystems:\n  Bank:\n  Post:\n  Shop:\n    uses:\n      Bank: Has it paid\n      Post:\n", Gone::Keep);
+    let mut told: Vec<(String, String)> = s.model().connections.values().map(|c| (s.model().path_of(&c.to), c.name.clone())).collect();
+    told.sort();
+    assert_eq!(told, [("Bank".into(), "Has it paid".into()), ("Post".to_string(), String::new())]);
+    assert_eq!(wrong(&s, "excalipanel: 1\nsystems:\n  Shop:\n    uses:\n      Bank: x\n      Nowhere: asks\n"), [(Some(6), "There's nothing called “Nowhere”.".into())]);
+}
+
 #[test]
 fn others_formats_are_still_told_apart() {
     let m = empty().model().clone();

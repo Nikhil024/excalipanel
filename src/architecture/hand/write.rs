@@ -760,7 +760,9 @@ impl<'a> Writer<'a> {
             // something of the catalog that's used comes by itself
             if f.is_empty() && same.is_some() && used.contains(&t.id) { None } else { Some((self.say(&t.name), f)) }
         }).collect());
-        let repositories: Vec<_> = l.code.repositories.values().map(|r| {
+        let mut repositories: Vec<_> = l.code.repositories.values().collect();
+        repositories.sort_by_cached_key(|r| (crate::architecture::plain_name(&r.name), r.name.clone()));
+        let repositories: Vec<_> = repositories.into_iter().map(|r| {
             let mut f = vec![];
             self.put(&mut f, "url", &r.url);
             self.put(&mut f, "branch", &r.branch);

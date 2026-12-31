@@ -1647,6 +1647,18 @@
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
         {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
+        {
          "type": "array",
          "items": {
           "$ref": "#/$defs/use"
@@ -1920,6 +1932,18 @@
       "uses": {
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
+        {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
         {
          "type": "array",
          "items": {
@@ -2278,6 +2302,18 @@
       "uses": {
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
+        {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
         {
          "type": "array",
          "items": {
@@ -2651,6 +2687,18 @@
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
         {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
+        {
          "type": "array",
          "items": {
           "$ref": "#/$defs/use"
@@ -3021,6 +3069,18 @@
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
         {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
+        {
          "type": "array",
          "items": {
           "$ref": "#/$defs/use"
@@ -3337,6 +3397,18 @@
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
         {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
+        {
          "type": "array",
          "items": {
           "$ref": "#/$defs/use"
@@ -3553,6 +3625,18 @@
       "uses": {
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
+        {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
         {
          "type": "array",
          "items": {
@@ -3778,6 +3862,18 @@
       "uses": {
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
+        {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
         {
          "type": "array",
          "items": {
@@ -4026,6 +4122,18 @@
              "uses": {
               "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
               "anyOf": [
+               {
+                "type": "object",
+                "description": "What it does there, by the names of the others",
+                "additionalProperties": {
+                 "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                 ]
+                }
+               },
                {
                 "type": "array",
                 "items": {
@@ -4279,6 +4387,18 @@
       "uses": {
        "description": "Its connections: names alone, names with what it does there behind them, or with all there's to say",
        "anyOf": [
+        {
+         "type": "object",
+         "description": "What it does there, by the names of the others",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "number",
+           "boolean",
+           "null"
+          ]
+         }
+        },
         {
          "type": "array",
          "items": {

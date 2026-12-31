@@ -395,6 +395,7 @@ fn found<'a>(v: &'a Value, tell: &mut dyn FnMut(&'a str, &'a Value)) {
 
 /// Other ids wherever they stand, and all times later by so much.
 fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
+    let day = |d: &str| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().and_then(|d| d.checked_add_signed(chrono::TimeDelta::try_milliseconds(later)?)).map(|d| d.format("%Y-%m-%d").to_string());
     match v {
         Value::String(s) => {
             if let Some(new) = ids.get(s) {
@@ -407,11 +408,12 @@ fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
                 match (&*k, &v) {
                     (k, Value::Number(n)) if TIMES.contains(&k) => v = n.as_i64().filter(|t| *t > 0).map_or(0, |t| t + later).into(),
                     ("date", Value::String(d)) => {
-                        let moved = chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().and_then(|d| d.checked_add_signed(chrono::TimeDelta::try_milliseconds(later)?));
-                        if let Some(d) = moved {
-                            v = d.format("%Y-%m-%d").to_string().into();
+                        if let Some(d) = day(d) {
+                            v = d.into();
                         }
                     }
+                    // numbers that are kept by the day
+                    ("days", Value::Object(l)) => v = Value::Object(l.iter().map(|(d, x)| (day(d).unwrap_or_else(|| d.clone()), x.clone())).collect()),
                     _ => renewed(&mut v, ids, later),
                 }
                 // some have an id after what it's about, such as `ring:…`

@@ -123,7 +123,8 @@ fn chips<T: PartialEq + Copy>(ui: &mut Ui, all: &[(T, String)], on: &mut Vec<T>)
 
 /// Things that were chosen from a long list, each with a way to take it out again, and one to add more.
 fn chosen(ui: &mut Ui, salt: &str, label: &str, on: &mut Vec<Id>, all: &[(Id, String)]) {
-    ui.horizontal_wrapped(|ui| {
+    let some = !on.is_empty();
+    let mut taken = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         let mut gone = None;
         for (i, id) in on.iter().enumerate() {
@@ -137,7 +138,10 @@ fn chosen(ui: &mut Ui, salt: &str, label: &str, on: &mut Vec<Id>, all: &[(Id, St
         if let Some(i) = gone {
             on.remove(i);
         }
-    });
+    };
+    if some {
+        ui.horizontal_wrapped(|ui| taken(ui));
+    }
     let left: Vec<(Id, String)> = all.iter().filter(|a| !on.contains(&a.0)).cloned().collect();
     if !left.is_empty()
         && let Some(Picked::One(id)) = search_pick(ui, salt, label, None, label, left, false)
@@ -902,11 +906,11 @@ impl App {
 
     /// Some objects: what kinds, where, with which tags and the like. Only what's said is shown at first.
     fn which_fields(&mut self, ui: &mut Ui, m: &Model, salt: &str, label: &str, w: &mut Which) {
-        let n = w.kinds.len() + w.tags.len() + w.groups.len() + w.domains.len() + w.teams.len() + w.technologies.len() + w.objects.len() + usize::from(w.external.is_some()) + usize::from(w.used_from_outside) + usize::from(!w.name.is_empty());
-        egui::CollapsingHeader::new(RichText::new(format!("{label}: {}", which_text(m, w))).size(12.5)).id_salt(("which", salt)).default_open(n < 3).show(ui, |ui| {
-            use ObjectKind::*;
-            let all = [Actor, System, App, Store, Component, Code].map(|k| (k, kind_word(k).to_string()));
-            chips(ui, &all, &mut w.kinds);
+        use ObjectKind::*;
+        ui.label(RichText::new(format!("{label}: {}", which_text(m, w))).size(12.5));
+        let all = [Actor, System, App, Store, Component, Code].map(|k| (k, kind_word(k).to_string()));
+        chips(ui, &all, &mut w.kinds);
+        egui::CollapsingHeader::new(RichText::new(t("arch.only_some", "Only some of them")).size(12.0)).id_salt(("which", salt)).default_open(false).show(ui, |ui| {
             let subtypes: Vec<(Subtype, String)> = [App, Store].iter().filter(|k| w.kinds.contains(k)).flat_map(|k| k.subtypes()).map(|s| (*s, super::subtype_word(*s).to_string())).collect();
             if !subtypes.is_empty() {
                 egui::CollapsingHeader::new(RichText::new(t("arch.kinds_of_these", "Of these kinds")).size(12.0)).id_salt((salt, "subtypes")).default_open(!w.subtypes.is_empty()).show(ui, |ui| chips(ui, &subtypes, &mut w.subtypes));
@@ -1051,7 +1055,10 @@ fn which_text(m: &Model, w: &Which) -> String {
     if *w == Which::default() {
         return t("arch.which_any", "everything").into();
     }
-    let mut out: Vec<String> = w.kinds.iter().map(|k| kind_word(*k).to_lowercase()).collect();
+    // a kind says it by itself
+    let said = |k: &&ObjectKind| !w.subtypes.iter().any(|s| k.subtypes().contains(s));
+    let mut out: Vec<String> = w.kinds.iter().filter(said).map(|k| kind_word(*k).to_lowercase()).collect();
+    out.extend(w.subtypes.iter().map(|s| super::subtype_word(*s).to_lowercase()));
     out.extend(w.external.map(|x| if x { t("arch.only_external", "Only external") } else { t("arch.only_ours", "Only ours") }.to_lowercase()));
     let names = |k: Kind, l: &[Id]| l.iter().map(|i| m.name_of(k, i)).collect::<Vec<_>>();
     out.extend(names(Kind::Tag, &w.tags));
