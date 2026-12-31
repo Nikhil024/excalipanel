@@ -375,3 +375,32 @@ fn flows_are_diagrams_of_their_own() {
     let i = read_import(&Project::empty("Other", "Other").model, "", &text, Known::Update, &mut counter("d"), 1);
     assert!(i.issues.is_empty(), "{:?}\n{text}", i.issues);
 }
+
+/// Files from before are written as they were, to the letter.
+#[test]
+fn what_uses_nothing_new_is_written_as_before() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/architecture/templates");
+    let mut seen = 0;
+    for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "excalipanel")) {
+        let text = std::fs::read_to_string(&f).unwrap();
+        if text.contains("\"schema\": 1,") {
+            assert!(Project::parse(&text).unwrap().to_file().trim_end() == text.trim_end(), "{f:?}");
+            seen += 1;
+        }
+    }
+    assert!(seen >= 10, "{seen}");
+}
+
+/// What a team has locked, others don't change by way of what runs, and where it runs is for everybody.
+#[test]
+fn locks_hold_for_instances() {
+    let mut s = shop();
+    does(&mut s, vec![put("team", json!({ "id": "t", "name": "Orders" })), patch(Kind::Object, "api", json!({ "teams": ["t"], "locked": true }))]);
+    let ask = |c: Vec<Command>| {
+        let set = would(s.model(), &c, 1).unwrap();
+        locks::locks(s.model(), &tried(s.model(), &c, 1).unwrap(), &set, &BTreeSet::new())
+    };
+    assert!(ask(vec![patch(Kind::Object, "api", json!({ "name": "Mine" }))]).is_err());
+    assert!(ask(vec![patch(Kind::Object, "api-1", json!({ "count": 2 }))]).is_ok());
+    assert!(ask(vec![patch(Kind::Object, "site", json!({ "name": "Front" }))]).is_ok(), "its instances follow without a word");
+}

@@ -386,7 +386,7 @@ fn it_is_said_what_runs_where() {
 
 /// Copies of what runs somewhere, on the same diagram, on one of another environment, and on one that has no nodes.
 #[test]
-fn instances_are_copied_and_locked() {
+fn instances_are_copied() {
     let mut h = start_in(None, None);
     push(&mut h, "Architecture examples");
     h.run_steps(20);
