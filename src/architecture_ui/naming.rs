@@ -81,10 +81,13 @@ impl App {
             if key(Key::Enter) || key(Key::Tab) {
                 picked = n.list.get(n.at).cloned();
             }
-            if key(Key::Escape) {
-                n.shut = Some(n.of.0.clone());
-                n.list.clear();
-            }
+        }
+        let n = &mut self.architecture.naming;
+        // the field has lost the keyboard by then, as escape takes it away from everything
+        if n.field == Some(field) && !n.list.is_empty() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            n.shut = Some(n.of.0.clone());
+            n.list.clear();
+            ctx.memory_mut(|m| m.request_focus(field));
         }
         if let Some(c) = picked {
             self.name_it(&ctx, field, text, &c);

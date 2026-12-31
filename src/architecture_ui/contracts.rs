@@ -129,6 +129,17 @@ pub(super) fn text_of(p: &Path) -> Result<String, String> {
     String::from_utf8(b).map_err(|_| t("arch.isnt_text", "It isn't text").into())
 }
 
+/// The same fields. If it's only one of a type with a name, with what that has in it, as that's what one wants to know.
+fn with_what_it_is<'a>(o: &Outline, all: &'a [Field]) -> std::borrow::Cow<'a, [Field]> {
+    if let [f] = all
+        && f.inside.is_empty()
+        && let Some(t) = f.of.first().and_then(|n| o.types.get(n)).filter(|t| !t.fields.is_empty())
+    {
+        return vec![Field { inside: t.fields.iter().take(MOST_SHOWN).cloned().collect(), ..f.clone() }].into();
+    }
+    all.into()
+}
+
 impl App {
     // --------------------------------------------------------------------- making
 
@@ -537,7 +548,7 @@ impl App {
                 if p.fields.is_empty() {
                     ui.label(RichText::new(t("arch.nothing_in_it", "Nothing in it")).size(12.0).weak());
                 }
-                self.show_fields(ui, o, &p.fields);
+                self.show_fields(ui, o, &with_what_it_is(o, &p.fields));
             });
         }
     }
@@ -643,7 +654,7 @@ impl App {
                         let known = f.of.iter().find(|n| o.types.contains_key(*n));
                         match known {
                             Some(n) => {
-                                if ui.link(RichText::new(visual(&f.kind)).size(12.5)).clicked() {
+                                if ui.link(RichText::new(visual(&f.kind)).size(12.5).color(accent(dark)).underline()).clicked() {
                                     go = Some(n.clone());
                                 }
                             }

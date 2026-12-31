@@ -426,7 +426,7 @@ fn files_for_other_programs_have_all_three() {
     assert_eq!(m.contracts.values().next().unwrap().version, "2");
     // tables
     let t = contracts_csv(&p.model, &Scope::Landscape, true).unwrap();
-    assert!(t.lines().nth(1).unwrap().starts_with("api,Orders API,openapi,,,Web,Mailer; Statistics,,,1,0"), "{t}");
+    assert!(t.lines().nth(1).unwrap().starts_with("api,Orders API,openapi,,,Web,\"Mailer; Statistics\",,,1,0"), "{t}");
     assert_eq!(channels_csv(&p.model, &Scope::Object(s("stats")), true).unwrap().lines().count(), 1);
 }
 

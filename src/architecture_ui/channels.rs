@@ -115,7 +115,7 @@ impl App {
             let all = Broker::ALL.iter().map(|b| (*b, b.name().to_string())).collect();
             narrow(ui, "f broker", t("arch.broker_filter", "Filter by broker"), &mut self.architecture.channels.broker, t("arch.any_broker", "Any broker"), all, 120.0);
             let lacks = vec![(Lacks::Producers, t("arch.without_producers", "Nobody puts in").to_string()), (Lacks::Consumers, t("arch.without_consumers", "Nobody takes out").to_string())];
-            narrow(ui, "f lacks", t("arch.lacks_filter", "Filter by who is missing"), &mut self.architecture.channels.lacks, t("arch.whoever", "Whoever has a part"), lacks, 150.0);
+            narrow(ui, "f lacks", t("arch.lacks_filter", "Filter by who is missing"), &mut self.architecture.channels.lacks, t("arch.whoever", "All of them"), lacks, 150.0);
             if !self.view {
                 at_right(ui, 260.0, |ui| {
                     if first_button(ui, t("arch.new_channel", "New channel"), vec2(110.0, 28.0)).clicked() {

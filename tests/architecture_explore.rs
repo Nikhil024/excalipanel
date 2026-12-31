@@ -6,7 +6,7 @@ mod support;
 
 use excalidraw_rs::architecture::shared::{Deed, carry_out};
 use excalidraw_rs::architecture_ui::{TEMPLATES, Template};
-use excalidraw_rs::model::{new_id, now_ms};
+use excalidraw_rs::model::{FileData, new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use support::*;
@@ -137,6 +137,99 @@ fn deeper(i: &mut Ids, m: &Model) -> Vec<(&'static str, Vec<Command>)> {
 
 const NOTE: &str = "Start here\n1. Double-click Store to go inside\n2. Flows, up there: play \"Buy something\"\n3. Proposals: look at \"Gift cards\", and merge it\n4. History: compare with \"At launch\"\n5. Environments: see what runs where\n6. Change whatever you like. It's yours";
 
+/// A file of what's written in it.
+fn part(name: &str) -> Vec<u8> {
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/architecture/explore").join(name)).unwrap()
+}
+
+/// Has contracts, channels and documents of what's there: how things are, in the proposal, and as far as there was something, before the sale.
+fn written(p: &mut Project) {
+    let m = &p.model;
+    let of = |name: &str| m.objects.values().filter(|o| o.of.is_none() && !o.kind.is_deployed()).find(|o| o.name == name).unwrap_or_else(|| panic!("{name}")).id.clone();
+    let all = |l: &[&str]| l.iter().map(|n| of(n)).collect::<Vec<_>>();
+    let text = |name: &str| String::from_utf8(part(name)).unwrap();
+    let diagram = |name: &str| m.diagrams.values().find(|d| d.name == name).unwrap().id.clone();
+    let decision = m.decisions.values().find(|d| d.number == 1).unwrap().id.clone();
+    let contract = |id: &str, name: &str, kind, version: &str, file: &str, about: &str, providers: &[&str], consumers: &[&str]| Contract {
+        id: id.into(), name: name.into(), kind, version: version.into(), description: about.into(), text: text(file), providers: all(providers), consumers: all(consumers), created: THEN - 80 * DAY, updated: THEN - 6 * DAY,
+        ..Default::default()
+    };
+    let orders = Contract {
+        servers: vec![Address { url: "https://orders.example.com/v1".into(), description: "Live".into(), extra: Default::default() }, Address { url: "https://orders.staging.example.com/v1".into(), description: "Staging".into(), extra: Default::default() }],
+        ..contract("ExploreOrdersContract", "Orders", ContractKind::Openapi, "1.3", "orders-1.3.yaml", "Whoever wants to place an order goes through this.", &["Order service"], &["Storefront", "Catalogue service"])
+    };
+    let before = Contract { version: "1.2".into(), text: text("orders-1.2.yaml"), updated: THEN - 80 * DAY, ..orders.clone() };
+    let contracts = [
+        orders,
+        contract("ExploreStockContract", "Stock", ContractKind::Grpc, "1", "stock.proto", "", &["Stock service"], &["Order intake"]),
+        contract("ExploreGoodsContract", "Goods", ContractKind::Graphql, "", "catalogue.graphql", "The same for the store and for the people who set the range.", &["Catalogue service"], &["Storefront", "Range desk"]),
+        contract("ExploreEventsContract", "What happens to orders", ContractKind::Asyncapi, "2", "order-events.yaml", "", &["Order service"], &["Order intake"]),
+        contract("ExploreToolsContract", "Tools for shopping assistants", ContractKind::Mcp, "", "assistant-tools.json", "What an assistant of a customer can ask for. Nobody can order with it yet.", &["Catalogue service"], &[]),
+    ];
+    let schema = r#"{
+  "type": "object",
+  "required": ["number", "lines", "paidAt"],
+  "properties": {
+    "number": { "type": "string", "description": "The same as on the bill" },
+    "paidAt": { "type": "string", "format": "date-time" },
+    "lines": { "type": "array", "items": { "type": "object", "properties": { "article": { "type": "string" }, "many": { "type": "integer" } } } }
+  }
+}
+"#;
+    let channel = |id: &str, name: &str, broker, topic: &str, about: &str, object: Option<&str>, producers: &[&str], consumers: &[&str]| Channel {
+        id: id.into(), name: name.into(), broker, topic: topic.into(), description: about.into(), object: object.map(of), producers: all(producers), consumers: all(consumers), created: THEN - 70 * DAY, updated: THEN - 20 * DAY, ..Default::default()
+    };
+    let channels = [
+        Channel { format: MessageFormat::JsonSchema, schema: schema.into(), ..channel("ExplorePaidChannel", "Paid orders", Broker::Kafka, "store.orders.paid.v2", "Kept for two weeks, in the order they were paid in.", Some("Order events"), &["Order service"], &["Order intake", "Recommendations"]) },
+        channel("ExplorePricesChannel", "Changed prices", Broker::Redis, "goods:prices", "Only the article number. Whoever needs the price asks for it.", None, &["Catalogue service"], &["Order service", "Recommendations"]),
+    ];
+    let mut document = |id: &str, title: &str, text: String, objects: &[&str], diagrams: Vec<Id>, files: &[(&str, &str)]| {
+        let mut attachments = std::collections::BTreeMap::new();
+        for (key, name) in files {
+            let b = part(name);
+            attachments.insert(key.to_string(), Attachment { name: name.to_string(), size: b.len() as u64, extra: Default::default() });
+            let mut f = FileData::from_bytes(documents::type_of(name, &b), &b);
+            (f.id, f.created) = (key.to_string(), THEN - 12 * DAY);
+            p.files.insert(key.to_string(), Arc::new(f));
+        }
+        Document { id: id.into(), title: title.into(), text, objects: all(objects), diagrams, attachments, created: THEN - 12 * DAY, updated: THEN - 5 * DAY, ..Default::default() }
+    };
+    let name = |kind, id: &str, name: &str| mentions::written(name, kind, id);
+    let object = |n: &str| name(Kind::Object, &of(n), n);
+    let packing = format!(
+        "A paid order comes to the {} by way of {}. The {} holds the goods then, and sends a pick list to the {}.\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n\
+1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the {} doesn't know that it's gone.\n3. Print the label once the box is closed.\n\n\
+Why the warehouse is never called by the store: {}.",
+        object("Warehouse system"), name(Kind::Channel, "ExplorePaidChannel", "Paid orders"), object("Order intake"), object("Picking app"), object("Stock service"), name(Kind::Decision, &decision, "Tell of orders by events")
+    );
+    let label = format!(
+        "The {} has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the {} didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\n\
+If a box has to go now, write the address by hand and set the order to sent. {} has the steps before this one.",
+        object("Label printer"), object("Parcel carrier"), name(Kind::Document, "ExplorePackingDocument", "How an order is packed")
+    );
+    let change = format!(
+        "Whoever uses {} has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe {} does all of this already. The page of the contract lists everything that changed.",
+        name(Kind::Contract, "ExploreOrdersContract", "Orders"), object("Storefront")
+    );
+    let documents = [
+        document("ExplorePackingDocument", "How an order is packed", packing, &["Warehouse system", "Picking app"], vec![diagram("Inside the warehouse")], &[("ExploreShelvesPicture", "shelves.png"), ("ExploreShelvesTable", "shelves.csv")]),
+        document("ExploreLabelDocument", "When a label doesn't print", label, &["Label printer", "Parcel carrier"], vec![], &[]),
+        document("ExploreChangeDocument", "Moving to orders 1.3", change, &["Order service", "Storefront"], vec![diagram("Inside the store")], &[]),
+    ];
+    let put = |m: &mut Model, contracts: &[Contract]| {
+        for r in contracts.iter().map(|c| Record::Contract(Arc::new(c.clone()))).chain(channels.iter().map(|c| Record::Channel(Arc::new(c.clone())))).chain(documents.iter().map(|d| Record::Document(Arc::new(d.clone())))) {
+            assert!(m.set(r.kind(), &r.id().to_string(), Some(r)));
+        }
+    };
+    put(&mut p.model, &contracts);
+    for d in &mut p.drafts {
+        put(Arc::make_mut(&mut d.base), &contracts);
+        put(&mut d.model, &contracts);
+    }
+    let sale = p.versions.iter_mut().max_by_key(|v| v.time).unwrap();
+    let _ = Arc::make_mut(&mut sale.model).set(Kind::Contract, &before.id.clone(), Some(Record::Contract(Arc::new(before))));
+}
+
 fn made() -> Project {
     let store = TEMPLATES.iter().find(|t| t.key == "commerce").unwrap().project();
     let mut i = Ids(HashMap::new());
@@ -249,6 +342,7 @@ fn made() -> Project {
     for d in &mut p.drafts {
         (d.created, d.updated) = (first(&d.id), *when.last().unwrap());
     }
+    written(&mut p);
     p
 }
 
@@ -286,10 +380,18 @@ fn it_has_something_of_everything() {
     if std::env::var_os("EXCALIPANEL_GOLDEN").is_some() {
         std::fs::write(&file, made().to_file() + "\n").unwrap();
     }
+    // only these anew, with all else as it is
+    if std::env::var_os("EXCALIPANEL_GOLDEN_WRITTEN").is_some() {
+        let mut p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        written(&mut p);
+        std::fs::write(&file, p.to_file() + "\n").unwrap();
+    }
     let p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert!(p.model.problems().is_empty() && p.dangling().is_empty(), "{:?} {:?}", p.model.problems(), p.dangling());
     assert_eq!([p.versions.len(), p.drafts.len(), p.model.decisions.len(), p.model.flows.len(), p.model.diagrams.len()], [2, 1, 2, 2, 8]);
     assert_eq!(p.model.environments.len(), 2);
+    assert_eq!([p.model.contracts.len(), p.model.channels.len(), p.model.documents.len(), p.files.len()], [5, 2, 3, 2]);
+    assert!(p.model.contracts.values().all(|c| c.outline().is_ok_and(|o| o.notes.is_empty())) && mentions::lost(&p.model).is_empty());
     for l in [Level::Landscape, Level::Context, Level::App, Level::Component, Level::Code, Level::Deployment] {
         assert!(p.model.diagrams.values().any(|d| d.level == l && !d.placements.is_empty()), "{l:?}");
     }

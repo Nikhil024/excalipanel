@@ -333,7 +333,10 @@ impl Writing {
         let end = self.text.chars().count();
         let at = state.cursor.char_range().map_or(end, |r| usize::from(r.primary.index)).min(end);
         let byte = self.text.char_indices().nth(at).map_or(self.text.len(), |c| c.0);
-        self.text.insert_str(byte, new);
+        // not grown together with the word before it
+        let gap = self.text[..byte].chars().next_back().is_some_and(|c| !c.is_whitespace() && c != '(');
+        let new = if gap { format!(" {new}") } else { new.to_string() };
+        self.text.insert_str(byte, &new);
         state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at + new.chars().count()))));
         state.store(ctx, text_id());
         ctx.memory_mut(|m| m.request_focus(text_id()));
@@ -584,7 +587,9 @@ fn flow(ui: &mut Ui, pieces: &[(String, &Span)], size: f32, heading: bool, width
         job
     };
     let g = ui.painter().layout_job(job(ui, false));
-    let (r, _) = ui.allocate_exact_size(vec2(width, g.size().y), Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(vec2(width, g.size().y), Sense::hover());
+    // it's painted, so whoever has it read out is told what it says
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, g.text().trim()));
     let at = if right { pos2(r.right() - g.size().x, r.top()) } else { r.min };
     let ink = ui.visuals().text_color();
     ui.painter().galley(at, g.clone(), ink);

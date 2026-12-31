@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package stock.v1;
+
+// Knows how many of each article there are, and holds them for orders.
+service Stock {
+  // Holds goods for an order until they're packed.
+  rpc Reserve (ReserveRequest) returns (Reservation);
+  // Gives goods back that aren't needed after all.
+  rpc Release (ReleaseRequest) returns (Released);
+  // Tells of every change of an article, for as long as somebody listens.
+  rpc Watch (WatchRequest) returns (stream Level);
+}
+
+message ReserveRequest {
+  string order = 1;
+  repeated Line lines = 2;
+}
+
+message Line {
+  string article = 1;
+  uint32 many = 2;
+}
+
+message Reservation {
+  string id = 1;
+  // What there wasn't enough of.
+  repeated Line missing = 2;
+  State state = 3;
+}
+
+enum State {
+  STATE_UNSPECIFIED = 0;
+  STATE_HELD = 1;
+  STATE_PARTLY = 2;
+}
+
+message ReleaseRequest {
+  string id = 1;
+}
+
+message Released {}
+
+message WatchRequest {
+  repeated string articles = 1;
+}
+
+message Level {
+  string article = 1;
+  int64 there = 2;
+  int64 held = 3;
+}

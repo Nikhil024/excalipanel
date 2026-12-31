@@ -131,7 +131,11 @@ impl App {
                     true => fill("arch.changed_on", "Changed {when}", &[("when", &super::history::when(d.updated))]),
                     false => fill("arch.about_names", "About {names}", &[("names", &about)]),
                 },
-                word: if d.attachments.is_empty() { String::new() } else { fill("arch.n_files", "{n} files", &[("n", &d.attachments.len().to_string())]) },
+                word: match d.attachments.len() {
+                    0 => String::new(),
+                    1 => t("arch.one_file", "1 file").into(),
+                    n => fill("arch.n_files", "{n} files", &[("n", &n.to_string())]),
+                },
             })
         }).collect();
         rows.sort_by_cached_key(|r| (plain_name(&r.name), r.id.clone()));

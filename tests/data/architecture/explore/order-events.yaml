@@ -1,0 +1,52 @@
+asyncapi: 3.0.0
+info:
+  title: What happens to orders
+  version: "2"
+servers:
+  live:
+    host: events.example.com
+    protocol: kafka
+channels:
+  paid:
+    address: store.orders.paid.v2
+    messages:
+      OrderPaid: { $ref: '#/components/messages/OrderPaid' }
+  cancelled:
+    address: store.orders.cancelled.v1
+    messages:
+      OrderCancelled: { $ref: '#/components/messages/OrderCancelled' }
+operations:
+  tellPaid:
+    action: send
+    summary: Tells that an order was paid
+    channel: { $ref: '#/channels/paid' }
+  tellCancelled:
+    action: send
+    summary: Tells that somebody took an order back
+    channel: { $ref: '#/channels/cancelled' }
+components:
+  messages:
+    OrderPaid:
+      name: OrderPaid
+      payload:
+        type: object
+        required: [number, lines, paidAt]
+        properties:
+          number: { type: string }
+          paidAt: { type: string, format: date-time }
+          lines:
+            type: array
+            items:
+              type: object
+              required: [article, many]
+              properties:
+                article: { type: string }
+                many: { type: integer }
+    OrderCancelled:
+      name: OrderCancelled
+      payload:
+        type: object
+        required: [number]
+        properties:
+          number: { type: string }
+          reason: { type: string }

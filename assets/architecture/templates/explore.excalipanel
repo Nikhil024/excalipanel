@@ -1,6 +1,6 @@
 {
   "type": "excalipanel",
-  "schema": 2,
+  "schema": 3,
   "id": "yAcBCm8hlnPdqjUTBBQj8",
   "revision": 13,
   "model": {
@@ -3222,6 +3222,194 @@
         "created": 1779703200000,
         "updated": 1779703200000
       }
+    },
+    "contracts": {
+      "ExploreEventsContract": {
+        "id": "ExploreEventsContract",
+        "name": "What happens to orders",
+        "kind": "asyncapi",
+        "version": "2",
+        "text": "asyncapi: 3.0.0\ninfo:\n  title: What happens to orders\n  version: \"2\"\nservers:\n  live:\n    host: events.example.com\n    protocol: kafka\nchannels:\n  paid:\n    address: store.orders.paid.v2\n    messages:\n      OrderPaid: { $ref: '#/components/messages/OrderPaid' }\n  cancelled:\n    address: store.orders.cancelled.v1\n    messages:\n      OrderCancelled: { $ref: '#/components/messages/OrderCancelled' }\noperations:\n  tellPaid:\n    action: send\n    summary: Tells that an order was paid\n    channel: { $ref: '#/channels/paid' }\n  tellCancelled:\n    action: send\n    summary: Tells that somebody took an order back\n    channel: { $ref: '#/channels/cancelled' }\ncomponents:\n  messages:\n    OrderPaid:\n      name: OrderPaid\n      payload:\n        type: object\n        required: [number, lines, paidAt]\n        properties:\n          number: { type: string }\n          paidAt: { type: string, format: date-time }\n          lines:\n            type: array\n            items:\n              type: object\n              required: [article, many]\n              properties:\n                article: { type: string }\n                many: { type: integer }\n    OrderCancelled:\n      name: OrderCancelled\n      payload:\n        type: object\n        required: [number]\n        properties:\n          number: { type: string }\n          reason: { type: string }\n",
+        "providers": [
+          "Byn5mN2k2txPClhBcbLee"
+        ],
+        "consumers": [
+          "5iMqg-U3pff9PA2-RIS2j"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreGoodsContract": {
+        "id": "ExploreGoodsContract",
+        "name": "Goods",
+        "kind": "graphql",
+        "description": "The same for the store and for the people who set the range.",
+        "text": "\"What the store sells, for everything that shows it.\"\ntype Query {\n  \"One of the goods, by its article number.\"\n  article(number: ID!): Article\n  search(words: String!, first: Int = 20, category: ID): Found!\n}\n\ntype Mutation {\n  \"Only for the people who set the range.\"\n  setPrice(article: ID!, price: MoneyInput!, from: Date): Article!\n}\n\ntype Article {\n  number: ID!\n  name: String!\n  about: String\n  price: Money!\n  category: Category!\n  oldNumber: String @deprecated(reason: \"Nobody has these any more\")\n}\n\ntype Category {\n  id: ID!\n  name: String!\n  articles(first: Int = 20): [Article!]!\n}\n\ntype Found {\n  many: Int!\n  articles: [Article!]!\n}\n\ntype Money {\n  amount: Int!\n  currency: Currency!\n}\n\ninput MoneyInput {\n  amount: Int!\n  currency: Currency!\n}\n\nenum Currency {\n  EUR\n  USD\n  GBP\n}\n\nscalar Date\n",
+        "providers": [
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "consumers": [
+          "WZ5X-wDECXK4ck7nnCbi9",
+          "obF-aOzADLaTXIfvy8EDI"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreOrdersContract": {
+        "id": "ExploreOrdersContract",
+        "name": "Orders",
+        "kind": "openapi",
+        "version": "1.3",
+        "description": "Whoever wants to place an order goes through this.",
+        "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.3\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n  /orders/{number}/cancellation:\n    post:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Also after it's packed. The warehouse is told then.\n      parameters:\n        - { name: number, in: path, required: true, schema: { type: string } }\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                reason: { type: string }\n      responses:\n        \"202\": { description: It's being taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 200 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address, phone]\n      properties:\n        basket: { type: string }\n        phone: { type: string, description: For the driver }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent, cancelled] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n        gift: { type: boolean, description: Without prices on the paper }\n",
+        "servers": [
+          {
+            "url": "https://orders.example.com/v1",
+            "description": "Live"
+          },
+          {
+            "url": "https://orders.staging.example.com/v1",
+            "description": "Staging"
+          }
+        ],
+        "providers": [
+          "Byn5mN2k2txPClhBcbLee"
+        ],
+        "consumers": [
+          "WZ5X-wDECXK4ck7nnCbi9",
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreStockContract": {
+        "id": "ExploreStockContract",
+        "name": "Stock",
+        "kind": "grpc",
+        "version": "1",
+        "text": "syntax = \"proto3\";\n\npackage stock.v1;\n\n// Knows how many of each article there are, and holds them for orders.\nservice Stock {\n  // Holds goods for an order until they're packed.\n  rpc Reserve (ReserveRequest) returns (Reservation);\n  // Gives goods back that aren't needed after all.\n  rpc Release (ReleaseRequest) returns (Released);\n  // Tells of every change of an article, for as long as somebody listens.\n  rpc Watch (WatchRequest) returns (stream Level);\n}\n\nmessage ReserveRequest {\n  string order = 1;\n  repeated Line lines = 2;\n}\n\nmessage Line {\n  string article = 1;\n  uint32 many = 2;\n}\n\nmessage Reservation {\n  string id = 1;\n  // What there wasn't enough of.\n  repeated Line missing = 2;\n  State state = 3;\n}\n\nenum State {\n  STATE_UNSPECIFIED = 0;\n  STATE_HELD = 1;\n  STATE_PARTLY = 2;\n}\n\nmessage ReleaseRequest {\n  string id = 1;\n}\n\nmessage Released {}\n\nmessage WatchRequest {\n  repeated string articles = 1;\n}\n\nmessage Level {\n  string article = 1;\n  int64 there = 2;\n  int64 held = 3;\n}\n",
+        "providers": [
+          "7VNM0fxpsHJBS0bBmRRwA"
+        ],
+        "consumers": [
+          "5iMqg-U3pff9PA2-RIS2j"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreToolsContract": {
+        "id": "ExploreToolsContract",
+        "name": "Tools for shopping assistants",
+        "kind": "mcp",
+        "description": "What an assistant of a customer can ask for. Nobody can order with it yet.",
+        "text": "{\n  \"tools\": [\n    {\n      \"name\": \"find_goods\",\n      \"title\": \"Find goods\",\n      \"description\": \"Finds goods by words and by what they may cost.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"words\"],\n        \"properties\": {\n          \"words\": { \"type\": \"string\" },\n          \"most\": { \"type\": \"integer\", \"description\": \"What they may cost at most, in the smallest coin\" }\n        }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    },\n    {\n      \"name\": \"where_is_my_order\",\n      \"title\": \"Where is my order?\",\n      \"description\": \"Tells how an order is doing. Asks for its number and the town it goes to.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"number\", \"town\"],\n        \"properties\": { \"number\": { \"type\": \"string\" }, \"town\": { \"type\": \"string\" } }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    }\n  ]\n}\n",
+        "providers": [
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      }
+    },
+    "channels": {
+      "ExplorePaidChannel": {
+        "id": "ExplorePaidChannel",
+        "name": "Paid orders",
+        "broker": "kafka",
+        "topic": "store.orders.paid.v2",
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"number\", \"lines\", \"paidAt\"],\n  \"properties\": {\n    \"number\": { \"type\": \"string\", \"description\": \"The same as on the bill\" },\n    \"paidAt\": { \"type\": \"string\", \"format\": \"date-time\" },\n    \"lines\": { \"type\": \"array\", \"items\": { \"type\": \"object\", \"properties\": { \"article\": { \"type\": \"string\" }, \"many\": { \"type\": \"integer\" } } } }\n  }\n}\n",
+        "description": "Kept for two weeks, in the order they were paid in.",
+        "object": "bToExKCwah3IeFssw7D3q",
+        "producers": [
+          "Byn5mN2k2txPClhBcbLee"
+        ],
+        "consumers": [
+          "5iMqg-U3pff9PA2-RIS2j",
+          "-hHcVSEtKFb8jPJOaMIrm"
+        ],
+        "created": 1776852000000,
+        "updated": 1781172000000
+      },
+      "ExplorePricesChannel": {
+        "id": "ExplorePricesChannel",
+        "name": "Changed prices",
+        "broker": "redis",
+        "topic": "goods:prices",
+        "description": "Only the article number. Whoever needs the price asks for it.",
+        "producers": [
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "consumers": [
+          "Byn5mN2k2txPClhBcbLee",
+          "-hHcVSEtKFb8jPJOaMIrm"
+        ],
+        "created": 1776852000000,
+        "updated": 1781172000000
+      }
+    },
+    "documents": {
+      "ExploreChangeDocument": {
+        "id": "ExploreChangeDocument",
+        "title": "Moving to orders 1.3",
+        "text": "Whoever uses [Orders](record:contract/ExploreOrdersContract) has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe [Storefront](record:object/WZ5X-wDECXK4ck7nnCbi9) does all of this already. The page of the contract lists everything that changed.",
+        "objects": [
+          "Byn5mN2k2txPClhBcbLee",
+          "WZ5X-wDECXK4ck7nnCbi9"
+        ],
+        "diagrams": [
+          "O89-q75ojbv-DWz1sZD7D"
+        ],
+        "created": 1781863200000,
+        "updated": 1782468000000
+      },
+      "ExploreLabelDocument": {
+        "id": "ExploreLabelDocument",
+        "title": "When a label doesn't print",
+        "text": "The [Label printer](record:object/WE_-32KiQfLHnnzJ5pR21) has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the [Parcel carrier](record:object/o3THfgd2JxbCl2CGadbmy) didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\nIf a box has to go now, write the address by hand and set the order to sent. [How an order is packed](record:document/ExplorePackingDocument) has the steps before this one.",
+        "objects": [
+          "WE_-32KiQfLHnnzJ5pR21",
+          "o3THfgd2JxbCl2CGadbmy"
+        ],
+        "created": 1781863200000,
+        "updated": 1782468000000
+      },
+      "ExplorePackingDocument": {
+        "id": "ExplorePackingDocument",
+        "title": "How an order is packed",
+        "text": "A paid order comes to the [Warehouse system](record:object/mnsxSLHfX09dQANS0hlsQ) by way of [Paid orders](record:channel/ExplorePaidChannel). The [Order intake](record:object/5iMqg-U3pff9PA2-RIS2j) holds the goods then, and sends a pick list to the [Picking app](record:object/KCZn6Y2jehEYaRS3t2m8L).\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the [Stock service](record:object/7VNM0fxpsHJBS0bBmRRwA) doesn't know that it's gone.\n3. Print the label once the box is closed.\n\nWhy the warehouse is never called by the store: [Tell of orders by events](record:decision/UsssixQmW1k-ZjJoA5JeM).",
+        "objects": [
+          "mnsxSLHfX09dQANS0hlsQ",
+          "KCZn6Y2jehEYaRS3t2m8L"
+        ],
+        "diagrams": [
+          "2x8tf1ijvlpN4MMyhq2gW"
+        ],
+        "attachments": {
+          "ExploreShelvesPicture": {
+            "name": "shelves.png",
+            "size": 1471
+          },
+          "ExploreShelvesTable": {
+            "name": "shelves.csv",
+            "size": 91
+          }
+        },
+        "created": 1781863200000,
+        "updated": 1782468000000
+      }
+    }
+  },
+  "files": {
+    "ExploreShelvesPicture": {
+      "created": 1781863200000,
+      "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAaQAAADmCAMAAACtdQHUAAAAYFBMVEX////p7O//7Jnz4ZLi5eiy8rus6rWl2P//ycm+0cvSvK+ur62Os7mTm5aSjICXfXdyj4JteXYZccJwaWZfWFBNW1JNUVBNSEE7Q0U5ODgzOzswMS8pKSgkJCMgICAeHh4zZCVbAAAFGklEQVR42u3cW2/iOhSG4TLJMA0hB3IGO17//19uJ5lSLqC7AhuH6ftdVK4URakevHxKeXsjLxAhKw9IIBF3SNT8VY9GIIFEQAKJgERAAomAREACiYAEEgGJgAQSAYmABBIBCSSQQCIggURAIiD9KKTHX5D9vyfg9iD9DKQ/9+c7f+bv+/Od2/+6P9+5/fv9AQkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJC1SekKav6bUjKotPSFFRa+M7ovIB9LyLatG9cUuNNJejHTekE5t23ZKZNj6QCpGGfumNzLmXpCOjY29vakDI7VyEOMNaelCpZGDB6RaxrkPRbVI7gOpWBr2s9CHRTLmz/BFvXOC9LsV5R4pF5OfuXTkD+l9N0odEqm0ta6UwTNSKaNzpEhLfdHOPSK9F2J2AZGmXrT/ot65QTrIyTmS7UifvaeRxifSu77alZ6FNPucbtc7N0gnKZ0jNdJfdKso8orUXB2VnoRUzjO7w+165wBpm3Wmdj8FV5/Vzs866RKpEBUOaelDe5G9t3XSlHrrHmmU4plIJhjSx2ikbtY7R+sknb06kg6GdDh/1gefY9Jeidq+dLmr5RgMSclpmHOz3rmZOGQimWuk/pkTh16aUEh7Gc9aB59IW7kxvXsAqZAxuhArfCLtjOShkFppz3Xv9GpIkfmEse2dT6T66pD0HCR9LnI353fOyt3e+bZQLWZ3XjMdfY5J2fWO9BSkTPTFXPzgdeLQut+7i/qPDdZGxp0/pF1trm/dPQWpO1e7qd4pX1Pw9iTS+TiqsDii++Yoonbejip6e/uxCHdUYS5K3K1652Axa7S3Q79dfdSjanKPh3729uEP/Tg+5x0HkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCaR7kR7KN56A24P0E5C+TvVGfOdRpKpCCSTyMFJVobR2pKpCCSTyMFJVoQQSeRipqlBaO1JVoQQSeRipqlB6nR2HVQakF0CqQKIrvRbSKgMSSCCBBBJIIIEEEkgggQQSSCCBBBJIIPl9tHtjkby/oA3Sg0jPeIsepOXRNiECEkgggQQSSCCBBBJIIIEEEkgBkOQIUmikaefG6C6LQVoxkkrTNGtkiEFaL9JikJoepLUjbWrJZqxO6y6dWtkwqjr5uKCWA0jBkRJp7M+DdFk2mHRqNVk5qmS5oLzTCCSnSLFRth/NUrGyTa2n3iTlfEEmNeVuBUgbNW42jSRTM5fU/mpnEnE696TU1IxJq0Cauo7S8ZTUjk+5qDJZLkjGJgZpFeVuapiPM+/clr5B5GgHJ9FqmVOAFBwpnYYdrdMlcx9Kcm15RDo1piCtAamx49Cmk7mupXmSZMk85evsajdOplkeSMGRlvlbNtW5TTzoOJF+roHDfEEqxxik0NtCnSxzg1bqv+ukelox9VO5W9ZJXQxS2A1W1f4ddOJ8GFUz1bY4G7Sa9h6WrtbcuVICyQUS50kggQQSSCCBBBJIIIHk69H4/ySQQCIggURAIiCBREAiIIFEQAIJJJAISD8Fiaw6IIFE/skzLnIl/wH2hT7CUx9hgAAAAABJRU5ErkJggg==",
+      "id": "ExploreShelvesPicture",
+      "mimeType": "image/png"
+    },
+    "ExploreShelvesTable": {
+      "created": 1781863200000,
+      "dataURL": "data:text/plain;base64,QWlzbGUsR29vZHMsV2FsayBmcm9tIHRoZSBkZXNrIGluIHMKQSxCb29rcywyMApCLEdhbWVzLDM1CkMsTGFtcHMsNTAKRCxFdmVyeXRoaW5nIGhlYXZ5LDc1Cg==",
+      "id": "ExploreShelvesTable",
+      "mimeType": "text/plain"
     }
   },
   "versions": [
@@ -7868,6 +8056,35 @@
             "created": 1779703200000,
             "updated": 1779703200000
           }
+        },
+        "contracts": {
+          "ExploreOrdersContract": {
+            "id": "ExploreOrdersContract",
+            "name": "Orders",
+            "kind": "openapi",
+            "version": "1.2",
+            "description": "Whoever wants to place an order goes through this.",
+            "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.2\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n    delete:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Only before it's packed.\n      responses:\n        \"204\": { description: It's taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 50 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address]\n      properties:\n        basket: { type: string }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n",
+            "servers": [
+              {
+                "url": "https://orders.example.com/v1",
+                "description": "Live"
+              },
+              {
+                "url": "https://orders.staging.example.com/v1",
+                "description": "Staging"
+              }
+            ],
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1775988000000
+          }
         }
       }
     }
@@ -11097,6 +11314,180 @@
             "color": "#2f9e44",
             "created": 1779703200000,
             "updated": 1779703200000
+          }
+        },
+        "contracts": {
+          "ExploreEventsContract": {
+            "id": "ExploreEventsContract",
+            "name": "What happens to orders",
+            "kind": "asyncapi",
+            "version": "2",
+            "text": "asyncapi: 3.0.0\ninfo:\n  title: What happens to orders\n  version: \"2\"\nservers:\n  live:\n    host: events.example.com\n    protocol: kafka\nchannels:\n  paid:\n    address: store.orders.paid.v2\n    messages:\n      OrderPaid: { $ref: '#/components/messages/OrderPaid' }\n  cancelled:\n    address: store.orders.cancelled.v1\n    messages:\n      OrderCancelled: { $ref: '#/components/messages/OrderCancelled' }\noperations:\n  tellPaid:\n    action: send\n    summary: Tells that an order was paid\n    channel: { $ref: '#/channels/paid' }\n  tellCancelled:\n    action: send\n    summary: Tells that somebody took an order back\n    channel: { $ref: '#/channels/cancelled' }\ncomponents:\n  messages:\n    OrderPaid:\n      name: OrderPaid\n      payload:\n        type: object\n        required: [number, lines, paidAt]\n        properties:\n          number: { type: string }\n          paidAt: { type: string, format: date-time }\n          lines:\n            type: array\n            items:\n              type: object\n              required: [article, many]\n              properties:\n                article: { type: string }\n                many: { type: integer }\n    OrderCancelled:\n      name: OrderCancelled\n      payload:\n        type: object\n        required: [number]\n        properties:\n          number: { type: string }\n          reason: { type: string }\n",
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreGoodsContract": {
+            "id": "ExploreGoodsContract",
+            "name": "Goods",
+            "kind": "graphql",
+            "description": "The same for the store and for the people who set the range.",
+            "text": "\"What the store sells, for everything that shows it.\"\ntype Query {\n  \"One of the goods, by its article number.\"\n  article(number: ID!): Article\n  search(words: String!, first: Int = 20, category: ID): Found!\n}\n\ntype Mutation {\n  \"Only for the people who set the range.\"\n  setPrice(article: ID!, price: MoneyInput!, from: Date): Article!\n}\n\ntype Article {\n  number: ID!\n  name: String!\n  about: String\n  price: Money!\n  category: Category!\n  oldNumber: String @deprecated(reason: \"Nobody has these any more\")\n}\n\ntype Category {\n  id: ID!\n  name: String!\n  articles(first: Int = 20): [Article!]!\n}\n\ntype Found {\n  many: Int!\n  articles: [Article!]!\n}\n\ntype Money {\n  amount: Int!\n  currency: Currency!\n}\n\ninput MoneyInput {\n  amount: Int!\n  currency: Currency!\n}\n\nenum Currency {\n  EUR\n  USD\n  GBP\n}\n\nscalar Date\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "obF-aOzADLaTXIfvy8EDI"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreOrdersContract": {
+            "id": "ExploreOrdersContract",
+            "name": "Orders",
+            "kind": "openapi",
+            "version": "1.3",
+            "description": "Whoever wants to place an order goes through this.",
+            "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.3\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n  /orders/{number}/cancellation:\n    post:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Also after it's packed. The warehouse is told then.\n      parameters:\n        - { name: number, in: path, required: true, schema: { type: string } }\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                reason: { type: string }\n      responses:\n        \"202\": { description: It's being taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 200 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address, phone]\n      properties:\n        basket: { type: string }\n        phone: { type: string, description: For the driver }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent, cancelled] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n        gift: { type: boolean, description: Without prices on the paper }\n",
+            "servers": [
+              {
+                "url": "https://orders.example.com/v1",
+                "description": "Live"
+              },
+              {
+                "url": "https://orders.staging.example.com/v1",
+                "description": "Staging"
+              }
+            ],
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreStockContract": {
+            "id": "ExploreStockContract",
+            "name": "Stock",
+            "kind": "grpc",
+            "version": "1",
+            "text": "syntax = \"proto3\";\n\npackage stock.v1;\n\n// Knows how many of each article there are, and holds them for orders.\nservice Stock {\n  // Holds goods for an order until they're packed.\n  rpc Reserve (ReserveRequest) returns (Reservation);\n  // Gives goods back that aren't needed after all.\n  rpc Release (ReleaseRequest) returns (Released);\n  // Tells of every change of an article, for as long as somebody listens.\n  rpc Watch (WatchRequest) returns (stream Level);\n}\n\nmessage ReserveRequest {\n  string order = 1;\n  repeated Line lines = 2;\n}\n\nmessage Line {\n  string article = 1;\n  uint32 many = 2;\n}\n\nmessage Reservation {\n  string id = 1;\n  // What there wasn't enough of.\n  repeated Line missing = 2;\n  State state = 3;\n}\n\nenum State {\n  STATE_UNSPECIFIED = 0;\n  STATE_HELD = 1;\n  STATE_PARTLY = 2;\n}\n\nmessage ReleaseRequest {\n  string id = 1;\n}\n\nmessage Released {}\n\nmessage WatchRequest {\n  repeated string articles = 1;\n}\n\nmessage Level {\n  string article = 1;\n  int64 there = 2;\n  int64 held = 3;\n}\n",
+            "providers": [
+              "7VNM0fxpsHJBS0bBmRRwA"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreToolsContract": {
+            "id": "ExploreToolsContract",
+            "name": "Tools for shopping assistants",
+            "kind": "mcp",
+            "description": "What an assistant of a customer can ask for. Nobody can order with it yet.",
+            "text": "{\n  \"tools\": [\n    {\n      \"name\": \"find_goods\",\n      \"title\": \"Find goods\",\n      \"description\": \"Finds goods by words and by what they may cost.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"words\"],\n        \"properties\": {\n          \"words\": { \"type\": \"string\" },\n          \"most\": { \"type\": \"integer\", \"description\": \"What they may cost at most, in the smallest coin\" }\n        }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    },\n    {\n      \"name\": \"where_is_my_order\",\n      \"title\": \"Where is my order?\",\n      \"description\": \"Tells how an order is doing. Asks for its number and the town it goes to.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"number\", \"town\"],\n        \"properties\": { \"number\": { \"type\": \"string\" }, \"town\": { \"type\": \"string\" } }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    }\n  ]\n}\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          }
+        },
+        "channels": {
+          "ExplorePaidChannel": {
+            "id": "ExplorePaidChannel",
+            "name": "Paid orders",
+            "broker": "kafka",
+            "topic": "store.orders.paid.v2",
+            "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"number\", \"lines\", \"paidAt\"],\n  \"properties\": {\n    \"number\": { \"type\": \"string\", \"description\": \"The same as on the bill\" },\n    \"paidAt\": { \"type\": \"string\", \"format\": \"date-time\" },\n    \"lines\": { \"type\": \"array\", \"items\": { \"type\": \"object\", \"properties\": { \"article\": { \"type\": \"string\" }, \"many\": { \"type\": \"integer\" } } } }\n  }\n}\n",
+            "description": "Kept for two weeks, in the order they were paid in.",
+            "object": "bToExKCwah3IeFssw7D3q",
+            "producers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          },
+          "ExplorePricesChannel": {
+            "id": "ExplorePricesChannel",
+            "name": "Changed prices",
+            "broker": "redis",
+            "topic": "goods:prices",
+            "description": "Only the article number. Whoever needs the price asks for it.",
+            "producers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "Byn5mN2k2txPClhBcbLee",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          }
+        },
+        "documents": {
+          "ExploreChangeDocument": {
+            "id": "ExploreChangeDocument",
+            "title": "Moving to orders 1.3",
+            "text": "Whoever uses [Orders](record:contract/ExploreOrdersContract) has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe [Storefront](record:object/WZ5X-wDECXK4ck7nnCbi9) does all of this already. The page of the contract lists everything that changed.",
+            "objects": [
+              "Byn5mN2k2txPClhBcbLee",
+              "WZ5X-wDECXK4ck7nnCbi9"
+            ],
+            "diagrams": [
+              "O89-q75ojbv-DWz1sZD7D"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExploreLabelDocument": {
+            "id": "ExploreLabelDocument",
+            "title": "When a label doesn't print",
+            "text": "The [Label printer](record:object/WE_-32KiQfLHnnzJ5pR21) has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the [Parcel carrier](record:object/o3THfgd2JxbCl2CGadbmy) didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\nIf a box has to go now, write the address by hand and set the order to sent. [How an order is packed](record:document/ExplorePackingDocument) has the steps before this one.",
+            "objects": [
+              "WE_-32KiQfLHnnzJ5pR21",
+              "o3THfgd2JxbCl2CGadbmy"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExplorePackingDocument": {
+            "id": "ExplorePackingDocument",
+            "title": "How an order is packed",
+            "text": "A paid order comes to the [Warehouse system](record:object/mnsxSLHfX09dQANS0hlsQ) by way of [Paid orders](record:channel/ExplorePaidChannel). The [Order intake](record:object/5iMqg-U3pff9PA2-RIS2j) holds the goods then, and sends a pick list to the [Picking app](record:object/KCZn6Y2jehEYaRS3t2m8L).\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the [Stock service](record:object/7VNM0fxpsHJBS0bBmRRwA) doesn't know that it's gone.\n3. Print the label once the box is closed.\n\nWhy the warehouse is never called by the store: [Tell of orders by events](record:decision/UsssixQmW1k-ZjJoA5JeM).",
+            "objects": [
+              "mnsxSLHfX09dQANS0hlsQ",
+              "KCZn6Y2jehEYaRS3t2m8L"
+            ],
+            "diagrams": [
+              "2x8tf1ijvlpN4MMyhq2gW"
+            ],
+            "attachments": {
+              "ExploreShelvesPicture": {
+                "name": "shelves.png",
+                "size": 1471
+              },
+              "ExploreShelvesTable": {
+                "name": "shelves.csv",
+                "size": 91
+              }
+            },
+            "created": 1781863200000,
+            "updated": 1782468000000
           }
         }
       },
@@ -14405,6 +14796,180 @@
             "color": "#2f9e44",
             "created": 1779703200000,
             "updated": 1779703200000
+          }
+        },
+        "contracts": {
+          "ExploreEventsContract": {
+            "id": "ExploreEventsContract",
+            "name": "What happens to orders",
+            "kind": "asyncapi",
+            "version": "2",
+            "text": "asyncapi: 3.0.0\ninfo:\n  title: What happens to orders\n  version: \"2\"\nservers:\n  live:\n    host: events.example.com\n    protocol: kafka\nchannels:\n  paid:\n    address: store.orders.paid.v2\n    messages:\n      OrderPaid: { $ref: '#/components/messages/OrderPaid' }\n  cancelled:\n    address: store.orders.cancelled.v1\n    messages:\n      OrderCancelled: { $ref: '#/components/messages/OrderCancelled' }\noperations:\n  tellPaid:\n    action: send\n    summary: Tells that an order was paid\n    channel: { $ref: '#/channels/paid' }\n  tellCancelled:\n    action: send\n    summary: Tells that somebody took an order back\n    channel: { $ref: '#/channels/cancelled' }\ncomponents:\n  messages:\n    OrderPaid:\n      name: OrderPaid\n      payload:\n        type: object\n        required: [number, lines, paidAt]\n        properties:\n          number: { type: string }\n          paidAt: { type: string, format: date-time }\n          lines:\n            type: array\n            items:\n              type: object\n              required: [article, many]\n              properties:\n                article: { type: string }\n                many: { type: integer }\n    OrderCancelled:\n      name: OrderCancelled\n      payload:\n        type: object\n        required: [number]\n        properties:\n          number: { type: string }\n          reason: { type: string }\n",
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreGoodsContract": {
+            "id": "ExploreGoodsContract",
+            "name": "Goods",
+            "kind": "graphql",
+            "description": "The same for the store and for the people who set the range.",
+            "text": "\"What the store sells, for everything that shows it.\"\ntype Query {\n  \"One of the goods, by its article number.\"\n  article(number: ID!): Article\n  search(words: String!, first: Int = 20, category: ID): Found!\n}\n\ntype Mutation {\n  \"Only for the people who set the range.\"\n  setPrice(article: ID!, price: MoneyInput!, from: Date): Article!\n}\n\ntype Article {\n  number: ID!\n  name: String!\n  about: String\n  price: Money!\n  category: Category!\n  oldNumber: String @deprecated(reason: \"Nobody has these any more\")\n}\n\ntype Category {\n  id: ID!\n  name: String!\n  articles(first: Int = 20): [Article!]!\n}\n\ntype Found {\n  many: Int!\n  articles: [Article!]!\n}\n\ntype Money {\n  amount: Int!\n  currency: Currency!\n}\n\ninput MoneyInput {\n  amount: Int!\n  currency: Currency!\n}\n\nenum Currency {\n  EUR\n  USD\n  GBP\n}\n\nscalar Date\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "obF-aOzADLaTXIfvy8EDI"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreOrdersContract": {
+            "id": "ExploreOrdersContract",
+            "name": "Orders",
+            "kind": "openapi",
+            "version": "1.3",
+            "description": "Whoever wants to place an order goes through this.",
+            "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.3\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n  /orders/{number}/cancellation:\n    post:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Also after it's packed. The warehouse is told then.\n      parameters:\n        - { name: number, in: path, required: true, schema: { type: string } }\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                reason: { type: string }\n      responses:\n        \"202\": { description: It's being taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 200 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address, phone]\n      properties:\n        basket: { type: string }\n        phone: { type: string, description: For the driver }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent, cancelled] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n        gift: { type: boolean, description: Without prices on the paper }\n",
+            "servers": [
+              {
+                "url": "https://orders.example.com/v1",
+                "description": "Live"
+              },
+              {
+                "url": "https://orders.staging.example.com/v1",
+                "description": "Staging"
+              }
+            ],
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreStockContract": {
+            "id": "ExploreStockContract",
+            "name": "Stock",
+            "kind": "grpc",
+            "version": "1",
+            "text": "syntax = \"proto3\";\n\npackage stock.v1;\n\n// Knows how many of each article there are, and holds them for orders.\nservice Stock {\n  // Holds goods for an order until they're packed.\n  rpc Reserve (ReserveRequest) returns (Reservation);\n  // Gives goods back that aren't needed after all.\n  rpc Release (ReleaseRequest) returns (Released);\n  // Tells of every change of an article, for as long as somebody listens.\n  rpc Watch (WatchRequest) returns (stream Level);\n}\n\nmessage ReserveRequest {\n  string order = 1;\n  repeated Line lines = 2;\n}\n\nmessage Line {\n  string article = 1;\n  uint32 many = 2;\n}\n\nmessage Reservation {\n  string id = 1;\n  // What there wasn't enough of.\n  repeated Line missing = 2;\n  State state = 3;\n}\n\nenum State {\n  STATE_UNSPECIFIED = 0;\n  STATE_HELD = 1;\n  STATE_PARTLY = 2;\n}\n\nmessage ReleaseRequest {\n  string id = 1;\n}\n\nmessage Released {}\n\nmessage WatchRequest {\n  repeated string articles = 1;\n}\n\nmessage Level {\n  string article = 1;\n  int64 there = 2;\n  int64 held = 3;\n}\n",
+            "providers": [
+              "7VNM0fxpsHJBS0bBmRRwA"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreToolsContract": {
+            "id": "ExploreToolsContract",
+            "name": "Tools for shopping assistants",
+            "kind": "mcp",
+            "description": "What an assistant of a customer can ask for. Nobody can order with it yet.",
+            "text": "{\n  \"tools\": [\n    {\n      \"name\": \"find_goods\",\n      \"title\": \"Find goods\",\n      \"description\": \"Finds goods by words and by what they may cost.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"words\"],\n        \"properties\": {\n          \"words\": { \"type\": \"string\" },\n          \"most\": { \"type\": \"integer\", \"description\": \"What they may cost at most, in the smallest coin\" }\n        }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    },\n    {\n      \"name\": \"where_is_my_order\",\n      \"title\": \"Where is my order?\",\n      \"description\": \"Tells how an order is doing. Asks for its number and the town it goes to.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"number\", \"town\"],\n        \"properties\": { \"number\": { \"type\": \"string\" }, \"town\": { \"type\": \"string\" } }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    }\n  ]\n}\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          }
+        },
+        "channels": {
+          "ExplorePaidChannel": {
+            "id": "ExplorePaidChannel",
+            "name": "Paid orders",
+            "broker": "kafka",
+            "topic": "store.orders.paid.v2",
+            "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"number\", \"lines\", \"paidAt\"],\n  \"properties\": {\n    \"number\": { \"type\": \"string\", \"description\": \"The same as on the bill\" },\n    \"paidAt\": { \"type\": \"string\", \"format\": \"date-time\" },\n    \"lines\": { \"type\": \"array\", \"items\": { \"type\": \"object\", \"properties\": { \"article\": { \"type\": \"string\" }, \"many\": { \"type\": \"integer\" } } } }\n  }\n}\n",
+            "description": "Kept for two weeks, in the order they were paid in.",
+            "object": "bToExKCwah3IeFssw7D3q",
+            "producers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          },
+          "ExplorePricesChannel": {
+            "id": "ExplorePricesChannel",
+            "name": "Changed prices",
+            "broker": "redis",
+            "topic": "goods:prices",
+            "description": "Only the article number. Whoever needs the price asks for it.",
+            "producers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "Byn5mN2k2txPClhBcbLee",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          }
+        },
+        "documents": {
+          "ExploreChangeDocument": {
+            "id": "ExploreChangeDocument",
+            "title": "Moving to orders 1.3",
+            "text": "Whoever uses [Orders](record:contract/ExploreOrdersContract) has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe [Storefront](record:object/WZ5X-wDECXK4ck7nnCbi9) does all of this already. The page of the contract lists everything that changed.",
+            "objects": [
+              "Byn5mN2k2txPClhBcbLee",
+              "WZ5X-wDECXK4ck7nnCbi9"
+            ],
+            "diagrams": [
+              "O89-q75ojbv-DWz1sZD7D"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExploreLabelDocument": {
+            "id": "ExploreLabelDocument",
+            "title": "When a label doesn't print",
+            "text": "The [Label printer](record:object/WE_-32KiQfLHnnzJ5pR21) has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the [Parcel carrier](record:object/o3THfgd2JxbCl2CGadbmy) didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\nIf a box has to go now, write the address by hand and set the order to sent. [How an order is packed](record:document/ExplorePackingDocument) has the steps before this one.",
+            "objects": [
+              "WE_-32KiQfLHnnzJ5pR21",
+              "o3THfgd2JxbCl2CGadbmy"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExplorePackingDocument": {
+            "id": "ExplorePackingDocument",
+            "title": "How an order is packed",
+            "text": "A paid order comes to the [Warehouse system](record:object/mnsxSLHfX09dQANS0hlsQ) by way of [Paid orders](record:channel/ExplorePaidChannel). The [Order intake](record:object/5iMqg-U3pff9PA2-RIS2j) holds the goods then, and sends a pick list to the [Picking app](record:object/KCZn6Y2jehEYaRS3t2m8L).\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the [Stock service](record:object/7VNM0fxpsHJBS0bBmRRwA) doesn't know that it's gone.\n3. Print the label once the box is closed.\n\nWhy the warehouse is never called by the store: [Tell of orders by events](record:decision/UsssixQmW1k-ZjJoA5JeM).",
+            "objects": [
+              "mnsxSLHfX09dQANS0hlsQ",
+              "KCZn6Y2jehEYaRS3t2m8L"
+            ],
+            "diagrams": [
+              "2x8tf1ijvlpN4MMyhq2gW"
+            ],
+            "attachments": {
+              "ExploreShelvesPicture": {
+                "name": "shelves.png",
+                "size": 1471
+              },
+              "ExploreShelvesTable": {
+                "name": "shelves.csv",
+                "size": 91
+              }
+            },
+            "created": 1781863200000,
+            "updated": 1782468000000
           }
         }
       },

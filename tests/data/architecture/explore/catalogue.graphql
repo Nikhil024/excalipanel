@@ -1,0 +1,49 @@
+"What the store sells, for everything that shows it."
+type Query {
+  "One of the goods, by its article number."
+  article(number: ID!): Article
+  search(words: String!, first: Int = 20, category: ID): Found!
+}
+
+type Mutation {
+  "Only for the people who set the range."
+  setPrice(article: ID!, price: MoneyInput!, from: Date): Article!
+}
+
+type Article {
+  number: ID!
+  name: String!
+  about: String
+  price: Money!
+  category: Category!
+  oldNumber: String @deprecated(reason: "Nobody has these any more")
+}
+
+type Category {
+  id: ID!
+  name: String!
+  articles(first: Int = 20): [Article!]!
+}
+
+type Found {
+  many: Int!
+  articles: [Article!]!
+}
+
+type Money {
+  amount: Int!
+  currency: Currency!
+}
+
+input MoneyInput {
+  amount: Int!
+  currency: Currency!
+}
+
+enum Currency {
+  EUR
+  USD
+  GBP
+}
+
+scalar Date
