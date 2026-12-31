@@ -216,16 +216,22 @@ pub(super) fn record(kind: Kind, id: &str, mut f: Value) -> Option<Record> {
     serde_json::from_value(json!({ super::history::kind_id(kind): f })).ok()
 }
 
-/// Has texts name the records that came of those in the file.
-pub(super) fn renamed(commands: &mut [super::Command], ids: &HashMap<Id, Id>) {
+/// Has texts name the records that came of those in the file. What's new and names something that didn't come along, such as a decision, has
+/// only what that was called.
+pub(super) fn renamed(commands: &mut [super::Command], ids: &HashMap<Id, Id>, m: &super::Model) {
+    let new: std::collections::HashSet<&Id> = ids.values().collect();
+    let named = |s: &mut String| {
+        mentions::remap(s, ids);
+        *s = markdown::with_links(s, &mut |label, a| mentions::read(a).filter(|(k, i)| !new.contains(i) && m.get(*k, i).is_none()).map(|_| label.to_string()));
+    };
     for c in commands {
         match c {
             super::Command::Put { record } => match record {
-                Record::Object(o) => mentions::remap(&mut Arc::make_mut(o).description, ids),
-                Record::Connection(c) => mentions::remap(&mut Arc::make_mut(c).description, ids),
-                Record::Contract(c) => mentions::remap(&mut Arc::make_mut(c).description, ids),
-                Record::Channel(c) => mentions::remap(&mut Arc::make_mut(c).description, ids),
-                Record::Document(d) => mentions::remap(&mut Arc::make_mut(d).text, ids),
+                Record::Object(o) => named(&mut Arc::make_mut(o).description),
+                Record::Connection(c) => named(&mut Arc::make_mut(c).description),
+                Record::Contract(c) => named(&mut Arc::make_mut(c).description),
+                Record::Channel(c) => named(&mut Arc::make_mut(c).description),
+                Record::Document(d) => named(&mut Arc::make_mut(d).text),
                 _ => {}
             },
             super::Command::Patch { kind, fields, .. } => {

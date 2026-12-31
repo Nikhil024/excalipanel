@@ -894,7 +894,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         row(&mut out, &path, kind, &name, act);
     }
     let all_ids: HashMap<Id, Id> = ids.iter().map(|(a, b)| (a.clone(), b.clone())).chain(new_ids).collect();
-    super::exchange_written::renamed(&mut commands, &all_ids);
+    super::exchange_written::renamed(&mut commands, &all_ids, m);
     // addresses that would do something else than open a page or a file
     for (path, o, _) in &objects {
         for (i, x) in o.links.iter().enumerate().filter(|(_, x)| !is_plain_link(&x.url)) {

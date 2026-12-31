@@ -320,11 +320,11 @@ impl App {
     fn page_list(&mut self, ui: &mut Ui) {
         let now = self.page();
         let width = (ui.available_width() - 4.0) / 2.0;
-        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.spacing_mut().item_spacing.y = 1.0;
         for pair in self.pages().chunks(2) {
             ui.horizontal(|ui| {
                 for p in pair {
-                    let (r, resp) = ui.allocate_exact_size(vec2(width, 23.0), Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(vec2(width, 20.0), Sense::click());
                     let on = now == Some(*p);
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, p.name()));
                     let v = ui.visuals();

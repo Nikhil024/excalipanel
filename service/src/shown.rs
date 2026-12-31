@@ -1109,7 +1109,7 @@ pub fn clean(f: &FileData, crop: Option<&Crop>) -> Option<(FileData, Option<Crop
 }
 
 /// The same for a place that it's shown at, with how large it is there. It gets no more dots than can be seen, also from close by.
-pub(crate) fn clean_for(f: &FileData, crop: Option<&Crop>, shown: Option<[f64; 2]>) -> Option<(FileData, Option<Crop>)> {
+pub fn clean_for(f: &FileData, crop: Option<&Crop>, shown: Option<[f64; 2]>) -> Option<(FileData, Option<Crop>)> {
     let bytes = f.bytes()?;
     // a packed vector image could be of any size
     if bytes.starts_with(&[0x1f, 0x8b]) {

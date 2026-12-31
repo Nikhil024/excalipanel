@@ -415,3 +415,62 @@ fn all_of_them_are_found() {
         assert!(!tab || h.state().architecture.contracts.tab == Tab::Contents);
     }
 }
+
+fn ms(f: impl FnOnce()) -> f64 {
+    let t = std::time::Instant::now();
+    f();
+    t.elapsed().as_secs_f64() * 1000.0
+}
+
+/// How long the largest ones take: `cargo test --test architecture_written_ui -- --ignored --nocapture`.
+#[test]
+#[ignore = "only measures"]
+fn how_long_large_ones_take() {
+    use std::fmt::Write;
+    let mut text = String::from("openapi: 3.0.0\ninfo: {title: Large, version: '1'}\npaths:\n");
+    for i in 0..2_000 {
+        writeln!(text, "  /things/{i}/{{id}}:\n    parameters: [{{name: id, in: path, required: true, schema: {{type: string}}}}]\n    get:\n      summary: Gives thing {i}\n      responses: {{'200': {{description: It, content: {{application/json: {{schema: {{$ref: '#/components/schemas/T{i}'}}}}}}}}}}").unwrap();
+    }
+    text += "components:\n  schemas:\n";
+    for i in 0..2_000 {
+        writeln!(text, "    T{i}: {{type: object, required: [a], properties: {{a: {{type: string}}, b: {{type: integer}}, next: {{$ref: '#/components/schemas/T{}'}}}}}}", (i + 1) % 2_000).unwrap();
+    }
+    let c = Contract { kind: ContractKind::Openapi, text: text.clone(), ..Default::default() };
+    let other = Contract { text: text.replace("b: {type: integer}", "b: {type: string}"), ..c.clone() };
+    println!("a contract of {} kB with 2,000 operations is read in {:.0} ms", text.len() / 1000, ms(|| drop(c.outline().unwrap())));
+    println!("compared with another one in {:.0} ms", ms(|| drop(excalidraw_rs::architecture::written_told::compared(&c, &other).unwrap())));
+    let mut p = TEMPLATES.iter().find(|t| t.key == "explore").unwrap().project();
+    let some: Vec<Id> = p.model.objects.values().filter(|o| o.of.is_none() && !o.kind.is_deployed() && o.kind != ObjectKind::Root).map(|o| o.id.clone()).collect();
+    let of = |i: usize| some[i % some.len()].clone();
+    for i in 0..1_000 {
+        let (name, about) = (format!("Number {i}"), "Some words about it. ".repeat(10));
+        let small = Contract { id: format!("c{i}"), name: name.clone(), kind: ContractKind::Openapi, description: about.clone(), text: "openapi: 3.0.0\npaths: {}\n".into(), providers: vec![of(i)], ..Default::default() };
+        let channel = Channel { id: format!("h{i}"), name: name.clone(), producers: vec![of(i)], consumers: vec![of(i + 1)], ..Default::default() };
+        let names: String = (0..10).map(|k| mentions::written("x", Kind::Object, &of(i + k)) + " ").collect();
+        let d = Document { id: format!("d{i}"), title: name, text: names + &about, objects: vec![of(i)], ..Default::default() };
+        for r in [Record::Contract(small.into()), Record::Channel(channel.into()), Record::Document(d.into())] {
+            let _ = p.model.set(r.kind(), &r.id().to_string(), Some(r));
+        }
+    }
+    let _ = p.model.set(Kind::Contract, "large", Some(Record::Contract(Contract { id: "large".into(), name: "Large".into(), ..c }.into())));
+    println!("names in 1,000 documents are looked up in {:.0} ms", ms(|| drop(mentions::Named::new(&p.model))));
+    println!("and those that are gone in {:.0} ms", ms(|| drop(mentions::lost(&p.model))));
+    let file = folder("large-written").join("a.excalipanel");
+    std::fs::write(&file, p.to_file()).unwrap();
+    let mut h = start_in(None, Some(file));
+    h.run_steps(4);
+    for (what, kind, id) in [("a contract of 2,000 operations beside 1,000 others", Kind::Contract, "large"), ("a channel of 1,000", Kind::Channel, "h1"), ("a document of 1,000", Kind::Document, "d1")] {
+        h.state_mut().show_written(kind, id);
+        let first = ms(|| h.step());
+        h.run_steps(10);
+        let mut all: Vec<f64> = (0..30).map(|_| ms(|| h.step())).collect();
+        all.sort_by(f64::total_cmp);
+        println!("{what}: {first:.0} ms for the first picture, then {:.1} ms", all[15]);
+    }
+    show(&mut h, "Inside the store");
+    select(&mut h, "Recommendations");
+    h.run_steps(10);
+    let mut all: Vec<f64> = (0..30).map(|_| ms(|| h.step())).collect();
+    all.sort_by(f64::total_cmp);
+    println!("a diagram with an object selected that they're about: {:.1} ms", all[15]);
+}

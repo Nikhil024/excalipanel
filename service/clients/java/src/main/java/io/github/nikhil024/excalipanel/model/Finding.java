@@ -17,6 +17,16 @@ public final class Finding extends Thing {
         return this;
     }
 
+    /** The channel that it's about, if it's about one. */
+    public Part channel() {
+        return read("channel", Part.class);
+    }
+
+    public Finding channel(Part value) {
+        put("channel", value);
+        return this;
+    }
+
     public List<String> connections() {
         return readList("connections", String.class);
     }

@@ -23,6 +23,9 @@ at=https://diagrams.example.com/api/v1
 | Those that a landscape knows | `/landscapes/$L/technologies` | Look, add, change, delete |
 | Teams | `/organizations/$O/teams` | Look. A key for admins also changes them |
 | Decisions | `/landscapes/$L/decisions` | Look, add, change, delete |
+| [Contracts](contracts-and-documents.md#for-other-programs) | `/landscapes/$L/contracts`, with `/{contract}/contents` and `/{contract}/compare` | Look, compare, add, change, delete |
+| Channels | `/landscapes/$L/channels` | Look, add, change, delete |
+| Documents | `/landscapes/$L/documents`, with `/{document}/attachments` | Look, add, change, delete |
 | Proposals | `/landscapes/$L/drafts` | Look, begin, describe, put aside, merge, delete |
 | Versions | `/landscapes/$L/versions` | Look, keep, describe. A key for admins also deletes them |
 | Going back | `/landscapes/$L/reverts` | Look. A key for admins also goes back |
@@ -124,6 +127,24 @@ api -X PATCH $at/landscapes/$L/decisions/one-queue -d '{ "status": "accepted" }'
 ```
 
 They go the same ways [as in the app](history.md#decisions). Each begins as a draft.
+
+## Contracts, channels and documents
+
+A contract with its text, and what another text would break. It stops a build if that breaks anybody:
+
+```bash
+jq -n --rawfile text orders.yaml '{ id: "orders", name: "Orders", kind: "openapi", text: $text, providers: ["shop"] }' | api -X POST $at/landscapes/$L/contracts -d @-
+jq -n --rawfile text orders-new.yaml '{ text: $text }' | api -X POST $at/landscapes/$L/contracts/orders/compare -d @- | jq -e '.breaks | not'
+```
+
+A document with a file. In a text, `[Shop](record:object/shop)` names a record:
+
+```bash
+api -X POST $at/landscapes/$L/documents -d '{ "id": "returns", "title": "Returns", "text": "Ask [Shop](record:object/shop).", "objects": ["shop"] }'
+curl -sf -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: application/octet-stream" --data-binary @plan.pdf "$at/landscapes/$L/documents/returns/attachments?name=plan.pdf"
+```
+
+[What's in them](contracts-and-documents.md) says the rules and limits.
 
 | From | To |
 |---|---|

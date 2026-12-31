@@ -20,6 +20,8 @@ and use a password or an end where that's not enough.
 
 - `inside` widens a link to a diagram by what's inside of the things on it, and one to a flow by the flows that it leads to. It's never on
   by itself
+- [Contracts, channels and documents](contracts-and-documents.md#in-links) that are about what it shows are in it if that's ticked, and files of these documents
+  only if that's ticked too. Links from before have neither
 - On the diagrams of a domain or an object there can be **things from elsewhere**. Of these there's only what the diagram says itself: name,
   type, caption, status, technologies, tags and teams. There's no description, no links, and no way into them
 - Where a line stands for a connection further inside, the diagram names its two ends, and what it goes through. So does the link
@@ -160,7 +162,7 @@ for them.
 |---|---|
 | `GET /api/landscapes/{l}/links` | `{ "on": true, "links": [link] }`. `on` is whether the organization has links turned on |
 | `POST /api/landscapes/{l}/links` | Makes one. `201` with `{ "link": link, "address": "…", "embed": "<iframe …>" }`. **Only now** is there an address |
-| `PATCH /api/landscapes/{l}/links/{id}` | Changes `name`, `inside`, `password`, `hosts`, `ends`. What's left out stays. `null` takes away a password or an end. Gives the link |
+| `PATCH /api/landscapes/{l}/links/{id}` | Changes `name`, `inside`, `written`, `files`, `password`, `hosts`, `ends`. What's left out stays. `null` takes away a password or an end. Gives the link |
 | `POST /api/landscapes/{l}/links/{id}/rotate` | A new address. The same answer as for making one |
 | `POST /api/landscapes/{l}/links/{id}/view` | `{ "fragment": "d=…" }` for a view, to be put behind the `#` of an address that somebody has |
 | `DELETE /api/landscapes/{l}/links/{id}` | Revokes it. `204` |
@@ -173,6 +175,8 @@ To make one:
   "name": "For the auditors",
   "what": { "kind": "diagram", "id": "<id>" },
   "inside": false,
+  "written": false,
+  "files": false,
   "source": { "kind": "version", "id": "<id>" },
   "password": "at least 8 signs",
   "hosts": ["https://wiki.example.com"],
@@ -192,7 +196,7 @@ A link in an answer:
 
 ```json
 {
-  "id": "…", "name": "For the auditors", "what": { "kind": "diagram", "id": "…" }, "whatName": "Business", "inside": false,
+  "id": "…", "name": "For the auditors", "what": { "kind": "diagram", "id": "…" }, "whatName": "Business", "inside": false, "written": false, "files": false,
   "source": { "kind": "version", "id": "…" }, "sourceName": "Q4", "password": true, "hosts": [], "ends": null, "created": 1798718400000,
   "madeBy": "Ann", "state": "works"
 }

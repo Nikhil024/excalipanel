@@ -13,6 +13,20 @@ export type About = {
 /** What somebody has been given for a landscape. */
 export type Access = "none" | "view" | "edit";
 
+/** Where something answers. */
+export type Address = {
+  description?: string;
+  url: string;
+};
+
+/** One of the two. A version is what it's compared with, and a text is what would take its place. */
+export type Against = {
+  /** Another text of it. */
+  text?: string | null;
+  /** The id of a version of the landscape in which it was another one. */
+  version?: string | null;
+};
+
 /** What came of inviting each address. */
 export type AllInvited = {
   items: Array<Invited>;
@@ -33,6 +47,16 @@ export type Anchor = {
 /** What a technology is for, as far as the radar tells it apart. */
 export type Area = "languages" | "frameworks" | "data" | "infrastructure";
 
+/** A file that's attached to a document. What's in it is among the files of the project, under the same id. */
+export type Attachment = {
+  name: string;
+  /** In bytes. */
+  size?: number;
+};
+
+/** What carries the messages of a channel. */
+export type Broker = "kafka" | "nats" | "rabbitmq" | "sqs" | "redis" | "pulsar" | "other";
+
 /** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
 export type ByType = {
   /** How much the server did by itself. That's in none of the other numbers. */
@@ -45,6 +69,9 @@ export type ByType = {
   /** How much people and programs did. */
   total: number;
 };
+
+/** The bytes of a file. */
+export type Bytes = string;
 
 export type Camera = {
   /** The scene point at the top left. */
@@ -83,10 +110,50 @@ export type ChangeKind = "added" | "changed" | "removed";
 /** What to change of a link. What's left out stays, and null takes away a password or an end. */
 export type ChangedLink = {
   ends?: number | null;
+  files?: boolean | null;
   hosts?: Array<string> | null;
   inside?: boolean | null;
   name?: string | null;
   password?: string | null;
+  written?: boolean | null;
+};
+
+/** Something that messages go through, with who puts them in and who takes them out. */
+export type Channel = {
+  broker?: Broker;
+  consumers?: Array<string>;
+  created?: number;
+  /** Markdown. */
+  description?: string;
+  format?: MessageFormat;
+  id: string;
+  name: string;
+  /** The store in the model that stands for it, if there's one. */
+  object?: string | null;
+  producers?: Array<string>;
+  schema?: string;
+  /** What the broker calls it: a topic, a subject, a queue. */
+  topic?: string;
+  updated?: number;
+};
+
+export type ChannelFields = {
+  broker?: Broker | null;
+  consumers?: Array<string> | null;
+  description?: string | null;
+  format?: MessageFormat | null;
+  name?: string | null;
+  object?: string | null;
+  producers?: Array<string> | null;
+  schema?: string | null;
+  topic?: string | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ChannelPage = {
+  items: Array<Channel>;
+  /** Missing at the end. */
+  next?: string | null;
 };
 
 /** Something that somebody said about a landscape. Its answers are a list of their own. */
@@ -136,6 +203,17 @@ export type CommentPage = {
   items: Array<Comment>;
   /** Missing at the end. */
   next?: string | null;
+};
+
+/** What differs between an earlier and a later text of a contract. */
+export type Compared = {
+  /** Whether anything of it breaks others. */
+  breaks: boolean;
+  /** How many of each weight there are, and as `texts` how many descriptions are others. */
+  count: Record<string, number>;
+  /** Whether there are more than are listed. */
+  cut: boolean;
+  differences: Array<Different>;
 };
 
 export type ConflictReason = "both" | "gone" | "deletes" | "accepts" | "invalid";
@@ -246,6 +324,79 @@ export type ContentFields = {
   placements?: Record<string, PlacementFields | null> | null;
   /** The same behind the objects. One that was over them goes behind them. */
   under?: Record<string, Record<string, unknown> | null> | null;
+};
+
+/** What's read of the text of a contract. */
+export type Contents = {
+  /** The language with its version, such as OpenAPI 3.1.0, what it calls itself, its servers, its operations in groups, its types, and notes on what wasn't read. Without a text there's nothing in here. */
+  contents: unknown;
+  /** Why it can't be read, with the line if that's known. */
+  trouble?: string | null;
+};
+
+/** What's agreed between those that offer an interface and those that use it. */
+export type Contract = {
+  /** The objects that use it. */
+  consumers?: Array<string>;
+  created?: number;
+  /** Markdown. */
+  description?: string;
+  /** The file it's read from again when somebody asks for that. Beside the project's file if it isn't a full path. */
+  file?: string;
+  id: string;
+  kind: ContractKind;
+  name: string;
+  /** The objects that offer it. */
+  providers?: Array<string>;
+  /** When that was read last, in milliseconds since 1970. */
+  read?: number;
+  servers?: Array<Address>;
+  /** The contract itself, as it was written or last read. */
+  text?: string;
+  updated?: number;
+  /** Where it can be looked at. It's only ever opened by a click. */
+  url?: string;
+  /** As people call it, such as 2.1. What the text says about itself can be another one. */
+  version?: string;
+};
+
+export type ContractFields = {
+  consumers?: Array<string> | null;
+  description?: string | null;
+  kind?: ContractKind | null;
+  name?: string | null;
+  providers?: Array<string> | null;
+  servers?: Array<Address> | null;
+  text?: string | null;
+  url?: string | null;
+  version?: string | null;
+};
+
+/** In which language a contract is written. */
+export type ContractKind = "graphql" | "openapi" | "grpc" | "asyncapi" | "mcp";
+
+/** A contract without its text, which can be long. */
+export type ContractRow = {
+  consumers: Array<string>;
+  created: number;
+  description: string;
+  id: string;
+  kind: ContractKind;
+  name: string;
+  providers: Array<string>;
+  servers: Array<Address>;
+  /** How long its text is, in bytes. */
+  size: number;
+  updated: number;
+  url: string;
+  version: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ContractRowPage = {
+  items: Array<ContractRow>;
+  /** Missing at the end. */
+  next?: string | null;
 };
 
 /** What a copy would be. */
@@ -551,8 +702,64 @@ export type DiagramTold = {
   tooLarge?: boolean | null;
 };
 
+export type Different = {
+  /** Where it is, from the outside in: an operation or a type, a part of it, and a field. */
+  at: Array<string>;
+  /** `added`, `changed` or `removed`. */
+  how: string;
+  /** `breaks`, `look` for what depends on how others use it, or `fine`. */
+  weight: string;
+  what: string;
+};
+
 /** Which ends of a connection have an arrowhead. */
 export type Direction = "outgoing" | "none" | "both";
+
+/** A page of its own, about any number of things. */
+export type Document = {
+  /** By the id of the file, which is where its contents are. */
+  attachments?: Record<string, Attachment>;
+  created?: number;
+  decisions?: Array<string>;
+  diagrams?: Array<string>;
+  id: string;
+  objects?: Array<string>;
+  tags?: Array<string>;
+  /** Markdown. */
+  text?: string;
+  title: string;
+  updated?: number;
+};
+
+export type DocumentFields = {
+  decisions?: Array<string> | null;
+  diagrams?: Array<string> | null;
+  objects?: Array<string> | null;
+  tags?: Array<string> | null;
+  text?: string | null;
+  title?: string | null;
+};
+
+/** A document without its text. */
+export type DocumentRow = {
+  /** The files that are attached to it, by their ids. */
+  attachments: Record<string, Attachment>;
+  created: number;
+  decisions: Array<string>;
+  diagrams: Array<string>;
+  id: string;
+  objects: Array<string>;
+  tags: Array<string>;
+  title: string;
+  updated: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type DocumentRowPage = {
+  items: Array<DocumentRow>;
+  /** Missing at the end. */
+  next?: string | null;
+};
 
 export type Domain = {
   created?: number;
@@ -885,7 +1092,7 @@ export type Exists = {
   exists: boolean;
 };
 
-export type ExportFormat = "pdf" | "html" | "markdown" | "objects-csv" | "connections-csv" | "dependencies" | "json" | "yaml" | "excalipanel" | "llms";
+export type ExportFormat = "pdf" | "html" | "markdown" | "objects-csv" | "connections-csv" | "contracts-csv" | "channels-csv" | "dependencies" | "json" | "yaml" | "excalipanel" | "llms";
 
 /** Objects and connections that have any of these. */
 export type Facets = {
@@ -936,6 +1143,8 @@ export type FileIssue = {
 export type Finding = {
   /** What one can do about it. */
   advice: string;
+  /** The channel that it's about, if it's about one. */
+  channel?: Part | null;
   connections: Array<string>;
   /** How many there are of what's counted, and from how many on it's found. Only of rules with a limit. */
   count?: number | null;
@@ -1021,7 +1230,7 @@ export type FlowTold = {
 
 export type Format = "png" | "svg" | "pdf";
 
-export type FoundKind = "domain" | "object" | "connection" | "diagram" | "flow" | "decision" | "step" | "environment";
+export type FoundKind = "domain" | "object" | "connection" | "diagram" | "flow" | "decision" | "contract" | "channel" | "document" | "step" | "environment";
 
 /** A link, and its address if it was made just now. */
 export type GivenLink = {
@@ -1329,6 +1538,8 @@ export type Link = {
 export type LinkInfo = {
   created: number;
   ends?: number | null;
+  /** Whether it also has the files that are attached to these documents. */
+  files: boolean;
   hosts: Array<string>;
   id: string;
   inside: boolean;
@@ -1342,6 +1553,8 @@ export type LinkInfo = {
   what: Scope;
   /** What that's called now, if it's still there. */
   whatName?: string | null;
+  /** Whether it also has the contracts, channels and documents that are about what it shows. */
+  written: boolean;
 };
 
 /** A part of a list. With `next` as `cursor` there's more of it. */
@@ -1390,8 +1603,29 @@ export type MergedDraft = {
   version?: VersionInfo | null;
 };
 
+/** In which language the schema of a message is written. */
+export type MessageFormat = "json-schema" | "avro" | "protobuf" | "text";
+
 /** JSON, YAML or Mermaid, up to 8 MB. */
 export type ModelText = string;
+
+export type NewChannel = {
+  broker?: Broker;
+  consumers?: Array<string>;
+  /** Markdown. */
+  description?: string;
+  format?: MessageFormat;
+  /** Made by the server if there's none. */
+  id?: string | null;
+  name: string;
+  /** What stands for it on diagrams. */
+  object?: string | null;
+  producers?: Array<string>;
+  /** What a message looks like, 1 MB at most. */
+  schema?: string;
+  /** What the broker calls it. */
+  topic?: string;
+};
 
 export type NewComment = {
   anchor: Place;
@@ -1420,6 +1654,25 @@ export type NewConnection = {
   to: string;
   /** What it goes through, such as a queue. */
   via?: string | null;
+};
+
+export type NewContract = {
+  /** The objects that use it. */
+  consumers?: Array<string>;
+  /** Markdown. */
+  description?: string;
+  /** Made by the server if there's none. */
+  id?: string | null;
+  kind: ContractKind;
+  name: string;
+  /** The objects that offer it. */
+  providers?: Array<string>;
+  servers?: Array<Address>;
+  /** The contract itself, 1 MB at most. */
+  text?: string;
+  /** The page where it can be looked at. */
+  url?: string;
+  version?: string;
 };
 
 /** It starts as a draft. */
@@ -1465,6 +1718,18 @@ export type NewDiagram = {
   scope: string;
 };
 
+export type NewDocument = {
+  decisions?: Array<string>;
+  diagrams?: Array<string>;
+  /** Made by the server if there's none. */
+  id?: string | null;
+  objects?: Array<string>;
+  tags?: Array<string>;
+  /** Markdown, 256 kB at most. `[Shop](record:object/x)` names an object, a diagram, a decision, a document, a contract or a channel. */
+  text?: string;
+  title: string;
+};
+
 export type NewDomain = {
   description?: string;
   handles?: Array<string>;
@@ -1508,7 +1773,7 @@ export type NewExport = {
   paper?: PaperSize | null;
   /** Whether paths, mail addresses and links with keys are left out. They are if nothing is said. */
   redact?: boolean | null;
-  /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If it needs more than you can read, the export fails and says so. */
+  /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1, 2 or 3. A file is always written as the oldest one that has all that's in it. If it needs more than you can read, the export fails and says so. */
   schemaVersion?: number | null;
   /** A version, rather than how it is now. */
   version?: string | null;
@@ -1570,6 +1835,8 @@ export type NewLandscapeTechnology = {
 /** What's asked for to have a new link. It has a password in it, so it's never written anywhere. */
 export type NewLink = {
   ends?: number | null;
+  /** Also the files that are attached to these documents. */
+  files?: boolean;
   hosts?: Array<string>;
   inside?: boolean;
   name?: string;
@@ -1577,6 +1844,8 @@ export type NewLink = {
   source?: Source;
   view?: View | null;
   what: Scope;
+  /** Also the contracts, channels and documents that are about what it shows. */
+  written?: boolean;
 };
 
 export type NewObject = {
@@ -2072,7 +2341,7 @@ export type Rotation = {
 export type Route = "curved" | "straight" | "orthogonal";
 
 /** What's looked for. */
-export type Rule = "many-in" | "many-out" | "no-description" | "ring" | "single-point" | "outside-at-data" | "still-needed" | "shared-store" | "many-in-all" | "alone" | "almost-the-same";
+export type Rule = "many-in" | "many-out" | "no-description" | "ring" | "single-point" | "outside-at-data" | "still-needed" | "shared-store" | "many-in-all" | "alone" | "almost-the-same" | "nobody-consumes" | "nobody-produces";
 
 export type Running = "runs" | "within" | "missing" | "unknown";
 
@@ -2638,6 +2907,11 @@ export const operations = {
   'catalog.get': { method: 'GET', path: '/technologies/{technology}', file: false, body: null },
   'catalog.list': { method: 'GET', path: '/technologies', file: false, body: null },
   'catalog.picture': { method: 'GET', path: '/technologies/{technology}/picture', file: true, body: null },
+  'channels.create': { method: 'POST', path: '/landscapes/{landscape}/channels', file: false, body: 'application/json' },
+  'channels.delete': { method: 'DELETE', path: '/landscapes/{landscape}/channels/{channel}', file: false, body: null },
+  'channels.get': { method: 'GET', path: '/landscapes/{landscape}/channels/{channel}', file: false, body: null },
+  'channels.list': { method: 'GET', path: '/landscapes/{landscape}/channels', file: false, body: null },
+  'channels.update': { method: 'PATCH', path: '/landscapes/{landscape}/channels/{channel}', file: false, body: 'application/json' },
   'comments.create': { method: 'POST', path: '/landscapes/{landscape}/comments', file: false, body: 'application/json' },
   'comments.delete': { method: 'DELETE', path: '/landscapes/{landscape}/comments/{comment}', file: false, body: null },
   'comments.get': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}', file: false, body: null },
@@ -2651,6 +2925,13 @@ export const operations = {
   'connections.list': { method: 'GET', path: '/landscapes/{landscape}/connections', file: false, body: null },
   'connections.suggest': { method: 'POST', path: '/landscapes/{landscape}/connections/{connection}/suggest-description', file: false, body: 'application/json' },
   'connections.update': { method: 'PATCH', path: '/landscapes/{landscape}/connections/{connection}', file: false, body: 'application/json' },
+  'contracts.compare': { method: 'POST', path: '/landscapes/{landscape}/contracts/{contract}/compare', file: false, body: 'application/json' },
+  'contracts.contents': { method: 'GET', path: '/landscapes/{landscape}/contracts/{contract}/contents', file: false, body: null },
+  'contracts.create': { method: 'POST', path: '/landscapes/{landscape}/contracts', file: false, body: 'application/json' },
+  'contracts.delete': { method: 'DELETE', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: null },
+  'contracts.get': { method: 'GET', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: null },
+  'contracts.list': { method: 'GET', path: '/landscapes/{landscape}/contracts', file: false, body: null },
+  'contracts.update': { method: 'PATCH', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: 'application/json' },
   'decisions.create': { method: 'POST', path: '/landscapes/{landscape}/decisions', file: false, body: 'application/json' },
   'decisions.delete': { method: 'DELETE', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: null },
   'decisions.get': { method: 'GET', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: null },
@@ -2675,6 +2956,14 @@ export const operations = {
   'diagrams.thumbnail': { method: 'GET', path: '/landscapes/{landscape}/diagrams/{diagram}/thumbnail', file: true, body: null },
   'diagrams.thumbnails': { method: 'GET', path: '/landscapes/{landscape}/diagram-thumbnails', file: false, body: null },
   'diagrams.update': { method: 'PATCH', path: '/landscapes/{landscape}/diagrams/{diagram}', file: false, body: 'application/json' },
+  'documents.attach': { method: 'POST', path: '/landscapes/{landscape}/documents/{document}/attachments', file: false, body: 'application/octet-stream' },
+  'documents.attachment': { method: 'GET', path: '/landscapes/{landscape}/documents/{document}/attachments/{attachment}', file: true, body: null },
+  'documents.create': { method: 'POST', path: '/landscapes/{landscape}/documents', file: false, body: 'application/json' },
+  'documents.delete': { method: 'DELETE', path: '/landscapes/{landscape}/documents/{document}', file: false, body: null },
+  'documents.detach': { method: 'DELETE', path: '/landscapes/{landscape}/documents/{document}/attachments/{attachment}', file: false, body: null },
+  'documents.get': { method: 'GET', path: '/landscapes/{landscape}/documents/{document}', file: false, body: null },
+  'documents.list': { method: 'GET', path: '/landscapes/{landscape}/documents', file: false, body: null },
+  'documents.update': { method: 'PATCH', path: '/landscapes/{landscape}/documents/{document}', file: false, body: 'application/json' },
   'domains.create': { method: 'POST', path: '/landscapes/{landscape}/domains', file: false, body: 'application/json' },
   'domains.delete': { method: 'DELETE', path: '/landscapes/{landscape}/domains/{domain}', file: false, body: null },
   'domains.exists': { method: 'GET', path: '/landscapes/{landscape}/domains/{domain}/exists', file: false, body: null },
@@ -2843,6 +3132,40 @@ export class Catalog {
   }
 }
 
+export class Channels {
+  constructor(private readonly call: Call) {}
+
+  /** Adds a channel. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewChannel, options?: Changing): Promise<Channel> {
+    return this.call.one('channels.create', at, body, options) as Promise<Channel>;
+  }
+
+  /** Deletes a channel. What puts something in and takes something out stays. Needs a key that can write. */
+  delete(at: { landscape: string; channel: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('channels.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a channel. Needs a key that can read. */
+  get(at: { landscape: string; channel: string; draft?: string; version?: string }, options?: Looking): Promise<Channel> {
+    return this.call.one('channels.get', at, undefined, options) as Promise<Channel>;
+  }
+
+  /** Lists the channels that messages go through, by name. Needs a key that can read. */
+  list(at: { landscape: string; broker?: Broker; object?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ChannelPage> {
+    return this.call.one('channels.list', at, undefined, options) as Promise<ChannelPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; broker?: Broker; object?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Channel> {
+    return this.call.all('channels.list', at, options) as AsyncIterable<Channel>;
+  }
+
+  /** Changes some fields of a channel. Needs a key that can write. */
+  update(at: { landscape: string; channel: string; draft?: string }, body: ChannelFields, options?: Changing): Promise<Channel> {
+    return this.call.one('channels.update', at, body, options) as Promise<Channel>;
+  }
+}
+
 export class Comments {
   constructor(private readonly call: Call) {}
 
@@ -2928,6 +3251,50 @@ export class Connections {
   /** Changes some fields of a connection, or what it connects. Needs a key that can write. */
   update(at: { landscape: string; connection: string; draft?: string }, body: ConnectionFields, options?: Changing): Promise<Connection> {
     return this.call.one('connections.update', at, body, options) as Promise<Connection>;
+  }
+}
+
+export class Contracts {
+  constructor(private readonly call: Call) {}
+
+  /** Says what differs from how a contract was in a version, or from another text, and what of it breaks others. Nothing is changed. Needs a key that can read. */
+  compare(at: { landscape: string; contract: string; draft?: string }, body: Against, options?: Changing): Promise<Compared> {
+    return this.call.one('contracts.compare', at, body, options) as Promise<Compared>;
+  }
+
+  /** Gives what's in a contract: its operations with what they take and give, and its types. Needs a key that can read. */
+  contents(at: { landscape: string; contract: string; draft?: string; version?: string }, options?: Looking): Promise<Contents> {
+    return this.call.one('contracts.contents', at, undefined, options) as Promise<Contents>;
+  }
+
+  /** Adds a contract. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewContract, options?: Changing): Promise<Contract> {
+    return this.call.one('contracts.create', at, body, options) as Promise<Contract>;
+  }
+
+  /** Deletes a contract. Needs a key that can write. */
+  delete(at: { landscape: string; contract: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('contracts.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a contract with its text. Needs a key that can read. */
+  get(at: { landscape: string; contract: string; draft?: string; version?: string }, options?: Looking): Promise<Contract> {
+    return this.call.one('contracts.get', at, undefined, options) as Promise<Contract>;
+  }
+
+  /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+  list(at: { landscape: string; object?: string; text?: string; type?: ContractKind; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ContractRowPage> {
+    return this.call.one('contracts.list', at, undefined, options) as Promise<ContractRowPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; object?: string; text?: string; type?: ContractKind; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<ContractRow> {
+    return this.call.all('contracts.list', at, options) as AsyncIterable<ContractRow>;
+  }
+
+  /** Changes some fields of a contract. Needs a key that can write. */
+  update(at: { landscape: string; contract: string; draft?: string }, body: ContractFields, options?: Changing): Promise<Contract> {
+    return this.call.one('contracts.update', at, body, options) as Promise<Contract>;
   }
 }
 
@@ -3089,6 +3456,55 @@ export class Diagrams {
   /** Changes some fields of a diagram, or what it looks into. Needs a key that can write. */
   update(at: { landscape: string; diagram: string; draft?: string }, body: DiagramFields, options?: Changing): Promise<DiagramInfo> {
     return this.call.one('diagrams.update', at, body, options) as Promise<DiagramInfo>;
+  }
+}
+
+export class Documents {
+  constructor(private readonly call: Call) {}
+
+  /** Attaches a file of up to 10 MB to a document. Needs a key that can write. */
+  attach(at: { landscape: string; document: string; name?: string; draft?: string }, body: Sent, options?: Changing): Promise<Document> {
+    return this.call.one('documents.attach', at, body, options) as Promise<Document>;
+  }
+
+  /** Gives a file that's attached to a document, to be saved. Needs a key that can read. */
+  attachment(at: { landscape: string; document: string; attachment: string; draft?: string; version?: string }, options?: Looking): Promise<Uint8Array> {
+    return this.call.one('documents.attachment', at, undefined, options) as Promise<Uint8Array>;
+  }
+
+  /** Adds a document. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewDocument, options?: Changing): Promise<Document> {
+    return this.call.one('documents.create', at, body, options) as Promise<Document>;
+  }
+
+  /** Deletes a document. Versions still have it, with its files. Needs a key that can write. */
+  delete(at: { landscape: string; document: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('documents.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Takes a file off a document. Needs a key that can write. */
+  detach(at: { landscape: string; document: string; attachment: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('documents.detach', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a document with its text. Needs a key that can read. */
+  get(at: { landscape: string; document: string; draft?: string; version?: string }, options?: Looking): Promise<Document> {
+    return this.call.one('documents.get', at, undefined, options) as Promise<Document>;
+  }
+
+  /** Lists documents by title, without their texts. Needs a key that can read. */
+  list(at: { landscape: string; diagram?: string; object?: string; tag?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<DocumentRowPage> {
+    return this.call.one('documents.list', at, undefined, options) as Promise<DocumentRowPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; diagram?: string; object?: string; tag?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<DocumentRow> {
+    return this.call.all('documents.list', at, options) as AsyncIterable<DocumentRow>;
+  }
+
+  /** Changes some fields of a document. Needs a key that can write. */
+  update(at: { landscape: string; document: string; draft?: string }, body: DocumentFields, options?: Changing): Promise<Document> {
+    return this.call.one('documents.update', at, body, options) as Promise<Document>;
   }
 }
 
@@ -4090,12 +4506,15 @@ export class Webhooks {
 /** Everything, in groups. */
 export abstract class Groups {
   readonly catalog: Catalog;
+  readonly channels: Channels;
   readonly comments: Comments;
   readonly connections: Connections;
+  readonly contracts: Contracts;
   readonly decisions: Decisions;
   readonly deployments: Deployments;
   readonly diagramGroups: DiagramGroups;
   readonly diagrams: Diagrams;
+  readonly documents: Documents;
   readonly domains: Domains;
   readonly drafts: Drafts;
   readonly environments: Environments;
@@ -4129,12 +4548,15 @@ export abstract class Groups {
 
   constructor(call: Call) {
     this.catalog = new Catalog(call);
+    this.channels = new Channels(call);
     this.comments = new Comments(call);
     this.connections = new Connections(call);
+    this.contracts = new Contracts(call);
     this.decisions = new Decisions(call);
     this.deployments = new Deployments(call);
     this.diagramGroups = new DiagramGroups(call);
     this.diagrams = new Diagrams(call);
+    this.documents = new Documents(call);
     this.domains = new Domains(call);
     this.drafts = new Drafts(call);
     this.environments = new Environments(call);

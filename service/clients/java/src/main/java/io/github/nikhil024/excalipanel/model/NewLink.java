@@ -16,6 +16,16 @@ public final class NewLink extends Thing {
         return this;
     }
 
+    /** Also the files that are attached to these documents. */
+    public Boolean files() {
+        return read("files", Boolean.class);
+    }
+
+    public NewLink files(Boolean value) {
+        put("files", value);
+        return this;
+    }
+
     public List<String> hosts() {
         return readList("hosts", String.class);
     }
@@ -76,6 +86,16 @@ public final class NewLink extends Thing {
 
     public NewLink what(Scope value) {
         put("what", value);
+        return this;
+    }
+
+    /** Also the contracts, channels and documents that are about what it shows. */
+    public Boolean written() {
+        return read("written", Boolean.class);
+    }
+
+    public NewLink written(Boolean value) {
+        put("written", value);
         return this;
     }
 }

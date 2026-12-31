@@ -16,6 +16,15 @@ public final class ChangedLink extends Thing {
         return this;
     }
 
+    public Boolean files() {
+        return read("files", Boolean.class);
+    }
+
+    public ChangedLink files(Boolean value) {
+        put("files", value);
+        return this;
+    }
+
     public List<String> hosts() {
         return readList("hosts", String.class);
     }
@@ -49,6 +58,15 @@ public final class ChangedLink extends Thing {
 
     public ChangedLink password(String value) {
         put("password", value);
+        return this;
+    }
+
+    public Boolean written() {
+        return read("written", Boolean.class);
+    }
+
+    public ChangedLink written(Boolean value) {
+        put("written", value);
         return this;
     }
 }

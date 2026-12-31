@@ -17,7 +17,7 @@ It's kept in a single `.excalipanel` file on your computer. Drawings and their `
 ### Examples
 
 **Architecture examples** on the home page, or **Start with an example** where a new project is begun, has twelve of them. The first one, **Online store, to explore**,
-is the one to begin with: it has a past to compare with, a proposal to look at and merge, decisions, and a note on what to try. The others are a
+is the one to begin with: it has a past to compare with, a proposal to look at and merge, decisions, contracts, channels, documents, and a note on what to try. The others are a
 small shop, a news reader, an architecture tool, an online store, a marketplace, bank transfers, a low-code builder,
 microservices, events, deployment and networks. Each has diagrams of several levels, tags, teams, technologies and flows to play.
 
@@ -127,7 +127,7 @@ What you copy from a diagram to a drawing is only shapes there.
 
 ## Finding things
 
-`Ctrl+Shift+F` searches objects, connections, diagrams, flows and their steps, all over the landscape or only on the diagram
+`Ctrl+Shift+F` searches objects, connections, diagrams, flows and their steps, decisions, contracts, channels and documents, all over the landscape or only on the diagram
 in front. Words of what something is in help as well: `db billing` finds the DB in Billing. `Enter` shows it on a diagram, and
 `Shift+Enter` in its table.
 
@@ -144,6 +144,7 @@ The pages at the side show the whole model in several ways:
 | Environments | [What runs where](c4.md#what-runs-where), and what's missing in one of them |
 | Dependencies | What an object is connected with, also through what's inside it, and what goes through a queue or a topic. Click one to change what's known of it |
 | Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside. **Details** changes what's selected |
+| Contracts, Channels, Documents | [What's written next to the model](contracts-and-documents.md): contracts of interfaces and what breaks others, channels with who puts in and who takes out, and pages with files |
 | Health check | [How complete it is, and how right it's thought to be](comments.md#health-check) |
 | Tags, Technologies, Teams | [What's known of things](knowledge.md) |
 | Radar | [Technologies by use and by decision](insights.md#the-radar-of-technologies), and what a project depends on |
@@ -234,6 +235,7 @@ same one, and is still where it was on diagrams.
 - [AI apps](agents.md) that read your models, propose parts, or change them if you allow it
 - [Tables of all objects and connections](inventory.md), to find, change and tidy up many at once
 - [Documentation, links, tags, technologies and teams](knowledge.md)
+- [Contracts, channels and documents](contracts-and-documents.md), with files, and names in texts that follow what they name
 - [What the model tells you](insights.md): kinds of connections, a radar of technologies, who owns what, and findings
 
 ## Not there yet

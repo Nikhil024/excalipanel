@@ -147,7 +147,7 @@ place puts objects on it or moves one, with the connections between them; take_o
 subtype is what kind of an app, a store, code or a node it is. An instance is on a node and has of, what it's an instance of, in place of a name. \
 connection: {}; relation is what kind it is, one of {}. diagram: {}; scope is a domain or an object, and objects lists what's on a new one. level is needed for a landscape diagram, which has no scope, for code, and for deployment, which also has an environment. \
 key puts a key on it. flow: {}; steps replaces all of them, each with kind, title, detail and what it's about: {}. \
-decision: {}. environment: {}. contract: {}; kind is openapi, grpc, graphql, asyncapi or mcp, text is the whole contract, and providers offer it. channel: {}; object is what stands for it on diagrams. document: {}; text is Markdown. \
+decision: {}. environment: {}. contract: {}; type is openapi, grpc, graphql, asyncapi or mcp, text is the whole contract, and providers offer it. channel: {}; object is what stands for it on diagrams. document: {}; text is Markdown. \
 In a text, [Shop](record:object/ID) names a record, also a diagram, decision, document, contract or channel, and is shown with the name it has. All references are ids; links are {{name, url}}",
                         tools::fields_of(Kind::Object).join(", "), tools::fields_of(Kind::Connection).join(", "), relations.join(", "), tools::fields_of(Kind::Diagram).join(", "),
                         tools::fields_of(Kind::Flow).join(", "), tools::STEP_KINDS, tools::fields_of(Kind::Decision).join(", "), tools::fields_of(Kind::Environment).join(", "),

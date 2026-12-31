@@ -672,7 +672,7 @@ fn what_is_needed_cant_be_deleted() {
     assert!(h.state_mut().save_path(&ctx, &file));
     let bank = object(&h, "Bank").id.clone();
     let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    v["model"]["contracts"] = serde_json::json!([{ "with": bank }]);
+    v["model"]["treaties"] = serde_json::json!([{ "with": bank }]);
     std::fs::write(&file, v.to_string()).unwrap();
     let mut h = start_in(None, Some(file));
     select(&mut h, "Bank");

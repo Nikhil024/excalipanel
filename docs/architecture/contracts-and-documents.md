@@ -246,8 +246,8 @@ A build can stop if a change would break others: send the new text to `compare`,
 - `src/architecture/written.rs` has the records, `contracts/` reads each kind into one outline and compares two of these, `channels.rs` finds channels,
   `mentions.rs` has names in texts, and `documents.rs` has files and folders. They know nothing of windows, and are tested by themselves in
   `tests/architecture_contracts.rs` and `tests/architecture_written.rs`
-- Reading is by hand for all kinds. JSON and YAML become the same nodes, with a count of how many there may be, so that aliases which stand for each other
-  a million times end. Every schema that's followed costs a step out of 500,000
+- JSON and YAML become the same nodes, with a count of how many there may be, so that aliases which stand for each other a million times end. Protocol
+  Buffers and GraphQL are read by parsers of our own, which only know what's shown. Every schema that's followed costs a step out of 500,000
 - References from these records are taken out when something is deleted, like all others. Names in texts stay, so that a text is never changed behind
   anybody's back
 - An outline is read once for each text, and a comparison once for each pair

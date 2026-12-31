@@ -165,6 +165,7 @@ one between these systems, and between two apps of the same one as one between t
 | Many connections in all | **12** or more, if neither in nor out is told of already | The same |
 | Without any connection | Nothing leads to it, from it or through it, and there's something else beside it. If all it's in is by itself too, only that is told of | Medium. Low for people and components |
 | Almost the same name | They differ only in case, spaces and signs, or in one letter: missing, another one, or two that changed places. Only from 6 letters on, and not if it's a number, the first letter, a plural or a letter by itself at the end | Low |
+| Channel that nobody takes anything out of, or puts anything into | [Said of the channel](contracts-and-documents.md#channels), not of the topic or queue on diagrams. Without anybody at either end both are told | Medium |
 | Without a description | A system, app or store without a description and without a caption | Low |
 
 If something in a system is told of as a single point or for its many connections, the system isn't told of as well.

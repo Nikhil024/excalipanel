@@ -23,7 +23,7 @@ curl -H "Authorization: Bearer $EXCALIPANEL_KEY" -o landscape.pdf $at/jobs/<job>
 
 ## Importing
 
-The body is the file as it is: JSON or YAML of [our schema](exchange-2.json), files of IcePanel, or C4 diagrams of Mermaid, up to 8 MB. All that's said about
+The body is the file as it is: JSON or YAML of [our schema](exchange-3.json), files of IcePanel, or C4 diagrams of Mermaid, up to 8 MB. All that's said about
 [importing in the app](exchange.md#import) is so here too.
 
 `POST /imports/check` says what would come of it and changes nothing, so a key that reads is enough. `changes` has it field by field, `issues` what's

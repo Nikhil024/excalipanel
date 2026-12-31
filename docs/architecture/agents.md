@@ -56,14 +56,15 @@ version or a proposal that you look at: it's always about how things are now.
 | Tool | Does | Needs your leave |
 |---|---|---|
 | `list_projects` | The projects that are open | |
-| `list_records` | Objects, connections, diagrams, flows, decisions, teams, tags, technologies, domains and the landscape, narrowed down by domain, owner and so on. 50 at a time, 200 at most | |
+| `list_records` | Objects, connections, diagrams, flows, decisions, contracts, channels, documents, teams, tags, technologies, domains and the landscape, narrowed down by domain, owner and so on. 50 at a time, 200 at most | |
 | `search_model` | Finds these by words, with who owns what | |
 | `get_record` | All about one of them, by its id | |
 | `get_dependencies` | What an object needs and what needs it, also further along | |
 | `list_findings` | [What's worth a look](insights.md#findings), such as rings, with the severity and what one can do | |
 | `get_modeling_workflow` | [How to make a model of code](agent-workflow.md). It's also there as the prompt `model_architecture` | |
 | `propose_model` | Shows you objects and connections it found, to accept or leave out | |
-| `change_model` | Creates and changes objects, connections, diagrams and what's on them, flows and decisions | Yes |
+| `compare_contract` | [What's different](contracts-and-documents.md#what-breaks-others) between a contract and how it was in a version, or another text of it, and what of that breaks others | |
+| `change_model` | Creates and changes objects, connections, diagrams and what's on them, flows, decisions, contracts, channels and documents | Yes |
 | `delete_from_model` | Deletes these | Yes |
 | `undo_model_change` | Takes back its own last change, if nobody changed anything since. What another app did stays | Yes |
 

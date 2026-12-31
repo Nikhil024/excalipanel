@@ -10,6 +10,8 @@ public enum ExportFormat {
     MARKDOWN("markdown"),
     OBJECTS_CSV("objects-csv"),
     CONNECTIONS_CSV("connections-csv"),
+    CONTRACTS_CSV("contracts-csv"),
+    CHANNELS_CSV("channels-csv"),
     DEPENDENCIES("dependencies"),
     JSON("json"),
     YAML("yaml"),

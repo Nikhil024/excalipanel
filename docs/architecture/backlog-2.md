@@ -72,13 +72,13 @@ in `service/tests/gaps.rs`:
 | | What | State |
 |---|---|---|
 | A01 | [Kinds of relationships](insights.md#kinds-of-connections), such as calls, reads from, publishes to | done |
-| A02 | API contracts: OpenAPI, gRPC, GraphQL, AsyncAPI and MCP, with something to read them with, at the objects they're of | next |
-| A03 | Event channels with who produces and who consumes | next |
+| A02 | [API contracts](contracts-and-documents.md#contracts): OpenAPI, gRPC, GraphQL, AsyncAPI and MCP, with something to read them with, at the objects they're of, and [what breaks others](contracts-and-documents.md#what-breaks-others). The app doesn't ask a running MCP server for its tools: their list is taken in as a file | done |
+| A03 | [Event channels](contracts-and-documents.md#channels) with who produces and who consumes, also those that the model has already | done |
 | A04 | Environments and releases, what runs where, and the four numbers of DORA | next |
 | A05 | [A technology radar](insights.md#the-radar-of-technologies), by use and by decision, and a check of what a project depends on | done |
 | A06 | [A map of who owns what](insights.md#who-owns-what), how much is owned, and what lies between teams | done |
 | A07 | [Findings](insights.md#findings): rings, single points of failure, too many connections, outsiders at a database, with limits that can be set and reasons to leave one | done |
-| A08 | Documents of their own with attachments, at objects. Links between all of these | next |
+| A08 | [Documents of their own](contracts-and-documents.md#documents) with attachments, at objects. [Names in texts](contracts-and-documents.md#names-in-a-text) that link all of these, and a folder of Markdown taken in | done |
 | A09 | Proposals are reviewed: approved, or changes asked for, and nothing goes in without, if that's wanted | next |
 | A10 | Tasks from comments, following, and a digest by mail | next |
 | D01 | What the model says against what's in the code: a number, what's gone, what's new, over time | next |

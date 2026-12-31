@@ -80,8 +80,8 @@ this version of the app never go along, and names in pictures stay as they are.
 
 | Format | Is lost |
 |---|---|
-| Model (JSON) | What's only drawn, routes that were bent by hand, colours, pictures, decisions, versions. `omitted` in the file counts these |
-| CSV | Diagrams, flows and links of technologies. A table is flat, with several values in a cell apart by `;` |
+| Model (JSON) | What's only drawn, routes that were bent by hand, colours, pictures, decisions, versions, and files attached to documents. `omitted` in the file counts these |
+| CSV | Diagrams, flows and links of technologies. Contracts and channels have tables of their own, without the texts of contracts and schemas. A table is flat, with several values in a cell apart by `;` |
 | Drawing | What it means: elsewhere there are only shapes, arrows and texts. With **Have this project know its objects again**, this project still does |
 | PNG, SVG, PDF, PowerPoint | The same, and texts are shapes in SVG and PowerPoint shapes in PowerPoint |
 | Documents | Where things are on a diagram, other than in its picture |
@@ -97,9 +97,9 @@ this version of the app never go along, and names in pictures stay as they are.
 **Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. First you see what would be added and
 changed, and what's wrong, each with its line. If anything is wrong, nothing is done. An import is one step to undo.
 
-- `exchange-2.json` is the [schema](exchange-2.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with
+- `exchange-3.json` is the [schema](exchange-3.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with
   `# yaml-language-server: $schema=https://diagrams.example.com/schemas/landscape.json`. And **Show an example** shows what it looks like
-- Version 2 has environments, nodes, instances, code, kinds of apps, [kinds of connections](insights.md#kinds-of-connections), and `docs` and `news` of technologies. A file without these says version 1, as before, and both are read. An instance is of the
+- Version 2 has environments, nodes, instances, code, kinds of apps, [kinds of connections](insights.md#kinds-of-connections), and `docs` and `news` of technologies. A file without these says version 1, as before, and both are read. Version 3 has [contracts, channels and documents](contracts-and-documents.md), and is only written if there are any. An instance is of the
   `type` `instance`, on a node as its `parent`, and says what it's one `of`
 - What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
 - If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first

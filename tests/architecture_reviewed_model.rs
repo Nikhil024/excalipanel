@@ -424,8 +424,8 @@ fn told_plainly(m: &Model) -> BTreeSet<String> {
     let objects = |l: &[Id]| l.iter().map(|o| path(o)).collect::<Vec<_>>();
     out.extend(m.contracts.values().map(|c| format!("{} {:?} {} {:?} {:?} {:?}", c.name, c.kind, c.version, c.text, objects(&c.providers), objects(&c.consumers))));
     out.extend(m.channels.values().map(|c| format!("{} {:?} {} {:?} {:?} {:?} {:?}", c.name, c.broker, c.topic, c.schema, c.object.as_ref().map(|o| path(o)), objects(&c.producers), objects(&c.consumers))));
-    // decisions aren't in the format, so there's only what the link to one was called
-    out.extend(m.documents.values().map(|c| format!("{} {:?} {:?}", c.title, Some(&c.text).filter(|t| !t.contains("record:decision")).map(|t| mentions::as_names(m, t)), objects(&c.objects))));
+    // decisions aren't in the format, and diagrams aren't read from it, so there's only what a link to one is called
+    out.extend(m.documents.values().map(|c| format!("{} {:?} {:?}", c.title, mentions::as_names(m, &markdown::with_links(&c.text, &mut |label, a| (a.starts_with("record:decision") || a.starts_with("record:diagram")).then(|| label.to_string()))), objects(&c.objects))));
     out
 }
 
