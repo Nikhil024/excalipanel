@@ -1,5 +1,7 @@
 # What's done of the backlog
 
+What was asked for after it is in [the second one](backlog-2.md).
+
 Each ticket with what shows that it does what was asked. The tests with a name in `architecture_ui` work the real app
 with mouse and keyboard; the pictures are from the same runs. To make them again:
 
