@@ -4,7 +4,7 @@
 
 use super::exchange::{FORMAT, FORMAT_VERSION, XConnection, XDomain, XEnvironment, XObject, XTagGroup, XTeam, XTechnology};
 use super::{
-    Command, Connection, Domain, Environment, Id, Kind, Link, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name,
+    Command, Connection, Domain, Environment, Id, Kind, Link, MOST_INSIDE, Model, Object, ObjectKind, Record, Tag, TagGroup, Team, Technology, plain_name,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -22,8 +22,6 @@ const MOST_TEXT: usize = 100_000;
 /// How long a name of a field can be, and how many values there can be. What's known about each takes much more than the file does.
 const MOST_NAME: usize = 500;
 const MOST_VALUES: usize = 1_500_000;
-/// How deep objects can be in each other. Groups can too, and nothing real comes close.
-const MOST_INSIDE: usize = 100;
 
 /// What to do with what's in the model already.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

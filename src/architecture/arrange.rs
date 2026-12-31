@@ -177,13 +177,24 @@ fn is_frame(m: &Model, id: &str) -> bool {
 /// Puts objects on a diagram, below what's there already, and draws those connections between what's on it then that are
 /// `used`. What's on it stays where it is.
 pub fn lay_out(m: &Model, d: &Diagram, objects: &[Id], used: &dyn Fn(&Connection) -> bool, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
+    let (now, new, lines) = laid_out(m, d, objects, used, new_id);
+    let mut out: Vec<Command> = new.into_iter().map(|p| Command::Place { diagram: d.id.clone(), placement: p }).collect();
+    out.extend(lines.into_iter().map(|e| Command::Show { diagram: d.id.clone(), edge: e }));
+    if d.level == Level::Deployment {
+        // nodes go around what's on them, so nothing can be told of one without the others
+        out.extend(super::deployment::nested(m, &now));
+    }
+    out
+}
+
+/// The diagram with all of that on it, and what's new there.
+pub(super) fn laid_out(m: &Model, d: &Diagram, objects: &[Id], used: &dyn Fn(&Connection) -> bool, new_id: &mut dyn FnMut() -> Id) -> (Diagram, Vec<Placement>, Vec<EdgeView>) {
     let mut there: HashSet<&Id> = d.placements.values().map(|p| &p.object).collect();
     let mut new: Vec<Id> = objects.iter().filter(|id| m.objects.contains_key(*id) && there.insert(id)).cloned().collect();
     new.sort_by_cached_key(|id| (m.objects[id].kind, m.path_of(id).to_lowercase(), id.clone()));
     let (frames, boxes): (Vec<Id>, Vec<Id>) = new.into_iter().partition(|id| is_frame(m, id));
     let size = |id: &Id| view::first_size(m.objects[id].kind);
     let (at, _) = places(m, &boxes, &size, used);
-    let deployed = d.level == Level::Deployment;
     let b = d.placements.values().fold(Bounds::EMPTY, |b, p| b.union(Bounds::from_corners([p.x, p.y], [p.x + p.width, p.y + p.height])));
     let drawn = d.under.iter().chain(&d.drawing).fold(b, |b, e| b.union(crate::shape::scene_bounds(e)));
     let corner = if drawn.is_empty() { [0.0, 0.0] } else { [drawn.x1, drawn.y2 + 100.0] };
@@ -197,34 +208,29 @@ pub fn lay_out(m: &Model, d: &Diagram, objects: &[Id], used: &dyn Fn(&Connection
         let p = Placement { id: new_id(), object: id.clone(), x, y, width, height, z, ..Default::default() };
         z += 1.0;
         now.placements.insert(p.id.clone(), p.clone());
-        out.push(Command::Place { diagram: d.id.clone(), placement: p });
+        out.push(p);
     }
-    let lines = draw_lines(m, &now, used, new_id);
-    if deployed {
-        // nodes go around what's on them, so nothing can be told of one without the others
-        now.edges.extend(lines.iter().filter_map(|c| if let Command::Show { edge, .. } = c { Some((edge.id.clone(), edge.clone())) } else { None }));
-        out.extend(lines);
-        out.extend(super::deployment::nested(m, &now));
-        return out;
-    }
-    out.extend(lines);
-    out
+    let lines = lines_between(m, &now, used, new_id);
+    now.edges.extend(lines.iter().map(|e| (e.id.clone(), e.clone())));
+    (now, out, lines)
 }
 
 /// Draws the connections that are `used` and between what's on a diagram, as far as they aren't on it.
 pub fn draw_lines(m: &Model, d: &Diagram, used: &dyn Fn(&Connection) -> bool, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
+    lines_between(m, d, used, new_id).into_iter().map(|edge| Command::Show { diagram: d.id.clone(), edge }).collect()
+}
+
+fn lines_between(m: &Model, d: &Diagram, used: &dyn Fn(&Connection) -> bool, new_id: &mut dyn FnMut() -> Id) -> Vec<EdgeView> {
     if d.level == Level::Deployment {
         let mut all: Vec<_> = m.routes_on(d).into_iter().filter(|w| !w.lower && w.shown.is_none() && m.connections.get(&w.connection).is_some_and(|c| used(c))).collect();
         all.sort_by_cached_key(|w| (m.name_of(Kind::Connection, &w.connection).to_lowercase(), w.connection.clone(), w.from.clone(), w.to.clone()));
-        let edge = |w: super::Way, id: Id| EdgeView { id, connection: w.connection, from: w.from, to: w.to, ..Default::default() };
-        return all.into_iter().map(|w| Command::Show { diagram: d.id.clone(), edge: edge(w, new_id()) }).collect();
+        return all.into_iter().map(|w| EdgeView { id: new_id(), connection: w.connection, from: w.from, to: w.to, ..Default::default() }).collect();
     }
     let at: HashMap<&Id, &Id> = d.placements.values().map(|p| (&p.object, &p.id)).collect();
     let drawn: HashSet<&Id> = d.edges.values().map(|e| &e.connection).collect();
     let mut all: Vec<&Connection> = m.connections.values().map(|c| &**c).filter(|c| used(c) && !drawn.contains(&c.id) && at.contains_key(&c.from) && at.contains_key(&c.to)).collect();
     all.sort_by_cached_key(|c| (c.name.to_lowercase(), c.id.clone()));
-    let edge = |c: &Connection, id: Id| EdgeView { id, connection: c.id.clone(), from: at[&c.from].clone(), to: at[&c.to].clone(), ..Default::default() };
-    all.into_iter().map(|c| Command::Show { diagram: d.id.clone(), edge: edge(c, new_id()) }).collect()
+    all.into_iter().map(|c| EdgeView { id: new_id(), connection: c.id.clone(), from: at[&c.from].clone(), to: at[&c.to].clone(), ..Default::default() }).collect()
 }
 
 /// Arranges all of a diagram anew. Lines that were bent by hand only bend again where something is in their way.
@@ -232,11 +238,13 @@ pub fn arranged(m: &Model, d: &Diagram) -> Option<Command> {
     if d.level == Level::Deployment {
         return super::deployment::nested(m, d);
     }
-    let drawn = |c: &Connection| d.edges.values().any(|e| e.connection == c.id);
+    let shown: HashSet<&Id> = d.edges.values().map(|e| &e.connection).collect();
+    let drawn = |c: &Connection| shown.contains(&c.id);
     let mut ids: Vec<Id> = d.placements.values().filter(|p| !is_frame(m, &p.object) && !p.inside.as_ref().is_some_and(|i| i.open)).map(|p| p.object.clone()).collect();
     // the same model is laid out the same way, whatever ids it got
     ids.sort_by_cached_key(|id| (m.objects.get(id).map(|o| (o.kind, m.path_of(id).to_lowercase())), id.clone()));
-    let size = |id: &Id| d.placements.values().find(|p| p.object == *id).map_or(view::SIZE, |p| [p.width, p.height]);
+    let sizes: HashMap<&Id, Pt> = d.placements.values().rev().map(|p| (&p.object, [p.width, p.height])).collect();
+    let size = |id: &Id| sizes.get(id).copied().unwrap_or(view::SIZE);
     let (at, ways) = places(m, &ids, &size, &drawn);
     let left = d.placements.values().map(|p| p.x).fold(f64::INFINITY, f64::min);
     let top = d.placements.values().map(|p| p.y).fold(f64::INFINITY, f64::min);

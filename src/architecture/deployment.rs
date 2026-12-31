@@ -4,11 +4,11 @@
 //! technologies and connections are those of what it's an instance of. So lines between instances are worked out from the
 //! connections of these, and only nodes have connections of their own.
 
-use super::arrange::{Bent, as_drawn, room_for, rows, too_many, ways_of};
+use super::arrange::{Bent, as_drawn, laid_out, room_for, rows, too_many, ways_of};
 use super::boundary::{ROOM, TOP};
 use super::{
-    Command, Connection, Diagram, EdgeView, Environment, Graph, Id, Kind, Level, Model, Object, ObjectKind, Placement, Record, Route, Subtype, Way, arranged, draw_lines, lay_out,
-    plain_name, tried, view,
+    Command, Connection, Diagram, EdgeView, Environment, Graph, Id, Kind, Level, Model, Object, ObjectKind, Placement, Record, Route, Subtype, Way, arranged,
+    plain_name, view,
 };
 use crate::geom::{Bounds, Pt, add, dist, mul, sub};
 use crate::layout::{Direction, Pin, Plan, crosses, layered, straighten};
@@ -35,37 +35,81 @@ impl Model {
         let own = self.objects.get(id).and_then(|o| o.count).unwrap_or(1);
         self.above(id).iter().fold(u64::from(own), |n, o| n.saturating_mul(u64::from(o.count.unwrap_or(1))))
     }
+}
 
-    /// All the ways a connection can be drawn on a diagram. It's one at most, except for where things run: there it's between
-    /// the instances of its ends that are nearest to each other, and wherever it's drawn already.
-    pub fn ways_on(&self, d: &Diagram, c: &Connection) -> Vec<Way> {
-        let own = |id: &Id| self.objects.get(id).is_some_and(|o| o.kind.is_deployed());
-        if d.level != Level::Deployment || own(&c.from) || own(&c.to) {
-            return self.route_on(d, c).into_iter().collect();
-        }
-        /// An end of the line: the placement, whether something inside of it is meant, and the nodes it's on, the outermost first.
-        struct End<'a> {
-            place: &'a Placement,
-            lower: bool,
-            of: &'a Id,
-            nodes: Vec<Id>,
-        }
-        let ends = |id: &Id| -> Vec<End> {
-            let stands = |p: &'_ Placement| {
-                let of = self.objects.get(&p.object)?.of.as_ref()?;
-                self.is_within(id, of).then_some(of)
-            };
-            let nodes = |p: &Placement| self.above(&p.object).iter().rev().map(|o| o.id.clone()).collect();
-            let all = d.placements.values().filter_map(|p| Some((p, stands(p)?)));
-            let mut all: Vec<End> = all.map(|(p, of)| End { place: p, lower: of != id, of, nodes: nodes(p) }).collect();
-            // the thing itself rather than what it's in
-            if all.iter().any(|e| !e.lower) {
-                all.retain(|e| !e.lower);
+/// An end of a line on a deployment diagram: the placement, whether something inside of it is meant, and the nodes it's on, the
+/// outermost first.
+#[derive(Clone, Copy)]
+struct End<'a> {
+    place: &'a Placement,
+    lower: bool,
+    of: &'a Id,
+    nodes: &'a [Id],
+}
+
+/// An instance on a diagram, what it's one of, and the nodes it's on.
+type Runs<'a> = (&'a Placement, &'a Id, Vec<Id>);
+
+/// What's on a diagram, to look for many connections at once.
+pub(super) struct On<'a> {
+    m: &'a Model,
+    d: &'a Diagram,
+    at: HashMap<&'a str, &'a Placement>,
+    shown: HashMap<&'a str, Vec<&'a EdgeView>>,
+    /// Instances by what they're of, with the nodes they're on.
+    runs: HashMap<&'a str, Vec<Runs<'a>>>,
+}
+
+impl<'a> On<'a> {
+    pub fn of(m: &'a Model, d: &'a Diagram) -> Self {
+        let mut on = On { m, d, at: HashMap::new(), shown: HashMap::new(), runs: HashMap::new() };
+        for p in d.placements.values() {
+            on.at.entry(&p.object).or_insert(p);
+            if let Some(of) = m.objects.get(&p.object).and_then(|o| o.of.as_ref()).filter(|_| d.level == Level::Deployment) {
+                let nodes = m.above(&p.object).iter().rev().map(|o| o.id.clone()).collect();
+                on.runs.entry(of).or_default().push((p, of, nodes));
             }
-            all
+        }
+        d.edges.values().for_each(|e| on.shown.entry(&e.connection).or_default().push(e));
+        on
+    }
+
+    /// What an object is shown by: itself, or the nearest that it's in.
+    fn stands_for(&self, object: &str) -> Option<&'a Placement> {
+        let at = |id: &str| self.at.get(id).copied();
+        at(object).or_else(|| self.m.above(object).iter().find_map(|o| at(&o.id)))
+    }
+
+    pub fn route(&self, c: &Connection) -> Option<Way> {
+        let (from, to) = (self.stands_for(&c.from)?, self.stands_for(&c.to)?);
+        let nested = self.m.is_within(&from.object, &to.object) || self.m.is_within(&to.object, &from.object);
+        let lower = from.object != c.from || to.object != c.to;
+        let shown = self.shown.get(c.id.as_str()).and_then(|l| l.first()).map(|e| e.id.clone());
+        (!nested).then(|| Way { connection: c.id.clone(), from: from.id.clone(), to: to.id.clone(), lower, shown })
+    }
+
+    /// The instances of something, or else of what it's in.
+    fn ends(&self, id: &str) -> Vec<End<'_>> {
+        let of = |id: &str, lower: bool| -> Vec<End<'_>> {
+            self.runs.get(id).into_iter().flatten().map(|(place, of, nodes)| End { place, lower, of, nodes }).collect()
         };
-        let (from, to) = (ends(&c.from), ends(&c.to));
-        let near = |a: &End, b: &End| a.nodes.iter().zip(&b.nodes).take_while(|(x, y)| x == y).count();
+        // the thing itself rather than what it's in
+        let own = of(id, false);
+        if !own.is_empty() {
+            return own;
+        }
+        let mut all: Vec<End> = self.m.above(id).iter().flat_map(|a| of(&a.id, true)).collect();
+        all.sort_by(|a, b| a.place.id.cmp(&b.place.id));
+        all
+    }
+
+    pub fn ways(&self, c: &Connection) -> Vec<Way> {
+        let own = |id: &Id| self.m.objects.get(id).is_some_and(|o| o.kind.is_deployed());
+        if self.d.level != Level::Deployment || own(&c.from) || own(&c.to) {
+            return self.route(c).into_iter().collect();
+        }
+        let (from, to) = (self.ends(&c.from), self.ends(&c.to));
+        let near = |a: &End, b: &End| a.nodes.iter().zip(b.nodes).take_while(|(x, y)| x == y).count();
         let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
         // each has one that it goes to and one that it comes from, or several that are as near
         for (i, a) in from.iter().enumerate() {
@@ -78,16 +122,17 @@ impl Model {
                 pairs.extend(from.iter().enumerate().filter(|(_, a)| Some(near(a, b)) == most).map(|(i, _)| (i, j)));
             }
         }
-        let shown = |a: &str, b: &str| d.edges.values().find(|e| e.connection == c.id && e.from == a && e.to == b).map(|e| e.id.clone());
+        let drawn = self.shown.get(c.id.as_str()).map(Vec::as_slice).unwrap_or_default();
+        let shown = |a: &str, b: &str| drawn.iter().find(|e| e.from == a && e.to == b).map(|e| e.id.clone());
         let mut out: Vec<Way> = vec![];
         for (a, b) in pairs.into_iter().map(|(i, j)| (&from[i], &to[j])) {
-            if self.is_within(a.of, b.of) || self.is_within(b.of, a.of) {
+            if self.m.is_within(a.of, b.of) || self.m.is_within(b.of, a.of) {
                 continue;
             }
             let shown = shown(&a.place.id, &b.place.id);
             out.push(Way { connection: c.id.clone(), from: a.place.id.clone(), to: b.place.id.clone(), lower: a.lower || b.lower, shown });
         }
-        for e in d.edges.values().filter(|e| e.connection == c.id) {
+        for e in drawn {
             if !out.iter().any(|w| w.shown.as_ref() == Some(&e.id)) {
                 out.push(Way { connection: c.id.clone(), from: e.from.clone(), to: e.to.clone(), lower: e.lower, shown: Some(e.id.clone()) });
             }
@@ -243,43 +288,55 @@ pub fn belongs_on(m: &Model, d: &Diagram) -> Vec<Id> {
 }
 
 /// One line for each two things on a diagram that only have something inside of them connected, and no line yet.
-fn implied(m: &Model, d: &Diagram, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
+fn implied(m: &Model, d: &Diagram, new_id: &mut dyn FnMut() -> Id) -> Vec<EdgeView> {
     let ways: Vec<Way> = m.routes_on(d);
     let mut joined: HashSet<(Id, Id)> = d.edges.values().map(|e| (e.from.clone(), e.to.clone())).collect();
     joined.extend(ways.iter().filter(|w| !w.lower).map(|w| (w.from.clone(), w.to.clone())));
     let mut out = vec![];
     for w in ways.into_iter().filter(|w| w.lower && w.shown.is_none()) {
         if joined.insert((w.from.clone(), w.to.clone())) {
-            let edge = EdgeView { id: new_id(), connection: w.connection, from: w.from, to: w.to, lower: true, ..Default::default() };
-            out.push(Command::Show { diagram: d.id.clone(), edge });
+            out.push(EdgeView { id: new_id(), connection: w.connection, from: w.from, to: w.to, lower: true, ..Default::default() });
         }
     }
     out
 }
 
 /// Puts everything on a diagram that belongs there, with the connections between, and arranges it. What's on it already stays where it
-/// is, except for where things run, as nodes fit what's in them.
+/// is, except for where things run, as nodes fit what's in them. It's a single command, as each one makes a copy of the diagram.
 pub fn filled(m: &Model, d: &Diagram, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
-    let new = belongs_on(m, d);
-    let mut out = lay_out(m, d, &new, &|_| true, new_id);
-    let now = |c: &[Command]| tried(m, c, 0).ok().and_then(|after| after.diagrams.get(&d.id).cloned());
-    if let Some(after) = now(&out) {
-        out.extend(implied(m, &after, new_id));
+    let (mut now, placed, mut lines) = laid_out(m, d, &belongs_on(m, d), &|_| true, new_id);
+    let more = implied(m, &now, new_id);
+    now.edges.extend(more.iter().map(|e| (e.id.clone(), e.clone())));
+    lines.extend(more);
+    let moved = if d.level == Level::Deployment || d.placements.is_empty() { arranged(m, &now) } else { None };
+    let mut fields = Map::new();
+    if let Some(Command::Patch { fields: f, .. }) = moved {
+        fields = f;
     }
-    if d.level == Level::Deployment || d.placements.is_empty() {
-        out.extend(now(&out).and_then(|after| arranged(m, &after)));
-    }
-    out
+    let mut put = |list: &str, all: Vec<(Id, Value)>| {
+        if all.is_empty() {
+            return;
+        }
+        let Some(l) = fields.entry(list).or_insert_with(|| json!({})).as_object_mut() else { return };
+        for (id, mut v) in all {
+            // what's new is whole, with the place that was found for it
+            if let (Some(v), Some(Value::Object(place))) = (v.as_object_mut(), l.remove(&id)) {
+                v.extend(place.into_iter().filter(|(_, v)| !v.is_null()));
+            }
+            l.insert(id, v);
+        }
+    };
+    put("placements", placed.iter().map(|p| (p.id.clone(), json!(p))).collect());
+    put("edges", lines.iter().map(|e| (e.id.clone(), json!(e))).collect());
+    if fields.is_empty() { vec![] } else { vec![Command::Patch { kind: Kind::Diagram, id: d.id.clone(), fields }] }
 }
 
 /// Draws all connections between what's on a diagram, as far as they aren't on it. Also those of things inside where nothing else is
 /// between the two.
 pub fn joined_up(m: &Model, d: &Diagram, new_id: &mut dyn FnMut() -> Id) -> Vec<Command> {
-    let mut out = draw_lines(m, d, &|_| true, new_id);
-    if let Some(after) = tried(m, &out, 0).ok().and_then(|a| a.diagrams.get(&d.id).cloned()) {
-        out.extend(implied(m, &after, new_id));
-    }
-    out
+    let (now, _, mut lines) = laid_out(m, d, &[], &|_| true, new_id);
+    lines.extend(implied(m, &now, new_id));
+    lines.into_iter().map(|edge| Command::Show { diagram: d.id.clone(), edge }).collect()
 }
 
 // ------------------------------------------------------------------ places
@@ -298,14 +355,22 @@ pub(super) fn nested(m: &Model, d: &Diagram) -> Option<Command> {
     }
     let mut lines: Vec<(&Connection, &EdgeView)> = d.edges.values().filter_map(|e| Some((&**m.connections.get(&e.connection)?, e))).collect();
     lines.sort_by_cached_key(|l| (l.0.name.clone(), m.path_of(&l.0.from), m.path_of(&l.0.to), l.1.id.clone()));
-    let mut n = Nest { m, inside, lines, up, d, before: HashMap::new(), out: HashMap::new(), parts: HashMap::new() };
-    n.lay(None, [0.0; 2], 0, false);
+    let mut order: Vec<(Option<Id>, usize)> = vec![(None, 0)];
+    let mut k = 0;
+    while k < order.len() {
+        let (of, depth) = order[k].clone();
+        let frames = inside.get(&of).into_iter().flatten().filter(|p| inside.contains_key(&Some((*p).clone())));
+        order.extend(frames.map(|p| (Some(p.clone()), depth + 1)));
+        k += 1;
+    }
+    let mut n = Nest { m, inside, order, lines, up, d, before: HashMap::new(), out: HashMap::new(), parts: HashMap::new() };
+    n.lay();
     // once it's known what's above and below what, lines can go around things, and what they lead to is in their order
     for _ in 0..2 {
         n.before = std::mem::take(&mut n.out);
         n.parts.clear();
         n.in_order();
-        n.lay(None, [0.0; 2], 0, false);
+        n.lay();
     }
     n.command()
 }
@@ -335,6 +400,9 @@ enum Leg {
 struct Nest<'a> {
     m: &'a Model,
     inside: BTreeMap<Option<Id>, Vec<Id>>,
+    /// Everything that has something in it, with how deep it is, the outer ones first. It's gone through like this and not by one calling the
+    /// next, as a file can have more in each other than there's room for that.
+    order: Vec<(Option<Id>, usize)>,
     lines: Vec<(&'a Connection, &'a EdgeView)>,
     up: HashMap<Id, Option<Id>>,
     d: &'a Diagram,
@@ -345,17 +413,25 @@ struct Nest<'a> {
     parts: HashMap<usize, BTreeMap<Leg, Bent>>,
 }
 
+/// Where the things right in something are, from its top left, and what of lines is in there: which line, which part of it, and the way.
+struct Laid {
+    sizes: Vec<Pt>,
+    centers: Vec<Pt>,
+    whole: Pt,
+    ways: Vec<(usize, Leg, Bent)>,
+}
+
 impl Nest<'_> {
-    /// The one of these that a placement is, or is in.
-    fn at(&self, all: &[Id], id: &Id) -> Option<usize> {
-        let mut now = Some(id.clone());
-        while let Some(i) = now {
-            if let Some(k) = all.iter().position(|a| *a == i) {
-                return Some(k);
+    /// Which of the things right in something a placement is, or is in.
+    fn at(&self, of: &Option<Id>, index: &HashMap<&Id, usize>, id: &Id) -> Option<usize> {
+        let mut now = id;
+        loop {
+            let up = self.up.get(now)?;
+            if up == of {
+                return index.get(now).copied();
             }
-            now = self.up.get(&i).cloned().flatten();
+            now = up.as_ref()?;
         }
-        None
     }
 
     /// Has things on a node come in the order of what they're connected with elsewhere, and lines in that of their ends.
@@ -364,10 +440,11 @@ impl Nest<'_> {
         let x = |p: &Id| before.get(p).map_or(0.0, |p| p[0]);
         self.lines.sort_by(|a, b| (x(&a.1.from) + x(&a.1.to)).total_cmp(&(x(&b.1.from) + x(&b.1.to))));
         let mut inside = std::mem::take(&mut self.inside);
-        for all in inside.values_mut() {
+        for (of, all) in inside.iter_mut() {
+            let index: HashMap<&Id, usize> = all.iter().enumerate().map(|(i, p)| (p, i)).collect();
             let mut near = vec![(0.0, 0usize); all.len()];
             for (_, e) in &self.lines {
-                let (a, z) = (self.at(all, &e.from), self.at(all, &e.to));
+                let (a, z) = (self.at(of, &index, &e.from), self.at(of, &index, &e.to));
                 if let (Some(k), None, far) | (None, Some(k), far) = (a, z, if a.is_some() { &e.to } else { &e.from })
                     && let Some(p) = self.before.get(far)
                 {
@@ -383,18 +460,52 @@ impl Nest<'_> {
         self.inside = inside;
     }
 
-    /// Puts what's in something in place, starting from the top left, and gives the size of it.
-    fn lay(&mut self, of: Option<Id>, corner: Pt, depth: usize, only_size: bool) -> Pt {
-        let all = self.inside.get(&of).cloned().unwrap_or_default();
-        let mut sizes: Vec<Pt> = all.iter().map(|p| self.size(p, depth)).collect();
+    /// Puts everything in place. How large something is follows from what's in it, so that comes first.
+    fn lay(&mut self) {
+        // how high things are that are somewhere in it, all together, and how many
+        let mut high: HashMap<Option<Id>, (f64, usize)> = HashMap::new();
+        for (p, c) in self.before.iter().collect::<BTreeMap<_, _>>() {
+            let mut now = self.up.get(p);
+            while let Some(of) = now {
+                let h = high.entry(of.clone()).or_default();
+                *h = (h.0 + c[1], h.1 + 1);
+                now = of.as_ref().and_then(|p| self.up.get(p));
+            }
+        }
+        let mut laid: HashMap<Option<Id>, Laid> = HashMap::new();
+        for (of, depth) in self.order.iter().rev() {
+            let (sum, n) = high.get(of).copied().unwrap_or_default();
+            let l = self.within(of, *depth, sum / n.max(1) as f64, &laid);
+            laid.insert(of.clone(), l);
+        }
+        let mut corners: HashMap<Option<Id>, Pt> = HashMap::from([(None, [0.0; 2])]);
+        for (of, _) in &self.order {
+            let (corner, l) = (corners[of], &laid[of]);
+            for ((p, c), s) in self.inside.get(of).into_iter().flatten().zip(&l.centers).zip(&l.sizes) {
+                let key = Some(p.clone());
+                if laid.contains_key(&key) {
+                    corners.insert(key, add(add(corner, sub(*c, mul(*s, 0.5))), [ROOM, TOP]));
+                } else {
+                    self.out.insert(p.clone(), add(corner, *c));
+                }
+            }
+            for (i, leg, w) in &l.ways {
+                self.parts.entry(*i).or_default().insert(*leg, w.clone().moved(corner));
+            }
+        }
+    }
+
+    /// Where the things right in something go, starting from its top left. `middle` is how high all in it is, by the round before.
+    fn within(&self, of: &Option<Id>, depth: usize, middle: f64, laid: &HashMap<Option<Id>, Laid>) -> Laid {
+        let all = self.inside.get(of).map(Vec::as_slice).unwrap_or_default();
+        let index: HashMap<&Id, usize> = all.iter().enumerate().map(|(i, p)| (p, i)).collect();
+        let mut sizes: Vec<Pt> = all.iter().map(|p| self.size(p, laid)).collect();
         let boxes = sizes.len();
         // lines between two of these, and those that lead out of here, up or down to a point at the border
         let (mut edges, mut labels, mut legs) = (vec![], vec![], vec![]);
         let mut pins = vec![None; boxes];
-        let mine: Vec<Id> = self.before.keys().filter(|p| self.at(&all, p).is_some()).cloned().collect();
-        let middle = mine.iter().map(|p| self.before[p][1]).sum::<f64>() / mine.len().max(1) as f64;
         for (i, (c, e)) in self.lines.iter().enumerate() {
-            let (k, far, leads) = match (self.at(&all, &e.from), self.at(&all, &e.to)) {
+            let (k, far, leads) = match (self.at(of, &index, &e.from), self.at(of, &index, &e.to)) {
                 (Some(a), Some(z)) => {
                     if a != z {
                         edges.push((a, z));
@@ -421,8 +532,7 @@ impl Nest<'_> {
         if too_many(sizes.len(), edges.len()) {
             sizes.truncate(boxes);
             let (centers, whole) = rows(&sizes);
-            self.put(&all, &sizes, &centers, corner, depth, only_size);
-            return whole;
+            return Laid { sizes, centers, whole, ways: vec![] };
         }
         let l = layered(&Plan { sizes: &sizes, edges: &edges, labels: &labels, direction: Direction::Down, gap: 90.0, pins: &pins });
         let mut b = Bounds::EMPTY;
@@ -435,68 +545,57 @@ impl Nest<'_> {
         let by = [-b.x1, -b.y1];
         let whole = [b.width(), b.height()];
         let middles = &l.centers;
-        if !only_size {
-            for (((leg, w), e), turned) in legs.iter().zip(ways_of(&l, by)).zip(&edges).zip(legs.iter().map(|l| l.2)) {
-                let mut w = w;
-                if leg.1 != Leg::Across {
-                    // where it goes through the border
-                    let pin = e.0.max(e.1);
-                    let y = if pins[pin].is_some_and(|p| p.last) { whole[1] + ROOM } else { -TOP };
-                    let p = [middles[pin][0] + by[0], y];
-                    w.bends.retain(|b| if e.1 == pin { b[1] < y - 5.0 } else { b[1] > y + 5.0 });
-                    if e.1 == pin { w.bends.push(p) } else { w.bends.insert(0, p) }
-                }
-                if let Some(l) = w.label.filter(|l| !w.bends.iter().any(|b| dist(*b, *l) < 1.0)) {
-                    // the line may go through other nodes from here on, and still has to come by what's written on it
-                    let down = middles[e.0][1] < middles[e.1][1];
-                    let k = w.bends.iter().position(|b| (b[1] > l[1]) == down).unwrap_or(w.bends.len());
-                    w.bends.insert(k, l);
-                }
-                if turned {
-                    w.bends.reverse();
-                }
-                self.parts.entry(leg.0).or_default().insert(leg.1, w.moved(corner));
+        let ways = legs.into_iter().zip(ways_of(&l, by)).zip(&edges).map(|(((i, leg, turned), mut w), e)| {
+            if leg != Leg::Across {
+                // where it goes through the border
+                let pin = e.0.max(e.1);
+                let y = if pins[pin].is_some_and(|p| p.last) { whole[1] + ROOM } else { -TOP };
+                let p = [middles[pin][0] + by[0], y];
+                w.bends.retain(|b| if e.1 == pin { b[1] < y - 5.0 } else { b[1] > y + 5.0 });
+                if e.1 == pin { w.bends.push(p) } else { w.bends.insert(0, p) }
             }
-        }
+            if let Some(l) = w.label.filter(|l| !w.bends.iter().any(|b| dist(*b, *l) < 1.0)) {
+                // the line may go through other nodes from here on, and still has to come by what's written on it
+                let down = middles[e.0][1] < middles[e.1][1];
+                let k = w.bends.iter().position(|b| (b[1] > l[1]) == down).unwrap_or(w.bends.len());
+                w.bends.insert(k, l);
+            }
+            if turned {
+                w.bends.reverse();
+            }
+            (i, leg, w)
+        }).collect();
         let centers: Vec<Pt> = l.centers.iter().take(boxes).map(|c| add(*c, by)).collect();
-        self.put(&all, &sizes, &centers, corner, depth, only_size);
-        whole
-    }
-
-    fn put(&mut self, all: &[Id], sizes: &[Pt], centers: &[Pt], corner: Pt, depth: usize, only_size: bool) {
-        for ((p, c), s) in all.iter().zip(centers).zip(sizes).filter(|_| !only_size) {
-            if self.inside.contains_key(&Some(p.clone())) {
-                let at = add(corner, sub(*c, mul(*s, 0.5)));
-                self.lay(Some(p.clone()), add(at, [ROOM, TOP]), depth + 1, false);
-            } else {
-                self.out.insert(p.clone(), add(corner, *c));
-            }
-        }
+        sizes.truncate(boxes);
+        Laid { sizes, centers, whole, ways }
     }
 
     fn title(&self, p: &Id) -> f64 {
         self.d.placements.get(p).and_then(|p| self.m.objects.get(&p.object)).map_or(0.0, |o| view::title_width(self.m, o))
     }
 
-    /// Where a box is, or a node with all that's on it.
-    fn area(&self, p: &Id) -> Bounds {
-        let Some(all) = self.inside.get(&Some(p.clone())) else {
-            let place = &self.d.placements[p];
-            let half = [place.width / 2.0, place.height / 2.0];
-            return self.out.get(p).map_or(Bounds::EMPTY, |c| Bounds::from_corners(sub(*c, half), add(*c, half)));
-        };
-        let b = all.iter().map(|i| self.area(i)).fold(Bounds::EMPTY, Bounds::union);
-        let right = (b.x2 + ROOM).max(b.x1 - ROOM + self.title(p));
-        Bounds::from_corners([b.x1 - ROOM, b.y1 - TOP], [right, b.y2 + ROOM])
+    /// Where each node is, with all that's on it.
+    fn areas(&self) -> HashMap<Id, Bounds> {
+        let mut out: HashMap<Id, Bounds> = HashMap::new();
+        for (of, _) in self.order.iter().rev() {
+            let Some(p) = of else { continue };
+            let one = |i: &Id| out.get(i).copied().or_else(|| {
+                let place = &self.d.placements[i];
+                let half = [place.width / 2.0, place.height / 2.0];
+                self.out.get(i).map(|c| Bounds::from_corners(sub(*c, half), add(*c, half)))
+            });
+            let b = self.inside[of].iter().filter_map(one).fold(Bounds::EMPTY, Bounds::union);
+            let right = (b.x2 + ROOM).max(b.x1 - ROOM + self.title(p));
+            out.insert(p.clone(), Bounds::from_corners([b.x1 - ROOM, b.y1 - TOP], [right, b.y2 + ROOM]));
+        }
+        out
     }
 
-    fn size(&mut self, p: &Id, depth: usize) -> Pt {
-        let place = &self.d.placements[p];
-        let title = self.title(p);
-        if self.inside.contains_key(&Some(p.clone())) {
-            let [w, h] = self.lay(Some(p.clone()), [0.0; 2], depth + 1, true);
-            return [(w + 2.0 * ROOM).max(title), h + TOP + ROOM];
+    fn size(&self, p: &Id, laid: &HashMap<Option<Id>, Laid>) -> Pt {
+        if let Some(Laid { whole: [w, h], .. }) = laid.get(&Some(p.clone())) {
+            return [(w + 2.0 * ROOM).max(self.title(p)), h + TOP + ROOM];
         }
+        let place = &self.d.placements[p];
         [place.width, place.height]
     }
 
@@ -516,8 +615,8 @@ impl Nest<'_> {
         let area = |c: Pt, s: Pt| Bounds::from_corners(sub(c, mul(s, 0.5)), add(c, mul(s, 0.5)));
         let boxes: Vec<Bounds> = d.placements.values().filter_map(|p| Some(area(middle(&p.id)?, [p.width, p.height]))).collect();
         // the names of nodes are in the way as well
-        let names: HashMap<&Id, Bounds> = self.inside.keys().flatten().map(|p| {
-            let b = self.area(p);
+        let areas = self.areas();
+        let names: HashMap<&Id, Bounds> = areas.iter().map(|(p, b)| {
             let corner = add([left, top], [b.x1, b.y1]);
             (p, Bounds::from_corners(add(corner, [0.0, 8.0]), add(corner, [self.title(p) - 20.0, 32.0])))
         }).collect();

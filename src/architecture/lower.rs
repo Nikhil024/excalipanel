@@ -2,6 +2,7 @@
 //!
 //! A connection is lower where one of its ends isn't on the diagram itself, but something is that the end is in.
 
+use super::deployment::On;
 use super::{Command, Connection, Diagram, EdgeView, Graph, Id, Inside, Kind, Level, Model, ObjectKind, Placement, is_boundary, view};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -34,17 +35,19 @@ impl Model {
 
     /// How a connection is drawn on a diagram, unless there's nothing to draw it between.
     pub fn route_on(&self, d: &Diagram, c: &Connection) -> Option<Way> {
-        let (from, to) = (self.stands_for(d, &c.from)?, self.stands_for(d, &c.to)?);
-        let object = |p: &Id| &d.placements[p].object;
-        let nested = self.is_within(object(&from), object(&to)) || self.is_within(object(&to), object(&from));
-        let lower = *object(&from) != c.from || *object(&to) != c.to;
-        let shown = d.edges.values().find(|e| e.connection == c.id).map(|e| e.id.clone());
-        (!nested).then(|| Way { connection: c.id.clone(), from, to, lower, shown })
+        On::of(self, d).route(c)
+    }
+
+    /// All the ways a connection can be drawn on a diagram. It's one at most, except for where things run: there it's between
+    /// the instances of its ends that are nearest to each other, and wherever it's drawn already.
+    pub fn ways_on(&self, d: &Diagram, c: &Connection) -> Vec<Way> {
+        On::of(self, d).ways(c)
     }
 
     /// All connections that can be drawn on a diagram, the direct ones first.
     pub fn routes_on(&self, d: &Diagram) -> Vec<Way> {
-        let mut all: Vec<Way> = self.connections.values().flat_map(|c| self.ways_on(d, c)).collect();
+        let on = On::of(self, d);
+        let mut all: Vec<Way> = self.connections.values().flat_map(|c| on.ways(c)).collect();
         all.sort_by_cached_key(|r| (r.lower, self.name_of(Kind::Connection, &r.connection).to_lowercase(), r.connection.clone(), r.from.clone(), r.to.clone()));
         all
     }

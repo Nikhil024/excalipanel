@@ -168,13 +168,22 @@ fn within<'a>(id: &str, outer: &str, get: impl Fn(&str) -> Option<&'a Arc<Object
     false
 }
 
+/// How deep objects can be in each other. Groups can too, and nothing real comes close.
+pub const MOST_INSIDE: usize = 100;
+
 impl Model {
     /// What an object is in, the nearest first. Ends at a cycle, should there be one.
     pub fn above(&self, id: &str) -> Vec<Arc<Object>> {
         let mut out: Vec<Arc<Object>> = vec![];
+        // hardly anything is this deep, and looking through a few is quicker than keeping a set
+        let mut seen: HashSet<Id> = HashSet::new();
         let mut next = self.objects.get(id).and_then(|o| o.parent.clone());
         while let Some(o) = next.and_then(|p| self.objects.get(&p)) {
-            if o.id == id || out.iter().any(|a| a.id == o.id) {
+            if out.len() == 24 {
+                seen = out.iter().map(|a| a.id.clone()).collect();
+            }
+            let again = if seen.is_empty() { out.iter().any(|a| a.id == o.id) } else { !seen.insert(o.id.clone()) };
+            if o.id == id || again {
                 break;
             }
             out.push(o.clone());
@@ -270,6 +279,7 @@ impl Model {
     /// References that lead nowhere, though what they're in is still of use. They're only warned about.
     pub fn dangling(&self) -> Vec<Error> {
         let mut c = Check { m: self, at: self.by_id(), found: vec![], about: About::Rest };
+        c.limits();
         for o in self.objects.values() {
             if let Some(t) = &o.icon {
                 c.there(&o.id, &o.name, "icon", Kind::Technology, t);
@@ -343,6 +353,34 @@ struct Check<'a> {
 impl Check<'_> {
     fn is_within(&self, id: &str, outer: &str) -> bool {
         id == outer || within(id, outer, |i| self.at.get(i).copied())
+    }
+
+    /// What's deeper than anybody needs. A file that has it is still opened with all that's in it, but nothing can make it so.
+    fn limits(&mut self) {
+        type Up = fn(&Object) -> Option<&Id>;
+        let ways: [(&str, Up); 2] = [("parent", |o| o.parent.as_ref()), ("groupParent", |o| o.group_parent.as_ref())];
+        for (field, up) in ways {
+            // how many each is in, from the top down
+            let mut deep: HashMap<&str, usize> = HashMap::new();
+            for o in self.m.objects.values().filter(|o| up(o).is_some()) {
+                let mut way: Vec<&str> = vec![];
+                let mut now = Some(o.id.as_str());
+                let mut from = 0;
+                // one that isn't there, or that's in itself, is told of elsewhere
+                while let Some(id) = now.filter(|id| self.at.contains_key(id) && way.len() <= self.at.len()) {
+                    if let Some(n) = deep.get(id) {
+                        from = n + 1;
+                        break;
+                    }
+                    way.push(id);
+                    now = up(self.at[id]).map(String::as_str);
+                }
+                deep.extend(way.into_iter().rev().enumerate().map(|(i, id)| (id, from + i)));
+            }
+            for o in self.m.objects.values().filter(|o| deep.get(o.id.as_str()).is_some_and(|n| *n > MOST_INSIDE)) {
+                self.no(Code::InvalidField, &o.id, field, format!("“{}” would be in more than {MOST_INSIDE} others.", o.name));
+            }
+        }
     }
 
     fn no(&mut self, code: Code, id: &str, field: &str, message: String) {
