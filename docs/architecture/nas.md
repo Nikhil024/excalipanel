@@ -3,8 +3,8 @@
 A Synology, a QNAP or any other computer that's always on can be the server for your landscapes. All of it stays there: nothing in this needs
 a cloud, a domain, or a port that's open to the internet.
 
-There are three small programs, each in a container: the server, one that keeps the connection encrypted (Caddy), and one that says who
-somebody is (Dex), so that you don't need Google or the like. A folder has all of what's kept.
+There are two small programs, each in a container: the server, and one that keeps the connection encrypted (Caddy). The server has [accounts of its own](accounts.md), so you don't need
+Google or the like. A folder has all of what's kept.
 
 ## What it needs
 
@@ -15,8 +15,8 @@ somebody is (Dex), so that you don't need Google or the like. A folder has all o
 
 ## Get the program
 
-There's an image once somebody has run **Actions > Server image** in this repository on GitHub, for both kinds of processors. Then it's fetched
-by itself. Until then, or if you'd rather build it yourself, do that on your computer, as it takes a NAS very long:
+It's fetched by itself, for both kinds of processors. **Actions > Server image** in this repository on GitHub makes a new image of what's there now. If you'd rather build it yourself, do that on
+your computer, as it takes a NAS very long:
 
 ```bash
 docker build --platform linux/amd64 -f service/Dockerfile -t excalipanel-server .
@@ -31,8 +31,9 @@ For an ARM processor it's `linux/arm64`. Copy the file to the NAS, have it read 
 
 ## Set it up
 
-1. Copy the folder `service/deploy/nas` to the NAS, for example to `/volume1/docker/excalipanel`
-2. Go there by SSH, and run `./excalipanel.sh setup`. It asks for the name, a port, and who you are. If it isn't allowed to use Docker, put `sudo` before it, along with who's to
+1. Go to the NAS by SSH, and make a folder for it, for example `/volume1/docker/excalipanel`. In there, get the files that it needs, or copy the folder `service/deploy/nas` to it:
+   `curl -fsSL https://github.com/Nikhil024/excalipanel/archive/refs/heads/main.tar.gz | tar xz --strip-components=4 excalipanel-main/service/deploy/nas`
+2. Run `./excalipanel.sh setup`. It asks for the name, a port, and who you are. If it isn't allowed to use Docker, put `sudo` before it, along with who's to
    own the files: `sudo PUID=1026 PGID=100 ./excalipanel.sh setup`. `id` tells these two numbers
 3. `./excalipanel.sh start`
 4. **Have your computers trust it.** `excalipanel-certificate.crt` is in the folder then. Copy it to each computer that's to use it:
@@ -50,10 +51,13 @@ The page of a landscape also has **Edit in the browser**, for a computer that do
 
 ### Others at home
 
-`./excalipanel.sh person` asks for a mail address, a name and a password, and they can sign in from then on. Then invite them on the page of your
+Make them an account on the page **This server**, or with `./excalipanel.sh person`, which asks for a mail address, a name and a password. Then invite them on the page of your
 organization, with the same address. No mail is sent unless you set `SMTP` and `MAIL_FROM` in `.env`: you get an address to pass on.
 
 The same command gives somebody a new password. `./excalipanel.sh remove <address>` takes somebody out.
+
+If you set it up before the server had accounts, it goes on with Dex as it did. `./excalipanel.sh accounts` does without that from then on: it makes a backup, gives everybody an account with all they had, and says an address for each of them
+to choose a password at.
 
 ## Backups
 

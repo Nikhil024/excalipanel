@@ -10,7 +10,7 @@ To try it first, without setting up anything: `cargo run --release -p excalipane
 ## What it needs
 
 - A computer that's always on, with a folder for its data. One program does all of it; there's no other database to set up
-- An **identity provider that speaks OpenID Connect**, for signing in. Google, Microsoft, GitLab, Auth0, Okta and Keycloak do. It has to
+- Your mail address in `EXCALIPANEL_OPERATORS`, for [accounts with a password](../docs/architecture/accounts.md) that the server keeps. Or an **identity provider that speaks OpenID Connect**. Google, Microsoft, GitLab, Auth0, Okta and Keycloak do. It has to
   confirm mail addresses, and say so in what it sends (`email_verified`)
 - A name with a certificate, and a proxy that has it, such as Caddy or nginx. The server speaks plain HTTP to that
 
@@ -32,7 +32,8 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | Variable | |
 |---|---|
 | `EXCALIPANEL_ADDRESS` | How people reach it. Needed. Without `https` it only starts for `localhost` |
-| `EXCALIPANEL_ISSUER`, `_CLIENT`, `_CLIENT_SECRET` | The identity provider, and what this server is called there. Without these nobody can sign in |
+| `EXCALIPANEL_ISSUER`, `_CLIENT`, `_CLIENT_SECRET` | The identity provider, and what this server is called there. Without these people have accounts that are kept here |
+| `EXCALIPANEL_ACCOUNTS` | `yes` for [accounts with a password](../docs/architecture/accounts.md) also next to an identity provider, `no` for none at all |
 | `EXCALIPANEL_PROVIDER` | What the button says, such as `Google` |
 | `EXCALIPANEL_DATA` | The folder with the data. `data` where it's started, if nothing is said |
 | `EXCALIPANEL_LISTEN` | Where it listens, `127.0.0.1:8080` if nothing is said |

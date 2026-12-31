@@ -118,7 +118,7 @@ IcePanel's guides say two things about what's nested, so this takes the stricter
 | Sessions | `server.db`, only as a hash | Signed out, 30 days, or 14 without use |
 | Backups | The folder you say | As many as you say |
 
-Passwords of people are never here: the identity provider has them, and also confirms addresses and helps those who forgot.
+With an identity provider, passwords of people are never here: it has them, and also confirms addresses and helps those who forgot. Without one there are [accounts with a password](accounts.md), of which only what Argon2id makes of it is kept.
 
 ## What it doesn't do
 

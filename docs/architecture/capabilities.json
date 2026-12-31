@@ -9,6 +9,7 @@
   {"name": "Working together at the same time", "state": "there", "about": "working-together.md"},
   {"name": "Going on without a connection, and joining changes after it", "state": "there", "about": "working-together.md"},
   {"name": "Comments", "state": "partly", "about": "comments.md", "why": "They can't be written without a connection"},
+  {"name": "Accounts with a password, without an identity provider", "state": "there", "about": "accounts.md"},
   {"name": "Organizations, roles, teams and invitations", "state": "there", "about": "organizations.md"},
   {"name": "Links for people without an account", "state": "off until it's turned on", "about": "links.md"},
   {"name": "Links that need a sign-in", "state": "off until it's turned on", "about": "links.md"},
