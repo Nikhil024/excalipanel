@@ -53,6 +53,7 @@ check "nobody else gets to the database" "$(docker compose exec -T dex wget -q -
 sleep 1; x backup > /dev/null; x rehearse > /dev/null; check "a backup of it is encrypted" "$(cat "$(ls -t backups/by-hand-*.db | head -n 1)" | grep -c 'ann@home.example')" 0
 x restore "$(ls -t backups/by-hand-*.db | head -n 1)" > /dev/null; check "and is got back" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
 x stop > /dev/null; x start > /dev/null; x update > /dev/null; check "it's all there after a restart and an update" "$(person ann@home.example 'correct horse' look | part landscapes)" "['Checkout example']"
+x stop > /dev/null; check "commands find it also if all of it is stopped" "$(x server evidence | grep -c '"checks"')" 1; x start > /dev/null
 x file > /dev/null; check "and in a file again, encrypted" "$(person ann@home.example 'correct horse' look | part landscapes)$(person ann@home.example 'correct horse' look | part encrypted)$(cat data/server.db* | grep -c 'ann@home.example')" "['Checkout example']True0"
 check "without anything of Postgres that runs" "$(docker compose ps -a --format '{{.Service}}' | grep -c postgres)" 0
 begun=$(date +%s); x stop > /dev/null; check "it stops when it's told to, and isn't killed" "$([ $(($(date +%s) - begun)) -lt 9 ] && echo yes)" yes; x start > /dev/null
