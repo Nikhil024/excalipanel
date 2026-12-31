@@ -846,10 +846,13 @@ impl Asking<'_> {
                 }
                 let gone: HashSet<&Id> = objects.iter().filter_map(at).map(|p| &p.id).collect();
                 for x in &connections {
-                    let e = d.edges.values().find(|e| e.connection == *x).ok_or_else(|| format!("\"{}\" isn't on that diagram", self.now.name_of(Kind::Connection, x)))?;
-                    if !gone.contains(&e.from) && !gone.contains(&e.to) {
-                        c.push(Command::Hide { diagram: id.clone(), edge: e.id.clone() });
+                    // where things run, it has a line for each two instances
+                    let lines: Vec<_> = d.edges.values().filter(|e| e.connection == *x).collect();
+                    if lines.is_empty() {
+                        return Err(format!("\"{}\" isn't on that diagram", self.now.name_of(Kind::Connection, x)));
                     }
+                    let stay = lines.into_iter().filter(|e| !gone.contains(&e.from) && !gone.contains(&e.to));
+                    c.extend(stay.map(|e| Command::Hide { diagram: id.clone(), edge: e.id.clone() }));
                 }
                 // those that nobody asked to take off, but that can't stay without what they're at
                 let along = d.edges.values().filter(|e| (gone.contains(&e.from) || gone.contains(&e.to)) && !connections.contains(&e.connection));
