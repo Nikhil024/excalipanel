@@ -77,12 +77,14 @@ These are fixed rules, without AI. What somebody who uses the contract **sends**
 | An address of a server is gone | Worth a look | |
 
 - A type that's used both ways has the weightier of the two. One that's used nowhere does no harm
-- **OpenAPI**: `/orders/{id}` and `/orders/{number}` are the same address. Types that have another name and are the same otherwise are the same
+- **OpenAPI**: `/orders/{id}` and `/orders/{number}` are the same address. Types that have another name, or none any more, and are the same otherwise
+  are the same. If a body or an answer can't be written in a way any more, such as `application/json`, that breaks others
 - **gRPC** goes by numbers, as that's what is sent. Another name for the same number is worth a look, as it changes code and JSON. Another number breaks
-  others. Types that are the same on the wire, such as `int32` and `int64`, are worth a look. So is a number that was taken out without being reserved
-- **GraphQL**: names of types are a part of it, so another name is another type
+  others. Types that are the same on the wire, such as `int32` and `int64`, are worth a look. So is a number that was taken out without being reserved.
+  Another package breaks others, as methods are called by its name too
+- **GraphQL**: names of types are a part of it, so another name is another type. What a field takes is sent, wherever the type with that field comes out
 - Other descriptions aren't listed. How many there are is said below
-- What isn't seen: what a server does, rules that are only in a description, `not` and conditions in JSON Schema, and how others really use it
+- What isn't seen: what a server does, who may call it (`security`), rules that are only in a description, `not` and conditions in JSON Schema, and how others really use it
 
 ## Channels
 
@@ -252,6 +254,7 @@ A build can stop if a change would break others: send the new text to `compare`,
 |---|---|
 | Text of a contract, schema of a channel | 1 MB. Up to 200,000 characters can be typed in the app |
 | Operations, fields | 5,000 and 60,000 of one contract. What's more is said, and can be seen in the text |
+| Texts that are kept of one contract, with one that's referred to counted each time | 16 MB |
 | Schemas in each other | 12 deep. A ring is cut where it closes, and says so |
 | Differences | 2,000 |
 | Text of a document | 256 kB |

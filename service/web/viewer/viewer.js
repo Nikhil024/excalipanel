@@ -515,14 +515,23 @@ ways.go = (kind, id) => {
   else if (kind === 'diagram') go(id);
   else openRecord(kind, id);
 };
+// Pictures that were asked for already. What has an id never becomes something else.
+const pictures = new Map();
+
 ways.file = (id, name) => {
   const f = m.documents.flatMap((d) => d.files || []).find((x) => x.id === id);
   if (!f) return document.createTextNode(name);
   if (!f.picture) return button(`Save ${name}`, { class: 'link', onclick: () => save(f) }, name);
   const at = el('img', { alt: name, class: 'attached' });
-  const show = new FileReader();
-  show.onload = () => { if (/^data:image\/(png|jpeg|gif|webp|bmp);/.test(show.result)) at.src = show.result; };
-  bytes(id).then((b) => show.readAsDataURL(b)).catch(() => {});
+  if (!pictures.has(id)) {
+    pictures.set(id, bytes(id).then((b) => new Promise((done) => {
+      const show = new FileReader();
+      show.onloadend = () => done(show.result || '');
+      show.readAsDataURL(b);
+    })));
+    pictures.get(id).catch(() => pictures.delete(id));
+  }
+  pictures.get(id).then((url) => { if (/^data:image\/(png|jpeg|gif|webp|bmp);/.test(url)) at.src = url; }).catch(() => {});
   return at;
 };
 

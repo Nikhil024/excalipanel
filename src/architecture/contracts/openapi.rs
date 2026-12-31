@@ -3,7 +3,7 @@
 use super::node::Node;
 use super::schema::Schemas;
 use super::{Field, Group, Item, Outline, Part, Trouble, Way, brief};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 const VERBS: [&str; 8] = ["get", "post", "put", "patch", "delete", "head", "options", "trace"];
 
@@ -80,16 +80,19 @@ fn operation<'a>(s: &mut Schemas<'a>, root: &'a Node, path: &str, verb: &str, x:
     let (to, from) = if hook { (Way::Out, Way::In) } else { (Way::In, Way::Out) };
     let mut parts: Vec<Part> = vec![];
     // those of the operation come before those of the path
-    let mut seen: Vec<(String, String)> = vec![];
+    let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut found: Vec<(String, Field)> = vec![];
     let mut bodies: Vec<Field> = vec![];
     for p in op.get("parameters").list().iter().chain(x.get("parameters").list()) {
+        if !s.budget.step() {
+            break;
+        }
         let p = s.follow(p);
         let (name, place) = (p.get("name").text().to_string(), p.get("in").text().to_string());
         if name.is_empty() && place != "body" || seen.contains(&(name.clone(), place.clone())) || !s.budget.field() {
             continue;
         }
-        seen.push((name.clone(), place.clone()));
+        seen.insert((name.clone(), place.clone()));
         let needed = p.get("required").is_true() || place == "path";
         if place == "body" {
             bodies.extend(s.whole("body", p.get("schema"), needed));
@@ -102,7 +105,7 @@ fn operation<'a>(s: &mut Schemas<'a>, root: &'a Node, path: &str, verb: &str, x:
             _ => p,
         };
         let mut f = s.field(&name, schema, needed, 0);
-        let about = brief(p.get("description").text());
+        let about = s.budget.say(p.get("description").text());
         if !about.is_empty() {
             f.about = about;
         }
@@ -113,11 +116,11 @@ fn operation<'a>(s: &mut Schemas<'a>, root: &'a Node, path: &str, verb: &str, x:
         let (own, rest): (Vec<_>, Vec<_>) = found.into_iter().partition(|f| f.0 == place);
         found = rest;
         if !own.is_empty() {
-            parts.push(Part { name: name.into(), way: to, about: String::new(), fields: own.into_iter().map(|f| f.1).collect() });
+            parts.push(Part { name: name.into(), way: to, about: String::new(), fields: own.into_iter().map(|f| f.1).collect(), forms: vec![], optional: false });
         }
     }
     if swagger && !bodies.is_empty() {
-        parts.push(Part { name: "Body".into(), way: to, about: kinds(op.get("consumes"), root.get("consumes")), fields: bodies });
+        parts.push(Part { name: "Body".into(), way: to, about: kinds(op.get("consumes"), root.get("consumes")), fields: bodies, forms: vec![], optional: false });
     }
     let body = s.follow(op.get("requestBody"));
     if body.is_map() {
@@ -125,9 +128,12 @@ fn operation<'a>(s: &mut Schemas<'a>, root: &'a Node, path: &str, verb: &str, x:
         parts.push(content(s, "Body".into(), to, body, needed));
     }
     for (code, r) in op.get("responses").map() {
+        if !s.budget.step() {
+            break;
+        }
         let r = s.follow(r);
         let mut part = if swagger {
-            Part { name: code.into(), way: from, about: brief(r.get("description").text()), fields: s.whole("body", r.get("schema"), true) }
+            Part { name: code.into(), way: from, about: s.budget.say(r.get("description").text()), fields: s.whole("body", r.get("schema"), true), forms: vec![], optional: false }
         } else {
             content(s, code.into(), from, r, true)
         };
@@ -139,7 +145,7 @@ fn operation<'a>(s: &mut Schemas<'a>, root: &'a Node, path: &str, verb: &str, x:
             let schema = if h.has("schema") { h.get("schema") } else { h };
             let mut f = s.field(name, schema, h.get("required").is_true(), 0);
             f.name = format!("{name} (header)");
-            f.about = brief(h.get("description").text());
+            f.about = s.budget.say(h.get("description").text());
             part.fields.push(f);
         }
         parts.push(part);
@@ -147,11 +153,16 @@ fn operation<'a>(s: &mut Schemas<'a>, root: &'a Node, path: &str, verb: &str, x:
     Item {
         verb: if hook { format!("calls back, {}", verb.to_uppercase()) } else { verb.to_uppercase() },
         name: path.into(),
-        summary: brief(if op.get("summary").text().is_empty() { op.get("operationId").text() } else { op.get("summary").text() }),
-        about: brief(op.get("description").text()),
+        summary: s.budget.say(if op.get("summary").text().is_empty() { op.get("operationId").text() } else { op.get("summary").text() }),
+        about: s.budget.say(op.get("description").text()),
         old: op.get("deprecated").is_true(),
         parts,
     }
+}
+
+/// Whether it's one thing as a whole, and not what's in it.
+fn is_body(l: &[Field]) -> bool {
+    matches!(l, [f] if f.name == "body")
 }
 
 fn kinds(own: &Node, all: &Node) -> String {
@@ -162,20 +173,22 @@ fn kinds(own: &Node, all: &Node) -> String {
 /// What's sent, in each of the ways it can be written. Most often all of them have the same in them, and then it's said once.
 fn content<'a>(s: &mut Schemas<'a>, name: String, way: Way, n: &'a Node, needed: bool) -> Part {
     let mut ways: Vec<(String, Vec<Field>)> = vec![];
+    let mut forms = vec![];
     for (mime, x) in n.get("content").map().take(20) {
+        let mime: String = mime.chars().take(100).collect();
         let fields = s.whole("body", x.get("schema"), needed);
         match ways.iter_mut().find(|w| w.1 == fields) {
             Some(w) => w.0 += &format!(", {mime}"),
-            None => ways.push((mime.into(), fields)),
+            None => ways.push((mime.clone(), fields)),
         }
+        forms.push(mime);
     }
-    let mut about = brief(n.get("description").text());
+    let mut about = s.budget.say(n.get("description").text());
     let several = ways.len() > 1;
     let mut fields = vec![];
     for (mime, own) in ways {
         if several {
-            let all = own.len() == 1 && own[0].name == "body";
-            if all {
+            if is_body(&own) {
                 fields.extend(own.into_iter().map(|f| Field { name: format!("body as {mime}"), ..f }));
             } else {
                 fields.push(Field { name: format!("body as {mime}"), kind: "object".into(), needed, inside: own, ..Default::default() });
@@ -187,5 +200,6 @@ fn content<'a>(s: &mut Schemas<'a>, name: String, way: Way, n: &'a Node, needed:
             fields = own;
         }
     }
-    Part { name, way, about, fields }
+    let optional = !needed && !several && !fields.is_empty() && !is_body(&fields);
+    Part { name, way, about, fields, forms, optional }
 }

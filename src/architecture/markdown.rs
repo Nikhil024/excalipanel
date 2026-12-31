@@ -233,7 +233,8 @@ fn link(c: &[char], at: usize) -> Option<(Range<usize>, String, usize)> {
         return None;
     }
     i += 2;
-    while c.get(i) == Some(&' ') {
+    // a line can end anywhere in there, which is a space once it's read
+    while matches!(c.get(i), Some(' ' | '\n')) {
         i += 1;
     }
     let mut address = String::new();
@@ -246,7 +247,7 @@ fn link(c: &[char], at: usize) -> Option<(Range<usize>, String, usize)> {
         i += 1;
     } else {
         let mut depth = 0;
-        while !matches!((c.get(i)?, depth), (' ', _) | (')', 0)) {
+        while !matches!((c.get(i)?, depth), (' ' | '\n', _) | (')', 0)) {
             match c[i] {
                 '(' => depth += 1,
                 ')' => depth -= 1,
@@ -424,10 +425,72 @@ pub fn plain(text: &str) -> String {
 
 /// The same text with something else in place of some links, by the text and the address of each.
 pub fn with_links(text: &str, other: &mut dyn FnMut(&str, &str) -> Option<String>) -> String {
+    links_in(text, false, other)
+}
+
+/// The same for a text that's only looked at as a text: what looks like a link in code isn't one.
+pub fn with_links_outside_code(text: &str, other: &mut dyn FnMut(&str, &str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut prose = String::new();
+    let mut fence: Option<String> = None;
+    // whether the line before was empty or code that's moved in, and whether there's a list that such a line would be a part of
+    let (mut free, mut listed) = (true, false);
+    for l in text.split_inclusive('\n') {
+        let t = l.trim_start_matches([' ', '\t', '>']).trim_end();
+        let mark: String = t.chars().next().filter(|c| matches!(c, '`' | '~')).map(|c| t.chars().take_while(|x| *x == c).collect()).unwrap_or_default();
+        let code = match &fence {
+            Some(f) => {
+                if mark.starts_with(f.as_str()) && mark.len() == t.len() {
+                    fence = None;
+                }
+                true
+            }
+            None if mark.len() >= 3 && !t[mark.len()..].contains('`') => {
+                fence = Some(mark);
+                true
+            }
+            None => free && !listed && indent(l) > 3 && !t.is_empty(),
+        };
+        if !t.is_empty() && !code {
+            listed = item(l.trim_end()).is_some() || listed && indent(l) > 0;
+        }
+        free = t.is_empty() || code && fence.is_none();
+        if code || t.is_empty() {
+            out += &links_in(&std::mem::take(&mut prose), true, other);
+            out += l;
+        } else {
+            prose += l;
+        }
+    }
+    out + &links_in(&prose, true, other)
+}
+
+fn links_in(text: &str, but_code: bool, other: &mut dyn FnMut(&str, &str) -> Option<String>) -> String {
     let c: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let (mut i, mut close) = (0, 0);
+    // marks of code that don't end again, so that it isn't looked for each time
+    let mut open: Vec<usize> = vec![];
     while i < c.len() {
+        if but_code && c[i] == '\\' {
+            out.extend(&c[i..c.len().min(i + 2)]);
+            i += 2;
+            continue;
+        }
+        if but_code && c[i] == '`' {
+            let n = run(&c, i);
+            let mut j = i + n;
+            while !open.contains(&n) && j < c.len() && !(c[j] == '`' && run(&c, j) == n) {
+                j += if c[j] == '`' { run(&c, j) } else { 1 };
+            }
+            let end = if j < c.len() && !open.contains(&n) { j + n } else { i + n };
+            if end == i + n {
+                open.push(n);
+            }
+            out.extend(&c[i..end]);
+            i = end;
+            continue;
+        }
         if c[i] == '['
             && may_close(&c, i, &mut close)
             && let Some((name, address, end)) = link(&c, i)

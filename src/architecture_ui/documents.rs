@@ -336,8 +336,9 @@ impl App {
 
     /// Whether a page takes what's dropped on it, and does so.
     pub(crate) fn take_dropped_here(&mut self, paths: &[std::path::PathBuf]) -> bool {
+        // then another project can still be opened like that, and nothing else is taken
         if self.view {
-            return self.page().is_some();
+            return false;
         }
         match self.page() {
             Some(super::Page::Documents) if self.architecture.documents.chosen.is_some() || self.architecture.writing.is_some() => self.attach_files(paths),
@@ -374,8 +375,7 @@ impl App {
         let Some(s) = self.session() else { return With::default() };
         let Some(d) = s.model().documents.get(document) else { return With::default() };
         let files = &s.project().files;
-        let picture = |id: &Id| -> Option<egui::TextureHandle> {
-            let f = files.get(id).filter(|f| is_picture(&f.mime_type))?;
+        let unpacked = |id: &Id, f: &FileData| -> Option<egui::TextureHandle> {
             if let Some(t) = self.architecture.pictures.borrow().get(id) {
                 return Some(t.clone());
             }
@@ -393,6 +393,14 @@ impl App {
             let t = ctx.load_texture(id, image, egui::TextureOptions::LINEAR);
             self.architecture.pictures.borrow_mut().insert(id.clone(), t.clone());
             Some(t)
+        };
+        let picture = |id: &Id| {
+            let f = files.get(id).filter(|f| is_picture(&f.mime_type) && !self.architecture.no_pictures.borrow().contains(id))?;
+            let t = unpacked(id, f);
+            if t.is_none() {
+                self.architecture.no_pictures.borrow_mut().insert(id.clone());
+            }
+            t
         };
         // only those that the text shows are unpacked
         let shown = |id: &Id| d.text.contains(id.as_str()) || self.architecture.writing.is_some();

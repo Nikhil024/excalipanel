@@ -96,7 +96,8 @@ impl App {
             let n = f.ticked.len();
             let go = ui.add_enabled_ui(n > 0, |ui| first_button(ui, &fill("arch.add_n_channels", "Add {n}", &[("n", &n.to_string())]), vec2(110.0, 28.0)).clicked()).inner;
             if go {
-                let c = taken(f.all.iter().filter(|x| f.ticked.contains(&x.channel.id)));
+                let all: Vec<Told> = f.all.iter().filter(|x| f.ticked.contains(&x.channel.id)).map(|x| x.as_of_now(&m)).collect();
+                let c = taken(&all);
                 keep = !self.carry_out(&format!("Add {n} channels from the model"), c);
                 if !keep {
                     self.turn_to(super::Page::Channels);

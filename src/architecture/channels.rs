@@ -24,6 +24,17 @@ impl Told {
     pub fn is_new(&self) -> bool {
         !self.known || self.new_producers + self.new_consumers > 0
     }
+
+    /// The same if the channel was changed since: what's new comes to those that it has by now.
+    pub fn as_of_now(&self, m: &Model) -> Told {
+        let mut t = self.clone();
+        if let Some(c) = m.channels.get(&t.channel.id).filter(|_| t.known) {
+            let with = |now: &[Id], all: &[Id], new: usize| now.iter().chain(all[all.len() - new..].iter().filter(|x| !now.contains(x))).cloned().collect::<Vec<_>>();
+            let (producers, consumers) = (with(&c.producers, &t.channel.producers, t.new_producers), with(&c.consumers, &t.channel.consumers, t.new_consumers));
+            t.channel = Channel { producers, consumers, ..Channel::clone(c) };
+        }
+        t
+    }
 }
 
 fn passes_on(o: &Object) -> bool {

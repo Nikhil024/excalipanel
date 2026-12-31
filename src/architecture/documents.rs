@@ -19,7 +19,13 @@ const PICTURES: [(&[u8], &str); 6] = [
 /// What a file is, going by what's in it, and only by its name for what does no harm. Anything else is only bytes.
 pub fn type_of(name: &str, bytes: &[u8]) -> &'static str {
     let picture = PICTURES.iter().find(|p| bytes.starts_with(p.0)).map(|p| p.1);
-    if let Some(p) = picture.filter(|p| *p != "image/webp" || bytes.get(8..12) == Some(b"WEBP")) {
+    // two letters can be the beginning of any text, so what follows them has to be right as well: how long the next part is, and three zeros
+    let is_one = |p: &str| match p {
+        "image/webp" => bytes.get(8..12) == Some(b"WEBP"),
+        "image/bmp" => matches!(bytes.get(14..18), Some([12 | 16 | 40 | 52 | 56 | 64 | 108 | 124, 0, 0, 0])),
+        _ => true,
+    };
+    if let Some(p) = picture.filter(|p| is_one(p)) {
         return p;
     }
     if bytes.starts_with(b"%PDF-") {
@@ -177,6 +183,11 @@ fn day_of(s: &str) -> Option<String> {
     chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().map(|d| d.format("%Y-%m-%d").to_string())
 }
 
+/// A part of a decision that says something about it, and not what it is.
+fn is_beside_it(head: &str) -> bool {
+    head.strip_prefix("decision").is_some_and(|r| ["driver", "maker", "date", "status"].iter().any(|w| r.trim_start_matches([' ', '-']).starts_with(w)))
+}
+
 /// Reads one page. A page is a decision if it's in a folder for these, or has what one has: a status, and what was decided.
 pub fn page(m: &Model, path: &str, text: &str) -> Page {
     let text = text.replace("\r\n", "\n");
@@ -188,8 +199,10 @@ pub fn page(m: &Model, path: &str, text: &str) -> Page {
     let stem = file.rsplit_once('.').map_or(file, |s| s.0);
     let mut lines = body.lines().skip_while(|l| l.trim().is_empty());
     let first = lines.next().and_then(|l| l.strip_prefix("# ")).map(|t| t.trim().trim_end_matches('#').trim().to_string());
-    // the first heading is the title, so it isn't in the text as well
-    let rest = if first.is_some() { lines.collect::<Vec<_>>().join("\n") } else { body.to_string() };
+    // the first heading is the title, so it isn't in the text as well, unless another one is said at the top
+    let above = plain_name(&word(&["title"]));
+    let is_title = first.as_ref().map(|f| plain_name(&markdown::plain(f))).is_some_and(|f| above.is_empty() || above.ends_with(&f) || f.ends_with(&above));
+    let rest = if is_title { lines.collect::<Vec<_>>().join("\n") } else { body.to_string() };
     let title = [word(&["title"]), first.map(|t| markdown::plain(&t)).unwrap_or_default(), stem.replace(['-', '_'], " ")].into_iter().find(|t| !t.trim().is_empty()).unwrap_or_else(|| "Untitled".into());
     let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).collect::<String>();
     // such as `12. Use Kafka`, or a file with a number at the beginning
@@ -198,9 +211,14 @@ pub fn page(m: &Model, path: &str, text: &str) -> Page {
     let folder = path.to_lowercase();
     let within = folder.rsplit_once('/').is_some_and(|(d, _)| d.split('/').any(|p| matches!(p, "adr" | "adrs" | "decisions" | "decision-records" | "architecture-decisions")));
     let (before, parts) = chapters(&rest);
-    let part = |names: &[&str]| parts.iter().find(|p| names.iter().any(|n| p.0.starts_with(n))).map(|p| p.1.trim().to_string()).unwrap_or_default();
+    // the first name counts most, and what's called exactly that comes before what only begins like it
+    let find = |names: &[&str]| names.iter().find_map(|n| parts.iter().position(|p| p.0 == *n).or_else(|| parts.iter().position(|p| p.0.starts_with(n) && !is_beside_it(&p.0))));
+    let at = |i: Option<usize>| i.map(|i| parts[i].1.trim().to_string()).unwrap_or_default();
+    let part = |names: &[&str]| at(find(names));
+    let is_status = |l: &str| Some(l.trim_start_matches(['*', '-', ' ', '_']).strip_prefix("Status")?.trim_start_matches(['*', ':', ' ', '_']).to_string());
+    let is_date = |l: &str| day_of(l.trim_start_matches(['*', '-', ' ', '_']).strip_prefix("Date")?.trim_start_matches(['*', ':', ' ', '_']));
     let status = [word(&["status"]), part(&["status"])].iter().find_map(|s| status_of(s)).or_else(|| {
-        before.lines().find_map(|l| status_of(l.trim_start_matches(['*', '-', ' ', '_']).strip_prefix("Status")?.trim_start_matches(['*', ':', ' ', '_'])))
+        before.lines().find_map(|l| status_of(&is_status(l)?))
     });
     let what = part(&["decision outcome", "decision"]);
     let is_decision = !what.is_empty() && status.is_some() || within && (number > 0 && !what.is_empty() || status.is_some());
@@ -219,15 +237,27 @@ pub fn page(m: &Model, path: &str, text: &str) -> Page {
     let kind = if is_decision { As::Decision } else { As::Document };
     let mut d = Decision::default();
     if is_decision {
-        let date = [word(&["date"]), part(&["date"])].iter().find_map(|s| day_of(s)).or_else(|| before.lines().find_map(|l| day_of(l.trim_start_matches(['*', '-', ' ', '_']).strip_prefix("Date")?.trim_start_matches(['*', ':', ' ', '_']))));
-        let context = [part(&["context", "problem"]), before.trim().to_string()].into_iter().find(|c| !c.is_empty()).unwrap_or_default();
-        // all else stays as it was, one after the other
-        let known = |n: &str| ["context", "problem", "decision", "status", "date"].iter().any(|k| n.starts_with(k)) && !n.starts_with("decision drivers");
-        let notes = parts.iter().filter(|p| !known(&p.0) && !p.1.trim().is_empty()).map(|(h, t)| {
+        let date = [word(&["date"]), part(&["date"])].iter().find_map(|s| day_of(s)).or_else(|| before.lines().find_map(is_date));
+        let context = find(&["context", "problem"]).filter(|i| !parts[*i].1.trim().is_empty());
+        // what's between the title and the first part says other things as well, such as who decided
+        let above = before.lines().filter(|l| is_status(l).is_none_or(|s| status_of(&s).is_none()) && is_date(l).is_none()).collect::<Vec<_>>().join("\n").trim().to_string();
+        let (context, above) = if context.is_some() { (at(context), above) } else { (before.trim().to_string(), String::new()) };
+        let gone = [find(&["context", "problem"]), find(&["decision outcome", "decision"])];
+        // all else stays as it was, one after the other. What was read of a part needn't be said again
+        let notes = parts.iter().enumerate().filter(|(i, _)| !gone.contains(&Some(*i))).filter_map(|(i, (h, t))| {
+            let is_read = |l: &str| match Some(i) {
+                i if i == find(&["status"]) => l.trim().trim_matches(['*', '_', '.', '`']).chars().all(char::is_alphabetic) && status_of(l).is_some(),
+                i if i == find(&["date"]) => l.trim().len() == 10 && day_of(l).is_some(),
+                _ => false,
+            };
+            let t = t.trim();
+            let (first, rest) = t.split_once('\n').unwrap_or((t, ""));
+            let t = if is_read(first) { rest.trim() } else { t };
             let mut h = h.chars();
             let head = h.next().map(|c| c.to_uppercase().chain(h).collect::<String>()).unwrap_or_default();
-            format!("## {head}\n\n{}", t.trim())
-        }).collect::<Vec<_>>().join("\n\n");
+            (!t.is_empty()).then(|| format!("## {head}\n\n{t}"))
+        });
+        let notes = Some(above).filter(|a| !a.is_empty()).into_iter().chain(notes).collect::<Vec<_>>().join("\n\n");
         d = Decision { number, title: title.clone(), status: status.unwrap_or_default(), context, decision: what, notes, date, ..Default::default() };
     }
     let same = plain_name(&title);
@@ -260,7 +290,7 @@ pub fn beside(path: &str, link: &str) -> Option<String> {
 /// The pictures of the folder that a page shows, by their paths.
 pub fn pictures_of(p: &Page) -> Vec<String> {
     let mut out = vec![];
-    markdown::with_links(&p.text, &mut |_, a| {
+    markdown::with_links_outside_code(&p.text, &mut |_, a| {
         let ending = a.rsplit_once('.').map(|e| e.1.to_lowercase()).unwrap_or_default();
         if matches!(ending.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg") && let Some(b) = beside(&p.path, a) && !out.contains(&b) {
             out.push(b);
@@ -295,7 +325,7 @@ pub fn taken(m: &Model, pages: &[&Page], pictures: &BTreeMap<String, Vec<u8>>, a
         let mut attachments = BTreeMap::new();
         let (mut loose, mut left) = (0, 0);
         let mut changed = |text: &str, files: &mut Vec<Arc<FileData>>, new_id: &mut dyn FnMut() -> Id| {
-            markdown::with_links(text, &mut |label, a| {
+            markdown::with_links_outside_code(text, &mut |label, a| {
                 let Some(to) = beside(&p.path, a) else {
                     // a path of whoever wrote it means nothing here
                     return links::is_local(a).then(|| { loose += 1; label.to_string() });
@@ -346,7 +376,7 @@ pub fn taken(m: &Model, pages: &[&Page], pictures: &BTreeMap<String, Vec<u8>>, a
                 }
                 // its own number, if that isn't another's
                 if d.number == 0 || !used.insert(d.number) {
-                    number = used.last().copied().unwrap_or(0).max(number) + 1;
+                    number = used.last().copied().unwrap_or(0).max(number).saturating_add(1);
                     used.insert(number);
                     d.number = number;
                 }
