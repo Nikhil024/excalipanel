@@ -195,6 +195,10 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "webhooks", "*", "secret"]) | ("POST", ["webhooks", "*", "secret"]) => Do("webhook.secret-changed"),
         ("POST", ["organizations", "*", "webhooks", "*", "events", "*", "resend"]) | ("POST", ["webhooks", "*", "events", "*", "resend"]) => Do("webhook.resent"),
 
+        ("GET", ["organizations", "*", "digests"]) | ("POST", ["organizations", "*", "digests", "preview" | "test"]) | ("PATCH", ["organizations", "*", "digests", "*"]) => Skip,
+        ("PUT", ["organizations", "*", "digests"]) => Do("digest.set"),
+        ("DELETE", ["organizations", "*", "digests", "*"]) => Do("digest.deleted"),
+
         ("GET", ["organizations", "*", "sso"]) => Look("sso.read"),
         ("PATCH", ["organizations", "*", "sso"]) => Do("sso.changed"),
         ("PUT", ["organizations", "*", "sso", "next"]) => Do("sso.prepared"),
@@ -235,6 +239,17 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["landscapes", "*", "threads" | "comments", ..]) => Do("comment.added"),
         ("PATCH", ["landscapes", "*", "threads" | "comments", ..]) => Do("comment.changed"),
         ("DELETE", ["landscapes", "*", "threads" | "comments", ..]) => Do("comment.deleted"),
+        ("POST", ["landscapes", "*", "releases"]) => Do("release.reported"),
+        ("PATCH", ["landscapes", "*", "releases", "*"]) => Do("release.changed"),
+        ("DELETE", ["landscapes", "*", "releases", "*"]) => Do("release.deleted"),
+        ("POST", ["landscapes", "*", "release-hooks"]) => Do("release-hook.created"),
+        ("PATCH", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.changed"),
+        ("DELETE", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.deleted"),
+        ("POST", ["landscapes", "*", "proposals" | "drafts", "*", "reviews"]) => Do("proposal.reviewed"),
+        ("PATCH", ["landscapes", "*", "proposals", "*"]) | ("PATCH", ["landscapes", "*", "drafts", "*", "review"]) | (_, ["landscapes", "*", "proposals", "*", "reviewers", "*"]) => Do("proposal.review-asked"),
+        ("PUT", ["landscapes", "*", "rules"]) => Do("landscape.rules-changed"),
+        // what somebody hears of is their own business
+        (_, ["landscapes", "*", "follows", ..]) => Skip,
         // it says who's asked about a text, and changes nothing
         ("POST", ["landscapes", "*", "connections", "*", "suggest-description"]) => Do("landscape.ai-asked"),
         ("GET", ["landscapes", "*", _, ..]) if api => Look("landscape.read"),
@@ -356,6 +371,11 @@ pub(crate) fn changed(t: &Connection, landscape: &str, user: Option<&str>, d: &D
         (n.actor, n.name) = (Some(u.into()), name);
     }
     (n.action, n.landscape) = ("landscape.changed", Some((landscape.into(), name.into())));
+    let around = request::now().and_then(|r| r.notes.lock().unwrap_or_else(|e| e.into_inner()).around.take());
+    if let Some(why) = around.filter(|_| r.is_some()) {
+        n.action = "landscape.changed-around-rules";
+        n.details.insert("reason".into(), why.into());
+    }
     n.details.insert("revision".into(), d.seq.into());
     let mut kinds: std::collections::BTreeMap<String, u64> = Default::default();
     d.changes.iter().for_each(|c| *kinds.entry(word(c.kind)).or_default() += 1);
@@ -514,6 +534,8 @@ fn called(t: &Connection, organization: &str, part: &str, id: &str) -> Result<Op
         "technologies" => ("technology", "SELECT name FROM technologies WHERE organization = ? AND id = ?"),
         "invitations" => ("invitation", "SELECT email FROM invitations WHERE organization = ? AND id = ?"),
         "requests" => ("person", "SELECT u.name FROM join_requests j JOIN users u ON u.id = j.user WHERE j.organization = ? AND j.id = ?"),
+        "releases" => ("release", "SELECT r.version FROM landscape_releases r JOIN landscapes l ON l.id = r.landscape WHERE l.organization = ? AND r.id = ?"),
+        "release-hooks" => ("webhook", "SELECT h.name FROM release_hooks h JOIN landscapes l ON l.id = h.landscape WHERE l.organization = ? AND h.id = ?"),
         "links" => ("link", "SELECT k.name FROM links k JOIN landscapes l ON l.id = k.landscape WHERE l.organization = ? AND k.id = ?"),
         _ => return Ok(None),
     };
@@ -522,9 +544,9 @@ fn called(t: &Connection, organization: &str, part: &str, id: &str) -> Result<Op
 
 /// What of a request says what was asked for. Only what's known to be harmless is taken.
 fn told(v: &Value) -> Map<String, Value> {
-    const PLAIN: [&str; 27] = [
+    const PLAIN: [&str; 33] = [
         "name", "role", "everywhere", "grants", "level", "days", "hours", "mode", "active", "events", "landscapes", "inside", "ends", "hosts", "accept", "settings", "emails", "to", "domain", "required",
-        "recovery", "rules", "write", "organization", "what", "source", "color",
+        "recovery", "rules", "write", "organization", "what", "source", "color", "version", "status", "verdict", "ready", "team", "rhythm",
     ];
     let Value::Object(m) = v else { return Map::new() };
     let mut out = Map::new();

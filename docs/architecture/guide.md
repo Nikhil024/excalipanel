@@ -142,6 +142,7 @@ The pages at the side show the whole model in several ways:
 | Objects, Connections | [Tables](inventory.md) |
 | Flows | All flows, what leads to them, and which have to be mended |
 | Environments | [What runs where](c4.md#what-runs-where), and what's missing in one of them |
+| Releases | [What was brought where and when](releases-and-reviews.md), what's live in each environment, and four numbers about how that goes |
 | Dependencies | What an object is connected with, also through what's inside it, and what goes through a queue or a topic. Click one to change what's known of it |
 | Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside. **Details** changes what's selected |
 | Health check | [How complete it is, and how right it's thought to be](comments.md#health-check) |
@@ -227,6 +228,7 @@ same one, and is still where it was on diagrams.
 - [Flows](flows.md): what happens on a diagram, step by step. They can [play by themselves](motion.md#flows)
 - [History, versions, proposals and decisions](history.md), and the [time-lapse](motion.md#time-lapse) of the versions
 - [Motion](motion.md): what moves on diagrams, and how to have less of it
+- [Releases](releases-and-reviews.md), and with a server reviews of proposals, tasks, following and a digest by mail
 - [Import and export](exchange.md)
 - [Shared landscapes](working-together.md), [comments and the health check](comments.md), [links for others](links.md), and [organizations](organizations.md): with a server of
   your own

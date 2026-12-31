@@ -5,6 +5,7 @@ use crate::orgs::{Caller, caller};
 use crate::policy::{self, Right, Role};
 use crate::store::Store;
 use crate::{Clock, new_id};
+use excalidraw_rs::architecture::review;
 use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, Request, joined, joined_whole};
 use excalidraw_rs::architecture::{ChangeSet, Id, Kind, Model, Project, Session, Showing, files_of};
 pub use excalidraw_rs::architecture::images_of;
@@ -52,6 +53,8 @@ struct Past {
 
 pub struct Live {
     session: Session,
+    /// What everybody sees of it, if there are proposals that only their makers do.
+    open: Option<Project>,
     pub seq: u64,
     past: VecDeque<Past>,
     tell: broadcast::Sender<Event>,
@@ -59,12 +62,20 @@ pub struct Live {
 }
 
 impl Live {
+    /// What everybody who may look at it sees. Whatever has to do with proposals that only somebody sees asks for `project_for`.
     pub fn project(&self) -> &Project {
-        self.session.project()
+        self.open.as_ref().unwrap_or(self.session.project())
+    }
+
+    /// The same with what's only for one of them.
+    pub fn project_for(&self, user: &str) -> Project {
+        let p = self.session.project();
+        review::seen_by(p, Some(user)).unwrap_or_else(|| p.clone())
     }
 
     fn remember(&mut self) {
         let p = self.session.project();
+        self.open = review::seen_by(p, None);
         let drafts = p.drafts.iter().map(|d| (d.id.clone(), d.model.clone())).collect();
         self.past.push_back(Past { seq: self.seq, model: p.model.clone(), drafts });
         if self.past.len() > PAST {
@@ -108,7 +119,7 @@ impl Hub {
             }
             // a large one takes a moment, which nobody else should wait for
             let (p, seq) = self.store.landscape(landscape)?;
-            let mut l = Live { session: Session::new(p), seq, past: VecDeque::new(), tell: broadcast::channel(512).0, used: (self.clock)() };
+            let mut l = Live { session: Session::new(p), open: None, seq, past: VecDeque::new(), tell: broadcast::channel(512).0, used: (self.clock)() };
             l.remember();
             let mut open = held(&self.open);
             if let Some(l) = open.get(landscape) {
@@ -156,15 +167,17 @@ impl Hub {
         let l = self.live(landscape)?;
         let (past, now, there) = {
             let l = held(&l);
-            (l.past.iter().find(|p| p.seq == seq).cloned(), l.seq, draft.is_some_and(|d| l.project().drafts.iter().any(|x| x.id == d)))
+            (l.past.iter().find(|p| p.seq == seq).cloned(), l.seq, draft.is_none_or(|d| l.project().drafts.iter().any(|x| x.id == d)))
         };
+        if !there {
+            return Err(Error::NotFound);
+        }
         let past = past.map_or_else(|| self.older(landscape, seq, now), Ok)?;
         let m = match draft {
             None => past.model,
             Some(d) => match past.drafts.into_iter().find(|x| x.0 == d) {
                 Some(x) => x.1,
-                None if there => return Err(Error::Conflict("The proposal wasn't there then.".into())),
-                None => return Err(Error::NotFound),
+                None => return Err(Error::Conflict("The proposal wasn't there then.".into())),
             },
         };
         Ok(f(&m))
@@ -200,9 +213,20 @@ impl Hub {
         let mut l = held(&l);
         let c = caller(&self.store.db(), landscape, user)?;
         if let Some(d) = self.store.done(landscape, &r.id)? {
-            return Ok(Arc::new(d));
+            return Ok(match review::told_to(&d, Some(user)) {
+                review::Told::Some(d) => Arc::from(d),
+                _ => Arc::new(d),
+            });
         }
         c.check(policy::needed(&r.deed))?;
+        // what only its maker sees isn't there for anybody else
+        let theirs = |d: &&excalidraw_rs::architecture::Draft| review::private_to(d).is_some_and(|u| u != user);
+        if r.deed.draft().is_some_and(|d| l.session.project().drafts.iter().filter(theirs).any(|x| x.id == *d)) {
+            return Err(Error::NotFound);
+        }
+        if matches!(r.deed, Deed::NewPrivateDraft { .. }) {
+            crate::keys::people_only(&self.store.db(), user, "Only people have proposals that nobody else sees.")?;
+        }
         if how == How::AsItIs && r.base != l.seq {
             return Err(Error::Behind);
         }
@@ -210,7 +234,8 @@ impl Hub {
             Deed::Change { .. } if r.base != l.seq && !l.past.iter().any(|p| p.seq == r.base) => Some(self.older(landscape, r.base, l.seq)?),
             _ => None,
         };
-        self.change(&mut l, landscape, Some(&c), &r.id, |l, time| {
+        self.change(&mut l, landscape, Some((&c, &r.deed)), &r.id, |l, time| {
+            l.session.user = c.user.clone();
             match &r.deed {
                 Deed::Change { draft, label, commands } if r.base != l.seq => {
                     let past = older.as_ref().or_else(|| l.past.iter().find(|p| p.seq == r.base)).ok_or(Error::Behind)?;
@@ -244,11 +269,12 @@ impl Hub {
     }
 
     /// Changes a landscape, keeps that, and tells it. If any of it goes wrong, nothing was changed.
-    fn change(&self, l: &mut Live, landscape: &str, by: Option<&Caller>, request: &str, f: impl FnOnce(&mut Live, i64) -> Result<()>) -> Result<Arc<Delta>> {
+    fn change(&self, l: &mut Live, landscape: &str, by: Option<(&Caller, &Deed)>, request: &str, f: impl FnOnce(&mut Live, i64) -> Result<()>) -> Result<Arc<Delta>> {
         let time = (self.clock)();
         l.used = time;
         let before = l.session.project().clone();
         let done = f(l, time).and_then(|()| {
+            let (by, deed) = by.unzip();
             let after = l.session.project();
             let mut d = Delta::between(&before, after);
             if d.is_empty() {
@@ -262,6 +288,9 @@ impl Hub {
                 policy::locks(&before.model, &after.model, &set, &c.teams)?;
             }
             self.has_images(landscape, &before, after)?;
+            if let Some((c, deed)) = by.zip(deed) {
+                crate::reviews::fits(&self.store.db(), landscape, c, deed, (&before, after), &d)?;
+            }
             (d.seq, d.request, d.time) = (l.seq + 1, request.into(), time);
             d.author = by.map(|c| c.name.clone()).unwrap_or_default();
             // rights can be taken away while this was worked out

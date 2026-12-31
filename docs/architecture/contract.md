@@ -1,7 +1,7 @@
 # Architecture projects
 
 What every part of the app can rely on. The types are in [`src/architecture`](../../src/architecture), the shape of
-the file is in [`schema-1.json`](schema-1.json) and, with all that came later, [`schema-2.json`](schema-2.json). An example is
+the file is in [`schema-1.json`](schema-1.json) and, with all that came later, [`schema-3.json`](schema-3.json). An example is
 [`two-views.excalipanel`](../../tests/data/architecture/two-views.excalipanel).
 `tests/architecture_contract.rs` keeps these and this page in step.
 
@@ -278,6 +278,7 @@ transaction can't add new ones: that's a `missing-reference`. What's in more tha
   write. The first save keeps the old file next to it as a backup.
 - **Schema 2** has `code`, `node`, `infrastructure` and `instance` as kinds, `landscape`, `code` and `deployment` as levels, `environments`, `subtype`, `of`,
   `count`, `environment`, `key` and `words`, and groups of landscape diagrams. Nothing of schema 1 changed, so there's no step between them
+- **Schema 3** has `releases`, a list beside the model. Nothing of schema 2 changed either
 - A project is written with the oldest schema that has all that's in it (`Project::schema`), with its versions and proposals. So files that use nothing new
   stay as they are and open in older apps, and those say of the others that they're from a newer version
 - Transactions, change sets and errors aren't stored, so they can get new values at any time. The journal is stored, and

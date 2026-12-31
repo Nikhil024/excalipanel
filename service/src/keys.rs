@@ -54,6 +54,8 @@ pub const ANSWERED: i64 = DAY;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Level {
+    /// Only tells what was brought where, and reads nothing else.
+    Report,
     Read,
     Write,
     /// Also the organization, its people and which landscapes there are, but never keys.
@@ -217,6 +219,9 @@ fn standing(db: &Connection, id: &str) -> Result<Option<Standing>> {
 /// The role that a key has in an organization. One for some landscapes only is never an admin of all of it.
 pub fn role(db: &Connection, organization: &str, id: &str) -> Result<Role> {
     let k = standing(db, id)?.filter(|k| k.organization == organization).ok_or(Error::NotFound)?;
+    if k.level == Level::Report {
+        return Err(Error::NotFound);
+    }
     crate::doors::fits(db, organization)?;
     let role = match k.level {
         Level::Admin if k.everywhere => Role::Admin,
@@ -239,6 +244,8 @@ pub fn caller(db: &Connection, landscape: &str, id: &str) -> Result<Caller> {
     }
     crate::doors::fits(db, &organization)?;
     let (role, access) = match k.level {
+        // whatever forgets to ask for this level by itself doesn't let it in. See `reporter`
+        Level::Report => return Err(Error::NotFound),
         Level::Read => (Role::Viewer, Access::View),
         Level::Write => (Role::Editor, Access::Edit),
         Level::Admin => (Role::Admin, Access::Edit),
@@ -252,6 +259,24 @@ pub fn caller(db: &Connection, landscape: &str, id: &str) -> Result<Caller> {
         (c.role, c.access, c.teams) = (c.role.min(p.role), c.access.min(p.access), p.teams);
     }
     Ok(c)
+}
+
+/// Whether a key may tell of what was brought where in a landscape: one that's only for that, or one that writes. Nothing if it's neither.
+pub fn reporter(db: &Connection, landscape: &str, id: &str) -> Result<()> {
+    let k = standing(db, id)?.ok_or(Error::NotFound)?;
+    if k.level != Level::Report {
+        return crate::orgs::caller(db, landscape, id)?.check(crate::policy::Right::Change);
+    }
+    let q = "SELECT organization, EXISTS (SELECT 1 FROM key_landscapes WHERE key = ?2 AND landscape = ?1) FROM landscapes WHERE id = ?1 AND deleted IS NULL";
+    let (organization, named): (Id, bool) = db.prepare_cached(q)?.query_row(params![landscape, id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.ok_or(Error::NotFound)?;
+    if organization != k.organization || !k.everywhere && !named {
+        return Err(Error::NotFound);
+    }
+    crate::doors::fits(db, &organization)?;
+    if crate::plans::is_over(db, &organization, crate::request::now().map_or(0, |r| r.time))? {
+        return Err(Error::NotAllowed(crate::plans::OVER.into()));
+    }
+    Ok(())
 }
 
 pub fn organization_of(db: &Connection, id: &str) -> Result<Option<Id>> {
@@ -319,7 +344,7 @@ impl Service {
             person_only(t, user)?;
             crate::orgs::role(t, organization, user)?;
             let s = settings_of(t, organization)?;
-            if s.assistants == "off" || n.level == Level::Admin || n.level == Level::Write && s.assistants != "write" {
+            if s.assistants == "off" || matches!(n.level, Level::Admin | Level::Report) || n.level == Level::Write && s.assistants != "write" {
                 return Err(Error::NotAllowed("The organization doesn't allow this for assistants.".into()));
             }
             for l in n.landscapes.iter().flatten() {

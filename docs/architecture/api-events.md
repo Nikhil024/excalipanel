@@ -38,9 +38,12 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: appli
 | `diagram`, `diagram-group`, `flow` | Yes | Yes | Yes | *Provisional* |
 | `tag`, `tag-group` | Yes | Yes | Yes | *Provisional* |
 | `domain`, `technology`, `version` | Yes | Yes | Yes | Not in its list |
+| `proposal` | Yes | Yes | Yes | Not in its list. `.changed` is told when how it stands with one is another: ready for review, approved, changes asked for, merged, closed. The model in it isn't in there, and one that only its maker sees isn't told of until it's shown |
+| `review` | Yes | | | Not in its list. What somebody said about a proposal, which stays as it was said |
+| `release` | Yes | Yes | Yes | Not in its list. [What was brought where](releases-and-reviews.md) |
 | Comments | No | No | No | They're between people, and can be for some of them only |
 | Teams | No | No | No | They belong to the organization, and are in landscapes as copies |
-| Decisions, proposals | No | No | No | They can be drafts. Once a proposal is taken over, what it changed is told |
+| Decisions | No | No | No | They can be drafts |
 | Landscapes themselves | No | No | No | Ask for the list |
 
 **Provisional** means that the names of these events are known, but not what's in them, when they're sent, how often, or in which order: the pages that say so

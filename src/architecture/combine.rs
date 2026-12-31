@@ -174,6 +174,7 @@ pub struct Prepared {
     pub unlocked: usize,
     pub versions: usize,
     pub drafts: usize,
+    pub releases: usize,
 }
 
 /// Gets a project ready for a server. Its history stays here, with who did what, and so do paths, mail addresses and keys.
@@ -232,10 +233,16 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
         drafts.push(super::Draft { base, model, author: String::new(), contributors: vec![], name, description, extra: Default::default(), ..d.clone() });
     }
     (told.teams, told.unlocked, told.versions, told.drafts) = (same, unlocked, versions.len(), drafts.len());
+    let mut releases = vec![];
+    for r in p.releases.iter().filter(|_| with_past) {
+        let (notes, url, version) = (text(&r.notes, &mut told), text(&r.url, &mut told), text(&r.version, &mut told));
+        releases.push(super::delivery::Release { notes, url: if url == r.url { url } else { String::new() }, version, author: String::new(), extra: Default::default(), ..r.clone() });
+    }
+    told.releases = releases.len();
     let models = std::iter::once(&model).chain(versions.iter().map(|v| &*v.model)).chain(drafts.iter().flat_map(|d| [&*d.base, &d.model]));
     let mut files = Files::default();
     models.for_each(|m| files.extend(files_of(m, &p.files)));
-    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, extra: Default::default() };
+    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, releases, extra: Default::default() };
     Ok((out, told))
 }
 
@@ -323,7 +330,7 @@ impl Project {
         let model = Model { landscape: Arc::new(landscape), ..empty };
         let model = tried(&model, &commands, time).expect("the ids are new");
         let files = files_of(&model, &self.files);
-        Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, extra: Map::new() }
+        Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, releases: vec![], extra: Map::new() }
     }
 
     /// The same along with its past, for an example that has one: with ids of its own everywhere, and as if its last change
@@ -348,7 +355,7 @@ impl Project {
 }
 
 /// The names of what's a time, in milliseconds.
-const TIMES: [&str; 3] = ["created", "updated", "time"];
+const TIMES: [&str; 5] = ["created", "updated", "time", "back", "committed"];
 
 /// Tells of everything that has a name in there.
 fn found<'a>(v: &'a Value, tell: &mut dyn FnMut(&'a str, &'a Value)) {

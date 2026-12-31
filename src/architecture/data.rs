@@ -41,6 +41,9 @@ pub struct Project {
     /// When versions are made by themselves, if they are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<super::Schedule>,
+    /// What was brought where, in no order. A server keeps them beside its landscapes, so there it's always empty.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub releases: Vec<super::delivery::Release>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

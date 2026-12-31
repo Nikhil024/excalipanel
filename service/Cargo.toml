@@ -36,7 +36,8 @@ rand = "0.10.5"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 roxmltree = "0.21.3"
 samael-crypto = { version = "0.1", default-features = false }
-jiff = { version = "1.1", default-features = false, features = ["std"] }
+# with all time zones in it, as a container often has none
+jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 # the same as SQLite, and can also encrypt all that it writes
 rusqlite = { version = "0.44", features = ["backup", "bundled-sqlcipher-vendored-openssl"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

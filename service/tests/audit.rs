@@ -233,7 +233,7 @@ fn nothing_that_can_be_asked_for_is_forgotten() {
             for m in ["get", "post", "put", "patch", "delete"].iter().filter(|m| line.contains(&format!("{m}("))) {
                 seen += 1;
                 // these say about themselves whether they're below /api
-                let whole = if ["/view", "/embed", "/viewer", "/health", "/sign-in", "/saml", "/oauth", "/.well-known", "/mcp", "/admin", "/v1"].iter().any(|p| path.starts_with(p)) { path.to_string() } else { format!("/api{path}") };
+                let whole = if ["/view", "/embed", "/viewer", "/health", "/sign-in", "/saml", "/oauth", "/.well-known", "/mcp", "/admin", "/v1", "/incoming", "/digest"].iter().any(|p| path.starts_with(p)) { path.to_string() } else { format!("/api{path}") };
                 assert_ne!(rule(&method(m), &whole), Rule::Do("other"), "{m} {path} in {}", f.display());
             }
         }

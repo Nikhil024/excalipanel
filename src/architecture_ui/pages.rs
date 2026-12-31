@@ -18,6 +18,8 @@ pub enum Page {
     Dependencies,
     Viewer,
     Environments,
+    /// What was brought where and when.
+    Releases,
     Flows,
     Tags,
     Technologies,
@@ -52,6 +54,7 @@ impl Page {
         Page::Dependencies,
         Page::Viewer,
         Page::Environments,
+        Page::Releases,
         Page::Tags,
         Page::Technologies,
         Page::Radar,
@@ -87,6 +90,7 @@ impl Page {
             Page::Comments => t("arch.comments", "Comments"),
             Page::Import => t("arch.import", "Import"),
             Page::Environments => t("arch.environments", "Environments"),
+            Page::Releases => t("arch.releases", "Releases"),
             Page::Told => t("arch.flow", "Flow"),
         }
     }
@@ -103,6 +107,7 @@ impl Page {
             Page::Dependencies => "O10 10 2.5 2.5 O3.5 4 1.5 1.5 O16.5 4 1.5 1.5 O10 17.5 1.5 1.5 M4.7 5 L8 8.2 M15.3 5 L12 8.2 M10 12.5 L10 16",
             Page::Viewer => icons::GRID,
             Page::Environments => super::environments::RUNS,
+            Page::Releases => super::delivery::RELEASES,
             Page::Told => super::told::SEQUENCE,
             Page::Flows => super::flows::FLOWS,
             Page::Radar => super::radar::RADAR,
@@ -180,6 +185,7 @@ impl App {
             Page::Viewer => self.viewer_page(ui),
             Page::Import => self.import_page(ui),
             Page::Environments => self.environments_page(ui),
+            Page::Releases => self.delivery_page(ui),
             Page::Told => self.told_page(ui),
             Page::Objects => self.objects_page(ui),
             Page::Connections => self.connections_page(ui),

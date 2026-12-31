@@ -6,14 +6,18 @@
 mod ai_settings;
 mod assist;
 mod autoplay;
+pub mod beside;
 mod c4;
 mod canvas;
 mod choose;
 mod connections;
 mod decisions;
+pub mod delivery;
+pub mod delivery_hooks;
 mod dependencies;
 mod diagrams;
 mod dialogs;
+pub mod digests;
 mod docs;
 mod drafts;
 mod edges;
@@ -21,6 +25,7 @@ mod everybody;
 pub mod film;
 mod environments;
 pub mod findings;
+pub mod following;
 mod filters;
 mod flow_index;
 mod flows;
@@ -47,6 +52,7 @@ pub mod radar;
 mod relation;
 mod relations;
 mod review;
+pub mod reviews;
 mod scores;
 mod search;
 mod shapes;
@@ -55,6 +61,7 @@ pub mod sharing;
 pub mod comments;
 mod table;
 mod tags;
+pub mod tasks;
 mod teams;
 mod technologies;
 mod templates;
@@ -227,6 +234,9 @@ pub struct Panels {
     pub radar: radar::RadarPage,
     pub ownership: ownership::OwnershipPage,
     pub findings: findings::FindingsPage,
+    pub delivery: delivery::DeliveryPage,
+    pub reviewing: reviews::Reviewing,
+    pub tasks: tasks::TaskList,
     pub lights: lights::Lights,
     /// The documentation that's being written.
     pub writing: Option<docs::Writing>,
@@ -739,6 +749,9 @@ impl App {
         let a = view::absorb(s.model(), &d, &v.shown, &self.ed.scene);
         if !a.wishes.is_empty() {
             return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
+        }
+        if self.only_proposals() && *s.showing() == crate::architecture::Showing::Current {
+            return Some("This landscape is only changed by proposals. The user can make one, and then this works on it".into());
         }
         if s.is_read_only() {
             return Some("A version is shown, which can only be looked at (read-only)".into());

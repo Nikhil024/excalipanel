@@ -29,6 +29,13 @@ pub enum ArchitectureDialog {
     /// Servers, and the landscapes that are shared there.
     Sharing(super::sharing::SharingDialog),
     Draft(super::DraftDialog),
+    /// What a shared landscape asks for before it's changed.
+    Rules(super::reviews::RulesDialog),
+    /// Why an admin gets around that, to merge a proposal or to change how things are now.
+    Around { reason: String, merge: Option<Id>, fresh: bool },
+    Release(Box<super::delivery::ReleaseDialog>),
+    ReleaseHook(Box<super::delivery_hooks::HookDialog>),
+    Digest(Box<super::digests::DigestDialog>),
     /// Somebody who's to come to the organization that has the landscape.
     Invite(super::Inviting),
     /// What becomes of the steps that a change harms.
@@ -187,6 +194,11 @@ impl App {
             ArchitectureDialog::History(d) => self.history_dialog(ui, d),
             ArchitectureDialog::Sharing(d) => self.sharing_dialog(ui, d),
             ArchitectureDialog::Draft(d) => self.draft_dialog(ui, d),
+            ArchitectureDialog::Rules(d) => self.rules_dialog(ui, d),
+            ArchitectureDialog::Around { reason, merge, fresh } => self.around_dialog(ui, reason, merge, fresh),
+            ArchitectureDialog::Release(d) => self.release_dialog(ui, d),
+            ArchitectureDialog::ReleaseHook(d) => self.release_hook_dialog(ui, d),
+            ArchitectureDialog::Digest(d) => self.digest_dialog(ui, d),
             ArchitectureDialog::Invite(d) => self.invite_dialog(ui, d),
             ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
             ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),

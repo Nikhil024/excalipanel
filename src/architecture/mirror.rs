@@ -22,6 +22,8 @@ pub struct Mirror {
     pub aside: Vec<Aside>,
     /// Whether whoever has this copy may change it.
     pub can_change: bool,
+    /// Whether how things are now is only changed by proposals, so that nobody finds that out from the server.
+    pub closed: bool,
     /// The teams they're in, for what's locked. Nothing if they're an admin, whom no lock is for.
     pub teams: Option<BTreeSet<Id>>,
 }
@@ -69,6 +71,8 @@ pub fn label_of(d: &Deed) -> String {
         Deed::DeleteVersion { .. } => "Delete a version".into(),
         Deed::Revert { .. } => "Go back to a version".into(),
         Deed::NewDraft { name, .. } => format!("Start the proposal {name}"),
+        Deed::NewPrivateDraft { name, .. } => format!("Start the proposal {name}"),
+        Deed::ShowDraft { .. } => "Show a proposal to others".into(),
         Deed::DescribeDraft { name, .. } => format!("Describe the proposal {name}"),
         Deed::ArchiveDraft { archived: true, .. } => "Archive a proposal".into(),
         Deed::ArchiveDraft { .. } => "Take up a proposal again".into(),
@@ -126,7 +130,7 @@ impl Session {
     /// A copy of a landscape on a server.
     pub fn mirrored(p: Project, seq: u64) -> Session {
         let mut s = Session::new(p.clone());
-        s.mirror = Some(Box::new(Mirror { base: p, seq, queue: vec![], sent: None, aside: vec![], can_change: false, teams: None }));
+        s.mirror = Some(Box::new(Mirror { base: p, seq, queue: vec![], sent: None, aside: vec![], can_change: false, closed: false, teams: None }));
         s
     }
 

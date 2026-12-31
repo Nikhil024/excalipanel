@@ -14,6 +14,7 @@ use axum::response::sse::{self, Sse};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use excalidraw_rs::architecture::review::{Told, told_to};
 use excalidraw_rs::architecture::shared::Request;
 use excalidraw_rs::architecture::{Id, Project, Scope};
 use excalidraw_rs::model::FileData;
@@ -93,6 +94,10 @@ pub fn router(s: App) -> Router {
         .merge(crate::pages::api_routes())
         .merge(crate::comments::routes())
         .merge(crate::links::routes())
+        .merge(crate::delivery::api_routes())
+        .merge(crate::reviews::routes())
+        .merge(crate::following::routes())
+        .merge(crate::digests::api_routes())
         .merge(crate::v1::routes())
         .fallback(async || Error::NotFound)
         .layer(DefaultBodyLimit::max(64 * MB))
@@ -105,6 +110,8 @@ pub fn router(s: App) -> Router {
         .merge(crate::pages::routes())
         .merge(crate::browser::routes())
         .merge(crate::sso::routes())
+        .merge(crate::delivery::routes())
+        .merge(crate::digests::routes())
         .merge(crate::doors::routes())
         .merge(crate::assistants::routes())
         .merge(crate::mcp::routes())
@@ -401,17 +408,21 @@ async fn delete_landscape(State(s): State<App>, method: Method, headers: HeaderM
 
 /// All of a landscape but for its images, and the number of its last change.
 async fn project(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>) -> Result<Response> {
-    on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
     apart(move || {
-        let (p, seq) = s.hub.look(&l, |x| (x.project().clone(), x.seq))?;
+        let (p, seq) = s.hub.look(&l, |x| (x.project_for(&me.user), x.seq))?;
         let project = String::from_utf8(store::to_json(&p)?).expect("JSON is text");
         let images = serde_json::to_string(&s.store.image_prints(&l)?.into_iter().map(|i| i.0).collect::<Vec<_>>())?;
         Ok(([(header::CONTENT_TYPE, "application/json")], format!("{{\"seq\":{seq},\"of\":\"{}\",\"images\":{images},\"project\":{project}}}", s.store.name()?)).into_response())
     }).await
 }
 
-async fn ask(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Json(r): Json<Request>) -> Result<Response> {
+/// `?reason=` is why an admin does it although the landscape is only changed by proposals.
+async fn ask(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<Asking>, Json(r): Json<Request>) -> Result<Response> {
     let (me, _) = on_landscape(&s, &headers, &method, &l, Right::Browse).await?;
+    if let (Some(why), Some(now)) = (q.get("reason"), request::now()) {
+        let _ = now.around.set(why.clone());
+    }
     let d = apart(move || s.hub.ask(&l, &me.user, &r)).await?;
     Ok(Json(&*d).into_response())
 }
@@ -565,6 +576,13 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         let _left = left;
         let change = |d: &excalidraw_rs::architecture::shared::Delta| sse::Event::default().event("change").id(d.seq.to_string()).data(serde_json::to_string(d).unwrap_or_default());
         let word = |w: &str| sse::Event::default().event(w).data("{}");
+        // what's only for somebody else isn't told, and what they see for the first time they get with all the rest
+        let for_me = |d: &excalidraw_rs::architecture::shared::Delta| match told_to(d, Some(&me.user)) {
+            Told::All => Some(change(d)),
+            Told::Some(d) => Some(change(&d)),
+            Told::Anew => None,
+        };
+        let missed = missed.filter(|l| l.iter().all(|d| told_to(d, Some(&me.user)) != Told::Anew));
         let Some(missed) = missed else {
             let _ = send.send(Ok(word("behind"))).await;
             return;
@@ -572,7 +590,8 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
         let mut at = after;
         for d in &missed {
             at = d.seq;
-            if send.send(Ok(change(d))).await.is_err() {
+            let Some(e) = for_me(d) else { return };
+            if send.send(Ok(e)).await.is_err() {
                 return;
             }
         }
@@ -635,7 +654,11 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
                     Ok(Event::Change(d)) if d.seq <= at => {}
                     Ok(Event::Change(d)) if d.seq == at + 1 => {
                         at = d.seq;
-                        if send.send(Ok(change(&d))).await.is_err() {
+                        let Some(e) = for_me(&d) else {
+                            let _ = send.send(Ok(word("behind"))).await;
+                            return;
+                        };
+                        if send.send(Ok(e)).await.is_err() {
                             return;
                         }
                     }
@@ -659,6 +682,7 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
 
 /// A landscape as a file of one's own, with its images.
 pub fn as_file(s: &Service, landscape: &str) -> Result<Project> {
-    let p = s.hub.look(landscape, |x| x.project().clone())?;
+    let mut p = s.hub.look(landscape, |x| x.project().clone())?;
+    crate::delivery::into_file(s, landscape, &mut p)?;
     with_images(&s.store, landscape, p)
 }

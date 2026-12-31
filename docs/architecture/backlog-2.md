@@ -74,13 +74,13 @@ in `service/tests/gaps.rs`:
 | A01 | [Kinds of relationships](insights.md#kinds-of-connections), such as calls, reads from, publishes to | done |
 | A02 | API contracts: OpenAPI, gRPC, GraphQL, AsyncAPI and MCP, with something to read them with, at the objects they're of | next |
 | A03 | Event channels with who produces and who consumes | next |
-| A04 | Environments and releases, what runs where, and the four numbers of DORA | next |
+| A04 | [Releases](releases-and-reviews.md#releases), what's live where, and [the four numbers of DORA](releases-and-reviews.md#the-four-numbers) | done: `service/tests/delivery.rs`, `tests/architecture_delivery.rs` |
 | A05 | [A technology radar](insights.md#the-radar-of-technologies), by use and by decision, and a check of what a project depends on | done |
 | A06 | [A map of who owns what](insights.md#who-owns-what), how much is owned, and what lies between teams | done |
 | A07 | [Findings](insights.md#findings): rings, single points of failure, too many connections, outsiders at a database, with limits that can be set and reasons to leave one | done |
 | A08 | Documents of their own with attachments, at objects. Links between all of these | next |
-| A09 | Proposals are reviewed: approved, or changes asked for, and nothing goes in without, if that's wanted | next |
-| A10 | Tasks from comments, following, and a digest by mail | next |
+| A09 | [Proposals are reviewed](releases-and-reviews.md#reviews-of-proposals): approved, or changes asked for, and [nothing goes in without](releases-and-reviews.md#only-by-proposals), if that's wanted | done: `service/tests/reviews.rs`, `tests/architecture_standing.rs` |
+| A10 | [Tasks from comments](releases-and-reviews.md#tasks), [following](releases-and-reviews.md#following), and [a digest by mail](releases-and-reviews.md#the-digest) | done: `service/tests/following.rs`, `service/tests/digests.rs` |
 | D01 | What the model says against what's in the code: a number, what's gone, what's new, over time | next |
 | D02 | Rules for the model and for code, with collections of these, checked by a program that CI can run | next |
 | D03 | The whole model as YAML to write by hand, in several files, with what's gone taken out | next |

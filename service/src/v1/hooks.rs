@@ -3,7 +3,7 @@
 use super::call::{Page, Paging};
 use super::{Answer, Call, Operation, op};
 use crate::error::{Error, Result, checked};
-use crate::hooks::{Delivery, Event, FAMILIES, HOW, HookFields, HookInfo, NewHook, Rotation, Which};
+use crate::hooks::{Delivery, Event, FAMILIES, HookFields, HookInfo, NewHook, Rotation, Which};
 use crate::keys::Level;
 use axum::http::Method;
 use base64::Engine;
@@ -49,12 +49,45 @@ struct Secret {
     secret: Option<String>,
 }
 
+/// A proposal, without the model in it.
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+struct ProposalRecord {
+    id: Id,
+    name: Option<String>,
+    description: Option<String>,
+    author: Option<String>,
+    contributors: Option<Vec<String>>,
+    /// Of the proposal, and not of the landscape.
+    revision: Option<u64>,
+    state: excalidraw_rs::architecture::review::ProposalState,
+    /// How many approvals count, and how many there have to be.
+    approvals: Option<usize>,
+    needed: Option<usize>,
+}
+
+/// Something that was said about a proposal.
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+struct ReviewRecord {
+    id: Id,
+    /// The id of the proposal, and what it's called.
+    proposal: Id,
+    name: String,
+    user: Id,
+    /// What they're called.
+    by: String,
+    verdict: excalidraw_rs::architecture::review::Verdict,
+    text: String,
+    /// Of the proposal that was looked at.
+    revision: u64,
+}
+
 /// What's sent, for the part of the description that's about it.
 pub(super) fn described(g: &mut SchemaGenerator) -> Value {
-    let of: [fn(&mut SchemaGenerator) -> Schema; 10] = [
+    let of: [fn(&mut SchemaGenerator) -> Schema; 13] = [
         |g| g.subschema_for::<Event<Object>>(), |g| g.subschema_for::<Event<Connection>>(), |g| g.subschema_for::<Event<Domain>>(), |g| g.subschema_for::<Event<Diagram>>(),
         |g| g.subschema_for::<Event<DiagramGroup>>(), |g| g.subschema_for::<Event<Flow>>(), |g| g.subschema_for::<Event<Tag>>(), |g| g.subschema_for::<Event<TagGroup>>(),
         |g| g.subschema_for::<Event<Technology>>(), |g| g.subschema_for::<Event<VersionRecord>>(),
+        |g| g.subschema_for::<Event<ProposalRecord>>(), |g| g.subschema_for::<Event<ReviewRecord>>(), |g| g.subschema_for::<Event<excalidraw_rs::architecture::delivery::Release>>(),
     ];
     let header = |name: &str, about: &str| json!({ "name": name, "in": "header", "required": true, "schema": { "type": "string" }, "description": about });
     FAMILIES.iter().zip(of).map(|(f, s)| {
@@ -120,6 +153,6 @@ pub fn operations() -> Vec<Operation> {
                 "webhook-events/on-tag-group",
             ])
             .needs(Level::Admin).gives::<Vec<Family>>()
-            .does(|_| Answer::json(FAMILIES.map(|f| Family { name: f.into(), events: HOW.iter().map(|h| format!("{f}.{h}")).collect() }))),
+            .does(|_| Answer::json(FAMILIES.map(|f| Family { name: f.into(), events: crate::hooks::happens(f).iter().map(|h| format!("{f}.{h}")).collect() }))),
     ]
 }

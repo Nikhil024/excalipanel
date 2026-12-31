@@ -8,11 +8,11 @@ use crate::orgs::{Caller, caller};
 use crate::policy::Right;
 use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use excalidraw_rs::architecture::talk::{Anchor, Category, Message, Thread, mentioned, with_names};
+use excalidraw_rs::architecture::talk::{Anchor, Category, Message, Task, Thread, mentioned, with_names};
 use excalidraw_rs::architecture::{Id, Model};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -86,6 +86,24 @@ pub struct Change {
     pub resolved: Option<bool>,
     /// What the first message says.
     pub text: Option<String>,
+    /// Makes a task of it, or null for none.
+    #[serde(default, deserialize_with = "there")]
+    pub task: Option<Option<NewTask>>,
+}
+
+/// Whose a task is, and until when.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct NewTask {
+    /// Somebody who may look at the landscape. Without it it's nobody's yet.
+    pub to: Option<Id>,
+    /// Such as 2027-01-31.
+    pub day: Option<String>,
+}
+
+/// Tells null from what isn't there at all.
+pub(crate) fn there<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> std::result::Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(d).map(Some)
 }
 
 fn said(text: &str) -> Result<String> {
@@ -107,7 +125,8 @@ fn about(m: &Model, a: &Anchor) -> Option<String> {
 }
 
 fn read(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Vec<Thread>> {
-    let q = "SELECT t.id, t.revision, t.anchor, t.about, t.category, t.pinned, t.resolved, u.name FROM threads t LEFT JOIN names u ON u.id = t.resolved_by
+    let q = "SELECT t.id, t.revision, t.anchor, t.about, t.category, t.pinned, t.resolved, u.name, k.user, COALESCE(w.name, ''), k.day, k.by FROM threads t LEFT JOIN names u ON u.id = t.resolved_by
+        LEFT JOIN tasks k ON k.thread = t.id LEFT JOIN names w ON w.id = k.user
         WHERE t.landscape = ?1 AND (?2 IS NULL OR t.id = ?2) ORDER BY t.created, t.id";
     let mut q = db.prepare_cached(q)?;
     let rows = q.query_map(params![landscape, only], |r| {
@@ -117,6 +136,10 @@ fn read(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Vec<Thre
             id: r.get(0)?, revision: r.get::<_, i64>(1)? as u64, anchor: serde_json::from_str(&anchor).unwrap_or_default(), about: r.get(3)?,
             category: serde_json::from_value(Value::String(category)).unwrap_or_default(), pinned: r.get(5)?, resolved: r.get(6)?, resolved_by: r.get(7)?,
             messages: vec![], people: BTreeMap::new(),
+            task: match r.get::<_, Option<Id>>(11)? {
+                Some(by) => Some(Task { to: r.get(8)?, name: r.get(9)?, day: r.get(10)?, by }),
+                None => None,
+            },
         })
     })?;
     let mut all: Vec<Thread> = rows.collect::<rusqlite::Result<_>>()?;
@@ -198,6 +221,8 @@ fn notify(t: &Connection, thread: &Thread, landscape: &str, (by, now): (&str, i6
 
 /// Takes back what waits to be sent to somebody about landscapes that they may not look at any more.
 pub(crate) fn take_back_mail(t: &Connection, organization: &str, user: &str) -> Result<()> {
+    // one of these can be about several, and the next one goes by what they may then
+    crate::mail::take_back(t, &format!("digest/{organization}/{user}/"))?;
     let keys = format!("comment/{organization}/{user}/");
     let mut q = t.prepare_cached("SELECT key FROM mail WHERE sent IS NULL AND substr(key, 1, length(?1)) = ?1")?;
     let all: Vec<String> = q.query_map([&keys], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -231,6 +256,32 @@ fn rewrite(t: &Connection, c: &Caller, landscape: &str, was: &Thread, id: &str, 
     notify(t, was, landscape, (&c.user, now), id, &new, "mention")
 }
 
+/// Makes a task of a comment, changes it, or has it be none.
+fn set_task(t: &Connection, landscape: &str, user: &str, was: &Thread, n: Option<&NewTask>, now: i64) -> Result<()> {
+    let given = |u: &str| crate::following::take_back(t, u, landscape, "task-given", &was.id);
+    let before = was.task.as_ref().and_then(|x| x.to.clone());
+    let Some(n) = n else {
+        t.execute("DELETE FROM tasks WHERE thread = ?", [&was.id])?;
+        return before.as_deref().map_or(Ok(()), given);
+    };
+    let day = n.day.as_deref().map(|d| excalidraw_rs::architecture::talk::day(d).ok_or_else(|| Error::Bad("The day is written as in 2027-01-31.".into()))).transpose()?;
+    if let Some(u) = &n.to
+        && before.as_ref() != Some(u)
+        && (hears(t, u)?.as_ref() != Some(u) || caller(t, landscape, u).is_err())
+    {
+        return Err(Error::Bad("Only somebody who may look at this landscape can have a task in it.".into()));
+    }
+    let q = "INSERT INTO tasks (thread, user, day, by, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (thread) DO UPDATE SET user = excluded.user, day = excluded.day";
+    t.execute(q, params![was.id, n.to, day, user, now])?;
+    if n.to != before {
+        before.as_deref().map_or(Ok(()), given)?;
+        let text = crate::following::plain(t, was.messages.first().map_or("", |m| m.text.as_str()))?;
+        let x = crate::following::Tidings { landscape, kind: "task-given", what: "task", item: &was.id, name: &was.about, text: &text };
+        crate::following::tell(t, &x, n.to.iter().cloned().collect(), Some(user), now)?;
+    }
+    Ok(())
+}
+
 fn touch(t: &Connection, id: &str) -> Result<()> {
     t.execute("UPDATE threads SET revision = revision + 1 WHERE id = ?", [id])?;
     Ok(())
@@ -255,10 +306,12 @@ impl Service {
 
     /// Looks at who asks and does it as one, then tells of it whoever has the landscape open, and those that it's about.
     fn with_thread(&self, landscape: &str, user: &str, id: &str, f: impl FnOnce(&Connection, &Caller) -> Result<Vec<Id>>) -> Result<Option<Thread>> {
+        let time = self.now();
         let (now, told) = self.store.all(|t| {
             let c = caller(t, landscape, user)?;
             c.check(Right::Comment)?;
-            let told = f(t, &c)?;
+            let mut told = f(t, &c)?;
+            told.extend(crate::following::just_told(t, landscape, time)?);
             Ok((read(t, landscape, Some(id))?.pop(), told))
         })?;
         let data = match &now {
@@ -331,8 +384,21 @@ impl Service {
                 c.may_settle(&was)?;
                 t.execute("UPDATE threads SET pinned = ? WHERE id = ?", params![p, id])?;
             }
+            if let Some(k) = &n.task {
+                c.may_settle(&was)?;
+                set_task(t, landscape, user, &was, k.as_ref(), now)?;
+            }
             match n.resolved {
                 Some(true) if was.resolved.is_none() => {
+                    if let Some(k) = &was.task {
+                        let text = crate::following::plain(t, was.messages.first().map_or("", |m| m.text.as_str()))?;
+                        let x = crate::following::Tidings { landscape, kind: "task-done", what: "task", item: id, name: &was.about, text: &text };
+                        // whoever began it hears that it's resolved already
+                        crate::following::tell(t, &x, Some(k.by.clone()).filter(|b| was.author() != Some(b)).into_iter().collect(), Some(user), now)?;
+                        if let Some(u) = &k.to {
+                            crate::following::take_back(t, u, landscape, "task-given", id)?;
+                        }
+                    }
                     t.execute("UPDATE threads SET resolved = ?, resolved_by = ? WHERE id = ?", params![now, user, id])?;
                     // once for each time that it's settled
                     told.extend(notify(t, &was, landscape, (user, now), &format!("{id} {now}"), &[], "resolved")?);
@@ -540,19 +606,42 @@ async fn take_back(State(s): State<App>, method: Method, headers: HeaderMap, Pat
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn inbox(State(s): State<App>, method: Method, headers: HeaderMap) -> Result<Json<Value>> {
+/// What's about comments, and with `?all=1` the rest too. Older apps only know the first, and don't ask for more.
+async fn inbox(State(s): State<App>, method: Method, headers: HeaderMap, Query(q): Query<crate::api::Asking>) -> Result<Json<Value>> {
     let me = crate::api::me(&s, &headers, &method).await?;
-    apart(move || Ok(Json(json!(s.inbox(&me.user)?)))).await
+    apart(move || {
+        let mut all: Vec<Value> = s.inbox(&me.user)?.into_iter().map(|n| json!(n)).collect();
+        if q.contains_key("all") {
+            all.extend(s.tidings(&me.user)?.into_iter().map(|n| json!(n)));
+            all.sort_by_key(|n| std::cmp::Reverse(n["time"].as_i64()));
+            all.truncate(500);
+        }
+        Ok(Json(all.into()))
+    }).await
 }
 
 #[derive(Deserialize)]
 struct Seen {
     #[serde(default)]
     thread: Option<Id>,
+    /// Something that isn't about a comment.
+    #[serde(default)]
+    tiding: Option<Id>,
+    /// Whether whoever asks was shown these at all, which older apps weren't.
+    #[serde(default)]
+    all: bool,
 }
 
 async fn seen(State(s): State<App>, method: Method, headers: HeaderMap, Json(n): Json<Seen>) -> Result<StatusCode> {
     let me = crate::api::me(&s, &headers, &method).await?;
-    apart(move || s.seen(&me.user, n.thread.as_deref())).await?;
+    apart(move || {
+        if n.tiding.is_none() {
+            s.seen(&me.user, n.thread.as_deref())?;
+        }
+        if n.all || n.tiding.is_some() {
+            s.seen_tidings(&me.user, n.tiding.as_deref().or(n.thread.as_deref()))?;
+        }
+        Ok(())
+    }).await?;
     Ok(StatusCode::NO_CONTENT)
 }

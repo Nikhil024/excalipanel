@@ -756,7 +756,15 @@ async function account() {
           me = await get('/me');
           say('Saved');
         } catch (e) { await render(); say(e.message); }
-      })),
+      }),
+      [['following', 'Write to me about what I follow', 'What others changed at what you follow, or at what your teams own.'], ['reviews', 'Write to me about proposals and reviews', 'When somebody asks you for a review, or says something about a proposal of yours.'],
+        ['tasks', 'Write to me about tasks', 'When you’re given one, on the day it’s due, and when one that you gave is done.']].map(([k, label, text]) => check(label, !!me.preferences.mails && me.preferences.mails[k] === true, text, async on => {
+        try {
+          await api('PATCH', '/me', { preferences: { ...me.preferences, mails: { ...me.preferences.mails, [k]: on } } });
+          me = await get('/me');
+          say('Saved');
+        } catch (e) { await render(); say(e.message); }
+      }))),
     me.organizations.some(o => o.settings && o.settings.recap) && section('Your year', check('Let me look back at my year', me.preferences.recap === true, 'Then how often you changed and looked at things in a year is kept with your name, for you only. Turn it off, and your name is gone from it.', async on => {
       try { await api('PATCH', '/me', { preferences: { ...me.preferences, recap: on } }); me = await get('/me'); say('Saved'); } catch (e) { await render(); say(e.message); }
     })),

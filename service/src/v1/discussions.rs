@@ -3,14 +3,14 @@
 
 use super::call::by_time;
 use super::{Answer, Call, Operation, op};
-use crate::comments::{Change, NewThread};
+use crate::comments::{Change, NewTask, NewThread, there};
 use crate::error::{Error, Result, checked};
 use crate::keys::Level;
 use crate::links::{ChangedLink, LinkInfo, NewLink, body};
 use crate::policy::Right;
 use crate::sql::{Connection, OptionalExtension};
 use axum::http::Method;
-use excalidraw_rs::architecture::talk::{Anchor, Category, Message, Thread};
+use excalidraw_rs::architecture::talk::{Anchor, Category, Message, Task, Thread};
 use excalidraw_rs::architecture::{Id, plain_name};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,9 @@ struct Comment {
     replies: usize,
     /// When somebody said something here last.
     last: i64,
+    /// Whose it is to do something about it, and until when. It's done once it's resolved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    task: Option<Task>,
 }
 
 /// What somebody said, and who.
@@ -130,13 +133,17 @@ struct NewComment {
 
 /// What to change. The text only by who wrote it, whether it's resolved by anybody, and the rest by who began it and by who may change the landscape.
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, default)]
 struct CommentFields {
     anchor: Option<Place>,
     category: Option<Category>,
     pinned: Option<bool>,
     resolved: Option<bool>,
     text: Option<String>,
+    /// Makes a task of it, or null for none.
+    #[serde(deserialize_with = "there")]
+    #[schemars(with = "Option<NewTask>")]
+    task: Option<Option<NewTask>>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
@@ -175,7 +182,7 @@ fn said(db: &Connection, t: &Thread, m: Message) -> Result<Said> {
 fn comment(c: &Call, t: Thread) -> Result<Comment> {
     let first = t.messages.first().cloned().ok_or(Error::NotFound)?;
     let (said, last, replies) = (said(&c.s.store.db(), &t, first)?, t.last(), t.messages.len() - 1);
-    Ok(Comment { id: t.id, revision: t.revision, anchor: t.anchor, about: t.about, category: t.category, pinned: t.pinned, resolved: t.resolved, resolved_by: t.resolved_by, said, replies, last })
+    Ok(Comment { id: t.id, revision: t.revision, anchor: t.anchor, about: t.about, category: t.category, pinned: t.pinned, resolved: t.resolved, resolved_by: t.resolved_by, said, replies, last, task: t.task })
 }
 
 /// An answer in a comment. The comment itself is none.
@@ -249,7 +256,7 @@ pub fn operations() -> Vec<Operation> {
                 }
                 let usual = |k: &str, v: Option<bool>| v.or(null(k).then_some(false));
                 let n = Change {
-                    anchor: n.anchor.map(Into::into), category: n.category.or(null("category").then(Category::default)), pinned: usual("pinned", n.pinned), resolved: usual("resolved", n.resolved), text: n.text,
+                    anchor: n.anchor.map(Into::into), category: n.category.or(null("category").then(Category::default)), pinned: usual("pinned", n.pinned), resolved: usual("resolved", n.resolved), text: n.text, task: n.task,
                 };
                 Answer::json(comment(c, c.s.change_thread(&l, &c.key.id, &t.id, &n)?)?)
             }),

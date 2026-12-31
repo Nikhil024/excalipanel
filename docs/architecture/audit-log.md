@@ -12,7 +12,7 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | | |
 |---|---|
 | `session` | `started`, with which device and how; `ended`; `refused`, with why, for single sign-on |
-| `landscape` | `opened`, `read` by a program or an assistant, `changed`, `created`, `deleted`, `copied`, `imported`, `exported`, `ai-asked` |
+| `landscape` | `opened`, `read` by a program or an assistant, `changed`, `created`, `deleted`, `copied`, `imported`, `exported`, `ai-asked`, `rules-changed`, and `changed-around-rules` with the reason that an admin gave |
 | `diagram` | `opened` |
 | `link` | `created`, `changed`, `revoked`, `address-changed`, `unlocked` with a password, `opened` |
 | `member`, `invitation`, `request`, `people` | `joined`, `changed` with what it was before, `removed`; `sent`, `accepted`, `withdrawn`; `made`, `settled`, `withdrawn`; `read` |
@@ -21,6 +21,9 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | `sso` | `prepared`, `tried`, `used`, `changed`, `certificates-changed`, `requirement-lifted` and the like |
 | `doors`, `bills` | Names and rules of [access](access.md), and what's done about [plans](operating.md#being-paid-for-it) |
 | `comment` | `added`, `changed`, `deleted`, without what was said |
+| `release`, `release-hook` | `reported`, `changed`, `deleted`, by whom or by which address; `created`, `changed`, `deleted` for the addresses themselves |
+| `proposal` | `reviewed`, with the verdict and without what was said; `review-asked` |
+| `digest` | `set`, `deleted` |
 | `audit` | Who read or exported this log, and where it's sent |
 
 - **A change of a landscape** is written together with the change. Either both are kept or neither is, and it has the revision that the landscape got. What it was exactly is in the history of the landscape

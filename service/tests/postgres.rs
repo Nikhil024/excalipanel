@@ -135,10 +135,14 @@ fn all_of_it_moves_there_and_back() {
         let s = opened(&config).unwrap();
         assert_eq!(counts(&s.store, &c.l, None).unwrap(), was);
         assert_eq!(s.hook_key(true).unwrap().unwrap(), secret, "webhooks are signed as before");
+        // that it's only changed by proposals came along too. It's put away for what's next, and back after it
+        let rule: (String, i64, i64, String, i64) = s.store.db().query_row("SELECT landscape, approvals, owners, by, changed FROM landscape_rules", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).unwrap();
+        s.store.db().execute("DELETE FROM landscape_rules", []).unwrap();
         c.s.serve(s);
         assert_eq!(c.cleo.get(&format!("/landscapes/{}/project", c.l)).status, 200);
         let x = c.ben.open(&c.l);
         x.does(rename(&x.id("Zoë's shop 📐 ?"), "Shop")).ok();
+        c.s.s.store.db().execute("INSERT INTO landscape_rules (landscape, approvals, owners, by, changed) VALUES (?, ?, ?, ?, ?)", params![rule.0, rule.1, rule.2, rule.3, rule.4]).unwrap();
         assert!(c.ann.get("/operations").status == 404 && !format!("{config:?}").contains("password"));
         // numbers that were given out aren't again, also if what had them is gone
         let next = |db: &Connection| -> i64 {

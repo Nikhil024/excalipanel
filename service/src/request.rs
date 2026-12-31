@@ -37,6 +37,8 @@ pub struct Request {
     pub me: OnceLock<Me>,
     pub program: OnceLock<Program>,
     pub guest: OnceLock<Guest>,
+    /// Why an admin does something although the landscape is only changed by proposals.
+    pub around: OnceLock<String>,
     pub notes: Mutex<Notes>,
 }
 
@@ -52,6 +54,8 @@ pub struct Notes {
     pub written: bool,
     /// Something else than usual, such as looking where one usually changes something.
     pub action: Option<&'static str>,
+    /// The rules of the landscape were got around, and why.
+    pub around: Option<String>,
     /// It was refused, although that isn't to be seen by the status of the answer.
     pub denied: bool,
 }

@@ -60,6 +60,8 @@ pub struct Line {
     ended: Arc<AtomicBool>,
     /// Something to try at once, instead of after a while.
     pub hurry: Arc<AtomicBool>,
+    /// Why an admin changes something that's only changed by proposals.
+    around: Arc<Mutex<Option<String>>>,
     /// What this window is called for others.
     pub at: Id,
 }
@@ -81,7 +83,13 @@ struct Shared {
     /// The database that the copy is of. One that was put back from a backup is another one.
     of: Mutex<String>,
     organization: Mutex<Id>,
+    around: Arc<Mutex<Option<String>>>,
     at: Id,
+}
+
+/// A text as it can stand in an address.
+fn in_address(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 impl Shared {
@@ -198,7 +206,7 @@ impl Shared {
     }
 
     async fn inbox(&self) -> Result<(), Trouble> {
-        self.say(Said::Other("inbox".into(), self.if_there("/inbox").await?));
+        self.say(Said::Other("inbox".into(), self.if_there("/inbox?all=1").await?));
         Ok(())
     }
 
@@ -213,7 +221,8 @@ impl Shared {
     async fn send(&self, o: &Out) -> Result<(), Trouble> {
         match o {
             Out::Request(r) => {
-                let done = self.account.ask("POST", &self.path("/requests"), Some(&serde_json::to_value(r).unwrap_or_default())).await;
+                let why = held(&self.around).as_ref().map(|w| format!("?reason={}", in_address(w))).unwrap_or_default();
+                let done = self.account.ask("POST", &self.path(&format!("/requests{why}")), Some(&serde_json::to_value(r).unwrap_or_default())).await;
                 match done {
                     // what came of it is told with all the others, in order
                     Ok(v) => {
@@ -348,13 +357,14 @@ impl Line {
         let (out, todo) = queue::<Out>();
         let (ended, hurry) = (Arc::<AtomicBool>::default(), Arc::<AtomicBool>::default());
         let at = crate::model::new_id();
-        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), ended: ended.clone(), hurry: hurry.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), organization: Mutex::default(), of: Mutex::new(of.into()), at: at.clone() });
+        let around = Arc::<Mutex<Option<String>>>::default();
+        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), ended: ended.clone(), hurry: hurry.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), organization: Mutex::default(), of: Mutex::new(of.into()), around: around.clone(), at: at.clone() });
         let (listening, telling) = (s.clone(), s.clone());
         let (places, moves) = queue();
         wire::begin(move || async move { keep_listening(&listening).await });
         wire::begin(move || async move { telling.keep_telling(&moves).await });
         wire::begin(move || async move { s.keep_sending(&todo).await });
-        Line { out, places, said, ended, hurry, at }
+        Line { out, places, said, ended, hurry, around, at }
     }
 
     pub fn next(&self) -> Option<Said> {
@@ -363,6 +373,11 @@ impl Line {
 
     pub fn request(&self, r: Request) {
         let _ = self.out.send(Out::Request(Box::new(r)));
+    }
+
+    /// Says why with each request from now on, or not any more.
+    pub fn around(&self, why: Option<String>) {
+        *held(&self.around) = why;
     }
 
     pub fn put_image(&self, f: Arc<FileData>) {

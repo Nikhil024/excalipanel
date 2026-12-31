@@ -11,7 +11,7 @@ with mouse and keyboard; the pictures are from the same runs. To make them again
 
 | Ticket | Shown by |
 |---|---|
-| F01 Contract | `architecture_contract`, [contract](contract.md), [schema 1](schema-1.json), [schema 2](schema-2.json) |
+| F01 Contract | `architecture_contract`, [contract](contract.md), [schema 1](schema-1.json), [schema 2](schema-2.json), [schema 3](schema-3.json) |
 | F02 Baseline for plain drawings | `plain_drawings`, [baseline](baseline.md) |
 | F03 Graph | `architecture_model`: cycles, missing parents, connections to nowhere, ids used twice, and a model without diagrams |
 | F04 Placements | `architecture_model`; `places_and_sizes_are_of_one_diagram` |

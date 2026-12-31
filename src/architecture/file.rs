@@ -8,7 +8,7 @@ use serde_json::Value;
 pub const TYPE: &str = "excalipanel";
 /// The newest version of the format this app reads. It writes the oldest one that has all that's in a project, so that older apps
 /// still open those that use nothing new.
-pub const SCHEMA: u64 = 2;
+pub const SCHEMA: u64 = 3;
 
 /// Why a text can't be opened as a project. Nothing was changed in any of these cases.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,7 +71,9 @@ impl Project {
     /// The same for all of it, with what's in versions and proposals.
     pub fn schema(&self) -> u64 {
         let models = std::iter::once(&self.model).chain(self.versions.iter().map(|v| &*v.model)).chain(self.drafts.iter().flat_map(|d| [&*d.base, &d.model]));
-        models.map(Model::schema).max().unwrap_or(1)
+        // releases came with the third
+        let least = if self.releases.is_empty() { 1 } else { 3 };
+        models.map(Model::schema).max().unwrap_or(1).max(least)
     }
 
     /// Reads a project. Whether its records fit together isn't checked here.

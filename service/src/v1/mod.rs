@@ -17,6 +17,8 @@ mod model;
 mod organizations;
 mod pictures;
 pub mod records;
+mod releases;
+mod reviews;
 
 pub use call::{Answer, At, Call, Page, Paging};
 pub use doc::{Fault, openapi};
@@ -84,6 +86,8 @@ pub struct Operation {
     pub beside: bool,
     /// Whether what's sent can have a password in it, so that nothing is kept from which it could be guessed.
     pub hides: bool,
+    /// Whether a key that only tells of releases can ask for it as well.
+    pub reports: bool,
     /// A header that's only for this, and what it's for.
     pub header: Option<(&'static str, &'static str)>,
     /// The names of what can be after `?`, once somebody asked.
@@ -101,7 +105,7 @@ pub fn op(method: Method, path: &'static str, id: &'static str, title: &'static 
     let looks = method == Method::GET;
     let (needs, meter) = if looks { (Level::Read, Meter::Read) } else { (Level::Write, Meter::Write) };
     let does: Does = Box::new(|_| Err(Error::Broken("nothing is done".into())));
-    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, beside: false, hides: false, header: None, queries: Default::default(), most: 4 << 20, does })
+    Describe(Operation { method, path, id, title, needs, meter, like: &[], query: None, body: None, gives: Gives::Nothing, paged: false, at: false, beside: false, hides: false, reports: false, header: None, queries: Default::default(), most: 4 << 20, does })
 }
 
 impl Describe {
@@ -163,6 +167,10 @@ impl Describe {
         self.0.hides = true;
         self
     }
+    pub fn reports(mut self) -> Self {
+        self.0.reports = true;
+        self
+    }
     pub fn header(mut self, name: &'static str, about: &'static str) -> Self {
         self.0.header = Some((name, about));
         self
@@ -173,11 +181,19 @@ impl Describe {
     }
 }
 
+impl Operation {
+    /// Whether a key that reaches so far can ask for this at all.
+    fn is_for(&self, l: Level) -> bool {
+        if l == Level::Report { self.reports } else { self.needs <= l }
+    }
+}
+
 /// All of them, by address.
 pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
     let all = [
         model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations(), hooks::operations(),
         diagrams::operations(), flows::operations(), jobs::operations(), findings::operations(),
+        releases::operations(), reviews::operations(),
     ];
     let mut all: Vec<Operation> = all.into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
@@ -265,7 +281,7 @@ async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<St
         }
     };
     // what a key can't do anyway only counts as having looked
-    let a = s.count(&key, if o.needs > key.level { Meter::Read } else { o.meter });
+    let a = s.count(&key, if !o.is_for(key.level) { Meter::Read } else { o.meter });
     let mut r = if a.fine {
         // not before it's known who sends it
         let body = match axum::body::to_bytes(body, o.most).await {
@@ -293,8 +309,9 @@ async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<St
 }
 
 async fn done(o: &'static Operation, mut c: Call) -> Result<Response> {
-    if o.needs > c.key.level {
+    if !o.is_for(c.key.level) {
         return Err(Error::NotAllowed(match c.key.level {
+            Level::Report => "This key only tells of releases.".into(),
             Level::Read => "This key can only read.".into(),
             _ => "This needs a key for admins.".into(),
         }));
