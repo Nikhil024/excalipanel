@@ -34,6 +34,7 @@ pub struct Inspector {
     /// Whether it's the connections of an object that are shown, and which of them.
     pub(super) connections: bool,
     pub(super) ways: super::ways::Ways,
+    pub(super) known_ways: Option<super::ways::Known>,
 }
 
 impl Inspector {
@@ -600,9 +601,10 @@ impl App {
             let key = egui::Id::unique(("label at", edge));
             let mut at = ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(v.label_at);
             ui.spacing_mut().slider_width = ui.available_width() - 12.0;
-            let slider = ui.add(egui::Slider::new(&mut at, 0.0..=1.0).show_value(false).step_by(0.05));
+            let slider = ui.add(egui::Slider::new(&mut at, 0.0..=1.0).show_value(false).step_by(0.05).clamping(egui::SliderClamping::Never));
             slider.widget_info(|| egui::WidgetInfo::slider(true, at, t("arch.label_position", "Place of the name")));
-            // one step for all of it, once it's let go
+            // one step for all of it, once it's let go. Where it is between two steps, it stays there until somebody moves it
+            at = at.clamp(0.0, 1.0);
             if slider.dragged() {
                 ui.data_mut(|d| d.insert_temp(key, at));
             } else {

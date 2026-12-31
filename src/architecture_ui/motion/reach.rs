@@ -44,22 +44,31 @@ pub fn color_of(steps: usize, dark: bool) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// How far away the parts of a diagram are. An object is as far as the closest of what's in it.
+/// How far away the parts of a diagram are. An object is as far as the closest of what's in it. What runs somewhere goes by what
+/// it is, so the dependencies of an instance are those of its app.
 fn levels(m: &Model, g: &Graph, d: &crate::architecture::Diagram, object: &str, side: Side) -> (HashMap<Id, usize>, usize) {
     let mut out: HashMap<Id, usize> = HashMap::new();
     let mut all: BTreeMap<Id, usize> = BTreeMap::new();
+    let of = |o: &str| m.objects.get(o).map(|o| &m.meant(o).id);
+    let Some(meant) = of(object) else { return (out, 0) };
     for forward in [true, false] {
         if matches!((side, forward), (Side::Needs, false) | (Side::Needed, true)) {
             continue;
         }
         let mut found = reach(m, g, object, forward);
-        for o in g.with_inside(object) {
+        if meant != object {
+            for (o, n) in reach(m, g, meant, forward) {
+                found.entry(o).and_modify(|x| *x = n.min(*x)).or_insert(n);
+            }
+        }
+        for o in g.with_inside(object).into_iter().chain(g.with_inside(meant)) {
             found.insert(o, 0);
         }
+        let steps = |o: &Id| found.get(o).or_else(|| found.get(of(o)?)).copied();
         for p in d.placements.values() {
-            let near = g.with_inside(&p.object).iter().filter_map(|o| found.get(o)).min().copied();
+            let near = g.with_inside(&p.object).iter().filter_map(steps).min();
             // what it's in isn't one it needs
-            if let Some(n) = near.filter(|n| *n > 0 || p.object == object || m.is_within(&p.object, object)) {
+            if let Some(n) = near.filter(|n| *n > 0 || p.object == object || m.is_within(&p.object, object) || of(&p.object) == Some(meant)) {
                 out.entry(p.id.clone()).and_modify(|o| *o = n.min(*o)).or_insert(n);
             }
         }
@@ -77,7 +86,7 @@ fn levels(m: &Model, g: &Graph, d: &crate::architecture::Diagram, object: &str, 
             all.entry(o).and_modify(|x| *x = n.min(*x)).or_insert(n);
         }
     }
-    let here: std::collections::HashSet<Id> = d.placements.values().flat_map(|p| g.with_inside(&p.object)).collect();
+    let here: std::collections::HashSet<Id> = d.placements.values().flat_map(|p| g.with_inside(&p.object)).flat_map(|o| [of(&o).cloned(), Some(o)]).flatten().collect();
     let elsewhere = all.iter().filter(|(o, n)| **n > 0 && !here.contains(*o)).count();
     (out, elsewhere)
 }

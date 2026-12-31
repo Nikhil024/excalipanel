@@ -10,6 +10,7 @@ mod support;
 use excalidraw_rs::architecture::shared::{self, Deed, Delta, Refusal, joined};
 use excalidraw_rs::architecture::*;
 use excalidraw_rs::model::Files;
+use egui_kittest::kittest::NodeT;
 use random::{Dice, anything};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1525,4 +1526,76 @@ fn a_node_can_be_renamed_beside_a_locked_system() {
     let set = s.run("Rename", None, vec![patch(Kind::Object, "door", json!({ "name": "Gate" })), patch(Kind::Object, "blue", json!({ "count": 12, "name": "Blue, with a name that is somewhat longer than all that is on it, and longer still" }))]).unwrap();
     let e = locks::locks(&before, s.model(), &set, &BTreeSet::new());
     assert!(e.is_ok(), "nothing of the system was changed: {e:?}");
+}
+
+/// Where things run, one connection may be drawn between several. The eye at the side is about all of them.
+#[test]
+fn the_eye_is_about_all_lines_of_a_connection() {
+    let s = shop();
+    let d = &s.model().diagrams["where"];
+    let lines = |d: &Diagram, c: &str| d.edges.values().filter(|e| e.connection == c).count();
+    let (c, n) = d.edges.values().map(|e| (e.connection.clone(), lines(d, &e.connection))).max_by_key(|x| x.1).unwrap();
+    assert!(n > 1, "one that's drawn several times");
+    let edge = d.edges.values().find(|e| e.connection == c).unwrap();
+    let (object, name) = (d.placements[&edge.from].object.clone(), s.model().connections[&c].name.clone());
+    let mut h = opened("eye", s.project()).unwrap();
+    h.state_mut().show_diagram("where");
+    h.run_steps(5);
+    assert!(h.state_mut().carry_out("Hide", vec![Command::Hide { diagram: "where".into(), edge: edge.id.clone() }]));
+    let place = d.placements.values().find(|p| p.object == object).unwrap().id.clone();
+    h.state_mut().point_out(&place);
+    h.run_steps(5);
+    let tab = h.query_all_by_label_contains("Connections (").next().expect("the tab at the side");
+    tab.click();
+    drop(tab);
+    h.run_steps(5);
+    let count = |h: &H| lines(&h.state().session().unwrap().model().diagrams["where"], &c);
+    let press = |h: &mut H, word: &str| {
+        let all: Vec<_> = h.query_all_by_label_contains(word).collect();
+        let one = all.iter().find(|n| n.accesskit_node().label().is_some_and(|l| l.contains(&name) && l.contains("this diagram")));
+        one.unwrap_or_else(|| panic!("no {word} for {name}")).click();
+        drop(all);
+        h.run_steps(5);
+    };
+    assert_eq!(count(&h), n - 1);
+    press(&mut h, "Take ");
+    assert_eq!(count(&h), 0, "all of them are off");
+    press(&mut h, "Show ");
+    assert_eq!(count(&h), n, "and on again, also the one that was off before");
+}
+
+/// A graphics card takes pictures up to a size, and a film's are no larger.
+#[test]
+fn a_film_goes_by_what_the_graphics_card_takes() {
+    let mut s = shop();
+    let moment = |s: &Session, n: usize| excalidraw_rs::architecture_ui::film::Moment { id: Some(format!("v{n}")), name: format!("V{n}"), notes: String::new(), author: String::new(), time: n as i64, model: Arc::new(s.model().clone()) };
+    let first = moment(&s, 0);
+    let big = s.model().diagrams["apps"].placements.values().next().unwrap().clone();
+    let (big, object) = (big.id, big.object);
+    s.run("Large", None, vec![patch(Kind::Diagram, "apps", json!({ "placements": { &big: { "width": 9000.0, "height": 200.0 } } })), patch(Kind::Object, &object, json!({ "name": "Large" }))]).unwrap();
+    let film = excalidraw_rs::architecture_ui::film::Film::new("Acme", &[first, moment(&s, 1)], &Default::default(), &Files::new()).unwrap();
+    for most in [256u32, 2048] {
+        let mut sprites = excalidraw_rs::architecture_ui::film::Sprites::new(Files::new());
+        sprites.most = most;
+        let mut paper = Largest(0);
+        for i in 0..12 {
+            film.draw(film.length * i as f64 / 12.0, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0)), &mut paper, &mut sprites, false);
+        }
+        assert!((1..=most).contains(&paper.0), "{} for {most}", paper.0);
+    }
+}
+
+/// Only notes how large the pictures are.
+struct Largest(u32);
+
+impl excalidraw_rs::architecture_ui::film::Paper for Largest {
+    fn dots(&self) -> f32 {
+        2.0
+    }
+    fn picture(&mut self, s: &std::rc::Rc<excalidraw_rs::architecture_ui::film::Sprite>, _: egui::Pos2, _: f32, _: f32) {
+        self.0 = self.0.max(s.region.w).max(s.region.h);
+    }
+    fn line(&mut self, _: &[egui::Pos2], _: f32, _: egui::Color32) {}
+    fn ring(&mut self, _: egui::Rect, _: f32, _: f32, _: egui::Color32) {}
+    fn area(&mut self, _: egui::Rect, _: f32, _: egui::Color32) {}
 }

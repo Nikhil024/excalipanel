@@ -468,7 +468,7 @@ impl App {
         if self.tool != crate::app::Tool::Select && !self.view {
             return false;
         }
-        let at = self.canvas.to_scene(p);
+        let at = self.where_it_goes(self.canvas.to_scene(p));
         let hit = self.ed.hit(at, 6.0 / self.canvas.zoom).or_else(|| {
             // also in the middle of an object without a colour
             let over = |e: &&std::sync::Arc<crate::model::Element>| {

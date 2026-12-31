@@ -167,22 +167,30 @@ impl Reader<'_> {
     }
 }
 
-/// Each value with the whole way to it: the names of its table, and then its own.
+/// Whether names are as long as somebody would write them. The one of a table is kept with each of its values, so a very long
+/// one would take far more room than the file.
+fn is_usual(k: &[String]) -> bool {
+    k.len() <= 20 && k.iter().map(String::len).sum::<usize>() <= 400
+}
+
+/// Each value with the whole way to it: the names of its table, and then its own. What has an endless name is left out.
 pub fn read(text: &str) -> Vec<(Vec<String>, Value)> {
     let mut r = Reader { s: text.as_bytes(), at: 0 };
     let mut out = vec![];
-    let mut table: Vec<String> = vec![];
+    let mut table: Option<Vec<String>> = Some(vec![]);
     loop {
         r.space();
         let Some(c) = r.peek() else { return out };
         if c == b'[' {
             r.at += if r.starts("[[") { 2 } else { 1 };
-            table = r.key().unwrap_or_default();
+            table = Some(r.key().unwrap_or_default()).filter(|k| is_usual(k));
         } else if let Some(k) = r.key()
             && r.peek() == Some(b'=')
         {
             r.at += 1;
-            if let Some(v) = r.value(0) {
+            if let Some(v) = r.value(0)
+                && let Some(table) = &table
+            {
                 out.push((table.iter().cloned().chain(k).collect(), v));
             }
         }
@@ -206,4 +214,7 @@ fn tables_and_lists_are_read() {
     let s = "[a]\nb = [{ c = \"d\\\"\" }, 'e', [1, 2]]\n[[f]]\ng = '''h'''\n";
     (0..=s.len()).for_each(|i| drop(read(&s[..i])));
     drop(read(&"a=[".repeat(5000)));
+    // of a table with an endless name only what's after it is there
+    assert_eq!(read(&format!("[{}x]\nb = 1\n[c]\nd = 2\n", "a.".repeat(5000))).len(), 1);
+    assert_eq!(read(&format!("[{}]\nb = 1\n", "a".repeat(5000))).len(), 0);
 }

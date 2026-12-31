@@ -1050,7 +1050,7 @@ impl App {
 
     fn press_select(&mut self, p: Pt, m: egui::Modifiers) {
         let from = self.ed.scene.elements.clone();
-        let target = self.target(p);
+        let target = self.target(self.where_it_goes(p));
         if self.line_editing().is_some() {
             let line = self.canvas.line.as_mut().expect("checked above");
             match &target {

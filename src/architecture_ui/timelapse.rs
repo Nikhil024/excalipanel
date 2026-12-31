@@ -307,6 +307,7 @@ impl App {
         if x.dark != self.prefs.dark {
             (x.dark, x.sprites) = (self.prefs.dark, Sprites::new(x.files.clone()));
         }
+        x.sprites.most = ctx.input(|i| i.max_texture_side) as u32;
         let still = self.motion() != Amount::Full;
         let mut open = self.dialog.is_some() || self.files.is_some() || x.keys(&ctx);
         x.go_on(&ctx, still);

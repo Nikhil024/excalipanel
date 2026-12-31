@@ -125,7 +125,7 @@ fn print(m: &Model, d: &crate::architecture::Diagram, part: &str) -> Option<Stri
     if let Some(p) = d.placements.get(part) {
         let o: &Object = m.objects.get(&p.object)?;
         let known = (names(Kind::Tag, &o.tags), names(Kind::Technology, &o.technologies), names(Kind::Team, &o.teams));
-        return Some(format!("{:?}", (&o.name, o.kind, o.external, o.status, &o.caption, &o.description, known)));
+        return Some(format!("{:?}", (&o.name, o.kind, &o.subtype, o.count, &m.meant(o).name, o.external, o.status, &o.caption, &o.description, known)));
     }
     let c: &Connection = m.connections.get(&d.edges.get(part)?.connection)?;
     Some(format!("{:?}", (&c.name, &c.from, &c.to, &c.via, c.direction, c.relation, c.status, &c.description, names(Kind::Tag, &c.tags), names(Kind::Technology, &c.technologies))))
@@ -416,6 +416,8 @@ pub struct Sprite {
     pub pixels: tiny_skia::Pixmap,
     pub region: PixelRect,
     pub scale: f64,
+    /// The scale that was wanted, which is larger if that's too large for one picture.
+    wanted: f64,
     /// What a screen has made of it.
     pub texture: std::cell::RefCell<Option<egui::TextureHandle>>,
 }
@@ -428,11 +430,13 @@ pub struct Sprites {
     images: Images,
     files: Files,
     round: u64,
+    /// How many dots a picture has at most to each side.
+    pub most: u32,
 }
 
 impl Sprites {
     pub fn new(files: Files) -> Sprites {
-        Sprites { files, ..Default::default() }
+        Sprites { files, most: 6000, ..Default::default() }
     }
 
     /// Lets go of what wasn't used for a while.
@@ -449,7 +453,7 @@ impl Sprites {
         let key = Arc::as_ptr(e) as usize;
         let round = self.round;
         if let Some(s) = self.all.get_mut(&key) {
-            let near = s.1.scale / scale;
+            let near = s.1.wanted / scale;
             if near == 1.0 || !still && (0.45..2.2).contains(&near) {
                 s.2 = round;
                 return Some(s.1.clone());
@@ -460,12 +464,14 @@ impl Sprites {
         if ink.is_empty() {
             return None;
         }
+        let (wanted, most) = (scale, self.most.clamp(16, 6000));
+        let scale = scale.min((most - 3) as f64 / ink.width().max(ink.height()));
         let (x, y) = ((ink.x1 * scale).floor() as i64 - 1, (ink.y1 * scale).floor() as i64 - 1);
         let (x2, y2) = ((ink.x2 * scale).ceil() as i64 + 1, (ink.y2 * scale).ceil() as i64 + 1);
-        let region = PixelRect { x, y, w: (x2 - x).clamp(1, 6000) as u32, h: (y2 - y).clamp(1, 6000) as u32 };
+        let region = PixelRect { x, y, w: (x2 - x).clamp(1, most as i64) as u32, h: (y2 - y).clamp(1, most as i64) as u32 };
         let cx = raster::Context { dark, canvas, files: &self.files, images: &self.images };
         let pixels = raster::render_element(e, &d, scale, region, hole, &cx)?;
-        let s = Rc::new(Sprite { pixels, region, scale, texture: Default::default() });
+        let s = Rc::new(Sprite { pixels, region, scale, wanted, texture: Default::default() });
         self.all.insert(key, (e.clone(), s.clone(), round));
         Some(s)
     }

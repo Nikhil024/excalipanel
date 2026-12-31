@@ -192,6 +192,24 @@ impl App {
         }
     }
 
+    /// If something is seen at a point that's still on its way, the same point of it where it belongs.
+    pub(crate) fn where_it_goes(&self, p: Pt) -> Pt {
+        let (stage, now) = (&self.architecture.motion.stage, self.canvas.time);
+        if !stage.is_moving() {
+            return p;
+        }
+        let hit = self.ed.hit(p, 6.0 / self.canvas.zoom);
+        for e in self.ed.elements().iter().rev() {
+            match stage.seen_at(&e.id, now) {
+                None if hit.as_ref() == Some(&e.id) => return p,
+                // lines are too thin to go by where they're about
+                Some([x, y, w, h]) if !e.has_points() && (x..x + w).contains(&p[0]) && (y..y + h).contains(&p[1]) => return sub(p, [x - e.x, y - e.y]),
+                _ => {}
+            }
+        }
+        p
+    }
+
     /// How much moves, for the preferences.
     pub(crate) fn motion_choice(&mut self, ui: &mut Ui) {
         ui.strong(t("arch.motion", "Motion"));
