@@ -35,7 +35,7 @@ const [address, mail, password, what, shots] = process.argv.slice(2);
     const landscapes = o ? (await api('GET', `/organizations/${o}/landscapes`)).json : [];
     const you = o ? (await api('GET', `/organizations/${o}/doors`)).json.you : {};
     const place = o ? (await api('GET', `/organizations/${o}/whereabouts`)).json : {};
-    console.log(JSON.stringify({ name: me.name, organizations: me.organizations.map((x) => x.name), landscapes: landscapes.map((l) => l.name), from: you.address, place: place.place, encrypted: !!place.encryption, others: (place.others || []).map((x) => x.who) }));
+    console.log(JSON.stringify({ name: me.name, organizations: me.organizations.map((x) => x.name), landscapes: landscapes.map((l) => l.name), from: you.address, place: place.place, encrypted: !!place.encryption, database: !!place.database, others: (place.others || []).map((x) => x.who) }));
     if (what === 'begin') {
       // the app itself in this browser, from the same image
       await p.goto(`${address}/edit/${landscapes[0].id}`);

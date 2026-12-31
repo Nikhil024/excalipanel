@@ -22,7 +22,14 @@ fresh() { mktemp ./.new.XXXXXXXX; }
 secret() { head -c 32 /dev/urandom | base64 | tr -d '/+=\n'; }
 compose() { docker compose "$@"; }
 up() { compose up -d --wait --wait-timeout 120 || { compose logs --no-color --tail 5 excalipanel dex caddy >&2; fail "It didn't start. The lines above say why."; }; }
-server() { compose run --rm --no-deps -T excalipanel excalipanel-server "$@"; }
+server() {
+  # it needs its database, also if all of it is stopped
+  if in_postgres; then compose up -d --wait --wait-timeout 120 postgres > /dev/null; fi
+  compose run --rm --no-deps -T excalipanel excalipanel-server "$@"
+}
+# whether the data is in Postgres, and the compose files for having it there
+in_postgres() { grep -q '^COMPOSE_FILE=.*compose\.postgres\.yaml' .env; }
+WITH_POSTGRES=compose.yaml:compose.postgres.yaml
 # what would mean something else in the files that it's put into
 plain() { case $1 in *[\'\"\\\`\$\|\#]*) fail "$1 has a quote or something else in it that can't be used here";; esac; }
 
@@ -124,11 +131,49 @@ encrypt)
   . ./.env
   [ -z "${KEY:-}" ] || fail "It's encrypted already."
   compose stop excalipanel
+  if in_postgres; then say "The data itself is in Postgres, and stays readable for whoever has this NAS. Backups are encrypted from now on."; fi
   [ -e key/excalipanel.key ] || compose run --rm --no-deps -T excalipanel excalipanel-server new-key /key/excalipanel.key
-  if [ -e data/server.db ]; then compose run --rm --no-deps -T -e EXCALIPANEL_KEY=file:/key/excalipanel.key excalipanel excalipanel-server encrypt; fi
+  if ! in_postgres && [ -e data/server.db ]; then compose run --rm --no-deps -T -e EXCALIPANEL_KEY=file:/key/excalipanel.key excalipanel excalipanel-server encrypt; fi
   say "KEY=file:/key/excalipanel.key" >> .env
   up
   say "Copy key/excalipanel.key to somewhere that isn't this NAS, now. Without it nobody can ever read your data again."
+  ;;
+postgres)
+  in_postgres && fail "The data is in Postgres already."
+  . ./.env
+  if [ -n "${KEY:-}" ]; then
+    say "Your data is encrypted now. In Postgres it won't be: only backups will, and whoever has this NAS can read the rest."
+    ask SURE "Move it anyway? yes or no" "no"
+    [ "$SURE" = yes ] || fail "Nothing was changed."
+  fi
+  [ ! -e postgres/data ] || [ -z "$(ls -A postgres/data)" ] || fail "There's something in postgres/data already. Put it somewhere else first."
+  mkdir -p backups postgres/data
+  server backup "/backups/before-postgres-$(date +%Y-%m-%d-%H%M%S).db" || fail "There has to be a backup first, and that didn't work. Nothing was changed."
+  word=$(secret)
+  new=$(fresh); say "$word" > "$new"; mv "$new" postgres/password
+  new=$(fresh); say "postgres://excalipanel:$word@postgres:5432/excalipanel?sslmode=disable" > "$new"; mv "$new" postgres/address
+  own postgres
+  back() { COMPOSE_FILE=$WITH_POSTGRES compose rm -sf postgres; rm -rf postgres; up; fail "$1 The server goes on with the file."; }
+  COMPOSE_FILE=$WITH_POSTGRES compose up -d --wait --wait-timeout 120 postgres || back "Postgres didn't start."
+  compose stop excalipanel
+  # it comes from the file, so there's no other database yet
+  COMPOSE_FILE=$WITH_POSTGRES compose run --rm --no-deps -T -e EXCALIPANEL_DATABASE= excalipanel excalipanel-server move --to file:/database/address || back "It couldn't be moved."
+  say "COMPOSE_FILE=$WITH_POSTGRES" >> .env
+  up
+  say "The data is in Postgres now, in the folder postgres. data/server.db is what it was before. Delete it once you're sure. ./excalipanel.sh file goes back."
+  ;;
+file)
+  in_postgres || fail "The data is in a file already."
+  mkdir -p backups
+  server backup "/backups/before-file-$(date +%Y-%m-%d-%H%M%S).db" || fail "There has to be a backup first, and that didn't work. Nothing was changed."
+  compose stop excalipanel
+  aside=$(date +%Y-%m-%d-%H%M%S)
+  for f in server.db server.db.key; do if [ -e "data/$f" ]; then mv "data/$f" "data/replaced-$aside.${f#server.}"; fi; done
+  server move --to /data/server.db || { up; fail "It couldn't be moved. The server goes on with Postgres."; }
+  compose rm -sf postgres
+  new=$(fresh); grep -v '^COMPOSE_FILE=' .env > "$new"; mv "$new" .env
+  up
+  say "The data is in data/server.db again. What's in the folder postgres is old now. Delete it once you're sure."
   ;;
 backup) mkdir -p backups; server backup "/backups/by-hand-$(date +%Y-%m-%d-%H%M%S).db" ;;
 rehearse) f=$(ls -t backups/*.db 2>/dev/null | head -n 1); [ -n "$f" ] || fail "There's no backup yet."; server rehearse "/$f" ;;
@@ -141,7 +186,7 @@ restore)
   server go-back "/$2" || { up; fail "It didn't work, and the server goes on with what it had."; }
   # one from before it was encrypted is encrypted now
   . ./.env
-  if [ -n "${KEY:-}" ] && [ ! -e "$2.key" ]; then server encrypt; fi
+  if [ -n "${KEY:-}" ] && [ ! -e "$2.key" ] && ! in_postgres; then server encrypt; fi
   up ;;
 update) compose pull --ignore-pull-failures; up; compose images ;;
 restart) compose restart excalipanel; up ;;
@@ -153,6 +198,8 @@ server) shift; server "$@" ;;
                 person      somebody else who can sign in, or a new password for somebody
                 remove <address>
                 encrypt     encrypts all data, with a key in the folder key
+                postgres    moves the data into Postgres, for whoever wants it there. The file is better for most at home
+                file        and back
                 backup      one more, besides that of each day
                 rehearse    gets everything back from the newest backup, only to see that it works
                 restore backups/<file>
