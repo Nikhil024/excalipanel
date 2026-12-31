@@ -203,7 +203,7 @@ pub struct Text {
 }
 
 impl Text {
-    fn new(key: &'static str, english: &'static str, values: &[(&'static str, String)]) -> Text {
+    pub(super) fn new(key: &'static str, english: &'static str, values: &[(&'static str, String)]) -> Text {
         Text { key, english, values: values.to_vec() }
     }
 
@@ -241,7 +241,7 @@ struct Line<'a> {
 }
 
 /// An object, what it's in, what that is in, and so on.
-type Chain<'a> = Vec<&'a Arc<Object>>;
+pub(super) type Chain<'a> = Vec<&'a Arc<Object>>;
 
 impl<'a> Line<'a> {
     fn outer(&self) -> (&'a Arc<Object>, &'a Arc<Object>) {
@@ -259,7 +259,7 @@ impl<'a> Line<'a> {
 }
 
 /// An object and what it's in, without the domain.
-fn chain<'a>(m: &'a Model, id: &str) -> Vec<&'a Arc<Object>> {
+pub(super) fn chain<'a>(m: &'a Model, id: &str) -> Vec<&'a Arc<Object>> {
     let mut out: Vec<&Arc<Object>> = vec![];
     let mut next = m.objects.get(id);
     while let Some(o) = next.filter(|o| o.kind != ObjectKind::Root && out.len() < 100) {
@@ -742,7 +742,7 @@ fn is_lettered(name: &str) -> bool {
 }
 
 /// What two chains don't have in common, or nothing if one is in the other.
-fn sides<'a>(mut a: Chain<'a>, mut b: Chain<'a>) -> Option<(Chain<'a>, Chain<'a>)> {
+pub(super) fn sides<'a>(mut a: Chain<'a>, mut b: Chain<'a>) -> Option<(Chain<'a>, Chain<'a>)> {
     while let (Some(x), Some(y)) = (a.last(), b.last()) {
         if x.id != y.id {
             break;
@@ -754,7 +754,7 @@ fn sides<'a>(mut a: Chain<'a>, mut b: Chain<'a>) -> Option<(Chain<'a>, Chain<'a>
 }
 
 /// Parts of a graph in which each leads to each other, of two or more (Tarjan, without calling itself).
-fn strong_parts(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
+pub(super) fn strong_parts(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
     const NEW: usize = usize::MAX;
     let n = next.len();
     let (mut index, mut low, mut on) = (vec![NEW; n], vec![0; n], vec![false; n]);
@@ -803,7 +803,7 @@ fn strong_parts(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
 
 /// The shortest ring in a part where each leads to each other, or nothing if it's only held together by connections that go both ways. One
 /// such connection is no ring by itself.
-fn shortest_ring(next: &[Vec<usize>], part: &[usize], lines: &HashMap<(usize, usize), Vec<usize>>) -> Option<Vec<usize>> {
+pub(super) fn shortest_ring(next: &[Vec<usize>], part: &[usize], lines: &HashMap<(usize, usize), Vec<usize>>) -> Option<Vec<usize>> {
     let inside: HashSet<usize> = part.iter().copied().collect();
     // whether going there and back is by the very same connection
     let same = |a: usize, b: usize| matches!((lines.get(&(a, b)), lines.get(&(b, a))), (Some(x), Some(y)) if x.len() == 1 && x == y);

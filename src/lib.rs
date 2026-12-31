@@ -37,6 +37,7 @@ pub mod export;
 pub mod export_window;
 pub mod hyperlink;
 pub mod files;
+pub mod folder;
 pub mod fill;
 pub mod font_window;
 pub mod fonts;

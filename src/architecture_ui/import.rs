@@ -261,6 +261,7 @@ impl App {
                         Action::New => (icons::PLUS, t("arch.new", "New")),
                         Action::Update => (icons::PENCIL, t("arch.changed_one", "Changed")),
                         Action::Keep => (icons::TICK, t("arch.as_it_was", "As it was")),
+                        Action::Gone => (icons::DELETE, t("arch.taken_out", "Taken out")),
                     };
                     let (at, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
                     let ink = if r.action == Action::Keep { ui.visuals().weak_text_color() } else { ui.visuals().text_color() };

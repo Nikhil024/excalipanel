@@ -278,10 +278,10 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
             lines.extend(b);
         } else if let Some((n, l)) = first_line(&b) {
             let word = l.split_whitespace().next().unwrap_or_default().to_string();
-            out.notes.push(Issue { message: format!("This is a `{word}` and not C4, so it's passed over. It can be drawn as shapes."), path: word, line: Some(n) });
+            out.notes.push(Issue { message: format!("This is a `{word}` and not C4, so it's passed over. It can be drawn as shapes."), path: word, line: Some(n), ..Default::default() });
         }
     }
-    let bad = |out: &mut C4, line: usize, what: &str, message: String| out.issues.push(Issue { path: what.into(), line: Some(line), message });
+    let bad = |out: &mut C4, line: usize, what: &str, message: String| out.issues.push(Issue { path: what.into(), line: Some(line), message, ..Default::default() });
     if lines.len() > MOST_LINES {
         bad(&mut out, MOST_LINES, "", format!("It has more than {MOST_LINES} lines."));
         return out;
@@ -411,7 +411,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
         }
         let word = word_of(l);
         if is_look(&word) || ["accTitle", "accDescr", "direction"].contains(&&*word) {
-            out.notes.push(Issue { path: word.clone(), line: Some(n), message: format!("`{word}` isn't read. How it looks is up to the diagram here.") });
+            out.notes.push(Issue { path: word.clone(), line: Some(n), message: format!("`{word}` isn't read. How it looks is up to the diagram here."), ..Default::default() });
             continue;
         }
         let counted = word == "RelIndex";
@@ -594,7 +594,7 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
             }
             Some(was) => {
                 // the first one counts where both say something
-                let mut note = |what: &str| out.notes.push(Issue { path: id.clone(), line: Some(n), message: format!("“{id}” has another {what} in line {}, so this one isn't read.", was.line) });
+                let mut note = |what: &str| out.notes.push(Issue { path: id.clone(), line: Some(n), message: format!("“{id}” has another {what} in line {}, so this one isn't read.", was.line), ..Default::default() });
                 for (a, b, what) in [(&was.text, &t.text, "description"), (&was.technology, &t.technology, "technology"), (&was.link, &t.link, "link")] {
                     if !a.is_empty() && !b.is_empty() && a != b {
                         note(what);

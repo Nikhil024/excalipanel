@@ -154,6 +154,7 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             one(&mut r.id);
             some(&mut r.default_domain);
             r.checks.remap(ids);
+            r.rules.values_mut().for_each(|r| r.remap(ids));
         }
         Record::Domain(r) => {
             let r = Arc::make_mut(r);
@@ -262,6 +263,28 @@ fn remap_steps(l: &mut [Step], ids: &HashMap<Id, Id>) {
     }
 }
 
+/// What has to be merged into one value to get another, as RFC 7396 says. An empty map if they're the same.
+pub fn merge_patch(from: &Value, to: &Value) -> Value {
+    let (Value::Object(a), Value::Object(b)) = (from, to) else { return if from == to { json!({}) } else { to.clone() } };
+    let mut out = Map::new();
+    for k in a.keys().filter(|k| !b.contains_key(*k)) {
+        out.insert(k.clone(), Value::Null);
+    }
+    for (k, v) in b {
+        match a.get(k) {
+            Some(x) if x == v => {}
+            Some(x) if x.is_object() && v.is_object() => drop(out.insert(k.clone(), merge_patch(x, v))),
+            _ => drop(out.insert(k.clone(), v.clone())),
+        }
+    }
+    Value::Object(out)
+}
+
+/// A record and all that goes if it's deleted.
+pub fn gone_with(m: &Model, r: &Record) -> Vec<(Kind, Id)> {
+    super::run::goes_with(m, r)
+}
+
 /// Lets go of what's no longer there. A record may still refer to it, but a new one can't.
 pub(super) fn sever(m: &Model, r: &mut Record) {
     match r {
@@ -335,7 +358,7 @@ pub fn clones(m: &Model, objects: &[Id], connections: &[Id], new_id: &mut dyn Fn
         // in the copy of a group rather than in the group, if that's copied as well
         let other = |g: &Id| ids.get(g).unwrap_or(g).clone();
         let (groups, group_parent) = (o.groups.iter().map(other).collect(), o.group_parent.as_ref().map(other));
-        let n = Object { id: other(&o.id), name, groups, group_parent, external_id: None, handles: vec![], labels: Default::default(), created: 0, updated: 0, ..Object::clone(o) };
+        let n = Object { id: other(&o.id), name, groups, group_parent, places: vec![], external_id: None, handles: vec![], labels: Default::default(), created: 0, updated: 0, ..Object::clone(o) };
         let n = Object { icon: n.icon.clone().filter(|i| m.technologies.contains_key(i)), ..n };
         out.push(Command::Put { record: Record::Object(Arc::new(n)) });
     }
