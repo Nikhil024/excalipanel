@@ -355,6 +355,11 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
             }
             continue;
         }
+        if let Some(e) = l.strip_prefix(ENVIRONMENT).and_then(|e| serde_json::from_str::<String>(e.trim()).ok())
+            && let Some(v) = views.last_mut().filter(|v| v.environment.is_some() && !e.trim().is_empty())
+        {
+            v.environment = Some(e);
+        }
         if l.is_empty() || l.starts_with("%%") {
             continue;
         }
@@ -660,10 +665,20 @@ pub fn read_c4(text: &str, known: &dyn Fn(&str) -> Option<ObjectKind>, known_joi
     out
 }
 
-/// The environment that the title of a deployment diagram names in brackets, as in "Shop (Staging)". Without any it's Live.
-fn environment_in(title: &str) -> String {
-    let named = title.trim().strip_suffix(')').and_then(|t| t.rsplit_once('(')).map(|t| t.1.trim());
-    named.filter(|n| !n.is_empty()).unwrap_or("Live").to_string()
+/// What a comment begins with that has the environment of a deployment diagram as a JSON text, for names that a title can't have.
+pub(super) const ENVIRONMENT: &str = "%% environment:";
+
+/// The environment that the title of a deployment diagram names in brackets, as in "Shop (Staging)". Without any it's Live. A name can
+/// have brackets itself, as in "Shop (Live (EU))".
+pub(super) fn environment_in(title: &str) -> String {
+    let mut open = 0;
+    let from = title.trim().strip_suffix(')').and_then(|t| {
+        t.char_indices().rev().find(|(_, c)| {
+            open += i32::from(*c == ')') - i32::from(*c == '(');
+            open < 0
+        }).map(|(i, _)| t[i + 1..].trim())
+    });
+    from.filter(|n| !n.is_empty()).unwrap_or("Live").to_string()
 }
 
 fn write_file(out: &mut C4, order: &[String], things: &BTreeMap<String, Thing>, relations: &[Rel]) {
