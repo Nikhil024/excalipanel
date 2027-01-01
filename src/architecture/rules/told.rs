@@ -1,12 +1,12 @@
 //! What was found, in the forms that people and other programs read: plain text, JSON, SARIF 2.1.0, annotations for GitHub and the code
 //! quality of GitLab.
 
-use super::{Outcome, State};
+use super::{Breach, Outcome, State};
 use crate::architecture::findings::Severity;
 use crate::architecture::{Id, Kind, Model};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// One thing that was found, whatever found it.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +36,7 @@ impl Item {
 
 /// What rules came to, for others. `files` says where objects are written down, if that's known.
 pub fn items(m: &Model, o: &Outcome, files: &dyn Fn(&Id) -> Option<(String, usize)>) -> Vec<Item> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
     o.breaches.iter().map(|b| {
         let rule = m.landscape.rules.get(&b.rule);
         let there = b.objects.first().and_then(files);
@@ -48,20 +49,31 @@ pub fn items(m: &Model, o: &Outcome, files: &dyn Fn(&Id) -> Option<(String, usiz
             file: b.file.clone().map(|(_, f, l)| (f, l)).or(there.map(|(f, l)| (f, Some(l)))),
             objects: b.objects.iter().map(|i| (i.clone(), m.name_of(Kind::Object, i))).collect(),
             key: {
-                // by names, as a model that's read from files has other ids each time
-                let mut key = b.key.replace(&b.rule, &check_name(m, &b.rule));
-                b.objects.iter().for_each(|o| key = key.replace(o.as_str(), &m.path_of(o)));
-                for c in b.connections.iter().filter_map(|c| m.connections.get(c)) {
-                    key = key.replace(&c.id, &format!("{} -> {}: {}", m.path_of(&c.from), m.path_of(&c.to), c.name));
-                }
-                if let Some((r, ..)) = b.file.as_ref().filter(|f| !f.0.is_empty()) {
-                    key = key.replace(r.as_str(), m.landscape.code.repositories.get(r).map_or("", |r| &r.name));
-                }
-                key
+                let key = named(m, b);
+                // two connections can say the same
+                let n = seen.entry(key.clone()).or_default();
+                *n += 1;
+                if *n > 1 { format!("{key} #{n}") } else { key }
             },
             left: b.except.as_ref().map(|e| e.reason.clone()),
         }
     }).collect()
+}
+
+/// The key of something by names, as a model that's read from files has other ids each time.
+fn named(m: &Model, b: &Breach) -> String {
+    let rest = b.key.strip_prefix(&format!("{}:", b.rule)).unwrap_or(&b.key);
+    let rest = if let Some((r, f, _)) = &b.file {
+        let more = rest.strip_prefix(&format!("{r}:{f}:")).unwrap_or(rest);
+        format!("{}:{f}:{more}", m.landscape.code.repositories.get(r).map_or("", |r| &r.name))
+    } else {
+        let one = |id: &str| {
+            let line = || m.connections.get(id).map(|c| format!("{} -> {}: {}", m.path_of(&c.from), m.path_of(&c.to), c.name));
+            m.objects.get(id).map(|o| m.path_of(&o.id)).or_else(line).or_else(|| m.technologies.get(id).map(|t| t.name.clone())).unwrap_or_else(|| id.into())
+        };
+        rest.split(':').map(one).collect::<Vec<_>>().join(":")
+    };
+    format!("{}:{rest}", check_name(m, &b.rule))
 }
 
 /// A word for a rule that other programs can keep: where it's from, or its name with nothing but letters in it.
@@ -125,7 +137,8 @@ fn address(path: &str) -> String {
 
 /// Lines that GitHub shows next to the code of a pull request.
 pub fn github(all: &[Item], model: &str) -> String {
-    let text = |s: &str| s.replace('%', "%25").replace('\r', "%0D").replace('\n', "%0A");
+    // what a terminal would take for more than a text has no place in a log either
+    let text = |s: &str| s.chars().filter(|c| !c.is_control() || matches!(c, '\r' | '\n')).collect::<String>().replace('%', "%25").replace('\r', "%0D").replace('\n', "%0A");
     let value = |s: &str| text(s).replace(':', "%3A").replace(',', "%2C");
     all.iter().filter(|i| i.left.is_none()).map(|i| {
         let word = match i.severity {

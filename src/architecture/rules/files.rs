@@ -40,7 +40,7 @@ struct One<'a> {
     rule: &'a Rule,
     files: Glob,
     what: Ready,
-    except: Vec<(Glob, &'a Except)>,
+    except: Vec<(&'a str, Glob, &'a Except)>,
     count: AtomicUsize,
 }
 
@@ -55,7 +55,7 @@ fn ready<'a>(id: &'a Id, rule: &'a Rule) -> Option<One<'a>> {
         }
         _ => return None,
     };
-    let except = rule.except.iter().filter_map(|(k, e)| Some((Glob::new(k).ok()?, e))).collect();
+    let except = rule.except.iter().filter_map(|(k, e)| Some((k.as_str(), Glob::new(k).ok()?, e))).collect();
     Some(One { id, rule, files: Glob::new(files).ok()?, what, except, count: AtomicUsize::new(0) })
 }
 
@@ -72,7 +72,7 @@ impl One<'_> {
         if self.count.fetch_add(1, Ordering::Relaxed) >= IN_ALL {
             return;
         }
-        let except = self.except.iter().find(|e| e.0.fits(file)).map(|e| e.1.clone());
+        let except = self.except.iter().find(|e| e.0 == file || e.1.fits(file)).map(|e| e.2.clone());
         let key = format!("{}:{repository}:{file}:{more}", self.id);
         out.push(Breach { rule: self.id.clone(), severity: self.rule.severity, key, text: t, objects: vec![], connections: vec![], file: Some((repository.clone(), file.into(), line)), except });
     }
@@ -94,8 +94,9 @@ impl One<'_> {
             Ready::Text { never, always } => {
                 if let Some(r) = never {
                     let lines = body.lines().enumerate().filter(|(_, l)| { let mut n = l.len().min(LONGEST); while !l.is_char_boundary(n) { n -= 1 } r.is_match(&l[..n]) });
-                    for (i, _) in lines.take(IN_ONE) {
-                        self.put(out, repository, file, Some(i + 1), &(i + 1).to_string(), text("arch.breach_never", "{file} has what mustn't be in it, as {like}", &[("file", file.into()), ("like", r.to_string())]));
+                    // known by which of several it is, as its line changes with all that's written above
+                    for (n, (i, _)) in lines.take(IN_ONE).enumerate() {
+                        self.put(out, repository, file, Some(i + 1), &(n + 1).to_string(), text("arch.breach_never", "{file} has what mustn't be in it, as {like}", &[("file", file.into()), ("like", r.to_string())]));
                     }
                 }
                 if let Some(r) = always.as_ref().filter(|r| !r.is_match(body) && !body.lines().any(|l| r.is_match(l))) {
@@ -164,6 +165,9 @@ pub fn check_code(m: &Model, sources: &[Source], read: &Read, stop: &AtomicBool)
                     return (l, left);
                 }
                 for f in &files[from..(from + 64).min(files.len())] {
+                    if stop.load(Ordering::Relaxed) {
+                        return (l, left);
+                    }
                     let asked: Vec<&One> = all.iter().filter(|o| o.files.fits(f)).filter(|o| !o.name(&mut l, &s.repository, f)).collect();
                     let asked: Vec<&One> = asked.into_iter().filter(|o| !matches!(o.what, Ready::Imports { .. }) || Lang::of(f).is_some()).collect();
                     if asked.is_empty() {

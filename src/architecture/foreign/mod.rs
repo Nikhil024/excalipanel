@@ -9,7 +9,7 @@ mod structurizr_out;
 
 pub use structurizr_out::structurizr;
 
-use super::c4_mermaid::{C4, Rel, Thing, write_file};
+use super::c4_mermaid::{C4, Rel, Thing, View, write_file};
 use super::hand::Shelf;
 use super::import::{Issue, MOST_ROWS};
 use super::{ObjectKind, Subtype, plain_name, technologies};
@@ -20,6 +20,9 @@ use std::io::Read;
 pub const MOST_FILES: usize = 2000;
 pub const MOST_IN_ALL: usize = 32 << 20;
 const MOST_IN_ONE: usize = 8 << 20;
+/// How much all views can show together, and how many things can be looked at to find out what's on them. A short file can ask for a lot.
+const MOST_SHOWN: usize = 500_000;
+const MOST_WORK: usize = 100_000_000;
 /// So many of the same are told by themselves before they're only counted.
 const TOLD: usize = 5;
 
@@ -150,6 +153,10 @@ struct Making {
     left: BTreeMap<String, usize>,
     /// The description of domains, by their names.
     domains: BTreeMap<String, String>,
+    shown: usize,
+    work: usize,
+    /// Whether there's more than can be taken over, which is said once.
+    full: bool,
 }
 
 impl Making {
@@ -183,17 +190,41 @@ impl Making {
         }
     }
 
+    /// Says that there's too much of something. Nothing is imported then.
+    fn too_much(&mut self, file: &str, line: usize, message: String) {
+        if !std::mem::replace(&mut self.full, true) {
+            self.wrong(file, line, message);
+        }
+    }
+
+    /// Notes that so many things are looked at for a view. Gives false once that's too much.
+    fn may_look(&mut self, file: &str, line: usize, n: usize) -> bool {
+        self.work = self.work.saturating_add(n);
+        if self.work > MOST_WORK {
+            self.too_much(file, line, "There are too many views of too much in it.".into());
+        }
+        !self.full
+    }
+
+    /// Adds a diagram, unless all of them together show too much.
+    fn show(&mut self, file: &str, line: usize, v: View) {
+        self.shown += v.objects.len() + v.connections.len();
+        if self.shown > MOST_SHOWN {
+            return self.too_much(file, line, format!("All views together show more than {MOST_SHOWN} things."));
+        }
+        self.out.views.push(v);
+    }
+
     /// Adds a connection. One without a name of its own is known by its ends, and by which of several between these it is.
-    fn join(&mut self, id: Option<String>, mut r: Rel, count: &mut HashMap<(String, String), usize>) -> String {
+    fn join(&mut self, id: Option<String>, mut r: Rel, count: &mut HashMap<(String, String), usize>) {
+        if self.relations.len() >= MOST_ROWS {
+            return self.too_much(&r.file, r.line, format!("There's more than {MOST_ROWS} connections in it."));
+        }
         let n = count.entry((r.from.clone(), r.to.clone())).or_default();
         *n += 1;
         let own = if *n == 1 { format!("{} -> {}", r.from, r.to) } else { format!("{} -> {} #{n}", r.from, r.to) };
         r.id = id.unwrap_or(own);
-        let id = r.id.clone();
-        if self.relations.len() < MOST_ROWS {
-            self.relations.push(r);
-        }
-        id
+        self.relations.push(r);
     }
 
     fn finished(mut self) -> C4 {

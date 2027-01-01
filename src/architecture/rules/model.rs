@@ -353,16 +353,15 @@ impl<'a> Looker<'a> {
     }
 
     fn rings(&self, p: &Picker, out: &mut Vec<Broken>) {
-        let mut number: HashMap<&str, usize> = HashMap::new();
-        let mut names: Vec<&Arc<Object>> = vec![];
+        let all: Vec<(usize, &Arc<Object>, &Arc<Object>)> = self.lines.iter().enumerate().flat_map(|(i, l)| l.ways().into_iter().filter_map(|(from, to)| Some((i, p.outermost(from)?, p.outermost(to)?))).collect::<Vec<_>>()).collect();
+        // by their names, so that of several rings that are as short it's the same one each time, whatever ids there are
+        let mut names: Vec<&Arc<Object>> = all.iter().flat_map(|l| [l.1, l.2]).collect();
+        names.sort_by_cached_key(|o| (self.name(&o.id), o.id.clone()));
+        names.dedup_by(|a, b| a.id == b.id);
+        let number: HashMap<&str, usize> = names.iter().enumerate().map(|(i, o)| (o.id.as_str(), i)).collect();
         let mut lines: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-        for (i, l) in self.lines.iter().enumerate() {
-            for (from, to) in l.ways() {
-                let (Some(a), Some(b)) = (p.outermost(from), p.outermost(to)) else { continue };
-                let mut of = |o: &'a Arc<Object>| *number.entry(o.id.as_str()).or_insert_with(|| { names.push(o); names.len() - 1 });
-                let ends = (of(a), of(b));
-                lines.entry(ends).or_default().push(i);
-            }
+        for (i, a, b) in all {
+            lines.entry((number[a.id.as_str()], number[b.id.as_str()])).or_default().push(i);
         }
         let mut next: Vec<Vec<usize>> = vec![vec![]; names.len()];
         let mut keys: Vec<&(usize, usize)> = lines.keys().collect();
@@ -376,7 +375,7 @@ impl<'a> Looker<'a> {
             let objects: Vec<Id> = ring.iter().map(|i| names[*i].id.clone()).collect();
             let mut way: Vec<String> = objects.iter().take(6).map(|o| self.name(o)).collect();
             way.push(if objects.len() > 6 { "…".into() } else { way[0].clone() });
-            let key = part.iter().map(|i| names[*i].id.as_str()).min().unwrap_or_default().to_string();
+            let key = part.iter().min().map(|i| names[*i].id.clone()).unwrap_or_default();
             out.push(Broken { key, text: text("arch.breach_ring_of", "These need each other in a ring: {way}", &[("way", way.join(" → "))]), objects, connections: connections.into_iter().collect() });
         }
     }

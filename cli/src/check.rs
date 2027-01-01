@@ -104,6 +104,9 @@ pub fn check(a: &Ask, around: &Around, l: &Loaded, g: &Graph, ink: &Ink, out: &m
         Some("never") => None,
         Some(f) => return Err(wrongly(format!("--fail-on is high, medium, low or never, and not {}.", line(f)))),
     };
+    if a.least.is_some() && a.rules && !a.code {
+        return Err(wrongly("--least is about the code, and --rules looks only at the rules."));
+    }
     let form = a.form.as_deref().unwrap_or(if a.json { "json" } else { "text" });
     if !["text", "json", "sarif", "github", "gitlab"].contains(&form) {
         return Err(wrongly(format!("There's no form {}. See excalipanel-cli help check.", line(form))));
@@ -111,15 +114,17 @@ pub fn check(a: &Ask, around: &Around, l: &Loaded, g: &Graph, ink: &Ink, out: &m
     let f = look(a, around, l, g)?;
     let m = &l.project.model;
     let number = f.against.as_ref().and_then(Against::number);
-    let few = a.least.filter(|n| number.is_some_and(|x| x < *n));
+    // if nobody could look, it isn't so much either. With nothing to look for there's nothing that's too low
+    let few = a.least.filter(|n| *n > 0 && (f.without.is_some() || number.is_some_and(|x| x < *n)));
     let bad = f.items.iter().filter(|i| i.left.is_none() && fail_on.is_some_and(|s| i.severity <= s)).count();
     let failed = bad > 0 || few.is_some();
     let text = match form {
         "sarif" => json_text(&sarif(&f.items, env!("CARGO_PKG_VERSION"), &l.name)),
         "github" => {
             let mut t = github(&f.items, &l.name);
-            if let (Some(n), Some(least)) = (number, few) {
-                t += &format!("::error title=The model and the code::{n} of 100 of the model is in the code, and {least} are wanted\n");
+            if let Some(least) = few {
+                let n = number.map_or("It isn't known how much".into(), |n| format!("{n} of 100"));
+                t += &format!("::error title=The model and the code::{n} of the model is in the code, and {least} are wanted\n");
             }
             t
         }
@@ -219,7 +224,8 @@ fn told_as_text(a: &Ask, m: &Model, f: &Found, ink: &Ink, failed: bool, few: Opt
         }
     }
     if let Some(n) = few {
-        out += &format!("{}\n", ink.bad(&format!("Less than {n} of 100 of the model is in the code.")));
+        let text = if f.without.is_some() { format!("It isn't known whether {n} of 100 of the model is in the code.") } else { format!("Less than {n} of 100 of the model is in the code.") };
+        out += &format!("{}\n", ink.bad(&text));
     }
     out += &format!("{}\n", if failed { ink.bad("Something has to be mended.") } else { ink.good("All is well.") });
     out

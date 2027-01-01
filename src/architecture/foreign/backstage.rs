@@ -306,8 +306,12 @@ fn connections(m: &mut Making, all: &[Entity], kinds: &HashMap<&str, &str>, mut 
     let mut count = HashMap::new();
     let mut seen: HashSet<(String, String, String)> = HashSet::new();
     for e in all.iter().filter(|e| kinds.contains_key(e.id.as_str())) {
+        // so many can provide and use the same that it's more than anybody can have
+        if m.full {
+            break;
+        }
         let mut join = |m: &mut Making, from: &str, to: &str, name: String, technology: &str, relation: Option<Relation>| {
-            if from != to && seen.insert((from.into(), to.into(), name.clone())) {
+            if !m.full && from != to && seen.insert((from.into(), to.into(), name.clone())) {
                 m.join(Some(format!("{from} -> {to}{}{name}", if name.is_empty() { "" } else { ": " })), Rel { from: from.into(), to: to.into(), name, technology: technology.into(), relation, line: e.line, file: e.file.clone(), ..Default::default() }, &mut count);
             }
         };

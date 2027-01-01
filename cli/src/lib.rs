@@ -253,7 +253,7 @@ pub fn run(args: &[String], around: &Around) -> Said {
     let clean = |s: &str| if key.len() < 8 { s.to_string() } else { s.replace(&key, "(the key)") };
     let (code, err) = match done {
         Ok(n) => (n, String::new()),
-        Err(Stop(n, e)) => (n, clean(&format!("Error: {e}"))),
+        Err(Stop(n, e)) => (n, clean(&told::text(&format!("Error: {e}")))),
     };
     Said { out: clean(&out), err, code }
 }
@@ -338,7 +338,8 @@ fn act(a: &Ask, around: &Around, key: &str, out: &mut String) -> Result<u8> {
             };
             let page = brief::page(&l.project, &g, &id, &Default::default()).ok_or_else(|| wrongly("There's nothing to tell of that."))?;
             let page = if a.json { json_text(&json!({ "object": id, "page": page })) } else { page };
-            put(a, around, &page, out)?;
+            // it has texts of the model in it, and is often read at a terminal
+            put(a, around, &if a.output.is_none() { told::text(&page) } else { page }, out)?;
             Ok(0)
         }
         "check" => check::check(a, around, &l, &g, &ink, out),
@@ -415,7 +416,7 @@ fn show(a: &Ask, p: &Project, g: &Graph, id: &str, ink: &Ink, out: &mut String) 
     let status = if o.status == Status::Live { String::new() } else { format!(", {}", json!(o.status).as_str().unwrap_or_default()) };
     let mut row = |k: &str, v: String| if !v.trim().is_empty() { *out += &format!("  {:<12} {}\n", ink.weak(k), v) };
     row("kind", format!("{}{sub}{status}{}", o.kind.word(), if o.external { ", external" } else { "" }));
-    row("id", o.id.clone());
+    row("id", line(&o.id));
     row("caption", line(&o.caption));
     row("owner", line(&brief::owner_names(m, o).join(", ")));
     row("made with", line(&o.technologies.iter().map(|t| m.name_of(Kind::Technology, t)).collect::<Vec<_>>().join(", ")));
@@ -481,7 +482,7 @@ fn inside(folder: &Path, around: &Around, s: &str) -> Option<String> {
 
 /// Files that were named, with those that come in for a `-`.
 fn files_of(l: &[String]) -> Result<Vec<String>> {
-    let mut out = vec![];
+    let mut out: Vec<String> = vec![];
     for f in l {
         if f == "-" {
             let mut s = String::new();
@@ -491,7 +492,32 @@ fn files_of(l: &[String]) -> Result<Vec<String>> {
             out.push(f.clone());
         }
     }
-    Ok(out)
+    Ok(out.into_iter().map(|f| unquoted(&f).unwrap_or(f)).collect())
+}
+
+/// A name that Git wrote in quotes, as it does with all that has more than plain letters in it: `"pr\303\274fung.ts"`.
+fn unquoted(s: &str) -> Option<String> {
+    let mut rest = s.strip_prefix('"')?.strip_suffix('"')?.bytes().peekable();
+    let mut out = vec![];
+    while let Some(b) = rest.next() {
+        if b != b'\\' {
+            out.push(b);
+            continue;
+        }
+        let digit = |b: u8| (b'0'..=b'7').contains(&b).then(|| u32::from(b - b'0'));
+        out.push(match rest.next()? {
+            b @ (b'"' | b'\\') => b,
+            b'a' => 7,
+            b'b' => 8,
+            b't' => b'\t',
+            b'n' => b'\n',
+            b'v' => 11,
+            b'f' => 12,
+            b'r' => b'\r',
+            b => u8::try_from(digit(b)? * 64 + digit(rest.next()?)? * 8 + digit(rest.next()?)?).ok()?,
+        });
+    }
+    String::from_utf8(out).ok()
 }
 
 fn belongs(a: &Ask, around: &Around, m: &Model, ink: &Ink, out: &mut String) -> Result<u8> {
@@ -532,7 +558,7 @@ fn why(a: &Ask, around: &Around, l: &Loaded, g: &Graph, ink: &Ink, out: &mut Str
         }));
         return Ok(0);
     }
-    *out += &format!("{}\n", ink.strong(&format!("{path}{}", at.map(|n| format!(":{n}")).unwrap_or_default())));
+    *out += &format!("{}\n", ink.strong(&format!("{}{}", line(&path), at.map(|n| format!(":{n}")).unwrap_or_default())));
     if w.objects.is_empty() {
         *out += "  Nothing in the model says that it's here.\n";
     }
@@ -541,7 +567,7 @@ fn why(a: &Ask, around: &Around, l: &Loaded, g: &Graph, ink: &Ink, out: &mut Str
         *out += &format!("  {}{}\n", line(&m.path_of(o)), if x.caption.is_empty() { String::new() } else { format!("  {}", ink.weak(&line(&x.caption))) });
     }
     if !w.objects.is_empty() {
-        *out += &ink.weak(&format!("  as {} says\n", if w.by.is_empty() { "the whole repository" } else { &w.by }));
+        *out += &ink.weak(&format!("  as {} says\n", if w.by.is_empty() { "the whole repository".into() } else { line(&w.by) }));
     }
     let mut part = |title: &str, l: Vec<String>| if !l.is_empty() {
         *out += &format!("\n{}\n", ink.strong(title));
@@ -555,6 +581,12 @@ fn why(a: &Ask, around: &Around, l: &Loaded, g: &Graph, ink: &Ink, out: &mut Str
 }
 
 // ------------------------------------------------------------------------------ CODEOWNERS
+
+/// Whether a file isn't where its name says, or only by a link.
+fn leads_out(folder: &Path, path: &Path) -> bool {
+    let Ok(way) = path.strip_prefix(folder) else { return true };
+    way.ancestors().filter(|w| !w.as_os_str().is_empty()).any(|w| std::fs::symlink_metadata(folder.join(w)).is_ok_and(|m| m.file_type().is_symlink()))
+}
 
 const USUAL: [&str; 4] = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS", ".gitlab/CODEOWNERS"];
 
@@ -581,6 +613,10 @@ fn owners(a: &Ask, around: &Around, m: &Model, out: &mut String) -> Result<u8> {
     }
     let now = if path.is_file() { std::fs::read_to_string(&path).map_err(|e| bad_file(format!("{} can't be read: {e}.", path.display())))? } else { String::new() };
     let then = with_block(&now, &made.block);
+    // the repository can be somebody else's, and a link in it can lead anywhere
+    if a.write && a.file.is_none() && leads_out(&p.folder, &path) {
+        return Err(bad_file(format!("{} is a link, or is in one, so it isn't written. Say with --file where it's to go.", path.display())));
+    }
     match (a.write, a.check) {
         (true, true) => Err(wrongly("It's either --write or --check.")),
         (_, true) if now == then => {
@@ -596,12 +632,12 @@ fn owners(a: &Ask, around: &Around, m: &Model, out: &mut String) -> Result<u8> {
             if let Some(d) = path.parent() {
                 std::fs::create_dir_all(d).map_err(|e| bad_file(format!("{} can't be made: {e}.", d.display())))?;
             }
-            std::fs::write(&path, then).map_err(|e| bad_file(format!("{} can't be written: {e}.", path.display())))?;
+            excalidraw_rs::app::write_file(&path, then.as_bytes()).map_err(|e| bad_file(format!("{} can't be written: {e}.", path.display())))?;
             *out += &if a.json { String::new() } else { format!("{} was written.\n{more}", path.display()) };
             Ok(0)
         }
         _ => {
-            *out += &made.block;
+            *out += &told::text(&made.block);
             *out += &more;
             Ok(0)
         }

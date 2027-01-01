@@ -104,11 +104,14 @@ pub fn look(root: &Path, stop: &AtomicBool) -> Result<Tree, String> {
     Ok(t)
 }
 
-/// Whether a file may well hold a password or a key, so that nothing reads it.
+/// Whether a file may well hold a password or a key, so that nothing reads it. Those of Git can have one in an address.
 pub fn is_secret(path: &str) -> bool {
+    if path.split('/').any(|p| p.eq_ignore_ascii_case(".git")) {
+        return true;
+    }
     let n = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     let sample = n.ends_with(".example") || n.ends_with(".sample") || n.ends_with(".template");
-    (n == ".env" || n.starts_with(".env.")) && !sample || n.starts_with("id_rsa") || n.starts_with("id_ed25519") || [".pem", ".key", ".p12", ".pfx", ".jks", ".kdbx"].iter().any(|e| n.ends_with(e))
+    (n == ".env" || n.starts_with(".env.")) && !sample || ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"].iter().any(|s| n.starts_with(s)) || [".pem", ".key", ".p12", ".pfx", ".jks", ".kdbx"].iter().any(|e| n.ends_with(e))
         || matches!(n.as_str(), ".npmrc" | ".pypirc" | ".netrc" | "credentials.json" | ".htpasswd")
 }
 
@@ -133,12 +136,10 @@ fn text_of(root: &Path, path: &str, most: u64) -> Result<String, &'static str> {
     if kind.len() > most {
         return Err("is too large");
     }
-    // a folder on the way can be a link since it was looked at
-    if !fs::canonicalize(&p).is_ok_and(|p| p.starts_with(&root)) {
-        return Err("is a link");
-    }
+    // a folder on the way can be a link since it was looked at. What's read is where it really is, which has no link in it
+    let real = fs::canonicalize(&p).ok().filter(|p| p.starts_with(&root)).ok_or("is a link")?;
     let mut b = vec![];
-    fs::File::open(&p).and_then(|f| f.take(most).read_to_end(&mut b)).map_err(|_| "can't be read")?;
+    fs::File::open(&real).and_then(|f| f.take(most).read_to_end(&mut b)).map_err(|_| "can't be read")?;
     if b[..b.len().min(8000)].contains(&0) {
         return Err("isn't text");
     }
@@ -271,11 +272,13 @@ mod tests {
         let d = Dir::new("text");
         d.put("a.txt", "ä");
         d.put(".env", "KEY=1");
+        d.put(".git/config", "[remote \"origin\"]\n\turl = https://ann:key@example.com/a/b\n");
         d.put(".env.example", "KEY=");
         fs::write(d.0.join("b.bin"), [1, 0, 2]).unwrap();
         fs::write(d.0.join("large"), vec![b'a'; MOST_BYTES as usize + 1]).unwrap();
         assert_eq!(text(&d.0, "a.txt").as_deref(), Ok("ä"));
         assert_eq!(text(&d.0, ".env"), Err("may hold a secret"));
+        assert_eq!(text(&d.0, ".git/config"), Err("may hold a secret"));
         assert_eq!(text(&d.0, ".env.example").as_deref(), Ok("KEY="));
         assert_eq!(text(&d.0, "b.bin"), Err("isn't text"));
         assert_eq!(text(&d.0, "large"), Err("is too large"));

@@ -537,6 +537,11 @@ pub fn write_file_with(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> std
     name.push(".tmp");
     let tmp = path.with_file_name(name);
     let mut file = std::fs::File::create(&tmp)?;
+    // who may read it stays as it was, before there's anything in it
+    #[cfg(unix)]
+    if let Ok(m) = std::fs::metadata(path) {
+        let _ = file.set_permissions(m.permissions());
+    }
     let filled = fill(&mut file);
     drop(file);
     filled.and_then(|()| std::fs::rename(&tmp, path)).inspect_err(|_| {
