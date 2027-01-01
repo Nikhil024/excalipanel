@@ -1,8 +1,9 @@
 //! The connection to one landscape: one that listens to what happens there, and one that sends, each on its own. The window never waits for
 //! either. Both go on trying for as long as the landscape is open.
 
+use super::listening::{End, Listens, Signs, held, keep_listening};
 use super::wire::{self, Queue, Sender, queue};
-use super::{Account, Asked, Info, Trouble, trouble};
+use super::{Account, Info, Trouble};
 use crate::architecture::shared::{Delta, Overlap, Request};
 use crate::architecture::{Id, Project, SCHEMA};
 use crate::model::FileData;
@@ -11,11 +12,6 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use web_time::Instant;
-
-/// The server says something each 20 seconds. If it doesn't for this long, the connection is only half there.
-const SILENCE: Duration = Duration::from_secs(50);
 
 #[derive(Debug)]
 pub enum Said {
@@ -57,7 +53,7 @@ pub struct Line {
     out: Sender<Out>,
     places: Sender<Value>,
     said: Receiver<Said>,
-    ended: Arc<AtomicBool>,
+    signs: Signs,
     /// Something to try at once, instead of after a while.
     pub hurry: Arc<AtomicBool>,
     /// Why an admin changes something that's only changed by proposals.
@@ -66,17 +62,12 @@ pub struct Line {
     pub at: Id,
 }
 
-fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 struct Shared {
     account: Account,
     landscape: Id,
     tell: std::sync::mpsc::Sender<Said>,
     ctx: Context,
-    ended: Arc<AtomicBool>,
-    hurry: Arc<AtomicBool>,
+    signs: Signs,
     seq: AtomicU64,
     /// Whether all of it is needed, and not only what's new.
     anew: AtomicBool,
@@ -99,15 +90,7 @@ impl Shared {
     }
 
     fn is_over(&self) -> bool {
-        self.ended.load(Ordering::Relaxed)
-    }
-
-    /// Waits longer and longer, but not if somebody is in a hurry.
-    async fn wait(&self, times: u32) {
-        let until = Instant::now() + Duration::from_millis(500 * 2u64.pow(times.min(6)));
-        while Instant::now() < until && !self.is_over() && !self.hurry.swap(false, Ordering::Relaxed) {
-            wire::rest(Duration::from_millis(50)).await;
-        }
+        self.signs.is_over()
     }
 
     fn path(&self, rest: &str) -> String {
@@ -117,68 +100,8 @@ impl Shared {
     async fn info(&self) -> Result<(), Trouble> {
         let v = self.account.ask("GET", &self.path(""), None).await?;
         let i: Info = serde_json::from_value(v).map_err(|_| Trouble::Away("The server gave an answer that makes no sense".into()))?;
-        *self.organization.lock().unwrap_or_else(|e| e.into_inner()) = i.organization.clone();
+        *held(&self.organization) = i.organization.clone();
         self.say(Said::Info(Box::new(i)));
-        Ok(())
-    }
-
-    /// Listens until something goes wrong, and tells what.
-    async fn listen(&self, heard: &Arc<Mutex<Instant>>) -> Result<(), Trouble> {
-        // first what's allowed now, as something may wait to be sent
-        self.info().await?;
-        if self.anew.load(Ordering::Relaxed) {
-            self.whole().await?;
-            self.anew.store(false, Ordering::Relaxed);
-        }
-        let url = format!("{}/api{}?reads={SCHEMA}&after={}&as={}&of={}", self.account.server, self.path("/events"), self.seq.load(Ordering::Relaxed), self.at, held(&self.of));
-        let away = |e: String| Trouble::Away(format!("The server can't be reached: {e}"));
-        let mut lines = match wire::listen(&Asked { account: &self.account, method: "GET", url, body: None }).await.map_err(away)? {
-            Ok(l) => l,
-            Err((status, said)) => return Err(trouble(status, &said)),
-        };
-        let (mut name, mut data) = (String::new(), String::new());
-        while let Some(line) = lines.next().await {
-            let line = line.map_err(away)?;
-            *heard.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
-            if self.is_over() {
-                return Ok(());
-            }
-            if let Some(n) = line.strip_prefix("event:") {
-                name = n.trim().into();
-            } else if let Some(d) = line.strip_prefix("data:") {
-                data.push_str(d.strip_prefix(' ').unwrap_or(d));
-            } else if line.is_empty() && !name.is_empty() {
-                self.event(&std::mem::take(&mut name), &std::mem::take(&mut data)).await?;
-            }
-        }
-        Err(away("it ended".into()))
-    }
-
-    async fn event(&self, name: &str, data: &str) -> Result<(), Trouble> {
-        match name {
-            "change" => {
-                let d: Delta = serde_json::from_str(data).map_err(|e| Trouble::Away(format!("The server tells of something that can't be read: {e}")))?;
-                let seq = d.seq;
-                self.say(Said::Change(Box::new(d)));
-                self.seq.store(seq, Ordering::Relaxed);
-            }
-            "ready" => {
-                self.say(Said::Online);
-                self.talk().await?;
-                self.inbox().await?;
-            }
-            "access" => {
-                self.info().await?;
-                self.talk().await?;
-            }
-            "notice" => self.inbox().await?,
-            "no-access" => return Err(self.info().await.err().unwrap_or(Trouble::Away("The connection was ended".into()))),
-            "behind" => {
-                self.whole().await?;
-                return Err(Trouble::Away(String::new()));
-            }
-            n => self.say(Said::Other(n.into(), serde_json::from_str(data).unwrap_or_default())),
-        }
         Ok(())
     }
 
@@ -193,7 +116,7 @@ impl Shared {
     /// What people say, and who they are. What comes in the meantime is newer, and waits behind this.
     async fn talk(&self) -> Result<(), Trouble> {
         let (threads, people) = (self.if_there(&self.path("/threads")).await?, self.if_there(&self.path("/people")).await?);
-        let organization = self.organization.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let organization = held(&self.organization).clone();
         let technologies = self.if_there(&format!("/organizations/{organization}/technologies")).await?;
         let teams = self.if_there(&self.path("/teams")).await?;
         // an older server has none, and then everybody has their own
@@ -329,6 +252,62 @@ impl Shared {
     }
 }
 
+impl Listens for Shared {
+    fn account(&self) -> &Account {
+        &self.account
+    }
+
+    fn signs(&self) -> &Signs {
+        &self.signs
+    }
+
+    async fn begin(&self) -> Result<String, Trouble> {
+        // first what's allowed now, as something may wait to be sent
+        self.info().await?;
+        if self.anew.load(Ordering::Relaxed) {
+            self.whole().await?;
+            self.anew.store(false, Ordering::Relaxed);
+        }
+        Ok(format!("{}?reads={SCHEMA}&after={}&as={}&of={}", self.path("/events"), self.seq.load(Ordering::Relaxed), self.at, held(&self.of)))
+    }
+
+    async fn event(&self, name: &str, data: &str) -> Result<(), Trouble> {
+        match name {
+            "change" => {
+                let d: Delta = serde_json::from_str(data).map_err(|e| Trouble::Away(format!("The server tells of something that can't be read: {e}")))?;
+                let seq = d.seq;
+                self.say(Said::Change(Box::new(d)));
+                self.seq.store(seq, Ordering::Relaxed);
+            }
+            "ready" => {
+                self.say(Said::Online);
+                self.talk().await?;
+                self.inbox().await?;
+            }
+            "access" => {
+                self.info().await?;
+                self.talk().await?;
+            }
+            "notice" => self.inbox().await?,
+            "no-access" => return Err(self.info().await.err().unwrap_or(Trouble::Away("The connection was ended".into()))),
+            "behind" => {
+                self.whole().await?;
+                return Err(Trouble::Away(String::new()));
+            }
+            n => self.say(Said::Other(n.into(), serde_json::from_str(data).unwrap_or_default())),
+        }
+        Ok(())
+    }
+
+    fn ends(&self, e: End) {
+        self.say(match e {
+            End::SignedOut => Said::SignedOut,
+            End::NoAccess => Said::NoAccess,
+            End::Offline(why) => Said::Offline(why),
+        });
+    }
+}
+
 /// All of a landscape but for its images, the number of its last change, and what the server's database is called.
 pub async fn fetch(a: &Account, landscape: &str) -> Result<(Project, u64, String), Trouble> {
     let odd = || Trouble::Away("The server gave an answer that makes no sense".into());
@@ -339,7 +318,11 @@ pub async fn fetch(a: &Account, landscape: &str) -> Result<(Project, u64, String
 
 /// Nothing if the server doesn't have it either.
 pub async fn image(a: &Account, landscape: &str, id: &str) -> Result<Option<FileData>, Trouble> {
-    match a.send("GET", &format!("/landscapes/{landscape}/images/{id}"), None, 120).await {
+    image_at(a, &format!("/landscapes/{landscape}/images/{id}"), id).await
+}
+
+pub(super) async fn image_at(a: &Account, path: &str, id: &str) -> Result<Option<FileData>, Trouble> {
+    match a.send("GET", path, None, 120).await {
         Ok(b) => {
             let mime = match image::guess_format(&b) {
                 Ok(f) => f.to_mime_type(),
@@ -359,16 +342,16 @@ impl Line {
     pub fn open(ctx: &Context, account: Account, landscape: &str, seq: Option<u64>, of: &str) -> Line {
         let (tell, said) = channel();
         let (out, todo) = queue::<Out>();
-        let (ended, hurry) = (Arc::<AtomicBool>::default(), Arc::<AtomicBool>::default());
+        let signs = Signs::default();
         let at = crate::model::new_id();
         let around = Arc::<Mutex<Option<String>>>::default();
-        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), ended: ended.clone(), hurry: hurry.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), organization: Mutex::default(), of: Mutex::new(of.into()), around: around.clone(), at: at.clone() });
+        let s = Arc::new(Shared { account, landscape: landscape.into(), tell, ctx: ctx.clone(), signs: signs.clone(), seq: AtomicU64::new(seq.unwrap_or(0)), anew: AtomicBool::new(seq.is_none()), organization: Mutex::default(), of: Mutex::new(of.into()), around: around.clone(), at: at.clone() });
         let (listening, telling) = (s.clone(), s.clone());
         let (places, moves) = queue();
         wire::begin(move || async move { keep_listening(&listening).await });
         wire::begin(move || async move { telling.keep_telling(&moves).await });
         wire::begin(move || async move { s.keep_sending(&todo).await });
-        Line { out, places, said, ended, hurry, around, at }
+        Line { out, places, said, hurry: signs.hurry.clone(), signs, around, at }
     }
 
     pub fn next(&self) -> Option<Said> {
@@ -409,35 +392,6 @@ impl Line {
 impl Drop for Line {
     fn drop(&mut self) {
         self.place(json!({ "gone": true }));
-        self.ended.store(true, Ordering::Relaxed);
-    }
-}
-
-async fn keep_listening(s: &Arc<Shared>) {
-    let mut failed = 0;
-    while !s.is_over() {
-        let heard = Arc::new(Mutex::new(Instant::now()));
-        let (t, h) = (s.clone(), heard.clone());
-        let began = Instant::now();
-        let end = wire::unless(move || async move { t.listen(&h).await }, || {
-            if s.is_over() {
-                return Some(Ok(()));
-            }
-            (held(&heard).elapsed() > SILENCE).then(|| Err(Trouble::Away("The server went silent".into())))
-        }).await;
-        if began.elapsed() > Duration::from_secs(30) {
-            failed = 0;
-        }
-        match end {
-            Ok(()) => return,
-            Err(Trouble::SignedOut) => return s.say(Said::SignedOut),
-            Err(Trouble::NotThere) => return s.say(Said::NoAccess),
-            Err(Trouble::Away(e)) if e.is_empty() => {}
-            Err(e) => {
-                s.say(Said::Offline(e.to_string()));
-                s.wait(failed).await;
-                failed += 1;
-            }
-        }
+        self.signs.ended.store(true, Ordering::Relaxed);
     }
 }

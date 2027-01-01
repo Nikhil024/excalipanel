@@ -112,7 +112,7 @@ impl App {
         self.describe.problem = None;
         let said = self.describe.said.clone();
         match self.prefs.ai.access() {
-            Ok(a) => self.describe.making = Some(ai::aside(ctx, move || ai::diagram(&a, &said))),
+            Ok(a) => self.describe.making = Some(crate::shared::asking(ctx, move || async move { ai::drawn(&a, &said).await })),
             Err(e) => {
                 self.describe.problem = Some(e);
                 self.describe.take_back();

@@ -88,7 +88,155 @@ impl AiSettings {
     }
 }
 
+/// What's asked of the server about the service that a page may ask.
+#[derive(Default)]
+pub struct Asks {
+    waiting: Option<std::sync::mpsc::Receiver<Result<serde_json::Value, crate::shared::Trouble>>>,
+    /// What it took last.
+    noted: Option<Option<String>>,
+    problem: Option<String>,
+    key: String,
+}
+
 impl App {
+    /// The same page in a browser. A key is only in the page, or in the browser if somebody wants that, and never at the server.
+    pub(crate) fn ai_in_a_page(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let small = |ui: &mut Ui, s: &str| wrapped(ui, s, |t| t.size(12.0).weak());
+        let Some((account, allowed)) = self.shared().map(|x| (x.account.clone(), x.info.settings["ai"] == true)) else {
+            return small(ui, plain("arch.ai_page_none", "AI is for landscapes. There's none here."));
+        };
+        ui.strong(t("arch.projects", "Architecture projects"));
+        if !allowed {
+            return wrapped(ui, plain("arch.ai_not_there", "The organization of this landscape doesn't let AI be used on it"), |t| t);
+        }
+        let (on, service) = (self.prefs.architecture_ai.on, self.prefs.ai.service);
+        ui.checkbox(&mut self.prefs.architecture_ai.on, t("arch.ai_on", "Let AI explain models and suggest texts for them"));
+        small(ui, plain("arch.ai_page_about", "This page asks a service that you choose, with a key of your own. You see what's sent each time before it goes. The server of this page is never asked, and never gets your key."));
+        ui.add_space(6.0);
+        let mut changed = self.prefs.architecture_ai.on != on;
+        if self.prefs.architecture_ai.on {
+            changed |= self.service_of_page(ui);
+        }
+        if self.prefs.ai.service != service {
+            self.architecture.asks.key.clear();
+        }
+        if changed {
+            self.save_preferences();
+        }
+        // the browser lets a page ask only what the server said when it was loaded
+        let wanted = self.prefs.architecture_ai.on.then(|| ai::origin(self.prefs.ai.address())).flatten();
+        let a = &mut self.architecture.asks;
+        if let Some(r) = a.waiting.as_ref().and_then(|w| w.try_recv().ok()) {
+            a.waiting = None;
+            match r {
+                Ok(v) => (a.noted, a.problem) = (Some(v["asks"].as_str().map(Into::into)), None),
+                Err(e) => a.problem = Some(e.to_string()),
+            }
+        }
+        let may = a.noted.clone().unwrap_or_else(page_may_ask);
+        ui.add_space(8.0);
+        if let Some(p) = &a.problem {
+            ui.colored_label(bad(ui), crate::lang::visual(p));
+        }
+        if a.waiting.is_some() {
+            ui.spinner();
+        } else if may != wanted {
+            let text = match &wanted {
+                Some(w) => crate::lang::fill("arch.ai_page_let", "Your browser doesn't let this page ask {address} yet. It lets it ask only this server, and one service if you say so here.", &[("address", w)]),
+                None => t("arch.ai_page_still", "Your browser still lets this page ask a service.").to_string(),
+            };
+            wrapped(ui, &text, |t| t);
+            let label = if wanted.is_some() { t("arch.ai_page_allow", "Let it ask this service") } else { t("arch.ai_page_forbid", "Don't let it any more") };
+            if ui.button(label).clicked() {
+                let body = serde_json::json!({ "address": wanted });
+                self.architecture.asks.waiting = Some(crate::shared::asking(&ctx, move || async move { account.ask("PUT", "/me/asks", Some(&body)).await }));
+            }
+        } else if page_may_ask() != wanted {
+            wrapped(ui, plain("arch.ai_page_again", "Load the page again, so that your browser knows."), |t| t);
+            #[cfg(target_arch = "wasm32")]
+            if ui.button(t("arch.load_again", "Load the page again")).clicked() {
+                crate::web::go("");
+            }
+        }
+    }
+
+    /// Gives whether something was changed that's to be kept.
+    fn service_of_page(&mut self, ui: &mut Ui) -> bool {
+        let mut changed = false;
+        let before = self.prefs.ai.service;
+        egui::Grid::new("service of page").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+            ui.label(t("app.service", "Service"));
+            let b = egui::ComboBox::from_id_salt("service").selected_text(before.name()).width(300.0).show_ui(ui, |ui| {
+                for s in Service::ALL {
+                    ui.selectable_value(&mut self.prefs.ai.service, s, s.name());
+                }
+            });
+            b.response.widget_info(|| {
+                let mut w = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("app.service", "Service"));
+                w.current_text_value = Some(before.name().into());
+                w
+            });
+            ui.end_row();
+            if self.prefs.ai.service == Service::Compatible {
+                ui.label(t("app.address", "Address"));
+                let mut address = self.prefs.ai.address().to_string();
+                let e = ui.add(egui::TextEdit::singleline(&mut address).id_salt("address").desired_width(300.0));
+                e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("app.address", "Address")));
+                if e.changed() {
+                    self.prefs.ai.set_address(&address);
+                    changed = true;
+                }
+                ui.end_row();
+            }
+            ui.label(t("app.key", "API key"));
+            ui.horizontal(|ui| {
+                if self.prefs.ai.has_key() {
+                    ui.label(t("arch.key_here", "Here, as long as this page is open"));
+                    if ui.button(t("buttons.remove", "Remove")).clicked() {
+                        self.prefs.ai.set_key("");
+                        #[cfg(target_arch = "wasm32")]
+                        self.remember_key(false);
+                    }
+                    return;
+                }
+                let key = &mut self.architecture.asks.key;
+                let hint = if self.prefs.ai.service == Service::Compatible { t("app.key_optional", "Only if it needs one") } else { "" };
+                let e = ui.add(egui::TextEdit::singleline(key).id_salt("key").password(true).hint_text(hint).desired_width(190.0));
+                e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("app.key", "API key")));
+                let some = !key.trim().is_empty();
+                if ui.add_enabled(some, egui::Button::new(t("arch.use_key", "Use it"))).clicked() || some && e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    let key = std::mem::take(key);
+                    self.prefs.ai.set_key(&key);
+                }
+            });
+            ui.end_row();
+            ui.label(t("app.model", "Model"));
+            let mut model = self.prefs.ai.model().to_string();
+            let e = ui.add(egui::TextEdit::singleline(&mut model).id_salt("model").desired_width(300.0));
+            e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("app.model", "Model")));
+            if e.changed() {
+                self.prefs.ai.set_model(&model);
+                changed = true;
+            }
+            ui.end_row();
+        });
+        #[cfg(target_arch = "wasm32")]
+        if self.prefs.ai.has_key() {
+            let mut kept = self.remembers_key();
+            if ui.checkbox(&mut kept, t("arch.remember_key", "Have this browser remember the key")).changed() {
+                self.remember_key(kept);
+            }
+            wrapped(ui, plain("arch.remember_key_about", "It's kept as it is, so whoever can use this browser as you could read it. Signing out of the server here forgets it. Use a key with a limit, that you can take back."), |t| t.size(12.0).weak());
+        }
+        if let Some(page) = self.prefs.ai.service.keys_page()
+            && ui.button(t("app.get_key", "Get a key")).clicked()
+        {
+            self.open_page(page);
+        }
+        changed || self.prefs.ai.service != before
+    }
+
     /// The part of the preferences for these.
     pub(crate) fn architecture_ai_page(&mut self, ui: &mut Ui) {
         ui.add_space(12.0);
@@ -139,4 +287,12 @@ impl App {
             self.save_preferences();
         }
     }
+}
+
+/// The one address besides the server's that the browser lets this page ask, if there's one.
+fn page_may_ask() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    return App::page_may_ask();
+    #[cfg(not(target_arch = "wasm32"))]
+    None
 }

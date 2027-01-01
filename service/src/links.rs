@@ -217,7 +217,7 @@ impl Default for Gate {
 }
 
 impl Gate {
-    fn turn(&self, what: &impl std::hash::Hash) -> std::sync::MutexGuard<'_, ()> {
+    pub(crate) fn turn(&self, what: &impl std::hash::Hash) -> std::sync::MutexGuard<'_, ()> {
         use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
         let n = BuildHasherDefault::<DefaultHasher>::default().hash_one(what) as usize;
         held(&self.turns[n % self.turns.len()])
@@ -243,7 +243,7 @@ impl Gate {
     }
 
     /// Counts a try for a password, before it's looked at, so that many at once don't get around it.
-    fn count_try(&self, link: &str, from: &str, now: i64) -> Result<(), Shut> {
+    pub(crate) fn count_try(&self, link: &str, from: &str, now: i64) -> Result<(), Shut> {
         let mut all = held(&self.tries);
         if all.len() > 10_000 {
             all.retain(|_, l| l.iter().any(|t| now - t < WINDOW));
@@ -261,7 +261,7 @@ impl Gate {
     }
 
     /// The last try was right, so it doesn't count.
-    fn was_right(&self, link: &str, from: &str) {
+    pub(crate) fn was_right(&self, link: &str, from: &str) {
         let mut all = held(&self.tries);
         all.remove(&format!("{link} {from}"));
         for k in [format!("* {from}"), format!("{link} *")] {
@@ -436,10 +436,10 @@ pub fn enter(s: &Service, gate: &Gate, token: &str, password: &str, from: &str, 
 // ---------------------------------------------------------- looking after them
 
 const SHORTEST: usize = 8;
-const LONGEST: usize = 200;
+pub(crate) const LONGEST: usize = 200;
 
 /// Argon2id, with what its own authors have as usual.
-fn hashed(password: &str) -> Result<String> {
+pub(crate) fn hashed(password: &str) -> Result<String> {
     if password.chars().count() < SHORTEST || password.len() > LONGEST {
         return Err(Error::Bad(format!("The password needs at least {SHORTEST} letters or signs, and at most {LONGEST}.")));
     }
@@ -481,7 +481,7 @@ fn hosts(l: &[String]) -> Result<Vec<String>> {
 }
 
 /// Something that's missing, or there and empty, or there.
-fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+pub(crate) fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
 }
 
@@ -761,11 +761,11 @@ impl Service {
 /// The name of the event for it.
 pub const CHANGED: &str = "links";
 
-fn turned_on(c: &Caller) -> Result<()> {
+pub(crate) fn turned_on(c: &Caller) -> Result<()> {
     if c.settings.links { Ok(()) } else { Err(Error::NotAllowed("Links are turned off for this organization. An admin can turn them on.".into())) }
 }
 
-fn ends_later(e: Option<i64>, now: i64) -> Result<()> {
+pub(crate) fn ends_later(e: Option<i64>, now: i64) -> Result<()> {
     if e.is_some_and(|e| e <= now) { Err(Error::Bad("The link would have ended already.".into())) } else { Ok(()) }
 }
 

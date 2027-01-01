@@ -3,6 +3,7 @@
 //! The page that the app is on is in `service/editor`. What only a script can do is in its `page.js`, and what comes of that later,
 //! such as a file that somebody chose, waits here until the app looks.
 
+mod ask;
 mod page;
 #[cfg(feature = "browser-tests")]
 mod seen;
@@ -84,15 +85,31 @@ mod js {
         pub fn title(text: &str);
         pub fn setting() -> Option<String>;
         pub fn keep_setting(text: &str);
+        /// Keys of AI services that somebody has this browser remember. An empty one is forgotten.
+        pub fn key(whose: &str) -> Option<String>;
+        pub fn keep_key(whose: &str, key: &str);
+        /// The one address that the page may ask besides the server.
+        pub fn may_ask() -> Option<String>;
     }
 }
 
 // ----------------------------------------------------------------- what the page tells
 
-/// Starts the app on a canvas, for whoever is signed in, with a landscape of the server that the page is from.
+/// What a page is for.
+pub(crate) struct Place {
+    /// Whether it's a board and not a landscape.
+    pub board: bool,
+    pub id: String,
+    pub thread: Option<String>,
+    pub object: Option<String>,
+    /// A board that's to be brought into the landscape.
+    pub bring: Option<String>,
+}
+
+/// Starts the app on a canvas, for whoever is signed in, with a landscape or a board of the server that the page is from.
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
-pub async fn start(canvas: web_sys::HtmlCanvasElement, landscape: String, thread: Option<String>, object: Option<String>, user: String, name: String, email: String) -> Result<(), JsValue> {
+pub async fn start(canvas: web_sys::HtmlCanvasElement, board: bool, id: String, thread: Option<String>, object: Option<String>, bring: Option<String>, user: String, name: String, email: String) -> Result<(), JsValue> {
     let server = web_sys::window().and_then(|w| w.location().origin().ok()).ok_or("There's no page")?;
     let account = Account { server, user, name, email, token: String::new() };
     let options = eframe::WebOptions {
@@ -105,7 +122,7 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement, landscape: String, thread
         page(|p| p.ctx = Some(cc.egui_ctx.clone()));
         #[cfg(feature = "browser-tests")]
         cc.egui_ctx.enable_accesskit();
-        Ok(Box::new(App::in_a_page(&cc.egui_ctx, account, &landscape, thread, object)) as Box<dyn eframe::App>)
+        Ok(Box::new(App::in_a_page(&cc.egui_ctx, account, Place { board, id, thread, object, bring })) as Box<dyn eframe::App>)
     };
     run.start(canvas, options, Box::new(make)).await?;
     // it's there for as long as the page is
@@ -210,6 +227,8 @@ pub(crate) fn save(path: &Path, bytes: &[u8]) {
     js::save(&crate::app::file_name(path), bytes);
 }
 
+pub(crate) use ask::{NoAnswer, ask};
+pub(crate) use page::rest;
 pub(crate) use js::{can_copy_pictures, full_screen, go, paste, title};
 #[cfg(feature = "browser-tests")]
 pub(crate) use seen::look;

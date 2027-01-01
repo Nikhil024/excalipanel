@@ -35,7 +35,7 @@ pub const SESSION: &str = "x-excalipanel-link";
 const PAGE: &str = include_str!("../web/viewer/index.html");
 const FRAME: &str = include_str!("../web/viewer/embed.html");
 /// What the pages load.
-const FILES: [(&str, &str, &str); 9] = [
+const FILES: [(&str, &str, &str); 11] = [
     ("viewer.css", "text/css; charset=utf-8", include_str!("../web/viewer/viewer.css")),
     ("viewer.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/viewer.js")),
     ("canvas.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/canvas.js")),
@@ -44,11 +44,13 @@ const FILES: [(&str, &str, &str); 9] = [
     ("through.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/through.js")),
     ("words.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/words.js")),
     ("written.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/written.js")),
+    ("board.css", "text/css; charset=utf-8", include_str!("../web/viewer/board.css")),
+    ("board.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/board.js")),
     ("embed.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/embed.js")),
 ];
 
 /// Changes with the files, so that browsers can keep them for as long as they like.
-fn edition() -> &'static str {
+pub(crate) fn edition() -> &'static str {
     static E: OnceLock<String> = OnceLock::new();
     E.get_or_init(|| digest(FILES.map(|f| f.2).join("\n").as_bytes())[..16].into())
 }
@@ -76,7 +78,7 @@ pub fn routes() -> Router<App> {
 type Gated = Extension<Arc<Gate>>;
 
 /// Has an answer never be kept by anybody on the way, nor by the browser.
-fn fresh(mut r: Response) -> Response {
+pub(crate) fn fresh(mut r: Response) -> Response {
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
     r
@@ -116,7 +118,7 @@ async fn with<T: Send + 'static>(s: App, gate: Arc<Gate>, token: String, headers
     done.await.unwrap_or_else(|e| Err(Shut::Else(Error::Broken(format!("a task: {e}")))))
 }
 
-fn answer(r: Result<impl IntoResponse, Shut>) -> Response {
+pub(crate) fn answer(r: Result<impl IntoResponse, Shut>) -> Response {
     fresh(match r {
         Ok(r) => r.into_response(),
         Err(e) => e.into_response(),
@@ -124,13 +126,13 @@ fn answer(r: Result<impl IntoResponse, Shut>) -> Response {
 }
 
 /// Pictures and models are long and much the same all over, so they're sent packed to those who say that they can read that.
-fn packed(b: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn packed(b: &[u8]) -> Result<Vec<u8>, Error> {
     let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
     z.write_all(b)?;
     Ok(z.finish()?)
 }
 
-fn unpacked(headers: &HeaderMap, z: &[u8]) -> Result<Response, Error> {
+pub(crate) fn unpacked(headers: &HeaderMap, z: &[u8]) -> Result<Response, Error> {
     if headers.get(header::ACCEPT_ENCODING).and_then(|h| h.to_str().ok()).is_some_and(|h| h.contains("gzip")) {
         return Ok(([(header::CONTENT_ENCODING, "gzip")], z.to_vec()).into_response());
     }
@@ -139,7 +141,7 @@ fn unpacked(headers: &HeaderMap, z: &[u8]) -> Result<Response, Error> {
     Ok(out.into_response())
 }
 
-fn typed(mut r: Response, mime: &'static str) -> Response {
+pub(crate) fn typed(mut r: Response, mime: &'static str) -> Response {
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     r
 }

@@ -8,6 +8,8 @@ A link shows a landscape, or a part of it, to people who have no account and no 
 **Whoever has the address sees what the link shows.** It can be passed on, and nobody is told that it was. So give it to those it's for,
 and use a password or an end where that's not enough.
 
+Links to [boards](boards.md#links) are made on the page of the board, and work the same way.
+
 ## What a link is for
 
 | | Shows | Doesn't show |

@@ -7,6 +7,7 @@ use super::{Answer, Call, Operation, op};
 use crate::error::{Error, Result};
 use crate::keys::Level;
 use crate::library::{NewTechnology, Own};
+use crate::policy::Access;
 use crate::teams::{self, NewTeam, Owned, TeamInfo, is_color};
 use axum::http::Method;
 use base64::Engine;
@@ -17,7 +18,7 @@ use excalidraw_rs::model::FileData;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 // ------------------------------------------------- how technologies and teams get into a landscape
 
@@ -504,6 +505,9 @@ struct TeamFields {
     /// As in `#1971c2`, or empty.
     color: Option<String>,
     description: Option<String>,
+    /// What everybody in it may do, by landscape: `view` or `edit`. Null takes that away, and landscapes that are left out stay as they are.
+    #[serde(default)]
+    grants: BTreeMap<Id, Option<Access>>,
 }
 
 /// Who else gets what a team owns.
@@ -562,13 +566,13 @@ fn team_operations() -> Vec<Operation> {
             .does(|c| Answer::json(team(c, &c.id("organization")?, &c.id("team")?)?)),
         op(Method::POST, "/organizations/{organization}/teams", "teams.create", "Adds a team").like(&["teams/create"]).needs(Level::Admin).body::<TeamFields>().gives::<TeamInfo>().does(|c| {
             let n: TeamFields = c.body()?;
-            Answer::made(c.s.add_team(&c.id("organization")?, &c.key.id, &NewTeam { name: n.name, color: n.color, description: n.description })?)
+            Answer::made(c.s.add_team(&c.id("organization")?, &c.key.id, &NewTeam { name: n.name, color: n.color, description: n.description, grants: n.grants })?)
         }),
         op(Method::PATCH, "/organizations/{organization}/teams/{team}", "teams.update", "Changes some fields of a team, in all landscapes that know it").like(&["teams/update"]).needs(Level::Admin)
             .body::<TeamFields>().gives::<TeamInfo>().does(|c| {
                 let (o, t, given, n) = (c.id("organization")?, c.id("team")?, c.fields::<TeamFields>()?, c.body::<TeamFields>()?);
                 let of = |k: &str, v: Option<String>| v.or_else(|| given.contains_key(k).then(String::new));
-                c.s.change_team(&o, &c.key.id, &t, &NewTeam { name: of("name", n.name), color: of("color", n.color), description: of("description", n.description) })?;
+                c.s.change_team(&o, &c.key.id, &t, &NewTeam { name: of("name", n.name), color: of("color", n.color), description: of("description", n.description), grants: n.grants })?;
                 Answer::json(team(c, &o, &t)?)
             }),
         op(Method::DELETE, "/organizations/{organization}/teams/{team}", "teams.delete", "Deletes a team. What it owns can go to another one").like(&["teams/delete"]).needs(Level::Admin).query::<TeamHeir>()

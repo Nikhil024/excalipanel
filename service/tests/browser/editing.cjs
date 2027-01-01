@@ -92,8 +92,14 @@ class Place {
   async show(c, name) {
     const s = await c.seen();
     if (s.app.diagram === name && !s.app.page) return;
+    const there = (ms) => c.until(name, (s) => s.app.diagram === name && !s.app.page, ms);
     await c.click(name, { role: 'Button', exact: true, right: true, low: true });
-    await c.until(name, (s) => s.app.diagram === name && !s.app.page);
+    // the list moves down when there's something new to tell, which can be just then
+    await there(4000).catch(async () => {
+      await c.press('Escape');
+      await c.click(name, { role: 'Button', exact: true, right: true, low: true });
+      await there();
+    });
     await pause(150);
   }
 
@@ -138,6 +144,7 @@ const with_all = { scenario, api, control, values, named, shot, connect, add, re
 require('./editing/model.cjs')(with_all);
 require('./editing/work.cjs')(with_all);
 require('./editing/browser.cjs')(with_all);
+require('./editing/boards.cjs')(with_all);
 
 /** A test that isn't there any more, or never was, can't be done again. */
 const root = path.join(__dirname, '../../..');
@@ -159,7 +166,7 @@ for (const t of scenarios.flatMap((s) => s.replays)) assert(tests.includes(`\nfn
       for (const x of browser.contexts()) {
         for (const p of x.pages()) {
           const c = p.canvas;
-          if (c) assert.deepEqual(c.wrong(), [], 'nothing was wrong');
+          if (c) assert.deepEqual(c.wrong(), []);
         }
       }
       console.log(`  ${s.name} (${((Date.now() - began) / 1000).toFixed(1)} s)${s.replays.length ? ': ' + s.replays.join(', ') : ''}`);

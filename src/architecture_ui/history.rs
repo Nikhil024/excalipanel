@@ -383,7 +383,7 @@ impl App {
 
     /// What can't be changed is only looked at.
     pub(crate) fn look_after_showing(&mut self) {
-        let locked = self.session().is_some_and(|s| s.is_read_only());
+        let locked = self.is_locked();
         let a = &mut self.architecture;
         if locked && a.looked.is_none() {
             a.looked = Some(self.view);
@@ -404,7 +404,7 @@ impl App {
 
     /// Whether only looking can't be turned off, as this was once so, or is closed.
     pub(crate) fn is_locked(&self) -> bool {
-        self.session().is_some_and(|s| s.is_read_only())
+        self.session().is_some_and(|s| s.is_read_only()) || self.board.as_ref().is_some_and(|b| !b.info.may("change"))
     }
 
     /// The list of what can be shown: now, the proposals that are open, and the last versions.

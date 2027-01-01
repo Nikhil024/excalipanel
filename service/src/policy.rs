@@ -51,6 +51,11 @@ pub fn access(role: Role, given: Access) -> Access {
     }
 }
 
+/// What somebody has by themselves and by the teams that they're in, put together: the most of it counts.
+pub fn most(own: Access, teams: impl IntoIterator<Item = Access>) -> Access {
+    teams.into_iter().fold(own, Access::max)
+}
+
 /// Whether somebody may. `editors_share` is what the organization lets its editors do with links.
 pub fn may(role: Role, given: Access, right: Right, editors_share: bool) -> bool {
     let has = access(role, given);

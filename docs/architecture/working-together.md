@@ -18,6 +18,8 @@ Then you see the landscapes that you may open. Whoever is an admin can make a ne
 
 ![The list of landscapes](screenshots/372-shared-landscapes.png)
 
+**Boards** beside them are [free drawings](boards.md) that several people draw on at once.
+
 ## Working
 
 It's like a file, only that there's nothing to save. What you do is seen at once and sent behind that. Below the name of the landscape

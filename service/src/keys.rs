@@ -239,6 +239,24 @@ pub fn caller(db: &Connection, landscape: &str, id: &str) -> Result<Caller> {
     let k = standing(db, id)?.ok_or(Error::NotFound)?;
     let q = "SELECT organization, EXISTS (SELECT 1 FROM key_landscapes WHERE key = ?2 AND landscape = ?1) FROM landscapes WHERE id = ?1 AND deleted IS NULL";
     let (organization, named): (Id, bool) = db.prepare_cached(q)?.query_row(params![landscape, id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.ok_or(Error::NotFound)?;
+    acting(db, k, id, organization, named, |p| crate::orgs::member(db, landscape, p))
+}
+
+/// The same for a board, which is in an organization or in one of its landscapes. One that's only for some people is for no key but those of admins,
+/// and for an assistant if it is for whoever let that in.
+pub(crate) fn caller_of_board(db: &Connection, organization: Id, landscape: Option<&str>, closed: bool, id: &str, person: impl FnOnce(&str) -> Result<Caller>) -> Result<Caller> {
+    let k = standing(db, id)?.ok_or(Error::NotFound)?;
+    let named = match landscape {
+        Some(l) => db.prepare_cached("SELECT EXISTS (SELECT 1 FROM key_landscapes WHERE key = ? AND landscape = ?)")?.query_row([id, l], |r| r.get(0))?,
+        None => false,
+    };
+    if closed && k.person.is_none() && k.level != Level::Admin {
+        return Err(Error::NotFound);
+    }
+    acting(db, k, id, organization, named, person)
+}
+
+fn acting(db: &Connection, k: Standing, id: &str, organization: Id, named: bool, person: impl FnOnce(&str) -> Result<Caller>) -> Result<Caller> {
     if organization != k.organization || !k.everywhere && !named {
         return Err(Error::NotFound);
     }
@@ -255,7 +273,7 @@ pub fn caller(db: &Connection, landscape: &str, id: &str) -> Result<Caller> {
     let access = if over { access.min(Access::View) } else { access };
     let mut c = Caller { user: id.into(), name: k.name, organization, role, access, teams: Default::default(), settings, over };
     if let Some(p) = &k.person {
-        let p = crate::orgs::member(db, landscape, p)?;
+        let p = person(p)?;
         (c.role, c.access, c.teams) = (c.role.min(p.role), c.access.min(p.access), p.teams);
     }
     Ok(c)

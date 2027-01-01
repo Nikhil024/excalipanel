@@ -293,6 +293,106 @@
         ],
         "type": "object"
       },
+      "BoardInfo": {
+        "description": "A board as it's listed, for somebody.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access",
+            "description": "What whoever asks may do with it."
+          },
+          "changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "changedBy": {
+            "type": "string"
+          },
+          "closed": {
+            "description": "Whether it's only for those who were named.",
+            "type": "boolean"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deleted": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "landscape": {
+            "description": "The landscape that it's in, if it isn't beside them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "madeBy": {
+            "type": "string"
+          },
+          "manages": {
+            "description": "Whether they decide whom it's for, and can delete it.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "revision": {
+            "description": "That of its last change.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "organization",
+          "folder",
+          "name",
+          "closed",
+          "access",
+          "manages",
+          "revision",
+          "madeBy",
+          "created",
+          "changed",
+          "changedBy"
+        ],
+        "type": "object"
+      },
+      "BoardInfoPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BoardInfo"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Breach": {
         "description": "Something that isn't as a rule wants it. It's worked out from the model by fixed rules, so asking again gives the same.",
         "properties": {
@@ -388,6 +488,22 @@
           "other"
         ],
         "type": "string"
+      },
+      "ByTeam": {
+        "description": "What somebody has because they're in a team.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "team": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team",
+          "access"
+        ],
+        "type": "object"
       },
       "ByType": {
         "description": "What was done in some days, by what kind of deed it was and by what kind of record was touched.",
@@ -6576,6 +6692,19 @@
       "Member": {
         "description": "Somebody in an organization, with what they may do.",
         "properties": {
+          "byTeams": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ByTeam"
+              },
+              "type": "array"
+            },
+            "description": "What they have by the teams that they're in, by landscape. The most of this and of what they have by themselves counts.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "email": {
             "type": [
               "string",
@@ -7049,6 +7178,41 @@
             "type": "string"
           }
         ]
+      },
+      "NewBoardFields": {
+        "additionalProperties": false,
+        "description": "An empty one, or one with a drawing.",
+        "properties": {
+          "closed": {
+            "default": false,
+            "description": "Whether it's only for those who are named, and for admins. Only a key for admins can see it after that.",
+            "type": "boolean"
+          },
+          "drawing": {
+            "default": null,
+            "description": "What's in an Excalidraw file, with its images."
+          },
+          "folder": {
+            "default": "",
+            "description": "Such as `Workshops / Spring`.",
+            "type": "string"
+          },
+          "landscape": {
+            "default": null,
+            "description": "The landscape that it goes into. Without one it's beside all of them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
       },
       "NewChannel": {
         "additionalProperties": false,
@@ -12069,6 +12233,13 @@
         ],
         "type": "string"
       },
+      "Sort": {
+        "enum": [
+          "name",
+          "changed"
+        ],
+        "type": "string"
+      },
       "Source": {
         "description": "Which model a link shows.",
         "oneOf": [
@@ -13201,6 +13372,21 @@
               "null"
             ]
           },
+          "grants": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Access"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "default": {},
+            "description": "What everybody in it may do, by landscape: `view` or `edit`. Null takes that away, and landscapes that are left out stay as they are.",
+            "type": "object"
+          },
           "name": {
             "type": [
               "string",
@@ -13217,6 +13403,16 @@
           },
           "description": {
             "type": "string"
+          },
+          "grants": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Access"
+            },
+            "description": "What everybody in it may do, by landscape. Only for admins.",
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "id": {
             "type": "string"
@@ -14437,6 +14633,324 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/boards": {
+      "get": {
+        "operationId": "boards.list",
+        "parameters": [
+          {
+            "description": "Only those in this folder.",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those in this landscape.",
+            "in": "query",
+            "name": "landscape",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`name`, or `changed` for what was changed last first. By name if nothing is said.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Sort"
+            }
+          },
+          {
+            "description": "Words in the name.",
+            "in": "query",
+            "name": "text",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardInfoPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the boards that the key is for",
+        "tags": [
+          "boards"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "boards.create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBoardFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardInfo"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a board: an empty one, or with an Excalidraw drawing",
+        "tags": [
+          "boards"
+        ],
+        "x-counts-as": "import",
+        "x-needs": "write"
+      }
+    },
+    "/boards/{board}": {
+      "delete": {
+        "operationId": "boards.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Takes a board away from everybody. It needs a key for admins, or the one that made it. For 30 days people can have it back",
+        "tags": [
+          "boards"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "boards.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardInfo"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a board, without what's drawn on it",
+        "tags": [
+          "boards"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/boards/{board}/drawing": {
+      "get": {
+        "operationId": "boards.drawing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives what's on a board as an Excalidraw file, with its images. Objects of landscapes are boxes with their names",
+        "tags": [
+          "boards"
+        ],
+        "x-counts-as": "export",
+        "x-needs": "read"
+      }
+    },
     "/landscapes": {
       "get": {
         "operationId": "landscapes.list",

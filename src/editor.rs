@@ -205,6 +205,8 @@ pub struct Editor {
     redo: Vec<State>,
     base: State,
     saved: (Snapshot, String),
+    /// Of a board that others draw on as well: only what one did oneself is undone there, so this is there instead of `undo` and `redo`.
+    pub together: Option<Box<crate::board::steps::Steps>>,
 }
 
 impl Default for Editor {
@@ -282,6 +284,7 @@ impl Editor {
             places: RefCell::default(),
             undo: vec![],
             redo: vec![],
+            together: None,
         };
         ed.repair();
         ed.base = ed.state();
@@ -365,6 +368,21 @@ impl Editor {
 
     /// Records changes since the last commit as one undo step.
     pub fn commit(&mut self) {
+        if let Some(mut steps) = self.together.take() {
+            if !same_elements(&self.scene.elements, &self.base.elements) {
+                crate::board::order::mend(&mut self.scene.elements);
+            }
+            let now = self.state();
+            if !same_elements(&now.elements, &self.base.elements) || now.background != self.base.background {
+                let b = &self.base;
+                steps.add((&b.elements, &b.selected, &b.background), (&now.elements, &now.selected, &now.background));
+                self.base = now;
+            } else if !now.selected.is_empty() {
+                self.base = now;
+            }
+            self.together = Some(steps);
+            return;
+        }
         let now = self.state();
         if !same_elements(&now.elements, &self.base.elements) || now.background != self.base.background {
             self.undo.push(std::mem::replace(&mut self.base, now));
@@ -394,23 +412,67 @@ impl Editor {
         self.prune_selection();
     }
 
+    /// How the drawing is but for what's being done right now.
+    pub fn settled(&self) -> (&[Arc<Element>], &str) {
+        (&self.base.elements, &self.base.background)
+    }
+
+    /// Takes in what others did, both into what's seen and into what's gone back to if something is cancelled. None of it is undone here.
+    pub fn take_in(&mut self, f: &mut dyn FnMut(&mut Snapshot), paper: Option<&str>) {
+        f(&mut self.scene.elements);
+        f(&mut self.base.elements);
+        if let Some(p) = paper {
+            self.scene.app_state.insert("viewBackgroundColor".into(), json!(p));
+            self.base.background = p.into();
+        }
+        self.prune_selection();
+        if let Some(s) = &mut self.together {
+            s.changes += 1;
+        }
+    }
+
+    /// Has what's there count as how it was, such as after texts that others wrote in got their size.
+    pub fn leave_as_is(&mut self) {
+        self.base = self.state();
+        if let Some(s) = &mut self.together {
+            s.changes += 1;
+        }
+    }
+
+    fn step(&mut self, back: bool) {
+        self.commit();
+        let Some(s) = &mut self.together else { return };
+        if let Some((elements, background, selected)) = s.step(back, &self.scene.elements, self.scene.background()) {
+            self.restore(State { elements, selected, background });
+            // what was taken out may have been held by something that stays
+            self.repair();
+            self.base = self.state();
+        }
+    }
+
     pub fn undo(&mut self) {
+        if self.together.is_some() {
+            return self.step(true);
+        }
         if let Some(s) = self.undo.pop() {
             self.redo.push(self.base.clone());
             self.restore(s);
         }
     }
     pub fn redo(&mut self) {
+        if self.together.is_some() {
+            return self.step(false);
+        }
         if let Some(s) = self.redo.pop() {
             self.undo.push(self.base.clone());
             self.restore(s);
         }
     }
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
+        self.together.as_ref().map_or(!self.undo.is_empty(), |s| !s.undo.is_empty())
     }
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
+        self.together.as_ref().map_or(!self.redo.is_empty(), |s| !s.redo.is_empty())
     }
     pub fn is_dirty(&self) -> bool {
         self.saved.1 != self.scene.background() || !same_elements(&self.saved.0, &self.scene.elements)

@@ -23,6 +23,7 @@ const SIGN_IN: &str = include_str!("../web/admin/sso.js");
 const AUDIT: &str = include_str!("../web/admin/audit.js");
 const SERVER: &str = include_str!("../web/admin/server.js");
 const ASSISTANTS: &str = include_str!("../web/admin/assistants.js");
+const BOARDS: &str = include_str!("../web/admin/boards.js");
 const REFERENCE: &str = include_str!("../web/admin/reference.js");
 const ICON: &str = include_str!("../web/admin/icon.svg");
 
@@ -31,14 +32,14 @@ pub(crate) const POLICY: &str = "default-src 'none'; script-src 'self'; style-sr
 
 /// What can be asked about organizations and their people, besides what's in `api`.
 pub fn api_routes() -> Router<App> {
-    let all = [crate::accounts::routes(), invites::routes(), joining::routes(), teams::routes(), copies::routes(), activity::routes(), crate::pins::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes(), crate::doors::api_routes(), crate::plans::routes(), crate::recap::routes()];
+    let all = [crate::accounts::routes(), invites::routes(), joining::routes(), teams::routes(), crate::team_access::routes(), copies::routes(), activity::routes(), crate::pins::routes(), library::routes(), crate::keys::routes(), crate::assistants::api_routes(), crate::hooks::routes(), crate::sso::api_routes(), crate::audit::routes(), crate::stream::routes(), crate::place::routes(), crate::releases::routes(), crate::doors::api_routes(), crate::plans::routes(), crate::recap::routes()];
     all.into_iter().fold(Router::new().route("/about", get(about)), Router::merge)
 }
 
 pub fn routes() -> Router<App> {
     let mut r = Router::new();
     // which page it is, is up to the script
-    for p in ["/", "/account", "/proposals", "/operations", "/assistants/new", "/reference", "/sign-in/choose", "/sign-in/password", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/invitations/{i}"] {
+    for p in ["/", "/account", "/proposals", "/operations", "/assistants/new", "/reference", "/sign-in/choose", "/sign-in/password", "/o/{o}", "/o/{o}/{part}", "/landscapes/{l}", "/boards/{b}", "/invitations/{i}"] {
         r = r.route(p, get(page));
     }
     r.route("/schemas/landscape.json", get(schema))
@@ -50,6 +51,7 @@ pub fn routes() -> Router<App> {
         .route("/admin/audit.js", get(async || file("text/javascript; charset=utf-8", AUDIT)))
         .route("/admin/server.js", get(async || file("text/javascript; charset=utf-8", SERVER)))
         .route("/admin/assistants.js", get(async || file("text/javascript; charset=utf-8", ASSISTANTS)))
+        .route("/admin/boards.js", get(async || file("text/javascript; charset=utf-8", BOARDS)))
         .route("/admin/reference.js", get(async || file("text/javascript; charset=utf-8", REFERENCE)))
         .route("/admin/app.css", get(async || file("text/css; charset=utf-8", STYLE)))
         .route("/admin/icon.svg", get(async || file("image/svg+xml", ICON)))

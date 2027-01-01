@@ -2,6 +2,7 @@
 
 use crate::ai;
 use crate::architecture::Session;
+use crate::architecture_ui::boards::OpenBoard;
 use crate::architecture_ui::{self, ArchitectureDialog, Open, Panels, View};
 use crate::canvas::{Canvas, Gesture};
 use crate::chart::Pasted;
@@ -358,6 +359,8 @@ struct Tab {
     recovery: Option<Recovery>,
     /// Set if it shows a diagram of an architecture project.
     arch: Option<View>,
+    /// Set if it's a board on a server.
+    board: Option<Box<OpenBoard>>,
 }
 
 pub struct App {
@@ -444,6 +447,8 @@ pub struct App {
     pub projects: Vec<Open>,
     /// What the tab in front shows of one.
     pub arch: Option<View>,
+    /// The board on a server that's in front, if it's one.
+    pub board: Option<Box<OpenBoard>>,
     pub architecture: Panels,
 }
 
@@ -639,6 +644,7 @@ impl App {
             home: Home::default(),
             projects: vec![],
             arch: None,
+            board: None,
             architecture: Panels::default(),
         };
         app.architecture.local = architecture_ui::Local::read(app.data_dir.as_deref());
@@ -768,7 +774,32 @@ impl App {
         if let Some(p) = self.project_of_tab(i) {
             return p.session.is_dirty() || i == self.front && self.has_loose_changes();
         }
+        if self.tab_board(i).is_some() {
+            // whatever is done is sent, or kept on this computer until it can be
+            return false;
+        }
         if i == self.front { self.ed.is_dirty() } else { self.tabs[i].ed.is_dirty() }
+    }
+
+    /// The board on a server that a tab shows.
+    pub fn tab_board(&self, i: usize) -> Option<&OpenBoard> {
+        if i == self.front { self.board.as_deref() } else { self.tabs[i].board.as_deref() }
+    }
+
+    pub(crate) fn tab_drawing(&self, i: usize) -> Option<(&OpenBoard, &Editor)> {
+        Some((self.tab_board(i)?, if i == self.front { &self.ed } else { &self.tabs[i].ed }))
+    }
+
+    /// Each board that's open, with what's drawn on it, and whether it's in front.
+    pub(crate) fn each_board(&mut self, f: &mut dyn FnMut(&mut OpenBoard, &mut Editor, &mut Canvas, bool)) {
+        if let Some(b) = &mut self.board {
+            f(b, &mut self.ed, &mut self.canvas, true);
+        }
+        for t in &mut self.tabs {
+            if let Some(b) = &mut t.board {
+                f(b, &mut t.ed, &mut t.canvas, false);
+            }
+        }
     }
 
     pub fn tab_name(&self, i: usize) -> String {
@@ -777,6 +808,9 @@ impl App {
             let v = if i == self.front { &self.arch } else { &self.tabs[i].arch };
             let d = v.as_ref().and_then(|v| m.diagrams.get(v.diagram.as_ref()?));
             return d.map_or(&m.landscape.name, |d| &d.name).clone();
+        }
+        if let Some(b) = self.tab_board(i) {
+            return b.info.name.clone();
         }
         match (self.tab_path(i), self.tabs[i].number) {
             (Some(p), _) => p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
@@ -813,6 +847,7 @@ impl App {
         std::mem::swap(&mut self.agent_left, &mut t.agent_left);
         std::mem::swap(&mut self.recovery, &mut t.recovery);
         std::mem::swap(&mut self.arch, &mut t.arch);
+        std::mem::swap(&mut self.board, &mut t.board);
     }
 
     /// Brings a drawing to the front.
@@ -870,7 +905,7 @@ impl App {
     pub(crate) fn make_room(&mut self) {
         self.stop_presenting();
         self.settle();
-        if self.arch.is_some() || self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
+        if self.arch.is_some() || self.board.is_some() || self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
             self.new_tab();
         }
     }
@@ -887,6 +922,7 @@ impl App {
     }
 
     pub(crate) fn drop_tab(&mut self, i: usize) {
+        self.close_board(i);
         if self.tabs.len() == 1 {
             // there's always one, though the page for starting is there instead
             let tool = self.tool;
@@ -914,6 +950,7 @@ impl App {
 
     pub(crate) fn load(&mut self, ed: Editor, path: Option<PathBuf>) {
         self.arch = None;
+        self.board = None;
         // a diagram has none of its own
         if self.recovery.is_none() {
             self.recovery = self.new_recovery();
@@ -1019,6 +1056,13 @@ impl App {
 
     fn write_drawing(&mut self, ctx: &Context, path: &Path) -> std::io::Result<()> {
         let project = self.tab_project(self.front);
+        if self.board.is_some() {
+            // a copy, which has nothing to do with the board any more
+            self.settle();
+            write_file(path, self.scope_of(false).to_file().as_bytes())?;
+            self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
+            return Ok(());
+        }
         if project.is_some() {
             self.settle();
             self.write_project(path)?;
@@ -1056,6 +1100,10 @@ impl App {
         if self.shared().is_some() {
             // there's nothing to save: whatever is done is sent
             self.say(ctx, t("arch.kept_on_server", "This landscape is on its server, which keeps each change by itself"));
+            return self.continue_after_save(ctx);
+        }
+        if self.board.is_some() {
+            self.say(ctx, t("board.kept_on_server", "This board is on its server, which keeps each change by itself"));
             return self.continue_after_save(ctx);
         }
         match self.file() {
@@ -1337,6 +1385,9 @@ impl App {
         // what a filter hides isn't given to others unnoticed
         if self.ed.veil.values().any(|v| *v == 0.0) {
             crate::architecture::picture::take_out(&mut s, &|id| self.ed.veil.get(id) == Some(&0.0));
+        }
+        if let Some(b) = &self.board {
+            s = crate::board::reference::drawn(&s, |r| b.names.get(r).cloned());
         }
         s
     }
@@ -1694,7 +1745,7 @@ impl App {
         self.describe.models = None;
         self.describe.looking = None;
         match self.prefs.ai.access() {
-            Ok(a) => self.describe.looking = Some(ai::aside(ctx, move || ai::models(&a))),
+            Ok(a) => self.describe.looking = Some(crate::shared::asking(ctx, move || async move { ai::listed(&a).await })),
             Err(e) => self.describe.models = Some(Err(e)),
         }
     }

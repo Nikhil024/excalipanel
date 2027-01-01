@@ -97,6 +97,7 @@ impl App {
         if self.arch.is_none() {
             self.architecture.chooser = None;
             self.architecture.writing = None;
+            self.show_board(ctx, left, right);
             return;
         }
         self.look_after_showing();
@@ -257,6 +258,9 @@ impl App {
                     if crate::ui::item(ui, t("arch.bring_in", "Bring in a drawing…"), "") {
                         self.ask = Some(crate::app::Ask::BringIn);
                     }
+                    if self.shared().is_some() && crate::ui::item(ui, t("board.bring_in", "Bring in a board…"), "") {
+                        self.ask_bring_board();
+                    }
                     if crate::ui::item(ui, t("arch.shapes_menu", "Make objects of shapes…"), "") {
                         self.ask_shapes();
                     }
@@ -353,6 +357,7 @@ impl App {
         self.show_lights(ui);
         self.show_breaches(ui);
         self.show_cursors(ui);
+        self.show_on_board(ui);
         if self.show_flow_marks(ui) {
             return;
         }

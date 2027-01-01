@@ -202,11 +202,11 @@ impl App {
                     a.problem = None;
                     // a server is asked once more, right before anything goes out
                     let there = self.shared().map(|x| (x.account.clone(), x.landscape.clone()));
-                    a.waiting = Some(ai::aside(ui.ctx(), move || {
+                    a.waiting = Some(crate::shared::asking(ui.ctx(), move || async move {
                         if let Some((account, landscape)) = there {
-                            super::sharing::ask_whether_ai_may(&account, &landscape, &to.model)?;
+                            super::sharing::ask_whether_ai_may(&account, &landscape, &to.model).await?;
                         }
-                        ai::whole_answer(&to, &question)
+                        ai::asked(&to, &question).await
                     }));
                 }
                 if access.is_err() && ui.button(t("labels.preferences", "Preferences")).clicked() {

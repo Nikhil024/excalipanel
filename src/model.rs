@@ -313,7 +313,7 @@ impl Element {
         matches!(
             self.kind,
             Kind::Rectangle | Kind::Diamond | Kind::Ellipse | Kind::Arrow | Kind::StickyNote
-        )
+        ) && crate::board::reference::reference(self).is_none()
     }
     /// Shapes arrows can attach to.
     pub fn is_bindable(&self) -> bool {

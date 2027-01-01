@@ -1020,12 +1020,14 @@ async fn back(State(s): State<App>, headers: HeaderMap, Query(q): Query<Asking>)
             }
             Goal::Link { token } => {
                 let said = refused(&t, &o, said)?;
-                let session = crate::links::enter_as(&t, &token, &said.email, said.ends).map_err(|e| audit::refused(&t, &o, &said.email, e))?;
+                let board = crate::boards::links::is_one(&t, &token)?;
+                let enter = if board { crate::boards::links::enter_as } else { crate::links::enter_as };
+                let session = enter(&t, &token, &said.email, said.ends).map_err(|e| audit::refused(&t, &o, &said.email, e))?;
                 let code = secret();
                 let mut all = held(&t.flows.fetched);
                 all.retain(|_, f| t.now() - f.1 < GOING_ON);
                 all.insert(print_of(&code), (session, t.now()));
-                Ok((format!("/view/{token}#sso={code}"), None))
+                Ok((format!("/{}/{token}#sso={code}", if board { "board" } else { "view" }), None))
             }
             Goal::Here { next, app } => {
                 let said = refused(&t, &o, said)?;

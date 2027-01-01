@@ -3,7 +3,7 @@
 use super::inspector::{Picked, parent_name, pick, search_pick};
 use super::{App, ArchitectureDialog, kind_word, kinds_for, parent_for};
 use crate::app::Dialog;
-use crate::architecture::{Candidate, Choice, Id, Line, ObjectKind, candidates, convert_sketches, would};
+use crate::architecture::{Candidate, Choice, Id, Kind, Line, ObjectKind, candidates, convert_sketches, would};
 use crate::embed;
 use crate::lang::{fill, t, visual};
 use crate::model::{Element, Scene, new_id, now_ms};
@@ -63,17 +63,20 @@ impl App {
             crate::app::read_text(path).map_err(|e| e.to_string())
         };
         match read.and_then(|t| Scene::parse(&t)) {
-            Ok(scene) => {
-                self.settle();
-                let scene = self.only_drawn(scene);
-                let before: Vec<Id> = self.ed.elements().iter().map(|e| e.id.clone()).collect();
-                let at = self.canvas.view_center();
-                self.ed.paste(&scene, at);
-                self.settle();
-                self.ask_what(|e| !before.contains(&e.id));
-            }
+            Ok(scene) => self.bring_in_scene(scene),
             Err(e) => self.say(ctx, crate::app::cant_open(&crate::app::file_name(path), &e)),
         }
+    }
+
+    /// The same with one that's read already.
+    pub(super) fn bring_in_scene(&mut self, scene: Scene) {
+        self.settle();
+        let scene = self.only_drawn(scene);
+        let before: Vec<Id> = self.ed.elements().iter().map(|e| e.id.clone()).collect();
+        let at = self.canvas.view_center();
+        self.ed.paste(&scene, at);
+        self.settle();
+        self.ask_what(|e| !before.contains(&e.id));
     }
 
     /// Has the marks of exported objects not be taken for the real ones, but remember what they were.
@@ -118,7 +121,8 @@ impl App {
         let kinds: Vec<(ObjectKind, String)> = kinds_for(d.level).into_iter().map(|k| (k, kind_word(k).to_string())).collect();
         ui.horizontal(|ui| {
             if ui.button(t("arch.all_new", "All new objects")).clicked() {
-                for c in &s.found {
+                // what's known to be one without having a name of its own stays that
+                for c in s.found.iter().filter(|c| !c.text.is_empty()) {
                     let kind = c.kind.filter(|k| kinds.iter().any(|x| x.0 == *k)).unwrap_or(usual);
                     s.choices.insert(c.element.clone(), Choice::New { name: c.text.clone(), kind });
                 }
@@ -134,7 +138,11 @@ impl App {
             for c in &s.found {
                 ui.push_id(&c.element, |ui| {
                     ui.horizontal(|ui| {
-                        let name = if c.text.is_empty() { t("arch.no_text", "Without a text").to_string() } else { visual(&c.text) };
+                        let name = match &c.was {
+                            _ if !c.text.is_empty() => visual(&c.text),
+                            Some(o) => visual(&m.name_of(Kind::Object, o)),
+                            None => t("arch.no_text", "Without a text").to_string(),
+                        };
                         ui.scope(|ui| {
                             ui.set_width(170.0);
                             ui.vertical(|ui| {

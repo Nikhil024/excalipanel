@@ -335,6 +335,7 @@ impl Service {
             self.has_room_for(t, &organization)?;
             let id = add_landscape(t, &organization, user, Some(&request), &copy, self.now())?;
             t.execute("INSERT INTO grants (landscape, user, access) SELECT ?, user, access FROM grants WHERE landscape = ?", params![id, landscape])?;
+            t.execute("INSERT INTO team_grants (landscape, team, access) SELECT ?, team, access FROM team_grants WHERE landscape = ?", params![id, landscape])?;
             // the same for whoever hasn't accepted yet
             let mut q = t.prepare_cached("SELECT id, grants FROM invitations WHERE organization = ? AND used IS NULL AND revoked IS NULL")?;
             for r in q.query_map([&organization], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {

@@ -25,6 +25,16 @@ public final class TeamFields extends Thing {
         return this;
     }
 
+    /** What everybody in it may do, by landscape: `view` or `edit`. Null takes that away, and landscapes that are left out stay as they are. */
+    public Map<String, Access> grants() {
+        return readMap("grants", Access.class);
+    }
+
+    public TeamFields grants(Map<String, Access> value) {
+        put("grants", value);
+        return this;
+    }
+
     public String name() {
         return read("name", String.class);
     }

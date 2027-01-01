@@ -4,7 +4,9 @@ import * as app from "./excalipanel.js";
 import { app as told, listen } from "./page.js";
 
 const at = (id) => document.getElementById(id);
-const landscape = location.pathname.split("/")[2];
+// /edit/{landscape}, or /edit/board/{board}
+const [, , first, second] = location.pathname.split("/");
+const board = first === "board";
 
 function say(text, more) {
   at("message").hidden = false;
@@ -79,7 +81,8 @@ async function begin() {
   at("app").hidden = false;
   hear();
   const asked = new URLSearchParams(location.search);
-  await app.start(at("app"), landscape, asked.get("thread") ?? undefined, asked.get("object") ?? undefined, me.user, me.name, me.email);
+  const get = (name) => asked.get(name) ?? undefined;
+  await app.start(at("app"), board, board ? second : first, get("thread"), get("object"), get("board"), me.user, me.name, me.email);
   at("message").hidden = true;
   at("app").focus();
 }

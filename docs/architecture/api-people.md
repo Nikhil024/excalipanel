@@ -19,6 +19,25 @@ A key has one organization, so `/landscapes` lists the landscapes of that one: t
 - **Deleting** one takes it away from everybody. Whoever runs the server can still get at it for 30 days
 - **Organizations** are only made and deleted by people
 
+### Boards
+
+[Boards](boards.md) are free drawings. They're listed, made, looked at and deleted at `/boards`, and `/boards/{board}/drawing` gives one as a file of Excalidraw.
+
+| | Needs |
+|---|---|
+| List boards, look at one, get its drawing | `read` |
+| Make one, empty or with a `drawing`, in a landscape or beside them | `write` |
+| Delete one | `admin`, or `write` for one that this key made |
+
+- A key for some landscapes only gets to boards in these. One that's only for some people is there for keys with `admin` for all landscapes, and isn't there for others
+- A deleted one can be had back for 30 days, by people
+- What's on a board isn't changed over the API. Several people may be drawing on it, and a program would have to put its work together with theirs
+
+### What teams may do
+
+`grants` of a team is [what everybody in it may do](organizations.md#what-a-team-may-do), by landscape, and is changed there with a key for admins. `byTeams` of a member is what they have that way, and from which
+team. Their own `grants` are only what they have by themselves. The most of both counts.
+
 ### Copying to another organization
 
 This takes a right in both, and no key has that. So there are two: the usual one is for the organization of the landscape, and the other one comes in a

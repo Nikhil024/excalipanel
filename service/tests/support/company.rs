@@ -105,3 +105,12 @@ impl Company {
         idp
     }
 }
+
+/// A new team with these people in it.
+pub fn team(c: &Company, name: &str, people: &[&User]) -> String {
+    let t = c.ann.send("POST", &c.at("/teams"), Some(json!({ "name": name }))).ok()["id"].as_str().unwrap().to_string();
+    for u in people {
+        assert_eq!(c.ann.send("PUT", &c.at(&format!("/teams/{t}/members/{}", u.id)), None).status, 204);
+    }
+    t
+}

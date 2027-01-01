@@ -28,6 +28,7 @@ pub enum ArchitectureDialog {
     History(super::HistoryDialog),
     /// Servers, and the landscapes that are shared there.
     Sharing(super::sharing::SharingDialog),
+    Board(Box<super::boards_window::BoardDialog>),
     Draft(super::DraftDialog),
     /// What a shared landscape asks for before it's changed.
     Rules(super::reviews::RulesDialog),
@@ -196,6 +197,7 @@ impl App {
             ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
             ArchitectureDialog::History(d) => self.history_dialog(ui, d),
             ArchitectureDialog::Sharing(d) => self.sharing_dialog(ui, d),
+            ArchitectureDialog::Board(d) => self.board_dialog(ui, d),
             ArchitectureDialog::Draft(d) => self.draft_dialog(ui, d),
             ArchitectureDialog::Rules(d) => self.rules_dialog(ui, d),
             ArchitectureDialog::Around { reason, merge, fresh } => self.around_dialog(ui, reason, merge, fresh),

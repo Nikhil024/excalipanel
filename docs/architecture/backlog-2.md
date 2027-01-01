@@ -62,7 +62,7 @@ in `service/tests/gaps.rs`:
 | G44 | Somebody who isn't an admin can look after bills | done |
 | G45 | People are filtered by more than their name | done |
 | G46 | A shared landscape is copied within its organization with one button | done |
-| G47 | Suggested texts also work in the browser | later |
+| G47 | Suggested texts also work in the browser | done: [how](ai.md#in-the-browser), `a_page_may_ask_one_service_at_most`, and `texts by a service of ones own` in a browser |
 | G48 | [A skill and a hook](../../service/examples/agents/README.md) to install for coding agents | done, and not tried in Claude Code itself |
 | G27 | Logos of products | not: they're others' marks. Own pictures can be used |
 | G49 | SDKs in the registries of npm and Maven | needs an account there |
@@ -89,8 +89,9 @@ in `service/tests/gaps.rs`:
 | D07 | What runs in Kubernetes against what the model says | later |
 | D08 | [Memory](memory-and-sessions.md#whats-remembered): what one has to know about a part, confirmed, replaced and looked at again, with a map and questions | done: `tests/architecture_memory.rs`, `tests/architecture_memory_model.rs`, `service/tests/memories.rs` |
 | D09 | [Sessions of coding agents](memory-and-sessions.md#sessions-of-agents): who works on what, what they have to know, what they left, and a look before each change of a file | done: the same, and `cli/tests/commands.rs` |
-| D10 | Boards that several people draw on, on the server | later |
+| D10 | [Boards](boards.md) that several people draw on, on the server | done |
 | D11 | Messages for Slack, Teams and Discord | later. Their own bots need accounts there |
+| D13 | [Landscapes and boards are given to teams](organizations.md#what-a-team-may-do), and not only to people | done |
 | M01 | [A click while looking](motion.md#what-goes-through-something) lights up what goes through an object or a line, and a light runs along it, in the app and in links | done |
 
 **What's left of those that are done:** pins and the two numbers aren't in the API yet. The technologies of an organization have one address each, and only those of a landscape have three. Whether files from IcePanel's own

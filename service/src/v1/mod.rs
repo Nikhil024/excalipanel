@@ -1,6 +1,7 @@
 //! What other programs can ask for, with a key: `/api/v1`. Each operation says here what it takes and what it gives, and from that
 //! come its address, what's checked before it, what it counts as, and its description in OpenAPI. So none of these can differ.
 
+mod boards;
 mod call;
 mod diagrams;
 mod discussions;
@@ -196,7 +197,7 @@ pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
     let all = [
         model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations(), hooks::operations(),
         diagrams::operations(), flows::operations(), jobs::operations(), findings::operations(), rules::operations(), written::operations(),
-        releases::operations(), reviews::operations(), memories::operations(),
+        releases::operations(), reviews::operations(), memories::operations(), boards::operations(),
     ];
     let mut all: Vec<Operation> = all.into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));

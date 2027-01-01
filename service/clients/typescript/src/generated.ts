@@ -57,6 +57,36 @@ export type Attachment = {
   size?: number;
 };
 
+/** A board as it's listed, for somebody. */
+export type BoardInfo = {
+  /** What whoever asks may do with it. */
+  access: Access;
+  changed: number;
+  changedBy: string;
+  /** Whether it's only for those who were named. */
+  closed: boolean;
+  created: number;
+  deleted?: number | null;
+  folder: string;
+  id: string;
+  /** The landscape that it's in, if it isn't beside them. */
+  landscape?: string | null;
+  madeBy: string;
+  /** Whether they decide whom it's for, and can delete it. */
+  manages: boolean;
+  name: string;
+  organization: string;
+  /** That of its last change. */
+  revision: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type BoardInfoPage = {
+  items: Array<BoardInfo>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** Something that isn't as a rule wants it. It's worked out from the model by fixed rules, so asking again gives the same. */
 export type Breach = {
   connections: Array<string>;
@@ -84,6 +114,12 @@ export type BreachPage = {
 
 /** What carries the messages of a channel. */
 export type Broker = "kafka" | "nats" | "rabbitmq" | "sqs" | "redis" | "pulsar" | "other";
+
+/** What somebody has because they're in a team. */
+export type ByTeam = {
+  access: Access;
+  team: string;
+};
 
 /** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
 export type ByType = {
@@ -1751,6 +1787,8 @@ export type LiveReleasePage = {
 
 /** Somebody in an organization, with what they may do. */
 export type Member = {
+  /** What they have by the teams that they're in, by landscape. The most of this and of what they have by themselves counts. */
+  byTeams?: Record<string, Array<ByTeam>> | null;
   email?: string | null;
   everywhere?: Access | null;
   grants?: Record<string, Access> | null;
@@ -1860,6 +1898,19 @@ export type Named = {
 
 /** Something that can be said of an object. */
 export type Need = "description" | "caption" | "technology" | "tag" | "link" | "owner" | "place" | "diagram";
+
+/** An empty one, or one with a drawing. */
+export type NewBoardFields = {
+  /** Whether it's only for those who are named, and for admins. Only a key for admins can see it after that. */
+  closed?: boolean;
+  /** What's in an Excalidraw file, with its images. */
+  drawing?: unknown;
+  /** Such as `Workshops / Spring`. */
+  folder?: string;
+  /** The landscape that it goes into. Without one it's beside all of them. */
+  landscape?: string | null;
+  name: string;
+};
 
 export type NewChannel = {
   broker?: Broker;
@@ -3164,6 +3215,8 @@ export type SinglePage = {
 
 export type SmallFormat = "png" | "svg";
 
+export type Sort = "name" | "changed";
+
 /** Which model a link shows. */
 export type Source = {
   kind: "live";
@@ -3461,12 +3514,16 @@ export type TeamFields = {
   /** As in `#1971c2`, or empty. */
   color?: string | null;
   description?: string | null;
+  /** What everybody in it may do, by landscape: `view` or `edit`. Null takes that away, and landscapes that are left out stay as they are. */
+  grants?: Record<string, Access | null>;
   name?: string | null;
 };
 
 export type TeamInfo = {
   color: string;
   description: string;
+  /** What everybody in it may do, by landscape. Only for admins. */
+  grants?: Record<string, Access> | null;
   id: string;
   members: Array<TeamMember>;
   name: string;
@@ -3820,6 +3877,11 @@ export type Wrong = {
 
 /** What there is to call, by name. */
 export const operations = {
+  'boards.create': { method: 'POST', path: '/boards', file: false, body: 'application/json' },
+  'boards.delete': { method: 'DELETE', path: '/boards/{board}', file: false, body: null },
+  'boards.drawing': { method: 'GET', path: '/boards/{board}/drawing', file: true, body: null },
+  'boards.get': { method: 'GET', path: '/boards/{board}', file: false, body: null },
+  'boards.list': { method: 'GET', path: '/boards', file: false, body: null },
   'breaches.list': { method: 'GET', path: '/landscapes/{landscape}/breaches', file: false, body: null },
   'breaches.summary': { method: 'GET', path: '/landscapes/{landscape}/breaches/summary', file: false, body: null },
   'catalog.get': { method: 'GET', path: '/technologies/{technology}', file: false, body: null },
@@ -4059,6 +4121,40 @@ export const operations = {
   'work.guard': { method: 'GET', path: '/landscapes/{landscape}/guard', file: false, body: null },
   'work.list': { method: 'GET', path: '/landscapes/{landscape}/work-sessions', file: false, body: null },
 } as const;
+
+export class Boards {
+  constructor(private readonly call: Call) {}
+
+  /** Adds a board: an empty one, or with an Excalidraw drawing. Needs a key that can write. */
+  create(body: NewBoardFields, options?: Changing): Promise<BoardInfo> {
+    return this.call.one('boards.create', {}, body, options) as Promise<BoardInfo>;
+  }
+
+  /** Takes a board away from everybody. It needs a key for admins, or the one that made it. For 30 days people can have it back. Needs a key that can write. */
+  delete(at: { board: string }, options?: Changing): Promise<void> {
+    return this.call.one('boards.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives what's on a board as an Excalidraw file, with its images. Objects of landscapes are boxes with their names. Needs a key that can read. */
+  drawing(at: { board: string }, options?: Looking): Promise<Uint8Array> {
+    return this.call.one('boards.drawing', at, undefined, options) as Promise<Uint8Array>;
+  }
+
+  /** Gives a board, without what's drawn on it. Needs a key that can read. */
+  get(at: { board: string }, options?: Looking): Promise<BoardInfo> {
+    return this.call.one('boards.get', at, undefined, options) as Promise<BoardInfo>;
+  }
+
+  /** Lists the boards that the key is for. Needs a key that can read. */
+  list(at: { folder?: string; landscape?: string; sort?: Sort; text?: string; cursor?: string; limit?: number } = {}, options?: Looking): Promise<BoardInfoPage> {
+    return this.call.one('boards.list', at, undefined, options) as Promise<BoardInfoPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { folder?: string; landscape?: string; sort?: Sort; text?: string; limit?: number } = {}, options?: Looking): AsyncIterable<BoardInfo> {
+    return this.call.all('boards.list', at, options) as AsyncIterable<BoardInfo>;
+  }
+}
 
 export class Breaches {
   constructor(private readonly call: Call) {}
@@ -5722,6 +5818,7 @@ export class WorkApi {
 
 /** Everything, in groups. */
 export abstract class Groups {
+  readonly boards: Boards;
   readonly breaches: Breaches;
   readonly catalog: Catalog;
   readonly channels: Channels;
@@ -5774,6 +5871,7 @@ export abstract class Groups {
   readonly work: WorkApi;
 
   constructor(call: Call) {
+    this.boards = new Boards(call);
     this.breaches = new Breaches(call);
     this.catalog = new Catalog(call);
     this.channels = new Channels(call);

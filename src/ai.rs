@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, channel};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -76,6 +77,9 @@ pub struct Settings {
     keys: BTreeMap<Service, String>,
     /// Of the compatible service.
     address: String,
+    /// Keys in a page, which has nowhere safe for them. They're gone with it, unless somebody has the browser remember them.
+    #[serde(skip)]
+    pub(crate) here: BTreeMap<Service, String>,
 }
 
 /// All that's needed to ask a service.
@@ -97,7 +101,7 @@ impl Settings {
     }
 
     pub fn has_key(&self) -> bool {
-        self.keys.contains_key(&self.service)
+        self.keys.contains_key(&self.service) || self.here.contains_key(&self.service)
     }
 
     /// Gives whether it worked. An empty key removes what's there.
@@ -105,6 +109,11 @@ impl Settings {
         let key = key.trim();
         if key.is_empty() {
             self.keys.remove(&self.service);
+            self.here.remove(&self.service);
+            return true;
+        }
+        if crate::IN_A_PAGE {
+            self.here.insert(self.service, key.into());
             return true;
         }
         secret::lock(key).map(|k| self.keys.insert(self.service, k)).is_some()
@@ -118,7 +127,8 @@ impl Settings {
     }
 
     pub fn set_address(&mut self, address: &str) {
-        self.address = address.trim().trim_end_matches('/').into();
+        // with what's at its end, as it may still be being typed
+        self.address = address.trim().into();
     }
 
     /// Whether enough is filled in to ask for a diagram.
@@ -131,14 +141,24 @@ impl Settings {
             Some(k) => secret::unlock(k).ok_or_else(|| {
                 lang::system(plain("app.cant_decrypt", "Windows can't decrypt the saved key. Enter it again in the preferences."))
             })?,
-            None => String::new(),
+            None => self.here.get(&self.service).cloned().unwrap_or_default(),
         };
-        let address = self.address().to_string();
+        let address = self.address().trim_end_matches('/').to_string();
         if !key.is_empty() && !is_private(&address) {
             return Err(plain("app.unsafe", "The key would be sent unprotected. Use an address that starts with https://").into());
         }
         Ok(Access { service: self.service, address, key, model: self.model().into() })
     }
+}
+
+/// The beginning of an address, which is what a browser has to let a page ask: `https://api.example.com`. Nothing if it isn't one that can be used.
+pub fn origin(address: &str) -> Option<String> {
+    let (scheme, rest) = address.split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next()?.to_ascii_lowercase();
+    let (name, port) = host.split_once(':').map_or((&*host, None), |(n, p)| (n, Some(p)));
+    let fine = !name.is_empty() && name.len() < 250 && name.split('.').all(|l| !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+    let port_fine = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|p| p > 0));
+    (fine && port_fine && is_private(address) && matches!(scheme, "https" | "http")).then(|| format!("{scheme}://{host}"))
 }
 
 /// Nobody on the way can read what's sent there.
@@ -187,10 +207,10 @@ pub fn tls() -> ureq::tls::TlsConfig {
 }
 
 /// Asks an address. One of this computer is reached directly, whatever proxy the system has.
+#[cfg(not(target_arch = "wasm32"))]
 fn agent(timeout: u64, here: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder();
     let config = if here { config.proxy(None) } else { config };
-    #[cfg(not(target_arch = "wasm32"))]
     let config = config.tls_config(tls());
     config
         .http_status_as_error(false)
@@ -224,27 +244,50 @@ impl From<Failure> for String {
     }
 }
 
-fn send(a: &Access, path: &str, body: Option<&Value>) -> Result<Value, Failure> {
-    let url = format!("{}/{path}", a.address);
-    let mut headers: Vec<(&str, String)> = vec![];
-    if a.service == Service::Claude {
-        headers.push(("x-api-key", a.key.clone()));
-        headers.push(("anthropic-version", "2026-10-21".into()));
-    } else if !a.key.is_empty() {
-        headers.push(("authorization", format!("Bearer {}", a.key)));
-    }
+/// Gives the status and the answer, or why there's none.
+#[cfg(not(target_arch = "wasm32"))]
+async fn answer_of(a: &Access, url: &str, headers: Vec<(&'static str, String)>, body: Option<&Value>) -> Result<(u16, String), Failure> {
     // an answer takes a while, a list doesn't
     let agent = agent(if body.is_some() { 300 } else { 20 }, is_here(&a.address));
     let answer = match body {
-        Some(b) => headers.into_iter().fold(agent.post(&url), |r, (k, v)| r.header(k, v)).send_json(b),
-        None => headers.into_iter().fold(agent.get(&url), |r, (k, v)| r.header(k, v)).call(),
+        Some(b) => headers.into_iter().fold(agent.post(url), |r, (k, v)| r.header(k, v)).send_json(b),
+        None => headers.into_iter().fold(agent.get(url), |r, (k, v)| r.header(k, v)).call(),
     };
     let mut answer = answer.map_err(|e| match e {
         ureq::Error::Timeout(_) => plain("app.timeout", "The service took too long to answer").to_string(),
         e => unreachable(e.to_string()),
     })?;
-    let status = answer.status().as_u16();
     let text = answer.body_mut().read_to_string().map_err(|e| unreachable(e.to_string()))?;
+    Ok((answer.status().as_u16(), text))
+}
+
+/// The same from a page, where the browser asks. It only does if the service lets pages do that.
+#[cfg(target_arch = "wasm32")]
+async fn answer_of(a: &Access, url: &str, headers: Vec<(&'static str, String)>, body: Option<&Value>) -> Result<(u16, String), Failure> {
+    crate::web::ask(url, &headers, body.map(Value::to_string), 300).await.map_err(|why| {
+        let here = if is_here(&a.address) { plain("arch.cors_here", " For a program on this computer, have it let this page ask it. For Ollama that's done with OLLAMA_ORIGINS.") } else { "" };
+        Failure::from(match why {
+            crate::web::NoAnswer::Late => plain("app.timeout", "The service took too long to answer").to_string(),
+            crate::web::NoAnswer::Forbidden => format!("{}{here}", plain("arch.cors", "This service is there, but it doesn't let pages in a browser ask it. Nothing was done. Use the desktop app for it, or choose another service.")),
+            crate::web::NoAnswer::Away(e) => unreachable(e),
+        })
+    })
+}
+
+async fn send(a: &Access, path: &str, body: Option<&Value>) -> Result<Value, Failure> {
+    let url = format!("{}/{path}", a.address);
+    let mut headers: Vec<(&'static str, String)> = vec![];
+    if a.service == Service::Claude {
+        headers.push(("x-api-key", a.key.clone()));
+        headers.push(("anthropic-version", "2026-10-21".into()));
+        if crate::IN_A_PAGE {
+            // without it the service answers no page. The key is that of whoever uses the page
+            headers.push(("anthropic-dangerous-direct-browser-access", "true".into()));
+        }
+    } else if !a.key.is_empty() {
+        headers.push(("authorization", format!("Bearer {}", a.key)));
+    }
+    let (status, text) = answer_of(a, &url, headers, body).await?;
     let v: Value = serde_json::from_str(&text).unwrap_or_default();
     if (200..300).contains(&status) {
         return Ok(v);
@@ -269,8 +312,13 @@ fn told(a: &Access, s: &str) -> String {
 }
 
 /// The models to choose from.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn models(a: &Access) -> Result<Vec<String>, String> {
-    let v = send(a, if a.service == Service::Claude { "models?limit=100" } else { "models" }, None)?;
+    crate::shared::now(listed(a))
+}
+
+pub async fn listed(a: &Access) -> Result<Vec<String>, String> {
+    let v = send(a, if a.service == Service::Claude { "models?limit=100" } else { "models" }, None).await?;
     // those for other things than writing
     let other = [
         "embed", "tts", "audio", "image", "whisper", "dall-e", "moderation", "realtime", "transcribe", "sora", "veo", "imagen",
@@ -338,14 +386,19 @@ pub struct Said {
 }
 
 /// Asks for a diagram in Mermaid. The last thing said is by the user.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn diagram(a: &Access, said: &[Said]) -> Result<String, String> {
+    crate::shared::now(drawn(a, said))
+}
+
+pub async fn drawn(a: &Access, said: &[Said]) -> Result<String, String> {
     let mut said = said.to_vec();
-    let mut answer = ask(a, &said)?;
+    let mut answer = ask(a, &said).await?;
     if answer.is_none()
         && let Some(last) = said.last_mut()
     {
         last.text = format!("{}\n\n{SHORTER}", last.text);
-        answer = ask(a, &said)?;
+        answer = ask(a, &said).await?;
     }
     let answer = answer.ok_or_else(cut_off)?;
     let Some(reason) = fault(&answer) else { return Ok(answer) };
@@ -355,7 +408,7 @@ pub fn diagram(a: &Access, said: &[Said]) -> Result<String, String> {
         by_user: true,
         text: format!("That can't be drawn: {reason}. Answer with the whole diagram again, with this and anything like it corrected."),
     });
-    match ask(a, &said) {
+    match ask(a, &said).await {
         Ok(Some(better)) if fault(&better).is_none() => Ok(better),
         // the user can still correct it by hand, if it's a diagram at all
         _ if matches!(mermaid::parse(&answer), Err(Fault::Line(..))) => Ok(answer),
@@ -372,13 +425,13 @@ fn fault(answer: &str) -> Option<String> {
 }
 
 /// Gives nothing if the answer was cut off.
-fn ask(a: &Access, said: &[Said]) -> Result<Option<String>, String> {
+async fn ask(a: &Access, said: &[Said]) -> Result<Option<String>, String> {
     // enough to go on with
     let mut recent = &said[said.len().saturating_sub(9)..];
     while recent.first().is_some_and(|s| !s.by_user) {
         recent = &recent[1..];
     }
-    let Some(text) = answer(a, &Question { system: SYSTEM.into(), said: recent.to_vec(), picture: None })? else { return Ok(None) };
+    let Some(text) = answer(a, &Question { system: SYSTEM.into(), said: recent.to_vec(), picture: None }).await? else { return Ok(None) };
     let code = mermaid::find(&text);
     if code.is_empty() { Err(not_a_diagram()) } else { Ok(Some(code.into())) }
 }
@@ -451,10 +504,10 @@ pub fn texts_of(request: &Value) -> Vec<String> {
 }
 
 /// Asks a question. Gives nothing if the answer was cut off.
-pub fn answer(a: &Access, q: &Question) -> Result<Option<String>, String> {
+pub async fn answer(a: &Access, q: &Question) -> Result<Option<String>, String> {
     let mut body = request(a, q);
     if a.service == Service::Claude {
-        let v = send(a, "messages", Some(&body))?;
+        let v = send(a, "messages", Some(&body)).await?;
         match v["stop_reason"].as_str() {
             Some("refusal") => return Err(declined().into()),
             Some("max_tokens") => return Ok(None),
@@ -463,11 +516,11 @@ pub fn answer(a: &Access, q: &Question) -> Result<Option<String>, String> {
         let blocks = v["content"].as_array().into_iter().flatten();
         return Ok(Some(blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect()));
     }
-    let mut v = send(a, "chat/completions", Some(&body));
+    let mut v = send(a, "chat/completions", Some(&body)).await;
     // more than the model can do, or not known there
     if a.service == Service::Compatible && matches!(&v, Err(Failure { status: Some(400 | 413 | 422), .. })) {
         body.as_object_mut().expect("made above").remove("max_tokens");
-        v = send(a, "chat/completions", Some(&body));
+        v = send(a, "chat/completions", Some(&body)).await;
     }
     let v = v?;
     let choice = &v["choices"][0];
@@ -481,8 +534,13 @@ pub fn answer(a: &Access, q: &Question) -> Result<Option<String>, String> {
 }
 
 /// The same, for what can't be asked for in a shorter way.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn whole_answer(a: &Access, q: &Question) -> Result<String, String> {
-    answer(a, q)?.ok_or_else(|| cut_off().into())
+    crate::shared::now(asked(a, q))
+}
+
+pub async fn asked(a: &Access, q: &Question) -> Result<String, String> {
+    answer(a, q).await?.ok_or_else(|| cut_off().into())
 }
 
 #[cfg(test)]
@@ -657,6 +715,17 @@ mod tests {
             assert!(data.as_str().unwrap().ends_with("AAAA"), "{sent}");
             assert!(!sent.to_string().contains("secret"));
         }
+    }
+
+    /// What a browser is told that a page may ask is never more than one address.
+    #[test]
+    fn only_plain_addresses_have_an_origin() {
+        assert_eq!(origin("https://api.openai.com/v1").as_deref(), Some("https://api.openai.com"));
+        assert_eq!(origin("http://localhost:11434/v1").as_deref(), Some("http://localhost:11434"));
+        for bad in ["http://example.com/v1", "https://*.example.com", "https://a.example.com;script-src *", "https://a.example.com evil.example", "https://u@a.example.com", "https://a.example.com:99999", "*", "https:", "data://x", "https://a..b"] {
+            assert_eq!(origin(bad), None, "{bad}");
+        }
+        assert!(Service::ALL.into_iter().all(|s| origin(s.address()).is_some()));
     }
 
     #[test]

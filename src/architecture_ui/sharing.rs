@@ -108,6 +108,21 @@ pub struct Shared {
     told: Option<(Value, Instant)>,
 }
 
+impl Person {
+    /// What's told of somebody, unless they're gone. Gives the window that they're in.
+    pub(super) fn told(v: &Value) -> (Id, Option<Person>) {
+        let text = |k: &str| v[k].as_str().map(Id::from);
+        let point = serde_json::from_value(v["point"].clone()).ok();
+        let p = Person { user: text("user").unwrap_or_default(), name: text("name").unwrap_or_default(), diagram: text("diagram"), shown: text("shown"), point, seen: Instant::now() };
+        (text("at").unwrap_or_default(), (v["gone"] != true).then_some(p))
+    }
+
+    /// Whether they said something not long ago.
+    pub(super) fn is_here(&self) -> bool {
+        self.seen.elapsed() < IDLE
+    }
+}
+
 impl Sharing {
     /// For tests: somebody else with their pointer at a place on the diagram.
     pub fn guest_for_tests(&mut self, name: &str, point: [f64; 2]) {
@@ -144,7 +159,7 @@ type Signing = (Receiver<Result<Account, String>>, Arc<std::sync::atomic::Atomic
 pub struct Sharing {
     /// For tests: others at a diagram that isn't shared.
     guests: Vec<(Id, Person)>,
-    shelf: Option<Shelf>,
+    pub(super) shelf: Option<Shelf>,
     signing: Option<Signing>,
     organizations: Option<Coming<Vec<Organization>>>,
     known: Vec<Organization>,
@@ -158,8 +173,8 @@ pub struct Sharing {
     opening: Option<(Coming<Opened>, Account, Id)>,
     sending: Option<Coming<Listed>>,
     copying: Option<Receiver<Result<Project, String>>>,
-    /// What a link led to, before anybody was signed in there.
-    after_sign_in: Option<(String, Id)>,
+    /// What a link led to, before anybody was signed in there, and whether that's a board.
+    after_sign_in: Option<(String, Id, bool)>,
     bringing: Option<Bringing>,
     /// The landscape and the object in it that a link was about, until these are there.
     pub(crate) object_to_show: Option<(Id, Id)>,
@@ -205,6 +220,8 @@ pub enum What {
     Aside,
     /// Links to the landscape in front.
     Links,
+    /// Boards of the organization, instead of its landscapes.
+    Boards,
 }
 
 /// A color that's somebody's own, the same on every computer.
@@ -292,7 +309,7 @@ impl App {
         self.projects.iter_mut().find(|p| p.key == key)?.shared.as_deref_mut()
     }
 
-    fn shelf(&mut self) -> &mut Shelf {
+    pub(super) fn shelf(&mut self) -> &mut Shelf {
         let dir = self.data_folder();
         self.architecture.sharing.shelf.get_or_insert_with(|| Shelf::open(dir.as_deref()))
     }
@@ -306,6 +323,7 @@ impl App {
         if std::mem::take(&mut self.architecture.sharing.wants_copy) {
             self.copy_shared(ctx);
         }
+        self.look_after_boards(ctx);
         if self.projects.iter().all(|p| p.shared.is_none()) {
             return;
         }
@@ -412,13 +430,10 @@ impl App {
                     self.arch.iter_mut().filter(|v| v.project == key).for_each(|v| v.forget());
                 }
                 Said::Other(name, v) if name == "presence" => {
-                    let at = v["at"].as_str().unwrap_or_default().to_string();
-                    if v["gone"] == true {
-                        x.here.remove(&at);
-                    } else if x.line.as_ref().is_some_and(|l| l.at != at) {
-                        let text = |k: &str| v[k].as_str().map(Id::from);
-                        let point = serde_json::from_value(v["point"].clone()).ok();
-                        x.here.insert(at, Person { user: text("user").unwrap_or_default(), name: text("name").unwrap_or_default(), diagram: text("diagram"), shown: text("shown"), point, seen: Instant::now() });
+                    match Person::told(&v) {
+                        (at, None) => drop(x.here.remove(&at)),
+                        (at, Some(p)) if x.line.as_ref().is_some_and(|l| l.at != at) => drop(x.here.insert(at, p)),
+                        _ => {}
                     }
                 }
                 Said::Other(name, v) if name == "thread" => {
@@ -483,7 +498,7 @@ impl App {
         if let Some(why) = p.session.last_problem.take() {
             notes.push(visual(&why));
         }
-        x.here.retain(|_, h| h.seen.elapsed() < IDLE);
+        x.here.retain(|_, h| h.is_here());
         // pictures that somebody else put there
         let missing: Vec<Id> = {
             let q = p.session.project();
@@ -564,6 +579,7 @@ impl App {
 
     pub(crate) fn keep_all_shared(&self) {
         self.projects.iter().for_each(|p| self.keep_shared(p));
+        self.keep_boards();
         if let Some(s) = &self.architecture.sharing.shelf {
             s.finish();
         }
@@ -727,14 +743,14 @@ impl App {
         }
     }
 
-    fn sharing_open(&mut self) -> Option<&mut SharingDialog> {
+    pub(super) fn sharing_open(&mut self) -> Option<&mut SharingDialog> {
         match &mut self.dialog {
             Some(Dialog::Architecture(ArchitectureDialog::Sharing(d))) => Some(d),
             _ => None,
         }
     }
 
-    fn sharing_problem(&mut self, e: String) {
+    pub(super) fn sharing_problem(&mut self, e: String) {
         if crate::IN_A_PAGE && self.projects.is_empty() {
             self.architecture.sharing.over = Some(e);
             return;
@@ -745,7 +761,7 @@ impl App {
         }
     }
 
-    fn trouble_with_server(&mut self, e: Trouble) {
+    pub(super) fn trouble_with_server(&mut self, e: Trouble) {
         if e == Trouble::SignedOut
             && let Some(at) = self.sharing_open().and_then(|d| d.at.clone())
         {
@@ -765,6 +781,7 @@ impl App {
         for key in others {
             self.lose_shared(key, &Trouble::NotThere);
         }
+        self.boards_signed_in(&a);
         for p in self.projects.iter_mut() {
             if let Some(x) = p.shared.as_deref_mut().filter(|x| x.account.server == server) {
                 x.account = a.clone();
@@ -781,10 +798,10 @@ impl App {
             }
         }
         self.list_organizations(ctx, &server);
-        if let Some((s, l)) = self.architecture.sharing.after_sign_in.take()
+        if let Some((s, id, board)) = self.architecture.sharing.after_sign_in.take()
             && s == server
         {
-            self.open_shared(ctx, &s, &l);
+            if board { self.open_board(ctx, &s, &id) } else { self.open_shared(ctx, &s, &id) }
         }
         if !kept && self.data_folder().is_some() {
             self.tell(t("arch.not_remembered", "There's no safe place on this computer to remember that, so you'll have to sign in again next time"));
@@ -803,8 +820,8 @@ impl App {
 
     /// How many changes the server doesn't have yet.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn unsent(&self) -> usize {
-        self.projects.iter().filter_map(|p| p.session.mirror()).map(|m| m.waiting()).sum::<usize>() + usize::from(self.has_loose_changes())
+    pub(crate) fn unsent(&mut self) -> usize {
+        self.projects.iter().filter_map(|p| p.session.mirror()).map(|m| m.waiting()).sum::<usize>() + usize::from(self.has_loose_changes()) + self.boards_unsent()
     }
 
     /// Somebody looks at the page again. They may have signed in with another one meanwhile, or the network is back.
@@ -815,6 +832,7 @@ impl App {
     }
 
     fn reconnect(&mut self, ctx: &Context) {
+        self.reconnect_boards(ctx);
         for p in self.projects.iter_mut() {
             let seq = p.session.mirror().map_or(0, |m| m.seq);
             if let Some(x) = p.shared.as_deref_mut().filter(|x| x.line.is_none()) {
@@ -859,6 +877,7 @@ impl App {
                 self.drop_tab(self.front_tab());
             }
         }
+        self.close_boards_of(server);
         if let Some(a) = self.shelf().account(server).cloned() {
             drop(asking(ctx, move || async move { a.ask("POST", "/sign-out", None).await }));
         }
@@ -874,7 +893,16 @@ impl App {
         }));
     }
 
-    fn list_landscapes(&mut self, ctx: &Context, server: &str, organization: &str) {
+    /// The landscapes that were listed last: what they're called, and whether they can be changed.
+    pub(super) fn sharing_list(&self) -> Vec<(Id, String, bool)> {
+        self.architecture.sharing.list.iter().map(|l| (l.id.clone(), l.name.clone(), l.access == Access::Edit)).collect()
+    }
+
+    pub(super) fn lists_landscapes(&self) -> bool {
+        self.architecture.sharing.listing.is_some()
+    }
+
+    pub(super) fn list_landscapes(&mut self, ctx: &Context, server: &str, organization: &str) {
         let Some(a) = self.shelf().account(server).cloned() else { return };
         self.architecture.sharing.list.clear();
         self.architecture.sharing.teams.clear();
@@ -899,11 +927,15 @@ impl App {
         };
         self.architecture.comments.wanted = l.thread.clone();
         self.architecture.sharing.object_to_show = l.object.clone().map(|o| (l.landscape.clone(), o));
-        if self.shelf().account(&l.server).is_some() {
+        let known = self.shelf().account(&l.server).is_some();
+        if let Some(b) = l.board.as_ref().filter(|_| known) {
+            return self.open_board(ctx, &l.server, b);
+        }
+        if known {
             return self.open_shared(ctx, &l.server, &l.landscape);
         }
         self.ask_sharing(ctx, What::SignIn);
-        self.architecture.sharing.after_sign_in = Some((l.server.clone(), l.landscape));
+        self.architecture.sharing.after_sign_in = Some((l.server.clone(), l.board.clone().unwrap_or(l.landscape), l.board.is_some()));
         if let Some(d) = self.sharing_open() {
             d.server = l.server;
         }
@@ -1052,6 +1084,7 @@ impl App {
 
     /// Tries again at once, instead of after a while.
     pub fn connect_now(&mut self) {
+        self.connect_boards_now();
         let key = self.arch.as_ref().map(|v| v.project);
         if let Some(x) = self.projects.iter_mut().find(|p| Some(p.key) == key).and_then(|p| p.shared.as_deref_mut()) {
             x.again = None;
@@ -1108,7 +1141,7 @@ impl App {
             return self.links_window(ui);
         }
         let publish = matches!(d.what, What::Publish { .. });
-        ui.heading(if publish { t("arch.publish_title", "Publish to a server") } else { t("arch.shared_landscapes", "Shared landscapes") });
+        ui.heading(if publish { t("arch.publish_title", "Publish to a server") } else if d.what == What::Boards { t("board.boards", "Boards") } else { t("arch.shared_landscapes", "Shared landscapes") });
         let accounts = self.shelf().accounts.clone();
         let account = d.at.as_ref().and_then(|a| accounts.iter().find(|x| x.server == *a)).cloned();
         let waiting = self.architecture.sharing.signing.is_some();
@@ -1145,7 +1178,7 @@ impl App {
                     }
                     if danger_item(ui, t("arch.sign_out", "Sign out")) {
                         self.keep_all_shared();
-                        match self.shelf().unsent().iter().filter(|u| u.0 == account.server).count() {
+                        match self.shelf().unsent().iter().filter(|u| u.0 == account.server).count() + self.shelf().unsent_boards().iter().filter(|u| u.0 == account.server).count() {
                             0 => {
                                 (d.what, d.at) = (What::Choose, None);
                                 self.sign_out(&ctx, &account.server);
@@ -1179,7 +1212,11 @@ impl App {
         }
         if let Some(o) = organization {
             let admin = o.role == "admin";
+            if matches!(d.what, What::Choose | What::Boards) {
+                self.landscapes_or_boards(ui, d, &account, &o);
+            }
             match d.what.clone() {
+                What::Boards => self.boards_window(ui, d, &account, &o),
                 What::New(mut name) => {
                     let mut fresh = std::mem::take(&mut d.fresh);
                     field(ui, t("arch.name", "Name"), &mut name, Some(&mut fresh));
@@ -1211,7 +1248,7 @@ impl App {
 
     fn leave_window(&mut self, ui: &mut Ui, d: &mut SharingDialog, n: usize) -> bool {
         ui.heading(t("arch.leave_title", "Sign out and lose what isn't sent?"));
-        wrapped(ui, &fill("arch.leave_about", "What you did in shared landscapes and couldn't be sent yet would be lost. Landscapes: {n}. Connect first if you want to keep it.", &[("n", &n.to_string())]), |t| t);
+        wrapped(ui, &fill("arch.leave_about", "What you did in shared landscapes and on boards and couldn't be sent yet would be lost. How many of them: {n}. Connect first if you want to keep it.", &[("n", &n.to_string())]), |t| t);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button(RichText::new(t("arch.leave_yes", "Sign out and lose it")).color(bad(ui))).clicked()
@@ -1652,18 +1689,11 @@ impl App {
 }
 
 /// Asks a server whether AI may be used on a landscape, and with that model. No answer is a no.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn ask_whether_ai_may(a: &Account, landscape: &str, model: &str) -> Result<(), String> {
+pub(super) async fn ask_whether_ai_may(a: &Account, landscape: &str, model: &str) -> Result<(), String> {
     let model: String = model.bytes().map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
     let path = format!("/landscapes/{landscape}/ai?model={model}");
-    let v = crate::shared::now(a.ask("GET", &path, None)).map_err(|e| e.to_string())?;
+    let v = a.ask("GET", &path, None).await.map_err(|e| e.to_string())?;
     if v["allowed"] == true { Ok(()) } else { Err(v["why"].as_str().unwrap_or("The organization doesn't allow AI on this landscape.").into()) }
-}
-
-/// A page has no key of somebody's AI service, so it's never asked.
-#[cfg(target_arch = "wasm32")]
-pub(super) fn ask_whether_ai_may(_: &Account, _: &str, _: &str) -> Result<(), String> {
-    Err("AI isn't there in a browser.".into())
 }
 
 /// The images that the server and this computer have.

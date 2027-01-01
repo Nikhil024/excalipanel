@@ -14,7 +14,7 @@ function h(tag, props, ...children) {
   for (const [k, v] of Object.entries(props || {})) {
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k.includes('-') || k === 'for' || k === 'role') e.setAttribute(k, v);
+    else if (k.includes('-') || k === 'for' || k === 'role' || k === 'list') e.setAttribute(k, v);
     else e[k === 'class' ? 'className' : k] = v;
   }
   e.append(...children.flat(9).filter(c => c !== null && c !== undefined && c !== false));
@@ -153,6 +153,13 @@ function toCopy(label, text) {
   return h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field(label, i)), act('Copy', {}, () => copyText(text)));
 }
 
+/** Keys of AI services that the app was to remember in this browser. Whoever uses it after this is somebody else. */
+function forgetKeys() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('excalipanel-key ')) localStorage.removeItem(k);
+  } catch { /* nothing is kept here then */ }
+}
+
 // ------------------------------------------------------------------------------------ in the app
 
 /** The object that an address is about, such as those in the table of objects have. It goes along to wherever the landscape is opened. */
@@ -202,6 +209,35 @@ function given(landscapes, everywhere, grants) {
   return e;
 }
 
+/** What somebody has by their teams, where that's more than what they have by themselves. */
+function byTeams(p, teamName) {
+  const worth = { none: 0, view: 1, edit: p.role === 'viewer' ? 1 : 2 };
+  return Object.entries(p.byTeams || {}).flatMap(([landscape, all]) => {
+    const own = worth[(p.grants || {})[landscape] || p.everywhere] || 0;
+    const best = all.reduce((a, b) => (worth[b.access] > worth[a.access] ? b : a));
+    return p.role !== 'admin' && worth[best.access] > own ? [{ landscape, access: worth[best.access] > 1 ? 'edit' : 'view', team: teamName(best.team) || 'a team' }] : [];
+  });
+}
+
+const teamGiven = (by, landscapes) => h('div', {}, h('h3', {}, 'More by teams'), h('p', { class: 'weak' }, 'The most counts. It’s theirs for as long as they’re in the team.'),
+  h('ul', { class: 'given' }, by.map(b => h('li', {}, h('span', {}, (landscapes.find(l => l.id === b.landscape) || {}).name || 'A landscape'), h('span', {}, `${b.access === 'edit' ? 'Edit' : 'View'}, by ${b.team}`)))));
+
+const REASONS = { admin: () => 'as an admin', own: () => 'given to them', everywhere: () => 'as in all landscapes', landscape: () => 'as in the landscape', team: r => `by ${r.name}` };
+
+/** Who may do what with a landscape or a board, and why. `change` has the teams changed, and there's none for who may only look at this. */
+function accessPart(title, v, teams, setTeam, more) {
+  const word = a => ({ edit: 'Edit', view: 'View', none: 'Nothing' })[a];
+  const rest = teams.filter(t => !v.teams.some(x => x.team === t.id));
+  const add = pick([['', 'Add a team…'], ...rest.map(t => [t.id, t.name])], '', { 'aria-label': 'Add a team', onchange: () => setTeam(add.value, 'view').catch(failed) });
+  return h('section', { 'aria-label': title }, h('h2', {}, title), more,
+    h('h3', {}, 'Teams'), v.teams.length === 0 && h('p', { class: 'weak' }, 'No team was given anything here.'),
+    h('ul', { class: 'given' }, v.teams.map(t => h('li', {}, h('span', {}, t.name, h('span', { class: 'weak' }, ` (${many(t.people, 'person', 'people')})`)),
+      (s => { s.onchange = () => setTeam(t.team, s.value === 'none' ? null : s.value).catch(failed); return s; })(pick([['view', 'View'], ['edit', 'Edit'], ['none', 'Nothing more']], t.access, { 'aria-label': `What ${t.name} may do` }))))),
+    rest.length > 0 && h('div', { class: 'row' }, add),
+    h('h3', {}, 'People'), h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'May', 'Why'].map(x => h('th', { scope: 'col' }, x)))),
+      h('tbody', {}, v.people.filter(p => p.access !== 'none' || p.why.some(r => r.by === 'own')).map(p => h('tr', {}, h('td', {}, p.name), h('td', { 'data-of': 'May' }, word(p.access)), h('td', { 'data-of': 'Why' }, p.why.map(r => REASONS[r.by](r) + (p.why.length > 1 ? ` (${word(r.access || 'edit').toLowerCase()})` : '')).join(', ')))))));
+}
+
 // --------------------------------------------------------------------------------------- the frame
 
 function frame() {
@@ -210,7 +246,7 @@ function frame() {
   document.getElementById('top').replaceChildren(h('div', { class: 'bar' },
     h('a', { class: 'home', href: '/' }, h('img', { src: '/admin/icon.svg', alt: '' }), 'Excalipanel'),
     h('nav', { 'aria-label': 'You' }, about.operator && [link('/operations', 'This server'), link('/proposals', 'Proposed technologies')], link('/account', me.name || me.email),
-      act('Sign out', { class: 'plain' }, async () => { await api('POST', '/sign-out'); location.href = '/'; }))));
+      act('Sign out', { class: 'plain' }, async () => { await api('POST', '/sign-out'); forgetKeys(); location.href = '/'; }))));
 }
 
 function show(title, ...inside) {
@@ -324,7 +360,7 @@ function newOrganization() {
 
 // ------------------------------------------------------------------------------- an organization
 
-const PARTS = [['', 'Landscapes'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['sign-in', 'Single sign-on'], ['access', 'Access'], ['audit', 'Audit log'], ['data', 'Data'], ['bills', 'Bills'], ['year', 'Your year'], ['settings', 'Settings']];
+const PARTS = [['', 'Landscapes'], ['boards', 'Boards'], ['people', 'People'], ['teams', 'Teams'], ['technologies', 'Technologies'], ['invitations', 'Invitations'], ['requests', 'Requests'], ['programs', 'Programs'], ['sign-in', 'Single sign-on'], ['access', 'Access'], ['audit', 'Audit log'], ['data', 'Data'], ['bills', 'Bills'], ['year', 'Your year'], ['settings', 'Settings']];
 
 async function organization(id, part) {
   const o = me.organizations.find(x => x.id === id);
@@ -339,7 +375,7 @@ async function organization(id, part) {
   const parts = PARTS.filter(([p]) => p in there ? there[p] : isAdmin || !['requests', 'programs', 'sign-in', 'access', 'audit', 'data', 'settings'].includes(p) && (p !== 'invitations' || invites));
   if (!parts.some(p => p[0] === part)) return gone();
   const to = `/organizations/${id}`;
-  const page = await { '': landscapesPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, 'sign-in': signInPage, access: doorsPage, audit: auditPage, data: dataPage, bills: billsPage, year: yearPage, settings: settingsPage }[part]({ o, to, isAdmin });
+  const page = await { '': landscapesPage, boards: boardsPage, people: peoplePage, teams: teamsPage, technologies: technologiesPage, invitations: invitationsPage, requests: requestsPage, programs: programsPage, 'sign-in': signInPage, access: doorsPage, audit: auditPage, data: dataPage, bills: billsPage, year: yearPage, settings: settingsPage }[part]({ o, to, isAdmin });
   show(`${parts.find(p => p[0] === part)[1]} of ${o.name}`, h('h1', {}, o.name),
     h('nav', { class: 'tabs', 'aria-label': o.name }, parts.map(([p, name]) => h('a', { href: `/o/${id}` + (p && '/' + p), 'aria-current': p === part ? 'page' : null }, name,
       p === 'requests' && waiting > 0 && h('span', { class: 'count' }, String(waiting), h('span', { class: 'hidden' }, ' waiting'))))),
@@ -360,7 +396,7 @@ function landscapeList(landscapes, o, short) {
     isAdmin && act('Duplicate…', { 'aria-label': `Duplicate ${l.name}` }, () => duplicate(l)),
     isAdmin && act('Copy…', { 'aria-label': `Copy ${l.name} to another organization` }, () => copyTo(l, o)),
     isAdmin && act('Delete…', { class: 'danger', 'aria-label': `Delete ${l.name}` }, () => ask(`Delete ${l.name}?`,
-      h('p', {}, 'Nobody can open it any more. For 30 days whoever runs the server can still get it back.'), 'Delete', async () => { await api('DELETE', '/landscapes/' + l.id); await render(); }, true)),
+      h('p', {}, 'Nobody can open it any more, and no board in it. For 30 days whoever runs the server can still get it back.'), 'Delete', async () => { await api('DELETE', '/landscapes/' + l.id); await render(); }, true)),
     editButton(l, l.name), openButton(l.id, l.name))));
 }
 
@@ -401,7 +437,7 @@ const LEFT = {
 
 function duplicate(l) {
   const name = h('input', { value: `${l.name} copy`, required: true, maxLength: 120 }), request = newId();
-  ask(`Duplicate ${l.name}?`, [h('p', {}, 'Another landscape in this organization, with all that’s in this one now. Its history, versions, proposals and comments stay behind. The same people can see it.'), field('Name of the new one', name)], 'Duplicate it', async () => {
+  ask(`Duplicate ${l.name}?`, [h('p', {}, 'Another landscape in this organization, with all that’s in this one now. Its history, versions, proposals, comments and boards stay behind. The same people can see it.'), field('Name of the new one', name)], 'Duplicate it', async () => {
     const r = await api('POST', `/landscapes/${l.id}/duplicate`, { request, name: name.value });
     location.href = '/landscapes/' + r.id;
   });
@@ -419,7 +455,7 @@ function copyTo(l, o) {
     const has = Object.keys(COPIED).filter(k => p.has[k] > 0).map(k => many(p.has[k], ...[COPIED[k]].flat())).join(', ');
     ask(`Copy ${l.name} to ${p.organization}?`, [
       h('p', {}, `Copied: ${has || 'nothing, as it’s empty'}.`),
-      h('div', {}, h('h3', {}, 'Stays behind'), h('ul', {}, Object.keys(LEFT).filter(k => p.leftOut[k]).map(k => h('li', {}, `${LEFT[k]}: ${p.leftOut[k]}`)), h('li', {}, 'Comments, links to it, and who may see it'))),
+      h('div', {}, h('h3', {}, 'Stays behind'), h('ul', {}, Object.keys(LEFT).filter(k => p.leftOut[k]).map(k => h('li', {}, `${LEFT[k]}: ${p.leftOut[k]}`)), h('li', {}, 'Comments, links to it, boards in it, and who may see it'))),
       h('p', {}, `${many(p.seenBy, 'person', 'people')} in ${p.organization} will see it at once. Look at names and drawings yourself: only what looks like an address or a key is found.`),
       h('details', {}, h('summary', {}, 'The new ids'), h('p', { class: 'weak' }, 'For those who refer to things by their ids elsewhere.'),
         h('ul', { class: 'given' }, p.ids.map(i => h('li', {}, h('span', {}, `${i.name || '(no name)'}, ${i.kind}`), h('span', {}, h('code', {}, i.from), ' → ', h('code', {}, i.to))))), p.more > 0 && h('p', {}, `And ${p.more} more.`)),
@@ -442,7 +478,7 @@ async function peoplePage({ o, to, isAdmin }) {
   const mayOn = pick([['', 'Any landscape'], ...landscapes.map(l => [l.id, `Can edit ${l.name}`])], '', again), gone = pick([['', 'Whenever'], ['30', 'Not for 30 days'], ['90', 'Not for 90 days']], '', again);
   const edits = (p, l) => p.role === 'admin' || p.role === 'editor' && ((p.grants && p.grants[l]) || p.everywhere) === 'edit';
   const fits = p => (!ofRole.value || p.role === ofRole.value) && (!ofTeam.value || (ofTeam.value === '-' ? p.teams.length === 0 : p.teams.includes(ofTeam.value)))
-    && (!isAdmin || !mayOn.value || edits(p, mayOn.value)) && (!isAdmin || !gone.value || (p.seen || 0) < Date.now() - gone.value * DAY);
+    && (!isAdmin || !mayOn.value || edits(p, mayOn.value) || p.role === 'editor' && ((p.byTeams || {})[mayOn.value] || []).some(b => b.access === 'edit')) && (!isAdmin || !gone.value || (p.seen || 0) < Date.now() - gone.value * DAY);
   const change = async (p, what) => { await api('PATCH', `${to}/members/${p.user}`, what); say(`${p.name} was changed`); };
   const load = async () => {
     const people = (await get(`${to}/people?q=${encodeURIComponent(search.value)}`)).filter(fits);
@@ -451,15 +487,15 @@ async function peoplePage({ o, to, isAdmin }) {
         try { await change(p, { role: role.value }); p.role = role.value; } catch (e) { role.value = p.role; failed(e); }
         load().catch(failed);
       } });
-      const some = p.grants && Object.keys(p.grants).length;
-      const may = p.role === 'admin' ? 'Everything' : (p.everywhere === 'none' ? 'No landscapes' : `${p.role === 'viewer' || p.everywhere === 'view' ? 'View' : 'Edit'} all`) + (some ? `, ${some} different` : '');
+      const some = p.grants && Object.keys(p.grants).length, by = byTeams(p, teamName);
+      const may = p.role === 'admin' ? 'Everything' : (p.everywhere === 'none' ? 'No landscapes' : `${p.role === 'viewer' || p.everywhere === 'view' ? 'View' : 'Edit'} all`) + (some ? `, ${some} different` : '') + (by.length ? `, ${many(by.length, 'more')} by teams`.replace('mores', 'more') : '');
       return h('tr', {},
         h('td', {}, h('div', {}, h('strong', {}, p.name + (p.user === me.user ? ' (you)' : '')), p.email && h('p', { class: 'weak' }, p.email))),
         h('td', { 'data-of': 'Role' }, isAdmin ? role : roleName(p.role)),
         h('td', { 'data-of': 'Teams' }, p.teams.map(teamName).filter(Boolean).join(', ') || h('span', { class: 'weak' }, 'None')),
         isAdmin && h('td', { 'data-of': 'Landscapes' }, p.role === 'admin' ? may : act(may, { class: 'plain', 'aria-label': `${may}. Change what ${p.name} may do` }, () => {
           const g = given(landscapes, p.everywhere, p.grants);
-          ask(`What ${p.name} may do`, [p.role === 'viewer' && h('p', {}, 'As a viewer they only look at things, whatever is chosen here.'), g].filter(Boolean), 'Save', async () => {
+          ask(`What ${p.name} may do`, [p.role === 'viewer' && h('p', {}, 'As a viewer they only look at things, whatever is chosen here.'), g, by.length > 0 && teamGiven(by, landscapes)].filter(Boolean), 'Save', async () => {
             const v = g.read();
             await change(p, { everywhere: v.everywhere, grants: v.all });
             await load();
@@ -574,7 +610,7 @@ async function requestsPage({ to }) {
 // -------------------------------------------------------------------------------------------- teams
 
 async function teamsPage({ o, to, isAdmin }) {
-  const [teams, people] = await Promise.all([get(to + '/teams'), get(to + '/people')]);
+  const [teams, people, landscapes] = await Promise.all([get(to + '/teams'), get(to + '/people'), isAdmin ? get(to + '/landscapes') : []]);
   const found = h('div', {});
   const search = h('input', { type: 'search', oninput: () => { clearTimeout(search.wait); search.wait = setTimeout(() => find().catch(failed), 250); } });
   const find = async () => {
@@ -587,25 +623,38 @@ async function teamsPage({ o, to, isAdmin }) {
     const name = h('input', { required: true, maxLength: 120, value: t.name || '' }), color = h('input', { type: 'color', value: t.color || '#1971c2' }), description = h('textarea', { value: t.description || '', maxLength: 2000 });
     return [[field('Name', name), field('Color', color), field('What they look after, and how to reach them', description, 'Everybody in the organization reads this.')], () => ({ name: name.value, color: color.value, description: description.value })];
   };
+  /** What everybody in a team may do, for as long as they're in it. */
+  const access = t => {
+    const own = landscapes.map(l => [l.id, pick([['none', 'Nothing more'], ['view', 'View'], ['edit', 'Edit']], (t.grants || {})[l.id] || 'none', { 'aria-label': `What ${t.name} may do with ${l.name}` }), l.name]);
+    ask(`What ${t.name} may do`, [h('p', {}, 'Everybody in the team has this, for as long as they’re in it. Whoever may do more by themselves still may, and viewers only look.'),
+      own.length ? h('ul', { class: 'given' }, own.map(([, s, name]) => h('li', {}, h('span', {}, name), s))) : nothing('There are no landscapes yet.')], 'Save', async () => {
+      const grants = {};
+      for (const [id, s] of own) if (s.value !== ((t.grants || {})[id] || 'none')) grants[id] = s.value === 'none' ? null : s.value;
+      await api('PATCH', `${to}/teams/${t.id}`, { grants });
+      await render();
+    });
+  };
   const card = t => {
     const at = `${to}/teams/${t.id}`, owns = h('div', {});
     const who = m => h('li', {}, h('div', { class: 'what' }, h('span', {}, m.name), h('p', { class: 'weak' }, roleName(m.role) + (m.email ? ', ' + m.email : ''))),
       isAdmin && act('Take out…', { class: 'danger', 'aria-label': `Take ${m.name} out of ${t.name}` }, async () => {
         const locks = await get(`${to}/removal?team=${t.id}&user=${m.user}`);
-        ask(`Take ${m.name} out of ${t.name}?`, [h('p', {}, 'They stay in the organization, and lose what only this team can change.'), lockList(locks)], 'Take out', async () => { await api('DELETE', `${at}/members/${m.user}`); await render(); }, true);
+        ask(`Take ${m.name} out of ${t.name}?`, [h('p', {}, 'They stay in the organization, and lose what only this team can change, and what they may only do because they’re in it.'), lockList(locks)], 'Take out', async () => { await api('DELETE', `${at}/members/${m.user}`); await render(); }, true);
       }));
     const rest = people.filter(p => !t.members.some(m => m.user === p.user));
     const add = pick([['', 'Add somebody…'], ...rest.map(p => [p.user, p.name])], '', { 'aria-label': `Add somebody to ${t.name}`, onchange: async () => { try { await api('PUT', `${at}/members/${add.value}`); await render(); } catch (e) { failed(e); } } });
     const dot = h('span', { class: 'dot' });
     if (t.color) dot.style.background = t.color;
     return h('div', { class: 'card' }, h('div', { class: 'head' }, h('h3', {}, dot, t.name), isAdmin && h('div', { class: 'row' },
+      act('Access…', { 'aria-label': `What ${t.name} may do` }, () => access(t)),
       act('Change…', { 'aria-label': `Change ${t.name}` }, () => { const [inside, read] = looks(t); ask(`Change ${t.name}`, inside, 'Save', async () => { await api('PATCH', at, read()); await render(); }); }),
       act('Delete…', { class: 'danger', 'aria-label': `Delete ${t.name}` }, async () => {
         const locks = await get(`${to}/removal?team=${t.id}`);
         const heir = pick([['', 'Nobody'], ...teams.filter(x => x.id !== t.id).map(x => [x.id, x.name])], '');
-        ask(`Delete ${t.name}?`, [lockList(locks), field('What it owns goes to', heir, 'If another team gets it, the locks stay and are theirs.')], 'Delete', async () => { await api('DELETE', at + (heir.value ? '?heir=' + heir.value : '')); await render(); }, true);
+        ask(`Delete ${t.name}?`, [lockList(locks), Object.keys(t.grants || {}).length > 0 && h('p', {}, 'What its people may only do because they’re in it is gone with it, whoever gets what it owns.'), field('What it owns goes to', heir, 'If another team gets it, the locks stay and are theirs.')].filter(Boolean), 'Delete', async () => { await api('DELETE', at + (heir.value ? '?heir=' + heir.value : '')); await render(); }, true);
       }))),
     t.description && h('p', {}, t.description),
+    isAdmin && Object.keys(t.grants || {}).length > 0 && h('p', { class: 'weak' }, 'Everybody in it may ' + landscapes.filter(l => t.grants[l.id]).map(l => `${t.grants[l.id] === 'edit' ? 'edit' : 'look at'} ${l.name}`).join(', ') + '.'),
     t.members.length === 0 ? h('p', { class: 'weak' }, 'Nobody is in it yet.') : h('ul', { class: 'list' }, t.members.map(who)),
     h('div', { class: 'row' }, isAdmin && rest.length > 0 && add, h('details', { ontoggle: async e => {
       if (!e.target.open || owns.firstChild) return;
@@ -619,7 +668,7 @@ async function teamsPage({ o, to, isAdmin }) {
   return [h('section', { 'aria-label': 'Who owns it' }, field('Find who owns something', search, 'Part of the name of an object, such as Checkout'), found),
     h('section', { 'aria-label': 'Teams' }, h('div', { class: 'head' }, h('h2', {}, 'Teams'), isAdmin && act('New team…', {}, () => { const [inside, read] = looks({}); ask('New team', inside, 'Make it', async () => { await api('POST', to + '/teams', read()); await render(); }); })),
       teams.length === 0 && nothing(isAdmin ? 'No teams yet. A team owns objects, and only its members and admins change those that are locked.' : 'There are no teams yet.'), teams.map(card)),
-    h('p', { class: 'weak' }, 'A new name is brought to all landscapes of the organization. A team by itself lets nobody in anywhere.')];
+    h('p', { class: 'weak' }, 'A new name is brought to all landscapes of the organization. A team lets nobody in anywhere, unless an admin gives it something under Access.')];
 }
 
 // ------------------------------------------------------------------------------------- technologies
@@ -708,7 +757,7 @@ async function settingsPage({ o, to }) {
     section('AI', h('div', { class: 'card' },
       set('ai', 'AI may be used on landscapes of this organization', 'As long as this is off, the app refuses it for everybody here, whatever they’ve set on their computer. It can’t keep anybody from copying texts to another program.'),
       form(async () => save({ settings: { aiModels: models.value.split('\n').map(m => m.trim()).filter(Boolean) } }), field('Only these models', models, 'One on each line, as their service calls them. Any, if there are none.'), h('div', {}, h('button', {}, 'Save the models'))))),
-    section('Delete', h('p', { class: 'weak' }, 'This only works once there are no landscapes in it any more.'), h('div', {}, act('Delete the organization…', { class: 'danger' }, () => ask(`Delete ${o.name}?`, h('p', {}, 'Its people, teams, invitations and technologies are gone for good.'), 'Delete', async () => { await api('DELETE', to); location.href = '/'; }, true)))),
+    section('Delete', h('p', { class: 'weak' }, 'This only works once there are no landscapes and boards in it any more.'), h('div', {}, act('Delete the organization…', { class: 'danger' }, () => ask(`Delete ${o.name}?`, h('p', {}, 'Its people, teams, invitations and technologies are gone for good.'), 'Delete', async () => { await api('DELETE', to); location.href = '/'; }, true)))),
   ];
 }
 
@@ -730,6 +779,13 @@ async function domainsPart(to) {
 
 // ---------------------------------------------------------------------------------- the other pages
 
+/** Which teams may do something with a landscape, and who that makes. What somebody may by themselves is changed under People. */
+async function landscapeAccess(l, o) {
+  const [v, teams] = await Promise.all([get(`/landscapes/${l.id}/access`), get(`/organizations/${o.id}/teams`)]);
+  return accessPart('Who may do what', v, teams, async (team, access) => { await api('PUT', `/landscapes/${l.id}/access/teams/${team}`, { access }); await render(); },
+    h('p', { class: 'weak' }, 'What somebody may by themselves is changed under ', h('a', { href: `/o/${o.id}/people` }, 'People'), '. The most that they have by themselves and by their teams counts.'));
+}
+
 async function landscapePage(id) {
   const l = await get('/landscapes/' + id);
   const o = me.organizations.find(x => x.id === l.organization);
@@ -737,6 +793,7 @@ async function landscapePage(id) {
     h('section', { 'aria-label': 'Open it' }, h('div', { class: 'row' }, openButton(l.id, l.name, true), editButton(l, l.name)),
       h('p', { class: 'weak' }, about.editor && l.access === 'edit' ? 'In the browser it’s the same as in the desktop app, but for a few things. If the app' : 'Landscapes open in the desktop app. If it', ' isn’t on this computer yet, ', h('a', { href: HOME, rel: 'noreferrer' }, 'get it for Windows or Linux'), ', and come back to this page.')),
     objectHere() && h('p', { class: 'weak' }, 'This address is about one object in it. The landscape opens there.'),
+    o && o.role === 'admin' && await landscapeAccess(l, o),
     toCopy('To go on at another computer, or for others who may see it', location.origin + '/landscapes/' + l.id + (objectHere() && '?object=' + objectHere())));
 }
 
@@ -787,6 +844,7 @@ async function render() {
     if (!first) await home();
     else if (first === 'o') await organization(id, part);
     else if (first === 'landscapes') await landscapePage(id);
+    else if (first === 'boards') await boardPage(id);
     else if (first === 'invitations') await invitation(id);
     else if (first === 'account') await account();
     else if (first === 'proposals') await proposals();

@@ -1,0 +1,4 @@
+#board { position: relative; overflow: hidden; touch-action: none; cursor: grab; outline-offset: -3px; background: #fff; }
+:root[data-theme="dark"] #board { background: #121212; }
+#board.held { cursor: grabbing; }
+#picture { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; }
