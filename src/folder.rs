@@ -42,6 +42,11 @@ fn short(p: &Path, most: u64) -> Option<String> {
 
 /// All files in a folder, but for what `.gitignore` leaves out and what was fetched or built. `stop` ends it early.
 pub fn look(root: &Path, stop: &AtomicBool) -> Result<Tree, String> {
+    look_at(root, stop, MOST_ENTRIES)
+}
+
+/// The same for no more than so many entries.
+fn look_at(root: &Path, stop: &AtomicBool, most: usize) -> Result<Tree, String> {
     let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
     let top = fs::read_dir(&root).map_err(|e| e.to_string())?;
     drop(top);
@@ -63,7 +68,7 @@ pub fn look(root: &Path, stop: &AtomicBool) -> Result<Tree, String> {
         let Ok(all) = fs::read_dir(&dir) else { continue };
         for e in all.flatten() {
             seen += 1;
-            if seen > MOST_ENTRIES || files.len() >= MOST_FILES {
+            if seen > most || files.len() >= MOST_FILES {
                 cut = true;
                 break 'all;
             }
@@ -166,7 +171,8 @@ impl crate::architecture::hand::Shelf for OnDisk {
 
     fn names(&self) -> Vec<String> {
         let is = |f: &String| [".yaml", ".yml", ".json", ".dsl", ".c4", ".likec4"].iter().any(|e| f.to_ascii_lowercase().ends_with(e));
-        self.names.get_or_init(|| look(&self.root, &AtomicBool::new(false)).map(|t| t.files.into_iter().filter(is).take(5000).collect()).unwrap_or_default()).clone()
+        // somebody waits for it, and a file can also lie in a folder with everything they have
+        self.names.get_or_init(|| look_at(&self.root, &AtomicBool::new(false), 20_000).map(|t| t.files.into_iter().filter(is).take(5000).collect()).unwrap_or_default()).clone()
     }
 }
 

@@ -184,6 +184,10 @@ impl<'a> Looker<'a> {
                     for (i, (x, y)) in l.ways().into_iter().enumerate() {
                         let Some(f) = a.first(x) else { continue };
                         let hit = b.first(y);
+                        // what's inside of it isn't something else that it uses
+                        if *only && l.whole.0.iter().any(|o| l.whole.1.iter().any(|p| p.id == o.id) && a.fits(o)) {
+                            continue;
+                        }
                         if hit.is_some() == *only {
                             continue;
                         }

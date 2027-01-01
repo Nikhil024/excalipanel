@@ -186,10 +186,16 @@ fn places_are_kept_and_said() {
     let id = object(&h, "Goods index").id.clone();
     h.state_mut().show_row(Kind::Object, &id);
     h.run_steps(5);
+    // as far down as it has to be, as more can stand below
     let down = |h: &mut H| {
         h.event(Event::PointerMoved(Pos2::new(1010.0, 600.0)));
-        h.event(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, -2000.0), phase: egui::TouchPhase::Move, modifiers: NONE, source: egui::MouseWheelSource::Unknown });
-        h.run_steps(20);
+        for _ in 0..40 {
+            if h.query_all_by_label("Say where it is").any(|n| n.rect().bottom() < 800.0) {
+                break;
+            }
+            h.event(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, -80.0), phase: egui::TouchPhase::Move, modifiers: NONE, source: egui::MouseWheelSource::Unknown });
+            h.run_steps(12);
+        }
     };
     down(&mut h);
     push(&mut h, "Say where it is");

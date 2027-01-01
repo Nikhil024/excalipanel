@@ -188,7 +188,7 @@ pub fn codeowners(m: &Model, repository: &str, organization: &str) -> CodeOwners
         false
     };
     let mut lines: Vec<(usize, String, String)> = by.iter().filter(|(p, h)| !same(p, h)).map(|(p, h)| {
-        let file = p.rsplit('/').next().is_some_and(|n| n.trim_start_matches('.').contains('.'));
+        let file = p.rsplit('/').next().is_some_and(|n| n.trim_start_matches('.').contains('.') || is_file(n));
         // these mean something there
         let way: String = p.chars().flat_map(|c| if matches!(c, ' ' | '#' | '*' | '?' | '[' | '!' | '\\') { vec!['\\', c] } else { vec![c] }).collect();
         let way = if p.is_empty() { "*".into() } else if file { format!("/{way}") } else { format!("/{way}/") };
@@ -199,6 +199,12 @@ pub fn codeowners(m: &Model, repository: &str, organization: &str) -> CodeOwners
     out.block = format!("{BEGINS}\n{}{ENDS}\n", lines.iter().map(|(_, w, h)| format!("{w:wide$} {h}\n")).collect::<String>());
     [&mut out.without_place, &mut out.without_owner].into_iter().for_each(|l| l.sort_by_cached_key(|o| m.path_of(o).to_lowercase()));
     out
+}
+
+/// Whether something without an ending is a file, as those of tools are.
+fn is_file(name: &str) -> bool {
+    ["Makefile", "Dockerfile", "Containerfile", "Gemfile", "Rakefile", "LICENSE", "CODEOWNERS", "README", "justfile", "gradlew", "mvnw"].contains(&name)
+        || name.ends_with("file") && name.starts_with(char::is_uppercase)
 }
 
 /// A `CODEOWNERS` with the block in the place of the one that's there, or at the end. All else stays as it is, letter by letter. If the

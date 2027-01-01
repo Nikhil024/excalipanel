@@ -245,6 +245,8 @@ fn rules_find_what_they_say_and_nothing_else() {
     // what may use what: a connection of an app is one of its system towards others
     assert_eq!(finds(s, json!({ "kind": "uses", "from": { "kinds": ["system"], "tags": [id(Kind::Tag, "Public")] }, "to": { "kinds": ["store"] } })), ["“Shop” uses “Bank / Data”"]);
     assert_eq!(finds(s, json!({ "kind": "uses", "from": { "kinds": ["app"], "subtypes": ["web-app"] }, "to": { "kinds": ["app"], "objects": [id(Kind::Object, "Shop")] }, "only": true })), ["“Shop / Web” uses “Bank / Data”, which isn't one of those that it may use"]);
+    // what's inside of it may use each other
+    assert_eq!(finds(s, json!({ "kind": "uses", "from": { "objects": [id(Kind::Object, "Shop")] }, "to": { "objects": [id(Kind::Object, "Bank / Data")] }, "only": true })), ["“Shop / Data” uses “Bank / Core”, which isn't one of those that it may use"]);
     assert_eq!(finds(s, json!({ "kind": "uses", "from": { "external": true }, "to": { "groups": [id(Kind::Object, "EU")] } })), ["“Card” uses “Bank / Core”"]);
     // stores
     assert_eq!(finds(s, json!({ "kind": "shared", "of": { "kinds": ["store"] }, "most": 1 })), ["“Bank / Data” is used by 2 systems, and 1 may: Bank, Shop", "“Shop / Data” is used by 2 systems, and 1 may: Bank, Shop"]);

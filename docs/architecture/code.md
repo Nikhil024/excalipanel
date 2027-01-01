@@ -141,10 +141,12 @@ Without anything it's about systems, apps, stores and components. What was remov
 - **Files** are named by patterns from the top of the repository on: `*` is anything but `/`, `**` any folders, `?` one letter, `{a,b}` one of these. A
   pattern without `/` fits in every folder, and one that begins with `/` only at the top. A `\` takes its meaning from the sign after it
 - **Expressions** are those of [Rust's regex](https://docs.rs/regex/latest/regex/#syntax). They take the same time however a file looks, so none can make
-  the app hang. There's nothing that looks ahead or back
+  the app hang. There's nothing that looks ahead or back, no classes
+  by general category such as `\p{Lu}`, and one that becomes larger than 2 MB, such as `\w{1,50}`, is refused: `[a-z0-9_]{1,50}` isn't
 - **Imports** are read line by line, in JavaScript and TypeScript, Python, Java, Kotlin, Scala, C#, Go, Rust, PHP, Ruby, C and C++, Swift and Dart.
   What's put together while a program runs isn't seen
-- A rule about something that's gone says that it can't be told. One of a newer version of the app is kept, and says so too
+- **May only use** is about others: what's inside of something may use each other
+- A rule about something that's gone says that it can't be told, and `check` doesn't pass then. One of a newer version of the app is kept, and says so too
 
 ### Collections
 

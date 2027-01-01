@@ -44,6 +44,19 @@ fn a_number_that_is_wanted_and_not_known_is_too_low() {
     assert_eq!(at(&d, &["check", "--rules", "--least", "80"]).code, 1, "the two don't go together");
 }
 
+/// A rule that nobody can look at isn't kept, so a build doesn't pass by it.
+#[test]
+fn a_rule_that_cannot_be_told_does_not_pass() {
+    use excalidraw_rs::architecture::findings::Severity;
+    use excalidraw_rs::architecture::rules::{Rule, What};
+    let mut p = Project::empty("Shop", "Main");
+    std::sync::Arc::make_mut(&mut p.model.landscape).rules.insert("r".into(), Rule::new("Names", Severity::High, What::Names { of: Default::default(), like: "[".into(), not: false }));
+    let d = folder("unclear", &[GIT, ("shop.excalipanel", &p.to_file()), ("src/a.ts", "")]);
+    let s = at(&d, &["check", "--rules"]);
+    assert!(s.code == 5 && s.out.contains("can't be told"), "{} {}{}", s.code, s.out, s.err);
+    assert_eq!(at(&d, &["check", "--rules", "--fail-on", "never"]).code, 0);
+}
+
 /// A link in a repository of somebody else mustn't have something written elsewhere.
 #[cfg(unix)]
 #[test]

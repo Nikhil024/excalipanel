@@ -117,7 +117,9 @@ pub fn check(a: &Ask, around: &Around, l: &Loaded, g: &Graph, ink: &Ink, out: &m
     // if nobody could look, it isn't so much either. With nothing to look for there's nothing that's too low
     let few = a.least.filter(|n| *n > 0 && (f.without.is_some() || number.is_some_and(|x| x < *n)));
     let bad = f.items.iter().filter(|i| i.left.is_none() && fail_on.is_some_and(|s| i.severity <= s)).count();
-    let failed = bad > 0 || few.is_some();
+    // one that nobody can look at isn't kept
+    let unclear = fail_on.is_some() && f.rules.states.values().any(|s| matches!(s, State::Unclear(_)));
+    let failed = bad > 0 || few.is_some() || unclear;
     let text = match form {
         "sarif" => json_text(&sarif(&f.items, env!("CARGO_PKG_VERSION"), &l.name)),
         "github" => {

@@ -306,6 +306,14 @@ fn codeowners_has_only_lines_of_its_own() {
     let made = codeowners(m, &r, "org");
     assert!(!made.block.contains("/other/") && made.without_owner.len() == 1, "{}", made.block);
     let id = m.objects.values().find(|o| o.name == "Shop").unwrap().id.clone();
+    // a file without an ending isn't a folder
+    for (path, line) in [("deploy/Dockerfile", "/deploy/Dockerfile "), ("deploy/files", "/deploy/files/ ")] {
+        let mut s = Session::new(s.project().clone());
+        let v = json!({ "places": [{ "repository": r, "path": path }] });
+        s.run("Place", None, vec![Command::Patch { kind: Kind::Object, id: id.clone(), fields: v.as_object().unwrap().clone() }]).unwrap();
+        let b = codeowners(s.model(), &r, "org").block;
+        assert!(b.contains(line), "{b}");
+    }
     let v = json!({ "places": [{ "repository": r, "path": "src\n* @evil\n#" }] });
     if s.run("Place", None, vec![Command::Patch { kind: Kind::Object, id, fields: v.as_object().unwrap().clone() }]).is_ok() {
         let b = codeowners(s.model(), &r, "org").block;
