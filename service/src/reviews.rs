@@ -106,7 +106,7 @@ fn kept(db: &Connection, landscape: &str, only: Option<&str>) -> Result<Kept> {
     let mut q = db.prepare_cached(q)?;
     for r in q.query_map(p, |r| {
         Ok((r.get::<_, Id>(0)?, Review {
-            id: r.get(1)?, user: r.get(2)?, name: r.get(3)?, program: r.get(4)?, verdict: read(r.get(5)?)?, text: r.get(6)?, time: r.get(7)?, revision: r.get::<_, i64>(8)? as u64, counts: false,
+            id: r.get(1)?, user: r.get(2)?, name: r.get(3)?, program: r.get(4)?, gone: false, verdict: read(r.get(5)?)?, text: r.get(6)?, time: r.get(7)?, revision: r.get::<_, i64>(8)? as u64, counts: false,
         }))
     })? {
         let (d, x) = r?;
@@ -125,7 +125,21 @@ fn standing(db: &Connection, landscape: &str, k: &mut Kept, (m, d): (&Model, &Dr
         let all: Vec<(Id, String)> = db.prepare_cached(q)?.query_map([landscape], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         makers = all.into_iter().filter(|u| u.1 == d.author || d.contributors.contains(&u.1)).map(|u| u.0).collect();
     }
-    let reviews = k.reviews.remove(&d.id).unwrap_or_default();
+    // what a key does is done by whoever made it, so they don't approve it either
+    for m in makers.clone() {
+        let by: Option<Id> = db.prepare_cached("SELECT made_by FROM keys WHERE id = ?")?.query_row([&m], |r| r.get(0)).optional()?;
+        makers.extend(by.filter(|b| !makers.contains(b)));
+    }
+    let mut reviews = k.reviews.remove(&d.id).unwrap_or_default();
+    let mut there: BTreeMap<Id, bool> = BTreeMap::new();
+    for r in reviews.iter_mut().filter(|r| !r.program) {
+        let here = match there.get(&r.user) {
+            Some(h) => *h,
+            None => !matches!(crate::orgs::caller(db, landscape, &r.user), Err(Error::NotFound)) && !crate::accounts::is_off(db, &r.user)?,
+        };
+        there.insert(r.user.clone(), here);
+        r.gone = !here;
+    }
     let mut owners = vec![];
     if rules.owners && d.status == DraftStatus::InProgress {
         let said = excalidraw_rs::architecture::review::voices(&reviews, &makers, d.revision).0;

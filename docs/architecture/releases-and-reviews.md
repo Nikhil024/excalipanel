@@ -125,7 +125,7 @@ which. [In a backup](../../service/README.md) it's there as all else is.
 
 Editors approve, ask for changes, or only say something. What they say needs words, unless they approve.
 **An approval counts for what was looked at**: once the proposal is changed, it doesn't count any more, and the proposal is ready for review anew. What others changed in the landscape itself meanwhile doesn't
-matter for that. Nobody approves what they made or worked on, and what an assistant made for somebody is theirs. Programs and assistants can say something,
+matter for that. Nobody approves what they made or worked on, and what an assistant made for somebody, or a key that they made, is theirs. Whoever can't look at the landscape any more, or whose account is turned off, is only shown with what they said: neither an approval nor a wish for changes of theirs counts. Programs and assistants can say something,
 but their approval is only shown, and doesn't count.
 
 **Ask somebody** asks for a review. They find it on the overview, in **For you**, and by mail if they want that. Below a proposal is what's changed as it is now,

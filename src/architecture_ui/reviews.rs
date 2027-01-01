@@ -189,7 +189,7 @@ impl App {
                     ui.label(RichText::new(when(r.time)).size(11.5).weak());
                 });
                 if !r.counts && r.verdict != Verdict::Comment {
-                    let why = if r.revision != d.revision { t("arch.before_last_change", "Before the last change, so it doesn't count any more") } else { t("arch.program_said_it", "A program said it, so it doesn't count") };
+                    let why = if r.gone { t("arch.left_since", "They aren't here any more, so it doesn't count") } else if r.revision != d.revision { t("arch.before_last_change", "Before the last change, so it doesn't count any more") } else { t("arch.program_said_it", "A program said it, so it doesn't count") };
                     ui.label(RichText::new(why).size(11.5).weak());
                 }
                 if !r.text.is_empty() {

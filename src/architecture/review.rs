@@ -59,6 +59,9 @@ pub struct Review {
     /// Whether it was a program or an assistant. What these say is shown, but no approval of theirs counts.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// Whether they may not look at the landscape any more. Then it's only shown what they said.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
     pub verdict: Verdict,
     pub text: String,
     pub time: i64,
@@ -145,10 +148,10 @@ pub struct Standing {
 }
 
 /// Those whose approval counts, and those who want something changed. For each person it's the last of the two that they said, and only if it was about
-/// the revision there is now. Nobody approves what they made themselves.
+/// the revision there is now. Nobody approves what they made themselves, and nobody decides who isn't there any more.
 pub fn voices(reviews: &[Review], makers: &[Id], revision: u64) -> (BTreeSet<Id>, BTreeSet<Id>) {
     let mut last: BTreeMap<&Id, &Review> = BTreeMap::new();
-    for r in reviews.iter().filter(|r| r.revision == revision && r.verdict != Verdict::Comment) {
+    for r in reviews.iter().filter(|r| r.revision == revision && !r.gone && r.verdict != Verdict::Comment) {
         last.insert(&r.user, r);
     }
     let of = |v: Verdict| last.values().filter(move |r| r.verdict == v).map(|r| r.user.clone());
@@ -160,7 +163,7 @@ impl Standing {
     pub fn settled(mut self, d: &Draft, rules: &Rules) -> Standing {
         let rules = rules.tidy();
         for r in &mut self.reviews {
-            r.counts = r.revision == d.revision && (r.verdict != Verdict::Approve || !r.program && !self.makers.contains(&r.user));
+            r.counts = r.revision == d.revision && !r.gone && (r.verdict != Verdict::Approve || !r.program && !self.makers.contains(&r.user));
         }
         let (yes, no) = voices(&self.reviews, &self.makers, d.revision);
         for a in &mut self.asked {

@@ -273,6 +273,38 @@ fn owners_are_those_of_now() {
     p.c.ben.ask(&p.c.l, &p.merging(&p.c.ben, "d")).ok();
 }
 
+/// Nobody who left decides, for it or against it.
+#[test]
+fn who_left_has_no_say() {
+    let p = place("review-left");
+    p.c.ann.send("PUT", &p.at("/rules"), Some(json!({ "onlyProposals": true, "approvals": 1 }))).ok();
+    for (id, verdict) in [("yes", "approve"), ("no", "ask-for-changes")] {
+        p.begin(&p.c.ben, id, false);
+        p.edit(&p.c.ben, id, rename(&p.shop, id));
+        p.ready(&p.c.ben, id);
+        p.say(&p.fay, id, verdict).ok();
+    }
+    assert_eq!((p.standing("yes").state, p.standing("no").state), (ProposalState::Approved, ProposalState::ChangesAsked));
+    p.c.ann.send("DELETE", &p.c.at(&format!("/members/{}", p.fay.id)), None).ok();
+    assert_eq!((p.standing("yes").state, p.standing("no").state), (ProposalState::Ready, ProposalState::Ready));
+    assert!(p.standing("yes").reviews[0].gone && !p.standing("yes").reviews[0].counts);
+    assert_eq!(p.c.ben.ask(&p.c.l, &p.merging(&p.c.ben, "yes")).status, 403);
+}
+
+/// What somebody's key proposed isn't for them to approve.
+#[test]
+fn a_key_proposes_for_whoever_made_it() {
+    let p = place("review-key");
+    p.c.ann.send("PUT", &p.at("/rules"), Some(json!({ "onlyProposals": true, "approvals": 1 }))).ok();
+    let k = p.c.ann.program(&p.c.o, "Build", "write", &[&p.c.l]);
+    let d = k.send("POST", &format!("/landscapes/{}/drafts", p.c.l), Some(json!({ "name": "From the build" }))).ok()["id"].as_str().unwrap().to_string();
+    k.send("PATCH", &format!("/landscapes/{}/objects/{}?draft={d}", p.c.l, p.shop), Some(json!({ "name": "Market" }))).ok();
+    k.send("PATCH", &format!("/landscapes/{}/drafts/{d}/review", p.c.l), Some(json!({ "ready": true }))).ok();
+    assert!(p.say(&p.c.ann, &d, "approve").status != 200 || p.standing(&d).approvals == 0);
+    p.say(&p.fay, &d, "approve").ok();
+    assert_eq!(p.standing(&d).state, ProposalState::Approved);
+}
+
 /// Merging and asking for changes at the same moment: one of them is first, and the other one is told so.
 #[test]
 fn a_merge_and_a_review_never_both_work() {
