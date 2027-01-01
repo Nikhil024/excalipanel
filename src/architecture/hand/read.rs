@@ -144,6 +144,8 @@ struct Reader<'a, 'b> {
     listed: HashSet<Kind>,
     /// Objects whose connections are all written down, and whether all are.
     lined: HashSet<Id>,
+    /// What something in the files refers to by its name.
+    meant: HashSet<Id>,
 }
 
 fn clean(s: &str) -> String {
@@ -345,7 +347,10 @@ impl<'a> Reader<'a, '_> {
 
     fn refer(&mut self, n: &Node, s: &str, f: Found) -> Option<Id> {
         match f {
-            Found::One(id) => return Some(id),
+            Found::One(id) => {
+                self.meant.insert(id.clone());
+                return Some(id);
+            }
             Found::None => self.wrong(n, format!("There's nothing called “{s}”.")),
             Found::Several(l) => self.wrong(n, format!("“{s}” could be {}. Write which one.", l.join(" or "))),
         }
@@ -355,8 +360,10 @@ impl<'a> Reader<'a, '_> {
     /// Something that's only known by its name, such as a team.
     fn plain(&mut self, n: &Node, s: &str, what: &str, of: fn(&Self) -> &HashMap<String, Id>) -> Option<Id> {
         let id = of(self).get(&plain_name(s)).cloned();
+        self.meant.extend(id.clone());
         if id.is_none() {
-            let near = of(self).keys().find(|k| k.chars().filter(|c| c.is_alphanumeric()).eq(plain_name(s).chars().filter(|c| c.is_alphanumeric()))).cloned();
+            // after a few nobody needs a hint any more, and looking for it takes long where there are many
+            let near = of(self).keys().take(if self.out.issues.len() < 50 { usize::MAX } else { 0 }).find(|k| k.chars().filter(|c| c.is_alphanumeric()).eq(plain_name(s).chars().filter(|c| c.is_alphanumeric()))).cloned();
             let hint = near.map(|n| format!(" Is it “{n}”?")).unwrap_or_default();
             self.wrong(n, format!("There's no {what} called “{s}”.{hint}"));
         }
@@ -365,12 +372,20 @@ impl<'a> Reader<'a, '_> {
 
     /// A technology. One that the app knows is added when it's used.
     fn technology(&mut self, n: &Node, s: &str) -> Option<Id> {
+        /// Those of the catalog by their names and keys, as plain_name has them.
+        static KNOWN: std::sync::LazyLock<HashMap<String, usize>> = std::sync::LazyLock::new(|| {
+            let mut all = HashMap::new();
+            technologies::CATALOG.iter().enumerate().for_each(|(i, k)| [plain_name(k.name), k.key.to_string()].into_iter().for_each(|n| { all.entry(n).or_insert(i); }));
+            all
+        });
         let plain = plain_name(s);
         if let Some(id) = self.technologies.get(&plain) {
+            self.meant.insert(id.clone());
             return Some(id.clone());
         }
-        if let Some(k) = technologies::CATALOG.iter().find(|k| plain_name(k.name) == plain || k.key == plain) {
+        if let Some(k) = KNOWN.get(&plain).map(|i| &technologies::CATALOG[*i]) {
             if let Some(id) = self.technologies.get(&plain_name(k.name)) {
+                self.meant.insert(id.clone());
                 return Some(id.clone());
             }
             let id = (self.new_id)();
@@ -530,6 +545,13 @@ impl<'a> Reader<'a, '_> {
 
     fn tags(&mut self, n: &Node<'a>, groups: &mut HashMap<String, Id>, tags: &mut Vec<(Id, Vec<String>)>) {
         self.listed.insert(Kind::TagGroup);
+        let mut there: HashMap<(&str, String), &Arc<Tag>> = HashMap::new();
+        let mut last: HashMap<&str, f64> = HashMap::new();
+        for t in self.m.tags.values() {
+            there.entry((&t.group, plain_name(&t.name))).or_insert(t);
+            let l = last.entry(&t.group).or_default();
+            *l = l.max(t.order + 1.0);
+        }
         for (i, (name, x)) in self.things(n).into_iter().enumerate() {
             let old = groups.get(&plain_name(&name)).and_then(|g| self.m.tag_groups.get(g)).cloned();
             let id = old.as_ref().map_or_else(&mut *self.new_id, |t| t.id.clone());
@@ -550,7 +572,7 @@ impl<'a> Reader<'a, '_> {
             self.row(&x, Kind::TagGroup, &name, act);
             let list = full.unwrap_or_else(|| x.clone());
             for (j, (tag, t)) in self.things(&list).into_iter().enumerate() {
-                let old = self.m.tags.values().find(|t| t.group == id && plain_name(&t.name) == plain_name(&tag)).cloned();
+                let old = there.get(&(id.as_str(), plain_name(&tag))).copied().cloned();
                 let tid = old.as_ref().map_or_else(&mut *self.new_id, |t| t.id.clone());
                 if !self.once(&t, &tid, &tag) {
                     continue;
@@ -565,7 +587,7 @@ impl<'a> Reader<'a, '_> {
                 let act = match old {
                     Some(o) => { let f = differing(&inner(&*o), [vec![("name", json!(tag))], color.map(|c| ("color", json!(c))).into_iter().collect()].concat(), &[]); self.patch(Kind::Tag, &tid, f) }
                     None => {
-                        let order = self.m.tags.values().filter(|t| t.group == id).map(|g| g.order + 1.0).fold(0.0, f64::max) + j as f64;
+                        let order = last.get(id.as_str()).copied().unwrap_or_default() + j as f64;
                         self.add(Record::Tag(Arc::new(Tag { id: tid.clone(), name: tag.clone(), group: id.clone(), color: color.unwrap_or_default(), order, ..Default::default() })));
                         tags.push((tid, vec![name.clone(), tag.clone()]));
                         Action::New
@@ -1384,7 +1406,7 @@ pub fn read(m: &Model, source: &Source, known: Known, gone: Gone, new_id: &mut d
         repositories: by(&mut m.landscape.code.repositories.iter().map(|(id, r)| (plain_name(&r.name), id.clone()))),
         domain_names: m.domains.values().map(|d| (d.id.clone(), d.name.clone())).collect(), told: HashMap::new(),
         roots: m.domains.values().map(|d| (d.id.clone(), d.root.clone())).collect(),
-        objects: BTreeMap::new(), order: vec![], whole: HashSet::new(), listed: HashSet::new(), lined: HashSet::new(),
+        objects: BTreeMap::new(), order: vec![], whole: HashSet::new(), listed: HashSet::new(), lined: HashSet::new(), meant: HashSet::new(),
     };
     r.all(&nodes, gone);
     let places = r.from.iter().filter_map(|(id, n)| Some((id.clone(), (n.file().to_string(), n.line()?)))).collect();

@@ -127,6 +127,29 @@ fn a_file_that_was_cut_off_takes_no_rules() {
     assert!(i.issues.iter().any(|i| i.message.contains("more than a quarter")), "{:?}", i.issues);
 }
 
+/// A list without something that's still referred to: it stays, and that's told.
+#[test]
+fn what_is_still_needed_is_not_taken_out() {
+    let mut s = model("teams: [A, B]\nsystems: { Shop: { owner: A }, Bank: , Post: }\n");
+    let i = looked(&s, "teams: [A]\nsystems: { Shop: { owner: B, uses: { Bank: Pays } } }\n", Gone::TakeOut);
+    assert!(i.issues.is_empty() && i.notes.iter().filter(|n| n.message.contains("refers to it")).count() == 2, "{:?} {:?}", i.issues, i.notes);
+    s.run("Import", None, i.commands).unwrap();
+    let m = s.model();
+    let shop = m.objects.values().find(|o| o.name == "Shop").unwrap();
+    assert_eq!((m.name_of(Kind::Team, &shop.teams[0]), m.connections.len()), ("B".into(), 1));
+    assert!(!m.objects.values().any(|o| o.name == "Post"));
+}
+
+#[test]
+fn large_models_by_hand_take_no_minutes() {
+    let tags = format!("tags:\n  T:\n{}", (0..9000).map(|n| format!("    t{n}:\n")).collect::<String>());
+    let s = model(&tags);
+    quick("the same tags again", 15, || assert!(looked(&s, &tags, Gone::Keep).commands.is_empty()));
+    let all = |c: &str| (0..9000).map(|n| format!("{c}{n}")).collect::<Vec<_>>().join(", ");
+    let text = format!("teams: [{}]\nsystems:\n  A: {{ owner: [{}], technologies: [{}] }}\n", all("T"), all("X"), all("Y"));
+    quick("names that nobody knows", 15, || assert!(looked(&s, &text, Gone::Keep).issues.len() > 900));
+}
+
 #[test]
 fn exceptions_that_cannot_be_read_are_told() {
     let rule = |e: &str| format!("rules:\n  R:\n    kind: file-names\n    like: x\n    except: {e}\n");

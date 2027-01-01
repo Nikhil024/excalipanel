@@ -95,6 +95,7 @@ pub struct CodePage {
     /// Goes up with each look that ended, and with each answer of the web.
     pub(super) looks: usize,
     lines: Option<(Shown, Arc<Lines>)>,
+    linked: Option<(Arc<Graph>, Arc<Linked>)>,
     /// What new things are to be in, where somebody chose that.
     parents: BTreeMap<String, Id>,
     reason: String,
@@ -125,6 +126,14 @@ type Shown = (Arc<Graph>, Part, String, bool, usize);
 struct Lines {
     rows: Vec<Line>,
     dead: usize,
+}
+
+/// What all links of the model say, which is a lot to read anew for each frame.
+struct Linked {
+    /// Repositories that they lead to and that aren't in the list, with how many do.
+    unknown: Vec<(String, usize)>,
+    /// Pages on the web.
+    pages: BTreeSet<String>,
 }
 
 /// How much of the model is in the code, as people say it.
@@ -432,10 +441,10 @@ impl App {
                 if ui.button(t("arch.add_repository", "Add a repository…")).clicked() {
                     self.architecture.code.typing = Some(Typing { id: None, name: String::new(), url: String::new(), branch: String::new(), fresh: true });
                 }
-                for (u, n) in unknown_repositories(m).into_iter().take(2) {
+                for (u, n) in self.code_linked(m).unknown.iter().take(2) {
                     let name = u.rsplit('/').next().unwrap_or_default().to_string();
                     let label = fill("arch.add_linked", "Add {name}, where {n} links lead", &[("name", &name), ("n", &n.to_string())]);
-                    if ui.button(RichText::new(label).size(12.5)).on_hover_text(visual(&u)).clicked() {
+                    if ui.button(RichText::new(label).size(12.5)).on_hover_text(visual(u)).clicked() {
                         self.patch_landscape(&format!("Add the repository {name}"), json!({ "code": { "repositories": { new_id(): { "name": name, "url": u } } } }));
                     }
                 }
@@ -608,6 +617,20 @@ impl App {
         }
         let l = Arc::new(Lines { rows: self.code_lines(a), dead: self.dead_links(m, a).len() });
         self.architecture.code.lines = Some((key, l.clone()));
+        l
+    }
+
+    /// What the links say, read once for each change.
+    fn code_linked(&mut self, m: &Model) -> Arc<Linked> {
+        let g = self.session().map(|s| s.graph().clone());
+        if let (Some((k, l)), Some(g)) = (&self.architecture.code.linked, &g)
+            && Arc::ptr_eq(k, g)
+        {
+            return l.clone();
+        }
+        let pages = web_links(m).into_iter().map(|l| l.1.1).filter(|u| repository_or_page(u)).collect();
+        let l = Arc::new(Linked { unknown: unknown_repositories(m), pages });
+        self.architecture.code.linked = g.map(|g| (g, l.clone()));
         l
     }
 
@@ -906,7 +929,8 @@ impl App {
             return;
         }
         head(ui, t("arch.on_the_web", "On the web"));
-        let all: BTreeSet<String> = web_links(m).into_iter().map(|l| l.1.1).filter(|u| repository_or_page(u)).collect();
+        let linked = self.code_linked(m);
+        let all = &linked.pages;
         let hosts: BTreeSet<String> = all.iter().filter_map(|u| Some(u.split_once("://")?.1.split('/').next()?.to_string())).collect();
         if all.is_empty() {
             ui.label(RichText::new(t("arch.no_web_links", "There are no links to pages in the model.")).weak());
@@ -924,7 +948,7 @@ impl App {
         } else if ui.button(t("arch.ask_web", "Ask for these pages")).clicked() {
             let (send, r) = channel();
             let ctx = ui.ctx().clone();
-            let all: Vec<String> = all.into_iter().take(MOST_ASKED).collect();
+            let all: Vec<String> = all.iter().take(MOST_ASKED).cloned().collect();
             std::thread::spawn(move || {
                 let _ = send.send(ask_pages(&all));
                 ctx.request_repaint();

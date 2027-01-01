@@ -845,7 +845,12 @@ impl<'a> Reader<'a, '_> {
             if decided {
                 self.out.notes.push(Issue { message: format!("“{}” isn't in the files. It was decided, so it stays. It can be marked as superseded.", m.name_of(*k, id)), ..Default::default() });
             }
-            !decided
+            // and neither goes what something in the files still needs, as it'd be lost there without a word
+            let meant = !decided && self.meant.contains(id);
+            if meant {
+                self.out.notes.push(Issue { message: format!("“{}” isn't in its list, but something in the files refers to it, so it stays.", m.name_of(*k, id)), ..Default::default() });
+            }
+            !decided && !meant
         });
         if out.iter().filter(|o| o.0 == Kind::Domain).count() == m.domains.len() && !self.commands.iter().any(|c| matches!(c, Command::Put { record: Record::Domain(_) })) {
             out.retain(|o| o.0 != Kind::Domain);
