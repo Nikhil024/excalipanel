@@ -16,6 +16,7 @@ public abstract class Api {
 
     record Operation(String method, String path, String body) {}
 
+    public final BoardsApi boards = new BoardsApi();
     public final BreachesApi breaches = new BreachesApi();
     public final CatalogApi catalog = new CatalogApi();
     public final ChannelsApi channels = new ChannelsApi();
@@ -64,6 +65,79 @@ public abstract class Api {
     public final VersionsApi versions = new VersionsApi();
     public final WebhookEventsApi webhookEvents = new WebhookEventsApi();
     public final WebhooksApi webhooks = new WebhooksApi();
+
+    public final class BoardsApi {
+
+        /** Adds a board: an empty one, or with an Excalidraw drawing. Needs a key that can write. */
+        public Answer<BoardInfo> create(NewBoardFields body) {
+            return Api.this.one(new Operation("POST", "/boards", "application/json"), new String[] {}, null, body, Options.NONE, BoardInfo.class);
+        }
+
+        /** Adds a board: an empty one, or with an Excalidraw drawing. Needs a key that can write. */
+        public Answer<BoardInfo> create(NewBoardFields body, Options options) {
+            return Api.this.one(new Operation("POST", "/boards", "application/json"), new String[] {}, null, body, options, BoardInfo.class);
+        }
+
+        /** Takes a board away from everybody. It needs a key for admins, or the one that made it. For 30 days people can have it back. Needs a key that can write. */
+        public Answer<Void> delete(String board) {
+            return Api.this.one(new Operation("DELETE", "/boards/{board}", null), new String[] {board}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Takes a board away from everybody. It needs a key for admins, or the one that made it. For 30 days people can have it back. Needs a key that can write. */
+        public Answer<Void> delete(String board, Options options) {
+            return Api.this.one(new Operation("DELETE", "/boards/{board}", null), new String[] {board}, null, null, options, Void.class);
+        }
+
+        /** Gives what's on a board as an Excalidraw file, with its images. Objects of landscapes are boxes with their names. Needs a key that can read. */
+        public Answer<byte[]> drawing(String board) {
+            return Api.this.one(new Operation("GET", "/boards/{board}/drawing", null), new String[] {board}, null, null, Options.NONE, byte[].class);
+        }
+
+        /** Gives what's on a board as an Excalidraw file, with its images. Objects of landscapes are boxes with their names. Needs a key that can read. */
+        public Answer<byte[]> drawing(String board, Options options) {
+            return Api.this.one(new Operation("GET", "/boards/{board}/drawing", null), new String[] {board}, null, null, options, byte[].class);
+        }
+
+        /** Gives a board, without what's drawn on it. Needs a key that can read. */
+        public Answer<BoardInfo> get(String board) {
+            return Api.this.one(new Operation("GET", "/boards/{board}", null), new String[] {board}, null, null, Options.NONE, BoardInfo.class);
+        }
+
+        /** Gives a board, without what's drawn on it. Needs a key that can read. */
+        public Answer<BoardInfo> get(String board, Options options) {
+            return Api.this.one(new Operation("GET", "/boards/{board}", null), new String[] {board}, null, null, options, BoardInfo.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list() {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, null, null, Options.NONE, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list(BoardsListQuery query) {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, query, null, Options.NONE, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list(Options options) {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, null, null, options, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list(BoardsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, query, null, options, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Iterable<BoardInfo> all() {
+            return Api.this.all(new Operation("GET", "/boards", null), new String[] {}, null, Options.NONE, BoardInfo.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Iterable<BoardInfo> all(BoardsListQuery query) {
+            return Api.this.all(new Operation("GET", "/boards", null), new String[] {}, query, Options.NONE, BoardInfo.class);
+        }
+    }
 
     public final class BreachesApi {
 

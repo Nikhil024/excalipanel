@@ -19,8 +19,9 @@ thread_local! {
     static SEEN: RefCell<Seen> = RefCell::default();
 }
 
-pub(crate) fn look(app: &App, output: &mut egui::FullOutput) {
-    let dots = output.pixels_per_point;
+pub(crate) fn look(app: &mut App, output: &mut egui::FullOutput) {
+    let (dots, unsent) = (output.pixels_per_point, app.unsent());
+    let app = &*app;
     let corner = |r: egui::Rect| json!([r.left(), r.top(), r.width(), r.height()]);
     let part = |e: &crate::model::Element| match view::part(e) {
         Some(Part::Node { object, .. }) => json!({ "object": object }),
@@ -41,9 +42,10 @@ pub(crate) fn look(app: &App, output: &mut egui::FullOutput) {
     let shared = app.shared();
     let now = json!({
         "elements": elements, "diagram": app.diagram().map(|d| d.name.clone()), "dots": dots, "zoom": app.canvas.zoom, "tool": format!("{:?}", app.tool),
-        "canvas": corner(app.canvas.rect), "dark": app.prefs.dark, "view": app.view, "link": shared.map(|s| format!("{:?}", s.link)),
-        "unsent": app.unsent(), "aside": app.session().and_then(|s| s.mirror()).map(|m| m.aside.len()), "toast": app.toast.as_ref().map(|t| t.0.clone()),
-        "here": shared.map(|s| s.here.values().map(|p| p.name.clone()).collect::<Vec<_>>()), "tabs": app.tab_count(), "home": app.at_home(),
+        "canvas": corner(app.canvas.rect), "dark": app.prefs.dark, "view": app.view, "link": shared.map(|s| &s.link).or(app.board.as_ref().map(|b| &b.link)).map(|l| format!("{l:?}")),
+        "board": app.board.as_ref().map(|b| b.info.name.clone()),
+        "unsent": unsent, "aside": app.session().and_then(|s| s.mirror()).map(|m| m.aside.len()), "toast": app.toast.as_ref().map(|t| t.0.clone()),
+        "here": shared.map(|s| &s.here).or(app.board.as_ref().map(|b| &b.here)).map(|h| h.values().map(|p| p.name.clone()).collect::<Vec<_>>()), "tabs": app.tab_count(), "home": app.at_home(),
         "writing": app.canvas.editing.is_some(), "page": app.page().map(|p| format!("{p:?}")), "over": app.architecture.sharing.over,
     });
     SEEN.with_borrow_mut(|s| {

@@ -404,6 +404,17 @@ impl Canvas {
 
     // -------------------------------------------------------------- gestures
 
+    /// Whether something is held or placed that's worked out from how all of it was before, so that nothing else can come in between. While a text is
+    /// written it can.
+    pub fn holds(&self) -> bool {
+        self.flow.is_some() || !matches!(self.gesture, Gesture::None | Gesture::Pan { .. })
+    }
+
+    /// Has an element be drawn anew, such as once its image is there.
+    pub fn draw_anew(&mut self, id: &str) {
+        self.cache.remove(id);
+    }
+
     pub fn busy(&self) -> bool {
         self.editing.is_some() || self.flow.is_some() || !matches!(self.gesture, Gesture::None | Gesture::Pan { .. })
     }

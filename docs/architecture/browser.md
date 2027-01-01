@@ -15,6 +15,10 @@ as in the app.
 ![A proposal](screenshots/509-a-proposal.png)
 ![Something to decide before it's merged](screenshots/510-to-decide.png)
 
+[Boards](boards.md) open the same way: **Open in the browser** on the page of the board. A tab has one board, and what's different is the same as for landscapes.
+
+![A board in a browser](screenshots/884-a-board-in-a-browser.png)
+
 ## What's different
 
 - **There's nothing to install and nothing to save.** What you do is sent at once. The tab has one landscape, and as many of its diagrams as you like
@@ -172,6 +176,7 @@ the same landscape open in the app on a computer. It needs a build that tells wh
 | A tab in the background | Yes | `a tab in the background` |  |
 | With somebody at a computer at the same time | Yes | `with somebody at a computer` | `two_people_work_on_one_diagram`, `cursors_of_others` |
 | Without https | Yes | `without https` |  |
+| Boards: two draw at once, without a connection, and objects made of what's drawn | Yes | `two people on one board`, `a board without a connection`, `a board becomes objects` | `two_people_draw_on_one_board`, `a_board_without_a_connection`, `from_a_landscape_and_into_one` |
 
 **Not all of the app's tests can be done again this way.** Most of them look into the app's memory, or do something to it that nobody can do from the outside, and what they check
 is code that's the same here. The ones in the table are done again as far as somebody could do them with mouse and keyboard, and not to the letter. Not done again are those about

@@ -29,7 +29,7 @@ of Excalidraw RS, the Excalidraw team, or IcePanel. If the drawing is what you n
   decisions
 - AI only if you turn it on: texts and explanations with a preview of what's sent, and tools with which AI apps such as
   Claude Code read your models and, with your leave, change them
-- If you want it, [a server of your own](service/README.md) for landscapes that several people work on at once, with comments, teams, and links
+- If you want it, [a server of your own](service/README.md) for landscapes and [boards](docs/architecture/boards.md) that several people work on at once, with comments, teams, and links
   that show a part of one in any browser. People sign in with a password or with your identity provider, and it keeps all in one
   file or in PostgreSQL. Without it nothing is missing, and nothing is ever sent
 - Everything in one `.excalipanel` file of yours. `.excalidraw` files stay regular ones

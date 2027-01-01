@@ -1,4 +1,4 @@
-//! The app in a page: it has one landscape of the server that the page is from, and nothing else.
+//! The app in a page: it has one landscape or one board of the server that the page is from, and nothing else.
 
 use super::{News, UNSENT, js, page};
 use crate::app::{App, Ask, Preferences};
@@ -8,8 +8,18 @@ use crate::shared::Account;
 use crate::ui::first_button;
 use egui::{Context, OutputCommand, RichText, Ui, vec2};
 
+/// Waits for so many milliseconds.
+pub(crate) async fn rest(ms: i32) {
+    let wait = js_sys::Promise::new(&mut |done, _| {
+        if let Some(w) = web_sys::window() {
+            let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&done, ms);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(wait).await;
+}
+
 impl App {
-    pub(super) fn in_a_page(ctx: &Context, account: Account, landscape: &str, thread: Option<String>, object: Option<String>) -> App {
+    pub(super) fn in_a_page(ctx: &Context, account: Account, place: super::Place) -> App {
         let mut app = App::new(ctx, None, None);
         if let Some(p) = super::settings().and_then(|s| serde_json::from_str::<Preferences>(&s).ok()) {
             crate::lang::set(&p.language);
@@ -18,8 +28,8 @@ impl App {
         } else {
             app.prefs.system_theme = true;
         }
-        // it asks services with keys of one's own, and a page has nowhere safe for those
-        app.prefs.architecture_ai.on = false;
+        // pictures aren't read here, and only what the page may ask at all can be chosen
+        (app.prefs.architecture_ai.pictures, app.prefs.architecture_ai.local) = (false, false);
         app.describe.by_hand = true;
         app.save_preferences();
         // it's known who writes here
@@ -30,9 +40,16 @@ impl App {
         }
         let server = account.server.clone();
         app.architecture.sharing = Sharing::of(account);
-        app.architecture.comments.wanted = thread;
-        app.architecture.sharing.object_to_show = object.map(|o| (landscape.to_string(), o));
-        app.open_shared(ctx, &server, landscape);
+        if place.board {
+            app.open_board(ctx, &server, &place.id);
+            return app;
+        }
+        app.architecture.comments.wanted = place.thread;
+        app.architecture.sharing.object_to_show = place.object.map(|o| (place.id.clone(), o));
+        app.open_shared(ctx, &server, &place.id);
+        if let Some(b) = place.bring {
+            app.bring_once_open(&server, &place.id, &b);
+        }
         app
     }
 
@@ -74,8 +91,13 @@ impl App {
             "yaml" | "yml" | "json" | "mmd" | "mermaid" | "dsl" | "c4" | "likec4" | "zip" => {
                 if self.may("replace") { self.import_file(ctx, p) } else { self.tell_no_right() }
             }
+            "excalidraw" if self.board.is_some() => {
+                if let Some(text) = super::read(p).ok().and_then(|b| String::from_utf8(b).ok()) {
+                    self.paste_text(&text);
+                }
+            }
             "excalidraw" => self.bring_in(ctx, p),
-            _ if drawing() => self.bring_in(ctx, p),
+            _ if self.board.is_none() && drawing() => self.bring_in(ctx, p),
             _ => {
                 let at = self.canvas.paste_position();
                 self.insert_image_file(ctx, p, at);
@@ -107,8 +129,11 @@ impl App {
 
     /// Whoever isn't signed in any more is told so, and can go on. What they do waits until they are again.
     pub(crate) fn show_signed_out(&mut self, ctx: &Context) {
-        let Some(x) = self.shared().filter(|_| self.architecture.sharing.gone) else { return };
-        let (account, landscape) = (x.account.clone(), x.landscape.clone());
+        if !self.architecture.sharing.gone {
+            return;
+        }
+        let place = self.shared().map(|x| (x.account.clone(), x.landscape.clone())).or_else(|| self.board.as_ref().map(|b| (b.account.clone(), format!("board/{}", b.id))));
+        let Some((account, place)) = place else { return };
         let n = self.unsent();
         let window = egui::Window::new("signed out").title_bar(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, crate::ui::TOP + 12.0));
         window.show(ctx, |ui| {
@@ -122,7 +147,7 @@ impl App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if first_button(ui, t("arch.sign_in_again", "Sign in in another tab"), vec2(180.0, 28.0)).clicked() {
-                    js::open_outside(&format!("/edit/{landscape}/signed-in?as={}", account.user));
+                    js::open_outside(&format!("/edit/{place}/signed-in?as={}", account.user));
                 }
                 if ui.button(t("arch.try_again", "Try again")).clicked() {
                     self.back_again(ctx);
@@ -139,7 +164,7 @@ impl App {
             let Some(why) = self.architecture.sharing.over.clone() else {
                 ui.spinner();
                 ui.add_space(8.0);
-                ui.label(t("arch.opening_it", "Opening the landscape…"));
+                ui.label(t("arch.opening_it", "Opening it…"));
                 return;
             };
             ui.set_max_width(480.0);

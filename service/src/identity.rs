@@ -263,6 +263,7 @@ impl Service {
                         t.execute(q, params![id, other, o])?;
                         let q = "UPDATE grants SET user = ?1 WHERE user = ?2 AND landscape IN (SELECT id FROM landscapes WHERE organization = ?3) AND landscape NOT IN (SELECT x.landscape FROM grants x WHERE x.user = ?1)";
                         t.execute(q, params![id, other, o])?;
+                        crate::boards::became(t, &o, &other, &id)?;
                         t.execute("UPDATE members SET user = ?1 WHERE user = ?2 AND organization = ?3", params![id, other, o])?;
                     }
                 }

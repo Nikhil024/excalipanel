@@ -79,7 +79,7 @@ impl Editor {
 }
 
 pub fn routes() -> Router<App> {
-    Router::new().route("/edit/{l}", get(page)).route("/edit/{l}/signed-in", get(signed_in)).route("/editor/{edition}/{file}", get(file))
+    Router::new().route("/edit/{l}", get(page)).route("/edit/{l}/signed-in", get(signed_in)).route("/edit/board/{b}", get(board)).route("/edit/board/{b}/signed-in", get(signed_in_for_board)).route("/editor/{edition}/{file}", get(file))
 }
 
 fn framed(mut r: Response, status: StatusCode) -> Response {
@@ -106,12 +106,12 @@ fn nothing() -> Response {
 }
 
 /// Leads to where people say who they are, and back.
-async fn to_sign_in(s: &App, landscape: &str, next: &str, other: bool) -> Response {
+async fn to_sign_in(s: &App, page: &str, next: &str, other: bool) -> Response {
     let t = s.clone();
     let choice = crate::api::apart(move || Ok(t.store.db().query_row("SELECT EXISTS (SELECT 1 FROM sso WHERE active <> 0)", [], |r| r.get::<_, bool>(0))?)).await;
     if choice.unwrap_or(true) || s.identity.provider().is_none() {
         // that page knows all the ways to sign in, and leads on to here
-        return Redirect::to(&format!("/landscapes/{landscape}")).into_response();
+        return Redirect::to(page).into_response();
     }
     Redirect::to(&format!("/sign-in?{}next={next}", if other { "other=1&" } else { "" })).into_response()
 }
@@ -122,7 +122,7 @@ async fn page(State(s): State<App>, method: Method, headers: HeaderMap, Path(l):
         Ok(_) => framed(Html(e.page.clone()).into_response(), StatusCode::OK),
         Err(Error::SignIn) => {
             let about = ["thread", "object"].into_iter().find_map(|k| Some(format!("%3F{k}%3D{}", checked(q.get(k)?).ok()?))).unwrap_or_default();
-            to_sign_in(&s, &l, &format!("/edit/{l}{about}"), false).await
+            to_sign_in(&s, &format!("/landscapes/{l}"), &format!("/edit/{l}{about}"), false).await
         }
         Err(Error::Sso(o)) => Redirect::to(&format!("/sign-in/saml/{o}?next=/edit/{l}")).into_response(),
         Err(Error::NotAllowed(_)) => says(StatusCode::FORBIDDEN, "You may only look at this", "Your account can’t change this landscape. Whoever looks after your organization can let it.", &[(&format!("/landscapes/{l}"), "To the landscape")]),
@@ -137,11 +137,42 @@ async fn signed_in(State(s): State<App>, method: Method, headers: HeaderMap, Pat
     let here = format!("/edit/{l}/signed-in%3Fas%3D{who}");
     match on_landscape(&s, &headers, &method, &l, Right::Browse).await {
         Ok((me, _)) if me.user == who => says(StatusCode::OK, "You’re signed in", "You can close this tab now, and go back to the one with your landscape.", &[]),
-        Err(Error::SignIn) => to_sign_in(&s, &l, &here, false).await,
+        Err(Error::SignIn) => to_sign_in(&s, &format!("/landscapes/{l}"), &here, false).await,
         Err(Error::Sso(o)) => Redirect::to(&format!("/sign-in/saml/{o}?next={here}")).into_response(),
         // it's somebody else
-        _ if q.contains_key("other") => to_sign_in(&s, &l, &here, true).await,
+        _ if q.contains_key("other") => to_sign_in(&s, &format!("/landscapes/{l}"), &here, true).await,
         _ => says(StatusCode::OK, "This is another account", "The landscape in your other tab was opened with another account than the one that you’re signed in with now.", &[(&format!("/edit/{l}/signed-in?as={who}&other=1"), "Sign in with the other one")]),
+    }
+}
+
+/// The same with a board. Whoever may only look at one sees it here as well, as there's no other page with what's on it.
+async fn board(State(s): State<App>, method: Method, headers: HeaderMap, Path(b): Path<String>) -> Response {
+    let (Some(e), Ok(b)) = (s.config.editor.clone(), checked(&b)) else { return nothing() };
+    match on_board(&s, &headers, &method, &b).await {
+        Ok(_) => framed(Html(e.page.clone()).into_response(), StatusCode::OK),
+        Err(Error::SignIn) => to_sign_in(&s, &format!("/boards/{b}"), &format!("/edit/board/{b}"), false).await,
+        Err(Error::Sso(o)) => Redirect::to(&format!("/sign-in/saml/{o}?next=/edit/board/{b}")).into_response(),
+        Err(Error::NotFound) => nothing(),
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn on_board(s: &App, headers: &HeaderMap, method: &Method, b: &str) -> crate::Result<String> {
+    let me = crate::api::me(s, headers, method).await?;
+    let (t, b) = (s.clone(), b.to_string());
+    crate::api::apart(move || crate::boards::seen(&t.store.db(), &b, &me.user, Right::Browse).map(|_| me.user)).await
+}
+
+async fn signed_in_for_board(State(s): State<App>, method: Method, headers: HeaderMap, Path(b): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let (Some(_), Ok(b), Some(Ok(who))) = (&s.config.editor, checked(&b), q.get("as").map(|w| checked(w))) else { return nothing() };
+    let (page, here) = (format!("/boards/{b}"), format!("/edit/board/{b}/signed-in%3Fas%3D{who}"));
+    match on_board(&s, &headers, &method, &b).await {
+        Ok(me) if me == who => says(StatusCode::OK, "You’re signed in", "You can close this tab now, and go back to the one with your board.", &[]),
+        Err(Error::SignIn) => to_sign_in(&s, &page, &here, false).await,
+        Err(Error::Sso(o)) => Redirect::to(&format!("/sign-in/saml/{o}?next={here}")).into_response(),
+        // it's somebody else
+        _ if q.contains_key("other") => to_sign_in(&s, &page, &here, true).await,
+        _ => says(StatusCode::OK, "This is another account", "The board in your other tab was opened with another account than the one that you’re signed in with now.", &[(&format!("/edit/board/{b}/signed-in?as={who}&other=1"), "Sign in with the other one")]),
     }
 }
 

@@ -86,14 +86,19 @@ Admins make teams and say who's in them. Owners are chosen in the app, at the si
   gets what it owned
 - Groups of an identity provider can [put people into teams](single-sign-on.md). Then they also decide what these may do
 - There's none for all landscapes at once. New ones are given to a team by themselves. A duplicate of a landscape is for the same teams, and a copy in another organization for none
+- [Boards](boards.md#whom-its-for) can be given to teams too, on the page of the board
 - It's in the [audit log](audit-log.md), as `team.changed` and `landscape.access-changed`
+
+## Boards
+
+Free drawings that several people draw on at once are under **Boards**. They have [a page of their own](boards.md).
 
 ## Copying to another organization
 
 An admin of both can copy a landscape. First you see what's copied, what stays behind, and the new id of each thing. If somebody changes the
 landscape meanwhile, you look at it again. The copy has nothing to do with the first one after that.
 
-**What stays behind:** names of people, also in decisions; the history, versions and proposals; teams, owners and locks; comments; who may see
+**What stays behind:** names of people, also in decisions; the history, versions and proposals; teams, owners and locks; comments; [boards](boards.md) in it; who may see
 it; links to it; what apps and imports call things; links in it that have a key in them, lead to this server or to a file on a computer; and mail
 addresses, keys and such links in texts, which say `(link left out)` instead. Pictures of technologies and drawings go along. **Look at names,
 texts and pictures yourself:** nobody can tell that a project's name is a secret.

@@ -124,7 +124,8 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         return match path {
             // in the page of somebody else there's only the picture at first
             "/view/{token}/model" | "/view/{token}/about" | "/view/{token}/diagrams/{d}" => Look("link.opened"),
-            "/view/{token}/password" | "/view/{token}/sso" => Look("link.unlocked"),
+            "/view/{token}/password" | "/view/{token}/sso" | "/board/{token}/password" | "/board/{token}/sso" => Look("link.unlocked"),
+            "/board/{token}/about" | "/board/{token}/picture" => Look("link.opened"),
             // what a tool looks at is noted by it, and the rest isn't about anything
             "/mcp" => Look(""),
             _ => Skip,
@@ -215,6 +216,21 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "audit", "stream", "secret"]) => Do("audit.stream-secret-changed"),
         ("POST", ["organizations", "*", "audit", "stream", "test"]) => Do("audit.stream-tested"),
 
+        ("POST", ["organizations", "*", "boards"]) | ("POST", ["boards"]) => Do("board.created"),
+        ("GET", ["organizations", "*", "boards"]) | ("POST", ["organizations", "*", "references"]) | (_, ["boards", "*", "presence" | "images" | "picture", ..]) => Skip,
+        // who draws on one is noted once in a while, as there are thousands of strokes
+        ("POST", ["boards", "*", "changes"]) => Look("board.changed"),
+        ("GET", ["boards", "*", "events" | "drawing"]) => Look("board.opened"),
+        ("GET", ["boards", "*", "file"]) => Do("board.exported"),
+        ("GET", ["boards", "*", "access"]) => Look("people.read"),
+        ("PUT", ["boards", "*", "access"]) => Do("board.access-changed"),
+        ("POST", ["boards", "*", "restore"]) => Do("board.restored"),
+        ("POST", ["boards", "*", "links"]) => Do("link.created"),
+        ("PATCH", ["boards", "*", "links", "*"]) => Do("link.changed"),
+        ("DELETE", ["boards", "*", "links", "*"]) => Do("link.revoked"),
+        ("PATCH", ["boards", "*"]) => Do("board.changed"),
+        ("DELETE", ["boards", "*"]) => Do("board.deleted"),
+        ("GET", ["boards", ..]) => if api { Look("board.read") } else { Skip },
         ("GET", ["landscapes", "*", "access"]) => Look("people.read"),
         ("PUT", ["landscapes", "*", "access", ..]) => Do("landscape.access-changed"),
         ("DELETE", ["landscapes", "*"]) => Do("landscape.deleted"),
@@ -540,6 +556,7 @@ fn called(t: &Connection, organization: &str, part: &str, id: &str) -> Result<Op
         "requests" => ("person", "SELECT u.name FROM join_requests j JOIN users u ON u.id = j.user WHERE j.organization = ? AND j.id = ?"),
         "releases" => ("release", "SELECT r.version FROM landscape_releases r JOIN landscapes l ON l.id = r.landscape WHERE l.organization = ? AND r.id = ?"),
         "release-hooks" => ("webhook", "SELECT h.name FROM release_hooks h JOIN landscapes l ON l.id = h.landscape WHERE l.organization = ? AND h.id = ?"),
+        "boards" => ("board", "SELECT name FROM boards WHERE organization = ? AND id = ?"),
         "links" => ("link", "SELECT k.name FROM links k JOIN landscapes l ON l.id = k.landscape WHERE l.organization = ? AND k.id = ?"),
         _ => return Ok(None),
     };
@@ -653,6 +670,13 @@ fn before(t: &Connection, parts: &[(String, String)]) -> Result<Before> {
         && let Some((o, name)) = landscape(t, l)?
     {
         (b.organization, b.landscape) = (Some(o), Some((l.into(), name)));
+    }
+    if let Some(x) = get("boards") {
+        let of: Option<(Id, Option<Id>)> = t.query_row("SELECT organization, landscape FROM boards WHERE id = ?", [x], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        if let Some((o, l)) = of {
+            b.landscape = l.map(|l| landscape(t, &l).map(|n| (l, n.map(|n| n.1).unwrap_or_default()))).transpose()?;
+            b.organization = Some(o);
+        }
     }
     if let Some(o) = get("organizations") {
         b.organization = Some(o.into());

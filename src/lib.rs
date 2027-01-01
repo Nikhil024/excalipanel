@@ -17,6 +17,7 @@ pub mod app;
 pub mod appimage;
 pub mod architecture;
 pub mod architecture_ui;
+pub mod board;
 pub mod browse;
 pub mod canvas;
 pub mod chart;

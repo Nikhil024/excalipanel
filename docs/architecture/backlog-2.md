@@ -89,7 +89,7 @@ in `service/tests/gaps.rs`:
 | D07 | What runs in Kubernetes against what the model says | later |
 | D08 | A memory at objects: what one has to know, with a map and a review | later |
 | D09 | Sessions of coding agents: who works on what, what they have to know, and what they left | later |
-| D10 | Boards that several people draw on, on the server | later |
+| D10 | [Boards](boards.md) that several people draw on, on the server | done |
 | D11 | Messages for Slack, Teams and Discord | later. Their own bots need accounts there |
 | D13 | [Landscapes and boards are given to teams](organizations.md#what-a-team-may-do), and not only to people | done |
 | M01 | [A click while looking](motion.md#what-goes-through-something) lights up what goes through an object or a line, and a light runs along it, in the app and in links | done |

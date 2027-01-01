@@ -964,6 +964,9 @@ impl App {
         if top_item(ui, t("buttons.load", "Open"), &self.keys(Action::Open)) {
             self.ask = Some(Ask::Open);
         }
+        if top_item(ui, t("board.on_server", "Boards on a server..."), "") {
+            self.ask_boards(ctx);
+        }
         if !self.prefs.recent.is_empty() {
             let resp = top_row(ui, "", t("app.open_recent", "Open recent"), "", false);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("app.open_recent", "Open recent")));

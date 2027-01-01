@@ -7,6 +7,7 @@ pub mod asked;
 pub mod assistants;
 pub mod audit;
 pub mod backups;
+pub mod boards;
 pub mod browser;
 pub mod comments;
 pub mod config;
@@ -66,6 +67,9 @@ pub struct Service {
     pub config: config::Config,
     pub store: Arc<store::Store>,
     pub hub: hub::Hub,
+    /// The boards that somebody has open, and what links to some show.
+    pub boards: boards::Hub,
+    pub board_gate: Arc<links::Gate>,
     pub identity: identity::Identity,
     pub accounts: accounts::Accounts,
     pub meters: keys::Meters,
@@ -155,7 +159,7 @@ impl Service {
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
         let accounts = accounts::Accounts::new(config.accounts);
-        let s = Service { hub, store, identity, accounts, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
+        let s = Service { boards: Default::default(), board_gate: Default::default(), hub, store, identity, accounts, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
         s.has_key_since(s.now(), why);
         if begins && !s.store.is_locked() {
             s.begin()?;

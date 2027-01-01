@@ -486,7 +486,7 @@ impl User {
     }
 }
 
-fn follow(url: &str, header: Option<(&str, String)>) -> Events {
+pub fn follow(url: &str, header: Option<(&str, String)>) -> Events {
     let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
     let mut r = agent.get(url);
     if let Some((k, v)) = header {

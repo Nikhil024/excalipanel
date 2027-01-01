@@ -342,6 +342,10 @@ impl Service {
             if left > 0 {
                 return Err(Error::Conflict(format!("There are still {left} landscapes in it. Delete them, or copy them to another organization first.")));
             }
+            let boards = crate::boards::count(t, id, None)?;
+            if boards > 0 {
+                return Err(Error::Conflict(format!("There are still {boards} boards in it. Delete them first, or download those that somebody still needs.")));
+            }
             t.execute("DELETE FROM landscapes WHERE organization = ?", [id])?;
             t.execute("DELETE FROM organizations WHERE id = ?", [id])?;
             Ok(())
@@ -431,6 +435,7 @@ impl Service {
             t.execute("DELETE FROM team_members WHERE user = ? AND team IN (SELECT id FROM teams WHERE organization = ?)", params![user, organization])?;
             t.execute("DELETE FROM members WHERE organization = ? AND user = ?", params![organization, user])?;
             t.execute("DELETE FROM proofs WHERE organization = ? AND session IN (SELECT id FROM sessions WHERE user = ?)", params![organization, user])?;
+            crate::boards::left(t, organization, user)?;
             crate::invites::left(t, organization, user, by != user, now)?;
             Ok(())
         })?;

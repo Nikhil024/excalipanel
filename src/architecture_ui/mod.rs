@@ -7,6 +7,8 @@ mod ai_settings;
 mod assist;
 mod autoplay;
 pub mod beside;
+pub mod boards;
+pub mod boards_window;
 mod c4;
 mod canvas;
 pub mod channels;
@@ -199,6 +201,7 @@ pub struct Panels {
     pub filters: filters::Filters,
     pub assist: Assist,
     pub sharing: sharing::Sharing,
+    pub boards: boards::Boards,
     pub comments: comments::Comments,
     pub links: share_links::Links,
     /// A place that's to be seen, once the diagram it's on is there.

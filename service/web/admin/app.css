@@ -150,3 +150,12 @@ td code, td.end button { white-space: nowrap; }
 .log time { white-space: nowrap; }
 .text { white-space: pre-wrap; }
 .log code { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---- boards ---- */
+.boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1rem; padding: 0; margin: 0; list-style: none; }
+.boards + *, section:has(> .boards) + section { margin-top: 1.5rem; }
+.boards .card { align-content: space-between; }
+.board { aspect-ratio: 8 / 5; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.board img { max-width: 100%; max-height: 100%; }
+a.large { display: block; max-width: 30rem; }
+@media (prefers-color-scheme: dark) { .board { background: #121212; } }

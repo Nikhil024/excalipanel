@@ -709,6 +709,7 @@ impl Service {
                     w.why = Some(t.why().into());
                     self.store.lock()?;
                     self.hub.forget();
+                    self.boards.forget();
                 }
             }
         }

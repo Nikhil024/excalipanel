@@ -34,11 +34,7 @@ pub fn asking<T: 'static, F: Future<Output = T> + 'static>(ctx: &Context, work: 
 }
 
 pub(super) async fn rest(d: Duration) {
-    let wait = js_sys::Promise::new(&mut |done, _| {
-        let w = web_sys::window().expect("it's in a page");
-        let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&done, d.as_millis() as i32);
-    });
-    let _ = JsFuture::from(wait).await;
+    crate::web::rest(d.as_millis() as i32).await;
 }
 
 /// Does it until it's done, or until `over` says what's to be said instead. That's asked twice a second, or less often if nobody

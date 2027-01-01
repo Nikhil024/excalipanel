@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Excalipanel</title>
+<link rel="stylesheet" href="../viewer/{edition}/viewer.css">
+<link rel="stylesheet" href="../viewer/{edition}/board.css">
+<link rel="icon" href="data:,">
+<script type="module" src="../viewer/{edition}/board.js"></script>
+</head>
+<body class="waiting">
+<header hidden>
+  <div class="title"><h1 id="title"></h1><span class="weak">Only to look at</span></div>
+  <div class="tools" role="toolbar" aria-label="View">
+    <button id="dark" type="button" aria-pressed="false">Dark</button>
+    <button id="out" class="round" type="button" aria-label="Smaller">−</button>
+    <button id="fit" type="button">All of it</button>
+    <button id="in" class="round" type="button" aria-label="Larger">+</button>
+  </div>
+</header>
+<main hidden>
+  <div id="board" tabindex="0" role="group" aria-label="The board. Arrow keys move it, plus and minus zoom, 0 shows all of it"><img id="picture" alt=""></div>
+</main>
+<div id="message" class="message">
+  <p>Loading…</p>
+  <noscript><p>This page needs JavaScript to show boards.</p></noscript>
+</div>
+<p id="said" class="quiet" aria-live="polite"></p>
+</body>
+</html>

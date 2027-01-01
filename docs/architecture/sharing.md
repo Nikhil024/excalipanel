@@ -70,6 +70,8 @@ from the next request on, and what they had open is closed: in the app, in a bro
 
 It's checked with each request, for each change that comes of it, and again for whoever is listening when anybody's rights change.
 
+[Boards](boards.md) have the same three, and go by the landscape that they're in, or by what somebody has for all landscapes. What's different is [in a table](boards.md#whom-its-for).
+
 ### What a lock is about
 
 An object that's **locked** and has teams can only be changed by these teams and by admins. That goes for
@@ -119,6 +121,7 @@ IcePanel's guides say two things about what's nested, so this takes the stricter
 | Versions, proposals, decisions | In the landscape | Somebody deletes them |
 | Comments | By themselves, not in the landscape or its versions | They're deleted, or the landscape is |
 | Invitations and requests to join, with the addresses in them | `server.db` | 90 days after they're settled or ran out |
+| [Boards](boards.md), with their images | `server.db`, each element as it is now, without what it was before | They're deleted, and 30 days |
 | Who opened and changed which diagram or flow, by day | `server.db` | 90 days, and after that only how often |
 | Mail | `server.db` | It's sent. That it was is known for 90 days |
 | Sessions | `server.db`, only as a hash | Signed out, 30 days, or 14 without use |
