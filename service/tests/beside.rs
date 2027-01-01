@@ -119,7 +119,7 @@ fn each_address_with_each_asker() {
         ("PATCH", format!("{l}/drafts/d/review"), Some(json!({ "ready": true })), [403, 200, 200, 403, 404]),
         ("GET", format!("{l}/drafts/d/reviews"), None, [200, 200, 200, 403, 404]),
         ("POST", format!("{l}/drafts/d/reviews"), Some(review), [403, 201, 201, 403, 404]),
-        ("GET", format!("{l}/rules"), None, [200, 200, 200, 403, 404]),
+        ("GET", format!("{l}/review-rules"), None, [200, 200, 200, 403, 404]),
         ("GET", format!("{l}/tasks"), None, [200, 200, 200, 403, 404]),
         ("DELETE", format!("{l}/releases/r"), None, [403, 204, 404, 403, 404]),
     ];
@@ -131,7 +131,7 @@ fn each_address_with_each_asker() {
     }
     // there's no way for a key to change the rules, whatever it may do besides
     for k in &keys {
-        assert!([404, 405].contains(&k.send("PUT", &format!("{l}/rules"), Some(json!({ "onlyProposals": false }))).status));
+        assert!([404, 405].contains(&k.send("PUT", &format!("{l}/review-rules"), Some(json!({ "onlyProposals": false }))).status));
     }
 }
 

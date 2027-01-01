@@ -239,6 +239,15 @@
         ],
         "type": "object"
       },
+      "AnyRuleCheck": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/RuleCheck"
+          },
+          true
+        ],
+        "description": "The same, or one that a newer version of the app made. That's kept and not checked."
+      },
       "Area": {
         "description": "What a technology is for, as far as the radar tells it apart.",
         "oneOf": [
@@ -281,6 +290,89 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "Breach": {
+        "description": "Something that isn't as a rule wants it. It's worked out from the model by fixed rules, so asking again gives the same.",
+        "properties": {
+          "connections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "Stays the same for as long as it's about the same.",
+            "type": "string"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleException"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it's left as it is."
+          },
+          "name": {
+            "description": "What the rule is called.",
+            "type": "string"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/RuleObject"
+            },
+            "type": "array"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "title": {
+            "description": "In one line.",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why the rule is there.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "rule",
+          "name",
+          "severity",
+          "title",
+          "why",
+          "objects",
+          "connections"
+        ],
+        "type": "object"
+      },
+      "BreachPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Breach"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -671,6 +763,36 @@
         ],
         "type": "object"
       },
+      "CodePlace": {
+        "description": "Where something is in the code.",
+        "properties": {
+          "branch": {
+            "description": "Only if it's another one than that of the repository.",
+            "type": "string"
+          },
+          "line": {
+            "description": "Counted from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "A folder or a file, from the top of the repository on and with `/`. Empty for all of it.",
+            "type": "string"
+          },
+          "repository": {
+            "description": "One of the repositories of the landscape, by its id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository"
+        ],
+        "type": "object"
+      },
       "Comment": {
         "description": "Something that somebody said about a landscape. Its answers are a list of their own.",
         "properties": {
@@ -746,6 +868,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Task"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose it is to do something about it, and until when. It's done once it's resolved."
+          },
           "text": {
             "description": "Whoever is mentioned stands in it as `<@id>`.",
             "type": "string"
@@ -798,21 +931,36 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "default": null
           },
           "pinned": {
+            "default": null,
             "type": [
               "boolean",
               "null"
             ]
           },
           "resolved": {
+            "default": null,
             "type": [
               "boolean",
               "null"
             ]
           },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewTask"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Makes a task of it, or null for none."
+          },
           "text": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -2091,6 +2239,57 @@
           "time",
           "state",
           "tries"
+        ],
+        "type": "object"
+      },
+      "DeliveryNumbers": {
+        "description": "Four numbers about how things are brought to an environment.",
+        "properties": {
+          "changeFailureRate": {
+            "$ref": "#/components/schemas/Figure",
+            "description": "The part that failed or was taken back, from 0 to 1."
+          },
+          "days": {
+            "description": "How many days are counted. It's less than the weeks have if the first release that's known is younger.",
+            "format": "double",
+            "type": "number"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "leadTime": {
+            "$ref": "#/components/schemas/Figure",
+            "description": "Milliseconds from the commit until it's live, in the middle."
+          },
+          "parts": {
+            "description": "The same time in parts, the first one first.",
+            "items": {
+              "$ref": "#/components/schemas/TimeSlice"
+            },
+            "type": "array"
+          },
+          "perWeek": {
+            "$ref": "#/components/schemas/Figure",
+            "description": "How many went live in a week."
+          },
+          "timeToRight": {
+            "$ref": "#/components/schemas/Figure",
+            "description": "Milliseconds from going wrong until it was right again, in the middle."
+          },
+          "weeks": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "environment",
+          "weeks",
+          "days",
+          "perWeek",
+          "leadTime",
+          "changeFailureRate",
+          "timeToRight",
+          "parts"
         ],
         "type": "object"
       },
@@ -4268,6 +4467,16 @@
             "type": "string"
           },
           {
+            "const": "by-hand",
+            "description": "YAML that people write by hand, with names in place of ids. It can be imported again.",
+            "type": "string"
+          },
+          {
+            "const": "structurizr",
+            "description": "The DSL of Structurizr, as far as there are words for it in there. Only of a whole landscape.",
+            "type": "string"
+          },
+          {
             "const": "excalipanel",
             "description": "All there is, with diagrams, images, versions and proposals. Only of a whole landscape as it is now.",
             "type": "string"
@@ -4390,9 +4599,45 @@
         ],
         "type": "object"
       },
+      "Figure": {
+        "description": "One of the four. Either there's a value, or why there's none.",
+        "properties": {
+          "missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Missing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "of": {
+            "description": "How many releases it was worked out from.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "value": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "of"
+        ],
+        "type": "object"
+      },
       "FileIssue": {
         "description": "Something about a part of a file.",
         "properties": {
+          "file": {
+            "description": "Which file it's in, if several were sent.",
+            "type": "string"
+          },
           "line": {
             "description": "Counted from 1, if it's known.",
             "format": "uint",
@@ -5118,6 +5363,13 @@
               "$ref": "#/components/schemas/LeftOut"
             },
             "type": "array"
+          },
+          "writtenFor": {
+            "description": "Which other tool it was written for: `Structurizr`, `LikeC4` or `Backstage`.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5137,6 +5389,12 @@
         "description": "How many records of a file are new, change something, or are there already.",
         "properties": {
           "changed": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "gone": {
+            "description": "Those that are in none of the files any more, and are taken out. Only for what's written by hand.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -5666,6 +5924,120 @@
         },
         "type": "object"
       },
+      "LandscapeRepository": {
+        "description": "A repository that things of the landscape are in. Where it is on somebody's computer isn't said here, ever.",
+        "properties": {
+          "branch": {
+            "description": "The branch that places are in if they don't say another one. `main` if it isn't said.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Where it is on the web, such as `https://github.com/example/shop`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "LandscapeRepositoryPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LandscapeRepository"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "LandscapeRule": {
+        "description": "A rule with its id.",
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/AnyRuleCheck"
+          },
+          "except": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RuleException"
+            },
+            "description": "What's left as it is: objects and connections by their ids, and files by globs.",
+            "type": "object"
+          },
+          "from": {
+            "description": "The collection that it was taken from, and which of that it is, as in `basics/owner`.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "off": {
+            "type": "boolean"
+          },
+          "order": {
+            "format": "double",
+            "type": "number"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "why": {
+            "description": "Why it's there. Whoever breaks it reads this.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "severity",
+          "check"
+        ],
+        "type": "object"
+      },
+      "LandscapeRulePage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LandscapeRule"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LandscapeSummary": {
         "description": "A landscape, without what's in it.",
         "properties": {
@@ -5854,6 +6226,24 @@
           }
         ]
       },
+      "LineNeed": {
+        "description": "Something that can be said of a connection.",
+        "oneOf": [
+          {
+            "enum": [
+              "name",
+              "technology",
+              "description"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "relation",
+            "description": "What kind of a connection it is.",
+            "type": "string"
+          }
+        ]
+      },
       "Link": {
         "additionalProperties": true,
         "properties": {
@@ -5965,6 +6355,55 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/LinkInfo"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "LiveRelease": {
+        "description": "What's live of something somewhere.",
+        "properties": {
+          "behind": {
+            "description": "How many newer versions of it are live elsewhere.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "object": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "release": {
+            "$ref": "#/components/schemas/Release"
+          }
+        },
+        "required": [
+          "object",
+          "environment",
+          "release",
+          "behind"
+        ],
+        "type": "object"
+      },
+      "LiveReleasePage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LiveRelease"
             },
             "type": "array"
           },
@@ -6152,9 +6591,84 @@
         ],
         "type": "string"
       },
+      "Missing": {
+        "description": "Why there's no number.",
+        "oneOf": [
+          {
+            "const": "no-releases",
+            "description": "Nobody told of any release there, now or before.",
+            "type": "string"
+          },
+          {
+            "const": "none-in-time",
+            "description": "There was none in this time.",
+            "type": "string"
+          },
+          {
+            "const": "no-commits",
+            "description": "None of them says when its commit was made.",
+            "type": "string"
+          },
+          {
+            "const": "nothing-failed",
+            "description": "Nothing went wrong, so nothing had to be put right.",
+            "type": "string"
+          },
+          {
+            "const": "not-right-yet",
+            "description": "What went wrong isn't put right yet.",
+            "type": "string"
+          }
+        ]
+      },
       "ModelText": {
-        "description": "JSON, YAML or Mermaid, up to 8 MB.",
+        "description": "JSON, YAML, Mermaid, Structurizr's DSL, LikeC4 or a catalogue of Backstage, up to 8 MB. Several files that belong together come as a ZIP.",
         "type": "string"
+      },
+      "Named": {
+        "description": "Something of the model with the name it had then, for when it's gone.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "Need": {
+        "description": "Something that can be said of an object.",
+        "oneOf": [
+          {
+            "enum": [
+              "description",
+              "caption",
+              "technology",
+              "tag",
+              "link"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "owner",
+            "description": "Its own, or that of what it's in.",
+            "type": "string"
+          },
+          {
+            "const": "place",
+            "description": "Where it is in the code.",
+            "type": "string"
+          },
+          {
+            "const": "diagram",
+            "description": "It's on a diagram.",
+            "type": "string"
+          }
+        ]
       },
       "NewChannel": {
         "additionalProperties": false,
@@ -6762,6 +7276,13 @@
           "format": {
             "$ref": "#/components/schemas/ExportFormat"
           },
+          "ids": {
+            "description": "Whether everything has its id beside its name. Only for `by-hand`.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "object": {
             "description": "An object with all that's in it.",
             "type": [
@@ -7175,6 +7696,14 @@
               "null"
             ]
           },
+          "places": {
+            "default": [],
+            "description": "Where it is in the code.",
+            "items": {
+              "$ref": "#/components/schemas/CodePlace"
+            },
+            "type": "array"
+          },
           "status": {
             "$ref": "#/components/schemas/Status",
             "default": "live"
@@ -7438,6 +7967,104 @@
         },
         "type": "object"
       },
+      "NewRelease": {
+        "additionalProperties": false,
+        "description": "A release as it's told. What isn't said is as usual: it's live, since now.",
+        "properties": {
+          "author": {
+            "default": null,
+            "description": "Who it was, if a program tells of what somebody did. Else it's what the key is called.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "back": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/When"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was taken back."
+          },
+          "commit": {
+            "default": "",
+            "type": "string"
+          },
+          "committed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/When"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the commit was made. Without it there's no telling how long it took from there until it's live."
+          },
+          "environment": {
+            "default": "",
+            "description": "The id or the name of an environment of the landscape.",
+            "type": "string"
+          },
+          "id": {
+            "default": null,
+            "description": "Up to 64 letters, digits, - and _. With one of your own you can change it later without looking for it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "default": "",
+            "description": "Markdown.",
+            "type": "string"
+          },
+          "objects": {
+            "default": [],
+            "description": "The systems, apps or stores that it brings: their ids, what programs know them by, or their names. If there are several of a name, say what it's in, as in `Shop / Web`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/When"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it went live, failed or began, or for when it's planned."
+          },
+          "url": {
+            "default": "",
+            "description": "Where there's more about it, such as the run of a pipeline.",
+            "type": "string"
+          },
+          "version": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "NewReply": {
         "additionalProperties": false,
         "properties": {
@@ -7472,6 +8099,56 @@
         "required": [
           "version",
           "reason"
+        ],
+        "type": "object"
+      },
+      "NewRule": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/AnyRuleCheck"
+          },
+          "except": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RuleException"
+            },
+            "default": {},
+            "type": "object"
+          },
+          "id": {
+            "description": "Up to 64 letters, digits, `-` and `_`. One is made up without it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "off": {
+            "default": false,
+            "type": "boolean"
+          },
+          "order": {
+            "default": null,
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "why": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "severity",
+          "check"
         ],
         "type": "object"
       },
@@ -7554,6 +8231,29 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "NewTask": {
+        "additionalProperties": false,
+        "description": "Whose a task is, and until when.",
+        "properties": {
+          "day": {
+            "default": null,
+            "description": "Such as 2027-01-31.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to": {
+            "default": null,
+            "description": "Somebody who may look at the landscape. Without it it's nobody's yet.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "NewVersion": {
@@ -7684,6 +8384,13 @@
               "string",
               "null"
             ]
+          },
+          "places": {
+            "description": "Where it is in the code. Links to code say so as well.",
+            "items": {
+              "$ref": "#/components/schemas/CodePlace"
+            },
+            "type": "array"
           },
           "status": {
             "$ref": "#/components/schemas/Status"
@@ -7865,6 +8572,15 @@
           "parent": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/CodePlace"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -8375,6 +9091,25 @@
         ],
         "type": "object"
       },
+      "OwnersSay": {
+        "description": "A team that owns something that a proposal changes.",
+        "properties": {
+          "fine": {
+            "default": false,
+            "description": "Whether one of them approved it, or made it.",
+            "type": "boolean"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "team": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PaperSize": {
         "enum": [
           "a3",
@@ -8672,6 +9407,188 @@
         },
         "type": "object"
       },
+      "ProposalRecord": {
+        "description": "A proposal, without the model in it.",
+        "properties": {
+          "approvals": {
+            "description": "How many approvals count, and how many there have to be.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contributors": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "needed": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "Of the proposal, and not of the landscape.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProposalState"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ProposalRecordEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProposalRecordTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ProposalRecordTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ProposalState": {
+        "oneOf": [
+          {
+            "enum": [
+              "changes-asked",
+              "merged"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "working",
+            "description": "Somebody works on it, and nobody has to look yet.",
+            "type": "string"
+          },
+          {
+            "const": "ready",
+            "description": "Others are to look at it.",
+            "type": "string"
+          },
+          {
+            "const": "approved",
+            "description": "Enough did, and nobody wants anything else.",
+            "type": "string"
+          },
+          {
+            "const": "closed",
+            "description": "Put aside without being merged.",
+            "type": "string"
+          }
+        ]
+      },
       "Reader": {
         "description": "Somebody who can be mentioned.",
         "properties": {
@@ -8735,6 +9652,312 @@
             "type": "string"
           }
         ]
+      },
+      "Release": {
+        "description": "Something that was brought to where it runs, or is about to be. All times are in milliseconds since 1970.",
+        "properties": {
+          "author": {
+            "description": "Who or what told of it.",
+            "type": "string"
+          },
+          "back": {
+            "description": "When it was taken back.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "commit": {
+            "description": "What it was made from.",
+            "type": "string"
+          },
+          "committed": {
+            "description": "When that was.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "objects": {
+            "description": "The systems, apps or stores that it brings.",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReportedBy",
+            "default": "hand"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReleaseStatus",
+            "default": "live",
+            "description": "Always written, as whoever reads it elsewhere shouldn't have to know what it is without it."
+          },
+          "time": {
+            "description": "When it went live or failed. When it began if it's under way, and for when it's meant if it's planned.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "description": "Where there's more about it.",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "objects",
+          "environment",
+          "time"
+        ],
+        "type": "object"
+      },
+      "ReleaseEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReleaseTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ReleaseFields": {
+        "additionalProperties": false,
+        "description": "What to change of one. Without a time, one that's another status now has it since now.",
+        "properties": {
+          "back": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/When"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commit": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "committed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/When"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null takes one out that was wrong."
+          },
+          "environment": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objects": {
+            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/When"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ReleasePage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Release"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ReleaseStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "planned",
+              "live"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "under-way",
+            "description": "It's being brought there just now.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "It didn't work there.",
+            "type": "string"
+          },
+          {
+            "const": "taken-back",
+            "description": "It was live, and what was there before took its place again.",
+            "type": "string"
+          }
+        ]
+      },
+      "ReleaseTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
       },
       "Reply": {
         "description": "An answer to a comment.",
@@ -8827,6 +10050,66 @@
         ],
         "type": "object"
       },
+      "ReportedBy": {
+        "description": "Where it's known from.",
+        "oneOf": [
+          {
+            "enum": [
+              "hand",
+              "github",
+              "gitlab"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "api",
+            "description": "Another program with a key.",
+            "type": "string"
+          }
+        ]
+      },
+      "RepositoryFields": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "default": "",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "default": "",
+            "description": "Where it is on the web.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "RestWord": {
+        "description": "What becomes of what's in none of the files, where they have the list that it'd be in.",
+        "oneOf": [
+          {
+            "enum": [
+              "keep"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "remove",
+            "description": "It's taken out, unless that's more than a quarter of all of its kind. Then nothing is done.",
+            "type": "string"
+          },
+          {
+            "const": "force",
+            "description": "It's taken out, however much it is.",
+            "type": "string"
+          }
+        ]
+      },
       "Revert": {
         "description": "Once that somebody went back to a version.",
         "properties": {
@@ -8893,6 +10176,247 @@
         ],
         "type": "object"
       },
+      "Review": {
+        "description": "Something that was said about a proposal, and about which state of it.",
+        "properties": {
+          "counts": {
+            "default": false,
+            "description": "Whether it still says something about the proposal as it is now.",
+            "type": "boolean"
+          },
+          "id": {
+            "default": "",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "program": {
+            "description": "Whether it was a program or an assistant. What these say is shown, but no approval of theirs counts.",
+            "type": "boolean"
+          },
+          "revision": {
+            "default": 0,
+            "description": "The revision of the proposal that was looked at.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "default": "",
+            "type": "string"
+          },
+          "time": {
+            "default": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "user": {
+            "default": "",
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ReviewVerdict",
+            "default": "comment"
+          }
+        },
+        "type": "object"
+      },
+      "ReviewFields": {
+        "additionalProperties": false,
+        "description": "Whether others are to look at a proposal, and who's asked to.",
+        "properties": {
+          "ask": {
+            "description": "People to ask who aren't asked yet, by their ids from `/readers`.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ready": {
+            "description": "`false` says that it's being worked on again.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ReviewPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ReviewRecord": {
+        "description": "Something that was said about a proposal.",
+        "properties": {
+          "by": {
+            "description": "What they're called.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "proposal": {
+            "description": "The id of the proposal, and what it's called.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Of the proposal that was looked at.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ReviewVerdict"
+          }
+        },
+        "required": [
+          "id",
+          "proposal",
+          "name",
+          "user",
+          "by",
+          "verdict",
+          "text",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "ReviewRecordEvent": {
+        "description": "What another program is sent. `R` is the record as it is in the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReviewRecordTold"
+          },
+          "timestamp": {
+            "description": "When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as `object.changed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ReviewRecordTold": {
+        "properties": {
+          "before": {
+            "additionalProperties": true,
+            "description": "If it was changed, how the fields that are different now were. Null for what wasn't there.\nOf a version it isn't known.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "The id of who did it, a person or a key. Null if the server did it by itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Of the record that it's about.",
+            "type": "string"
+          },
+          "landscape": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is after it. If it was deleted, as it was before."
+          },
+          "revision": {
+            "description": "The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tooLarge": {
+            "description": "The record is too large to be sent. Ask for it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "landscape",
+          "revision",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ReviewVerdict": {
+        "description": "What somebody says after looking at a proposal.",
+        "oneOf": [
+          {
+            "enum": [
+              "approve"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "ask-for-changes",
+            "description": "It can't stay as it is.",
+            "type": "string"
+          },
+          {
+            "const": "comment",
+            "description": "Neither of the two.",
+            "type": "string"
+          }
+        ]
+      },
       "Reviewed": {
         "additionalProperties": false,
         "description": "The revisions that something was looked at. They're those of the model and of the draft, and not the one of the landscape that's in\nthe header `Revision`.",
@@ -8912,6 +10436,25 @@
           "model",
           "draft"
         ],
+        "type": "object"
+      },
+      "Reviewer": {
+        "description": "Somebody who was asked to look at it.",
+        "properties": {
+          "answered": {
+            "default": false,
+            "description": "Whether they said something about it as it is now.",
+            "type": "boolean"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "user": {
+            "default": "",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Ring": {
@@ -9032,6 +10575,535 @@
           }
         ]
       },
+      "RuleCheck": {
+        "description": "What's checked.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The names of these look like a regular expression, or don't.",
+            "properties": {
+              "kind": {
+                "const": "names",
+                "type": "string"
+              },
+              "like": {
+                "type": "string"
+              },
+              "not": {
+                "type": "boolean"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              }
+            },
+            "required": [
+              "kind",
+              "like"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "These mustn't use those. With `only`, they mustn't use anything else.",
+            "properties": {
+              "from": {
+                "$ref": "#/components/schemas/WhichObjects"
+              },
+              "kind": {
+                "const": "uses",
+                "type": "string"
+              },
+              "only": {
+                "type": "boolean"
+              },
+              "relations": {
+                "description": "Only connections of these kinds. All of them if there are none.",
+                "items": {
+                  "$ref": "#/components/schemas/Relation"
+                },
+                "type": "array"
+              },
+              "to": {
+                "$ref": "#/components/schemas/WhichObjects"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "At most so many systems use each of these. The one that it's in is one of them.",
+            "properties": {
+              "kind": {
+                "const": "shared",
+                "type": "string"
+              },
+              "most": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              }
+            },
+            "required": [
+              "kind",
+              "most"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "All of this is said of these.",
+            "properties": {
+              "kind": {
+                "const": "has",
+                "type": "string"
+              },
+              "needs": {
+                "items": {
+                  "$ref": "#/components/schemas/Need"
+                },
+                "type": "array"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              }
+            },
+            "required": [
+              "kind",
+              "needs"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The same of the connections between these.",
+            "properties": {
+              "from": {
+                "$ref": "#/components/schemas/WhichObjects"
+              },
+              "kind": {
+                "const": "lines-have",
+                "type": "string"
+              },
+              "needs": {
+                "items": {
+                  "$ref": "#/components/schemas/LineNeed"
+                },
+                "type": "array"
+              },
+              "to": {
+                "$ref": "#/components/schemas/WhichObjects"
+              }
+            },
+            "required": [
+              "kind",
+              "needs"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "These have one of the tags, or one of a group of tags.",
+            "properties": {
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "const": "tagged",
+                "type": "string"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "These aren't made with technologies that are on one of the rings, or in the list. With `only`, with nothing else.",
+            "properties": {
+              "kind": {
+                "const": "made-with",
+                "type": "string"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              },
+              "only": {
+                "type": "boolean"
+              },
+              "rings": {
+                "items": {
+                  "$ref": "#/components/schemas/Ring"
+                },
+                "type": "array"
+              },
+              "technologies": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "These don't need each other in a ring.",
+            "properties": {
+              "kind": {
+                "const": "no-rings",
+                "type": "string"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "What's in these isn't further down than so many levels, with themselves as the first.",
+            "properties": {
+              "kind": {
+                "const": "levels",
+                "type": "string"
+              },
+              "most": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              }
+            },
+            "required": [
+              "kind",
+              "most"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Each of these has at most so many.",
+            "properties": {
+              "kind": {
+                "const": "at-most",
+                "type": "string"
+              },
+              "most": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "of": {
+                "$ref": "#/components/schemas/WhichObjects"
+              },
+              "what": {
+                "$ref": "#/components/schemas/WhatIsCounted",
+                "default": "parts"
+              }
+            },
+            "required": [
+              "kind",
+              "most"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Words in files, as regular expressions for one line.",
+            "properties": {
+              "always": {
+                "description": "Is in each of them.",
+                "type": "string"
+              },
+              "files": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "text",
+                "type": "string"
+              },
+              "never": {
+                "description": "Is in none of them.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The names of files, without their folders, look like a regular expression, or don't.",
+            "properties": {
+              "files": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "file-names",
+                "type": "string"
+              },
+              "like": {
+                "type": "string"
+              },
+              "not": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "like"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "What files mustn't import: files and folders of the repository, by a glob, and modules by their names. With `only`, they import\nnothing else of the repository than what `paths` has, and themselves.",
+            "properties": {
+              "files": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "imports",
+                "type": "string"
+              },
+              "modules": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "only": {
+                "type": "boolean"
+              },
+              "paths": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RuleException": {
+        "description": "Why something is left as it is.",
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "time": {
+            "default": 0,
+            "description": "In milliseconds since 1970.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RuleFields": {
+        "additionalProperties": false,
+        "description": "Only what's given changes. A new `check` takes the place of the whole one before. An exception that's null is taken away.",
+        "properties": {
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnyRuleCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "except": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RuleException"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "off": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "order": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "RuleObject": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "RuleState": {
+        "description": "How a rule came out.",
+        "properties": {
+          "broken": {
+            "description": "How often it's broken, without what's left as it is.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it can't be told.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rule": {
+            "type": "string"
+          },
+          "state": {
+            "description": "`kept`, `broken`, `off`, `unclear`, or `no-code` for a rule about files, which a server has none of.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "name",
+          "state",
+          "broken"
+        ],
+        "type": "object"
+      },
+      "Rules": {
+        "description": "What a landscape asks for before anything changes in it. An admin decides it.",
+        "properties": {
+          "approvals": {
+            "default": 0,
+            "description": "How many people have to approve one, from 0 to 5.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "onlyProposals": {
+            "default": false,
+            "description": "The model is only changed by merging proposals.",
+            "type": "boolean"
+          },
+          "owners": {
+            "default": false,
+            "description": "Each team that owns something that's changed has to approve it.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RulesSummary": {
+        "description": "What was looked at, and how each rule came out.",
+        "properties": {
+          "connections": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "objects": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleState"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "objects",
+          "connections",
+          "rules"
+        ],
+        "type": "object"
+      },
       "Running": {
         "oneOf": [
           {
@@ -9077,6 +11149,37 @@
           "environment",
           "state",
           "instances"
+        ],
+        "type": "object"
+      },
+      "SayReview": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "The `revision` of the proposal that was looked at, as in `reviewed.draft` of the proposal. If it was changed since, nothing is said.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "default": "",
+            "description": "Markdown. It can only be left out with an approval.",
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ReviewVerdict",
+            "description": "An approval of a program is shown, but it doesn't count: only people approve."
+          }
+        },
+        "required": [
+          "verdict",
+          "revision"
         ],
         "type": "object"
       },
@@ -9459,6 +11562,91 @@
               "string",
               "null"
             ]
+          }
+        },
+        "type": "object"
+      },
+      "Standing": {
+        "description": "All that a server knows of a proposal besides what's in it.",
+        "properties": {
+          "again": {
+            "description": "When it was opened again after it was closed.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "approvals": {
+            "default": 0,
+            "description": "How many approvals count, and how many there have to be.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "asked": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Reviewer"
+            },
+            "type": "array"
+          },
+          "draft": {
+            "default": "",
+            "type": "string"
+          },
+          "held": {
+            "description": "Why it can't be merged yet, if that's so. In plain English.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "makers": {
+            "default": [],
+            "description": "Who made or changed it, as far as that's known. None of them can approve it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "needed": {
+            "default": 0,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "owners": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OwnersSay"
+            },
+            "type": "array"
+          },
+          "private": {
+            "default": false,
+            "description": "Whether only whoever made it sees it.",
+            "type": "boolean"
+          },
+          "ready": {
+            "description": "Since when it's ready.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reviews": {
+            "default": [],
+            "description": "What was said, the first one first.",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProposalState",
+            "default": "working"
           }
         },
         "type": "object"
@@ -10280,6 +12468,97 @@
         ],
         "type": "object"
       },
+      "Task": {
+        "description": "What makes a task of a comment. It's done once the comment is resolved.",
+        "properties": {
+          "by": {
+            "default": "",
+            "description": "Who made a task of it.",
+            "type": "string"
+          },
+          "day": {
+            "description": "Until when, as in 2027-01-31.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What they're called.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Whose it is. Nobody's yet if it isn't there.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TaskInfo": {
+        "description": "A comment that somebody has something to do about.",
+        "properties": {
+          "about": {
+            "description": "What it's on is called this.",
+            "type": "string"
+          },
+          "comment": {
+            "description": "The id of the comment.",
+            "type": "string"
+          },
+          "diagram": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "object": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "comment",
+          "task",
+          "about",
+          "diagram",
+          "text",
+          "done"
+        ],
+        "type": "object"
+      },
+      "TaskInfoPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskInfo"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "TeamFields": {
         "additionalProperties": false,
         "properties": {
@@ -10616,6 +12895,59 @@
         ],
         "type": "object"
       },
+      "TimeSlice": {
+        "description": "What there was in a part of the time.",
+        "properties": {
+          "ended": {
+            "description": "How many came to an end: they went live, or failed.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "leadTime": {
+            "description": "In milliseconds, in the middle. Missing if none says it.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "live": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "timeToRight": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "until": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wrong": {
+            "description": "How many failed or were taken back.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "until",
+          "ended",
+          "live",
+          "wrong"
+        ],
+        "type": "object"
+      },
       "Transition": {
         "additionalProperties": true,
         "description": "Who gave a decision a status, and when.",
@@ -10940,6 +13272,118 @@
           "about",
           "value"
         ],
+        "type": "object"
+      },
+      "WhatIsCounted": {
+        "oneOf": [
+          {
+            "const": "parts",
+            "description": "What's right in it.",
+            "type": "string"
+          },
+          {
+            "const": "uses",
+            "description": "Others that it uses.",
+            "type": "string"
+          },
+          {
+            "const": "used-by",
+            "description": "Others that use it.",
+            "type": "string"
+          }
+        ]
+      },
+      "When": {
+        "anyOf": [
+          {
+            "format": "int64",
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "A time in milliseconds since 1970, or as text such as `2027-01-31T12:00:00Z`, which is what `git` and `date` write."
+      },
+      "WhichObjects": {
+        "additionalProperties": false,
+        "description": "Some objects. All that's said has to fit, and of each list one. If no kinds are said it's about systems, apps, stores and components.",
+        "properties": {
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "external": {
+            "description": "Only what's external, or only what isn't.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "groups": {
+            "description": "The same.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectKind"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "A regular expression that's somewhere in the name.",
+            "type": "string"
+          },
+          "objects": {
+            "description": "These, and what's in them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Live if nothing is said here, with what's deprecated. What was removed is never looked at.",
+            "items": {
+              "$ref": "#/components/schemas/Status"
+            },
+            "type": "array"
+          },
+          "subtypes": {
+            "items": {
+              "$ref": "#/components/schemas/Subtype"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "description": "It has one of them, or something that it's in does.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "Who owns it, or the nearest thing that it's in and that has an owner.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "usedFromOutside": {
+            "description": "Only what somebody or something from outside uses: a person, or what's external.",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "WithSecret": {
@@ -11415,6 +13859,204 @@
         ],
         "x-counts-as": "write",
         "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/breaches": {
+      "get": {
+        "operationId": "breaches.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what's about something in this domain.",
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` has those too that are left as they are, with the reasons.",
+            "in": "query",
+            "name": "left",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only what breaks this rule, by its id.",
+            "in": "query",
+            "name": "rule",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what's at least as severe.",
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Severity"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreachPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli",
+        "tags": [
+          "breaches"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/breaches/summary": {
+      "get": {
+        "operationId": "breaches.summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesSummary"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says how each rule came out, and what was looked at",
+        "tags": [
+          "breaches"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
       }
     },
     "/landscapes/{landscape}/channels": {
@@ -14656,6 +17298,96 @@
         ],
         "x-counts-as": "write",
         "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/delivery": {
+      "get": {
+        "operationId": "delivery.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of an environment. Without it the one that's called live or production, or else the first one.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what brought this object, what it's in, or something in it.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what brought something that this team owns.",
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How long back it goes: 4, 13, 26 or 52. Without it 13.",
+            "in": "query",
+            "name": "weeks",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryNumbers"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives four numbers about how things are brought to an environment",
+        "tags": [
+          "delivery"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
       }
     },
     "/landscapes/{landscape}/dependencies.json": {
@@ -18339,6 +21071,304 @@
         "x-needs": "write"
       }
     },
+    "/landscapes/{landscape}/drafts/{draft}/review": {
+      "get": {
+        "operationId": "reviews.state",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Standing"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives how it stands with a proposal: its state, who's asked, and what's still missing",
+        "tags": [
+          "reviews"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "reviews.ask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Standing"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says that a proposal is ready for review, and asks people to look at it",
+        "tags": [
+          "reviews"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/drafts/{draft}/reviews": {
+      "get": {
+        "operationId": "reviews.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what was said about a proposal, the first one first",
+        "tags": [
+          "reviews"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "reviews.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says something about a proposal, and whether it can be merged as it is",
+        "tags": [
+          "reviews"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
     "/landscapes/{landscape}/duplicate": {
       "post": {
         "operationId": "landscapes.duplicate",
@@ -21184,6 +24214,15 @@
             }
           },
           {
+            "description": "What becomes of what's no longer in it. It stays if nothing is said. Only for models that are written by hand.",
+            "in": "query",
+            "name": "rest",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RestWord"
+            }
+          },
+          {
             "description": "A proposal.",
             "in": "query",
             "name": "draft",
@@ -21277,6 +24316,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/KnownWord"
+            }
+          },
+          {
+            "description": "What becomes of what's no longer in it. It stays if nothing is said. Only for models that are written by hand.",
+            "in": "query",
+            "name": "rest",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RestWord"
             }
           },
           {
@@ -22048,6 +25096,79 @@
         ],
         "x-counts-as": "write",
         "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/live-releases": {
+      "get": {
+        "operationId": "releases.live",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveReleasePage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what's live of each thing in each environment",
+        "tags": [
+          "releases"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
       }
     },
     "/landscapes/{landscape}/objects": {
@@ -22900,6 +26021,639 @@
         "x-needs": "read"
       }
     },
+    "/landscapes/{landscape}/releases": {
+      "get": {
+        "operationId": "releases.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of an environment.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Those that brought this object, by its id.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseStatus"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what was brought where, the last one first",
+        "tags": [
+          "releases"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "releases.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRelease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Tells that something was brought to an environment, or is about to be",
+        "tags": [
+          "releases"
+        ],
+        "x-also-for": "report",
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/releases/{release}": {
+      "delete": {
+        "operationId": "releases.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "release",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a release, as if nobody had told of it",
+        "tags": [
+          "releases"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "releases.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "release",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a release",
+        "tags": [
+          "releases"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "releases.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "release",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes a release, such as from under way to live",
+        "tags": [
+          "releases"
+        ],
+        "x-also-for": "report",
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/repositories": {
+      "get": {
+        "operationId": "repositories.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeRepositoryPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the repositories that things in a landscape are in, by name",
+        "tags": [
+          "repositories"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/repositories/{repository}": {
+      "delete": {
+        "operationId": "repositories.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a repository, and takes it off all that says it's in there",
+        "tags": [
+          "repositories"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "put": {
+        "operationId": "repositories.put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeRepository"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a repository, or changes the one with this id",
+        "tags": [
+          "repositories"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
     "/landscapes/{landscape}/reverts": {
       "get": {
         "operationId": "reverts.list",
@@ -23108,6 +26862,483 @@
         ],
         "x-counts-as": "read",
         "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/review-rules": {
+      "get": {
+        "operationId": "reviewRules.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rules"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives what a landscape asks for before anything changes in it. Only people who are admins decide that, in the app",
+        "tags": [
+          "reviewRules"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/rules": {
+      "get": {
+        "operationId": "rules.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeRulePage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the rules of a landscape in their order",
+        "tags": [
+          "rules"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "rules.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeRule"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Adds a rule",
+        "tags": [
+          "rules"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/rules/{rule}": {
+      "delete": {
+        "operationId": "rules.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a rule",
+        "tags": [
+          "rules"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "rules.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A version, which can only be looked at.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeRule"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a rule",
+        "tags": [
+          "rules"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "rules.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A proposal.",
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedRevision"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeRule"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Behind"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes some fields of a rule",
+        "tags": [
+          "rules"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
       }
     },
     "/landscapes/{landscape}/search": {
@@ -24235,6 +28466,113 @@
         ],
         "x-counts-as": "write",
         "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/tasks": {
+      "get": {
+        "operationId": "tasks.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "done",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whose they are, by the id of the person.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those until this day, such as 2027-01-31.",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskInfoPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists comments that somebody has something to do about, by their day. They're changed as comments",
+        "tags": [
+          "tasks"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
       }
     },
     "/landscapes/{landscape}/technologies": {
@@ -28457,6 +32795,162 @@
           }
         },
         "summary": "Something of the kind object was created, changed or deleted"
+      }
+    },
+    "proposal": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalRecordEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind proposal was created, changed or deleted"
+      }
+    },
+    "release": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind release was created, changed or deleted"
+      }
+    },
+    "review": {
+      "post": {
+        "parameters": [
+          {
+            "description": "The id of the event. It stays the same if it's sent again.",
+            "in": "header",
+            "name": "webhook-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "When it's sent, in seconds since 1970.",
+            "in": "header",
+            "name": "webhook-timestamp",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What tells that it's from here, as in Standard Webhooks: v1, and HMAC-SHA-256 over id, time and body.",
+            "in": "header",
+            "name": "webhook-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRecordEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "It arrived. Anything else is tried again."
+          },
+          "410": {
+            "description": "Nothing more is wanted. The webhook is turned off."
+          }
+        },
+        "summary": "Something of the kind review was created, changed or deleted"
       }
     },
     "tag": {

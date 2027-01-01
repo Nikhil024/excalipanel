@@ -113,6 +113,7 @@ impl Teller<'_> {
                 "servers" if at.is_empty() => {
                     let all = |v: Option<&Value>| Some(v?.as_array()?.iter().filter_map(|s| self.said("url", s.get("url")?)).collect::<Value>());
                     out.push((path, all(a.get(k)), all(b.get(k))));
+                }
                 // each repository, day, folder and rule by itself, with its name and what changed of it
                 "code" if at.is_empty() => self.fields(&map(a.get(k)), &map(b.get(k)), &path, out),
                 "repositories" | "days" | "passed" | "rules" if at == "code" || at.is_empty() => {

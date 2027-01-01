@@ -102,6 +102,8 @@ pub fn through(m: &Model, d: &Diagram, part: &str, far: Far) -> Through {
     for (sign, seeds) in [(1, after), (-1, before)] {
         let mut seen: BTreeMap<&Id, i32> = seeds.iter().map(|p| (*p, 0)).collect();
         let mut next: VecDeque<&Id> = seeds.into();
+        // next to it, and nothing goes on from there by that
+        let mut beside: Vec<&Id> = vec![];
         while let Some(p) = next.pop_front() {
             let n = seen[p];
             if far == Far::Next && n > 0 {
@@ -135,13 +137,16 @@ pub fn through(m: &Model, d: &Diagram, part: &str, far: Far) -> Through {
                     _ => drop(out.edges.insert((*id).clone(), Hop { step, along })),
                 }
                 let other = if starts { *to } else { *from };
-                if !seen.contains_key(other) {
+                if *direction == Direction::None {
+                    beside.push(other);
+                } else if !seen.contains_key(other) {
                     seen.insert(other, n + 1);
-                    if *direction != Direction::None {
-                        next.push_back(other);
-                    }
+                    next.push_back(other);
                 }
             }
+        }
+        for p in beside {
+            seen.entry(p).or_insert(1);
         }
         for (p, n) in seen {
             let now = out.placements.entry(p.clone()).or_insert(sign * n);
@@ -234,6 +239,16 @@ mod tests {
         assert_eq!(told(&through(&m, &d, "b-d", Far::All)), "b0 d0 b-d:0-");
         assert_eq!(told(&through(&m, &d, "a=b", Far::All)), "a0 b0 c1 a=b:0= b>c:1");
         assert!(through(&m, &d, "b-d", Far::All).turns().is_empty());
+    }
+
+    #[test]
+    fn what_is_beside_it_can_also_be_on_the_way() {
+        // whichever line comes first
+        for lines in ["a-b a>b b>c", "a>b a-b b>c", "b-a b>c a>b"] {
+            let (m, d) = drawn("abc", lines);
+            let t = through(&m, &d, "a", Far::All);
+            assert_eq!((t.placements["b"], t.placements.get("c")), (1, Some(&2)), "{lines}");
+        }
     }
 
     #[test]

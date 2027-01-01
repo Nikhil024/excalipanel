@@ -31,7 +31,7 @@ const [address, moments, shots] = process.argv.slice(2);
   };
   const shot = async (p, name) => { if (shots) await p.screenshot({ path: path.join(shots, name + '.png') }); };
   const thing = (p, name) => p.locator(`#stage .nodes [data-hit][aria-label^="${name},"]`);
-  const line = (p, name) => p.locator(`#stage .wires [data-hit][aria-label^="${name},"] .reach`);
+  const line = (p, name) => p.locator(`#stage .wires [data-hit][aria-label^="${name},"] .reach-name`).first();
   const count = (p, what) => p.locator('#stage ' + what).count();
   // where the light is: whether it's on something that comes to what was clicked, and where
   const light = (p) => p.evaluate(() => [...document.querySelectorAll('#stage .light')].map((l) => ({ comes: l.classList.contains('comes'), at: l.querySelector('.head-light').getAttribute('transform') })));
@@ -63,7 +63,7 @@ const [address, moments, shots] = process.argv.slice(2);
   assert.equal(await count(p, '.shine.through'), all);
 
   // a line, which has the light on itself too
-  await line(p, 'Places orders').click({ force: true, position: { x: 12, y: 9 } });
+  await line(p, 'Places orders').click();
   await side.getByRole('heading', { name: 'Places orders' }).waitFor();
   assert.equal(await count(p, '.shine.on.through'), 1);
 

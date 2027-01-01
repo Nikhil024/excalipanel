@@ -138,6 +138,8 @@ fn dead_files(m: &Model, project: Option<&Path>, roots: &BTreeMap<Id, PathBuf>) 
     let all = m.objects.values().map(|o| (&o.id, &o.links)).chain(m.connections.values().map(|c| (&c.id, &c.links))).chain(m.decisions.values().map(|d| (&d.id, &d.links)));
     for (of, l) in all.flat_map(|(of, l)| l.iter().map(move |l| (of, l))) {
         if let links::Target::File(p) = links::target(&l.url)
+            // looking for a file on another computer signs in there, and who wrote the link would be told
+            && !p.starts_with("//") && !p.starts_with(r"\\")
             // the line behind the name of a file isn't a part of it
             && let Some(full) = links::full_path(p.rsplit_once(':').filter(|x| x.0.len() > 1 && x.1.bytes().all(|b| b.is_ascii_digit())).map_or(p.as_str(), |x| x.0), project)
             && !full.exists()

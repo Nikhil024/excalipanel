@@ -172,7 +172,7 @@ fn a_landscape_is_only_changed_by_proposals() {
     assert_eq!(k.with("PATCH", &l(&format!("/objects/{}?reason=because", p.shop)), Some(json!({ "name": "The key's" })), &[]).status, 400);
     // what's no change of the model is still fine
     p.c.ben.open(&p.c.l).ask(Deed::KeepVersion { id: None, name: "Second".into(), notes: String::new() }).ok();
-    assert_eq!(k.get(&l("/rules")).ok(), json!({ "onlyProposals": true, "approvals": 2, "owners": false }));
+    assert_eq!(k.get(&l("/review-rules")).ok(), json!({ "onlyProposals": true, "approvals": 2, "owners": false }));
     // a proposal needs two others
     p.propose(&p.c.ben, "d", "Market");
     p.merge(&p.c.ben, "d", None);
@@ -209,7 +209,7 @@ fn a_landscape_is_only_changed_by_proposals() {
     // without the rule it's as before
     p.rules(&p.c.ann, json!({ "onlyProposals": false, "approvals": 3 })).ok();
     p.c.ben.open(&p.c.l).does(rename(&p.shop, "Ben's")).ok();
-    assert_eq!(k.get(&l("/rules")).ok()["approvals"], 0);
+    assert_eq!(k.get(&l("/review-rules")).ok()["approvals"], 0);
 }
 
 /// Assistants, and what people let them do, have the same rules.
@@ -416,5 +416,5 @@ fn programs_follow_reviews() {
         ("proposal.created", Some("working")), ("proposal.changed", Some("ready")), ("review.created", None), ("proposal.changed", Some("approved")), ("proposal.changed", Some("merged")), ("proposal.deleted", Some("merged")),
     ]);
     let r = p.c.ann.program(&p.c.o, "Reader", "read", &[]);
-    assert_eq!((r.get(&l("/rules")).status, r.send("PATCH", &l("/drafts/d/review"), Some(json!({}))).status, r.send("POST", &l("/drafts/d/reviews"), Some(json!({}))).status), (200, 403, 403));
+    assert_eq!((r.get(&l("/review-rules")).status, r.send("PATCH", &l("/drafts/d/review"), Some(json!({}))).status, r.send("POST", &l("/drafts/d/reviews"), Some(json!({}))).status), (200, 403, 403));
 }

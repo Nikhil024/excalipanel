@@ -106,7 +106,7 @@ pub fn operations() -> Vec<Operation> {
                 let s = c.s.review(&l, &c.key.id, &d, &NewReview { id: id.clone(), verdict: n.verdict, text: n.text, revision: n.revision })?;
                 Answer::made(s.reviews.into_iter().find(|r| r.id == id).ok_or(Error::NotFound)?)
             }),
-        op(Method::GET, "/landscapes/{landscape}/rules", "rules.get", "Gives what a landscape asks for before anything changes in it. Only people who are admins decide that, in the app").gives::<Rules>()
+        op(Method::GET, "/landscapes/{landscape}/review-rules", "reviewRules.get", "Gives what a landscape asks for before anything changes in it. Only people who are admins decide that, in the app").gives::<Rules>()
             .does(|c| {
                 let l = c.id("landscape")?;
                 c.may(&l, Right::Browse)?;

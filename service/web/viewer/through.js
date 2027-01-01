@@ -42,6 +42,8 @@ export function through(diagram, connections, part, onlyNext) {
   for (const [sign, seeds] of [[1, after], [-1, before]]) {
     const seen = new Map(seeds.map((p) => [p, 0]));
     const next = [...seeds];
+    // next to it, and nothing goes on from there by that
+    const beside = [];
     for (let i = 0; i < next.length; i++) {
       const p = next[i];
       const n = seen.get(p);
@@ -56,11 +58,14 @@ export function through(diagram, connections, part, onlyNext) {
         if (!h || Math.abs(h.step) > n + 1) edges.set(l.id, { step: sign * (n + 1), along });
         else if (Math.abs(h.step) === n + 1 && h.along !== along) h.along = 'both'; // it goes there and comes back
         const other = starts ? l.to : l.from;
-        if (seen.has(other)) continue;
-        seen.set(other, n + 1);
-        if (l.direction !== 'none') next.push(other);
+        if (l.direction === 'none') beside.push(other);
+        else if (!seen.has(other)) {
+          seen.set(other, n + 1);
+          next.push(other);
+        }
       }
     }
+    beside.filter((p) => !seen.has(p)).forEach((p) => seen.set(p, 1));
     for (const [p, n] of seen) {
       if (!placements.has(p) || n < Math.abs(placements.get(p))) placements.set(p, sign * n || 0);
     }
