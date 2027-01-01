@@ -22,6 +22,7 @@ and use a password or an end where that's not enough.
   by itself
 - [Contracts, channels and documents](contracts-and-documents.md#in-links) that are about what it shows are in it if that's ticked, and files of these documents
   only if that's ticked too. Links from before have neither
+- [Dashboards](dashboards.md#in-links) that are ticked for links, with numbers of what the link shows and nothing else. Links from before have them as well, as it's ticked at the dashboard
 - On the diagrams of a domain or an object there can be **things from elsewhere**. Of these there's only what the diagram says itself: name,
   type, caption, status, technologies, tags and teams. There's no description, no links, and no way into them
 - Where a line stands for a connection further inside, the diagram names its two ends, and what it goes through. So does the link

@@ -14,6 +14,7 @@ pub mod comments;
 pub mod config;
 pub mod copies;
 pub mod crypt;
+pub mod dashboards;
 pub mod delivery;
 pub mod digests;
 pub mod doors;

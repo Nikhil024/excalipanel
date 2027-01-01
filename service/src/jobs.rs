@@ -69,6 +69,7 @@ pub async fn run(s: Arc<Service>) {
     tokio::spawn(crate::hooks::run(s.clone()));
     tokio::spawn(crate::broken::run(s.clone()));
     tokio::spawn(crate::running::run(s.clone()));
+    tokio::spawn(crate::dashboards::run(s.clone()));
     let t = s.clone();
     tokio::spawn(async move { crate::stream::send(t, true).await });
     // by itself, as the rest can take long and this mustn't wait for it

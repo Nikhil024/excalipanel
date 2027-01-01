@@ -35,13 +35,14 @@ pub const SESSION: &str = "x-excalipanel-link";
 const PAGE: &str = include_str!("../web/viewer/index.html");
 const FRAME: &str = include_str!("../web/viewer/embed.html");
 /// What the pages load.
-const FILES: [(&str, &str, &str); 9] = [
+const FILES: [(&str, &str, &str); 10] = [
     ("viewer.css", "text/css; charset=utf-8", include_str!("../web/viewer/viewer.css")),
     ("viewer.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/viewer.js")),
     ("canvas.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/canvas.js")),
     ("play.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/play.js")),
     ("filters.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/filters.js")),
     ("through.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/through.js")),
+    ("dashboards.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/dashboards.js")),
     ("words.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/words.js")),
     ("written.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/written.js")),
     ("embed.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/embed.js")),
@@ -64,6 +65,7 @@ pub fn routes() -> Router<App> {
         .route("/view/{token}/model", get(model))
         .route("/view/{token}/diagrams/{d}", get(picture))
         .route("/view/{token}/contracts/{c}", get(contract))
+        .route("/view/{token}/dashboards", get(dashboards))
         .route("/view/{token}/files/{f}", get(attached))
         .route("/view/{token}/events", get(events))
         .route("/view/{token}/sso", get(leave).post(come_back))
@@ -160,6 +162,17 @@ async fn model(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Pa
 async fn contract(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, c)): Path<(String, String)>) -> Response {
     let h = headers.clone();
     answer(with(s, g, t, &headers, move |_, _, x| Ok(typed(unpacked(&h, &packed(x.contract(&c)?.as_bytes())?)?, JSON))).await)
+}
+
+/// The dashboards that are to be in links, if this one is for more than a diagram and for how things are now.
+async fn dashboards(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
+    use excalidraw_rs::architecture::{Kind, Scope};
+    let h = headers.clone();
+    answer(with(s, g, t, &headers, move |s, l, x| {
+        let fits = matches!(l.source, crate::links::Source::Live) && matches!(l.what, Scope::Landscape | Scope::Domain(_) | Scope::Object(_));
+        let all = if fits { s.dashboards_in_link(&l.landscape, x.model(), l.what == Scope::Landscape, &|o| x.name_for(Kind::Object, o), &|t| x.note(t))? } else { vec![] };
+        Ok(typed(unpacked(&h, &packed(serde_json::json!({ "dashboards": all }).to_string().as_bytes())?)?, JSON))
+    }).await)
 }
 
 /// A file of a document that a link shows, if it has these. It's only ever given to be saved, and pictures without what's hidden in them.

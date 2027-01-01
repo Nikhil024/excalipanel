@@ -34,6 +34,7 @@ const ICONS = {
   play: 'M8 5l11 7-11 7z',
   filter: 'M4 5h16l-6 8v6l-4-2v-4z',
   share: 'M10 14l10-10M14 4h6v6M18 14v6H4V6h6',
+  dashboard: 'M4 4h7v9H4zM14 4h6v5h-6zM14 12h6v8h-6zM4 16h7v4H4z',
   link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   diagram: 'M4 5h7v5H4zM13 14h7v5h-7zM7.500 10v6.500H13',

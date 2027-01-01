@@ -17,6 +17,7 @@ pub mod contracts;
 mod decisions;
 pub mod delivery;
 pub mod delivery_hooks;
+pub mod dashboards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod kubectl;
 pub mod runs;
@@ -263,6 +264,7 @@ pub struct Panels {
     pub runs: runs::RunsPage,
     /// Where `kubectl` is, for tests. Else it's looked for.
     pub kubectl: Option<std::path::PathBuf>,
+    pub dashboards: dashboards::DashboardsPage,
     pub reviewing: reviews::Reviewing,
     pub tasks: tasks::TaskList,
     pub rules: rules::RulesPage,

@@ -20,6 +20,8 @@ pub enum Page {
     Environments,
     /// What was brought where and when.
     Releases,
+    /// Tiles with numbers, and how they were.
+    Dashboards,
     Flows,
     Tags,
     Technologies,
@@ -56,6 +58,7 @@ impl Page {
     /// Those there are, in the order they're listed at the side.
     pub const ALL: &[Page] = &[
         Page::Overview,
+        Page::Dashboards,
         Page::Diagrams,
         Page::Objects,
         Page::Connections,
@@ -110,6 +113,7 @@ impl Page {
             Page::Import => t("arch.import", "Import"),
             Page::Environments => t("arch.environments", "Environments"),
             Page::Releases => t("arch.releases", "Releases"),
+            Page::Dashboards => t("arch.dashboards", "Dashboards"),
             Page::Told => t("arch.flow", "Flow"),
         }
     }
@@ -127,6 +131,7 @@ impl Page {
             Page::Viewer => icons::GRID,
             Page::Environments => super::environments::RUNS,
             Page::Releases => super::delivery::RELEASES,
+            Page::Dashboards => super::dashboards::DASHBOARDS,
             Page::Told => super::told::SEQUENCE,
             Page::Flows => super::flows::FLOWS,
             Page::Radar => super::radar::RADAR,
@@ -211,6 +216,7 @@ impl App {
             Page::Import => self.import_page(ui),
             Page::Environments => self.environments_page(ui),
             Page::Releases => self.delivery_page(ui),
+            Page::Dashboards => self.dashboards_page(ui),
             Page::Told => self.told_page(ui),
             Page::Objects => self.objects_page(ui),
             Page::Connections => self.connections_page(ui),

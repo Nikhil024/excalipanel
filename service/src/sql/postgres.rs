@@ -499,6 +499,7 @@ impl Postgres {
         let types: Vec<Type> = columns.iter().map(|c| match c.1.as_str() {
             "INTEGER" => Type::INT8,
             "BLOB" => Type::BYTEA,
+            "REAL" => Type::FLOAT8,
             _ => Type::TEXT,
         }).collect();
         let names: Vec<String> = columns.iter().map(|c| format!("\"{}\"", c.0)).collect();

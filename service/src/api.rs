@@ -97,6 +97,7 @@ pub fn router(s: App) -> Router {
         .merge(crate::links::routes())
         .merge(crate::delivery::api_routes())
         .merge(crate::running::api_routes())
+        .merge(crate::dashboards::api_routes())
         .merge(crate::webpage::api_routes())
         .merge(crate::reviews::routes())
         .merge(crate::following::routes())
@@ -753,5 +754,6 @@ async fn events(State(s): State<App>, method: Method, headers: HeaderMap, Path(l
 pub fn as_file(s: &Service, landscape: &str) -> Result<Project> {
     let mut p = s.hub.look(landscape, |x| x.project().clone())?;
     crate::delivery::into_file(s, landscape, &mut p)?;
+    crate::dashboards::into_file(s, landscape, &mut p)?;
     with_images(&s.store, landscape, p)
 }

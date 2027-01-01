@@ -38,6 +38,7 @@ pub enum ArchitectureDialog {
     /// What's asked before it's looked at what runs, and the clusters that the server asks.
     Look(Box<super::runs::LookDialog>),
     Clusters(Box<super::runs::ClusterDialog>),
+    Tile(Box<super::dashboards::TileDialog>),
     WebPage(Box<super::webpage::WebPageDialog>),
     Digest(Box<super::digests::DigestDialog>),
     /// Somebody who's to come to the organization that has the landscape.
@@ -204,6 +205,7 @@ impl App {
             ArchitectureDialog::ReleaseHook(d) => self.release_hook_dialog(ui, d),
             ArchitectureDialog::Look(d) => self.look_dialog(ui, d),
             ArchitectureDialog::Clusters(d) => self.cluster_dialog(ui, d),
+            ArchitectureDialog::Tile(d) => self.tile_dialog(ui, d),
             ArchitectureDialog::WebPage(d) => self.web_page_dialog(ui, d),
             ArchitectureDialog::Digest(d) => self.digest_dialog(ui, d),
             ArchitectureDialog::Invite(d) => self.invite_dialog(ui, d),
