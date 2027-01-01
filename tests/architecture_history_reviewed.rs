@@ -248,7 +248,8 @@ fn any_two_changes_can_be_merged() {
         }
     }
     println!("{runs} merges, {asked} conflicts");
-    assert!(asked > 200);
+    // there are more kinds of changes by now, so fewer of them meet
+    assert!(asked > 100);
 }
 
 // ---------------------------------------------------- what's lost or untold

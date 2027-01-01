@@ -399,7 +399,7 @@ impl Reader<'_> {
         }
         for (i, _) in own.match_indices('.') {
             let e = self.ends.entry(own[i + 1..].into());
-            e.and_modify(|e| *e = Some(id.to_string()).filter(|_| was.is_some() && e.is_some())).or_insert_with(|| Some(id.into()));
+            e.and_modify(|e| *e = (was.is_some() && e.is_some()).then(|| id.to_string())).or_insert_with(|| Some(id.into()));
         }
         if self.paths.get(id).is_none_or(|p| (deep(p), p) < (deep(&own), &own)) {
             self.paths.insert(id.into(), own);
