@@ -54,6 +54,7 @@ pub mod library;
 pub mod link;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
+pub mod memory_tools;
 pub mod mermaid;
 pub mod minimap;
 pub mod model;
@@ -88,5 +89,6 @@ pub mod update;
 pub mod web;
 #[cfg_attr(not(windows), path = "linux/window.rs")]
 pub mod window;
+pub mod work_kept;
 pub mod convert;
 pub mod pie;

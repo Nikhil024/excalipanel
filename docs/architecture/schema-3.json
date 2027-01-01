@@ -16,7 +16,8 @@
     "drafts": { "type": "array", "items": { "$ref": "#/$defs/draft" } },
     "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" } },
     "schedule": { "$ref": "#/$defs/schedule" },
-    "releases": { "type": "array", "items": { "$ref": "#/$defs/release" }, "description": "Up to 2000. On a server they're beside the landscape, and not in here." }
+    "releases": { "type": "array", "items": { "$ref": "#/$defs/release" }, "description": "Up to 2000. On a server they're beside the landscape, and not in here." },
+    "memories": { "type": "array", "items": { "$ref": "#/$defs/memory" }, "description": "What people and programs noted, up to 2000. On a server they're beside the landscape, and not in here." }
   },
   "$defs": {
     "id": { "type": "string", "minLength": 1 },
@@ -639,6 +640,36 @@
         "url": { "type": "string" },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "memory": {
+      "description": "Something that one has to know about a part, or about all of the landscape. It's context and never a rule.",
+      "type": "object",
+      "required": ["id", "title"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["note", "convention", "pitfall"], "default": "note" },
+        "title": { "type": "string" },
+        "text": { "type": "string", "description": "Markdown. A name in double brackets is an object, another memory and so on, or something that isn't there yet." },
+        "about": { "type": "array", "items": { "$ref": "#/$defs/seen" }, "description": "Objects, up to 20. Without any it's about all of the landscape. One that's gone by now stays here with the name it had." },
+        "author": { "type": "string" },
+        "program": { "type": "boolean", "default": false, "description": "Whether a program wrote it." },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" },
+        "confirmed": { "$ref": "#/$defs/time", "description": "When somebody last said that it's so." },
+        "confirmedBy": { "type": "string" },
+        "times": { "type": "integer", "minimum": 0, "description": "How often it was said again." },
+        "replacedBy": { "$ref": "#/$defs/id", "description": "The newer one that took its place." },
+        "session": { "$ref": "#/$defs/id", "description": "The session of an agent that it comes from. It can lead nowhere." }
+      }
+    },
+    "seen": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "description": "What it was called then." },
+        "print": { "type": "string", "description": "Tells whether it's still the same: what it is, what it's connected with and where its code is, 8 digits each. Without it it's taken to be." }
       }
     },
     "named": {

@@ -156,13 +156,15 @@ pub struct Giving {
     pub paper: Paper,
     /// Whether what's to read also has what was found in how things are put together.
     pub findings: bool,
+    /// Whether a report has the memories about it too.
+    pub memories: bool,
     /// Whether each thing has its id beside its name.
     pub ids: bool,
 }
 
 impl Giving {
     pub fn new(scope: Scope, format: Format) -> Giving {
-        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, told: Told::OnDiagram, key: false, landscape: false, paper: Paper::A4, findings: false, ids: false }
+        Giving { from: Showing::Current, scope, format, redact: true, problem: None, look: Look::default(), filtered: false, path: None, told: Told::OnDiagram, key: false, landscape: false, paper: Paper::A4, findings: false, memories: false, ids: false }
     }
 }
 
@@ -277,6 +279,11 @@ impl App {
             r.source = label.clone();
             if g.findings {
                 r.add_findings(m, graph, &g.scope);
+            }
+            if g.memories {
+                let noted = self.shared().and_then(|x| x.beside.memories.as_ref()).map_or(&s.project().memories[..], |l| &l[..]);
+                let part = (g.scope != Scope::Landscape).then(|| crate::architecture::select(m, &g.scope).map(|s| s.objects).unwrap_or_default());
+                r.sections.extend(crate::architecture::memory::chapter(m, graph, noted, part.as_ref(), g.redact, crate::model::now_ms()));
             }
             Ok::<_, String>(r)
         };
@@ -575,7 +582,13 @@ impl App {
             ui.label(RichText::new(about).size(12.0).weak());
         } else {
             if matches!(g.format, Format::Pdf | Format::Markdown | Format::Html | Format::Llms) {
-                ui.checkbox(&mut g.findings, t("arch.with_findings", "With findings"));
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut g.findings, t("arch.with_findings", "With findings"));
+                    if self.memories().is_some_and(|l| !l.is_empty()) {
+                        ui.add_space(12.0);
+                        ui.checkbox(&mut g.memories, t("arch.with_memories", "With what's remembered"));
+                    }
+                });
             }
             if g.format == Format::ByHand {
                 ui.checkbox(&mut g.ids, t("arch.with_ids", "With ids, so that names can be changed in it"));

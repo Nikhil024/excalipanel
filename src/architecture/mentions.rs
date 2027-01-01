@@ -54,7 +54,12 @@ fn between(name: &str) -> String {
 }
 
 pub fn written(name: &str, kind: Kind, id: &str) -> String {
-    format!("[{}]({})", between(name), address(kind, id))
+    written_as(name, &address(kind, id))
+}
+
+/// The same with another address.
+pub(super) fn written_as(name: &str, address: &str) -> String {
+    format!("[{}]({address})", between(name))
 }
 
 /// The same for an attached file.

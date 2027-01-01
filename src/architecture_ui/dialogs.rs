@@ -34,6 +34,9 @@ pub enum ArchitectureDialog {
     /// Why an admin gets around that, to merge a proposal or to change how things are now.
     Around { reason: String, merge: Option<Id>, fresh: bool },
     Release(Box<super::delivery::ReleaseDialog>),
+    Memory(Box<super::memory::MemoryDialog>),
+    /// A question about memories that an AI service is to answer.
+    Answer(Box<super::memory_ask::Answering>),
     ReleaseHook(Box<super::delivery_hooks::HookDialog>),
     Digest(Box<super::digests::DigestDialog>),
     /// Somebody who's to come to the organization that has the landscape.
@@ -197,6 +200,8 @@ impl App {
             ArchitectureDialog::Rules(d) => self.rules_dialog(ui, d),
             ArchitectureDialog::Around { reason, merge, fresh } => self.around_dialog(ui, reason, merge, fresh),
             ArchitectureDialog::Release(d) => self.release_dialog(ui, d),
+            ArchitectureDialog::Memory(d) => self.memory_dialog(ui, d),
+            ArchitectureDialog::Answer(a) => self.answer_dialog(ui, a),
             ArchitectureDialog::ReleaseHook(d) => self.release_hook_dialog(ui, d),
             ArchitectureDialog::Digest(d) => self.digest_dialog(ui, d),
             ArchitectureDialog::Invite(d) => self.invite_dialog(ui, d),

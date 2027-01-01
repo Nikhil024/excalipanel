@@ -579,6 +579,9 @@ impl App {
                     self.instance_section(ui, &o);
                     self.runs_section(ui, id);
                     self.releases_section(ui, id);
+                    if self.memory_section(ui, id) {
+                        self.remember_button(ui, id);
+                    }
                 }
                 self.references(ui, kind, id);
                 let Some(s) = self.session() else { return };

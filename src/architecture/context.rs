@@ -62,7 +62,7 @@ impl Context {
 }
 
 /// A text of the user's in quotes, without what's private.
-fn quoted(s: &str) -> String {
+pub(super) fn quoted(s: &str) -> String {
     // in the preview nobody could look through what isn't seen
     let s: String = redacted(&cleaned(s)).chars().filter(|c| !matches!(c, '\u{200c}' | '\u{200d}')).collect();
     let short: String = s.chars().take(LONGEST).collect();

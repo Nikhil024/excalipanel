@@ -14,6 +14,7 @@ pub mod jobs;
 mod labels;
 mod ledger;
 mod logs;
+mod memories;
 mod model;
 mod organizations;
 mod pictures;
@@ -195,7 +196,7 @@ pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
     let all = [
         model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations(), hooks::operations(),
         diagrams::operations(), flows::operations(), jobs::operations(), findings::operations(), rules::operations(), written::operations(),
-        releases::operations(), reviews::operations(),
+        releases::operations(), reviews::operations(), memories::operations(),
     ];
     let mut all: Vec<Operation> = all.into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));

@@ -5,6 +5,8 @@ use super::App;
 use super::sharing::Link;
 use crate::architecture::Id;
 use crate::architecture::delivery::Release;
+use crate::architecture::memory::Memory;
+use crate::architecture::work::Work;
 use crate::architecture::review::{Rules, Standing};
 use crate::lang::visual;
 use crate::shared::{Trouble, asking};
@@ -27,9 +29,11 @@ pub(super) enum What {
     Digests,
     Mails,
     ReleaseHooks,
+    Memories,
+    Work,
 }
 
-const ALL: [What; 6] = [What::Proposals, What::Follows, What::Releases, What::Digests, What::Mails, What::ReleaseHooks];
+const ALL: [What; 8] = [What::Proposals, What::Follows, What::Releases, What::Work, What::Memories, What::Digests, What::Mails, What::ReleaseHooks];
 
 /// What's done with an answer besides asking again for what it changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +62,10 @@ pub struct Beside {
     /// Which mails whoever is signed in wants, with all else they prefer.
     pub(super) preferences: Option<Value>,
     pub(super) hooks: Option<Vec<Value>>,
+    pub(crate) memories: Option<Arc<Vec<Memory>>>,
+    pub(crate) work: Option<Arc<Vec<Work>>>,
+    /// An older server has none of these, which is known once it was asked.
+    pub(super) no_memories: bool,
     wants: Vec<What>,
     asked: Option<(What, Coming)>,
     doing: Vec<(Coming, Then)>,
@@ -106,6 +114,20 @@ impl Beside {
                 }
             }
             "proposals" => self.want_again(What::Proposals),
+            "memory" => {
+                let Some(all) = &mut self.memories else { return true };
+                let all = Arc::make_mut(all);
+                let id = v["id"].as_str().unwrap_or_default();
+                let r: Option<Memory> = serde_json::from_value(v.clone()).ok().filter(|_| v["gone"] != true);
+                match (all.iter().position(|x| x.id == id), r) {
+                    (Some(i), Some(r)) => if all[i].updated <= r.updated { all[i] = r },
+                    (Some(i), None) => drop(all.remove(i)),
+                    (None, Some(r)) => all.push(r),
+                    (None, None) => {}
+                }
+            }
+            // what somebody may see of one isn't the same for everybody, so it's asked for
+            "work" => self.want_again(What::Work),
             _ => return false,
         }
         true
@@ -130,6 +152,8 @@ impl Beside {
             What::Digests => self.digests = Some(v),
             What::Mails => self.preferences = Some(v["preferences"].clone()),
             What::ReleaseHooks => self.hooks = v.as_array().cloned(),
+            What::Memories => self.memories = Some(Arc::new(serde_json::from_value(v["memories"].clone()).unwrap_or_default())),
+            What::Work => self.work = Some(Arc::new(serde_json::from_value(v["sessions"].clone()).unwrap_or_default())),
         }
     }
 }
@@ -185,6 +209,10 @@ impl App {
                     b.there = Some(false);
                     b.wants.clear();
                 }
+                Ok(Err(Trouble::NotThere | Trouble::No(404 | 405, ..))) if matches!(w, What::Memories | What::Work) => {
+                    b.no_memories = true;
+                    b.wants.retain(|w| !matches!(w, What::Memories | What::Work));
+                }
                 Ok(Err(_)) => {
                     b.again = Some(Instant::now() + Duration::from_secs(20));
                     b.want(w);
@@ -201,11 +229,20 @@ impl App {
                 if b.releases.is_some() {
                     b.want(What::Releases);
                 }
+                if b.memories.is_some() {
+                    b.want(What::Memories);
+                }
+                if b.work.is_some() {
+                    b.want(What::Work);
+                }
             }
         } else if b.there != Some(false) && b.asked.is_none() && b.again.is_none_or(|t| t < Instant::now()) {
             if b.there.is_none() {
                 b.want(What::Proposals);
                 b.want(What::Follows);
+            } else if b.work.is_none() && !b.no_memories {
+                // who works on what is marked on diagrams
+                b.want(What::Work);
             }
             if let Some(i) = ALL.iter().find_map(|w| b.wants.iter().position(|x| x == w)) {
                 let w = b.wants.remove(i);
@@ -216,6 +253,8 @@ impl App {
                     What::ReleaseHooks => format!("/landscapes/{l}/release-hooks"),
                     What::Digests => format!("/organizations/{o}/digests"),
                     What::Mails => "/me".into(),
+                    What::Memories => format!("/landscapes/{l}/memories"),
+                    What::Work => format!("/landscapes/{l}/work"),
                 };
                 b.asked = Some((w, asking(ctx, move || async move { a.ask("GET", &path, None).await })));
             }

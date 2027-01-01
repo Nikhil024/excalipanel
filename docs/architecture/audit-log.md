@@ -21,6 +21,7 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | `sso` | `prepared`, `tried`, `used`, `changed`, `certificates-changed`, `requirement-lifted` and the like |
 | `doors`, `bills` | Names and rules of [access](access.md), and what's done about [plans](operating.md#being-paid-for-it) |
 | `comment` | `added`, `changed`, `deleted`, without what was said |
+| `memory`, `work` | `added`, `changed` and `deleted`, also if one was only confirmed; `begun` and `ended` for [sessions of agents](memory-and-sessions.md). What's in them isn't told, and neither is each sign that one is still at it |
 | `release`, `release-hook` | `reported`, `changed`, `deleted`, by whom or by which address; `created`, `changed`, `deleted` for the addresses themselves |
 | `proposal` | `reviewed`, with the verdict and without what was said; `review-asked` |
 | `digest` | `set`, `deleted` |

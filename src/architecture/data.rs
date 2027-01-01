@@ -45,6 +45,9 @@ pub struct Project {
     /// What was brought where, in no order. A server keeps them beside its landscapes, so there it's always empty.
     #[serde(default, skip_serializing_if = "unset")]
     pub releases: Vec<super::delivery::Release>,
+    /// What people and programs noted, in no order. A server keeps them beside its landscapes as well.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub memories: Vec<super::memory::Memory>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

@@ -5,6 +5,7 @@
 mod support;
 
 use excalidraw_rs::architecture::delivery::{self, Named, Release, ReleaseStatus};
+use excalidraw_rs::architecture::memory::{self, Memory, MemoryKind, Now};
 use excalidraw_rs::architecture::shared::{Deed, carry_out};
 use excalidraw_rs::architecture_ui::{TEMPLATES, Template};
 use excalidraw_rs::model::{FileData, new_id, now_ms};
@@ -383,6 +384,7 @@ fn made() -> Project {
     }
     written(&mut p);
     p.releases = releases(&p.model);
+    p.memories = memories(&p.model);
     p
 }
 
@@ -438,6 +440,54 @@ fn releases(m: &Model) -> Vec<Release> {
     out
 }
 
+/// What people and agents noted. One was replaced by a newer one, what one is about changed since, and some name things that aren't there yet.
+fn memories(m: &Model) -> Vec<Memory> {
+    use MemoryKind::*;
+    let g = Graph::new(m);
+    let now = Now::new(m, &g);
+    let seen = |n: &str| now.seen(&m.objects.values().filter(|o| o.name == n && o.kind != ObjectKind::Instance).min_by_key(|o| m.above(&o.id).len()).unwrap_or_else(|| panic!("no {n}")).id).unwrap();
+    // what, days before the last change, who, whether that's a program, the title, more, and what it's about
+    type One<'a> = (&'a str, MemoryKind, i64, &'a str, bool, &'a str, &'a str, &'a [&'a str]);
+    let all: [One; 19] = [
+        ("TwicePaid", Pitfall, 9, "Ben", false, "A payment that timed out may still have gone through", "Ask the payment provider with the number of the order before you try again. Without that a customer pays twice.\n\nThe provider keeps the number for **24 hours**. See [[Tell of orders by events]].", &["Payment client", "Payment provider"]),
+        ("OutboxOrder", Pitfall, 21, "Coding agent", true, "Events of one order have to stay in their order", "The [[Outbox]] sends them one after the other for each order. Sending several at once makes the [[Warehouse system]] pack what was taken back.", &["Outbox", "Order events"]),
+        ("PriceRounding", Pitfall, 33, "Ann", false, "Prices are rounded once, at the end", "Rounding each line gives another sum than the receipt. All of it is in [[PriceCheck]].", &["Price check"]),
+        ("PickingOffline", Pitfall, 48, "Ben", false, "The handhelds lose the network between the racks", "Whatever the app does has to work for ten minutes without it, and be sent later.", &["Picking app"]),
+        ("LabelQueue", Pitfall, 70, "Ann", false, "The label printer forgets what waits when it's turned off", "Labels have to be asked for again then. There's a page for that: [[When a label doesn't print]].", &["Label printer"]),
+        ("GoodsIndexRebuild", Pitfall, 15, "Coding agent", true, "Building the goods index anew takes 40 minutes", "Until it's done, goods are missing in the search. Build it beside the old one and change over at the end.", &["Goods index", "Catalogue service"]),
+        ("MigrationsTwoSteps", Convention, 12, "Ann", false, "A column is only dropped one release after nobody uses it", "So that the version before can still be brought back. It's written down in [[How we change databases]].", &["Order database", "Catalogue database"]),
+        ("ErrorsForPeople", Convention, 40, "Ben", false, "Errors that customers see say what they can do", "Never what went wrong inside. The texts are in the storefront and not in the services.", &["Storefront"]),
+        ("TestsWithContainers", Convention, 26, "Coding agent", true, "Tests use a real database in a container", "Made up ones hid two mistakes in how dates are kept.", &["Order service", "Catalogue service"]),
+        ("NamesOfEvents", Convention, 55, "Ann", false, "Events are called by what happened, in the past", "`order.paid` and not `pay-order`. What's in them is in [[What happens to orders]].", &["Order events"]),
+        ("FlagsGoAway", Convention, 62, "Ben", false, "Switches for something new are gone after two releases", "Who adds one writes down when it goes. The list is in [[Switches that are on]].", &[]),
+        ("WhoToAsk", Note, 18, "Ann", false, "The warehouse is asked before its systems are changed in December", "Nothing is brought there between the first Advent and the sixth of January.", &["Warehouse system"]),
+        ("StockIsLate", Note, 30, "Ann", false, "How much there is of something is up to a minute late", "The storefront shows *few left* from five on for that.", &["Stock service", "Storefront"]),
+        ("OldRangeDesk", Note, 90, "Ben", false, "The range desk runs beside what came before it", "Until all range managers use it. See [[Turning off the old range tool]].", &["Range desk"]),
+        ("CarrierLimits", Note, 44, "Coding agent", true, "The parcel carrier takes 600 parcels in one call", "More are refused as a whole.", &["Parcel carrier"]),
+        ("CarrierLimitsOld", Note, 120, "Ben", false, "The parcel carrier takes 200 parcels in one call", "More are refused as a whole.", &["Parcel carrier"]),
+        ("GoodsHoldTime", Note, 8, "Coding agent", true, "Goods are held for 15 minutes while somebody pays", "After that they're for others again, and the payment has to begin anew.", &["Goods hold", "Checkout"]),
+        ("RecommendationsSoon", Note, 25, "Ann", false, "Recommendations only get what was bought, and no names", "That was agreed on with those who look after data protection.", &["Recommendations"]),
+        ("WhereLogsAre", Note, 35, "Ben", false, "Logs are kept for 30 days and have the number of the order in them", "", &[]),
+    ];
+    let last = THEN - 4 * DAY;
+    all.iter().map(|(id, kind, days, author, program, title, text, about)| {
+        let time = last - days * DAY;
+        let mut r = Memory {
+            id: format!("ExploreMemory{id}"), kind: *kind, title: title.to_string(), text: text.to_string(), about: about.iter().map(|n| seen(n)).collect(), author: author.to_string(), program: *program, created: time, updated: time, confirmed: time,
+            confirmed_by: author.to_string(), ..Default::default()
+        };
+        match *id {
+            "CarrierLimitsOld" => r.replaced_by = Some("ExploreMemoryCarrierLimits".into()),
+            // said again by others since
+            "TwicePaid" => (r.created, r.times, r.confirmed_by) = (time - 80 * DAY, 3, "Coding agent".into()),
+            // what it's connected with was something else then
+            "StockIsLate" | "RecommendationsSoon" => r.about[0].print = { let p: Vec<&str> = r.about[0].print.split('.').collect(); format!("{}.0a1b2c3d.{}", p[0], p[2]) },
+            _ => {}
+        }
+        r
+    }).collect()
+}
+
 /// All that can be referred to, by a name that stays when ids are renewed: what it's called, and where it is.
 fn named(m: &Model) -> Vec<(String, Id)> {
     let mut out: Vec<(String, Id)> = vec![];
@@ -469,11 +519,16 @@ fn ids(p: &Project) -> HashSet<Id> {
 #[test]
 fn it_has_something_of_everything() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/architecture/templates/explore.excalipanel");
-    // with `releases` only these are made anew, and all else stays what it was called
+    // with `releases` or `memories` only these are made anew, and all else stays what it was called
     match std::env::var("EXCALIPANEL_GOLDEN").as_deref() {
         Ok("releases") => {
             let mut p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
             p.releases = releases(&p.model);
+            std::fs::write(&file, p.to_file() + "\n").unwrap();
+        }
+        Ok("memories") => {
+            let mut p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            p.memories = memories(&p.model);
             std::fs::write(&file, p.to_file() + "\n").unwrap();
         }
         Ok(_) => std::fs::write(&file, made().to_file() + "\n").unwrap(),
@@ -514,6 +569,12 @@ fn it_has_something_of_everything() {
     let n = delivery::numbers(&p.model, &p.releases, &about);
     assert!(n.often().is_ok() && n.lead().is_ok() && n.wrong().is_ok_and(|w| w > 0.0 && w < 0.2) && n.mended().is_ok(), "{n:?}");
     assert!(p.releases.iter().all(|r| delivery::trouble(r, THEN - 4 * DAY).is_none()));
+    // and for those of memories: each kind, one that was replaced, some to look at, and names that lead nowhere yet
+    let (now, l) = (Now::new(&p.model, &g), &p.memories);
+    assert!(l.iter().all(|r| memory::trouble(r).is_none()) && MemoryKind::ALL.iter().all(|k| l.iter().filter(|r| r.kind == *k).count() > 4));
+    assert_eq!((l.iter().filter(|r| r.replaced_by.is_some()).count(), l.iter().filter(|r| now.look(r, THEN).is_needed()).count()), (1, 2), "made anew with EXCALIPANEL_GOLDEN=memories after the model was changed");
+    let map = memory::map(&p.model, l, &(0..l.len()).collect::<Vec<_>>(), &memory::Names::new(&p.model, l));
+    assert_eq!(map.nowhere.iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), ["How we change databases", "Switches that are on", "Turning off the old range tool"]);
     assert!(p.journal.len() >= 6 && p.versions.iter().all(|v| !v.notes.is_empty()));
 }
 

@@ -484,6 +484,7 @@ impl App {
         }
         self.runs_section(ui, id);
         self.releases_section(ui, id);
+        let none_kept = self.memory_section(ui, id);
         self.landing_section(ui, id);
         if !deployed {
             self.groups_section(ui, &[id.to_string()]);
@@ -511,6 +512,9 @@ impl App {
             let (direct, lower) = (c.direct.to_string(), c.lower.to_string());
             let counts = fill("arch.counts", "Connections: {direct} direct, {lower} inside", &[("direct", &direct), ("lower", &lower)]);
             ui.label(RichText::new(counts).size(12.0).weak());
+        }
+        if none_kept {
+            self.remember_button(ui, id);
         }
     }
 

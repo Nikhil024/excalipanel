@@ -5,6 +5,7 @@
 
 mod ai_settings;
 mod assist;
+pub mod at_work;
 mod autoplay;
 pub mod beside;
 mod c4;
@@ -43,6 +44,9 @@ mod knowledge;
 mod landscapes;
 mod lights;
 mod links;
+pub mod memory;
+mod memory_ask;
+mod memory_map;
 mod mend;
 pub mod motion;
 mod naming;
@@ -256,6 +260,7 @@ pub struct Panels {
     pub ownership: ownership::OwnershipPage,
     pub findings: findings::FindingsPage,
     pub delivery: delivery::DeliveryPage,
+    pub memory: memory::MemoryPage,
     pub reviewing: reviews::Reviewing,
     pub tasks: tasks::TaskList,
     pub rules: rules::RulesPage,

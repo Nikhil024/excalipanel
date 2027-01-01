@@ -7,6 +7,7 @@ use super::{
     ReadError, Record, Status, Subject, Transaction, Version, refit, refit_after, run, swap, tried,
 };
 use super::delivery::{MOST_IN_FILE, Release};
+use super::memory::{self, Heard, Meant, Memory};
 use super::{history, merge, review, schedule};
 use crate::model::{Files, new_id, now_ms};
 use serde_json::json;
@@ -38,6 +39,8 @@ struct Aside {
     versions: Vec<Version>,
     /// Releases as they were before it and after it. They're no part of the model.
     releases: Vec<(Option<Release>, Option<Release>)>,
+    /// The same for memories.
+    memories: Vec<(Option<Memory>, Option<Memory>)>,
 }
 
 /// One thing the user did, whatever tab it was in.
@@ -133,6 +136,7 @@ impl Project {
             journal: vec![],
             schedule: None,
             releases: vec![],
+            memories: vec![],
             extra: Default::default(),
         }
     }
@@ -553,9 +557,12 @@ impl Session {
         let (from, to) = if back { (d.after, d.before) } else { (d.before, d.after) };
         // it's only the same as before if nothing else was done to the project meanwhile
         self.state = if self.state == from { to } else { self.next_state() };
-        if !d.aside.releases.is_empty() {
+        if !d.aside.releases.is_empty() || !d.aside.memories.is_empty() {
             for (before, after) in &d.aside.releases {
                 self.put_release(if back { (after, before) } else { (before, after) });
+            }
+            for (before, after) in &d.aside.memories {
+                self.put_memory(if back { (after, before) } else { (before, after) });
             }
             let s = self.steps.entry(self.showing.clone()).or_default();
             if back { s.redo.push(d) } else { s.undo.push(d) }
@@ -739,6 +746,66 @@ impl Session {
     fn put_release(&mut self, (from, to): (&Option<Release>, &Option<Release>)) {
         let Some(id) = from.as_ref().or(to.as_ref()).map(|r| r.id.clone()) else { return };
         let all = &mut self.project.releases;
+        match (all.iter().position(|r| r.id == id), to) {
+            (Some(i), Some(r)) => all[i] = r.clone(),
+            (Some(i), None) => drop(all.remove(i)),
+            (None, Some(r)) => all.push(r.clone()),
+            (None, None) => {}
+        }
+    }
+
+    // ---------------------------------------------------------------- memories
+
+    /// Takes in something that somebody says about a part, as one step: it's new, confirms one that's there, or takes the place of an older one.
+    /// If there are some like it, nothing is done and they're told. On a server they aren't kept in here.
+    pub fn remember(&mut self, new: Memory, meant: &Meant) -> Result<Heard, Error> {
+        let heard = memory::hear(&self.project.memories, new, meant, now_ms()).map_err(|(field, message)| Error { code: Code::InvalidField, message, id: Id::new(), field: field.into() })?;
+        match heard.clone() {
+            Heard::Near(_) => {}
+            Heard::New(r) => self.change_memories(&format!("Remember {}", r.title), vec![r], &[])?,
+            Heard::Confirmed(r) => self.change_memories(&format!("Confirm {}", r.title), vec![r], &[])?,
+            Heard::InPlaceOf(r, old) => self.change_memories(&format!("Remember {}", r.title), vec![r, *old], &[])?,
+        }
+        Ok(heard)
+    }
+
+    /// Adds, changes and takes away memories in a file, as one step. One that took the place of one that goes leaves that as it was before.
+    pub fn change_memories(&mut self, label: &str, put: Vec<Memory>, gone: &[Id]) -> Result<(), Error> {
+        if self.mirror.is_some() || self.showing != Showing::Current {
+            return Err(read_only("Memories are only changed next to how things are now."));
+        }
+        let no = |field: &str, message: String| Error { code: Code::InvalidField, message, id: Id::new(), field: field.into() };
+        let all = &self.project.memories;
+        let was = |id: &str| all.iter().find(|r| r.id == id).cloned();
+        let mut steps: Vec<(Option<Memory>, Option<Memory>)> = gone.iter().filter_map(|i| Some((Some(was(i)?), None))).collect();
+        for r in all.iter().filter(|r| r.replaced_by.as_ref().is_some_and(|b| gone.contains(b)) && !gone.contains(&r.id)) {
+            steps.push((Some(r.clone()), Some(Memory { replaced_by: None, updated: now_ms(), ..r.clone() })));
+        }
+        for r in put {
+            if let Some((field, why)) = memory::trouble(&r) {
+                return Err(no(field, why));
+            }
+            let before = was(&r.id);
+            if before.as_ref() != Some(&r) {
+                steps.push((before, Some(r)));
+            }
+        }
+        let new = steps.iter().filter(|s| s.0.is_none()).count();
+        let left = all.len() - steps.iter().filter(|s| s.1.is_none()).count();
+        if new > 0 && left + new > memory::MOST_IN_FILE {
+            return Err(no("memories", format!("A file has {} memories at most. Delete some that aren't needed first.", memory::MOST_IN_FILE)));
+        }
+        if steps.is_empty() {
+            return Ok(());
+        }
+        steps.iter().for_each(|(a, b)| self.put_memory((a, b)));
+        self.stepped_to(ChangeSet { revision: self.revision(), changes: vec![] }, label, None, Aside { memories: steps, ..Default::default() });
+        Ok(())
+    }
+
+    fn put_memory(&mut self, (from, to): (&Option<Memory>, &Option<Memory>)) {
+        let Some(id) = from.as_ref().or(to.as_ref()).map(|r| r.id.clone()) else { return };
+        let all = &mut self.project.memories;
         match (all.iter().position(|r| r.id == id), to) {
             (Some(i), Some(r)) => all[i] = r.clone(),
             (Some(i), None) => drop(all.remove(i)),

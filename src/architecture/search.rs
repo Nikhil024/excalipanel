@@ -17,6 +17,8 @@ pub enum Target {
     Contract(Id),
     Channel(Id),
     Document(Id),
+    /// It's beside the model, so only whoever has those finds them. See `memory::search`.
+    Memory(Id),
     /// A diagram of a draft. What's in drafts has the same ids as in the project itself.
     Draft { draft: Id, diagram: Id },
 }
@@ -146,6 +148,8 @@ impl Hit {
             Target::Contract(id) => (Kind::Contract, id),
             Target::Channel(id) => (Kind::Channel, id),
             Target::Document(id) => (Kind::Document, id),
+            // it's no record, and about all of it at the least
+            Target::Memory(id) => (Kind::Landscape, id),
             Target::Flow(id) | Target::Step { flow: id, .. } => (Kind::Flow, id),
         }
     }

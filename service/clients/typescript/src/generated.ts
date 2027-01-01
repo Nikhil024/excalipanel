@@ -1200,6 +1200,19 @@ export type Figure = {
   value?: number | null;
 };
 
+/** What holds for a file. */
+export type FileGuard = {
+  memories: Array<unknown>;
+  /** The objects that it belongs to. */
+  objects: Array<unknown>;
+  others: Array<unknown>;
+  owners: Array<string>;
+  path: string;
+  repository?: string | null;
+  /** The rules for the file and for what it belongs to, by their ids. Those about code can be checked where the file is. */
+  rules: Record<string, unknown>;
+};
+
 /** Something about a part of a file. */
 export type FileIssue = {
   /** Which file it's in, if several were sent. */
@@ -1560,6 +1573,43 @@ export type LandscapeFields = {
   name?: string | null;
 };
 
+/** A memory with whether it's to be looked at. */
+export type LandscapeMemory = {
+  /** The objects that it's about. Without any it's about all of the landscape. */
+  about?: Array<MemoryAbout>;
+  /** Who or what wrote it. */
+  author?: string;
+  /** When somebody last said that it's so. */
+  confirmed?: number;
+  confirmedBy?: string;
+  created?: number;
+  id: string;
+  /** Always written, as whoever reads it elsewhere shouldn't have to know what it is without it. */
+  kind?: MemoryKind;
+  /** Why it's to be looked at again. Missing if it isn't. */
+  look?: string | null;
+  /** Whether a program wrote it and not a person. */
+  program?: boolean;
+  /** The newer one that took its place. It stays, and says so. */
+  replacedBy?: string | null;
+  /** The session of an agent that it comes from. */
+  session?: string | null;
+  /** Markdown. `[[Order service]]` names an object, another memory, a decision and so on, also one that isn't there yet. */
+  text?: string;
+  /** How often it was said again after the first time. */
+  times?: number;
+  title: string;
+  /** When something about it was last changed. */
+  updated?: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LandscapeMemoryPage = {
+  items: Array<LandscapeMemory>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** A repository that things of the landscape are in. Where it is on somebody's computer isn't said here, ever. */
 export type LandscapeRepository = {
   /** The branch that places are in if they don't say another one. `main` if it isn't said. */
@@ -1729,6 +1779,61 @@ export type MemberPage = {
   /** Missing at the end. */
   next?: string | null;
 };
+
+/** All times are in milliseconds since 1970. */
+export type Memory = {
+  /** The objects that it's about. Without any it's about all of the landscape. */
+  about?: Array<MemoryAbout>;
+  /** Who or what wrote it. */
+  author?: string;
+  /** When somebody last said that it's so. */
+  confirmed?: number;
+  confirmedBy?: string;
+  created?: number;
+  id: string;
+  /** Always written, as whoever reads it elsewhere shouldn't have to know what it is without it. */
+  kind?: MemoryKind;
+  /** Whether a program wrote it and not a person. */
+  program?: boolean;
+  /** The newer one that took its place. It stays, and says so. */
+  replacedBy?: string | null;
+  /** The session of an agent that it comes from. */
+  session?: string | null;
+  /** Markdown. `[[Order service]]` names an object, another memory, a decision and so on, also one that isn't there yet. */
+  text?: string;
+  /** How often it was said again after the first time. */
+  times?: number;
+  title: string;
+  /** When something about it was last changed. */
+  updated?: number;
+};
+
+/** An object that one is about, as it was when somebody last said that it's right. */
+export type MemoryAbout = {
+  id: string;
+  /** What it was called then, for when it's gone. */
+  name?: string;
+  /** Tells whether it's still the same: what it is, what it's connected with, and where its code is. See [`print_of`]. */
+  print?: string;
+};
+
+/** What to change of one. If it says something else by now, rather say a new one that takes its place. */
+export type MemoryFields = {
+  about?: Array<string> | null;
+  kind?: MemoryKind | null;
+  text?: string | null;
+  title?: string | null;
+};
+
+export type MemoryKind = "note" | "convention" | "pitfall";
+
+/** How another one is like a new one. */
+export type MemoryLikeness = "similar" | "same" | "numbers";
+
+/** What came of saying something. */
+export type MemoryOutcome = "new" | "confirmed" | "in-place" | "similar";
+
+export type MemoryState = "replaced" | "all" | "current" | "look";
 
 export type MergedDraft = {
   /** All conflicts, with what was chosen for them. */
@@ -1997,6 +2102,26 @@ export type NewLink = {
   written?: boolean;
 };
 
+/** A memory as it's said. */
+export type NewMemory = {
+  /** The objects that it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without any it's about all of the landscape. */
+  about?: Array<string> | null;
+  /** Whether to add it although there are some like it. */
+  anyway?: boolean;
+  /** Up to 64 letters, digits, - and _. With one of your own, asking again does nothing twice. */
+  id?: string | null;
+  /** Without it, it's a note. */
+  kind?: MemoryKind | null;
+  /** The id of an older one that this one takes the place of. That one stays, and says so. Without `about` and `kind` it has those of the older one. */
+  replaces?: string | null;
+  /** The session of yours that it comes from. */
+  session?: string | null;
+  /** Markdown. `[[Order service]]` names an object, another memory or a decision, also one that isn't there yet. */
+  text?: string;
+  /** What it says, in one sentence. */
+  title?: string;
+};
+
 export type NewObject = {
   caption?: string;
   /** How many of a node or an instance there are. */
@@ -2172,6 +2297,26 @@ export type NewVersion = {
   id?: string | null;
   name: string;
   notes?: string;
+};
+
+/** A session that begins. */
+export type NewWork = {
+  /** What it calls itself. Without it, it's what the key is called. */
+  agent?: string | null;
+  /** Whether nobody else may work there meanwhile. It's refused if somebody does, and it needs objects or files. */
+  alone?: boolean;
+  /** Files or folders that it's going to change, from the top of the repository on. */
+  files?: Array<string>;
+  /** Up to 64 letters, digits, - and _. With one of your own, asking again begins no other one. */
+  id?: string | null;
+  /** What it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without these and files it's found by what the task says. */
+  objects?: Array<string>;
+  /** The id of a proposal that it works on. */
+  proposal?: string | null;
+  /** The name, the address or the id of the repository. Only needed if the landscape has several. */
+  repository?: string | null;
+  /** What it's about to do, in a sentence or two. */
+  task?: string;
 };
 
 /** Something in the model. Where it's shown, and how large, is up to the diagrams. */
@@ -2517,6 +2662,11 @@ export type ReaderPage = {
   next?: string | null;
 };
 
+/** The ones that come closest, the closest first. */
+export type RecalledMemories = {
+  memories: Array<LandscapeMemory>;
+};
+
 /** The kinds of connections. Each is a word that stands between what it starts from and what it leads to. */
 export type Relation = "uses" | "calls" | "reads-from" | "writes-to" | "sends-to" | "receives-from" | "publishes-to" | "consumes-from" | "depends-on" | "implements" | "extends" | "reads-and-writes";
 
@@ -2595,6 +2745,13 @@ export type ReleaseTold = {
   revision: number;
   /** The record is too large to be sent. Ask for it. */
   tooLarge?: boolean | null;
+};
+
+export type Remembered = {
+  /** The one that's kept. Missing if nothing was. */
+  memory?: Memory | null;
+  outcome: MemoryOutcome;
+  similar?: Array<SimilarMemory>;
 };
 
 /** An answer to a comment. */
@@ -2975,6 +3132,13 @@ export type SettingsFields = {
 
 export type Severity = "high" | "medium" | "low";
 
+export type SimilarMemory = {
+  how: MemoryLikeness;
+  memory: Memory;
+  /** How many words both have out of all that either has, from 0 to 1. */
+  much: number;
+};
+
 /** One field that was changed, or a whole record that came or went. */
 export type Single = {
   after?: unknown;
@@ -3256,6 +3420,21 @@ export type Task = {
   name?: string;
   /** Whose it is. Nobody's yet if it isn't there. */
   to?: string | null;
+};
+
+/** What one has to know for a task. */
+export type TaskBriefing = {
+  decisions: Array<unknown>;
+  /** Whether the objects were only found by the words of the task. */
+  found_by_words: boolean;
+  memories: Array<unknown>;
+  /** What it's about, with who owns each and where its code is. */
+  objects: Array<unknown>;
+  /** Sessions of others that are on the same just now. */
+  others: Array<unknown>;
+  /** The same as a page of Markdown, for an agent. */
+  page: string;
+  rules: Array<unknown>;
 };
 
 /** A comment that somebody has something to do about. */
@@ -3547,6 +3726,88 @@ export type WithSecret = {
   worked?: number | null;
 };
 
+/** A session of an agent. All times are in milliseconds since 1970. */
+export type Work = {
+  /** What the agent calls itself. */
+  agent: string;
+  /** Whether it asked that nobody else works there. */
+  alone?: boolean;
+  /** When it was last heard of. */
+  beat: number;
+  begun: number;
+  /** Whose key or sign-in it works with. Nothing for one on this computer. */
+  by?: string;
+  /** What it decided and noted. */
+  decisions?: Array<Named>;
+  ended?: number | null;
+  /** Files or folders, from the top of their repository on. */
+  files?: Array<string>;
+  id: string;
+  /** What's still to be done. */
+  left?: Array<string>;
+  memories?: Array<Named>;
+  /** What it works on, with the names they had then. */
+  objects?: Array<Named>;
+  /** The proposal that it made. Left out for everybody who can't see that one. */
+  proposal?: Named | null;
+  state?: WorkState;
+  /** What came of it. Markdown. */
+  summary?: string;
+  /** What it's about to do. */
+  task: string;
+};
+
+/** A session that began, with what to know for it. */
+export type WorkBegun = {
+  briefing: TaskBriefing;
+  session: Work;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type WorkPage = {
+  items: Array<Work>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** What an agent says when it begins. */
+export type WorkPlan = {
+  /** What it calls itself. Without it, it's what the key is called. */
+  agent?: string | null;
+  /** Whether nobody else may work there meanwhile. It's refused if somebody does, and it needs objects or files. */
+  alone?: boolean;
+  /** Files or folders that it's going to change, from the top of the repository on. */
+  files?: Array<string>;
+  /** What it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without these and files it's found by what the task says. */
+  objects?: Array<string>;
+  /** The id of a proposal that it works on. */
+  proposal?: string | null;
+  /** The name, the address or the id of the repository. Only needed if the landscape has several. */
+  repository?: string | null;
+  /** What it's about to do, in a sentence or two. */
+  task?: string;
+};
+
+/** What an agent says at the end. */
+export type WorkResult = {
+  /** The ids of memories that turned out to be right. They're confirmed by that. */
+  confirmed?: Array<string>;
+  /** The ids of decisions that it made. */
+  decisions?: Array<string>;
+  /** Whether it ended without coming to what was wanted. */
+  givenUp?: boolean;
+  /** What's still to be done, each in a line. */
+  left?: Array<string>;
+  /** The ids of memories that it made. */
+  memories?: Array<string>;
+  /** The id of the proposal that it made. */
+  proposal?: string | null;
+  /** What came of it, in Markdown. It's kept at what it worked on. */
+  summary?: string;
+};
+
+export type WorkState = "working" | "done" | "given-up" | "silent";
+
 /** What of a model can't be as it was asked for. */
 export type Wrong = {
   /** Such as `missing-reference`, `duplicate-name`, `read-only` or `invalid-field`. */
@@ -3696,6 +3957,13 @@ export const operations = {
   'members.get': { method: 'GET', path: '/organizations/{organization}/members/{member}', file: false, body: null },
   'members.list': { method: 'GET', path: '/organizations/{organization}/members', file: false, body: null },
   'members.update': { method: 'PATCH', path: '/organizations/{organization}/members/{member}', file: false, body: 'application/json' },
+  'memories.confirm': { method: 'POST', path: '/landscapes/{landscape}/memories/{memory}/confirm', file: false, body: null },
+  'memories.create': { method: 'POST', path: '/landscapes/{landscape}/memories', file: false, body: 'application/json' },
+  'memories.delete': { method: 'DELETE', path: '/landscapes/{landscape}/memories/{memory}', file: false, body: null },
+  'memories.get': { method: 'GET', path: '/landscapes/{landscape}/memories/{memory}', file: false, body: null },
+  'memories.list': { method: 'GET', path: '/landscapes/{landscape}/memories', file: false, body: null },
+  'memories.recall': { method: 'GET', path: '/landscapes/{landscape}/memory-answers', file: false, body: null },
+  'memories.update': { method: 'PATCH', path: '/landscapes/{landscape}/memories/{memory}', file: false, body: 'application/json' },
   'objects.create': { method: 'POST', path: '/landscapes/{landscape}/objects', file: false, body: 'application/json' },
   'objects.csv': { method: 'GET', path: '/landscapes/{landscape}/objects.csv', file: true, body: null },
   'objects.delete': { method: 'DELETE', path: '/landscapes/{landscape}/objects/{object}', file: false, body: null },
@@ -3784,6 +4052,12 @@ export const operations = {
   'webhooks.list': { method: 'GET', path: '/webhooks', file: false, body: null },
   'webhooks.secret': { method: 'POST', path: '/webhooks/{webhook}/secret', file: false, body: 'application/json' },
   'webhooks.update': { method: 'PATCH', path: '/webhooks/{webhook}', file: false, body: 'application/json' },
+  'work.beat': { method: 'POST', path: '/landscapes/{landscape}/work-sessions/{session}/beat', file: false, body: null },
+  'work.begin': { method: 'POST', path: '/landscapes/{landscape}/work-sessions', file: false, body: 'application/json' },
+  'work.brief': { method: 'POST', path: '/landscapes/{landscape}/briefing', file: false, body: 'application/json' },
+  'work.finish': { method: 'POST', path: '/landscapes/{landscape}/work-sessions/{session}/finish', file: false, body: 'application/json' },
+  'work.guard': { method: 'GET', path: '/landscapes/{landscape}/guard', file: false, body: null },
+  'work.list': { method: 'GET', path: '/landscapes/{landscape}/work-sessions', file: false, body: null },
 } as const;
 
 export class Breaches {
@@ -4710,6 +4984,50 @@ export class Members {
   }
 }
 
+export class Memories {
+  constructor(private readonly call: Call) {}
+
+  /** Says that a memory is still right. Needs a key that can write. */
+  confirm(at: { landscape: string; memory: string }, options?: Changing): Promise<Memory> {
+    return this.call.one('memories.confirm', at, undefined, options) as Promise<Memory>;
+  }
+
+  /** Notes something, confirms the same that's there, or takes the place of an older one. If there are some like it, nothing is kept and they're told. Needs a key that can write. */
+  create(at: { landscape: string }, body: NewMemory, options?: Changing): Promise<Remembered> {
+    return this.call.one('memories.create', at, body, options) as Promise<Remembered>;
+  }
+
+  /** Deletes a memory. Those that it took the place of count again. Needs a key that can write. */
+  delete(at: { landscape: string; memory: string }, options?: Changing): Promise<void> {
+    return this.call.one('memories.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a memory. Needs a key that can read. */
+  get(at: { landscape: string; memory: string }, options?: Looking): Promise<LandscapeMemory> {
+    return this.call.one('memories.get', at, undefined, options) as Promise<LandscapeMemory>;
+  }
+
+  /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+  list(at: { landscape: string; kind?: MemoryKind; object?: string; state?: MemoryState; text?: string; cursor?: string; limit?: number }, options?: Looking): Promise<LandscapeMemoryPage> {
+    return this.call.one('memories.list', at, undefined, options) as Promise<LandscapeMemoryPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; kind?: MemoryKind; object?: string; state?: MemoryState; text?: string; limit?: number }, options?: Looking): AsyncIterable<LandscapeMemory> {
+    return this.call.all('memories.list', at, options) as AsyncIterable<LandscapeMemory>;
+  }
+
+  /** Finds the memories that come closest to a question by their words. Needs a key that can read. */
+  recall(at: { landscape: string; limit?: number; object?: string; question?: string }, options?: Looking): Promise<RecalledMemories> {
+    return this.call.one('memories.recall', at, undefined, options) as Promise<RecalledMemories>;
+  }
+
+  /** Changes how a memory is written. Needs a key that can write. */
+  update(at: { landscape: string; memory: string }, body: MemoryFields, options?: Changing): Promise<Memory> {
+    return this.call.one('memories.update', at, body, options) as Promise<Memory>;
+  }
+}
+
 export class Objects {
   constructor(private readonly call: Call) {}
 
@@ -5363,6 +5681,45 @@ export class Webhooks {
   }
 }
 
+export class WorkApi {
+  constructor(private readonly call: Call) {}
+
+  /** Says that an agent is still at it. It ends by itself after 30 minutes without. Needs a key that can write. */
+  beat(at: { landscape: string; session: string }, options?: Changing): Promise<Work> {
+    return this.call.one('work.beat', at, undefined, options) as Promise<Work>;
+  }
+
+  /** Says what an agent is about to do and where, and gives it what to know for that. Needs a key that can write. */
+  begin(at: { landscape: string }, body: NewWork, options?: Changing): Promise<WorkBegun> {
+    return this.call.one('work.begin', at, body, options) as Promise<WorkBegun>;
+  }
+
+  /** Gives what one has to know for a task: objects, owners, decisions, rules, memories and who else works there. It changes nothing. Needs a key that can read. */
+  brief(at: { landscape: string }, body: WorkPlan, options?: Changing): Promise<TaskBriefing> {
+    return this.call.one('work.brief', at, body, options) as Promise<TaskBriefing>;
+  }
+
+  /** Ends a session, with what came of it and what's left to do. Needs a key that can write. */
+  finish(at: { landscape: string; session: string }, body: WorkResult, options?: Changing): Promise<Work> {
+    return this.call.one('work.finish', at, body, options) as Promise<Work>;
+  }
+
+  /** Gives what holds for a file before it's changed: rules, who works there and memories. Needs a key that can read. */
+  guard(at: { landscape: string; path?: string; repository?: string; session?: string }, options?: Looking): Promise<FileGuard> {
+    return this.call.one('work.guard', at, undefined, options) as Promise<FileGuard>;
+  }
+
+  /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+  list(at: { landscape: string; object?: string; state?: WorkState; cursor?: string; limit?: number }, options?: Looking): Promise<WorkPage> {
+    return this.call.one('work.list', at, undefined, options) as Promise<WorkPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; object?: string; state?: WorkState; limit?: number }, options?: Looking): AsyncIterable<Work> {
+    return this.call.all('work.list', at, options) as AsyncIterable<Work>;
+  }
+}
+
 /** Everything, in groups. */
 export abstract class Groups {
   readonly breaches: Breaches;
@@ -5391,6 +5748,7 @@ export abstract class Groups {
   readonly landscapes: Landscapes;
   readonly links: Links;
   readonly members: Members;
+  readonly memories: Memories;
   readonly objects: Objects;
   readonly organizationHistory: OrganizationHistory;
   readonly organizationStatistics: OrganizationStatistics;
@@ -5413,6 +5771,7 @@ export abstract class Groups {
   readonly versions: Versions;
   readonly webhookEvents: WebhookEvents;
   readonly webhooks: Webhooks;
+  readonly work: WorkApi;
 
   constructor(call: Call) {
     this.breaches = new Breaches(call);
@@ -5441,6 +5800,7 @@ export abstract class Groups {
     this.landscapes = new Landscapes(call);
     this.links = new Links(call);
     this.members = new Members(call);
+    this.memories = new Memories(call);
     this.objects = new Objects(call);
     this.organizationHistory = new OrganizationHistory(call);
     this.organizationStatistics = new OrganizationStatistics(call);
@@ -5463,5 +5823,6 @@ export abstract class Groups {
     this.versions = new Versions(call);
     this.webhookEvents = new WebhookEvents(call);
     this.webhooks = new Webhooks(call);
+    this.work = new WorkApi(call);
   }
 }

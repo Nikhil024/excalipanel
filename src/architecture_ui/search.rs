@@ -50,6 +50,7 @@ impl App {
             Target::Contract(id) => self.show_written(Kind::Contract, id),
             Target::Channel(id) => self.show_written(Kind::Channel, id),
             Target::Document(id) => self.show_written(Kind::Document, id),
+            Target::Memory(id) => self.show_memory(id),
             Target::Draft { draft, diagram } => {
                 if self.show_state(crate::architecture::Showing::Draft(draft.clone())) {
                     self.show_diagram(diagram);
@@ -88,6 +89,10 @@ impl App {
         q.here &= d.is_some();
         if q.of.as_ref() != Some(&(q.text.clone(), q.here, state)) {
             q.found = search(s.project(), s.model(), s.graph(), &q.text, d.as_deref().filter(|_| q.here));
+            if !q.here {
+                q.found.extend(self.found_memories(&q.text));
+                q.found.sort_by_key(|h| h.rank);
+            }
             q.of = Some((q.text.clone(), q.here, state));
             q.at = 0;
         }
@@ -169,6 +174,7 @@ impl App {
             Target::Contract(_) => (super::contracts::CONTRACT, t("arch.contract", "Contract").into()),
             Target::Channel(_) => (super::channels::CHANNEL, t("arch.channel", "Channel").into()),
             Target::Document(_) => (super::documents::DOCUMENT, t("arch.document", "Document").into()),
+            Target::Memory(_) => (super::memory::MEMORY, t("arch.memory_one", "Memory").into()),
             Target::Domain(_) => (icons::FOLDER, t("arch.domain", "Domain").into()),
         }
     }

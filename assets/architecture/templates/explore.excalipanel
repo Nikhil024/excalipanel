@@ -18500,5 +18500,376 @@
       "created": 1782550800000,
       "updated": 1782550800000
     }
+  ],
+  "memories": [
+    {
+      "id": "ExploreMemoryTwicePaid",
+      "kind": "pitfall",
+      "title": "A payment that timed out may still have gone through",
+      "text": "Ask the payment provider with the number of the order before you try again. Without that a customer pays twice.\n\nThe provider keeps the number for **24 hours**. See [[Tell of orders by events]].",
+      "about": [
+        {
+          "id": "f8luDdktfDXAn0FU9VYG_",
+          "name": "Payment client",
+          "print": "bff9e993.e8e4bf7c.96dc57b3"
+        },
+        {
+          "id": "HS5b3OT8hMCdgI5UzoSzt",
+          "name": "Payment provider",
+          "print": "473fa002.37903a91.4fd0bfc1"
+        }
+      ],
+      "author": "Ben",
+      "created": 1774864800000,
+      "updated": 1781776800000,
+      "confirmed": 1781776800000,
+      "confirmedBy": "Coding agent",
+      "times": 3
+    },
+    {
+      "id": "ExploreMemoryOutboxOrder",
+      "kind": "pitfall",
+      "title": "Events of one order have to stay in their order",
+      "text": "The [[Outbox]] sends them one after the other for each order. Sending several at once makes the [[Warehouse system]] pack what was taken back.",
+      "about": [
+        {
+          "id": "m_bxn3st5Vs_RtgtGd-CT",
+          "name": "Outbox",
+          "print": "2f26f4cb.4fcb97d9.ddb1a38d"
+        },
+        {
+          "id": "bToExKCwah3IeFssw7D3q",
+          "name": "Order events",
+          "print": "555ada72.676f880d.4fd0bfc1"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1780740000000,
+      "updated": 1780740000000,
+      "confirmed": 1780740000000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryPriceRounding",
+      "kind": "pitfall",
+      "title": "Prices are rounded once, at the end",
+      "text": "Rounding each line gives another sum than the receipt. All of it is in [[PriceCheck]].",
+      "about": [
+        {
+          "id": "Hi2cQD8ujot5Dw586dqMY",
+          "name": "Price check",
+          "print": "9e90c1b2.b7d0fc6e.d8bd5cc9"
+        }
+      ],
+      "author": "Ann",
+      "created": 1779703200000,
+      "updated": 1779703200000,
+      "confirmed": 1779703200000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryPickingOffline",
+      "kind": "pitfall",
+      "title": "The handhelds lose the network between the racks",
+      "text": "Whatever the app does has to work for ten minutes without it, and be sent later.",
+      "about": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app",
+          "print": "0c2734f4.af015a39.5b5386f4"
+        }
+      ],
+      "author": "Ben",
+      "created": 1778407200000,
+      "updated": 1778407200000,
+      "confirmed": 1778407200000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryLabelQueue",
+      "kind": "pitfall",
+      "title": "The label printer forgets what waits when it's turned off",
+      "text": "Labels have to be asked for again then. There's a page for that: [[When a label doesn't print]].",
+      "about": [
+        {
+          "id": "WE_-32KiQfLHnnzJ5pR21",
+          "name": "Label printer",
+          "print": "f267e95f.020d10ab.4fd0bfc1"
+        }
+      ],
+      "author": "Ann",
+      "created": 1776506400000,
+      "updated": 1776506400000,
+      "confirmed": 1776506400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryGoodsIndexRebuild",
+      "kind": "pitfall",
+      "title": "Building the goods index anew takes 40 minutes",
+      "text": "Until it's done, goods are missing in the search. Build it beside the old one and change over at the end.",
+      "about": [
+        {
+          "id": "AHBEsVNh7nCzmAl3KF0El",
+          "name": "Goods index",
+          "print": "892c202d.a0752f38.4fd0bfc1"
+        },
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service",
+          "print": "482c55bc.e941ce7d.3650c68f"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1781258400000,
+      "updated": 1781258400000,
+      "confirmed": 1781258400000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryMigrationsTwoSteps",
+      "kind": "convention",
+      "title": "A column is only dropped one release after nobody uses it",
+      "text": "So that the version before can still be brought back. It's written down in [[How we change databases]].",
+      "about": [
+        {
+          "id": "UCgsOwHJ3Ilr-9xIhCMeo",
+          "name": "Order database",
+          "print": "d8f90de4.f7ba2358.4fd0bfc1"
+        },
+        {
+          "id": "ys3v5cTSO_BT0_IvmptMC",
+          "name": "Catalogue database",
+          "print": "d22df6c4.d905a381.667060e2"
+        }
+      ],
+      "author": "Ann",
+      "created": 1781517600000,
+      "updated": 1781517600000,
+      "confirmed": 1781517600000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryErrorsForPeople",
+      "kind": "convention",
+      "title": "Errors that customers see say what they can do",
+      "text": "Never what went wrong inside. The texts are in the storefront and not in the services.",
+      "about": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront",
+          "print": "2972ce3e.f0c4a62a.1bebdb9b"
+        }
+      ],
+      "author": "Ben",
+      "created": 1779098400000,
+      "updated": 1779098400000,
+      "confirmed": 1779098400000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryTestsWithContainers",
+      "kind": "convention",
+      "title": "Tests use a real database in a container",
+      "text": "Made up ones hid two mistakes in how dates are kept.",
+      "about": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service",
+          "print": "4b218119.4eae5f6c.d536fafd"
+        },
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service",
+          "print": "482c55bc.e941ce7d.3650c68f"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1780308000000,
+      "updated": 1780308000000,
+      "confirmed": 1780308000000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryNamesOfEvents",
+      "kind": "convention",
+      "title": "Events are called by what happened, in the past",
+      "text": "`order.paid` and not `pay-order`. What's in them is in [[What happens to orders]].",
+      "about": [
+        {
+          "id": "bToExKCwah3IeFssw7D3q",
+          "name": "Order events",
+          "print": "555ada72.676f880d.4fd0bfc1"
+        }
+      ],
+      "author": "Ann",
+      "created": 1777802400000,
+      "updated": 1777802400000,
+      "confirmed": 1777802400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryFlagsGoAway",
+      "kind": "convention",
+      "title": "Switches for something new are gone after two releases",
+      "text": "Who adds one writes down when it goes. The list is in [[Switches that are on]].",
+      "author": "Ben",
+      "created": 1777197600000,
+      "updated": 1777197600000,
+      "confirmed": 1777197600000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryWhoToAsk",
+      "kind": "note",
+      "title": "The warehouse is asked before its systems are changed in December",
+      "text": "Nothing is brought there between the first Advent and the sixth of January.",
+      "about": [
+        {
+          "id": "mnsxSLHfX09dQANS0hlsQ",
+          "name": "Warehouse system",
+          "print": "06d1bca7.cd54d062.949e54ab"
+        }
+      ],
+      "author": "Ann",
+      "created": 1780999200000,
+      "updated": 1780999200000,
+      "confirmed": 1780999200000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryStockIsLate",
+      "kind": "note",
+      "title": "How much there is of something is up to a minute late",
+      "text": "The storefront shows *few left* from five on for that.",
+      "about": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service",
+          "print": "e9679eef.0a1b2c3d.afc62eb0"
+        },
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront",
+          "print": "2972ce3e.f0c4a62a.1bebdb9b"
+        }
+      ],
+      "author": "Ann",
+      "created": 1779962400000,
+      "updated": 1779962400000,
+      "confirmed": 1779962400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryOldRangeDesk",
+      "kind": "note",
+      "title": "The range desk runs beside what came before it",
+      "text": "Until all range managers use it. See [[Turning off the old range tool]].",
+      "about": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk",
+          "print": "69ea9e23.2f65fad7.7c49edf1"
+        }
+      ],
+      "author": "Ben",
+      "created": 1774778400000,
+      "updated": 1774778400000,
+      "confirmed": 1774778400000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryCarrierLimits",
+      "kind": "note",
+      "title": "The parcel carrier takes 600 parcels in one call",
+      "text": "More are refused as a whole.",
+      "about": [
+        {
+          "id": "o3THfgd2JxbCl2CGadbmy",
+          "name": "Parcel carrier",
+          "print": "ae4cfb2c.28dde253.4fd0bfc1"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1778752800000,
+      "updated": 1778752800000,
+      "confirmed": 1778752800000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryCarrierLimitsOld",
+      "kind": "note",
+      "title": "The parcel carrier takes 200 parcels in one call",
+      "text": "More are refused as a whole.",
+      "about": [
+        {
+          "id": "o3THfgd2JxbCl2CGadbmy",
+          "name": "Parcel carrier",
+          "print": "ae4cfb2c.28dde253.4fd0bfc1"
+        }
+      ],
+      "author": "Ben",
+      "created": 1772186400000,
+      "updated": 1772186400000,
+      "confirmed": 1772186400000,
+      "confirmedBy": "Ben",
+      "replacedBy": "ExploreMemoryCarrierLimits"
+    },
+    {
+      "id": "ExploreMemoryGoodsHoldTime",
+      "kind": "note",
+      "title": "Goods are held for 15 minutes while somebody pays",
+      "text": "After that they're for others again, and the payment has to begin anew.",
+      "about": [
+        {
+          "id": "3QjtUZ2YSw1rS3Uy6OxZ0",
+          "name": "Goods hold",
+          "print": "864cc01e.61a99517.4fd0bfc1"
+        },
+        {
+          "id": "yFqLcLSI2IleoSks3h7p0",
+          "name": "Checkout",
+          "print": "165c81a7.2aa74191.93d54ed0"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1781863200000,
+      "updated": 1781863200000,
+      "confirmed": 1781863200000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryRecommendationsSoon",
+      "kind": "note",
+      "title": "Recommendations only get what was bought, and no names",
+      "text": "That was agreed on with those who look after data protection.",
+      "about": [
+        {
+          "id": "-hHcVSEtKFb8jPJOaMIrm",
+          "name": "Recommendations",
+          "print": "b97904b3.0a1b2c3d.4fd0bfc1"
+        }
+      ],
+      "author": "Ann",
+      "created": 1780394400000,
+      "updated": 1780394400000,
+      "confirmed": 1780394400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryWhereLogsAre",
+      "kind": "note",
+      "title": "Logs are kept for 30 days and have the number of the order in them",
+      "author": "Ben",
+      "created": 1779530400000,
+      "updated": 1779530400000,
+      "confirmed": 1779530400000,
+      "confirmedBy": "Ben"
+    }
   ]
 }

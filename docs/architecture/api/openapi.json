@@ -4631,6 +4631,53 @@
         ],
         "type": "object"
       },
+      "FileGuard": {
+        "description": "What holds for a file.",
+        "properties": {
+          "memories": {
+            "items": true,
+            "type": "array"
+          },
+          "objects": {
+            "description": "The objects that it belongs to.",
+            "items": true,
+            "type": "array"
+          },
+          "others": {
+            "items": true,
+            "type": "array"
+          },
+          "owners": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "path": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rules": {
+            "additionalProperties": true,
+            "description": "The rules for the file and for what it belongs to, by their ids. Those about code can be checked where the file is.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "path",
+          "objects",
+          "owners",
+          "rules",
+          "others",
+          "memories"
+        ],
+        "type": "object"
+      },
       "FileIssue": {
         "description": "Something about a part of a file.",
         "properties": {
@@ -5924,6 +5971,112 @@
         },
         "type": "object"
       },
+      "LandscapeMemory": {
+        "description": "A memory with whether it's to be looked at.",
+        "properties": {
+          "about": {
+            "description": "The objects that it's about. Without any it's about all of the landscape.",
+            "items": {
+              "$ref": "#/components/schemas/MemoryAbout"
+            },
+            "type": "array"
+          },
+          "author": {
+            "description": "Who or what wrote it.",
+            "type": "string"
+          },
+          "confirmed": {
+            "description": "When somebody last said that it's so.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedBy": {
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MemoryKind",
+            "default": "note",
+            "description": "Always written, as whoever reads it elsewhere shouldn't have to know what it is without it."
+          },
+          "look": {
+            "description": "Why it's to be looked at again. Missing if it isn't.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "program": {
+            "description": "Whether a program wrote it and not a person.",
+            "type": "boolean"
+          },
+          "replacedBy": {
+            "description": "The newer one that took its place. It stays, and says so.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "description": "The session of an agent that it comes from.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "Markdown. `[[Order service]]` names an object, another memory, a decision and so on, also one that isn't there yet.",
+            "type": "string"
+          },
+          "times": {
+            "description": "How often it was said again after the first time.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated": {
+            "description": "When something about it was last changed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "LandscapeMemoryPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LandscapeMemory"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LandscapeRepository": {
         "description": "A repository that things of the landscape are in. Where it is on somebody's computer isn't said here, ever.",
         "properties": {
@@ -6550,6 +6703,233 @@
           "items"
         ],
         "type": "object"
+      },
+      "Memory": {
+        "description": "All times are in milliseconds since 1970.",
+        "properties": {
+          "about": {
+            "description": "The objects that it's about. Without any it's about all of the landscape.",
+            "items": {
+              "$ref": "#/components/schemas/MemoryAbout"
+            },
+            "type": "array"
+          },
+          "author": {
+            "description": "Who or what wrote it.",
+            "type": "string"
+          },
+          "confirmed": {
+            "description": "When somebody last said that it's so.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedBy": {
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MemoryKind",
+            "default": "note",
+            "description": "Always written, as whoever reads it elsewhere shouldn't have to know what it is without it."
+          },
+          "program": {
+            "description": "Whether a program wrote it and not a person.",
+            "type": "boolean"
+          },
+          "replacedBy": {
+            "description": "The newer one that took its place. It stays, and says so.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "description": "The session of an agent that it comes from.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "Markdown. `[[Order service]]` names an object, another memory, a decision and so on, also one that isn't there yet.",
+            "type": "string"
+          },
+          "times": {
+            "description": "How often it was said again after the first time.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated": {
+            "description": "When something about it was last changed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "MemoryAbout": {
+        "description": "An object that one is about, as it was when somebody last said that it's right.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "What it was called then, for when it's gone.",
+            "type": "string"
+          },
+          "print": {
+            "description": "Tells whether it's still the same: what it is, what it's connected with, and where its code is. See [`print_of`].",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "MemoryFields": {
+        "additionalProperties": false,
+        "description": "What to change of one. If it says something else by now, rather say a new one that takes its place.",
+        "properties": {
+          "about": {
+            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "text": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "MemoryKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "note"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "convention",
+            "description": "How it's usually done there.",
+            "type": "string"
+          },
+          {
+            "const": "pitfall",
+            "description": "What goes wrong easily.",
+            "type": "string"
+          }
+        ]
+      },
+      "MemoryLikeness": {
+        "description": "How another one is like a new one.",
+        "oneOf": [
+          {
+            "enum": [
+              "similar"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "same",
+            "description": "It says the same, letter by letter but for spaces and capitals.",
+            "type": "string"
+          },
+          {
+            "const": "numbers",
+            "description": "Only numbers in it are others.",
+            "type": "string"
+          }
+        ]
+      },
+      "MemoryOutcome": {
+        "description": "What came of saying something.",
+        "oneOf": [
+          {
+            "enum": [
+              "new"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "confirmed",
+            "description": "It was there already, and is confirmed by that.",
+            "type": "string"
+          },
+          {
+            "const": "in-place",
+            "description": "It took the place of an older one.",
+            "type": "string"
+          },
+          {
+            "const": "similar",
+            "description": "Nothing was kept, as there are some like it. Confirm one of these, take its place with `replaces`, or send it again with `anyway`.",
+            "type": "string"
+          }
+        ]
+      },
+      "MemoryState": {
+        "oneOf": [
+          {
+            "enum": [
+              "replaced",
+              "all"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "current",
+            "description": "All but those that a newer one took the place of.",
+            "type": "string"
+          },
+          {
+            "const": "look",
+            "description": "Those to be looked at again.",
+            "type": "string"
+          }
+        ]
       },
       "MergedDraft": {
         "properties": {
@@ -7594,6 +7974,75 @@
         ],
         "type": "object"
       },
+      "NewMemory": {
+        "additionalProperties": false,
+        "description": "A memory as it's said.",
+        "properties": {
+          "about": {
+            "default": null,
+            "description": "The objects that it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without any it's about all of the landscape.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "anyway": {
+            "default": false,
+            "description": "Whether to add it although there are some like it.",
+            "type": "boolean"
+          },
+          "id": {
+            "default": null,
+            "description": "Up to 64 letters, digits, - and _. With one of your own, asking again does nothing twice.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Without it, it's a note."
+          },
+          "replaces": {
+            "default": null,
+            "description": "The id of an older one that this one takes the place of. That one stays, and says so. Without `about` and `kind` it has those of the older one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "default": null,
+            "description": "The session of yours that it comes from.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "default": "",
+            "description": "Markdown. `[[Order service]]` names an object, another memory or a decision, also one that isn't there yet.",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "description": "What it says, in one sentence.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "NewObject": {
         "additionalProperties": false,
         "properties": {
@@ -8276,6 +8725,70 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "NewWork": {
+        "description": "A session that begins.",
+        "properties": {
+          "agent": {
+            "default": null,
+            "description": "What it calls itself. Without it, it's what the key is called.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alone": {
+            "default": false,
+            "description": "Whether nobody else may work there meanwhile. It's refused if somebody does, and it needs objects or files.",
+            "type": "boolean"
+          },
+          "files": {
+            "default": [],
+            "description": "Files or folders that it's going to change, from the top of the repository on.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "default": null,
+            "description": "Up to 64 letters, digits, - and _. With one of your own, asking again begins no other one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objects": {
+            "default": [],
+            "description": "What it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without these and files it's found by what the task says.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proposal": {
+            "default": null,
+            "description": "The id of a proposal that it works on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository": {
+            "default": null,
+            "description": "The name, the address or the id of the repository. Only needed if the landscape has several.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "default": "",
+            "description": "What it's about to do, in a sentence or two.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Object": {
@@ -9627,6 +10140,21 @@
         ],
         "type": "object"
       },
+      "RecalledMemories": {
+        "description": "The ones that come closest, the closest first.",
+        "properties": {
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/LandscapeMemory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "memories"
+        ],
+        "type": "object"
+      },
       "Relation": {
         "description": "The kinds of connections. Each is a word that stands between what it starts from and what it leads to.",
         "oneOf": [
@@ -9956,6 +10484,34 @@
           "landscape",
           "revision",
           "id"
+        ],
+        "type": "object"
+      },
+      "Remembered": {
+        "properties": {
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Memory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one that's kept. Missing if nothing was."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/MemoryOutcome"
+          },
+          "similar": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarMemory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome"
         ],
         "type": "object"
       },
@@ -11423,6 +11979,27 @@
         ],
         "type": "string"
       },
+      "SimilarMemory": {
+        "properties": {
+          "how": {
+            "$ref": "#/components/schemas/MemoryLikeness"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Memory"
+          },
+          "much": {
+            "description": "How many words both have out of all that either has, from 0 to 1.",
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "required": [
+          "memory",
+          "how",
+          "much"
+        ],
+        "type": "object"
+      },
       "Single": {
         "description": "One field that was changed, or a whole record that came or went.",
         "properties": {
@@ -12501,6 +13078,51 @@
         },
         "type": "object"
       },
+      "TaskBriefing": {
+        "description": "What one has to know for a task.",
+        "properties": {
+          "decisions": {
+            "items": true,
+            "type": "array"
+          },
+          "found_by_words": {
+            "description": "Whether the objects were only found by the words of the task.",
+            "type": "boolean"
+          },
+          "memories": {
+            "items": true,
+            "type": "array"
+          },
+          "objects": {
+            "description": "What it's about, with who owns each and where its code is.",
+            "items": true,
+            "type": "array"
+          },
+          "others": {
+            "description": "Sessions of others that are on the same just now.",
+            "items": true,
+            "type": "array"
+          },
+          "page": {
+            "description": "The same as a page of Markdown, for an agent.",
+            "type": "string"
+          },
+          "rules": {
+            "items": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "page",
+          "objects",
+          "found_by_words",
+          "decisions",
+          "rules",
+          "memories",
+          "others"
+        ],
+        "type": "object"
+      },
       "TaskInfo": {
         "description": "A comment that somebody has something to do about.",
         "properties": {
@@ -13491,6 +14113,280 @@
         ],
         "type": "object"
       },
+      "Work": {
+        "description": "A session of an agent. All times are in milliseconds since 1970.",
+        "properties": {
+          "agent": {
+            "description": "What the agent calls itself.",
+            "type": "string"
+          },
+          "alone": {
+            "description": "Whether it asked that nobody else works there.",
+            "type": "boolean"
+          },
+          "beat": {
+            "description": "When it was last heard of.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "begun": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "description": "Whose key or sign-in it works with. Nothing for one on this computer.",
+            "type": "string"
+          },
+          "decisions": {
+            "description": "What it decided and noted.",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "type": "array"
+          },
+          "ended": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "files": {
+            "description": "Files or folders, from the top of their repository on.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "left": {
+            "description": "What's still to be done.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "type": "array"
+          },
+          "objects": {
+            "description": "What it works on, with the names they had then.",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "type": "array"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Named"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The proposal that it made. Left out for everybody who can't see that one."
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkState",
+            "default": "working"
+          },
+          "summary": {
+            "description": "What came of it. Markdown.",
+            "type": "string"
+          },
+          "task": {
+            "description": "What it's about to do.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "task",
+          "begun",
+          "beat"
+        ],
+        "type": "object"
+      },
+      "WorkBegun": {
+        "description": "A session that began, with what to know for it.",
+        "properties": {
+          "briefing": {
+            "$ref": "#/components/schemas/TaskBriefing"
+          },
+          "session": {
+            "$ref": "#/components/schemas/Work"
+          }
+        },
+        "required": [
+          "session",
+          "briefing"
+        ],
+        "type": "object"
+      },
+      "WorkPage": {
+        "description": "A part of a list. With `next` as `cursor` there's more of it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Work"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Missing at the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "WorkPlan": {
+        "additionalProperties": false,
+        "description": "What an agent says when it begins.",
+        "properties": {
+          "agent": {
+            "default": null,
+            "description": "What it calls itself. Without it, it's what the key is called.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alone": {
+            "default": false,
+            "description": "Whether nobody else may work there meanwhile. It's refused if somebody does, and it needs objects or files.",
+            "type": "boolean"
+          },
+          "files": {
+            "default": [],
+            "description": "Files or folders that it's going to change, from the top of the repository on.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "objects": {
+            "default": [],
+            "description": "What it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without these and files it's found by what the task says.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proposal": {
+            "default": null,
+            "description": "The id of a proposal that it works on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository": {
+            "default": null,
+            "description": "The name, the address or the id of the repository. Only needed if the landscape has several.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "default": "",
+            "description": "What it's about to do, in a sentence or two.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WorkResult": {
+        "additionalProperties": false,
+        "description": "What an agent says at the end.",
+        "properties": {
+          "confirmed": {
+            "default": [],
+            "description": "The ids of memories that turned out to be right. They're confirmed by that.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "decisions": {
+            "default": [],
+            "description": "The ids of decisions that it made.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "givenUp": {
+            "default": false,
+            "description": "Whether it ended without coming to what was wanted.",
+            "type": "boolean"
+          },
+          "left": {
+            "default": [],
+            "description": "What's still to be done, each in a line.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "memories": {
+            "default": [],
+            "description": "The ids of memories that it made.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proposal": {
+            "default": null,
+            "description": "The id of the proposal that it made.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "default": "",
+            "description": "What came of it, in Markdown. It's kept at what it worked on.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WorkState": {
+        "oneOf": [
+          {
+            "enum": [
+              "working",
+              "done"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "given-up",
+            "description": "It ended without coming to what was wanted.",
+            "type": "string"
+          },
+          {
+            "const": "silent",
+            "description": "It wasn't heard of any more.",
+            "type": "string"
+          }
+        ]
+      },
       "Wrong": {
         "description": "What of a model can't be as it was asked for.",
         "properties": {
@@ -14058,6 +14954,78 @@
         "summary": "Says how each rule came out, and what was looked at",
         "tags": [
           "breaches"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/briefing": {
+      "post": {
+        "operationId": "work.brief",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkPlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskBriefing"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives what one has to know for a task: objects, owners, decisions, rules, memories and who else works there. It changes nothing",
+        "tags": [
+          "work"
         ],
         "x-counts-as": "read",
         "x-needs": "read"
@@ -23928,6 +24896,86 @@
         "x-needs": "read"
       }
     },
+    "/landscapes/{landscape}/guard": {
+      "get": {
+        "operationId": "work.guard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "From the top of the repository on.",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name, the address or the id of the repository. Only needed if there are several.",
+            "in": "query",
+            "name": "repository",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Your own session, which isn't told of.",
+            "in": "query",
+            "name": "session",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileGuard"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives what holds for a file before it's changed: rules, who works there and memories",
+        "tags": [
+          "work"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
     "/landscapes/{landscape}/history": {
       "get": {
         "operationId": "history.list",
@@ -25170,6 +26218,535 @@
         "summary": "Lists what's live of each thing in each environment",
         "tags": [
           "releases"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      }
+    },
+    "/landscapes/{landscape}/memories": {
+      "get": {
+        "operationId": "memories.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MemoryKind"
+            }
+          },
+          {
+            "description": "Those about this object, something in it or something that it's in, by its id.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MemoryState"
+            }
+          },
+          {
+            "description": "Words that all have to be in it.",
+            "in": "query",
+            "name": "text",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeMemoryPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists what people and programs noted, what was confirmed last first",
+        "tags": [
+          "memories"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "memories.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMemory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Remembered"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Notes something, confirms the same that's there, or takes the place of an older one. If there are some like it, nothing is kept and they're told",
+        "tags": [
+          "memories"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/memories/{memory}": {
+      "delete": {
+        "operationId": "memories.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memory",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Deletes a memory. Those that it took the place of count again",
+        "tags": [
+          "memories"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      },
+      "get": {
+        "operationId": "memories.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memory",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandscapeMemory"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Gives a memory",
+        "tags": [
+          "memories"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "patch": {
+        "operationId": "memories.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memory",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Memory"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Changes how a memory is written",
+        "tags": [
+          "memories"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/memories/{memory}/confirm": {
+      "post": {
+        "operationId": "memories.confirm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memory",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Memory"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says that a memory is still right",
+        "tags": [
+          "memories"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/memory-answers": {
+      "get": {
+        "operationId": "memories.recall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many, 50 at most. Without it 10.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those about this object, something in it or something that it's in, by its id.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "In words. It goes by these and not by what they mean.",
+            "in": "query",
+            "name": "question",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecalledMemories"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Finds the memories that come closest to a question by their words",
+        "tags": [
+          "memories"
         ],
         "x-counts-as": "read",
         "x-needs": "read"
@@ -29368,6 +30945,316 @@
         "summary": "Changes the name or the notes of a version",
         "tags": [
           "versions"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/work-sessions": {
+      "get": {
+        "operationId": "work.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Those on this object or something in it, by its id.",
+            "in": "query",
+            "name": "object",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WorkState"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many at most, up to 200. Without it 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkPage"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Lists the sessions of agents, the last one first",
+        "tags": [
+          "work"
+        ],
+        "x-counts-as": "read",
+        "x-needs": "read"
+      },
+      "post": {
+        "operationId": "work.begin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewWork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkBegun"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says what an agent is about to do and where, and gives it what to know for that",
+        "tags": [
+          "work"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/work-sessions/{session}/beat": {
+      "post": {
+        "operationId": "work.beat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Work"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Says that an agent is still at it. It ends by itself after 30 minutes without",
+        "tags": [
+          "work"
+        ],
+        "x-counts-as": "write",
+        "x-needs": "write"
+      }
+    },
+    "/landscapes/{landscape}/work-sessions/{session}/finish": {
+      "post": {
+        "operationId": "work.finish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "landscape",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Work"
+                }
+              }
+            },
+            "description": "Here it is.",
+            "headers": {
+              "Revision": {
+                "$ref": "#/components/headers/Revision"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Wrong"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        },
+        "summary": "Ends a session, with what came of it and what's left to do",
+        "tags": [
+          "work"
         ],
         "x-counts-as": "write",
         "x-needs": "write"

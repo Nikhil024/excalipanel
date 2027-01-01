@@ -535,6 +535,10 @@ fn full_project() -> Project {
             id: s("r-1"), version: s("4.2.0"), objects: vec![delivery::Named { extra: later(), ..delivery::Named::of("shop", "Shop") }], environment: delivery::Named::of("live", "Live"), status: delivery::ReleaseStatus::TakenBack, time: 3, back: Some(4), notes: s("Went wrong"),
             author: s("Ann"), source: delivery::ReportedBy::Github, commit: s("9f2c1e7"), committed: Some(2), url: s("https://example.com/4.2.0"), created: 3, updated: 4, extra: later(),
         }],
+        memories: vec![memory::Memory {
+            id: s("m-1"), kind: memory::MemoryKind::Pitfall, title: s("It sleeps at night"), text: s("See [[Shop]]."), about: vec![memory::Seen { id: s("shop"), name: s("Shop"), print: s("01234567.89abcdef.01234567"), extra: later() }], author: s("Ann"), program: true,
+            created: 1, updated: 3, confirmed: 2, confirmed_by: s("Ben"), times: 1, replaced_by: Some(s("m-2")), session: Some(s("s-1")), extra: later(),
+        }],
         schedule: Some(Schedule { on: true, last: Some(s("2026-12-25")), extra: later(), ..Default::default() }),
         extra: later(),
     }
@@ -564,6 +568,7 @@ fn every_field_is_in_the_schema_and_survives() {
     assert_eq!(p.drafts, again.drafts);
     assert_eq!(p.journal, again.journal);
     assert_eq!(p.releases, again.releases);
+    assert_eq!(p.memories, again.memories);
     assert_eq!(p.extra, again.extra, "without `type` and `schema`");
     assert_eq!(v, value(&again.to_file()));
 }
@@ -627,6 +632,12 @@ fn only_what_is_new_makes_a_file_of_the_next_schema() {
     // releases came later than that
     let mut p = Project::parse(&two_views()).unwrap();
     p.releases.push(delivery::Release { id: s("r"), environment: delivery::Named::of("live", ""), ..Default::default() });
+    let v = value(&p.to_file());
+    agrees(&v, true);
+    assert_eq!(v["schema"], json!(3));
+    // and so did memories
+    let mut p = Project::parse(&two_views()).unwrap();
+    p.memories.push(memory::Memory { id: s("m"), title: s("M"), ..Default::default() });
     let v = value(&p.to_file());
     agrees(&v, true);
     assert_eq!(v["schema"], json!(3));

@@ -27,6 +27,7 @@ pub mod keys;
 pub mod library;
 pub mod mail;
 pub mod mcp;
+pub mod memories;
 pub mod moving;
 pub mod links;
 pub mod logs;
@@ -53,6 +54,7 @@ pub mod suggest;
 pub mod teams;
 pub mod v1;
 pub mod viewer;
+pub mod work;
 
 pub use error::{Error, Result};
 

@@ -445,7 +445,7 @@ impl App {
                         l.into_iter().map(move |t| Technology { at: format!("{at}/{}/picture", t.id), ..t })
                     }).collect();
                 }
-                Said::Other(name, v) if matches!(name.as_str(), "release" | "proposals") => drop(x.beside.hear(&name, &v)),
+                Said::Other(name, v) if matches!(name.as_str(), "release" | "proposals" | "memory" | "work") => drop(x.beside.hear(&name, &v)),
                 Said::Other(name, v) if name == "pins" => x.pins = serde_json::from_value(v).ok(),
                 Said::Other(name, v) if name == "inbox" => {
                     let all: Vec<super::comments::Notice> = serde_json::from_value(v).unwrap_or_default();
@@ -1349,7 +1349,9 @@ impl App {
         let Some(p) = self.session().map(|s| s.project().clone()) else { return false };
         let mut fresh = std::mem::take(&mut d.fresh);
         field(ui, t("arch.name", "Name"), &mut name, Some(&mut fresh));
-        if !p.releases.is_empty() {
+        if !p.memories.is_empty() {
+            ui.checkbox(&mut with_past, t("arch.publish_past_memories", "With its versions, the proposals that are open, its releases and what's remembered"));
+        } else if !p.releases.is_empty() {
             ui.checkbox(&mut with_past, t("arch.publish_past_releases", "With its versions, the proposals that are open, and its releases"));
         } else if !p.versions.is_empty() || !p.drafts.is_empty() {
             ui.checkbox(&mut with_past, t("arch.publish_past", "With its versions and the proposals that are open"));
@@ -1683,6 +1685,9 @@ fn prepared_lines(p: &Prepared) -> Vec<String> {
     }
     if p.releases > 0 {
         out.push(n("arch.publish_releases", "Releases: {n}, without who told of them", p.releases));
+    }
+    if p.memories > 0 {
+        out.push(n("arch.publish_memories", "Memories: {n}, without who wrote them", p.memories));
     }
     if p.teams > 0 {
         out.push(n("arch.publish_teams", "Teams that are there already, and own the same: {n}", p.teams));

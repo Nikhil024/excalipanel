@@ -43,6 +43,8 @@ mod key;
 mod lower;
 pub mod manifests;
 pub mod markdown;
+pub mod memory;
+pub mod memory_asked;
 pub mod mentions;
 pub mod merge;
 pub mod mirror;
@@ -71,6 +73,7 @@ pub mod technologies;
 pub mod through;
 pub mod tools;
 mod usage;
+pub mod work;
 mod written;
 pub mod written_told;
 
