@@ -35,7 +35,7 @@ pub const SESSION: &str = "x-excalipanel-link";
 const PAGE: &str = include_str!("../web/viewer/index.html");
 const FRAME: &str = include_str!("../web/viewer/embed.html");
 /// What the pages load.
-const FILES: [(&str, &str, &str); 8] = [
+const FILES: [(&str, &str, &str); 9] = [
     ("viewer.css", "text/css; charset=utf-8", include_str!("../web/viewer/viewer.css")),
     ("viewer.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/viewer.js")),
     ("canvas.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/canvas.js")),

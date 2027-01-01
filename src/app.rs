@@ -255,6 +255,8 @@ pub struct Preferences {
     pub dark: bool,
     /// Leave out what there is to try in an architecture project.
     pub skip_first_steps: bool,
+    /// Only the first of an architecture project's pages are listed at the side.
+    pub fewer_pages: bool,
     /// Who changes architecture projects, for their history. It's written into them.
     pub author: String,
     /// Don't tell others where one is in a landscape that's shared.
