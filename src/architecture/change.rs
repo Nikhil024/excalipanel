@@ -209,7 +209,13 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
         }
         Record::Technology(r) => one(&mut Arc::make_mut(r).id),
         Record::Team(r) => one(&mut Arc::make_mut(r).id),
-        Record::Environment(r) => one(&mut Arc::make_mut(r).id),
+        Record::Environment(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            // one that isn't copied along would be somebody else's
+            r.ties.retain(|_, t| t.of.as_ref().is_none_or(|o| ids.contains_key(o)));
+            r.ties.values_mut().for_each(|t| some(&mut t.of));
+        }
         Record::Decision(r) => {
             let r = Arc::make_mut(r);
             one(&mut r.id);

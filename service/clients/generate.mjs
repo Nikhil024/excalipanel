@@ -269,6 +269,7 @@ function javaFiles() {
 // ------------------------------------------------------------------------------------ writing
 
 const files = { ...typescript(), ...javaFiles() };
+if (Object.keys(files).some(f => f.endsWith('/model/Thing.java'))) throw new Error('A record can\'t be called Thing, as that\'s what all of them are here');
 const model = join(here, `java/src/main/java/${PACKAGE.replaceAll('.', '/')}/model`);
 const old = existsSync(model) ? readdirSync(model).filter(f => f !== 'Thing.java' && !Object.keys(files).some(k => k.endsWith('/model/' + f))) : [];
 if (process.argv.includes('--check')) {

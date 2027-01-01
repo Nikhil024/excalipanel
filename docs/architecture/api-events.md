@@ -22,12 +22,15 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: appli
 | `DELETE /webhooks/{webhook}` | Gone, with its history |
 | `GET /webhook-events` | What was sent in the last 30 days, the last first |
 | `POST /webhooks/{webhook}/events/{event}/resend` | Once more, with the same id |
+| `POST /webhooks/{webhook}/test` | A test, at once. It gives whether that arrived, and what was answered. Once in 5 seconds, and in no list |
 | `GET /webhook-events/types` | What there can be events of |
 
 - `events` has to be said. There's none that somebody gets without choosing it
 - Without `landscapes` it's all of them, also those that come later
 - **Whoever gets events learns what's in these landscapes.** So only admins make webhooks, and a key for some landscapes can't
 - It belongs to the organization. If whoever made it leaves, it goes on, so look through the list then
+- `form` says who it's for: `signed` events for a program, or [messages for people](#slack-teams-and-discord)
+- **Send a test** is at each webhook on the page. For a program it's `{"type": "webhook.test", …}`, signed like all others
 
 ## What there are events of
 
@@ -41,9 +44,11 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: appli
 | `proposal` | Yes | Yes | Yes | Not in its list. `.changed` is told when how it stands with one is another: ready for review, approved, changes asked for, merged, closed. The model in it isn't in there, and one that only its maker sees isn't told of until it's shown |
 | `review` | Yes | | | Not in its list. What somebody said about a proposal, which stays as it was said |
 | `release` | Yes | Yes | Yes | Not in its list. [What was brought where](releases-and-reviews.md) |
-| Comments | No | No | No | They're between people, and can be for some of them only |
+| `decision` | Yes | Yes | Yes | Not in its list. Nothing is told while it's a draft: `.created` is when it was decided |
+| `comment` | Yes | Yes | Yes | Not in its list. Where it is, and in `what` whether it was answered, changed, resolved or opened again. What people wrote is only in it with `texts` |
+| `task` | Yes | Yes | Yes | Not in its list. Whose it is and until when. It has the id of its comment. `what` is `done` once it is |
+| `violation` | Yes | | Yes | Not in its list. A [rule](code.md#rules) about the model is newly broken, or kept again. It's looked at within half a minute after a change. What was broken before anybody asked for it is no news |
 | Teams | No | No | No | They belong to the organization, and are in landscapes as copies |
-| Decisions | No | No | No | They can be drafts |
 | Landscapes themselves | No | No | No | Ask for the list |
 
 **Provisional** means that the names of these events are known, but not what's in them, when they're sent, how often, or in which order: the pages that say so
@@ -81,6 +86,29 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 - `by` is the id of the person or key that did it, so a program can leave out what it did itself. Names of people aren't in it, but for `author` of a new version
 - With a record of more than 64 KB, `tooLarge` is there instead of `record` and `before`. Ask for it with its `id`
 - What a new landscape comes with isn't told, and neither is anything that happens in a proposal
+
+## Slack, Teams and Discord
+
+With `form` as `slack`, `teams` or `discord` a webhook sends messages for people, in the form that these take, in place of our signed one. On the page it's **Who it's for**. Each says what happened, where, who did it, and has a link to the landscape.
+
+![A webhook for a channel](screenshots/925-a-webhook-for-a-channel.png)
+
+| | Where the address is from | What's sent |
+|---|---|---|
+| Slack | An app with *Incoming Webhooks* turned on: `https://hooks.slack.com/services/…` | `text` for where there's no room, and `blocks`: a header, a section, a line below |
+| Teams | A workflow *When a Teams webhook request is received*: `https://….logic.azure.com/…` or `https://….environment.api.powerplatform.com/…`. Connectors of before (`….webhook.office.com`) take the same | An Adaptive Card 1.4 in a message |
+| Discord | *Integrations*, *Webhooks* in the settings of a channel: `https://discord.com/api/webhooks/…` | One embed |
+
+- **Only the addresses of these services are taken.** To try it out with a server of your own, whoever runs the server names it in `EXCALIPANEL_CHATS_ELSEWHERE`
+- **The address is a secret**, as whoever has it can write there. It's encrypted, and only the name of the server is ever shown. To change it, give it anew
+- All that was changed at once is one message, with up to 10 lines
+- **Nobody is called by what somebody wrote.** `@channel`, `<!here>`, `@everyone` and names are made harmless, links in texts are only text, and signs that turn a text around or that nobody sees are taken out. Discord is also told to call nobody
+- **Not more than one in a second**, one after the other. If a service answers 429, nothing is sent there for as long as it says in `Retry-After`, up to an hour, or else for a minute. That isn't counted as a try
+- What people wrote in comments, tasks and reviews is only in there if that's ticked (`texts`). What a proposal is about that only its maker sees is never told, and neither are comments in it
+- There's no signature, as nobody there would look at it. All else is as below: what's promised, when it's given up, and the history
+
+**These forms were written from what's known of the public descriptions of the three services, and none of it was sent to them.** Their pages couldn't be looked at from where this was made. The tests look at the forms with the limits that these descriptions name. If a service
+doesn't take one, **Send a test** tells what it answered.
 
 ## Checking it
 
@@ -141,5 +169,5 @@ If a request is repeated with the same `Idempotency-Key`, the answer comes witho
 
 ## What was tried
 
-`cargo test -p excalipanel-service --test v1_hooks` has it all, with receivers on this computer. With `-- --ignored` the three examples take real events and check them with `standardwebhooks` 1.4.2 for
+`cargo test -p excalipanel-service --test v1_hooks` has it all, with receivers on this computer, and `--test world` what's for Slack, Teams and Discord. With `-- --ignored` the three examples take real events and check them with `standardwebhooks` 1.4.2 for
 Python, Node and Java. **Nothing was sent over the internet**, and no program of somebody else got any of it.

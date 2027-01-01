@@ -176,6 +176,8 @@ pub enum Ask {
     /// Files, or a folder with some, that say what a project depends on.
     Manifests,
     ManifestFolder,
+    /// What `kubectl` wrote, or manifests.
+    Runs,
     /// The folder of a repository, to hold the model against it.
     CodeFolder,
     ExportPng,
@@ -207,7 +209,7 @@ pub enum Ask {
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder | Ask::CodeFolder | Ask::Contract | Ask::ContractAgainst | Ask::Attach | Ask::Pages | Ask::PagesFolder)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder | Ask::Runs | Ask::CodeFolder | Ask::Contract | Ask::ContractAgainst | Ask::Attach | Ask::Pages | Ask::PagesFolder)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -223,6 +225,7 @@ impl Ask {
             Ask::Contract | Ask::ContractAgainst => (plain("arch.contract_files", "Contracts"), &["yaml", "yml", "json", "proto", "graphql", "graphqls", "gql", "txt"]),
             Ask::Attach | Ask::SaveAttachment => (plain("app.all_files", "All files"), &["*"]),
             Ask::Pages | Ask::PagesFolder => ("Markdown", &["md", "markdown"]),
+            Ask::Runs => ("Kubernetes", &["json", "yaml", "yml", "txt"]),
             Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
@@ -1219,7 +1222,7 @@ impl App {
             d = d.set_file_name(self.name_for(ask));
         }
         let run = move || match ask {
-            Ask::Image | Ask::Manifests | Ask::Attach | Ask::Pages => d.pick_files().unwrap_or_default(),
+            Ask::Image | Ask::Manifests | Ask::Runs | Ask::Attach | Ask::Pages => d.pick_files().unwrap_or_default(),
             Ask::ManifestFolder | Ask::CodeFolder | Ask::PagesFolder => d.pick_folder().into_iter().collect(),
             // it has its own ending, whatever that is
             Ask::SaveAttachment => d.save_file().into_iter().collect(),
@@ -1320,6 +1323,8 @@ impl App {
             (self.architecture.attach_to, self.architecture.saving) = (None, None);
         } else if ask == Ask::Attach {
             return self.attach_files(&paths);
+        } else if ask == Ask::Runs {
+            return self.look_from_files(&paths);
         } else if matches!(ask, Ask::Pages | Ask::PagesFolder) {
             // the app's own window has no way to choose a folder, so it's the one that the file is in
             let folder = paths.first().filter(|p| ask == Ask::PagesFolder && p.is_file()).and_then(|p| p.parent()).map(|p| vec![p.to_path_buf()]);
@@ -1343,7 +1348,7 @@ impl App {
                 Ask::Contract => self.contract_from(&p),
                 Ask::ContractAgainst => self.contract_against(&p),
                 Ask::SaveAttachment => self.save_attachment_to(&p),
-                Ask::Manifests | Ask::ManifestFolder | Ask::Attach | Ask::Pages | Ask::PagesFolder => {}
+                Ask::Manifests | Ask::ManifestFolder | Ask::Runs | Ask::Attach | Ask::Pages | Ask::PagesFolder => {}
                 Ask::CodeFolder => self.code_folder_chosen(&p),
                 Ask::ExportPng => {
                     let result = self.export_png();

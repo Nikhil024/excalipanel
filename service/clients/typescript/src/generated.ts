@@ -47,6 +47,9 @@ export type Anchor = {
 /** The same, or one that a newer version of the app made. That's kept and not checked. */
 export type AnyRuleCheck = RuleCheck | unknown;
 
+/** The same, or one that a newer version of the app made. That's kept and not shown. */
+export type AnyTileSource = TileSource | unknown;
+
 /** What a technology is for, as far as the radar tells it apart. */
 export type Area = "languages" | "frameworks" | "data" | "infrastructure";
 
@@ -220,6 +223,30 @@ export type ChannelPage = {
   next?: string | null;
 };
 
+/** What was found at one look at one place. */
+export type ClusterLook = {
+  by?: ClusterSeenBy;
+  /** What the cluster is called. A later look at the same one in the same environment takes the place of this. */
+  cluster: string;
+  environment: string;
+  id: string;
+  /** Whether there was more than is kept. */
+  more?: boolean;
+  things: Array<RunningThing>;
+  /** In milliseconds since 1970. */
+  time: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ClusterLookPage = {
+  items: Array<ClusterLook>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** Where it's known from. */
+export type ClusterSeenBy = "kubectl" | "file" | "manifests" | "server" | "told";
+
 /** Where something is in the code. */
 export type CodePlace = {
   /** Only if it's another one than that of the repository. */
@@ -283,6 +310,51 @@ export type CommentPage = {
   items: Array<Comment>;
   /** Missing at the end. */
   next?: string | null;
+};
+
+/** Something that was said about a diagram or what's on it. */
+export type CommentRecord = {
+  /** What the diagram or the object is called. */
+  about: string;
+  category: Category;
+  diagram: string;
+  id: string;
+  /** How many there are, with the answers. */
+  messages: number;
+  object?: string | null;
+  /** If it's about a proposal. */
+  proposal?: string | null;
+  resolved: boolean;
+  /** What somebody wrote. Only if the webhook is to have that. */
+  text?: string | null;
+  /** `new`, `answered`, `edited`, `resolved`, `reopened` or `deleted`. */
+  what: string;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type CommentRecordEvent = {
+  data: CommentRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type CommentRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: CommentRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
 };
 
 /** What differs between an earlier and a later text of a contract. */
@@ -509,6 +581,32 @@ export type Counted = {
   kind: string;
 };
 
+/** A page with tiles. */
+export type Dashboard = {
+  created?: number;
+  id: string;
+  /** Whether links to the whole landscape and to parts of it have it too. */
+  inLinks?: boolean;
+  name: string;
+  order?: number;
+  tiles?: Array<Tile>;
+  updated?: number;
+};
+
+/** A dashboard as it's to be. */
+export type DashboardFields = {
+  dashboard: Dashboard;
+  /** What `updated` said when it was looked at. It's refused if somebody changed it since. Left out for a new one. */
+  seen?: number | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type DashboardPage = {
+  items: Array<Dashboard>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 export type Decision = {
   author?: string;
   /** Markdown, and so are the next two. */
@@ -532,6 +630,15 @@ export type Decision = {
   /** Every status it had, the first one first. */
   transitions?: Array<Transition>;
   updated?: number;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type DecisionEvent = {
+  data: DecisionTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
 };
 
 /** Once it's accepted, only its status can change, to `superseded` or `deprecated`. */
@@ -561,6 +668,23 @@ export type DecisionPage = {
 };
 
 export type DecisionStatus = "draft" | "accepted" | "rejected" | "deprecated" | "superseded";
+
+export type DecisionTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Decision | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
 
 /** An event that was sent, or is about to be. */
 export type Delivery = {
@@ -1104,6 +1228,8 @@ export type Environment = {
   id: string;
   name: string;
   order?: number;
+  /** What people said about what runs there, by `namespace/kind/name`. */
+  ties?: Record<string, RunningTie>;
   updated?: number;
 };
 
@@ -1398,6 +1524,7 @@ export type HookFields = {
   /** Null for all of them. */
   landscapes?: Array<string> | null;
   name?: string | null;
+  texts?: boolean | null;
   url?: string | null;
 };
 
@@ -1408,6 +1535,7 @@ export type HookInfo = {
   events: Array<string>;
   /** Since when nothing gets through. */
   failing?: number | null;
+  form: WebhookForm;
   id: string;
   /** Null for all of them, also those that come later. */
   landscapes?: Array<string> | null;
@@ -1417,6 +1545,9 @@ export type HookInfo = {
   offWhy?: string | null;
   /** Until when it's also signed with the secret before this one. */
   oldEnds?: number | null;
+  /** Whether it also has what people wrote. */
+  texts: boolean;
+  /** For Slack, Teams and Discord only the server, as the rest is a secret. */
   url: string;
   /** How many events weren't sent yet. */
   waiting: number;
@@ -1896,6 +2027,12 @@ export type Named = {
   name?: string;
 };
 
+/** An object with its name. */
+export type NamedObject = {
+  id: string;
+  name: string;
+};
+
 /** Something that can be said of an object. */
 export type Need = "description" | "caption" | "technology" | "tag" | "link" | "owner" | "place" | "diagram";
 
@@ -1928,6 +2065,21 @@ export type NewChannel = {
   schema?: string;
   /** What the broker calls it. */
   topic?: string;
+};
+
+/** What was found, as it's told by a cluster or by another program. */
+export type NewClusterLook = {
+  /** Where it's known from, if it's not a cluster that tells of itself. */
+  by?: ClusterSeenBy | null;
+  /** What the cluster is called. What it told before is replaced. */
+  cluster: string;
+  /** The id or the name of an environment of the landscape. */
+  environment: string;
+  /** Whether there was more than is told. */
+  more?: boolean;
+  things: Array<RunningThing>;
+  /** When it was looked at, in milliseconds since 1970. Now if it isn't said. */
+  time?: number | null;
 };
 
 export type NewComment = {
@@ -2106,10 +2258,14 @@ export type NewGroup = {
 export type NewHook = {
   /** Such as `object` for all that happens to objects, or `object.deleted` for only that. */
   events: Array<string>;
+  /** Who it's for: signed events for a program, or messages for people as Slack, Teams or Discord take them. */
+  form?: WebhookForm;
   /** The only landscapes that it's told of. Without it all of them, also those that come later. */
   landscapes?: Array<string> | null;
   name: string;
-  /** Where it's sent, beginning with `https://`. */
+  /** Whether it also has what people wrote in comments and tasks, and for people also in reviews. Without it there's only where that is. */
+  texts?: boolean;
+  /** Where it's sent, beginning with `https://`. For Slack, Teams and Discord it's a secret, so it's encrypted and never told again. */
   url: string;
 };
 
@@ -3100,6 +3256,85 @@ export type RulesSummary = {
 
 export type Running = "runs" | "within" | "missing" | "unknown";
 
+export type RunningDifference = {
+  what: "no-instance";
+} | {
+  model: number;
+  runs: number;
+  what: "count";
+} | {
+  released: string;
+  runs: string;
+  what: "version";
+};
+
+/** How something is. What's worse comes later. */
+export type RunningHealth = "fine" | "unknown" | "off" | "partly" | "down";
+
+export type RunningStanding = "known" | "left-out" | "different" | "only-runs" | "only-model";
+
+/** Something that was found. */
+export type RunningThing = {
+  /** The names under which an ingress can be reached, or the ports of a service. */
+  at?: Array<string>;
+  /** The images of its containers, in their order. */
+  images?: Array<string>;
+  kind: RunningThingKind;
+  /** What a service or an ingress leads to, as `namespace/kind/name`. */
+  leads?: Array<string>;
+  name: string;
+  namespace?: string;
+  /** It's turned off for now. */
+  off?: boolean;
+  /** How many of them are ready. It isn't known from a manifest. */
+  ready?: number | null;
+  /** How many there are to be. */
+  wanted?: number | null;
+};
+
+export type RunningThingKind = "deployment" | "stateful-set" | "daemon-set" | "cron-job" | "service" | "ingress";
+
+/** What somebody said about a thing: which object it is, or why it's left out. One of the two. */
+export type RunningTie = {
+  left?: string | null;
+  of?: string | null;
+};
+
+export type RunsAgainstCluster = {
+  by: ClusterSeenBy;
+  name: string;
+  time: number;
+};
+
+/** What runs in an environment held against the model, for programs. */
+export type RunsAgainstModel = {
+  clusters: Array<RunsAgainstCluster>;
+  counts: Record<string, number>;
+  environment: Named;
+  /** There was more than is kept. */
+  more: boolean;
+  rows: Array<RunsAgainstRow>;
+  /** When it was looked at: the look that's longest ago. */
+  time?: number | null;
+};
+
+export type RunsAgainstRow = {
+  differences: Array<RunningDifference>;
+  health: RunningHealth;
+  /** Why it's left out. */
+  left?: string | null;
+  /** Which object it is, with the names of what it's in. */
+  object?: Named | null;
+  ready?: number | null;
+  /** Somebody said what it is. Otherwise it's known by its name. */
+  said: boolean;
+  standing: RunningStanding;
+  /** What runs, each as `namespace/kind/name`. */
+  things: Array<string>;
+  version?: string | null;
+  wanted?: number | null;
+};
+
 export type RunsIn = {
   environment: string;
   /** The instances of it, or of what it's in. */
@@ -3510,6 +3745,57 @@ export type TaskInfoPage = {
   next?: string | null;
 };
 
+/** What somebody has to do about a comment. It has the id of that. */
+export type TaskRecord = {
+  /** What the diagram or the object is called. */
+  about: string;
+  category: Category;
+  /** Until when, as in 2027-01-31. */
+  day?: string | null;
+  diagram: string;
+  done: boolean;
+  id: string;
+  /** How many there are, with the answers. */
+  messages: number;
+  name: string;
+  object?: string | null;
+  /** If it's about a proposal. */
+  proposal?: string | null;
+  resolved: boolean;
+  /** What somebody wrote. Only if the webhook is to have that. */
+  text?: string | null;
+  /** Whose it is, and what they're called. */
+  to?: string | null;
+  /** `new`, `answered`, `edited`, `resolved`, `reopened` or `deleted`. */
+  what: string;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type TaskRecordEvent = {
+  data: TaskRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type TaskRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: TaskRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
 export type TeamFields = {
   /** As in `#1971c2`, or empty. */
   color?: string | null;
@@ -3617,6 +3903,68 @@ export type ThumbnailPage = {
   next?: string | null;
 };
 
+export type Tile = {
+  bad?: number | null;
+  h: number;
+  id: string;
+  /** For a status: from where on it's worth a look, and from where on it's bad. If the second is lower, less is worse. */
+  look?: number | null;
+  show?: TileShow;
+  source: AnyTileSource;
+  /** What it's called. Without one it's what it tells about. */
+  title?: string;
+  /** What's behind a number of another program, such as `ms`. */
+  unit?: string;
+  w: number;
+  /** Where it is, in columns and rows from the top left, and how large. */
+  x: number;
+  y: number;
+};
+
+/** A number that a landscape has of its own. */
+export type TileMeasure = "objects" | "connections" | "how-often" | "lead-time" | "failure-rate" | "time-to-right" | "findings" | "broken-rules" | "in-code" | "tasks" | "runs" | "ready";
+
+export type TileShow = "number" | "list" | "line" | "status";
+
+/** What a tile tells about. */
+export type TileSource = {
+  /** Only what's in this domain. */
+  domain?: string | null;
+  /** For what's about one. Without it the one that people use. */
+  environment?: string | null;
+  kind: "own";
+  measure: TileMeasure;
+  /** For the numbers about releases: 4, 13, 26 or 52. */
+  weeks?: number | null;
+} | {
+  kind: "note";
+  text: string;
+} | {
+  /** Such as `https://prometheus.example.com`. */
+  address: string;
+  /** How far back a line goes, in hours. */
+  hours?: number | null;
+  kind: "prometheus";
+  query: string;
+} | {
+  address: string;
+  kind: "json";
+  /** Where in the answer it is, such as `data.items[0].count`. */
+  path: string;
+};
+
+export type TileTone = "plain" | "fine" | "look" | "bad";
+
+/** What one tile of a dashboard shows now. */
+export type TileValue = {
+  number?: number | null;
+  tile: string;
+  /** Whether it's fine, worth a look or bad, by the limits of the tile. */
+  tone?: TileTone | null;
+  /** All of it: also the lines of a list, what it's of how many, and why there's no number. */
+  value: unknown;
+};
+
 /** What there was in a part of the time. */
 export type TimeSlice = {
   /** How many came to an end: they went live, or failed. */
@@ -3722,9 +4070,59 @@ export type View = {
   step?: string | null;
 };
 
+/** Something that isn't as a rule wants it. It's told once it's so, and with `.deleted` once it isn't any more. */
+export type ViolationRecord = {
+  /** The same for as long as it's about the same. */
+  id: string;
+  /** What the rule is called, and why it's there. */
+  name: string;
+  objects: Array<NamedObject>;
+  rule: string;
+  severity: Severity;
+  text: string;
+  why?: string | null;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type ViolationRecordEvent = {
+  data: ViolationRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type ViolationRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: ViolationRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
 export type Wanted = {
   about: string;
   value: string;
+};
+
+export type WebhookForm = "slack" | "teams" | "discord" | "signed";
+
+/** What came of a test. */
+export type WebhookTest = {
+  arrived: boolean;
+  /** What was answered. */
+  status?: number | null;
+  /** Why it didn't work: `answered`, `no-address`, `no-connection` or `too-slow`. */
+  why?: string | null;
 };
 
 export type WhatIsCounted = "parts" | "uses" | "used-by";
@@ -3763,6 +4161,7 @@ export type WithSecret = {
   events: Array<string>;
   /** Since when nothing gets through. */
   failing?: number | null;
+  form: WebhookForm;
   id: string;
   /** Null for all of them, also those that come later. */
   landscapes?: Array<string> | null;
@@ -3774,6 +4173,9 @@ export type WithSecret = {
   oldEnds?: number | null;
   /** Missing if it's the same request again, with an `Idempotency-Key`. */
   secret?: string | null;
+  /** Whether it also has what people wrote. */
+  texts: boolean;
+  /** For Slack, Teams and Discord only the server, as the rest is a secret. */
   url: string;
   /** How many events weren't sent yet. */
   waiting: number;
@@ -3912,6 +4314,10 @@ export const operations = {
   'contracts.get': { method: 'GET', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: null },
   'contracts.list': { method: 'GET', path: '/landscapes/{landscape}/contracts', file: false, body: null },
   'contracts.update': { method: 'PATCH', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: 'application/json' },
+  'dashboards.delete': { method: 'DELETE', path: '/landscapes/{landscape}/dashboards/{dashboard}', file: false, body: null },
+  'dashboards.list': { method: 'GET', path: '/landscapes/{landscape}/dashboards', file: false, body: null },
+  'dashboards.put': { method: 'PUT', path: '/landscapes/{landscape}/dashboards/{dashboard}', file: false, body: 'application/json' },
+  'dashboards.values': { method: 'GET', path: '/landscapes/{landscape}/dashboards/{dashboard}/values', file: false, body: null },
   'decisions.create': { method: 'POST', path: '/landscapes/{landscape}/decisions', file: false, body: 'application/json' },
   'decisions.delete': { method: 'DELETE', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: null },
   'decisions.get': { method: 'GET', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: null },
@@ -4069,6 +4475,10 @@ export const operations = {
   'rules.get': { method: 'GET', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: null },
   'rules.list': { method: 'GET', path: '/landscapes/{landscape}/rules', file: false, body: null },
   'rules.update': { method: 'PATCH', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: 'application/json' },
+  'runs.against': { method: 'GET', path: '/landscapes/{landscape}/runs/against', file: false, body: null },
+  'runs.delete': { method: 'DELETE', path: '/landscapes/{landscape}/runs/{look}', file: false, body: null },
+  'runs.list': { method: 'GET', path: '/landscapes/{landscape}/runs', file: false, body: null },
+  'runs.tell': { method: 'PUT', path: '/landscapes/{landscape}/runs', file: false, body: 'application/json' },
   'search.all': { method: 'GET', path: '/search', file: false, body: null },
   'search.landscape': { method: 'GET', path: '/landscapes/{landscape}/search', file: false, body: null },
   'statistics.byEntity': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-entity', file: false, body: null },
@@ -4113,6 +4523,7 @@ export const operations = {
   'webhooks.get': { method: 'GET', path: '/webhooks/{webhook}', file: false, body: null },
   'webhooks.list': { method: 'GET', path: '/webhooks', file: false, body: null },
   'webhooks.secret': { method: 'POST', path: '/webhooks/{webhook}/secret', file: false, body: 'application/json' },
+  'webhooks.test': { method: 'POST', path: '/webhooks/{webhook}/test', file: false, body: null },
   'webhooks.update': { method: 'PATCH', path: '/webhooks/{webhook}', file: false, body: 'application/json' },
   'work.beat': { method: 'POST', path: '/landscapes/{landscape}/work-sessions/{session}/beat', file: false, body: null },
   'work.begin': { method: 'POST', path: '/landscapes/{landscape}/work-sessions', file: false, body: 'application/json' },
@@ -4362,6 +4773,35 @@ export class Contracts {
   /** Changes some fields of a contract. Needs a key that can write. */
   update(at: { landscape: string; contract: string; draft?: string }, body: ContractFields, options?: Changing): Promise<Contract> {
     return this.call.one('contracts.update', at, body, options) as Promise<Contract>;
+  }
+}
+
+export class Dashboards {
+  constructor(private readonly call: Call) {}
+
+  /** Deletes a dashboard with what was asked for it. Needs a key that can write. */
+  delete(at: { landscape: string; dashboard: string }, options?: Changing): Promise<void> {
+    return this.call.one('dashboards.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Lists the dashboards with their tiles. Needs a key that can read. */
+  list(at: { landscape: string; cursor?: string; limit?: number }, options?: Looking): Promise<DashboardPage> {
+    return this.call.one('dashboards.list', at, undefined, options) as Promise<DashboardPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<Dashboard> {
+    return this.call.all('dashboards.list', at, options) as AsyncIterable<Dashboard>;
+  }
+
+  /** Adds a dashboard, or changes it. Only people let a server ask other programs, so tiles that do can only stay as they are. Needs a key that can write. */
+  put(at: { landscape: string; dashboard: string }, body: DashboardFields, options?: Changing): Promise<Dashboard> {
+    return this.call.one('dashboards.put', at, body, options) as Promise<Dashboard>;
+  }
+
+  /** Gives what each tile of a dashboard shows now. Needs a key that can read. */
+  values(at: { landscape: string; dashboard: string }, options?: Looking): Promise<Array<TileValue>> {
+    return this.call.one('dashboards.values', at, undefined, options) as Promise<Array<TileValue>>;
   }
 }
 
@@ -5447,6 +5887,35 @@ export class RulesApi {
   }
 }
 
+export class Runs {
+  constructor(private readonly call: Call) {}
+
+  /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+  against(at: { landscape: string; environment?: string }, options?: Looking): Promise<RunsAgainstModel> {
+    return this.call.one('runs.against', at, undefined, options) as Promise<RunsAgainstModel>;
+  }
+
+  /** Forgets what was found in a cluster. Needs a key that can write. */
+  delete(at: { landscape: string; look: string }, options?: Changing): Promise<void> {
+    return this.call.one('runs.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+  list(at: { landscape: string; cursor?: string; limit?: number }, options?: Looking): Promise<ClusterLookPage> {
+    return this.call.one('runs.list', at, undefined, options) as Promise<ClusterLookPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<ClusterLook> {
+    return this.call.all('runs.list', at, options) as AsyncIterable<ClusterLook>;
+  }
+
+  /** Tells what runs in a cluster. What it told before is replaced. Needs a key that can write. */
+  tell(at: { landscape: string }, body: NewClusterLook, options?: Changing): Promise<ClusterLook> {
+    return this.call.one('runs.tell', at, body, options) as Promise<ClusterLook>;
+  }
+}
+
 export class Search {
   constructor(private readonly call: Call) {}
 
@@ -5771,6 +6240,11 @@ export class Webhooks {
     return this.call.one('webhooks.secret', at, body, options) as Promise<Secret>;
   }
 
+  /** Sends a test there at once, and tells what came of it. Needs a key that can look after the organization. */
+  test(at: { webhook: string }, options?: Changing): Promise<WebhookTest> {
+    return this.call.one('webhooks.test', at, undefined, options) as Promise<WebhookTest>;
+  }
+
   /** Changes a webhook, or turns it on or off. Needs a key that can look after the organization. */
   update(at: { webhook: string }, body: HookFields, options?: Changing): Promise<HookInfo> {
     return this.call.one('webhooks.update', at, body, options) as Promise<HookInfo>;
@@ -5825,6 +6299,7 @@ export abstract class Groups {
   readonly comments: Comments;
   readonly connections: Connections;
   readonly contracts: Contracts;
+  readonly dashboards: Dashboards;
   readonly decisions: Decisions;
   readonly delivery: DeliveryApi;
   readonly deployments: Deployments;
@@ -5858,6 +6333,7 @@ export abstract class Groups {
   readonly reviewRules: ReviewRules;
   readonly reviews: Reviews;
   readonly rules: RulesApi;
+  readonly runs: Runs;
   readonly search: Search;
   readonly statistics: Statistics;
   readonly tagGroups: TagGroups;
@@ -5878,6 +6354,7 @@ export abstract class Groups {
     this.comments = new Comments(call);
     this.connections = new Connections(call);
     this.contracts = new Contracts(call);
+    this.dashboards = new Dashboards(call);
     this.decisions = new Decisions(call);
     this.delivery = new DeliveryApi(call);
     this.deployments = new Deployments(call);
@@ -5911,6 +6388,7 @@ export abstract class Groups {
     this.reviewRules = new ReviewRules(call);
     this.reviews = new Reviews(call);
     this.rules = new RulesApi(call);
+    this.runs = new Runs(call);
     this.search = new Search(call);
     this.statistics = new Statistics(call);
     this.tagGroups = new TagGroups(call);

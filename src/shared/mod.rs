@@ -3,6 +3,7 @@
 //!
 //! Nothing here is ever used for files of one's own.
 
+pub mod ask;
 pub mod board;
 pub mod line;
 pub mod link;

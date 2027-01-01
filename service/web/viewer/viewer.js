@@ -6,6 +6,7 @@ import { hidden, ofConnection, ofShown, seenOn } from './filters.js';
 import { Player, all as allSteps, around, pathsOf, stepOf } from './play.js';
 import { through, turnsOf } from './through.js';
 import * as beside from './written.js';
+import * as dashboards from './dashboards.js';
 import { blocks, button, day, el, icon, iconButton, outside, statusWord, stepName, stepWord, ways } from './words.js';
 
 const $ = (id) => document.getElementById(id);
@@ -138,6 +139,7 @@ function spoken(part) {
 // ------------------------------------------------------------------ the address
 
 let written = '';
+let boards = []; // the dashboards that are to be in links
 
 function hash() {
   const out = [];
@@ -205,6 +207,18 @@ async function begin() {
   frameIt();
   await take(true);
   listen();
+  tiles();
+}
+
+// The dashboards are beside the landscape, so they're asked for by themselves. Without any there's nothing of them to see.
+async function tiles() {
+  if (m.label || !['landscape', 'domain', 'object'].includes(m.what)) return;
+  try {
+    boards = (await (await asked('/dashboards')).json()).dashboards;
+    render();
+  } catch {
+    boards = [];
+  }
 }
 
 // Goes to what the address says, or to where the link begins.
@@ -359,6 +373,7 @@ function tools() {
   $('tools').replaceChildren(
     ...(here ? [one('Flows', 'flow', 'flows')] : []),
     ...(wrote ? [one('Documents', 'document', 'written')] : []),
+    ...(boards.length ? [dashboards.tool(boards, goTo)] : []),
     one(focus.size + hide.size ? `Filters (${focus.size + hide.size})` : 'Filters', 'filter', 'filters'),
     one('Share', 'link', 'share'),
     iconButton(isDark() ? 'Light' : 'Dark', 'moon', { 'data-keep': 'theme', onclick: async () => {
@@ -1008,6 +1023,7 @@ async function refresh() {
   const gone = diagram && d?.id !== diagram.id;
   await open(d, gone ? null : diagram && canvas.camera);
   render();
+  tiles();
   if (gone) say('The diagram was deleted. This is another one.');
 }
 

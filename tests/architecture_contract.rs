@@ -434,6 +434,9 @@ fn full_model() -> Model {
         description: s("Text"),
         color: s("#2f9e44"),
         order: 1.0,
+        ties: BTreeMap::from([
+            (s("shop/deployment/web"), runs::Tie { of: Some(s("shop")), extra: later(), ..Default::default() }), (s("shop/daemonset/agent"), runs::Tie { left: Some(s("It only watches")), extra: later(), ..Default::default() }),
+        ]),
         created: 1,
         updated: 2,
         extra: later(),
@@ -539,6 +542,17 @@ fn full_project() -> Project {
             id: s("m-1"), kind: memory::MemoryKind::Pitfall, title: s("It sleeps at night"), text: s("See [[Shop]]."), about: vec![memory::Seen { id: s("shop"), name: s("Shop"), print: s("01234567.89abcdef.01234567"), extra: later() }], author: s("Ann"), program: true,
             created: 1, updated: 3, confirmed: 2, confirmed_by: s("Ben"), times: 1, replaced_by: Some(s("m-2")), session: Some(s("s-1")), extra: later(),
         }],
+        looks: vec![runs::Look {
+            id: s("look"), environment: s("live"), cluster: s("home"), by: runs::SeenBy::Kubectl, time: 5, more: true, extra: later(), things: vec![runs::Thing {
+                kind: runs::ThingKind::Ingress, namespace: s("shop"), name: s("web"), images: vec![s("web:1.0")], wanted: Some(2), ready: Some(1), off: true, leads: vec![s("shop/service/web")], at: vec![s("shop.example.com")], extra: later(),
+            }],
+        }],
+        dashboards: vec![dashboards::Dashboard {
+            id: s("board"), name: s("At a glance"), in_links: true, order: 1.0, created: 1, updated: 2, extra: later(), tiles: vec![dashboards::Tile {
+                title: s("Objects"), x: 1, y: 2, w: 3, h: 2, unit: s("ms"), look: Some(1.0), bad: Some(2.0), extra: later(),
+                ..dashboards::Tile::new(s("tile"), dashboards::Source::Own { measure: dashboards::Measure::Objects, domain: Some(s("business")), environment: Some(s("live")), weeks: Some(4) }, dashboards::Show::Status)
+            }],
+        }],
         schedule: Some(Schedule { on: true, last: Some(s("2026-12-25")), extra: later(), ..Default::default() }),
         extra: later(),
     }
@@ -569,6 +583,7 @@ fn every_field_is_in_the_schema_and_survives() {
     assert_eq!(p.journal, again.journal);
     assert_eq!(p.releases, again.releases);
     assert_eq!(p.memories, again.memories);
+    assert_eq!((&p.looks, &p.dashboards), (&again.looks, &again.dashboards));
     assert_eq!(p.extra, again.extra, "without `type` and `schema`");
     assert_eq!(v, value(&again.to_file()));
 }
@@ -641,6 +656,14 @@ fn only_what_is_new_makes_a_file_of_the_next_schema() {
     let v = value(&p.to_file());
     agrees(&v, true);
     assert_eq!(v["schema"], json!(3));
+    // and what runs and dashboards later than these
+    for what in ["looks", "dashboards"] {
+        let mut v = value(&two_views());
+        v[what] = if what == "looks" { json!([{ "id": "l", "environment": "live", "cluster": "home", "time": 1, "things": [] }]) } else { json!([{ "id": "d", "name": "D" }]) };
+        let v = value(&Project::parse(&v.to_string()).unwrap().to_file());
+        agrees(&v, true);
+        assert_eq!((v["schema"].as_u64(), v[what].as_array().map(Vec::len)), (Some(3), Some(1)));
+    }
     // what's only in a version or a proposal counts too
     let mut p = Project::parse(&two_views()).unwrap();
     let mut m = p.model.clone();

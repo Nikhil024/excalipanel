@@ -22,6 +22,7 @@ mod pictures;
 pub mod records;
 mod releases;
 mod reviews;
+mod runs;
 mod written;
 
 pub use call::{Answer, At, Call, Page, Paging};
@@ -197,7 +198,7 @@ pub static ALL: LazyLock<Vec<Operation>> = LazyLock::new(|| {
     let all = [
         model::operations(), labels::operations(), history::operations(), organizations::operations(), discussions::operations(), logs::operations(), hooks::operations(),
         diagrams::operations(), flows::operations(), jobs::operations(), findings::operations(), rules::operations(), written::operations(),
-        releases::operations(), reviews::operations(), memories::operations(), boards::operations(),
+        releases::operations(), reviews::operations(), memories::operations(), boards::operations(), runs::operations(),
     ];
     let mut all: Vec<Operation> = all.into_iter().flatten().collect();
     all.sort_by_key(|o| (o.path, o.method.as_str().to_string()));
@@ -315,7 +316,7 @@ async fn asked(s: App, i: usize, path: HashMap<String, String>, query: Option<St
 async fn done(o: &'static Operation, mut c: Call) -> Result<Response> {
     if !o.is_for(c.key.level) {
         return Err(Error::NotAllowed(match c.key.level {
-            Level::Report => "This key only tells of releases.".into(),
+            Level::Report => "This key only tells of releases and of what runs.".into(),
             Level::Read => "This key can only read.".into(),
             _ => "This needs a key for admins.".into(),
         }));

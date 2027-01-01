@@ -58,16 +58,18 @@ fn filled(db: &Connection) {
             continue;
         }
         let columns: Vec<(String, String)> = db.prepare("SELECT name, type FROM pragma_table_info(?)").unwrap().query_map([t], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
-        let needs: Vec<(String, String)> = db.prepare("SELECT \"from\", \"table\" FROM pragma_foreign_key_list(?)").unwrap().query_map([t], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+        let needs: Vec<(String, String, i64)> = db.prepare("SELECT \"from\", \"table\", seq + 1 FROM pragma_foreign_key_list(?)").unwrap().query_map([t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect();
         let values: Vec<String> = columns.iter().enumerate().map(|(i, (c, kind))| match needs.iter().find(|x| x.0 == *c) {
-            Some((_, other)) => {
-                let key: String = db.query_row("SELECT name FROM pragma_table_info(?) WHERE pk = 1", [other], |r| r.get(0)).unwrap();
+            Some((_, other, n)) => {
+                // some are told apart by more than one
+                let key: String = db.query_row("SELECT name FROM pragma_table_info(?) WHERE pk = ?", excalipanel_service::params![other, n], |r| r.get(0)).unwrap();
                 let key = if t == "proofs" && other == "sessions" { "id".into() } else { key };
                 // not of Acme, which has to go on with it
                 format!("(SELECT \"{key}\" FROM \"{other}\" ORDER BY {} LIMIT 1)", if other == "organizations" { "name DESC" } else { "rowid" })
             }
             None if t == "deliveries" && c == "n" => "7".into(),
             None if kind == "INTEGER" => format!("{}", [1, 0, -5, i64::MAX, 1 << 40][(n + i) % 5]),
+            None if kind == "REAL" => "0.1".into(),
             None if kind == "BLOB" => "x'00ff0127005c'".into(),
             None => format!("CAST(x'{}' AS TEXT)", ODD[(n + i) % ODD.len()].bytes().map(|b| format!("{b:02x}")).collect::<String>()),
         }).collect();

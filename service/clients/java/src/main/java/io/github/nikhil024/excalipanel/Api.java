@@ -23,6 +23,7 @@ public abstract class Api {
     public final CommentsApi comments = new CommentsApi();
     public final ConnectionsApi connections = new ConnectionsApi();
     public final ContractsApi contracts = new ContractsApi();
+    public final DashboardsApi dashboards = new DashboardsApi();
     public final DecisionsApi decisions = new DecisionsApi();
     public final DeliveryApi delivery = new DeliveryApi();
     public final DeploymentsApi deployments = new DeploymentsApi();
@@ -56,6 +57,7 @@ public abstract class Api {
     public final ReviewRulesApi reviewRules = new ReviewRulesApi();
     public final ReviewsApi reviews = new ReviewsApi();
     public final RulesApi rules = new RulesApi();
+    public final RunsApi runs = new RunsApi();
     public final SearchApi search = new SearchApi();
     public final StatisticsApi statistics = new StatisticsApi();
     public final TagGroupsApi tagGroups = new TagGroupsApi();
@@ -766,6 +768,69 @@ public abstract class Api {
         /** Changes some fields of a contract. Needs a key that can write. */
         public Answer<Contract> update(String landscape, String contract, ContractFields body, ContractsUpdateQuery query, Options options) {
             return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/contracts/{contract}", "application/json"), new String[] {landscape, contract}, query, body, options, Contract.class);
+        }
+    }
+
+    public final class DashboardsApi {
+
+        /** Deletes a dashboard with what was asked for it. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String dashboard) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/dashboards/{dashboard}", null), new String[] {landscape, dashboard}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a dashboard with what was asked for it. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String dashboard, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/dashboards/{dashboard}", null), new String[] {landscape, dashboard}, null, null, options, Void.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, null, null, Options.NONE, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape, DashboardsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, query, null, Options.NONE, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, null, null, options, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape, DashboardsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, query, null, options, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Iterable<Dashboard> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, null, Options.NONE, Dashboard.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Iterable<Dashboard> all(String landscape, DashboardsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, query, Options.NONE, Dashboard.class);
+        }
+
+        /** Adds a dashboard, or changes it. Only people let a server ask other programs, so tiles that do can only stay as they are. Needs a key that can write. */
+        public Answer<Dashboard> put(String landscape, String dashboard, DashboardFields body) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/dashboards/{dashboard}", "application/json"), new String[] {landscape, dashboard}, null, body, Options.NONE, Dashboard.class);
+        }
+
+        /** Adds a dashboard, or changes it. Only people let a server ask other programs, so tiles that do can only stay as they are. Needs a key that can write. */
+        public Answer<Dashboard> put(String landscape, String dashboard, DashboardFields body, Options options) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/dashboards/{dashboard}", "application/json"), new String[] {landscape, dashboard}, null, body, options, Dashboard.class);
+        }
+
+        /** Gives what each tile of a dashboard shows now. Needs a key that can read. */
+        public Answer<List<TileValue>> values(String landscape, String dashboard) {
+            return Api.this.many(new Operation("GET", "/landscapes/{landscape}/dashboards/{dashboard}/values", null), new String[] {landscape, dashboard}, null, null, Options.NONE, TileValue.class);
+        }
+
+        /** Gives what each tile of a dashboard shows now. Needs a key that can read. */
+        public Answer<List<TileValue>> values(String landscape, String dashboard, Options options) {
+            return Api.this.many(new Operation("GET", "/landscapes/{landscape}/dashboards/{dashboard}/values", null), new String[] {landscape, dashboard}, null, null, options, TileValue.class);
         }
     }
 
@@ -3838,6 +3903,79 @@ public abstract class Api {
         }
     }
 
+    public final class RunsApi {
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, null, null, Options.NONE, RunsAgainstModel.class);
+        }
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape, RunsAgainstQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, query, null, Options.NONE, RunsAgainstModel.class);
+        }
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, null, null, options, RunsAgainstModel.class);
+        }
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape, RunsAgainstQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, query, null, options, RunsAgainstModel.class);
+        }
+
+        /** Forgets what was found in a cluster. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String look) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/runs/{look}", null), new String[] {landscape, look}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Forgets what was found in a cluster. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String look, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/runs/{look}", null), new String[] {landscape, look}, null, null, options, Void.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, null, null, Options.NONE, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape, RunsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, query, null, Options.NONE, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, null, null, options, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape, RunsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, query, null, options, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Iterable<ClusterLook> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, null, Options.NONE, ClusterLook.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Iterable<ClusterLook> all(String landscape, RunsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, query, Options.NONE, ClusterLook.class);
+        }
+
+        /** Tells what runs in a cluster. What it told before is replaced. Needs a key that can write. */
+        public Answer<ClusterLook> tell(String landscape, NewClusterLook body) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/runs", "application/json"), new String[] {landscape}, null, body, Options.NONE, ClusterLook.class);
+        }
+
+        /** Tells what runs in a cluster. What it told before is replaced. Needs a key that can write. */
+        public Answer<ClusterLook> tell(String landscape, NewClusterLook body, Options options) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/runs", "application/json"), new String[] {landscape}, null, body, options, ClusterLook.class);
+        }
+    }
+
     public final class SearchApi {
 
         /** Finds things by name in all landscapes that the key is for, the best first. Needs a key that can read. */
@@ -4665,6 +4803,16 @@ public abstract class Api {
         /** Gives a webhook another secret. Needs a key that can look after the organization. */
         public Answer<Secret> secret(String webhook, Rotation body, Options options) {
             return Api.this.one(new Operation("POST", "/webhooks/{webhook}/secret", "application/json"), new String[] {webhook}, null, body, options, Secret.class);
+        }
+
+        /** Sends a test there at once, and tells what came of it. Needs a key that can look after the organization. */
+        public Answer<WebhookTest> test(String webhook) {
+            return Api.this.one(new Operation("POST", "/webhooks/{webhook}/test", null), new String[] {webhook}, null, null, Options.NONE, WebhookTest.class);
+        }
+
+        /** Sends a test there at once, and tells what came of it. Needs a key that can look after the organization. */
+        public Answer<WebhookTest> test(String webhook, Options options) {
+            return Api.this.one(new Operation("POST", "/webhooks/{webhook}/test", null), new String[] {webhook}, null, null, options, WebhookTest.class);
         }
 
         /** Changes a webhook, or turns it on or off. Needs a key that can look after the organization. */

@@ -48,6 +48,11 @@ pub struct Project {
     /// What people and programs noted, in no order. A server keeps them beside its landscapes as well.
     #[serde(default, skip_serializing_if = "unset")]
     pub memories: Vec<super::memory::Memory>,
+    /// What was found running the last time, one for each cluster in an environment. The same goes for these.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub looks: Vec<super::runs::Look>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub dashboards: Vec<super::dashboards::Dashboard>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -912,6 +917,9 @@ pub struct Environment {
     pub color: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub order: f64,
+    /// What people said about what runs there, by `namespace/kind/name`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub ties: super::runs::Ties,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]

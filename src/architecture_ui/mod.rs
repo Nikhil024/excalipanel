@@ -20,6 +20,10 @@ pub mod contracts;
 mod decisions;
 pub mod delivery;
 pub mod delivery_hooks;
+pub mod dashboards;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kubectl;
+pub mod runs;
 mod dependencies;
 mod diagrams;
 mod dialogs;
@@ -82,6 +86,7 @@ pub mod timelapse;
 mod told;
 mod viewer;
 mod ways;
+pub mod webpage;
 mod worked;
 mod written;
 
@@ -266,6 +271,10 @@ pub struct Panels {
     pub delivery: delivery::DeliveryPage,
     pub memory: memory::MemoryPage,
     pub at_work: at_work::AtWork,
+    pub runs: runs::RunsPage,
+    /// Where `kubectl` is, for tests. Else it's looked for.
+    pub kubectl: Option<std::path::PathBuf>,
+    pub dashboards: dashboards::DashboardsPage,
     pub reviewing: reviews::Reviewing,
     pub tasks: tasks::TaskList,
     pub rules: rules::RulesPage,

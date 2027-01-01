@@ -48,7 +48,7 @@ in `service/tests/gaps.rs`:
 | G26 | Tags and groups are made where they're used | done: [how](knowledge.md#tags), `tags_and_groups_are_made_where_they_are_used` |
 | G28 | A technology has addresses for its documentation and its news as well | done: [how](knowledge.md#technologies), `technologies_have_addresses_and_a_place` |
 | G29 | It asks when a technology is odd at that level | done: [how](knowledge.md#technologies), `technologies_have_addresses_and_a_place` |
-| G30 | A technology is filled in from its web page | later |
+| G30 | A technology is filled in [from its web page](knowledge.md#from-its-web-page) | done: `what_a_page_says_is_taken_over`, `a_technology_is_told_what_its_page_says` |
 | G31 | The titles of all steps are on the diagram, if that's wanted | done: [how](flows.md#playing), `a_flow_has_titles_on_the_diagram_and_a_key` |
 | G32 | A key goes from changing a flow to playing it and back | done: [how](flows.md#playing), `a_flow_has_titles_on_the_diagram_and_a_key` |
 | G33, G34 | An import is offered where there's little yet, and at the tables | done: [how](exchange.md#where-theres-little-yet), `an_import_is_offered_and_has_its_technologies` |
@@ -86,11 +86,12 @@ in `service/tests/gaps.rs`:
 | D03 | [The whole model as YAML](by-hand.md) to write by hand, in several files, with what's gone taken out | done |
 | D04 | [Import from Structurizr, LikeC4 and Backstage](by-hand.md#from-other-tools), and export to Structurizr | done |
 | D06 | [A program for the command line](code.md#at-the-command-line): search, what needs what, why a file is there, who to ask, `CODEOWNERS` | done |
-| D07 | What runs in Kubernetes against what the model says | later |
+| D07 | [What runs in Kubernetes](what-runs.md) against what the model says | done |
 | D08 | [Memory](memory-and-sessions.md#whats-remembered): what one has to know about a part, confirmed, replaced and looked at again, with a map and questions | done: `tests/architecture_memory.rs`, `tests/architecture_memory_model.rs`, `service/tests/memories.rs` |
 | D09 | [Sessions of coding agents](memory-and-sessions.md#sessions-of-agents): who works on what, what they have to know, what they left, and a look before each change of a file | done: the same, and `cli/tests/commands.rs` |
 | D10 | [Boards](boards.md) that several people draw on, on the server | done |
-| D11 | Messages for Slack, Teams and Discord | later. Their own bots need accounts there |
+| D11 | [Messages for Slack, Teams and Discord](api-events.md#slack-teams-and-discord), more events, and a test for each webhook | done. They weren't tried at these services. Bots of their own need accounts there |
+| D12 | [Dashboards](dashboards.md) with the landscape's own numbers, and what Prometheus and others say | done |
 | D13 | [Landscapes and boards are given to teams](organizations.md#what-a-team-may-do), and not only to people | done |
 | M01 | [A click while looking](motion.md#what-goes-through-something) lights up what goes through an object or a line, and a light runs along it, in the app and in links | done |
 

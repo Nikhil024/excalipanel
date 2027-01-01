@@ -32,6 +32,8 @@ struct Inside {
     answers: Mutex<VecDeque<u16>>,
     /// How long each takes.
     wait: AtomicI64,
+    /// After how many seconds more may come, if it's too much.
+    again: AtomicI64,
     now: AtomicUsize,
     most: AtomicUsize,
 }
@@ -56,6 +58,9 @@ async fn come(State(i): State<Arc<Inside>>, r: Request) -> impl IntoResponse {
     i.now.fetch_sub(1, Ordering::SeqCst);
     let status = i.answers.lock().unwrap().pop_front().unwrap_or(204);
     let mut h = HeaderMap::new();
+    if status == 429 && i.again.load(Ordering::SeqCst) > 0 {
+        h.insert("retry-after", i.again.load(Ordering::SeqCst).into());
+    }
     if (300..400).contains(&status) {
         h.insert("location", "/elsewhere".parse().unwrap());
     }
@@ -74,6 +79,10 @@ impl Receiver {
     /// What's answered to the next ones.
     pub fn answers(&self, l: &[u16]) {
         self.inside.answers.lock().unwrap().extend(l);
+    }
+    /// What's too much is to come again after so many seconds.
+    pub fn again_after(&self, seconds: i64) {
+        self.inside.again.store(seconds, Ordering::SeqCst);
     }
     pub fn takes(&self, ms: i64) {
         self.inside.wait.store(ms, Ordering::SeqCst);

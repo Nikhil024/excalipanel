@@ -287,6 +287,60 @@ fn touch(t: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Tells webhooks what became of a comment, and of the task that it is. What's about a proposal that only its maker sees isn't told.
+fn tell_programs(t: &Connection, landscape: &str, by: &str, was: Option<&Thread>, is: Option<&Thread>, now: i64) -> Result<()> {
+    let Some(x) = is.or(was) else { return Ok(()) };
+    if was.zip(is).is_some_and(|(a, b)| a.revision == b.revision) {
+        return Ok(());
+    }
+    // those that somebody else sees are in there from the beginning
+    let shown = |d: &Id| t.prepare_cached("SELECT 1 FROM proposals WHERE landscape = ? AND draft = ?")?.query_row([landscape, d], |_| Ok(())).optional();
+    for d in was.iter().chain(&is).filter_map(|x| x.anchor.draft.as_ref()) {
+        if shown(d)?.is_none() {
+            return Ok(());
+        }
+    }
+    let names = |s: &str| with_names(s, |u| x.people.get(u).cloned());
+    let base = || {
+        let v = json!({ "id": x.id, "diagram": x.anchor.diagram, "object": x.anchor.object, "proposal": x.anchor.draft, "about": x.about, "category": x.category, "resolved": x.resolved.is_some(), "messages": x.messages.len() });
+        v.as_object().cloned().unwrap_or_default()
+    };
+    let text = |s: &str| Some(serde_json::Map::from_iter([("text".to_string(), json!(names(s)))]));
+    let mut all = vec![];
+    let settled = match (was.is_some_and(|w| w.resolved.is_some()), is.is_some_and(|i| i.resolved.is_some())) {
+        (false, true) => Some("resolved"),
+        (true, false) if is.is_some() => Some("reopened"),
+        _ => None,
+    };
+    let (task, other) = (|x: Option<&Thread>| x.and_then(|x| x.task.clone()), was.and_then(|w| w.task.clone()) != is.and_then(|i| i.task.clone()));
+    let (how, what, said) = match (was, is) {
+        (None, _) => ("created", "new", x.messages.first().map(|m| m.text.clone())),
+        (_, None) => ("deleted", "deleted", None),
+        (Some(w), Some(i)) if i.messages.len() > w.messages.len() => ("changed", "answered", i.messages.last().map(|m| m.text.clone())),
+        _ => ("changed", settled.unwrap_or("edited"), None),
+    };
+    // that it's a task now is told as that alone
+    if !other || is.is_none() {
+        let mut r = base();
+        r.insert("what".into(), json!(what));
+        all.push((("comment", how), r, said));
+    }
+    let how = match (task(was), task(is)) {
+        (None, None) => None,
+        (None, _) => Some(("created", "new")),
+        (_, None) => Some(("deleted", "deleted")),
+        _ if settled.is_some() => Some(("changed", if settled == Some("resolved") { "done" } else { "reopened" })),
+        _ => other.then_some(("changed", "changed")),
+    };
+    if let (Some((how, what)), Some(k)) = (how, task(is).or(task(was))) {
+        let mut r = base();
+        r.extend([("what".to_string(), json!(what)), ("to".into(), json!(k.to)), ("name".into(), json!(k.name)), ("day".into(), json!(k.day)), ("done".into(), json!(x.resolved.is_some()))]);
+        all.push((("task", how), r, x.messages.first().map(|m| m.text.clone())));
+    }
+    let tales: Vec<crate::hooks::Tale> = all.iter().map(|(kind, r, s)| crate::hooks::Tale { kind: *kind, id: &x.id, name: &x.about, record: r.clone(), before: None, texts: s.as_deref().and_then(text) }).collect();
+    crate::hooks::tell_all(t, landscape, Some(by), &tales, now)
+}
+
 impl Service {
     pub fn threads(&self, landscape: &str) -> Result<Vec<Thread>> {
         read(&self.store.db(), landscape, None)
@@ -310,9 +364,12 @@ impl Service {
         let (now, told) = self.store.all(|t| {
             let c = caller(t, landscape, user)?;
             c.check(Right::Comment)?;
+            let was = read(t, landscape, Some(id))?.pop();
             let mut told = f(t, &c)?;
             told.extend(crate::following::just_told(t, landscape, time)?);
-            Ok((read(t, landscape, Some(id))?.pop(), told))
+            let is = read(t, landscape, Some(id))?.pop();
+            tell_programs(t, landscape, user, was.as_ref(), is.as_ref(), time)?;
+            Ok((is, told))
         })?;
         let data = match &now {
             Some(t) => serde_json::to_value(t)?,

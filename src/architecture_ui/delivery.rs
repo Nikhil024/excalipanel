@@ -145,7 +145,7 @@ fn read_time(s: &str) -> Option<i64> {
     d.and_local_timezone(chrono::Local).earliest().map(|t| t.timestamp_millis())
 }
 
-fn missing_word(m: Missing) -> &'static str {
+pub(super) fn missing_word(m: Missing) -> &'static str {
     match m {
         Missing::NoReleases => t("arch.m_none", "Nobody told of a release there yet"),
         Missing::NoneInTime => t("arch.m_not_now", "There was no release in this time"),

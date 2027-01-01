@@ -132,7 +132,7 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
     let planned = |p: Plan| p.blocked.is_empty().then_some(p.commands);
     let kinds = ["actor", "system", "app", "store", "component", "code", "group", "node", "infrastructure", "instance"];
     let subtypes = Subtype::ALL;
-    Some(match d.roll(55) {
+    Some(match d.roll(57) {
         0 => ("environment", false, vec![put("environment", json!({ "id": id, "name": format!("{name}{}", n % 5), "order": (n % 7) as f64 - 3.0, "color": "#2f9e44" }))]),
         1 | 2 => {
             let (p, e) = place(d)?;
@@ -252,7 +252,24 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
             ("taken from the code", true, code::taken(m, &Graph::new(m), &a.new, &BTreeMap::new(), &mut new_id).0)
         }
         53 => ("repository goes", true, code::without_repository(m, m.landscape.code.repositories.keys().next()?)),
-        _ => ("anything", false, vec![anything(m, d, mark)?]),
+        54 => ("anything", false, vec![anything(m, d, mark)?]),
+        // what runs somewhere is something, is left out, or nobody knows any more
+        55 => {
+            let (e, key) = (d.any(&m.environments)?.id.clone(), format!("shop/deployment/part{}", n % 4));
+            let tie = match n % 3 {
+                0 => None,
+                1 => Some(runs::Tie { left: Some("So be it".into()), ..Default::default() }),
+                _ => Some(runs::Tie { of: Some(of_kind(d, &|k| k.runs())?.id.clone()), ..Default::default() }),
+            };
+            ("what runs is something", true, vec![runs::say(&e, &key, tie)])
+        }
+        // and it's taken over as something new
+        _ => {
+            let (e, system) = (d.any(&m.environments)?.id.clone(), of_kind(d, &|k| k == ObjectKind::System)?.id.clone());
+            let t: runs::Thing = serde_json::from_value(json!({ "kind": "deployment", "namespace": "shop", "name": format!("run{n}"), "wanted": n % 5 })).unwrap();
+            let of = if n.is_multiple_of(2) { runs::As::New { name: format!("Runs {n}"), system, store: n.is_multiple_of(4) } } else { runs::As::Object(of_kind(d, &|k| k.runs())?.id.clone()) };
+            ("taken over from a cluster", false, runs::taken_over(m, &e, &t, &of, None, &mut new_id)?.0)
+        }
     })
 }
 

@@ -1,0 +1,89 @@
+# The same for the namespace shop alone, with rights for nothing else. See README.md.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: excalipanel-runs
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: excalipanel-runs
+  namespace: shop
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: excalipanel-runs
+  namespace: shop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: excalipanel-runs
+subjects:
+  - kind: ServiceAccount
+    name: excalipanel-runs
+    namespace: shop
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: excalipanel-runs
+  namespace: shop
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          serviceAccountName: excalipanel-runs
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: runs
+              # the image of the server has the program for the command line in it
+              image: YOUR-REGISTRY/excalipanel-server:latest
+              command: ["excalipanel-cli", "runs", "push", "--in-cluster", "--environment", "LIVE", "--cluster", "HOME", "--namespace", "shop"]
+              env:
+                - name: EXCALIPANEL_ADDRESS
+                  value: https://diagrams.example.com
+                - name: EXCALIPANEL_LANDSCAPE
+                  value: THE-ID-OF-THE-LANDSCAPE
+                - name: EXCALIPANEL_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: excalipanel-runs
+                      key: key
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 256Mi

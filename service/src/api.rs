@@ -99,6 +99,9 @@ pub fn router(s: App) -> Router {
         .merge(crate::boards::routes())
         .merge(crate::delivery::api_routes())
         .merge(crate::memories::api_routes())
+        .merge(crate::running::api_routes())
+        .merge(crate::dashboards::api_routes())
+        .merge(crate::webpage::api_routes())
         .merge(crate::reviews::routes())
         .merge(crate::following::routes())
         .merge(crate::digests::api_routes())
@@ -756,5 +759,6 @@ pub fn as_file(s: &Service, landscape: &str) -> Result<Project> {
     let mut p = s.hub.look(landscape, |x| x.project().clone())?;
     crate::delivery::into_file(s, landscape, &mut p)?;
     crate::memories::into_file(s, landscape, &mut p)?;
+    crate::dashboards::into_file(s, landscape, &mut p)?;
     with_images(&s.store, landscape, p)
 }

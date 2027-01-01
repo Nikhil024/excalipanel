@@ -277,7 +277,7 @@ impl Service {
             self.key(token)?
         };
         if k.level == Level::Report {
-            return Err(Error::NotAllowed("This key only tells of releases.".into()));
+            return Err(Error::NotAllowed("This key only tells of releases and of what runs.".into()));
         }
         match crate::orgs::settings_of(&self.store.db(), &k.organization)?.assistants.as_str() {
             "write" => k.level = k.level.min(Level::Write),

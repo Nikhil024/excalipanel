@@ -5,7 +5,7 @@ use crate::error::{Error, Result};
 use axum::http::Method;
 use excalidraw_rs::architecture::code::{Repository, repository_address};
 use excalidraw_rs::architecture::findings::Severity;
-use excalidraw_rs::architecture::radar::{Verdict, Verdicts};
+use excalidraw_rs::architecture::radar::Verdicts;
 use excalidraw_rs::architecture::rules::{Check, Except, Rule, State, check_model, in_order, told::state_word};
 use excalidraw_rs::architecture::{Command, Graph, Id, Kind, Model, plain_name};
 use schemars::JsonSchema;
@@ -141,11 +141,7 @@ struct RulesSummary {
 
 /// What the organization of a landscape decided about technologies, by their names.
 fn decided(c: &Call, landscape: &str) -> Result<Verdicts> {
-    let db = c.s.store.db();
-    let q = "SELECT t.name, t.verdict FROM technologies t JOIN landscapes l ON l.organization = t.organization WHERE l.id = ? AND t.verdict IS NOT NULL";
-    let mut q = db.prepare_cached(q)?;
-    let all = q.query_map([landscape], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(all.into_iter().filter_map(|(n, v)| Some((plain_name(&n), serde_json::from_str::<Verdict>(&v).ok()?))).collect())
+    crate::library::verdicts(&c.s.store.db(), landscape)
 }
 
 fn fields(v: Value) -> serde_json::Map<String, Value> {

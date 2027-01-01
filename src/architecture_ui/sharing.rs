@@ -460,7 +460,7 @@ impl App {
                         l.into_iter().map(move |t| Technology { at: format!("{at}/{}/picture", t.id), ..t })
                     }).collect();
                 }
-                Said::Other(name, v) if matches!(name.as_str(), "release" | "proposals" | "memory" | "work") => drop(x.beside.hear(&name, &v)),
+                Said::Other(name, v) if matches!(name.as_str(), "release" | "proposals" | "memory" | "work" | "runs" | "dashboards") => drop(x.beside.hear(&name, &v)),
                 Said::Other(name, v) if name == "pins" => x.pins = serde_json::from_value(v).ok(),
                 Said::Other(name, v) if name == "inbox" => {
                     let all: Vec<super::comments::Notice> = serde_json::from_value(v).unwrap_or_default();

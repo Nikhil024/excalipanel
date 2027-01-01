@@ -196,6 +196,8 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "webhooks", "*", "secret"]) | ("POST", ["webhooks", "*", "secret"]) => Do("webhook.secret-changed"),
         ("POST", ["organizations", "*", "webhooks", "*", "events", "*", "resend"]) | ("POST", ["webhooks", "*", "events", "*", "resend"]) => Do("webhook.resent"),
 
+        ("POST", ["organizations", "*", "webhooks", "*", "test"]) | ("POST", ["webhooks", "*", "test"]) => Do("webhook.tested"),
+
         ("GET", ["organizations", "*", "digests"]) | ("POST", ["organizations", "*", "digests", "preview" | "test"]) | ("PATCH", ["organizations", "*", "digests", "*"]) => Skip,
         ("PUT", ["organizations", "*", "digests"]) => Do("digest.set"),
         ("DELETE", ["organizations", "*", "digests", "*"]) => Do("digest.deleted"),
@@ -270,6 +272,17 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         // that somebody is still there says nothing, and comes every few minutes
         ("POST", ["landscapes", "*", "work-sessions", "*", "beat"]) => Skip,
         ("POST", ["landscapes", "*", "briefing"]) => Look("landscape.read"),
+        // a cluster tells of itself every few minutes
+        ("PUT", ["landscapes", "*", "runs"]) => Look("runs.told"),
+        ("DELETE", ["landscapes", "*", "runs", "*"]) => Do("runs.forgotten"),
+        ("POST", ["landscapes", "*", "clusters"]) => Do("cluster.connected"),
+        ("PATCH", ["landscapes", "*", "clusters", "*"]) => Do("cluster.changed"),
+        ("DELETE", ["landscapes", "*", "clusters", "*"]) => Do("cluster.disconnected"),
+        ("POST", ["landscapes", "*", "clusters", "*", "ask"]) | ("POST", ["landscapes", "*", "dashboards", "*", "ask"]) => Skip,
+        ("PUT", ["landscapes", "*", "dashboards", "*", "tiles", "*", "secret"]) => Do("dashboard.secret-changed"),
+        ("PUT", ["landscapes", "*", "dashboards", "*"]) => Do("dashboard.changed"),
+        ("DELETE", ["landscapes", "*", "dashboards", "*"]) => Do("dashboard.deleted"),
+        ("POST", ["landscapes", "*", "web-page"]) => Look("technology.page-asked"),
         ("POST", ["landscapes", "*", "release-hooks"]) => Do("release-hook.created"),
         ("PATCH", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.changed"),
         ("DELETE", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.deleted"),
@@ -577,6 +590,7 @@ fn called(t: &Connection, organization: &str, part: &str, id: &str) -> Result<Op
         "invitations" => ("invitation", "SELECT email FROM invitations WHERE organization = ? AND id = ?"),
         "requests" => ("person", "SELECT u.name FROM join_requests j JOIN users u ON u.id = j.user WHERE j.organization = ? AND j.id = ?"),
         "releases" => ("release", "SELECT r.version FROM landscape_releases r JOIN landscapes l ON l.id = r.landscape WHERE l.organization = ? AND r.id = ?"),
+        "clusters" => ("cluster", "SELECT c.name FROM clusters c JOIN landscapes l ON l.id = c.landscape WHERE l.organization = ? AND c.id = ?"),
         "release-hooks" => ("webhook", "SELECT h.name FROM release_hooks h JOIN landscapes l ON l.id = h.landscape WHERE l.organization = ? AND h.id = ?"),
         "boards" => ("board", "SELECT name FROM boards WHERE organization = ? AND id = ?"),
         "links" => ("link", "SELECT k.name FROM links k JOIN landscapes l ON l.id = k.landscape WHERE l.organization = ? AND k.id = ?"),

@@ -1331,7 +1331,12 @@ impl Shown {
         Ok(out.join("&"))
     }
 
-    /// The name that this link has for a record, if it shows it. For tests.
+    /// A text from beside the model, as this link may have it.
+    pub fn note(&self, text: &str) -> serde_json::Value {
+        serde_json::json!(blocks(&shown_written::told(&self.model, &self.names, &|k, i| self.name_for(k, i).is_some(), None, text)))
+    }
+
+    /// The name that this link has for a record, if it shows it.
     pub fn name_for(&self, kind: Kind, id: &str) -> Option<String> {
         self.model.get(kind, id).filter(|_| kind != Kind::Object || self.projection.objects.iter().any(|o| o.id == self.names.record(id))).map(|_| self.names.record(id))
     }

@@ -138,7 +138,7 @@ fn what_makes_no_sense_is_refused() {
     let ok = json!({ "name": "x", "url": a.r.at("/"), "events": ["object"] });
     let with = |k: &str, v: Value| { let mut o = ok.clone(); o[k] = v; o };
     for bad in [
-        with("name", json!(" ")), with("events", json!([])), with("events", json!(["objects"])), with("events", json!(["object", "object.gone"])), with("events", json!(["comment"])),
+        with("name", json!(" ")), with("events", json!([])), with("events", json!(["objects"])), with("events", json!(["object", "object.gone"])), with("events", json!(["team"])), with("events", json!(["violation.changed"])), with("form", json!("slack")), with("form", json!("carrier-pigeon")),
         with("landscapes", json!([])), with("landscapes", json!(["nothing"])), with("active", json!(true)), with("secret", json!("mine")),
     ] {
         assert_eq!(a.k.send("POST", "/webhooks", Some(bad.clone())).status, 400, "{bad}");
@@ -795,9 +795,33 @@ fn there_is_an_example_of_each() {
     a.c.ann.send("POST", &format!("{at}/releases"), Some(json!({ "id": "new-release", "version": "4.2.0", "objects": ["shop"], "environment": "Live", "time": "2026-12-31T10:00:00Z", "commit": "9f2c1e7", "committed": "2026-12-31T08:00:00Z" }))).ok();
     a.c.ann.send("PATCH", &format!("{at}/releases/new-release"), Some(json!({ "status": "taken-back", "back": "2026-12-31T11:00:00Z" }))).ok();
     a.c.ann.send("DELETE", &format!("{at}/releases/new-release"), None).ok();
+    // one that's thought about isn't told until it's decided
+    let d = Decision { id: "new-decision".into(), number: 9, title: "Send parcels ourselves".into(), context: "It's cheaper".into(), ..Default::default() };
+    a.c.ann.open(&a.c.l).does(vec![put(Record::Decision(d.into()))]).ok();
+    a.c.ann.open(&a.c.l).does(vec![patch(Kind::Decision, "new-decision", json!({ "status": "rejected" }))]).ok();
+    a.c.ann.open(&a.c.l).does(vec![patch(Kind::Decision, "new-decision", json!({ "context": "It isn't cheaper after all" }))]).ok();
+    a.c.ann.open(&a.c.l).does(vec![Command::Delete { kind: Kind::Decision, id: "new-decision".into() }]).ok();
+    // what people say to each other only has where that is, unless somebody wants the words as well
+    let on = a.c.ann.open(&a.c.l).p.model.diagrams.keys().next().unwrap().clone();
+    for (id, task) in [("new-comment", false), ("new-task", true)] {
+        a.c.ben.send("POST", &format!("{at}/threads"), Some(json!({ "id": id, "anchor": { "diagram": on, "x": 1.0, "y": 2.0 }, "text": "Is that so?" }))).ok();
+        if task {
+            a.c.ann.send("PATCH", &format!("{at}/threads/{id}"), Some(json!({ "task": { "to": a.c.ben.id, "day": "2027-02-01" } }))).ok();
+        }
+        a.c.ann.send("PATCH", &format!("{at}/threads/{id}"), Some(json!({ "resolved": true }))).ok();
+        a.c.ann.send("DELETE", &format!("{at}/threads/{id}"), None).ok();
+    }
+    // a rule that's broken from one look to the next, and then kept again
+    a.c.s.s.look_at_rules().unwrap();
+    let l = a.c.ann.open(&a.c.l).p.model.landscape.id.clone();
+    let rule = json!({ "name": "Systems say where they are in the code", "why": "So that nobody has to ask", "severity": "medium", "check": { "kind": "has", "of": { "kinds": ["system"], "objects": ["shop"] }, "needs": ["place"] } });
+    a.c.ann.open(&a.c.l).does(vec![patch(Kind::Landscape, &l, json!({ "rules": { "new-violation": rule } }))]).ok();
+    a.c.s.s.look_at_rules().unwrap();
+    a.c.ann.open(&a.c.l).does(vec![patch(Kind::Landscape, &l, json!({ "rules": { "new-violation": null } }))]).ok();
+    a.c.s.s.look_at_rules().unwrap();
     let got = a.got();
     // what something needs is told before it
-    let model: Vec<&str> = kinds(&got).into_iter().filter(|k| !["proposal", "review", "release"].contains(&k.split('.').next().unwrap())).collect();
+    let model: Vec<&str> = kinds(&got).into_iter().filter(|k| !["proposal", "review", "release", "decision", "comment", "task", "violation"].contains(&k.split('.').next().unwrap())).collect();
     assert_eq!(model[..10], ["technology", "tag-group", "tag", "domain", "object", "object", "connection", "diagram-group", "diagram", "flow"].map(|f| format!("{f}.created")));
     let d = openapi();
     let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/events");
@@ -809,14 +833,17 @@ fn there_is_an_example_of_each() {
         for how in excalipanel_service::hooks::happens(f) {
             let kind = format!("{f}.{how}");
             let id = format!("new-{f}");
-            let mine: Vec<_> = got.iter().filter(|g| g.kind() == kind && g.json["data"]["id"] == json!(id)).collect();
-            // that it's ready is one, and that it's approved is another
-            assert_eq!(mine.len(), if kind == "proposal.changed" { 2 } else { 1 }, "{kind}");
+            // what breaks a rule has a name of its own
+            let mine: Vec<_> = got.iter().filter(|g| g.kind() == kind && (g.json["data"]["id"] == json!(id) || f == "violation" && g.json["data"]["record"]["rule"] == json!(id))).collect();
+            // that it's ready is one, and that it's approved is another. Several things can break one rule
+            assert!(if f == "violation" { !mine.is_empty() } else { mine.len() == if kind == "proposal.changed" { 2 } else { 1 } }, "{kind}: {}", mine.len());
             let mut v = mine[mine.len() - 1].json.clone();
             fits(&v, &d["webhooks"][f]["post"]["requestBody"]["content"]["application/json"]["schema"]);
             // what's another one each time
-            if v["data"]["record"]["user"].is_string() {
-                v["data"]["record"]["user"] = json!("person-2");
+            for k in ["user", "to"] {
+                if v["data"]["record"][k].is_string() && (k == "user" || f == "task") {
+                    v["data"]["record"][k] = json!("person-2");
+                }
             }
             for (k, x) in [("organization", "organization-1"), ("landscape", "landscape-1"), ("by", "person-1")] {
                 assert!(v["data"][k].is_string());

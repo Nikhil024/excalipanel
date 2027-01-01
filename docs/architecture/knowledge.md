@@ -75,6 +75,18 @@ products, as these have licences and trademark rules of their own. If you may us
 - It's kept in the project as a small PNG, so it needs neither the file nor a network. Nothing else of the file is kept
 - If the picture is ever missing, objects have the sign of their kind
 
+### From its web page
+
+At a technology with an address, **Fill in from kafka.apache.org…** asks that host for its page, and shows what it says about itself: a title, a description and a picture. Nothing is taken over that isn't ticked. What somebody wrote already isn't ticked by itself.
+
+![What a page says](screenshots/921-what-a-page-says.png)
+
+- **The button says who's asked**, and nobody else is. If the page leads to another host, that's told and not followed. A picture that's at another host is only asked for with a button of its own, which says which one
+- Only the page's own tags are read: `title`, `description`, `og:…` and `twitter:…`, and the icons that it names. They're text here, whatever is in them
+- A picture is treated like one from a file: up to 4 MB and 4096 dots, made into a small PNG with nothing else in it, and kept in the project
+- Only computers on the internet are asked, and not those of your own network. A page can have 1 MB
+- On a shared landscape the server asks, up to 20 pages a minute for each person, for those who may change it. A browser without a server can't ask
+
 **Replace everywhere with** has all that use one technology use another, in one step. Deleting one tells first what has it.
 How much one is used is counted in objects and connections, however many diagrams they're on.
 

@@ -1,0 +1,25 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "a35f216b27fb1d4eced58cfd7ea3faef",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "id": "a35f216b27fb1d4eced58cfd7ea3faef",
+      "name": "Systems say where they are in the code",
+      "objects": [
+        {
+          "id": "shop",
+          "name": "Shop"
+        }
+      ],
+      "rule": "new-violation",
+      "severity": "medium",
+      "text": "“Shop” doesn't say where it is in the code",
+      "why": "So that nobody has to ask"
+    },
+    "revision": 30
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "violation.created"
+}

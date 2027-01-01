@@ -309,7 +309,7 @@ impl Service {
             return Err(Error::Conflict("The landscape was changed since you looked.".into()));
         }
         let name = named(&name.map_or_else(|| format!("{} copy", p.model.landscape.name), Into::into))?;
-        let p = Project { versions: vec![], drafts: vec![], journal: vec![], releases: vec![], memories: vec![], ..p };
+        let p = Project { versions: vec![], drafts: vec![], journal: vec![], releases: vec![], memories: vec![], looks: vec![], dashboards: vec![], ..p };
         let p = with_images(&self.store, landscape, p)?;
         let (_, ids) = copied_into(&Model::default(), &p.model, &mut ids_for(request));
         let mut copy = p.duplicate(&name, &mut ids_for(request), self.now());

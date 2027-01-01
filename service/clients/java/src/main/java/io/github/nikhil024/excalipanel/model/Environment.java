@@ -62,6 +62,16 @@ public final class Environment extends Thing {
         return this;
     }
 
+    /** What people said about what runs there, by `namespace/kind/name`. */
+    public Map<String, RunningTie> ties() {
+        return readMap("ties", RunningTie.class);
+    }
+
+    public Environment ties(Map<String, RunningTie> value) {
+        put("ties", value);
+        return this;
+    }
+
     public Long updated() {
         return read("updated", Long.class);
     }

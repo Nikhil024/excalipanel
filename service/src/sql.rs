@@ -265,6 +265,7 @@ macro_rules! kinds {
 
 kinds! {
     str: |s| ValueRef::Text(s.as_bytes()), String: |s| ValueRef::Text(s.as_bytes()), [u8]: |b| ValueRef::Blob(b), Vec<u8>: |b| ValueRef::Blob(b), bool: |b| ValueRef::Integer((*b).into()),
+    f64: |n| ValueRef::Real(*n),
     i64: |n| ValueRef::Integer(*n), u8: |n| ValueRef::Integer((*n).into()), i32: |n| ValueRef::Integer((*n).into()), u32: |n| ValueRef::Integer((*n).into()), u16: |n| ValueRef::Integer((*n).into()), Value: |v| v.into(),
 }
 

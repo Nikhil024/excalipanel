@@ -3,7 +3,7 @@
 Everything that the server writes can be encrypted: the database with all that's in it, what SQLite writes next to it, and each backup. It's off unless you turn it on. Then nobody can
 read a disk, a copy or a backup without the key, **and nobody can ever do that again if the key is lost**.
 
-**That's so for the file that a server has by itself.** With [the data in Postgres](postgres.md#whats-different) only backups and what secrets of webhooks are made of are encrypted by this. Who can read the rest is up to whoever runs that.
+**That's so for the file that a server has by itself.** With [the data in Postgres](postgres.md#whats-different) only backups and what secrets of webhooks are made of are encrypted by this. Addresses of channels, and tokens for clusters and dashboards, are encrypted in there as well, with a key of their own in `webhooks.key`. Who can read the rest is up to whoever runs that.
 
 It protects what's written. Whoever is at the running server as its administrator can read what it has in memory, and what's sent is protected by HTTPS, not by this.
 

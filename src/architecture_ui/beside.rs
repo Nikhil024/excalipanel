@@ -31,9 +31,11 @@ pub(super) enum What {
     ReleaseHooks,
     Memories,
     Work,
+    Runs,
+    Dashboards,
 }
 
-const ALL: [What; 8] = [What::Proposals, What::Follows, What::Releases, What::Work, What::Memories, What::Digests, What::Mails, What::ReleaseHooks];
+const ALL: [What; 10] = [What::Proposals, What::Follows, What::Releases, What::Runs, What::Dashboards, What::Work, What::Memories, What::Digests, What::Mails, What::ReleaseHooks];
 
 /// What's done with an answer besides asking again for what it changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,6 +44,8 @@ pub(super) enum Then {
     Again(What),
     /// The dialog that waits for it takes it.
     Dialog,
+    /// What was kept of a dashboard is for the page that has it.
+    Board,
     /// Something that was said about this proposal is on its way no more.
     Said(Id),
     Nothing,
@@ -66,6 +70,11 @@ pub struct Beside {
     pub(crate) work: Option<Arc<Vec<Work>>>,
     /// An older server has none of these, which is known once it was asked.
     pub(super) no_memories: bool,
+    /// What was found running, and the clusters that the server asks if whoever is here may know of them.
+    pub(super) looks: Option<Arc<Vec<crate::architecture::runs::Look>>>,
+    pub(super) clusters: Option<Vec<Value>>,
+    pub(super) dashboards: Option<Arc<super::dashboards::There>>,
+    pub(super) board_answer: Option<Result<Value, String>>,
     wants: Vec<What>,
     asked: Option<(What, Coming)>,
     doing: Vec<(Coming, Then)>,
@@ -128,6 +137,8 @@ impl Beside {
             }
             // what somebody may see of one isn't the same for everybody, so it's asked for
             "work" => self.want_again(What::Work),
+            "runs" => if self.looks.is_some() { self.want_again(What::Runs) },
+            "dashboards" => if let Some(d) = &mut self.dashboards && !Arc::make_mut(d).hear(v) { self.want_again(What::Dashboards) },
             _ => return false,
         }
         true
@@ -154,6 +165,14 @@ impl Beside {
             What::ReleaseHooks => self.hooks = v.as_array().cloned(),
             What::Memories => self.memories = Some(Arc::new(serde_json::from_value(v["memories"].clone()).unwrap_or_default())),
             What::Work => self.work = Some(Arc::new(serde_json::from_value(v["sessions"].clone()).unwrap_or_default())),
+            What::Runs => {
+                let l: Vec<crate::architecture::runs::Look> = serde_json::from_value(v["looks"].clone()).unwrap_or_default();
+                if self.looks.as_ref().is_none_or(|was| **was != l) {
+                    self.looks = Some(Arc::new(l));
+                }
+                self.clusters = v["clusters"].as_array().cloned();
+            }
+            What::Dashboards => self.dashboards = Some(Arc::new(super::dashboards::There::read(&v))),
         }
     }
 }
@@ -185,6 +204,7 @@ impl App {
                 (Err(TryRecvError::Empty), then) => left.push((r, then)),
                 (Ok(Ok(_)), Then::Again(w)) => b.want_again(w),
                 (Ok(Ok(v)), Then::Dialog) => b.answer = Some(Ok(v)),
+                (Ok(r), Then::Board) => b.board_answer = Some(r.map_err(|e| e.to_string())),
                 (Ok(Err(e)), Then::Dialog) => b.answer = Some(Err(e.to_string())),
                 (Ok(Ok(_)), Then::Said(d)) => {
                     b.said.push((d, Ok(())));
@@ -235,6 +255,12 @@ impl App {
                 if b.work.is_some() {
                     b.want(What::Work);
                 }
+                if b.looks.is_some() {
+                    b.want(What::Runs);
+                }
+                if b.dashboards.is_some() {
+                    b.want(What::Dashboards);
+                }
             }
         } else if b.there != Some(false) && b.asked.is_none() && b.again.is_none_or(|t| t < Instant::now()) {
             if b.there.is_none() {
@@ -251,6 +277,8 @@ impl App {
                     What::Releases => format!("/landscapes/{l}/releases"),
                     What::Follows => format!("/landscapes/{l}/follows"),
                     What::ReleaseHooks => format!("/landscapes/{l}/release-hooks"),
+                    What::Runs => format!("/landscapes/{l}/runs"),
+                    What::Dashboards => format!("/landscapes/{l}/dashboards"),
                     What::Digests => format!("/organizations/{o}/digests"),
                     What::Mails => "/me".into(),
                     What::Memories => format!("/landscapes/{l}/memories"),
@@ -285,6 +313,7 @@ impl App {
             let why = crate::lang::t("arch.needs_connection", "That needs a connection to the server").to_string();
             match then {
                 Then::Said(d) => return x.beside.said.push((d, Err(why))),
+                Then::Board => return x.beside.board_answer = Some(Err(why)),
                 _ => x.beside.answer = Some(Err(why)),
             }
             if then != Then::Dialog {
@@ -292,7 +321,7 @@ impl App {
             }
             return;
         }
-        if !matches!(then, Then::Said(_)) {
+        if !matches!(then, Then::Said(_) | Then::Board) {
             x.beside.answer = None;
         }
         x.beside.doing.push((asking(ctx, move || async move { a.ask(method, &path, (method != "DELETE").then_some(&body)).await }), then));

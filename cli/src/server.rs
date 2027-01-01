@@ -151,6 +151,11 @@ impl Server {
         Ok(j)
     }
 
+    /// Tells what runs somewhere. The same again changes nothing, so it can be tried again.
+    pub fn tell_runs(&self, v: &Value) -> Result<Value> {
+        Ok(self.ask("PUT", "/runs", Some(("application/json", v.to_string().as_bytes())), &[])?.json())
+    }
+
     /// All of the landscape, or a proposal in it as if it were how things are.
     pub fn project(&self, draft: Option<&str>) -> Result<Project> {
         let body = json!({ "format": "excalipanel" }).to_string();

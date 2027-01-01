@@ -17,7 +17,9 @@
     "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" } },
     "schedule": { "$ref": "#/$defs/schedule" },
     "releases": { "type": "array", "items": { "$ref": "#/$defs/release" }, "description": "Up to 2000. On a server they're beside the landscape, and not in here." },
-    "memories": { "type": "array", "items": { "$ref": "#/$defs/memory" }, "description": "What people and programs noted, up to 2000. On a server they're beside the landscape, and not in here." }
+    "memories": { "type": "array", "items": { "$ref": "#/$defs/memory" }, "description": "What people and programs noted, up to 2000. On a server they're beside the landscape, and not in here." },
+    "looks": { "type": "array", "items": { "$ref": "#/$defs/look" }, "description": "What was found running the last time, up to 30. On a server they're beside the landscape, and not in here." },
+    "dashboards": { "type": "array", "items": { "$ref": "#/$defs/dashboard" }, "description": "Up to 30. On a server they're beside the landscape, and not in here." }
   },
   "$defs": {
     "id": { "type": "string", "minLength": 1 },
@@ -439,8 +441,17 @@
         "description": { "$ref": "#/$defs/markdown" },
         "color": { "type": "string" },
         "order": { "type": "number" },
+        "ties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/tie" }, "description": "What people said about what runs there, by `namespace/kind/name`, all in small letters but for the name." },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "tie": {
+      "description": "What something that runs is, or why it's left out. One of the two.",
+      "type": "object",
+      "properties": {
+        "of": { "$ref": "#/$defs/id", "description": "A system, an app, a store, or infrastructure of this environment." },
+        "left": { "type": "string" }
       }
     },
     "decision": {
@@ -678,6 +689,65 @@
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "description": "What it was called then." }
+      }
+    },
+    "look": {
+      "description": "What was found at one look at a cluster. Only names, images and counts.",
+      "type": "object",
+      "required": ["id", "environment", "cluster", "time", "things"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "environment": { "$ref": "#/$defs/id" },
+        "cluster": { "type": "string", "description": "What it's called here. There's one of each name in an environment." },
+        "by": { "enum": ["file", "manifests", "kubectl", "server", "told"], "default": "file" },
+        "time": { "$ref": "#/$defs/time" },
+        "things": { "type": "array", "items": { "$ref": "#/$defs/thing" } },
+        "more": { "type": "boolean", "default": false, "description": "There was more than is kept." }
+      }
+    },
+    "thing": {
+      "type": "object",
+      "required": ["kind", "name"],
+      "properties": {
+        "kind": { "enum": ["deployment", "stateful-set", "daemon-set", "cron-job", "service", "ingress"] },
+        "namespace": { "type": "string" },
+        "name": { "type": "string" },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "wanted": { "type": "integer", "minimum": 0 },
+        "ready": { "type": "integer", "minimum": 0, "description": "Not there if it isn't known." },
+        "off": { "type": "boolean", "default": false },
+        "leads": { "type": "array", "items": { "type": "string" }, "description": "What a service or an ingress leads to, as `namespace/kind/name`." },
+        "at": { "type": "array", "items": { "type": "string" }, "description": "The hosts of an ingress, or the ports of a service." }
+      }
+    },
+    "dashboard": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "tiles": { "type": "array", "items": { "$ref": "#/$defs/tile" }, "description": "Up to 40. None lies over another one." },
+        "inLinks": { "type": "boolean", "default": false, "description": "Links for others have it too." },
+        "order": { "type": "number" },
+        "created": { "$ref": "#/$defs/time" },
+        "updated": { "$ref": "#/$defs/time" }
+      }
+    },
+    "tile": {
+      "type": "object",
+      "required": ["id", "source", "x", "y", "w", "h"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string" },
+        "source": { "type": "object", "required": ["kind"], "description": "What it tells about: `own` has `measure`, and maybe `domain`, `environment` and `weeks`; `note` has `text`; `prometheus` has `address`, `query` and maybe `hours`; `json` has `address` and `path`. A kind that an app doesn't know is kept as it is. There's never a secret in it.", "additionalProperties": true },
+        "show": { "enum": ["number", "line", "list", "status"], "default": "number" },
+        "x": { "type": "integer", "minimum": 0, "description": "In columns from the left. There are 12." },
+        "y": { "type": "integer", "minimum": 0 },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 },
+        "unit": { "type": "string" },
+        "look": { "type": "number" },
+        "bad": { "type": "number" }
       }
     },
     "version": {

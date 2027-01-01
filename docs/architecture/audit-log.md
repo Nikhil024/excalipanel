@@ -18,7 +18,9 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | `link` | `created`, `changed`, `revoked`, `address-changed`, `unlocked` with a password, `opened` |
 | `member`, `invitation`, `request`, `people` | `joined`, `changed` with what it was before, `removed`; `sent`, `accepted`, `withdrawn`; `made`, `settled`, `withdrawn`; `read` |
 | `organization`, `team`, `domain`, `technology` | What was made, changed and deleted, and `organization.searched` |
-| `key`, `assistant`, `webhook` | `created`, `changed`, `revoked`, `allowed`, `secret-changed`, `resent` |
+| `key`, `assistant`, `webhook` | `created`, `changed`, `revoked`, `allowed`, `secret-changed`, `resent`, `tested` |
+| `runs`, `cluster` | `told`, `forgotten`; `connected`, `changed`, `disconnected`, without the token |
+| `dashboard`, `technology.page-asked` | `changed`, `deleted`, `secret-changed`; that a page was asked for a technology |
 | `sso` | `prepared`, `tried`, `used`, `changed`, `certificates-changed`, `requirement-lifted` and the like |
 | `doors`, `bills` | Names and rules of [access](access.md), and what's done about [plans](operating.md#being-paid-for-it) |
 | `comment` | `added`, `changed`, `deleted`, without what was said |
