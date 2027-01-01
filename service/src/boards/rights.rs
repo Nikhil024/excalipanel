@@ -10,7 +10,7 @@ use crate::sql::{Connection, OptionalExtension, Row};
 use crate::team_access::Reason;
 use excalidraw_rs::architecture::Id;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A board without what's drawn on it.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,12 +44,14 @@ pub(super) fn row(r: &Row) -> rusqlite::Result<Board> {
 pub struct Seen {
     pub board: Board,
     pub who: Caller,
+    /// Whether they made it, or an assistant of theirs did.
+    pub made: bool,
 }
 
 impl Seen {
     /// Who decides whom it's for, and whether it's there at all: whoever made it, as long as they may change it, and admins.
     pub fn manages(&self) -> bool {
-        self.who.role == Role::Admin || self.board.made_by == self.who.user && self.who.access == Access::Edit
+        self.who.role == Role::Admin || self.made && self.who.access == Access::Edit
     }
 
     pub fn check(&self, r: Right) -> Result<()> {
@@ -71,6 +73,8 @@ pub(super) struct Rights<'a> {
     person: Option<(String, Role, Access)>,
     own: BTreeMap<Id, Access>,
     teams: BTreeMap<Id, Access>,
+    /// What acts for them.
+    assistants: BTreeSet<Id>,
     /// What they have for landscapes, which is the same for all boards in one.
     landscapes: RefCell<BTreeMap<Id, Access>>,
 }
@@ -96,7 +100,13 @@ impl<'a> Rights<'a> {
         } else {
             Default::default()
         };
-        Ok(Rights { db, user, person, own, teams, landscapes: RefCell::default() })
+        let mut q = db.prepare_cached("SELECT id FROM keys WHERE person = ? AND organization = ?")?;
+        let assistants = q.query_map([user, organization], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(Rights { db, user, person, own, teams, assistants, landscapes: RefCell::default() })
+    }
+
+    pub fn made(&self, b: &Board) -> bool {
+        b.made_by == self.user || self.assistants.contains(&b.made_by)
     }
 
     fn landscape(&self, l: &str) -> Result<Access> {
@@ -148,7 +158,8 @@ pub(super) fn known(db: &Connection, board: &str) -> Result<Board> {
 /// A board for somebody, if they may do this with it.
 pub fn seen(db: &Connection, board: &str, user: &str, right: Right) -> Result<Seen> {
     let b = known(db, board)?;
-    let s = Seen { who: Rights::new(db, &b.organization, user, Some(board))?.of(&b)?, board: b };
+    let rights = Rights::new(db, &b.organization, user, Some(board))?;
+    let s = Seen { who: rights.of(&b)?, made: rights.made(&b), board: b };
     request::note(|n| {
         n.organization = Some(s.board.organization.clone());
         n.landscape = s.board.landscape.clone();

@@ -134,7 +134,7 @@ module.exports = ({ scenario, api, control, shot, input, assert, pause }) => {
     await c.click('Put an object of a landscape on it…');
     await c.write('Part of its name', 'shop');
     // other landscapes of this test have one as well, further down than what's seen of the list
-    await c.click('Shop, Checkout example', { high: true });
+    await c.click('Shop, Checkout example', { high: true, bottom: 620 });
     await c.quiet();
     await c.says('Go to it');
     assert((await drawn(b)).some((e) => e.customData?.excalipanelObject?.object === 'shop'));
@@ -235,7 +235,13 @@ module.exports = ({ scenario, api, control, shot, input, assert, pause }) => {
     // one that lets no page ask it: that's said, and it never gets the question
     await c.press('Escape');
     await settings();
+    await c.says('Here, and remembered by this browser');
     await c.write('Address', shy.at);
+    // the key was for the other one, so it's forgotten
+    assert(!(await c.p.evaluate(() => JSON.stringify(localStorage))).includes(KEY));
+    await c.write('API key', KEY);
+    await c.click('Use it');
+    await c.click('Have this browser remember the key');
     await c.click('Let it ask this service');
     await c.says('Load the page again, so that your browser knows.');
     await again();

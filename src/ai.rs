@@ -120,7 +120,11 @@ impl Settings {
     }
 
     pub fn address(&self) -> &str {
-        match self.service {
+        self.address_of(self.service)
+    }
+
+    pub(crate) fn address_of(&self, s: Service) -> &str {
+        match s {
             Service::Compatible if !self.address.is_empty() => &self.address,
             s => s.address(),
         }
@@ -129,6 +133,13 @@ impl Settings {
     pub fn set_address(&mut self, address: &str) {
         // with what's at its end, as it may still be being typed
         self.address = address.trim().into();
+    }
+
+    /// The same in a page. What was typed as a key was for the service at the address before, so it doesn't go to another one. Gives whether it's gone.
+    pub(crate) fn move_to(&mut self, address: &str) -> bool {
+        let was = origin(self.address());
+        self.set_address(address);
+        was != origin(self.address()) && self.here.remove(&self.service).is_some()
     }
 
     /// Whether enough is filled in to ask for a diagram.
@@ -726,6 +737,16 @@ mod tests {
             assert_eq!(origin(bad), None, "{bad}");
         }
         assert!(Service::ALL.into_iter().all(|s| origin(s.address()).is_some()));
+    }
+
+    /// A key that somebody gave a page for one service isn't sent to another one.
+    #[test]
+    fn a_key_stays_with_its_address() {
+        let mut s = Settings { service: Service::Compatible, address: "https://a.example.com/v1".into(), ..Default::default() };
+        s.here.insert(Service::Compatible, "k".into());
+        assert!(!s.move_to("https://a.example.com/v2") && s.has_key());
+        assert!(s.move_to("https://a.example.co") && !s.has_key());
+        assert!(!s.move_to("https://a.example.com/v1") && !s.has_key());
     }
 
     #[test]

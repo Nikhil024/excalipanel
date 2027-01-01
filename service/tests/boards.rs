@@ -214,6 +214,8 @@ fn what_cant_be_an_element_isnt_taken() {
     let bad: Vec<Value> = vec![
         of(&|e| e["id"] = json!("../x")), of(&|e| e["id"] = json!("")), of(&|e| e["id"] = json!(7)), of(&|e| e["x"] = json!("no")), of(&|e| e["x"] = json!(1e300)), of(&|e| *e = json!(5)), of(&|e| *e = json!({})),
         of(&|e| e["isDeleted"] = json!(true)), of(&|e| e["customData"] = json!({ "x": "y".repeat(600 << 10) })), of(&|e| (e["type"], e["points"]) = (json!("line"), json!([]))),
+        // nobody could count further, and no copy of the board could be read again
+        of(&|e| e["version"] = json!(i64::MAX)), of(&|e| e["version"] = json!(-1)), of(&|e| e["customData"] = (0..60).fold(json!(1), |v, _| json!([v]))),
         json!({ "id": "../x", "base": 1, "elements": [] }), json!({ "id": new_id(), "base": 1, "elements": [], "gone": ["a b"] }), json!({ "id": new_id(), "base": 1, "elements": [], "paper": "url(https://x)" }),
     ];
     for v in bad {
@@ -430,6 +432,69 @@ fn files_copies_and_what_was_deleted() {
     assert_eq!(ann.send("DELETE", &c.at(""), None).status, 204);
 }
 
+/// An image takes room for as long as something shows it, and a while after it was sent.
+#[test]
+fn images_that_nothing_shows_are_gone() {
+    let c = company("board-images");
+    let b = c.ben.board(&c.o, json!({}));
+    let there = |b: &str, i: &str| c.s.user("Ben").get(&format!("/boards/{b}/images/{i}")).status;
+    let show = |id: &str| {
+        let mut e = shape(0.0);
+        (e.kind, e.file_id) = (Kind::Image, Some(id.into()));
+        e
+    };
+    let (kept, gone, waits) = (new_id(), new_id(), new_id());
+    for i in [&kept, &gone] {
+        assert_eq!(c.ben.put_picture(&b, i, "image/png", &picture()).status, 204);
+    }
+    let (one, two) = (show(&kept), show(&gone));
+    c.ben.draw(&b, change(1, &[&one, &two])).ok();
+    let copy = c.ben.board(&c.o, json!({ "from": b, "name": "Copy" }));
+    c.ben.draw(&b, json!({ "id": new_id(), "base": 2, "elements": [], "gone": [two.id] })).ok();
+    c.s.pass(2 * 3_600_000);
+    c.s.user("Ben").put_picture(&b, &waits, "image/png", &picture());
+    c.s.s.forget_boards().unwrap();
+    assert_eq!([&kept, &gone, &waits].map(|i| there(&b, i)), [200, 404, 200]);
+    assert_eq!([&kept, &gone].map(|i| there(&copy, i)), [200, 200]);
+    // a board that's full has room again as soon as some were taken away
+    c.s.s.store.db().execute("INSERT INTO board_images (board, id, mime, print, sent, bytes) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 298) SELECT ?, 'x' || i, 'image/png', 'x', 0, ? FROM n", excalipanel_service::sql::params![b, picture()]).unwrap();
+    assert_eq!(c.s.user("Ben").put_picture(&b, &new_id(), "image/png", &picture()).status, 204);
+    assert_eq!((there(&b, "x1"), there(&b, &kept)), (404, 200));
+}
+
+/// What's drawn for others takes only so long, whatever somebody put onto a board.
+#[test]
+fn pictures_have_an_end() {
+    let c = company("board-huge");
+    c.ann.send("PATCH", &c.at(""), Some(json!({ "settings": { "links": true } }))).ok();
+    let huge = |i: usize| {
+        let mut e = shape(i as f64);
+        (e.width, e.height, e.background_color, e.fill_style) = (9e6, 9e6, "#ff0000".into(), "cross-hatch".into());
+        e
+    };
+    let mut frame = shape(0.0);
+    (frame.kind, frame.name) = (Kind::Frame, Some("word ".repeat(40_000)));
+    for all in [(0..1000).map(huge).collect::<Vec<_>>(), vec![frame], vec![text(&"word ".repeat(40_000))]] {
+        let b = c.ann.board(&c.o, json!({}));
+        c.ann.draw(&b, change(1, &all.iter().collect::<Vec<_>>())).ok();
+        let began = Instant::now();
+        assert_eq!(c.ann.get(&format!("/boards/{b}/picture")).status, 200);
+        let address = c.ann.send("POST", &format!("/boards/{b}/links"), Some(json!({}))).ok()["address"].as_str().unwrap().to_string();
+        let p = http("GET", &format!("{address}/picture"), &[], None);
+        assert!(p.status == 409 && p.text.contains("too much"), "{}", p.status);
+        assert!(began.elapsed() < Duration::from_secs(20), "{:?}", began.elapsed());
+    }
+    // the same image again and again is one
+    let b = c.ann.board(&c.o, json!({}));
+    let id = new_id();
+    c.ann.put_picture(&b, &id, "image/png", &picture());
+    let all: Vec<Element> = (0..50).map(|i| { let mut e = shape(i as f64 * 90.0); (e.kind, e.file_id) = (Kind::Image, Some(id.clone())); e }).collect();
+    c.ann.draw(&b, change(1, &all.iter().collect::<Vec<_>>())).ok();
+    let address = c.ann.send("POST", &format!("/boards/{b}/links"), Some(json!({}))).ok()["address"].as_str().unwrap().to_string();
+    let p = http("GET", &format!("{address}/picture"), &[], None).text;
+    assert_eq!(p.matches("<image").count().max(p.matches("<use").count()), 50);
+}
+
 #[test]
 fn objects_of_landscapes_on_a_board() {
     let c = company("board-objects");
@@ -568,6 +633,48 @@ fn keys_reach_boards_as_they_reach_landscapes() {
     assert_eq!(admin.send("DELETE", &format!("/boards/{within}"), None).status, 204);
     assert_eq!(all.get("/boards?folder=x&limit=1").ok()["items"], json!([]));
     assert_eq!(c.dan.program(&c.other, "Theirs", "admin", &[]).get(&format!("/boards/{beside}")).status, 404);
+    // one for some landscapes isn't for what only some people get to there, whatever its level
+    let shut = c.ann.board(&c.o, json!({ "name": "Shut", "landscape": c.l, "closed": true }));
+    let near = c.ann.program(&c.o, "Near", "admin", &[&c.l]);
+    assert_eq!((near.get(&format!("/boards/{shut}")).status, near.get(&format!("/landscapes/{}", c.l)).status, admin.get(&format!("/boards/{shut}")).status), (404, 200, 200));
+    // what nobody but admins could see after that isn't made by another key
+    let n = admin.get("/boards").ok()["items"].as_array().unwrap().len();
+    for p in [&all, &near] {
+        assert_eq!(p.send("POST", "/boards", Some(json!({ "name": "Mine", "closed": true, "landscape": c.l }))).status, 403);
+    }
+    assert_eq!(admin.get("/boards").ok()["items"].as_array().unwrap().len(), n);
+    assert_eq!(admin.send("POST", "/boards", Some(json!({ "name": "Theirs", "closed": true }))).status, 201);
+}
+
+/// What an assistant makes is of whoever let it in: they can see it, and decide about it.
+#[test]
+fn a_board_by_an_assistant() {
+    let c = company("board-assistant");
+    c.ann.send("PATCH", &c.at(""), Some(json!({ "settings": { "assistants": "write" } }))).ok();
+    c.s.join(&c.o, &c.eve, "editor", "none");
+    let (_, key) = c.s.s.add_assistant(&c.o, &c.eve.id, &serde_json::from_value(json!({ "name": "Helper", "level": "write" })).unwrap()).unwrap();
+    let helper = support::Program { id: String::new(), key, address: c.s.address.clone() };
+    for closed in [false, true] {
+        let made = helper.send("POST", "/boards", Some(json!({ "name": "Notes", "closed": closed })));
+        assert_eq!(made.status, 201, "{}", made.text);
+        let b = made.ok()["id"].as_str().unwrap().to_string();
+        let i = c.eve.get(&format!("/boards/{b}")).ok();
+        assert_eq!((&i["access"], &i["manages"]), (&json!("edit"), &json!(true)));
+        assert_eq!(c.ben.get(&format!("/boards/{b}")).status, if closed { 404 } else { 200 });
+        assert_eq!(c.eve.send("DELETE", &format!("/boards/{b}"), None).status, 204);
+    }
+}
+
+/// A board that went with its landscape keeps nobody from deleting the organization.
+#[test]
+fn boards_go_with_their_landscape() {
+    let c = company("board-gone-with-it");
+    c.ann.board(&c.o, json!({ "landscape": c.l }));
+    c.ann.send("DELETE", &format!("/landscapes/{}", c.l), None);
+    let a = c.ann.send("DELETE", &c.at(""), None);
+    assert_eq!(a.status, 204, "{}", a.text);
+    let left: i64 = c.s.s.store.db().query_row("SELECT count(*) FROM boards", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 0);
 }
 
 /// Whoever leaves has nothing on boards any more, what they drew and made stays under their name, and a change is in the log with who did it.

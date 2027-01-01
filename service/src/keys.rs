@@ -242,15 +242,15 @@ pub fn caller(db: &Connection, landscape: &str, id: &str) -> Result<Caller> {
     acting(db, k, id, organization, named, |p| crate::orgs::member(db, landscape, p))
 }
 
-/// The same for a board, which is in an organization or in one of its landscapes. One that's only for some people is for no key but those of admins,
-/// and for an assistant if it is for whoever let that in.
+/// The same for a board, which is in an organization or in one of its landscapes. One that's only for some people is for no key but those of admins
+/// for all landscapes, and for an assistant if it is for whoever let that in.
 pub(crate) fn caller_of_board(db: &Connection, organization: Id, landscape: Option<&str>, closed: bool, id: &str, person: impl FnOnce(&str) -> Result<Caller>) -> Result<Caller> {
     let k = standing(db, id)?.ok_or(Error::NotFound)?;
     let named = match landscape {
         Some(l) => db.prepare_cached("SELECT EXISTS (SELECT 1 FROM key_landscapes WHERE key = ? AND landscape = ?)")?.query_row([id, l], |r| r.get(0))?,
         None => false,
     };
-    if closed && k.person.is_none() && k.level != Level::Admin {
+    if closed && k.person.is_none() && !(k.level == Level::Admin && k.everywhere) {
         return Err(Error::NotFound);
     }
     acting(db, k, id, organization, named, person)

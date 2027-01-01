@@ -117,7 +117,16 @@ pub(super) fn image(db: &Connection, board: &str, id: &str) -> Result<Option<Fil
     Ok(found.optional()?.map(|(mime, bytes)| FileData { id: id.into(), ..FileData::from_bytes(&mime, &bytes) }))
 }
 
-pub(super) fn put_image(t: &Connection, board: &str, f: &FileData) -> Result<()> {
+/// An image that nothing shows any more is kept for this long after it was sent, as what shows it may still be on its way.
+const ON_ITS_WAY: i64 = 60 * 60 * 1000;
+
+/// Takes away images that nothing on a board shows any more, or on any board.
+pub(super) fn forget_images(t: &Connection, board: Option<&str>, now: i64) -> Result<usize> {
+    let q = "DELETE FROM board_images WHERE (?1 IS NULL OR board = ?1) AND sent < ?2 AND NOT EXISTS (SELECT 1 FROM board_elements e WHERE e.board = board_images.board AND e.image = board_images.id)";
+    Ok(t.execute(q, params![board, now - ON_ITS_WAY])?)
+}
+
+pub(super) fn put_image(t: &Connection, board: &str, f: &FileData, now: i64) -> Result<()> {
     let bytes = f.bytes().ok_or_else(|| Error::Bad("An image can't be read.".into()))?;
     if !f.mime_type.starts_with("image/") || bytes.is_empty() || bytes.len() > 20 << 20 {
         return Err(Error::Bad("This isn't an image, or it's too large.".into()));
@@ -126,14 +135,20 @@ pub(super) fn put_image(t: &Connection, board: &str, f: &FileData) -> Result<()>
     let known: Option<String> = t.query_row("SELECT print FROM board_images WHERE board = ? AND id = ?", params![board, f.id], |r| r.get(0)).optional()?;
     match known {
         Some(k) if k != print => return Err(Error::Conflict("There's another image with the same id.".into())),
-        Some(_) => return Ok(()),
+        Some(_) => {
+            t.execute("UPDATE board_images SET sent = ? WHERE board = ? AND id = ?", params![now, board, f.id])?;
+            return Ok(());
+        }
         None => {}
     }
-    let (n, size): (i64, i64) = t.query_row("SELECT count(*), COALESCE(sum(length(bytes)), 0) FROM board_images WHERE board = ?", [board], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    if n >= MOST_IMAGES || size + bytes.len() as i64 > MOST_PIXELS {
+    let has_room = || -> Result<bool> {
+        let (n, size): (i64, i64) = t.query_row("SELECT count(*), COALESCE(sum(length(bytes)), 0) FROM board_images WHERE board = ?", [board], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(n < MOST_IMAGES && size + bytes.len() as i64 <= MOST_PIXELS)
+    };
+    if !has_room()? && (forget_images(t, Some(board), now)? == 0 || !has_room()?) {
         return Err(Error::Conflict("There's no more room for images on this board.".into()));
     }
-    t.execute("INSERT INTO board_images (board, id, mime, print, bytes) VALUES (?, ?, ?, ?, ?)", params![board, f.id, f.mime_type, print, bytes])?;
+    t.execute("INSERT INTO board_images (board, id, mime, print, sent, bytes) VALUES (?, ?, ?, ?, ?, ?)", params![board, f.id, f.mime_type, print, now, bytes])?;
     Ok(())
 }
 
@@ -210,9 +225,9 @@ impl Service {
                 }
                 // of what's taken away only that is known, and not what it was
                 t.execute(
-                    "INSERT INTO board_elements (board, id, seq, size, element) VALUES (?, ?, ?, ?, ?)
-                        ON CONFLICT (board, id) DO UPDATE SET seq = excluded.seq, size = excluded.size, element = excluded.element",
-                    params![board, id, seq as i64, text.map_or(0, |t| t.len() as i64), text],
+                    "INSERT INTO board_elements (board, id, seq, size, image, element) VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT (board, id) DO UPDATE SET seq = excluded.seq, size = excluded.size, image = excluded.image, element = excluded.element",
+                    params![board, id, seq as i64, text.map_or(0, |t| t.len() as i64), e.as_ref().and_then(|e| e.1.as_deref()), text],
                 )?;
             }
             if let Some(p) = &c.paper {
@@ -238,7 +253,7 @@ impl Service {
     pub fn put_board_image(&self, board: &str, user: &str, f: &FileData) -> Result<()> {
         self.store.all(|t| {
             seen(t, board, user, Right::Change)?;
-            put_image(t, board, f)
+            put_image(t, board, f, self.now())
         })
     }
 }

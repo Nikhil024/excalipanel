@@ -94,7 +94,9 @@ impl Steps {
         for (id, (before, after)) in &s.parts {
             let (from, to) = if back { (after, before) } else { (before, after) };
             let is = here.get(id.as_str()).copied();
-            let mut e = joined(from.as_ref(), to.as_ref(), is);
+            // what somebody else took away meanwhile stays away, unless it's this that took it away before
+            let gone = is.is_none() && from.is_some();
+            let mut e = if gone { None } else { joined(from.as_ref(), to.as_ref(), is) };
             if let Some(x) = e.as_mut().filter(|x| is.is_none_or(|i| !Arc::ptr_eq(i, x))) {
                 // it counts as a change of its own, as others may have seen later ones
                 let most = [from.as_ref(), to.as_ref(), is].into_iter().flatten().map(|e| e.version).max().unwrap_or(0);

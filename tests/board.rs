@@ -365,6 +365,58 @@ fn undo_takes_back_only_ones_own() {
     }
 }
 
+/// What somebody else took away meanwhile doesn't come back because one takes back what one did with it before.
+#[test]
+fn undo_doesnt_bring_back_what_others_deleted() {
+    let (mut s, mut all) = two();
+    let mut e = all[0].ed.new_element(Kind::Text, [0.0, 0.0]);
+    (e.text, e.original_text) = (Some("Plan".into()), Some("Plan".into()));
+    let id = all[1].ed.add(e);
+    all[1].ed.commit();
+    settle(&mut s, &mut all);
+    all[0].ed.type_text(&id, "Plan B");
+    all[0].ed.commit();
+    settle(&mut s, &mut all);
+    all[1].ed.delete(&Ids::from([id.clone()]));
+    all[1].ed.commit();
+    settle(&mut s, &mut all);
+    for back in [true, false] {
+        if back { all[0].ed.undo() } else { all[0].ed.redo() }
+        settle(&mut s, &mut all);
+        assert!(all.iter().all(|p| p.ed.get(&id).is_none()), "{back}");
+    }
+    // what one deleted oneself does
+    all[1].ed.undo();
+    settle(&mut s, &mut all);
+    assert_eq!(all[0].ed.get(&id).unwrap().source_text(), "Plan B");
+}
+
+/// Two who begin to write in the same empty shape at once don't write on top of each other.
+#[test]
+fn two_texts_in_one_shape() {
+    let (mut s, mut all) = two();
+    let a = shape(&mut all[0].ed, Kind::Rectangle, 0.0);
+    all[0].ed.commit();
+    settle(&mut s, &mut all);
+    for (p, text) in all.iter_mut().zip(["Ann's", "Ben's"]) {
+        let t = p.ed.ensure_label(&a).unwrap();
+        p.ed.type_text(&t, text);
+        p.ed.commit();
+    }
+    settle(&mut s, &mut all);
+    for p in &all {
+        let texts: Vec<_> = p.ed.elements().iter().filter(|e| e.is_text()).collect();
+        let mut words: Vec<&str> = texts.iter().map(|t| t.source_text()).collect();
+        words.sort();
+        assert_eq!(words, ["Ann's", "Ben's"]);
+        let within: Vec<_> = texts.iter().filter(|t| t.container_id.as_deref() == Some(a.as_str())).collect();
+        assert_eq!(within.len(), 1);
+        let (one, two) = (excalidraw_rs::shape::scene_bounds(texts[0]), excalidraw_rs::shape::scene_bounds(texts[1]));
+        assert!(one.y2 <= two.y1 || two.y2 <= one.y1, "{one:?} {two:?}");
+        assert_eq!(p.ed.get(&a).unwrap().bound_elements.iter().flatten().filter(|b| b.kind == "text").count(), 1);
+    }
+}
+
 /// What somebody writes isn't on the board yet. What others do with the same text meanwhile is put together with it.
 #[test]
 fn while_a_text_is_written() {

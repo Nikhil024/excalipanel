@@ -72,12 +72,13 @@ async fn is_there(url: &str) -> bool {
     JsFuture::from(w.fetch_with_str_and_init(&format!("{at}/"), &o)).await.is_ok()
 }
 
-fn name(user: &str, s: Service) -> String {
+/// What a key is remembered under. Where a service can be anywhere that's in it, as somebody else in this browser can have chosen another one meanwhile.
+fn name(user: &str, s: Service, address: &str) -> String {
     let s = match s {
         Service::Claude => "claude",
         Service::OpenAi => "openai",
         Service::Gemini => "gemini",
-        Service::Compatible => "other",
+        Service::Compatible => &format!("other {}", crate::ai::origin(address).unwrap_or_default()),
     };
     format!("{user} {s}")
 }
@@ -86,7 +87,7 @@ impl App {
     /// The keys that this browser remembers for somebody.
     pub(super) fn known_keys(&mut self, a: &Account) {
         for s in Service::ALL {
-            if let Some(k) = js::key(&name(&a.user, s)) {
+            if let Some(k) = js::key(&name(&a.user, s, self.prefs.ai.address_of(s))) {
                 self.prefs.ai.here.insert(s, k);
             }
         }
@@ -98,13 +99,13 @@ impl App {
 
     /// Whether the browser remembers the key of the service that's chosen.
     pub(crate) fn remembers_key(&self) -> bool {
-        js::key(&name(&self.user_of_page(), self.prefs.ai.service)).is_some()
+        js::key(&name(&self.user_of_page(), self.prefs.ai.service, self.prefs.ai.address())).is_some()
     }
 
     /// Has the browser remember it, or forget it again.
     pub(crate) fn remember_key(&self, on: bool) {
         let key = self.prefs.ai.here.get(&self.prefs.ai.service).filter(|_| on);
-        js::keep_key(&name(&self.user_of_page(), self.prefs.ai.service), key.map_or("", |k| k));
+        js::keep_key(&name(&self.user_of_page(), self.prefs.ai.service, self.prefs.ai.address()), key.map_or("", |k| k));
     }
 
     /// The one address besides the server's that the browser lets this page ask, if there's one.

@@ -187,6 +187,11 @@ impl Mirror {
         self.after = self.after.max(seq);
     }
 
+    /// The images that the server has for certain, as something shows them there.
+    pub fn images(&self) -> HashSet<Id> {
+        self.known.values().filter_map(|e| e.file_id.clone()).collect()
+    }
+
     /// What was sent and may have been done without anybody hearing of it.
     pub fn asked(&self) -> Vec<Id> {
         self.sent.iter().map(|c| c.id.clone()).collect()
@@ -304,6 +309,10 @@ impl Mirror {
                     let_go(e, &taken);
                 }
             }
+            odd.extend(beside(all, |id| match theirs.get(id) {
+                Some(t) => t.is_some(),
+                None => known.contains_key(id),
+            }, theirs.values().flatten()));
         };
         let new_paper = paper.clone().filter(|p| *p != paper_was && mine_paper == paper_was);
         ed.take_in(&mut take, new_paper.as_deref());
@@ -317,6 +326,31 @@ impl Mirror {
         self.paper = paper.unwrap_or(paper_was);
         odd.into_iter().collect()
     }
+}
+
+/// Two can begin to write in the same empty shape at once. The text that the server had first stays in it, and the one that's only here goes below it
+/// instead of on top of the other. Gives the ids of those, as they have another width now.
+fn beside<'a>(all: &mut Snapshot, there: impl Fn(&str) -> bool, new: impl Iterator<Item = &'a Arc<Element>>) -> Vec<Id> {
+    let inside = |e: &Element| e.container_id.clone().filter(|_| e.is_text());
+    let filled: HashSet<Id> = new.filter_map(|e| inside(e)).collect();
+    if filled.is_empty() {
+        return vec![];
+    }
+    let mut out = vec![];
+    let moved: Vec<(usize, Id)> = all.iter().enumerate().filter(|(_, e)| !there(&e.id)).filter_map(|(i, e)| Some((i, inside(e).filter(|c| filled.contains(c))?))).collect();
+    for (i, c) in moved {
+        let Some(k) = all.iter().position(|e| e.id == c) else { continue };
+        let b = crate::shape::scene_bounds(&all[k]);
+        let t = Arc::make_mut(&mut all[i]);
+        (t.container_id, t.x, t.y) = (None, b.x1, b.y2 + 8.0);
+        t.touch();
+        let id = t.id.clone();
+        let shape = Arc::make_mut(&mut all[k]);
+        shape.remove_bound(&id);
+        shape.touch();
+        out.push(id);
+    }
+    out
 }
 
 /// Has an element not refer to what isn't there any more.
@@ -338,6 +372,19 @@ fn let_go(e: &mut Arc<Element>, gone: &HashSet<Id>) {
     e.touch();
 }
 
+/// An element with more in each other than this can't be, as a copy of a board has it in something more, which couldn't be read any more then.
+const DEEPEST: usize = 40;
+/// Nothing was changed more often than this. With a higher number nobody could say any more that they changed it after that.
+pub const OFTEN: i64 = 1 << 50;
+
+fn deep(v: &Value) -> usize {
+    match v {
+        Value::Array(l) => 1 + l.iter().map(deep).max().unwrap_or(0),
+        Value::Object(m) => 1 + m.values().map(deep).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
 /// Whether the server can take this as an element. What's in it is anybody's.
 pub fn checked(v: &Value, most: usize) -> Result<Element, &'static str> {
     let f = v.as_object().ok_or("An element isn't one.")?;
@@ -351,6 +398,12 @@ pub fn checked(v: &Value, most: usize) -> Result<Element, &'static str> {
     }
     if !e.points.iter().flatten().chain(&e.pressures).all(|n| n.is_finite()) || [e.x, e.y, e.width, e.height].iter().any(|n| n.abs() > 1e7) {
         return Err("An element is at a place that can't be.");
+    }
+    if !(0..=OFTEN).contains(&e.version) {
+        return Err("An element was changed more often than can be.");
+    }
+    if deep(v) > DEEPEST {
+        return Err("An element has too much in each other.");
     }
     if serde_json::to_string(v).map_or(usize::MAX, |s| s.len()) > most {
         return Err("An element is too large.");
