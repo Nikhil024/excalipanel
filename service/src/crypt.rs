@@ -38,6 +38,11 @@ impl DataKey {
         Some(DataKey(Zeroizing::new(b.try_into().ok()?)))
     }
 
+    /// One for something else, made from what's secret already.
+    pub(crate) fn of(secret: [u8; 32]) -> DataKey {
+        DataKey(Zeroizing::new(secret))
+    }
+
     /// As SQLCipher takes it: 32 bytes as they are, and no password to be made into some.
     pub(crate) fn pragma(&self) -> Zeroizing<String> {
         Zeroizing::new(format!("\"x'{}'\"", *Zeroizing::new(crate::hex(&self.0[..]))))

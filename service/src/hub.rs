@@ -67,6 +67,11 @@ impl Live {
         self.open.as_ref().unwrap_or(self.session.project())
     }
 
+    /// The number of the last change that's in it.
+    pub fn at(&self) -> u64 {
+        self.seq
+    }
+
     /// The same with what's only for one of them.
     pub fn project_for(&self, user: &str) -> Project {
         let p = self.session.project();

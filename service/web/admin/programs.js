@@ -1,7 +1,7 @@
 // The page for what other programs may do: keys, and how much they ask for. It's used by app.js, and uses what's in there.
 'use strict';
 
-const LEVELS = [['read', 'Reads'], ['write', 'Reads and changes'], ['admin', 'Also looks after people and landscapes'], ['report', 'Only tells of releases']];
+const LEVELS = [['read', 'Reads'], ['write', 'Reads and changes'], ['admin', 'Also looks after people and landscapes'], ['report', 'Only tells of releases and what runs']];
 
 /** Shows a secret once, to be copied before the dialog is closed. */
 function showOnce(title, secret, what) {
@@ -78,6 +78,13 @@ function usagePart({ days, limits }, keys) {
 const FAMILIES = {
   object: 'Objects', connection: 'Connections', domain: 'Domains', diagram: 'Diagrams', 'diagram-group': 'Groups of diagrams', flow: 'Flows', tag: 'Tags', 'tag-group': 'Groups of tags',
   technology: 'Technologies', version: 'Versions', proposal: 'Proposals', review: 'Reviews', release: 'Releases',
+  decision: 'Decisions', comment: 'Comments', task: 'Tasks', violation: 'Broken rules',
+};
+/** Who a webhook is for. The address of the last three is a secret. */
+const FORMS = { signed: 'A program', slack: 'A channel in Slack', teams: 'A channel in Teams', discord: 'A channel in Discord' };
+const WHERE = {
+  signed: 'It has to begin with https, and be reachable from the internet.', slack: 'The address of an incoming webhook, which begins with https:' + '//hooks.slack.com/services/.',
+  teams: 'The address that a workflow for webhooks shows once it’s saved. It’s at logic.azure.com or powerplatform.com.', discord: 'The address of a webhook from the settings of the channel, which begins with https:' + '//discord.com/api/webhooks/.',
 };
 const HOW = { created: 'new', changed: 'changed', deleted: 'deleted' };
 /** What's chosen of a kind if it isn't all of it, such as `object.created`. */
@@ -91,8 +98,15 @@ const SENT = { waiting: ['Waits', ''], delivered: ['Arrived', 'good'], failed: [
 function webhooksPart({ to, keysOn, landscapes, nameOf, webhooks, families, sent }) {
   /** Asks for all of a webhook. `w` is how it is, or nothing for a new one. */
   const edit = (w, done) => {
+    const form = pick(Object.entries(FORMS), w ? w.form : 'signed', { disabled: !!w });
     const name = h('input', { required: true, maxLength: 120, value: w ? w.name : '', placeholder: 'Such as Service catalog' });
-    const url = h('input', { required: true, type: 'url', maxLength: 2000, value: w ? w.url : '', placeholder: 'https:' + '//' });
+    const secret = w && w.form !== 'signed';
+    const url = h('input', { required: !secret, type: 'url', maxLength: 2000, value: w && !secret ? w.url : '', placeholder: secret ? w.url + '/…' : 'https:' + '//' });
+    const about = h('p', { class: 'weak' });
+    const texts = check('Also what people wrote in comments and tasks', !!(w && w.texts), 'Without it there’s only where that is. What’s only for some is never told.');
+    const tell = () => { about.textContent = secret ? 'It’s kept encrypted and not shown again. Leave it empty if it stays the same.' : WHERE[form.value]; };
+    form.onchange = tell;
+    tell();
     const kinds = families.map(f => {
       const some = w ? someOf(w, f) : [];
       const c = check(FAMILIES[f], w ? w.events.includes(f) || some.length > 0 : ['object', 'connection'].includes(f), some.length > 0 && `Only ${howOf(some)}`);
@@ -107,21 +121,26 @@ function webhooksPart({ to, keysOn, landscapes, nameOf, webhooks, families, sent
     where.onchange = fit;
     fit();
     ask(w ? `Change ${w.name}` : 'New webhook', [
-      field('What it’s for', name), field('Where it’s sent', url, 'It has to begin with https, and be reachable from the internet.'),
-      h('fieldset', {}, h('legend', {}, 'What it’s told of'), h('div', { class: 'choices' }, kinds)), field('In which landscapes', where), list,
+      field('What it’s for', name), field('Who it’s for', form), field('Where it’s sent', url), about,
+      h('fieldset', {}, h('legend', {}, 'What it’s told of'), h('div', { class: 'choices' }, kinds)), texts, field('In which landscapes', where), list,
       h('p', { class: 'weak' }, 'Whoever is there gets to know what these are called and what’s written about them.'),
     ], w ? 'Change it' : 'Make it', async () => {
       const [events, chosen] = [kinds.flatMap(k => k.read()), which.filter(c => c.input.checked).map(c => c.landscape)];
       if (!events.length) throw new Error('Choose what it’s told of.');
       if (where.value === 'some' && !chosen.length) throw new Error('Choose a landscape, or all of them.');
-      await done({ name: name.value, url: url.value, events, landscapes: where.value === 'all' ? null : chosen });
+      const v = { name: name.value, events, texts: texts.input.checked, landscapes: where.value === 'all' ? null : chosen };
+      if (!w) v.form = form.value;
+      if (url.value) v.url = url.value;
+      await done(v);
     });
   };
 
   const add = act('New webhook…', { disabled: !keysOn }, () => edit(null, async v => {
     const n = await api('POST', to + '/webhooks', v);
     await render();
-    setTimeout(() => showOnce(`${v.name} is ready`, n.secret, 'the secret'));
+    // nobody at the other end of a chat looks at a signature
+    if (v.form === 'signed') setTimeout(() => showOnce(`${v.name} is ready`, n.secret, 'the secret'));
+    else say(`${v.name} is ready. Send a test to see that it arrives`);
   }));
 
   const row = w => {
@@ -130,13 +149,17 @@ function webhooksPart({ to, keysOn, landscapes, nameOf, webhooks, families, sent
     const state = !w.active ? mark('Off', w.offWhy && 'bad') : w.failing ? mark('Failing', 'bad') : null;
     const told = !w.active ? w.offWhy && `The server turned it off, as ${OFF[w.offWhy]}.` : w.failing && `Nothing gets through, as ${WHY[w.why]}. The first time was ${within(when(w.failing))}. It’s tried again for hours, and then turned off.`;
     const times = [`Made by ${w.madeBy || 'somebody'} ${within(when(w.created))}`, w.worked ? `got through ${within(when(w.worked))}` : 'nothing got through yet', w.waiting > 0 && many(w.waiting, 'event') + ' to send', w.oldEnds > Date.now() && `signed with both secrets until ${day(w.oldEnds)}`].filter(Boolean).join(', ');
-    return h('li', {}, h('div', { class: 'what' }, h('span', {}, w.name), h('p', {}, h('code', {}, w.url)), h('p', { class: 'weak' }, `${eventsOf(w)} in ${w.landscapes ? w.landscapes.map(nameOf).join(', ') || 'no landscape any more' : 'all landscapes'}`),
+    return h('li', {}, h('div', { class: 'what' }, h('span', {}, w.name), h('p', {}, w.form === 'signed' ? h('code', {}, w.url) : [FORMS[w.form] + ', at ', h('code', {}, w.url + '/…')]), h('p', { class: 'weak' }, `${eventsOf(w)} in ${w.landscapes ? w.landscapes.map(nameOf).join(', ') || 'no landscape any more' : 'all landscapes'}`),
       h('p', { class: 'weak' }, times), told && h('p', { class: 'bad' }, told)), state,
     act(w.active ? 'Turn off' : 'Turn on', { 'aria-label': `Turn ${w.name} ${w.active ? 'off' : 'on'}` }, () => w.active
       ? ask(`Turn ${w.name} off?`, h('p', {}, 'What isn’t sent yet isn’t sent any more, and it’s never told what happens until it’s on again.'), 'Turn off', () => change({ active: false }))
       : change({ active: true })),
+    act('Send a test', { 'aria-label': `Send a test to ${w.name}`, disabled: !keysOn }, async () => {
+      const r = await api('POST', at + '/test');
+      say(r.arrived ? `The test arrived at ${w.name}` : `The test didn’t arrive, as ${WHY[r.why] || 'something went wrong'}${r.status ? ` (${r.status})` : ''}`);
+    }),
     act('Change…', { 'aria-label': `Change ${w.name}` }, () => edit(w, change)),
-    act('Change the secret…', { 'aria-label': `Change the secret of ${w.name}` }, () => {
+    w.form === 'signed' && act('Change the secret…', { 'aria-label': `Change the secret of ${w.name}` }, () => {
       const hours = pick([['0', 'Nothing is signed with it any more'], ['24', 'It’s also signed with it for another day'], ['168', 'It’s also signed with it for another week']], '24');
       ask(`Change the secret of ${w.name}?`, [h('p', {}, 'Whoever gets the events needs the new one to check them.'), field('What happens to the one before', hours)], 'Change it', async () => {
         const n = await api('POST', at + '/secret', { hours: Number(hours.value) });
@@ -148,7 +171,7 @@ function webhooksPart({ to, keysOn, landscapes, nameOf, webhooks, families, sent
   };
 
   return [
-    section('Webhooks', h('div', { class: 'head' }, h('p', { class: 'weak' }, 'With a webhook another program is told as soon as something is changed.'), add),
+    section('Webhooks', h('div', { class: 'head' }, h('p', { class: 'weak' }, 'With a webhook another program, or a channel in Slack, Teams or Discord, is told as soon as something is changed.'), add),
       !keysOn && h('p', { class: 'nothing' }, 'Nothing is sent, as other programs aren’t let in. That’s in the settings.'),
       webhooks.length === 0 ? nothing('No webhooks yet.') : h('ul', { class: 'list' }, webhooks.map(row))),
     webhooks.length > 0 && sentPart({ to, nameOf, webhooks, sent }),

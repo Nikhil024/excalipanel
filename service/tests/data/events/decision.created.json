@@ -1,0 +1,32 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-decision",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "context": "It's cheaper",
+      "created": 1798804800000,
+      "id": "new-decision",
+      "number": 9,
+      "status": "rejected",
+      "title": "Send parcels ourselves",
+      "transitions": [
+        {
+          "author": "Ann",
+          "status": "draft",
+          "time": 1798804800000
+        },
+        {
+          "author": "Ann",
+          "status": "rejected",
+          "time": 1798804800000
+        }
+      ],
+      "updated": 1798804800000
+    },
+    "revision": 27
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "decision.created"
+}

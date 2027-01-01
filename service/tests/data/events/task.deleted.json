@@ -1,0 +1,26 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-task",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "about": "Business",
+      "category": "comment",
+      "day": "2027-02-01",
+      "diagram": "business",
+      "done": true,
+      "id": "new-task",
+      "messages": 1,
+      "name": "Ben",
+      "object": null,
+      "proposal": null,
+      "resolved": true,
+      "to": "person-2",
+      "what": "deleted"
+    },
+    "revision": 29
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "task.deleted"
+}

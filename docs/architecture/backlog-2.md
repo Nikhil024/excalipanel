@@ -90,7 +90,7 @@ in `service/tests/gaps.rs`:
 | D08 | A memory at objects: what one has to know, with a map and a review | later |
 | D09 | Sessions of coding agents: who works on what, what they have to know, and what they left | later |
 | D10 | Boards that several people draw on, on the server | later |
-| D11 | Messages for Slack, Teams and Discord | later. Their own bots need accounts there |
+| D11 | [Messages for Slack, Teams and Discord](api-events.md#slack-teams-and-discord), more events, and a test for each webhook | done. They weren't tried at these services. Bots of their own need accounts there |
 | M01 | [A click while looking](motion.md#what-goes-through-something) lights up what goes through an object or a line, and a light runs along it, in the app and in links | done |
 
 **What's left of those that are done:** pins and the two numbers aren't in the API yet. The technologies of an organization have one address each, and only those of a landscape have three. Whether files from IcePanel's own

@@ -7,7 +7,9 @@ pub mod asked;
 pub mod assistants;
 pub mod audit;
 pub mod backups;
+pub mod broken;
 pub mod browser;
+pub mod chat;
 pub mod comments;
 pub mod config;
 pub mod copies;
@@ -43,6 +45,7 @@ pub mod releases;
 pub mod request;
 pub mod reviews;
 pub mod saml;
+pub mod secrets;
 pub mod shown;
 mod shown_written;
 pub mod sql;
@@ -169,6 +172,8 @@ impl Service {
         self.store.db().execute("DELETE FROM due WHERE done = 0", [])?;
         v1::jobs::after_restart(&self.store, self.now())?;
         self.note_version()?;
+        // what's told of a change is written where the settings aren't known
+        self.store.db().execute("INSERT INTO about (key, value) VALUES ('address', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [&self.config.address])?;
         self.look_at_plans()?;
         recap::begins(&self.store.db(), self.now())?;
         reviews::begins(&self.store)?;
