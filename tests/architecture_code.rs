@@ -183,7 +183,9 @@ fn places_are_kept_and_said() {
 
     // by hand, at the object itself, with names that go on from what's typed
     turn(&mut h, Page::Objects);
-    let id = object(&h, "Goods index").id.clone();
+    // one that runs somewhere has the same name, and no place of its own
+    let index = |h: &H| model(h).objects.values().find(|o| o.name == "Goods index" && o.of.is_none()).unwrap().clone();
+    let id = index(&h).id.clone();
     h.state_mut().show_row(Kind::Object, &id);
     h.run_steps(5);
     // as far down as it has to be, as more can stand below
@@ -207,7 +209,7 @@ fn places_are_kept_and_said() {
     h.run_steps(3);
     push(&mut h, "Save");
     h.run_steps(3);
-    assert_eq!(object(&h, "Goods index").places[0].path, "catalogue/src");
+    assert_eq!(index(&h).places[0].path, "catalogue/src");
     down(&mut h);
     // it leads nowhere out of the repository
     push(&mut h, "Say where it is");
