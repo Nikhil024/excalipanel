@@ -97,6 +97,8 @@ const fits = async (p) => assert(await p.evaluate(() => document.documentElement
   await w.getByRole('button', { name: 'Dark' }).click();
   await w.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   await w.getByRole('button', { name: 'All of it' }).click();
+  const edge = (id) => w.evaluate((i) => getComputedStyle(document.getElementById(i)).borderColor, id);
+  assert.notEqual(await edge('dark'), await edge('out'), 'it looks turned on');
   await shot(w, '882-by-link-in-the-dark');
   // and the link is taken back
   await p.goto(`${input.address}/boards/${input.board}`);
@@ -139,6 +141,11 @@ const fits = async (p) => assert(await p.evaluate(() => document.documentElement
   await s.waitForFunction(() => [...document.querySelectorAll('.board img')].some((i) => i.naturalWidth > 0));
   await fits(s);
   await shot(s, '895-small-and-dark');
+  // signing out forgets keys of AI services, also if the server doesn't answer
+  await s.evaluate(() => localStorage.setItem('excalipanel-key somebody claude', 'x'));
+  await s.route('**/api/sign-out', (r) => r.fulfill({ status: 503, json: { error: 'locked', message: 'Not now.' } }));
+  await s.getByRole('button', { name: 'Sign out' }).click();
+  await s.waitForFunction(() => !Object.keys(localStorage).some((k) => k.startsWith('excalipanel-key')));
 
   assert.deepEqual(wrong, []);
   await browser.close();

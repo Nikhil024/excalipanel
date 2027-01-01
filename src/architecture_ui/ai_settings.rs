@@ -184,7 +184,11 @@ impl App {
                 let e = ui.add(egui::TextEdit::singleline(&mut address).id_salt("address").desired_width(300.0));
                 e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("app.address", "Address")));
                 if e.changed() {
-                    self.prefs.ai.set_address(&address);
+                    #[cfg(target_arch = "wasm32")]
+                    if ai::origin(&address) != ai::origin(self.prefs.ai.address()) {
+                        self.remember_key(false);
+                    }
+                    self.prefs.ai.move_to(&address);
                     changed = true;
                 }
                 ui.end_row();
@@ -192,7 +196,11 @@ impl App {
             ui.label(t("app.key", "API key"));
             ui.horizontal(|ui| {
                 if self.prefs.ai.has_key() {
-                    ui.label(t("arch.key_here", "Here, as long as this page is open"));
+                    #[cfg(target_arch = "wasm32")]
+                    let kept = self.remembers_key();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let kept = false;
+                    ui.label(if kept { t("arch.key_kept", "Here, and remembered by this browser") } else { t("arch.key_here", "Here, as long as this page is open") });
                     if ui.button(t("buttons.remove", "Remove")).clicked() {
                         self.prefs.ai.set_key("");
                         #[cfg(target_arch = "wasm32")]

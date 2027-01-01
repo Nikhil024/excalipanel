@@ -246,7 +246,7 @@ function frame() {
   document.getElementById('top').replaceChildren(h('div', { class: 'bar' },
     h('a', { class: 'home', href: '/' }, h('img', { src: '/admin/icon.svg', alt: '' }), 'Excalipanel'),
     h('nav', { 'aria-label': 'You' }, about.operator && [link('/operations', 'This server'), link('/proposals', 'Proposed technologies')], link('/account', me.name || me.email),
-      act('Sign out', { class: 'plain' }, async () => { await api('POST', '/sign-out'); forgetKeys(); location.href = '/'; }))));
+      act('Sign out', { class: 'plain' }, async () => { forgetKeys(); await api('POST', '/sign-out'); location.href = '/'; }))));
 }
 
 function show(title, ...inside) {

@@ -74,6 +74,7 @@ picture is made smaller first, and loses all that's noted in it, such as where i
 - **The key is forgotten** once the page is closed or loaded again, unless you choose **Have this browser remember the key**. Then it's in that browser, for you and for this service only, and
   nowhere else. It isn't encrypted there: whoever can use your browser can read it, so don't do that on a computer that others use. Signing out on the pages of the server has it forgotten, and so does taking the
   tick away
+- **A key is for one address.** If you change the address of a service of your own to another server, the key is forgotten too
 - **Let it ask this service** has to be clicked once, and the page loaded again. Until then the browser refuses to let the page ask anything but its own server
 - **Some services don't let pages ask them.** That's for the service to decide (it's called CORS), and nothing here can change it. The page says so, and the key and the question don't get there. Use the
   app on a computer then. For a model on your own computer, its program has to be told to let this address ask it, such as with `OLLAMA_ORIGINS`
