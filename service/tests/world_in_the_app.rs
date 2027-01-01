@@ -168,6 +168,48 @@ fn dashboards_are_shared_in_the_app() {
     }
 }
 
+/// A token is for the address that the tile has by then, so the server has to have that first. Each landscape has its own changes on their way.
+#[test]
+fn a_token_goes_after_its_tile() {
+    let at = others();
+    let (s, [ann, ..], o, l) = example("app-tokens", &at, |_| {});
+    let other = ann.publish(&o, &excalidraw_rs::architecture_ui::TEMPLATES.iter().find(|t| t.key == "explore").unwrap().instantiate());
+    let t = json!({ "id": "t", "title": "Answers", "source": { "kind": "json", "address": format!("{at}/one"), "path": "a" }, "x": 0, "y": 0, "w": 4, "h": 2 });
+    ann.send("PUT", &format!("/landscapes/{l}/dashboards/ours"), Some(json!({ "dashboard": { "id": "ours", "name": "Ours", "order": -9.0, "tiles": [t] } }))).ok();
+    let mut a = at_a_computer(&s, "Ann", None);
+    ready(&mut a, &s, &l);
+    a.state_mut().turn_to(Page::Dashboards);
+    until(&mut a, "the dashboard", |h| h.query_by_label("Ours").is_some());
+    app::push(&mut a, "Ours");
+    app::push(&mut a, "Arrange");
+    a.run_steps(3);
+    for (i, server) in [at.clone(), "https://elsewhere.example.com".into(), at].into_iter().enumerate() {
+        app::push(&mut a, "Change Answers");
+        a.run_steps(10);
+        app::retype(&mut a, "Address", &format!("{server}/{i}"));
+        let field = a.query_all_by_role(Role::PasswordInput).next().unwrap().rect().center();
+        app::click(&mut a, field);
+        app::write(&mut a, "t0ken");
+        app::push(&mut a, "Save");
+        // somebody goes on to another page at once
+        a.state_mut().turn_to(Page::Objects);
+        until(&mut a, "the address and its token", |_| {
+            let k = ann.get(&format!("/landscapes/{l}/dashboards")).ok();
+            let b = k["dashboards"].as_array().unwrap().iter().find(|d| d["id"] == "ours").unwrap();
+            b["tiles"][0]["source"]["address"] == json!(format!("{server}/{i}")) && k["secrets"] == json!(["ours/t"])
+        });
+        a.state_mut().turn_to(Page::Dashboards);
+        a.run_steps(5);
+    }
+    // what's on its way for one landscape isn't shown in another, or sent there
+    app::push(&mut a, "Delete Answers");
+    ready(&mut a, &s, &other);
+    until(&mut a, "the other landscape", |h| h.state().shared().is_some_and(|x| x.landscape == other && x.link == excalidraw_rs::architecture_ui::sharing::Link::Online));
+    a.state_mut().turn_to(Page::Dashboards);
+    until(&mut a, "the dashboards there", |h| has(h, "At a glance"));
+    assert!(a.query_by_label("Ours").is_none());
+}
+
 /// G30: the server asks for the page, and what it says is only taken over once somebody says so.
 #[test]
 fn what_a_page_says_is_taken_over() {

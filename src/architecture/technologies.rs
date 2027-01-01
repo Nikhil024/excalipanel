@@ -174,19 +174,19 @@ pub fn picture(bytes: &[u8]) -> Result<FileData, BadPicture> {
     }
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(1000)]);
     let svg = head.trim_start_matches('\u{feff}').trim_start().starts_with('<') && head.contains("<svg");
-    let mime = if svg {
-        "image/svg+xml"
+    let p = if svg {
+        // twice as large as it's kept, so that it has smooth edges
+        std::rc::Rc::new(crate::raster::small_svg(bytes, PICTURE * 2).ok_or(BadPicture::Unreadable)?)
     } else {
         let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|_| BadPicture::Unreadable)?;
         let (w, h) = reader.into_dimensions().map_err(|_| BadPicture::Unreadable)?;
         if w.max(h) > LONGEST_SIDE {
             return Err(BadPicture::TooLarge);
         }
-        "image/png"
+        let raw = FileData::from_bytes("image/png", bytes);
+        let files = Files::from([(raw.id.clone(), Arc::new(raw.clone()))]);
+        Images::default().get(&raw.id, &files).ok_or(BadPicture::Unreadable)?
     };
-    let raw = FileData::from_bytes(mime, bytes);
-    let files = Files::from([(raw.id.clone(), Arc::new(raw.clone()))]);
-    let p = Images::default().get(&raw.id, &files).ok_or(BadPicture::Unreadable)?;
     let k = (PICTURE as f32 / p.width().max(p.height()) as f32).min(1.0);
     let side = |n: u32| ((n as f32 * k).round() as u32).max(1);
     let dots: Vec<u8> = p.pixels().iter().flat_map(|c| { let c = c.demultiply(); [c.red(), c.green(), c.blue(), c.alpha()] }).collect();

@@ -8491,7 +8491,7 @@
           },
           "texts": {
             "default": false,
-            "description": "Whether it also has what people wrote in comments and tasks, and for people also in reviews. Without it there's only where that is.",
+            "description": "Whether it also has what people wrote in comments and tasks, and for people also in reviews and about proposals. Without it there's only where that is.",
             "type": "boolean"
           },
           "url": {
@@ -15427,6 +15427,10 @@
           "text": {
             "type": "string"
           },
+          "what": {
+            "description": "`broken`, or with `.deleted` why it isn't told any more: `kept`, `left` as somebody said why it may be so, or `unchecked` as the rule is gone or off.",
+            "type": "string"
+          },
           "why": {
             "type": [
               "string",
@@ -15440,7 +15444,8 @@
           "name",
           "severity",
           "text",
-          "objects"
+          "objects",
+          "what"
         ],
         "type": "object"
       },

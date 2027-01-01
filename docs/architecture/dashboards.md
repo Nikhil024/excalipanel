@@ -55,7 +55,7 @@ The first four can be for one domain. The others that have to do with an environ
 | | Where the line comes from |
 |---|---|
 | The four numbers, In the code | From the releases, and from the days that are in the model. The same in a file and on a server |
-| All others, on a server | The server notes each number that a dashboard has once a day, for 750 days. It begins when the tile is added |
+| All others, on a server | The server notes each number that a dashboard has once a day, for 750 days, by the days of UTC. It begins when the tile is added. Those of other programs go with their tile |
 | Objects, connections, findings and broken rules in a file | From the versions that were kept: the last 200, or the last 30 for what's found and for rules. The others have no past in a file |
 
 ## Tiles from outside
@@ -74,7 +74,7 @@ file either. It's only sent to the server that it was given for.
 
 **On a server, the server asks**: every 5 minutes while somebody looked within a day, and twice a day if nobody did.
 
-- Only an admin adds such a tile or changes what it asks, as the server could reach what others can't. Editors can move it
+- Only an admin adds such a tile or changes what it asks, as the server could reach what others can't. Editors can move it, and everybody who sees the landscape sees its address and what it says. So nothing that's secret belongs in the address
 - The address has to be on the internet, as for [webhooks](api-events.md#where-it-can-be-sent). For one of your own network whoever runs the server names it in `EXCALIPANEL_ASKS_INSIDE`, such as `http://prometheus:9090`
 - Nothing that an answer leads to is followed. A token is encrypted, never shown again, and gone once the tile asks another server
 - What's wrong is said in the tile: the address, the token, the query, or the path
@@ -105,13 +105,14 @@ If two people change the same dashboard, the second one is told and sees what th
 | | |
 |---|---|
 | Dashboards of a landscape, tiles on one | 30, 40 |
-| Tiles of a landscape that ask others on a server | 50, 4 of them at once |
+| Tiles of a landscape that ask others on a server | 50, 4 of them at once, and 8 of an organization |
 | An answer | 1 MB, 15 seconds, 750 points, 50 lines |
-| A note | 10,000 letters |
+| A note, a query | 10,000 letters, 4000 |
 
 ## How it's kept
 
-In a file beside the model, as `dashboards`, and on a server in a table. Versions and proposals don't have them. A file with one is of [schema 3](contract.md#versions-of-the-format), and one without stays as it was. A tile that a newer app made is kept as it is, and says so. Publishing a
+In a file beside the model, as `dashboards`, and on a server in a table. Versions and proposals don't have them. A file with one is of [schema 3](contract.md#versions-of-the-format), and one without stays as it was. A tile that a newer app made is kept as it is, and says so. If a file has tiles that lie over each other, outside of the grid, or more of them than there can be, as many as there can be are shown in order, and it's only
+written like that once somebody changes the dashboard. Publishing a
 file takes them along. Tiles that ask others only come along if an admin publishes it, and never with their tokens.
 
 ## What was tried

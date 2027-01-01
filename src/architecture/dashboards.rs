@@ -436,6 +436,23 @@ pub fn tidied(mut d: Dashboard) -> Result<Dashboard, String> {
     Ok(d)
 }
 
+/// Those of a file as they can be shown. Whoever wrote it may not have been this app, so tiles can lie outside of the grid or over each other, and there can
+/// be far too many. The file itself stays as it is until somebody changes one.
+pub fn to_show(all: &[Dashboard]) -> Vec<Dashboard> {
+    all.iter().take(MOST_BOARDS).map(|d| {
+        let mut ids = HashSet::new();
+        let l = &d.tiles;
+        let placed = |t: &Tile| (2..=COLUMNS).contains(&t.w) && (1..=MOST_HIGH).contains(&t.h) && t.x <= COLUMNS - t.w && t.y <= MOST_ROWS;
+        if l.len() <= MOST_TILES && l.iter().all(|t| placed(t) && ids.insert(t.id.as_str())) && !l.iter().enumerate().any(|(i, a)| l[i + 1..].iter().any(|b| meet(a, b))) {
+            return d.clone();
+        }
+        ids.clear();
+        let mut tiles: Vec<Tile> = l.iter().filter(|t| ids.insert(t.id.as_str())).take(MOST_TILES).cloned().collect();
+        arrange(&mut tiles, None);
+        Dashboard { tiles, id: d.id.clone(), name: d.name.clone(), extra: d.extra.clone(), ..*d }
+    }).collect()
+}
+
 // ---------------------------------------------------------------------------- what a tile says
 
 /// Why there's no number.

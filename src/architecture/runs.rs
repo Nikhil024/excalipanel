@@ -391,20 +391,34 @@ impl Reader {
         if any { Ok(next) } else { Err("There's nothing in it.".into()) }
     }
 
-    /// Takes in manifests, as they're given to `kubectl apply`, or JSON.
+    /// Takes in manifests, as they're given to `kubectl apply`, or JSON. Several with `---` between them can be both.
     pub fn text(&mut self, text: &str) -> Result<(), String> {
         let text = text.trim_start_matches('\u{feff}');
-        if text.trim_start().starts_with('{') {
+        if text.len() > MOST_BYTES {
+            return Err(format!("It's larger than {} MB. Ask for fewer namespaces.", MOST_BYTES >> 20));
+        }
+        if text.trim_start().starts_with('{') && !text.contains("\n---") {
             return self.json(text).map(|_| ());
         }
-        if text.len() > MOST_MANIFEST {
-            return Err(format!("It's larger than {} MB.", MOST_MANIFEST >> 20));
-        }
+        let mut manifests = 0;
         let mut part = String::new();
         let mut first = 1;
         let mut read = |part: &str, first: usize| -> Result<(), String> {
             if part.lines().all(|l| l.trim().is_empty() || l.trim_start().starts_with('#')) {
                 return Ok(());
+            }
+            if part.trim_start_matches('\u{feff}').trim_start().starts_with('{') {
+                let was = self.things.len() + self.others;
+                match self.json(part) {
+                    Ok(_) => return Ok(()),
+                    // short YAML can begin with the same sign
+                    Err(e) if part.len() > MOST_MANIFEST || was != self.things.len() + self.others => return Err(e),
+                    Err(_) => {}
+                }
+            }
+            manifests += part.len();
+            if manifests > MOST_MANIFEST {
+                return Err(format!("It's larger than {} MB.", MOST_MANIFEST >> 20));
             }
             let n = super::contracts::node::read(part).map_err(|t| format!("It can't be read{}: {}", t.line.map(|l| format!(" at line {}", first + l.saturating_sub(1))).unwrap_or_default(), t.why))?;
             if let Ok(r) = serde_json::from_value::<Raw>(as_json(&n)) {
@@ -803,9 +817,11 @@ pub fn against(m: &Model, environment: &str, looks: &[Look], releases: &[Release
     }
     // what nobody runs oneself isn't missed, and nothing is before it was looked at
     if !mine.is_empty() {
+        // with all that they're in, so that not each is held against each
+        let within: HashSet<Id> = known.keys().flat_map(|k| m.above(k)).map(|o| o.id.clone()).chain(known.keys().map(|k| Id::from(*k))).collect();
         for (o, instances) in here {
             let Some(object) = m.objects.get(o).filter(|x| !x.external && x.status != Status::Future) else { continue };
-            let runs = known.contains_key(o) || known.keys().any(|k| m.is_within(k, &object.id));
+            let runs = within.contains(o);
             // what's in a system that's told of as a whole goes with that
             if !runs && !known.contains_key(object.parent.as_deref().unwrap_or_default()) {
                 out.rows.push(Row { standing: Standing::OnlyModel, things: vec![], object: Some(o.into()), instances: instances.iter().map(|i| i.id.clone()).collect(), said: false, left: None, differences: vec![], health: Health::Unknown, ready: None, version: None });

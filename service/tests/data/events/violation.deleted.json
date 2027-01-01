@@ -16,6 +16,7 @@
       "rule": "new-violation",
       "severity": "medium",
       "text": "“Shop” doesn't say where it is in the code",
+      "what": "unchecked",
       "why": "So that nobody has to ask"
     },
     "revision": 31

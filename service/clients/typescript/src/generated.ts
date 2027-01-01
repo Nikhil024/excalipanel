@@ -2263,7 +2263,7 @@ export type NewHook = {
   /** The only landscapes that it's told of. Without it all of them, also those that come later. */
   landscapes?: Array<string> | null;
   name: string;
-  /** Whether it also has what people wrote in comments and tasks, and for people also in reviews. Without it there's only where that is. */
+  /** Whether it also has what people wrote in comments and tasks, and for people also in reviews and about proposals. Without it there's only where that is. */
   texts?: boolean;
   /** Where it's sent, beginning with `https://`. For Slack, Teams and Discord it's a secret, so it's encrypted and never told again. */
   url: string;
@@ -4080,6 +4080,8 @@ export type ViolationRecord = {
   rule: string;
   severity: Severity;
   text: string;
+  /** `broken`, or with `.deleted` why it isn't told any more: `kept`, `left` as somebody said why it may be so, or `unchecked` as the rule is gone or off. */
+  what: string;
   why?: string | null;
 };
 

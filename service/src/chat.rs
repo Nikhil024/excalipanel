@@ -2,7 +2,8 @@
 //! the same events as those for programs. Nothing that somebody wrote can call everybody, hide a link or turn a text around in there.
 //!
 //! The forms are written from what these services describe: incoming webhooks of Slack with blocks, an Adaptive Card for a workflow of Teams, and an
-//! embed of Discord. `docs/architecture/api-events.md` says what was tried.
+//! embed of Discord. `docs/architecture/api-events.md` says what was compared. A message that's longer than one of them takes is refused as a whole, and
+//! then those behind it wait, so each text is cut once it's written as it's sent.
 
 use crate::error::{Error, Result};
 use excalidraw_rs::architecture::webpage::is_odd;
@@ -15,6 +16,9 @@ use serde_json::{Map, Value, json};
 pub const LINES: usize = 10;
 const LONG: usize = 300;
 const TITLE: usize = 140;
+/// The most letters that each takes: of a header and a section in Slack, and of a title and a description in Discord, where signs in front count as well.
+const SLACK: (usize, usize) = (150, 3000);
+const DISCORD: (usize, usize) = (256, 4096);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WebhookForm")]
@@ -39,6 +43,17 @@ impl Form {
             Form::Slack => "Slack",
             Form::Teams => "Teams",
             Form::Discord => "Discord",
+        }
+    }
+
+    /// Where a message is sent. Discord only says that something went wrong with one if it's asked to wait for that.
+    pub fn asked_at(self, url: &str) -> String {
+        match Url::parse(url) {
+            Ok(mut u) if self == Form::Discord && !u.query_pairs().any(|(k, _)| k == "wait") => {
+                u.query_pairs_mut().append_pair("wait", "true");
+                u.into()
+            }
+            _ => url.into(),
         }
     }
 
@@ -108,21 +123,41 @@ pub fn harmless(s: &str, most: usize) -> String {
     out + rest
 }
 
+/// A text as `write` writes each of its letters, and no longer than it may be. It's counted as JavaScript does, which is never less than others count.
+fn fitted(s: &str, most: usize, write: impl Fn(char, &mut String)) -> String {
+    let long = |s: &str| s.chars().map(char::len_utf16).sum::<usize>();
+    let (mut out, mut n, mut end) = (String::with_capacity(s.len()), 0, 0);
+    for c in s.chars() {
+        let from = out.len();
+        write(c, &mut out);
+        n += long(&out[from..]);
+        if n > most {
+            out.truncate(end);
+            out.push('…');
+            return out;
+        }
+        if n < most {
+            end = out.len();
+        }
+    }
+    out
+}
+
+fn as_it_is(c: char, out: &mut String) {
+    out.push(c);
+}
+
 /// What Slack reads as its own signs in a text, so that none of them is one.
 fn slack(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// The same for Discord, whose texts are a kind of Markdown.
-fn discord(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        if matches!(c, '\\' | '*' | '_' | '~' | '`' | '|' | '>' | '<' | '#' | '[' | ']' | '(' | ')' | '-' | ':') {
-            out.push('\\');
-        }
-        out.push(c);
+fn discord(c: char, out: &mut String) {
+    if matches!(c, '\\' | '*' | '_' | '~' | '`' | '|' | '>' | '<' | '#' | '[' | ']' | '(' | ')' | '-' | ':') {
+        out.push('\\');
     }
-    out
+    out.push(c);
 }
 
 impl Said {
@@ -145,12 +180,15 @@ impl Said {
         }
     }
 
-    fn all_lines(&self) -> Vec<String> {
-        let mut l = self.lines.clone();
-        if self.more > 0 {
-            l.push(format!("and {} more", self.more));
-        }
-        l
+    /// How many more there are, if that's so.
+    fn rest(&self) -> Option<String> {
+        (self.more > 0).then(|| format!("and {} more", self.more))
+    }
+
+    /// All lines as one text. However long they are, it still says how many more there are.
+    fn about(&self, most: usize, write: impl Fn(char, &mut String)) -> String {
+        let rest = self.rest().map(|r| format!("\n{r}")).unwrap_or_default();
+        (fitted(&self.lines.join("\n"), most - rest.len(), write) + &rest).trim_start().to_string()
     }
 
     /// The body that's sent.
@@ -159,11 +197,11 @@ impl Said {
         match form {
             Form::Signed => json!({}),
             Form::Slack => {
-                let mut blocks = vec![json!({ "type": "header", "text": { "type": "plain_text", "text": s.title, "emoji": false } })];
-                let lines = s.all_lines();
-                if !lines.is_empty() {
+                let mut blocks = vec![json!({ "type": "header", "text": { "type": "plain_text", "text": fitted(&s.title, SLACK.0, as_it_is), "emoji": false } })];
+                let about = s.about(SLACK.1, as_it_is);
+                if !about.is_empty() {
                     // plain text isn't read for links, names or signs at all
-                    blocks.push(json!({ "type": "section", "text": { "type": "plain_text", "text": lines.join("\n"), "emoji": false } }));
+                    blocks.push(json!({ "type": "section", "text": { "type": "plain_text", "text": about, "emoji": false } }));
                 }
                 blocks.push(json!({ "type": "context", "elements": [{ "type": "plain_text", "text": s.below(), "emoji": false }, { "type": "mrkdwn", "text": format!("<{}|Look at it>", slack(&s.link)) }] }));
                 // what's read out and shown where there's no room for the blocks
@@ -175,9 +213,8 @@ impl Said {
                     Tone::Good => 0x2f_9e_44,
                     Tone::Bad => 0xe0_31_31,
                 };
-                let about = s.all_lines().iter().map(|l| discord(l)).collect::<Vec<_>>().join("\n");
                 json!({
-                    "embeds": [{ "title": discord(&s.title), "url": s.link, "description": about, "color": color, "footer": { "text": s.below() } }],
+                    "embeds": [{ "title": fitted(&s.title, DISCORD.0, discord), "url": s.link, "description": s.about(DISCORD.1, discord), "color": color, "footer": { "text": s.below() } }],
                     // even if one of them got through
                     "allowed_mentions": { "parse": [] },
                 })
@@ -188,7 +225,7 @@ impl Said {
                     if let (Some(v), Value::Object(m)) = (v.as_object_mut(), more) {
                         v.extend(m);
                     }
-                    // these aren't read as Markdown, which other texts of a card are
+                    // these aren't read as Markdown, which other texts of a card are. They came with 1.2, which is also as far as Teams on a phone reads
                     json!({ "type": "RichTextBlock", "inlines": [v] })
                 };
                 let color = match s.tone {
@@ -197,14 +234,14 @@ impl Said {
                     Tone::Bad => "Attention",
                 };
                 let mut body = vec![run(&s.title, json!({ "weight": "Bolder", "size": "Medium", "color": color }))];
-                body.extend(s.all_lines().iter().map(|l| run(l, json!({}))));
+                body.extend(s.lines.iter().cloned().chain(s.rest()).map(|l| run(&l, json!({}))));
                 body.push(run(&s.below(), json!({ "size": "Small", "isSubtle": true })));
                 json!({
                     "type": "message",
                     "attachments": [{
                         "contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": null,
                         "content": {
-                            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4", "body": body,
+                            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.2", "body": body,
                             "actions": [{ "type": "Action.OpenUrl", "title": "Look at it", "url": s.link }],
                         },
                     }],
@@ -325,7 +362,14 @@ impl Piece<'_> {
                 (format!("Decision{number}{} {word}", quoted(title)), vec![], Tone::Plain)
             }
             ("violation", "created") => (format!("A rule is broken: {name}"), vec![of(r, "text").to_string()], Tone::Bad),
-            ("violation", _) => (format!("A rule is kept again: {name}"), vec![of(r, "text").to_string()], Tone::Good),
+            ("violation", _) => {
+                let (word, tone) = match of(r, "what") {
+                    "left" => ("Something was left as it is, in spite of a rule", Tone::Plain),
+                    "unchecked" => ("A rule isn't looked at any more", Tone::Plain),
+                    _ => ("A rule is kept again", Tone::Good),
+                };
+                (format!("{word}: {name}"), vec![of(r, "text").to_string()], tone)
+            }
             ("comment", "created") => (format!("New comment on{}", quoted(name)), vec![of(r, "text").to_string()], Tone::Plain),
             ("comment", "deleted") => (format!("A comment on{} was deleted", quoted(name)), vec![], Tone::Plain),
             ("comment", _) => {
@@ -396,6 +440,29 @@ mod tests {
     }
 
     #[test]
+    fn none_is_longer_than_the_service_takes() {
+        let long = |v: &Value| v.as_str().unwrap().encode_utf16().count();
+        // each of these gets longer on the way: by a sign in front, by one behind, or as it's counted as two
+        for c in ["*", "@a", "\u{1f600}", "x", "&"] {
+            let s = c.repeat(700);
+            for lines in [1, LINES, LINES + 5] {
+                let said = Said { title: s.clone(), lines: vec![s.clone(); lines], by: Some(s.clone()), within: s.clone(), link: "https://diagrams.example.com/landscapes/x".into(), ..Default::default() };
+                let b = said.body(Form::Slack);
+                assert!(long(&b["text"]) <= 4000 && long(&b["blocks"][0]["text"]["text"]) <= 150 && long(&b["blocks"][1]["text"]["text"]) <= 3000, "{c}");
+                let e = &said.body(Form::Discord)["embeds"][0];
+                let n = [&e["title"], &e["description"], &e["footer"]["text"]].map(long);
+                assert!(n[0] <= 256 && n[1] <= 4096 && n[2] <= 2048 && n.iter().sum::<usize>() <= 6000, "{c}: {n:?}");
+                assert!(!e["title"].as_str().unwrap().contains("\\…"), "no sign is cut in two");
+                assert!(said.body(Form::Teams).to_string().len() < 28 * 1024, "{c}");
+                let more = lines > LINES;
+                assert!(b["blocks"][1]["text"]["text"].as_str().unwrap().ends_with("and 5 more") == more && e["description"].as_str().unwrap().ends_with("and 5 more") == more);
+            }
+        }
+        assert_eq!(fitted("abc", 3, as_it_is), "abc");
+        assert_eq!(fitted("abcd", 3, as_it_is), "ab…");
+    }
+
+    #[test]
     fn only_their_own_addresses_are_taken() {
         let at = |f: Form, s: &str| f.takes(&Url::parse(s).unwrap(), &["http://127.0.0.1:9000".to_string()]).is_ok();
         for (f, s) in [
@@ -405,6 +472,9 @@ mod tests {
         ] {
             assert!(at(f, s), "{s}");
         }
+        assert_eq!(Form::Discord.asked_at("https://discord.com/api/webhooks/1/x?thread_id=5"), "https://discord.com/api/webhooks/1/x?thread_id=5&wait=true");
+        assert_eq!(Form::Discord.asked_at("https://discord.com/api/webhooks/1/x?wait=false"), "https://discord.com/api/webhooks/1/x?wait=false");
+        assert_eq!(Form::Slack.asked_at("https://hooks.slack.com/services/x"), "https://hooks.slack.com/services/x");
         for (f, s) in [
             (Form::Slack, "https://hooks.slack.com.evil.example/services/x"), (Form::Slack, "https://slack.com/services/x"), (Form::Slack, "https://hooks.slack.com/other"), (Form::Teams, "https://logic.azure.com/x"),
             (Form::Teams, "https://evillogic.azure.com/x"), (Form::Discord, "https://discord.com/channels/1"), (Form::Discord, "https://127.0.0.1:9000/api/webhooks/1"), (Form::Slack, "https://discord.com/api/webhooks/1/x"),

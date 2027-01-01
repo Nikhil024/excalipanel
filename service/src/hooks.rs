@@ -281,9 +281,14 @@ pub(crate) fn tell_all(t: &Connection, landscape: &str, by: Option<&str>, tales:
         };
         if form.is_chat() {
             let mut records: Vec<Map<String, Value>> = wanted.iter().take(crate::chat::LINES).map(|x| whole(x)).collect();
-            // what was said in a review is a text like any other
+            // what was said in a review or about a proposal is a text like any other
             if !*texts {
-                records.iter_mut().zip(&wanted).filter(|(_, x)| x.kind.0 == "review").for_each(|(r, _)| drop(r.remove("text")));
+                let text = |x: &Tale| match x.kind.0 {
+                    "review" => Some("text"),
+                    "proposal" => Some("description"),
+                    _ => None,
+                };
+                records.iter_mut().zip(&wanted).for_each(|(r, x)| drop(text(x).map(|k| r.remove(k))));
             }
             let pieces: Vec<Piece> = wanted.iter().enumerate().map(|(i, x)| Piece { family: x.kind.0, how: x.kind.1, name: x.name, record: records.get(i), before: x.before.as_ref() }).collect();
             put_message(t, (hook, *form), (landscape, within, *seq, now), by, &pieces, wanted.first().map_or("", |x| x.id), &format!("{landscape} {mark}"))?;
@@ -356,7 +361,7 @@ pub struct NewHook {
     /// Who it's for: signed events for a program, or messages for people as Slack, Teams or Discord take them.
     #[serde(default)]
     pub form: Form,
-    /// Whether it also has what people wrote in comments and tasks, and for people also in reviews. Without it there's only where that is.
+    /// Whether it also has what people wrote in comments and tasks, and for people also in reviews and about proposals. Without it there's only where that is.
     #[serde(default)]
     pub texts: bool,
     /// Such as `object` for all that happens to objects, or `object.deleted` for only that.
@@ -1026,7 +1031,9 @@ impl Service {
                 t.execute("UPDATE hooks SET worked = ?, failing = NULL, why = NULL WHERE id = ?", params![now, j.hook])?;
                 return Ok(());
             };
-            let next = AGAIN.get(j.tries as usize - 1).filter(|_| !j.by_hand && status != Some(410));
+            // a message that a service can't read is the same the next time, and those behind it needn't wait for that
+            let hopeless = j.form.is_chat() && matches!(status, Some(400 | 413 | 422));
+            let next = AGAIN.get(j.tries as usize - 1).filter(|_| !j.by_hand && !hopeless && status != Some(410));
             let q = "UPDATE deliveries SET state = ?1, taken = NULL, status = ?2, why = ?3, due = ?4 WHERE n = ?5 AND state = 'waiting'";
             if t.execute(q, params![if next.is_some() { "waiting" } else { "failed" }, status, why, now + next.unwrap_or(&0), j.n])? == 0 || j.by_hand {
                 return Ok(());
@@ -1035,8 +1042,14 @@ impl Service {
             if status == Some(410) {
                 return self.turn_off(t, &j.hook, "gone", now);
             }
-            let q = "SELECT h.worked IS NULL OR h.worked < d.first FROM deliveries d JOIN hooks h ON h.id = d.hook WHERE d.n = ?";
-            if next.is_none() && t.query_row(q, [j.n], |r| r.get(0))? {
+            let whole = "SELECT h.worked IS NULL OR h.worked < d.first FROM deliveries d JOIN hooks h ON h.id = d.hook WHERE d.n = ?";
+            let useless = |t: &Connection| if hopeless {
+                // one alone says little about the others
+                t.query_row("SELECT failing <= ? FROM hooks WHERE id = ?", params![now - AGAIN.iter().sum::<i64>(), j.hook], |r| r.get(0))
+            } else {
+                t.query_row(whole, [j.n], |r| r.get::<_, bool>(0))
+            };
+            if next.is_none() && useless(t)? {
                 self.turn_off(t, &j.hook, "failing", now)?;
             }
             Ok(())
@@ -1087,7 +1100,7 @@ struct Job {
 /// Sends one in its form. What's for people has no signature, as nobody there would look at it.
 async fn posted(s: &Arc<Service>, form: Form, url: &str, event: &str, secrets: &[Vec<u8>], body: String) -> std::result::Result<Reply, Refused> {
     if form.is_chat() {
-        return s.config.chats.send(url, &[], body).await;
+        return s.config.chats.send(&form.asked_at(url), &[], body).await;
     }
     let seconds = s.now().div_euclid(1000);
     let headers = [("webhook-id", event.to_string()), ("webhook-timestamp", seconds.to_string()), ("webhook-signature", signature(secrets, event, seconds, &body))];

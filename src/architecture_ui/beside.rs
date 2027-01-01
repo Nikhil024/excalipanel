@@ -296,6 +296,8 @@ impl App {
         for s in said {
             self.tell(visual(&s));
         }
+        // also if somebody turned to another page meanwhile
+        self.send_dashboards(ctx);
     }
 
     /// Asks the server to do something beside the landscape in front. `path` begins after its address.
@@ -321,7 +323,8 @@ impl App {
             }
             return;
         }
-        if !matches!(then, Then::Said(_) | Then::Board) {
+        // what came for a dialog stays until another one asks, whatever else is done meanwhile
+        if then == Then::Dialog {
             x.beside.answer = None;
         }
         x.beside.doing.push((asking(ctx, move || async move { a.ask(method, &path, (method != "DELETE").then_some(&body)).await }), then));

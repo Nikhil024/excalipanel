@@ -108,6 +108,35 @@ fn manifests_say_what_there_is_to_be() {
 }
 
 #[test]
+fn several_files_can_be_of_both_kinds() {
+    let one = |n: &str| format!("{{\n  \"kind\": \"Deployment\",\n  \"metadata\": {{\"name\": \"{n}\"}},\n  \"spec\": {{}}\n}}\n");
+    // as they're put together if somebody chooses more than one
+    let text = [one("a"), one("b"), "kind: Deployment\nmetadata: {name: c}\n".into(), "{kind: Deployment, metadata: {name: d}}\n".into()].join("\n---\n");
+    assert_eq!(runs::read(&text, &[]).unwrap().things.iter().map(|t| t.name.clone()).collect::<Vec<_>>(), ["a", "b", "c", "d"]);
+    assert!(runs::read(&[one("a"), "{\"kind\": ".into()].join("\n---\n"), &[]).is_err());
+}
+
+#[test]
+fn much_that_runs_is_held_against_much() {
+    let mut s = shop();
+    let root = s.model().domains.values().next().unwrap().clone();
+    let all = (0..4000).flat_map(|i| [
+        put("object", json!({ "id": format!("a{i}"), "name": format!("App {i}"), "kind": "app", "parent": "shop", "domain": root.id })),
+        put("object", json!({ "id": format!("i{i}"), "name": "", "kind": "instance", "of": format!("a{i}"), "parent": "box", "domain": "live" })),
+    ]).collect();
+    s.run("Many", None, all).unwrap();
+    // every second one runs, and the others are missing
+    let things: Vec<Value> = (0..2000).map(|i| json!({ "kind": "deployment", "namespace": "shop", "name": format!("app-{}", i * 2) })).collect();
+    let l = Look { things: serde_json::from_value(json!(things)).unwrap(), ..look(SEEN) };
+    let t = std::time::Instant::now();
+    let a = against(s.model(), "live", &[l], &[]);
+    let took = t.elapsed();
+    assert_eq!((a.count(Standing::Known), a.count(Standing::OnlyModel)), (2000, 2003));
+    println!("{took:?}");
+    assert!(took.as_millis() < 3000, "{took:?}");
+}
+
+#[test]
 fn what_runs_is_held_against_the_model() {
     let s = shop();
     let l = look(SEEN);
@@ -348,6 +377,21 @@ fn tiles_never_lie_over_each_other() {
             }
         }
     }
+}
+
+#[test]
+fn a_broken_dashboard_of_a_file_is_put_in_order_to_be_shown() {
+    let b = |id: &str, tiles: Vec<Tile>| Dashboard { id: id.into(), name: id.into(), tiles, ..Default::default() };
+    let fine = b("fine", vec![tile("a", [0, 0, 3, 2]), tile("b", [3, 5, 9, 12])]);
+    let far = b("far", vec![tile("a", [u32::MAX, u32::MAX, u32::MAX, u32::MAX]), tile("b", [11, 0, 2, 0]), tile("b", [0, 0, 3, 2]), tile("c", [0, 0, 3, 2])]);
+    let many = b("many", (0..5000).map(|i| tile(&i.to_string(), [0, 0, 12, 12])).collect());
+    let all: Vec<Dashboard> = [fine.clone(), far, many].into_iter().chain((0..1000).map(|i| b(&i.to_string(), vec![]))).collect();
+    let t = std::time::Instant::now();
+    let s = dashboards::to_show(&all);
+    assert!(t.elapsed().as_secs() < 5);
+    assert_eq!(s[0], fine, "one that's in order stays as it is, with its gaps");
+    assert_eq!((s.len(), s[1].tiles.len(), s[2].tiles.len()), (dashboards::MOST_BOARDS, 3, dashboards::MOST_TILES));
+    assert!(s.iter().all(|d| !overlap(&d.tiles) && d.tiles.iter().all(|t| t.x + t.w <= COLUMNS && t.h > 0)));
 }
 
 #[test]

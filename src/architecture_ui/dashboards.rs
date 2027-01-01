@@ -71,6 +71,8 @@ struct Mine {
     sent: bool,
     /// Whether it was changed since it was sent.
     more: bool,
+    /// Tokens that go to the server once it has the tiles that they're for. Sooner it would take one for the address that was there before.
+    tokens: Vec<(Id, Option<String>)>,
 }
 
 type Past = Arc<Vec<(i64, f64)>>;
@@ -91,7 +93,8 @@ pub struct DashboardsPage {
     /// What other programs answered since the app was started. It's in no file.
     pub answers: HashMap<(u64, Id), Got>,
     asking: Option<(u64, usize, Receiver<Answers>)>,
-    mine: Option<Mine>,
+    /// By the number of the project, as each has its own.
+    mine: HashMap<u64, Mine>,
     renaming: Option<(Id, String, bool)>,
 }
 
@@ -277,9 +280,9 @@ impl App {
     /// All dashboards, as they are or as they were changed here just now.
     pub fn dashboards(&mut self) -> Option<Vec<Dashboard>> {
         if self.shared().is_none() {
-            return self.session().map(|s| s.project().dashboards.clone());
+            return self.session().map(|s| dashboards::to_show(&s.project().dashboards));
         }
-        let mine = self.architecture.dashboards.mine.as_ref().map(|m| m.board.clone());
+        let mine = self.session().and_then(|s| self.architecture.dashboards.mine.get(&s.number())).map(|m| m.board.clone());
         let b = self.beside_mut()?;
         if b.dashboards.is_none() {
             b.want(What::Dashboards);
@@ -308,26 +311,31 @@ impl App {
         }
         let d = dashboards::tidied(d)?;
         let there = self.there().and_then(|b| b.dashboards.as_ref()).and_then(|x| x.all.iter().find(|x| x.id == d.id)).map(|x| x.updated);
-        let p = &mut self.architecture.dashboards;
-        match &mut p.mine {
+        let Some(number) = self.session().map(|s| s.number()) else { return Ok(()) };
+        let all = &mut self.architecture.dashboards.mine;
+        match all.get_mut(&number) {
             Some(m) if m.board.id == d.id => (m.board, m.more) = (d, true),
             Some(_) => return Err(t("arch.d_wait", "The last change is still on its way").into()),
-            None => p.mine = Some(Mine { seen: there, board: d, sent: false, more: true }),
+            None => drop(all.insert(number, Mine { seen: there, board: d, sent: false, more: true, tokens: vec![] })),
         }
         Ok(())
     }
 
     /// Sends what was changed, one after the other, so that each goes on from the one before.
-    fn send_dashboards(&mut self, ctx: &Context) {
+    pub(super) fn send_dashboards(&mut self, ctx: &Context) {
         let Some(answer) = self.beside_mut().map(|b| b.board_answer.take()) else { return };
-        let p = &mut self.architecture.dashboards;
-        let Some(m) = &mut p.mine else { return };
+        let Some(number) = self.session().map(|s| s.number()) else { return };
+        let all = &mut self.architecture.dashboards.mine;
+        let Some(m) = all.get_mut(&number) else { return };
         match answer {
             Some(Ok(v)) => {
                 (m.sent, m.seen) = (false, v["updated"].as_i64());
                 let board: Option<Dashboard> = serde_json::from_value(v).ok();
+                let saved = board.as_ref().map(|d| d.id.clone());
+                let mut tokens = vec![];
                 if !m.more {
-                    p.mine = None;
+                    tokens = std::mem::take(&mut m.tokens);
+                    all.remove(&number);
                 }
                 if let (Some(d), Some(b)) = (board, self.beside_mut()) {
                     // it's as good as there, so nothing jumps back until it's asked for again
@@ -338,9 +346,12 @@ impl App {
                     }
                     b.want_again(What::Dashboards);
                 }
+                for (path, secret) in tokens.into_iter().filter_map(|(t, s)| Some((format!("/dashboards/{}/tiles/{t}/secret", saved.as_ref()?), s))) {
+                    self.do_beside(ctx, "PUT", &path, json!({ "secret": secret }), Then::Again(What::Dashboards));
+                }
             }
             Some(Err(e)) => {
-                p.mine = None;
+                all.remove(&number);
                 if let Some(b) = self.beside_mut() {
                     b.want_again(What::Dashboards);
                 }
@@ -349,7 +360,7 @@ impl App {
             }
             None => {}
         }
-        let Some(m) = &mut self.architecture.dashboards.mine else { return };
+        let Some(m) = self.architecture.dashboards.mine.get_mut(&number) else { return };
         if m.more && !m.sent {
             (m.sent, m.more) = (true, false);
             let (path, v) = (format!("/dashboards/{}", m.board.id), json!({ "dashboard": m.board, "seen": m.seen }));
@@ -359,7 +370,9 @@ impl App {
 
     fn delete_dashboard(&mut self, ctx: &Context, d: &Dashboard) {
         if self.shared().is_some() {
-            self.architecture.dashboards.mine = None;
+            if let Some(n) = self.session().map(|s| s.number()) {
+                self.architecture.dashboards.mine.remove(&n);
+            }
             return self.do_beside(ctx, "DELETE", &format!("/dashboards/{}", d.id), Value::Null, Then::Again(What::Dashboards));
         }
         if let Some(Err(e)) = self.session_mut().map(|s| s.delete_dashboard(&format!("Delete dashboard {}", d.name), &d.id)) {
@@ -1263,9 +1276,11 @@ impl App {
         }
         self.put_dashboard(if x.new { "Add a tile" } else { "Change a tile" }, d)?;
         if self.shared().is_some() && tile.is_outside() && (secret.is_some() || x.forget) {
-            // the tile has to be there first
+            if let Some(m) = self.session().map(|s| s.number()).and_then(|n| self.architecture.dashboards.mine.get_mut(&n)) {
+                m.tokens.retain(|t| t.0 != tile.id);
+                m.tokens.push((tile.id.clone(), secret.map(Into::into)));
+            }
             self.send_dashboards(ctx);
-            self.do_beside(ctx, "PUT", &format!("/dashboards/{}/tiles/{}/secret", x.board, tile.id), json!({ "secret": secret }), Then::Again(What::Dashboards));
         }
         Ok(())
     }

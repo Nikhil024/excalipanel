@@ -126,7 +126,12 @@ pub(super) fn kind_word(k: Kind) -> &'static str {
 /// A field as people call it.
 pub(super) fn field_word(f: &str) -> String {
     let first = f.split('.').next().unwrap_or_default();
+    // what somebody said about one thing that runs, whose name can have dots as well
+    if let Some(thing) = f.strip_prefix("ties.") {
+        return thing.rsplit('/').next().unwrap_or_default().into();
+    }
     match first {
+        "ties" => t("arch.k_tab_runs", "What runs").into(),
         "name" | "title" => t("arch.name", "Name").into(),
         "kind" => t("arch.type", "Type").into(),
         "parent" => t("arch.parent", "Part of").into(),
@@ -1107,5 +1112,16 @@ pub(super) fn field_lines(ui: &mut Ui, all: &[FieldChange], most: usize) {
             ui.add_space(21.0);
             ui.label(RichText::new(fill("arch.n_more", "{n} more", &[("n", &(all.len() - most).to_string())])).size(11.5).weak());
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::field_word;
+
+    #[test]
+    fn what_runs_is_called_by_its_name() {
+        assert_eq!(field_word("ties.store/deployment/mail-relay.v2"), "mail-relay.v2");
+        assert_eq!(field_word("ties"), "What runs");
     }
 }

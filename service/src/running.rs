@@ -22,6 +22,7 @@ use excalidraw_rs::architecture::{Id, Project};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,8 +48,8 @@ const MOST_NAMESPACES: usize = 20;
 /// How much a cluster may answer at once, and how often it's asked for more of a kind.
 const ANSWER: usize = 16 << 20;
 const PAGES: usize = 20;
-/// How many clusters are asked at once.
-const AT_ONCE: i64 = 4;
+/// How many clusters are asked at once: for everybody, and for one organization, as one that's slow isn't to keep others from theirs.
+const AT_ONCE: (usize, usize) = (4, 2);
 /// How much somebody can tell in one request.
 const LARGEST: usize = 8 << 20;
 
@@ -178,8 +179,10 @@ fn base(s: &str) -> Result<String> {
 fn keep(t: &Connection, landscape: &str, l: &Look, by: &str) -> Result<()> {
     let q = "INSERT INTO looks (landscape, id, environment, cluster, seen_by, time, things, cut, made_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (landscape, environment, cluster)
         DO UPDATE SET seen_by = excluded.seen_by, time = excluded.time, things = excluded.things, cut = excluded.cut, made_by = excluded.made_by WHERE looks.time <= excluded.time";
-    t.prepare_cached(q)?.execute(params![landscape, l.id, l.environment, l.cluster, word(l.by), l.time, serde_json::to_string(&l.things)?, l.more, by])?;
-    Ok(())
+    match t.prepare_cached(q)?.execute(params![landscape, l.id, l.environment, l.cluster, word(l.by), l.time, serde_json::to_string(&l.things)?, l.more, by])? {
+        0 => Err(Error::Conflict("It was looked at later than that already.".into())),
+        _ => Ok(()),
+    }
 }
 
 impl Service {
@@ -355,15 +358,29 @@ impl Service {
     fn take_clusters(&self) -> Result<Vec<Ask>> {
         let now = self.now();
         self.store.all(|t| {
-            let busy: i64 = t.query_row("SELECT count(*) FROM clusters WHERE taken > ?", [now - ASKING], |r| r.get(0))?;
-            let q = "SELECT c.id, c.landscape, c.environment, c.name, c.address, c.sealed, c.ca, c.namespaces, c.minutes, c.edited FROM clusters c JOIN landscapes l ON l.id = c.landscape JOIN organizations o ON o.id = l.organization
-                WHERE c.active <> 0 AND c.due <= ?1 AND (c.taken IS NULL OR c.taken <= ?2) AND l.deleted IS NULL AND COALESCE(o.settings -> 'integrations', 'false') <> 'false' ORDER BY c.due, c.id LIMIT ?3";
-            let all: Vec<Ask> = t.prepare_cached(q)?.query_map(params![now, now - ASKING, (AT_ONCE - busy).max(0)], |r| {
-                let n: String = r.get(7)?;
-                Ok(Ask { id: r.get(0)?, landscape: r.get(1)?, environment: r.get(2)?, name: r.get(3)?, address: r.get(4)?, sealed: r.get(5)?, ca: r.get(6)?, namespaces: serde_json::from_str(&n).unwrap_or_default(), minutes: r.get(8)?, edited: r.get(9)? })
-            })?.collect::<rusqlite::Result<_>>()?;
-            for a in &all {
-                t.execute("UPDATE clusters SET taken = ? WHERE id = ?", params![now, a.id])?;
+            let mut going: BTreeMap<Id, usize> = BTreeMap::new();
+            for o in t.prepare_cached("SELECT l.organization FROM clusters c JOIN landscapes l ON l.id = c.landscape WHERE c.taken > ?")?.query_map([now - ASKING], |r| r.get::<_, Id>(0))? {
+                *going.entry(o?).or_default() += 1;
+            }
+            let q = "SELECT c.id, l.organization FROM clusters c JOIN landscapes l ON l.id = c.landscape JOIN organizations o ON o.id = l.organization
+                WHERE c.active <> 0 AND c.due <= ?1 AND (c.taken IS NULL OR c.taken <= ?2) AND l.deleted IS NULL AND COALESCE(o.settings -> 'integrations', 'false') <> 'false' ORDER BY c.due, c.id";
+            let due: Vec<(Id, Id)> = t.prepare_cached(q)?.query_map(params![now, now - ASKING], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            let mut all = vec![];
+            for (id, organization) in due {
+                if going.values().sum::<usize>() >= AT_ONCE.0 {
+                    break;
+                }
+                let n = going.entry(organization).or_default();
+                if *n >= AT_ONCE.1 {
+                    continue;
+                }
+                *n += 1;
+                let q = "SELECT id, landscape, environment, name, address, sealed, ca, namespaces, minutes, edited FROM clusters WHERE id = ?";
+                all.push(t.query_row(q, [&id], |r| {
+                    let n: String = r.get(7)?;
+                    Ok(Ask { id: r.get(0)?, landscape: r.get(1)?, environment: r.get(2)?, name: r.get(3)?, address: r.get(4)?, sealed: r.get(5)?, ca: r.get(6)?, namespaces: serde_json::from_str(&n).unwrap_or_default(), minutes: r.get(8)?, edited: r.get(9)? })
+                })?);
+                t.execute("UPDATE clusters SET taken = ? WHERE id = ?", params![now, id])?;
             }
             Ok(all)
         })
@@ -400,7 +417,7 @@ impl Service {
         let secret = self.unsealed(&format!("cluster {} {}", a.id, a.address), &a.sealed).map_err(|e| e.to_string())?.ok_or("The server can't read the token any more. Give it again.")?;
         let mut r = Reader::new(&a.namespaces);
         let within: Vec<Option<&str>> = if a.namespaces.is_empty() { vec![None] } else { a.namespaces.iter().map(|n| Some(n.as_str())).collect() };
-        let (mut no, mut yes) = (vec![], 0);
+        let (mut no, mut yes, mut cut) = (vec![], 0, false);
         for kind in KINDS {
             for n in &within {
                 let mut more = String::new();
@@ -431,7 +448,12 @@ impl Service {
                     }).await.map_err(|e| e.to_string())?;
                     r = back;
                     more = next.map_err(|_| "What answers there isn't a cluster.".to_string())?.unwrap_or_default();
-                    if more.is_empty() || page + 1 >= PAGES {
+                    if !more.is_empty() && page + 1 >= PAGES {
+                        // it isn't asked any further, and that's said
+                        cut = true;
+                        break;
+                    }
+                    if more.is_empty() {
                         break;
                     }
                 }
@@ -442,16 +464,17 @@ impl Service {
         }
         no.sort_unstable();
         no.dedup();
-        Ok((r.done(), (!no.is_empty()).then(|| format!("The token may not read: {}.", no.join(", ")))))
+        let mut found = r.done();
+        found.more |= cut;
+        Ok((found, (!no.is_empty()).then(|| format!("The token may not read: {}.", no.join(", ")))))
     }
 }
 
-/// Asks all that are due, and gives how many that were. For tests, and for what follows.
-pub async fn ask_due(s: Arc<Service>) -> Result<usize> {
+/// Begins to ask all that may be asked now, and gives how many these are.
+async fn begin(s: &Arc<Service>, going: &mut tokio::task::JoinSet<()>) -> Result<usize> {
     let t = s.clone();
     let all = apart(move || t.take_clusters()).await?;
     let n = all.len();
-    let mut going = tokio::task::JoinSet::new();
     for a in all {
         let s = s.clone();
         going.spawn(async move {
@@ -464,17 +487,26 @@ pub async fn ask_due(s: Arc<Service>) -> Result<usize> {
             }
         });
     }
+    Ok(n)
+}
+
+/// Asks all that are due and waits for them, and gives how many that were. For tests.
+pub async fn ask_due(s: Arc<Service>) -> Result<usize> {
+    let mut going = tokio::task::JoinSet::new();
+    let n = begin(&s, &mut going).await?;
     while going.join_next().await.is_some() {}
     Ok(n)
 }
 
-/// Asks for as long as the server runs.
+/// Asks for as long as the server runs. Those that are slow aren't waited for before others are asked.
 pub async fn run(s: Arc<Service>) {
+    let mut going = tokio::task::JoinSet::new();
     loop {
         s.usable().await;
-        if let Err(e) = ask_due(s.clone()).await {
+        if let Err(e) = begin(&s, &mut going).await {
             eprintln!("clusters: {e}");
         }
+        while going.try_join_next().is_some() {}
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
 }
@@ -483,7 +515,11 @@ pub async fn run(s: Arc<Service>) {
 pub(crate) fn arrived(t: &Connection, landscape: &str, user: &str, p: &Project, now: i64) -> Result<()> {
     for l in p.looks.iter().filter(|l| checked(&l.id).is_ok() && p.model.environments.contains_key(&l.environment) && l.things.len() <= MOST_THINGS).take(MOST_LOOKS) {
         if let Ok(l) = runs::tidied(l.clone(), now) {
-            keep(t, landscape, &l, user)?;
+            // of two of the same cluster the later one counts
+            match keep(t, landscape, &l, user) {
+                Ok(()) | Err(Error::Conflict(_)) => {}
+                e => return e,
+            }
         }
     }
     Ok(())

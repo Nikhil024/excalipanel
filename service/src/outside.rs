@@ -107,10 +107,14 @@ impl Outside {
     }
 
     fn read(&self, url: &str) -> Result<(Url, bool)> {
+        self.read_up_to(url, 2000)
+    }
+
+    fn read_up_to(&self, url: &str, most: usize) -> Result<(Url, bool)> {
         let bad = |m: &str| Err(Error::Bad(m.into()));
         let Ok(u) = Url::parse(url.trim()) else { return bad("The address can't be read. It's like https://hooks.example.com/changes.") };
         let excepted = self.inside.contains(&u.origin().ascii_serialization());
-        if u.as_str().len() > 2000 {
+        if u.as_str().len() > most {
             return bad("The address is too long.");
         }
         if u.host_str().is_none_or(str::is_empty) || u.scheme() != "https" && !excepted {
@@ -163,7 +167,8 @@ impl Outside {
     /// Asks for a text and gives it with its status, whatever that is. `token` is shown to the other side, and `ca` has the certificates of whom to trust in
     /// place of those that everybody does, for a server that has one of its own making.
     pub async fn ask(&self, url: &str, token: Option<&str>, ca: Option<&str>, accept: &str, most: usize) -> std::result::Result<Page, Refused> {
-        let (u, excepted) = self.read(url).map_err(|_| Refused::NoAddress)?;
+        // a question is a part of it, with three letters for some of its signs
+        let (u, excepted) = self.read_up_to(url, 16_000).map_err(|_| Refused::NoAddress)?;
         let known = Known(self.addresses(&u, excepted).await?);
         let mut b = self.builder(known, excepted);
         if let Some(ca) = ca {

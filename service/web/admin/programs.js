@@ -103,7 +103,7 @@ function webhooksPart({ to, keysOn, landscapes, nameOf, webhooks, families, sent
     const secret = w && w.form !== 'signed';
     const url = h('input', { required: !secret, type: 'url', maxLength: 2000, value: w && !secret ? w.url : '', placeholder: secret ? w.url + '/…' : 'https:' + '//' });
     const about = h('p', { class: 'weak' });
-    const texts = check('Also what people wrote in comments and tasks', !!(w && w.texts), 'Without it there’s only where that is. What’s only for some is never told.');
+    const texts = check('Also what people wrote in comments and tasks', !!(w && w.texts), 'Without it there’s only where that is. For a channel it’s the same with reviews and with what proposals are about. What’s only for some is never told.');
     const tell = () => { about.textContent = secret ? 'It’s kept encrypted and not shown again. Leave it empty if it stays the same.' : WHERE[form.value]; };
     form.onchange = tell;
     tell();
@@ -156,7 +156,8 @@ function webhooksPart({ to, keysOn, landscapes, nameOf, webhooks, families, sent
       : change({ active: true })),
     act('Send a test', { 'aria-label': `Send a test to ${w.name}`, disabled: !keysOn }, async () => {
       const r = await api('POST', at + '/test');
-      say(r.arrived ? `The test arrived at ${w.name}` : `The test didn’t arrive, as ${WHY[r.why] || 'something went wrong'}${r.status ? ` (${r.status})` : ''}`);
+      // a workflow answers before it writes anything
+      say(r.arrived ? (w.form === 'teams' ? `The workflow of ${w.name} took the test. If it isn’t in the channel, its run history says why` : `The test arrived at ${w.name}`) : `The test didn’t arrive, as ${WHY[r.why] || 'something went wrong'}${r.status ? ` (${r.status})` : ''}`);
     }),
     act('Change…', { 'aria-label': `Change ${w.name}` }, () => edit(w, change)),
     w.form === 'signed' && act('Change the secret…', { 'aria-label': `Change the secret of ${w.name}` }, () => {
