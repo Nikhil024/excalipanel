@@ -1,8 +1,8 @@
 # The second backlog
 
 What's asked for after the [first one](status.md): accounts and PostgreSQL for the server, all of C4, motion, what IcePanel has and this hasn't, and what Archyl has.
-Both products were compared with the code of this one in December 2026, by what they say in public. Nothing of theirs was opened, taken apart or copied: their terms don't allow that, and
-it isn't needed. The behaviour is described here in other words, and is built and drawn anew.
+Both products were compared with the code of this one in December 2026, by what they say in public. Nothing of theirs was opened, taken apart or copied.
+The behaviour is described here in other words, and is built and drawn anew.
 
 **State:** done, being made, next, later, or not. Each one that's done has its tests and pictures named in the document that it links to.
 
