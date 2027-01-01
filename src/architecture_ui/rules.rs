@@ -482,7 +482,11 @@ impl App {
             Some(id) => {
                 let Some(old) = m.landscape.rules.get(id) else { return false };
                 // only what was changed here, as somebody else may have changed the rest
-                let v = merge_patch(&json!(e.was), &json!(r));
+                let mut v = merge_patch(&json!(e.was), &json!(r));
+                // but for what's checked, of which a mixture would be nothing that anybody knows
+                if r.check != e.was.check {
+                    v["check"] = merge_patch(&json!(old.check), &json!(r.check));
+                }
                 if v.as_object().is_none_or(|v| v.is_empty()) {
                     return true;
                 }

@@ -49,3 +49,26 @@ fn rules_are_not_written_by_being_seen() {
     h.run_steps(4);
     assert_eq!(model(&h).landscape.rules, before.landscape.rules);
 }
+
+/// Two people change what the same rule checks. The last one wins with all of it, as a mixture of both would be no rule that anybody knows.
+#[test]
+fn a_rule_that_two_change_stays_one() {
+    let mut h = explore("two");
+    let m = model(&h);
+    let put = |v: serde_json::Value| vec![Command::Patch { kind: Kind::Landscape, id: m.landscape.id.clone(), fields: json!({ "rules": { "r1": v } }).as_object().unwrap().clone() }];
+    assert!(h.state_mut().carry_out("Rule", put(json!({ "name": "AA owners", "severity": "low", "order": -3.0, "check": { "kind": "has", "of": { "kinds": ["system"] }, "needs": ["owner"] } }))));
+    h.state_mut().turn_to(Page::Rules);
+    h.run_steps(4);
+    let p = begins(&h, "AA owners");
+    click(&mut h, p);
+    h.run_steps(3);
+    push(&mut h, "Caption");
+    h.run_steps(3);
+    // as if it came from somebody else
+    assert!(h.state_mut().carry_out("Theirs", put(json!({ "check": { "kind": "names", "like": "^[A-Z]", "needs": null } }))));
+    h.run_steps(3);
+    h.state_mut().turn_to(Page::Objects);
+    h.run_steps(4);
+    let r = model(&h).landscape.rules["r1"].clone();
+    assert!(r.what().is_some_and(|w| w.id() == "has"), "{:?}", r.check);
+}

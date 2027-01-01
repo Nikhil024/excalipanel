@@ -127,6 +127,19 @@ fn a_file_that_was_cut_off_takes_no_rules() {
     assert!(i.issues.iter().any(|i| i.message.contains("more than a quarter")), "{:?}", i.issues);
 }
 
+/// An address with somebody's sign-in in it, or as SSH has it, comes out as one that can be read again.
+#[test]
+fn repositories_come_back_whoever_signs_in_there() {
+    use excalidraw_rs::architecture::hand::{Ways, write};
+    let s = model("repositories:\n  a: { url: \"https://ann:hunter2@example.com/x/a.git\" }\n  b: { url: \"git@git.example.com:x/b.git\" }\nsystems: { Shop: { at: { repository: a } } }\n");
+    let text = write(s.model(), Ways { ids: false, without_places: false, redact: true }).text;
+    assert!(!text.contains("hunter2") && text.contains("https://example.com/x/a") && text.contains("https://git.example.com/x/b"), "{text}");
+    let text = text.split_once('\n').unwrap().1;
+    assert_eq!(looked(&s, text, Gone::Keep).issues, []);
+    assert!(looked(&s, text, Gone::Keep).commands.is_empty(), "{:?}", looked(&s, text, Gone::Keep).commands);
+    assert_eq!(model(text).model().landscape.code.repositories.len(), 2);
+}
+
 /// A list without something that's still referred to: it stays, and that's told.
 #[test]
 fn what_is_still_needed_is_not_taken_out() {

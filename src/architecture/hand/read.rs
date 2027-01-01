@@ -656,6 +656,9 @@ impl<'a> Reader<'a, '_> {
                 self.wrong(&x, format!("`{}` isn't the address of a repository.", u.chars().take(60).collect::<String>()));
             }
             self.repositories.insert(plain_name(&name), id.clone());
+            // one that was written without whoever signs in there is as it was
+            let same = |u: &String| old.as_ref().and_then(|o| all.get(o)).is_some_and(|o| redacted(&o.url) != o.url && crate::architecture::code::repository_address(&o.url).as_ref() == Some(u));
+            let url = url.filter(|u| !same(u));
             let mut want = vec![("name", json!(name))];
             want.extend(url.map(|u| ("url", json!(u))));
             want.extend(self.text(&x, "branch").map(|b| ("branch", json!(b))));
