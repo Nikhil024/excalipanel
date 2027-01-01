@@ -84,7 +84,7 @@ Admins make teams and say who's in them. Owners are chosen in the app, at the si
 
 - It counts at once. Whoever is taken out of a team has what they only had by it closed, wherever it's open. So it is if the team is deleted, also if another team
   gets what it owned
-- Groups of an identity provider can [put people into teams](single-sign-on.md). Then they also decide what these may do
+- [Groups of an identity provider](single-sign-on.md) don't put anybody into teams. Who's in one is said here
 - There's none for all landscapes at once. New ones are given to a team by themselves. A duplicate of a landscape is for the same teams, and a copy in another organization for none
 - [Boards](boards.md#whom-its-for) can be given to teams too, on the page of the board
 - It's in the [audit log](audit-log.md), as `team.changed` and `landscape.access-changed`

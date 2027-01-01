@@ -421,7 +421,7 @@ impl Element {
     }
     /// Records that the element changed.
     pub fn touch(&mut self) {
-        self.version += 1;
+        self.version = self.version.saturating_add(1);
         self.version_nonce = random_int();
         self.updated = now_ms();
     }

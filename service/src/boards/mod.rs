@@ -38,16 +38,17 @@ CREATE TABLE boards (
 ) STRICT;
 CREATE INDEX boards_in ON boards (landscape);
 CREATE TABLE board_elements (
-  board TEXT NOT NULL REFERENCES boards ON DELETE CASCADE, id TEXT NOT NULL, seq INTEGER NOT NULL, size INTEGER NOT NULL, element TEXT,
+  board TEXT NOT NULL REFERENCES boards ON DELETE CASCADE, id TEXT NOT NULL, seq INTEGER NOT NULL, size INTEGER NOT NULL, image TEXT, element TEXT,
   PRIMARY KEY (board, id)
 ) STRICT;
 CREATE INDEX board_elements_since ON board_elements (board, seq);
+CREATE INDEX board_elements_images ON board_elements (board, image);
 CREATE TABLE board_requests (
   board TEXT NOT NULL REFERENCES boards ON DELETE CASCADE, request TEXT NOT NULL, user TEXT NOT NULL, seq INTEGER NOT NULL, time INTEGER NOT NULL,
   PRIMARY KEY (board, request)
 ) STRICT;
 CREATE TABLE board_images (
-  board TEXT NOT NULL REFERENCES boards ON DELETE CASCADE, id TEXT NOT NULL, mime TEXT NOT NULL, print TEXT NOT NULL, bytes BLOB NOT NULL,
+  board TEXT NOT NULL REFERENCES boards ON DELETE CASCADE, id TEXT NOT NULL, mime TEXT NOT NULL, print TEXT NOT NULL, sent INTEGER NOT NULL, bytes BLOB NOT NULL,
   PRIMARY KEY (board, id)
 ) STRICT;
 CREATE TABLE board_grants (
@@ -189,7 +190,9 @@ fn from_file(v: &Value) -> Result<Scene> {
     }
     // a file says what's above what by the order that they're in
     for e in &mut s.elements {
-        Arc::make_mut(e).extra.remove("index");
+        let e = Arc::make_mut(e);
+        e.extra.remove("index");
+        e.version = e.version.clamp(0, mirror::OFTEN);
     }
     // one that others can't read, or that leads nowhere, is mended the same way as when a file is opened
     let mut ed = excalidraw_rs::editor::Editor::new(s);
@@ -211,7 +214,7 @@ impl Service {
         for b in all {
             match rights.of(&b) {
                 Ok(who) => {
-                    let s = Seen { board: b, who };
+                    let s = Seen { made: rights.made(&b), board: b, who };
                     if !gone || s.manages() {
                         out.push(info(&db, &s)?);
                     }
@@ -246,8 +249,8 @@ impl Service {
             (None, Some(d)) => from_file(d)?,
             (None, None) => Scene::default(),
         };
-        let parts: Vec<(Id, String)> = scene.elements.iter().map(|e| written(e)).collect::<Result<_>>()?;
-        fits(parts.len(), parts.iter().map(|p| p.1.len()).sum())?;
+        let parts: Vec<String> = scene.elements.iter().map(|e| written(e)).collect::<Result<_>>()?;
+        fits(parts.len(), parts.iter().map(String::len).sum())?;
         let used: BTreeSet<&String> = scene.elements.iter().filter_map(|e| e.file_id.as_ref()).collect();
         let now = self.now();
         let paper = scene.app_state.get("viewBackgroundColor").and_then(Value::as_str).filter(|p| is_paper(p)).unwrap_or(PAPER).to_string();
@@ -258,24 +261,27 @@ impl Service {
                 return if by == user { Ok(id) } else { Err(wrong(Error::NotFound)) };
             }
             makes(t, organization, landscape, user)?;
-            let there: i64 = t.query_row("SELECT count(*) FROM boards WHERE organization = ? AND deleted IS NULL", [organization], |r| r.get(0))?;
-            if there >= MOST_BOARDS {
-                return Err(Error::Conflict(format!("There can be {MOST_BOARDS} boards at most. Delete some that nobody needs any more.")));
+            // what an assistant makes is of whoever let it in
+            let maker = crate::keys::hears(t, user)?;
+            if n.closed && maker.is_none() && role(t, organization, user)? != Role::Admin {
+                // no other key gets at it after that, not even this one
+                return Err(Error::NotAllowed("Only a key for admins can make a board that's only for those who are named.".into()));
             }
+            has_room(t, organization)?;
             let id = new_id();
             t.execute(
                 "INSERT INTO boards (id, organization, landscape, folder, name, closed, made_by, request, created, changed, changed_by, seq, paper) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
                 params![id, organization, landscape, folder, name, n.closed, user, request, now, now, user, paper],
             )?;
-            if (landscape.is_none() || n.closed) && !crate::keys::is_key(t, user)? {
+            if let Some(p) = maker.filter(|_| landscape.is_none() || n.closed) {
                 // else they may what they may in the landscape, for as long as they do
-                t.execute("INSERT INTO board_grants (board, user, access) VALUES (?, ?, 'edit')", params![id, user])?;
+                t.execute("INSERT INTO board_grants (board, user, access) VALUES (?, ?, 'edit')", params![id, p])?;
             }
-            for (e, text) in &parts {
-                t.execute("INSERT INTO board_elements (board, id, seq, size, element) VALUES (?, ?, 1, ?, ?)", params![id, e, text.len() as i64, text])?;
+            for (e, text) in scene.elements.iter().zip(&parts) {
+                t.execute("INSERT INTO board_elements (board, id, seq, size, image, element) VALUES (?, ?, 1, ?, ?, ?)", params![id, e.id, text.len() as i64, e.file_id, text])?;
             }
             for f in used.iter().filter_map(|i| scene.files.get(*i)) {
-                keeping::put_image(t, &id, f)?;
+                keeping::put_image(t, &id, f, now)?;
             }
             Ok(id)
         })?;
@@ -297,12 +303,12 @@ impl Service {
                 s.check(Right::Manage)?;
                 makes(t, &s.board.organization, l, user)?;
                 t.execute("UPDATE boards SET landscape = ? WHERE id = ?", params![l, board])?;
-                let maker = params![board, s.board.made_by];
+                let Some(maker) = crate::keys::hears(t, &s.board.made_by)? else { return info(t, &seen(t, board, user, Right::Browse)?) };
                 if l.is_some() && !s.board.closed {
                     // whoever made it has no more of it than others in there, as if it had been made there
-                    t.execute("DELETE FROM board_grants WHERE board = ? AND user = ? AND access = 'edit'", maker)?;
-                } else if l.is_none() && crate::orgs::role(t, &s.board.organization, &s.board.made_by).is_ok() && !crate::keys::is_key(t, &s.board.made_by)? {
-                    t.execute("INSERT OR IGNORE INTO board_grants (board, user, access) VALUES (?, ?, 'edit')", maker)?;
+                    t.execute("DELETE FROM board_grants WHERE board = ? AND user = ? AND access = 'edit'", params![board, maker])?;
+                } else if l.is_none() && role(t, &s.board.organization, &maker).is_ok() {
+                    t.execute("INSERT OR IGNORE INTO board_grants (board, user, access) VALUES (?, ?, 'edit')", params![board, maker])?;
                 }
             }
             info(t, &seen(t, board, user, Right::Browse)?)
@@ -333,6 +339,9 @@ impl Service {
             if s.board.deleted.is_some_and(|d| d <= self.now() - KEPT) {
                 return Err(Error::NotFound);
             }
+            if s.board.deleted.is_some() {
+                has_room(t, &s.board.organization)?;
+            }
             t.execute("UPDATE boards SET deleted = NULL WHERE id = ?", [board])?;
             info(t, &seen(t, board, user, Right::Browse)?)
         })
@@ -351,10 +360,18 @@ impl Service {
         self.store.all(|t| {
             let n = t.execute("DELETE FROM boards WHERE deleted < ?", [now - KEPT])?;
             t.execute("DELETE FROM board_requests WHERE time < ?", [now - KNOWN])?;
+            keeping::forget_images(t, None, now)?;
             t.execute("DELETE FROM board_link_sessions WHERE ends <= ?", [now])?;
             Ok(n)
         })
     }
+}
+
+fn has_room(t: &Connection, organization: &str) -> Result<()> {
+    if count(t, organization)? >= MOST_BOARDS {
+        return Err(Error::Conflict(format!("There can be {MOST_BOARDS} boards at most. Delete some that nobody needs any more.")));
+    }
+    Ok(())
 }
 
 /// Whether somebody can make a board: whoever edits, and in a landscape whoever may change that.
@@ -386,10 +403,10 @@ fn is_paper(p: &str) -> bool {
     p.len() <= 40 && (p == "transparent" || excalidraw_rs::color::parse(p).is_some())
 }
 
-fn written(e: &Element) -> Result<(Id, String)> {
+fn written(e: &Element) -> Result<String> {
     let v = Value::Object(excalidraw_rs::board::join::fields(e));
     mirror::checked(&v, MOST_ELEMENT).map_err(|e| Error::Bad(e.into()))?;
-    Ok((e.id.clone(), v.to_string()))
+    Ok(v.to_string())
 }
 
 fn fits(many: usize, size: usize) -> Result<()> {
@@ -424,8 +441,10 @@ pub(crate) fn left(t: &Connection, organization: &str, user: &str) -> Result<()>
 }
 
 /// How many boards there are, for whoever wants to delete what they're in.
-pub(crate) fn count(db: &Connection, organization: &str, landscape: Option<&str>) -> Result<i64> {
-    Ok(db.query_row("SELECT count(*) FROM boards WHERE organization = ?1 AND (?2 IS NULL OR landscape = ?2) AND deleted IS NULL", params![organization, landscape], |r| r.get(0))?)
+pub(crate) fn count(db: &Connection, organization: &str) -> Result<i64> {
+    // those in a landscape that was deleted are gone with it
+    let q = "SELECT count(*) FROM boards b LEFT JOIN landscapes l ON l.id = b.landscape WHERE b.organization = ? AND b.deleted IS NULL AND (b.landscape IS NULL OR l.deleted IS NULL)";
+    Ok(db.query_row(q, [organization], |r| r.get(0))?)
 }
 
 /// What somebody was given for boards goes over to who they are now.

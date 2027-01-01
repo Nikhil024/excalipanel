@@ -64,21 +64,22 @@ impl Service {
     pub fn change_board_access(&self, board: &str, user: &str, n: &NewAccess) -> Result<AccessInfo> {
         let (organization, out) = self.store.all(|t| {
             let Seen { board: b, .. } = seen(t, board, user, Right::Manage)?;
+            let maker = crate::keys::hears(t, &b.made_by)?.unwrap_or_default();
             if let Some(c) = n.closed {
                 t.execute("UPDATE boards SET closed = ? WHERE id = ?", params![c, board])?;
                 // whoever decides it mustn't lock themselves out of it
-                if c && b.made_by == user && member_role(t, &b.organization, user).is_ok_and(|r| r != Role::Admin) {
+                if c && maker == user && member_role(t, &b.organization, user).is_ok_and(|r| r != Role::Admin) {
                     t.execute("INSERT INTO board_grants (board, user, access) VALUES (?, ?, 'edit') ON CONFLICT (board, user) DO UPDATE SET access = 'edit'", params![board, user])?;
                 }
                 if !c && b.closed && b.landscape.is_some() {
                     // it goes by the landscape again, for whoever made it as well
-                    t.execute("DELETE FROM board_grants WHERE board = ? AND user = ? AND access = 'edit'", params![board, b.made_by])?;
+                    t.execute("DELETE FROM board_grants WHERE board = ? AND user = ? AND access = 'edit'", params![board, maker])?;
                 }
             }
             for (u, a) in &n.people {
                 // also somebody who'd have to sign in once more to get in
                 is_member(t, &b.organization, u)?.ok_or(Error::NotFound)?;
-                if *u == b.made_by && *a != Some(Access::Edit) {
+                if *u == maker && *a != Some(Access::Edit) {
                     return Err(Error::Conflict("Whoever made a board can always change it.".into()));
                 }
                 match a {

@@ -185,6 +185,92 @@ fn a_board_without_a_connection() {
     assert!(ann.state().home.open || ann.state().tab_count() == 1, "nothing of it came back as a drawing of her own");
 }
 
+/// An image that was put on a board without a connection is sent once there's one, also if the app was closed in between.
+#[test]
+fn an_image_without_a_connection() {
+    let t = team("boards-offline-image");
+    let b = board(&t.ben, &t.o, json!({}));
+    let data = folder("boards-offline-image-app");
+    let mut ann = at_a_computer(&t.s, "Ann", Some(data.clone()));
+    open(&mut ann, &t.s.address, &b);
+    t.s.wire.cut();
+    until(&mut ann, "being offline", |h| matches!(h.state().board.as_ref().unwrap().link, Link::Offline(_)));
+    let file = data.join("dots.png");
+    image::RgbaImage::from_pixel(20, 20, image::Rgba([200, 30, 30, 255])).save(&file).unwrap();
+    let ctx = ann.ctx.clone();
+    ann.state_mut().insert_image_file(&ctx, &file, [300.0, 300.0]);
+    ann.run_steps(3);
+    std::thread::sleep(Duration::from_millis(800));
+    ann.run_steps(3);
+    app::leave(&mut ann);
+    drop(ann);
+    t.s.wire.mend();
+    let mut ann = start_in(Some(data), None);
+    sign_in(&mut ann, &t.s, "Ann");
+    open(&mut ann, &t.s.address, &b);
+    assert_eq!((ann.state().tab_count(), ann.state().ed.elements().len()), (1, 1), "{:?}", ann.state().toast);
+    // it's taken away, which the server forgets it by, and had back
+    let id = drawn(&t.ben, &b)[0].file_id.clone().unwrap();
+    assert_eq!(t.ben.get(&format!("/boards/{b}/images/{id}")).status, 200);
+    ann.state_mut().ed.select_all();
+    ann.state_mut().ed.delete_selected();
+    until(&mut ann, "its end", |h| quiet(h) && h.state().ed.elements().is_empty());
+    t.s.s.store.db().execute("DELETE FROM board_images", []).unwrap();
+    ann.state_mut().ed.undo();
+    until(&mut ann, "it being back", |h| quiet(h) && h.state().ed.elements().len() == 1);
+    assert_eq!(ann.state().tab_count(), 1, "{:?}", ann.state().toast);
+    assert_eq!(t.ben.get(&format!("/boards/{b}/images/{id}")).status, 200);
+}
+
+/// What somebody is writing when they may not change the board any more isn't lost either.
+#[test]
+fn a_text_that_cant_be_sent_any_more() {
+    let t = team("boards-writing");
+    let b = board(&t.ann, &t.o, json!({}));
+    let mut ben = at_a_computer(&t.s, "Ben", None);
+    open(&mut ben, &t.s.address, &b);
+    let one = draw(&mut ben, (420.0, 260.0), "One");
+    until(&mut ben, "being sent", quiet);
+    ben.state_mut().ed.selected = [one].into();
+    app::press(&mut ben, egui::Key::Enter);
+    app::write(&mut ben, " and more");
+    ben.run_steps(2);
+    assert!(ben.state().canvas.editing.is_some());
+    t.ann.send("PUT", &format!("/boards/{b}/access"), Some(json!({ "people": { &t.ben.id: "view" } }))).ok();
+    until(&mut ben, "being told", |h| !h.state().board.as_ref().is_none_or(|b| b.info.may("change")) || h.state().tab_count() == 2);
+    app::press(&mut ben, egui::Key::Escape);
+    until(&mut ben, "a drawing of his own", |h| h.state().tab_count() == 2 && h.state().board.is_none());
+    assert!(words(&ben).iter().any(|w| w.contains("and more")), "{:?}", words(&ben));
+    // the same if it's gone altogether
+    let b = board(&t.ann, &t.o, json!({}));
+    open(&mut ben, &t.s.address, &b);
+    let one = draw(&mut ben, (420.0, 260.0), "Two");
+    until(&mut ben, "being sent", quiet);
+    ben.state_mut().ed.selected = [one].into();
+    app::press(&mut ben, egui::Key::Enter);
+    app::write(&mut ben, " and still more");
+    ben.run_steps(2);
+    t.ann.send("DELETE", &format!("/boards/{b}"), None);
+    until(&mut ben, "its end", |h| h.state().tab_count() == 3 || h.state().board.is_none() && words(h).iter().any(|w| w.contains("still more")));
+    until(&mut ben, "a drawing of his own", |h| h.state().board.is_none() && words(h).iter().any(|w| w.contains("still more")));
+}
+
+/// What somebody did on a board and couldn't send isn't shown to whoever signs in at the same computer after them.
+#[test]
+fn somebody_else_at_the_same_computer() {
+    let t = team("boards-another");
+    let b = board(&t.ann, &t.o, json!({ "closed": true }));
+    let mut h = at_a_computer(&t.s, "Ann", None);
+    open(&mut h, &t.s.address, &b);
+    t.s.wire.cut();
+    until(&mut h, "being offline", |h| matches!(h.state().board.as_ref().unwrap().link, Link::Offline(_)));
+    draw(&mut h, (420.0, 260.0), "Only for Ann");
+    t.s.wire.mend();
+    sign_in(&mut h, &t.s, "Ben");
+    h.run_steps(5);
+    assert_eq!((h.state().board.is_none(), words(&h), h.state().tab_count()), (true, vec![], 0));
+}
+
 /// Whoever may only look finds nothing to draw with, and what they did meanwhile is theirs.
 #[test]
 fn what_cant_be_sent_any_more() {

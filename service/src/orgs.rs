@@ -342,7 +342,7 @@ impl Service {
             if left > 0 {
                 return Err(Error::Conflict(format!("There are still {left} landscapes in it. Delete them, or copy them to another organization first.")));
             }
-            let boards = crate::boards::count(t, id, None)?;
+            let boards = crate::boards::count(t, id)?;
             if boards > 0 {
                 return Err(Error::Conflict(format!("There are still {boards} boards in it. Delete them first, or download those that somebody still needs.")));
             }

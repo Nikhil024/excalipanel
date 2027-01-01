@@ -31,10 +31,11 @@ within a second, and you see where their pointers are. A click on somebody at th
   moves a shape and the other colours it, it's moved and coloured
 - **If both changed the same**, one of them counts, and it's the same one for everybody: who changed it more often, and then by chance
 - **What's written is never thrown away.** If two write in the same text at once, the words of both are in it, each once. What somebody wrote in stays, although
-  somebody else deleted it meanwhile. Without the shape that it was in it's a text by itself
+  somebody else deleted it meanwhile. Without the shape that it was in it's a text by itself. If two begin to write in the same empty shape at once, one text is in it
+  and the other one below it
 - While you hold something, what others do waits until you let go. While you write, it goes on, and what others write in the same text goes in between yours.
   They see your text once you're done with it
-- **Undo** takes back what you did and nothing else. What others did to the same things since stays
+- **Undo** takes back what you did and nothing else. What others did to the same things since stays, and what they deleted stays away
 
 ### Without a connection
 
@@ -101,7 +102,7 @@ What lies below something else, or is white on white, is in the picture all the 
 ## For programs
 
 `/api/v1/boards` [lists, gives, makes and deletes](api.md) boards, and `/boards/{board}/drawing` has the drawing. A key for some landscapes only gets to boards in these. One
-that's only for some people is for keys of admins.
+that's only for some people is for keys with `admin` for all landscapes, and only these make such a board. What an assistant makes is as if whoever let it in had made it.
 
 ## Limits
 
@@ -113,6 +114,8 @@ that's only for some people is for keys of admins.
 | Boards of an organization | 2,000 |
 | Links to a board | 50 |
 | A board has a picture in lists with | up to 4,000 elements |
+| What a link shows | boards with up to 60,000 letters, or as much as that in hatched areas and lines |
+| Images that nothing shows any more are kept for | an hour after they were sent, and until the server tidies up |
 | Deleted boards are kept for | 30 days |
 
 ### How long it takes

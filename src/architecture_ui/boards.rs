@@ -95,6 +95,12 @@ impl OpenBoard {
         ed.elements().iter().filter_map(|e| e.file_id.clone()).collect()
     }
 
+    /// The server keeps an image only for as long as something shows it there. One that's here and isn't shown there is sent again if it's needed.
+    fn let_go_of_images(&mut self, ed: &Editor) {
+        let there = self.mirror.images();
+        self.images.retain(|i| there.contains(i) || !ed.scene.files.contains_key(i));
+    }
+
     fn reconnect(&mut self, ctx: &Context) {
         let l = Line::open(ctx, self.account.clone(), &self.id, self.mirror.seq, &self.of);
         l.asked(self.mirror.asked());
@@ -111,9 +117,6 @@ impl OpenBoard {
             match said {
                 Said::Info(i) => {
                     self.mirror.can_change = i.may("change");
-                    if !self.mirror.can_change && self.mirror.waiting(ed) > 0 {
-                        ended = Some(Ended::Refused(t("board.only_look_now", "You may only look at this board now.").into()));
-                    }
                     self.info = *i;
                     (self.kept, self.named) = (None, None);
                 }
@@ -123,10 +126,16 @@ impl OpenBoard {
                     self.mirror.got_no_answer();
                     self.here.clear();
                 }
-                Said::News(n) => odd = self.mirror.take(&n, ed, writing),
+                Said::News(n) => {
+                    odd = self.mirror.take(&n, ed, writing);
+                    if !n.gone.is_empty() {
+                        self.let_go_of_images(ed);
+                    }
+                }
                 Said::Whole(w, done) => {
                     self.of = w.of.clone();
                     odd = self.mirror.take_whole(&w, &done, ed, writing);
+                    self.let_go_of_images(ed);
                     self.kept = None;
                 }
                 Said::Done(id, seq) => self.mirror.was_done(&id, seq),
@@ -171,6 +180,10 @@ impl OpenBoard {
             }
         }
         self.here.retain(|_, p| p.is_here());
+        // also what's done only after they were told, such as the end of a text
+        if ended.is_none() && self.link == Link::Online && !self.mirror.can_change && self.mirror.waiting(ed) > 0 {
+            ended = Some(Ended::Refused(t("board.only_look_now", "You may only look at this board now.").into()));
+        }
         ended
     }
 
@@ -281,6 +294,10 @@ impl App {
             });
             self.architecture.sharing.gone = true;
             return;
+        }
+        if i == self.front_tab() {
+            // what's being written belongs to what was done
+            self.settle();
         }
         let mut waits = 0;
         let (mut name, mut account, mut mine) = (String::new(), Account::default(), None);
@@ -430,7 +447,8 @@ impl App {
             // it's kept in its own way
             r.end();
         }
-        let images = self.ed.scene.files.keys().cloned().collect();
+        // those that were put there without a connection still have to be sent
+        let images = mirror.images().into_iter().filter(|i| self.ed.scene.files.contains_key(i)).collect();
         let mut b = OpenBoard {
             id: info.id.clone(), account, of, info, mirror, line: None, link: Link::Connecting, again: None, here: BTreeMap::new(), images, names: BTreeMap::new(), named: None, kept: None,
             kept_at: Instant::now(), keeping: Duration::ZERO, told: None,
@@ -468,9 +486,11 @@ impl App {
 
     pub(super) fn boards_signed_in(&mut self, a: &Account) {
         let mut others = vec![];
-        self.each_board(&mut |b, _, _, _| {
+        self.each_board(&mut |b, ed, _, _| {
             if b.account.server == a.server {
                 if b.account.user != a.user {
+                    // nor is what wasn't sent yet
+                    b.mirror.give_up(ed);
                     others.push(b.id.clone());
                 } else {
                     b.account = a.clone();

@@ -30,6 +30,7 @@ A key has one organization, so `/landscapes` lists the landscapes of that one: t
 | Delete one | `admin`, or `write` for one that this key made |
 
 - A key for some landscapes only gets to boards in these. One that's only for some people is there for keys with `admin` for all landscapes, and isn't there for others
+- One that's only for those who are named (`closed`) is only made by such a key, or by an assistant for whoever let it in
 - A deleted one can be had back for 30 days, by people
 - What's on a board isn't changed over the API. Several people may be drawing on it, and a program would have to put its work together with theirs
 
