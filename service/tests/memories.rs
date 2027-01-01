@@ -73,6 +73,13 @@ fn people_note_what_others_need_to_know() {
     x.does(vec![Command::Delete { kind: Kind::Object, id: shop.clone() }]).ok();
     let r2: Memory = serde_json::from_value(c.ann.send("PATCH", &at(&c, "/memories/new"), Some(json!({ "about": [shop] }))).ok()).unwrap();
     assert_eq!((r2.author.as_str(), r2.about[0].name.as_str(), r2.text.as_str()), ("Ben", "Shop", "Shorter"));
+    // naming one thing twice is naming it once, and a newer one can be about the same that's gone
+    let r2: Memory = serde_json::from_value(c.ann.send("PATCH", &at(&c, "/memories/new"), Some(json!({ "about": [shop, shop] }))).ok()).unwrap();
+    assert_eq!(r2.about.len(), 1);
+    let v = c.ben.send("POST", &at(&c, "/memories"), Some(json!({ "id": "newest", "title": "Orders come as often as they like", "replaces": "new", "about": [shop, "Bank"] }))).ok();
+    assert_eq!(v["memory"]["about"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Bank", "Shop"]);
+    assert_eq!(c.ben.send("POST", &at(&c, "/memories"), Some(json!({ "title": "Something else", "about": [shop] }))).status, 400);
+    assert_eq!(c.ben.send("DELETE", &at(&c, "/memories/newest"), None).status, 204);
     // deleted, the one before counts again
     assert_eq!(c.each("DELETE", &at(&c, "/memories/new"), None), [204, 404, 403, 404]);
     let left = memories(&c, &c.ann);
@@ -243,6 +250,60 @@ fn only_one_can_be_alone_whoever_asks_at_the_same_moment() {
     }
 }
 
+/// What ends a session confirms what it says was right, along with that. If one of these is deleted at the same moment, it's over all the same.
+#[test]
+fn a_session_ends_although_a_memory_goes_at_the_same_moment() {
+    let c = company("memories-ends");
+    let k = c.ann.program(&c.o, "Agent", "write", &[&c.l]);
+    for i in 0..12 {
+        let all: Vec<String> = (0..40).map(|n| format!("m{i}-{n}")).collect();
+        for m in &all {
+            c.ann.send("POST", &at(&c, "/memories"), Some(json!({ "id": m, "title": m, "anyway": true }))).ok();
+        }
+        k.send("POST", &at(&c, "/work-sessions"), Some(json!({ "id": format!("s{i}"), "task": "x", "objects": ["Shop"] }))).ok();
+        let wait = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            // all but the last
+            let gone = s.spawn(|| { wait.wait(); all[..39].iter().all(|m| c.ann.send("DELETE", &at(&c, &format!("/memories/{m}")), None).status == 204) });
+            wait.wait();
+            std::thread::sleep(std::time::Duration::from_millis(3 * i));
+            let a = k.send("POST", &at(&c, &format!("/work-sessions/s{i}/finish")), Some(json!({ "summary": "x", "confirmed": all })));
+            assert!(a.status == 200 && gone.join().unwrap(), "{}", a.text);
+        });
+        let l = memories(&c, &c.ann);
+        assert!(l.iter().find(|r| r.id == all[39]).unwrap().times == 1 && !l.iter().any(|r| all[..39].contains(&r.id)));
+    }
+}
+
+/// The log has what was done with them whichever way it came in, and nothing that wasn't done.
+#[test]
+fn the_log_has_what_was_done_by_each_way() {
+    let c = company("memories-log");
+    c.ann.send("PATCH", &c.at(""), Some(json!({ "settings": { "assistants": "write" } }))).ok();
+    let log = || -> Vec<String> {
+        let v = c.ann.get(&c.at("/audit?limit=100")).ok();
+        let all = v["entries"].as_array().or(v["items"].as_array()).unwrap_or_else(|| panic!("{v}")).clone();
+        all.iter().filter(|e| ["memory.", "work."].iter().any(|w| e["action"].as_str().unwrap().starts_with(w))).rev().map(|e| format!("{} {} {}", e["actor"]["kind"].as_str().unwrap(), e["action"].as_str().unwrap(), e["outcome"].as_str().unwrap())).collect()
+    };
+    let mine = Assistant::let_in(&c.ben, &c.o);
+    let s = mine.tool("begin_work", json!({ "project": c.l, "task": "Hush" })).unwrap()["session"].clone();
+    let m = mine.tool("remember", json!({ "project": c.l, "title": "Hush one" })).unwrap()["id"].clone();
+    mine.tool("remember", json!({ "project": c.l, "title": "Hush two words", "anyway": true })).unwrap();
+    mine.tool("confirm_memory", json!({ "project": c.l, "memory": m })).unwrap();
+    mine.tool("finish_work", json!({ "project": c.l, "session": s, "summary": "Hush" })).unwrap();
+    let of = |w: &str| format!("assistant {w} done");
+    assert_eq!(log(), [of("work.begun"), of("memory.added"), of("memory.added"), of("memory.changed"), of("work.ended")]);
+    // one that's only told of something like it noted nothing, one that says the same confirmed it, and who may not is refused
+    let n = log().len();
+    assert_eq!(c.ben.send("POST", &at(&c, "/memories"), Some(json!({ "title": "Hush one more" }))).ok()["outcome"], "similar");
+    assert_eq!(log().len(), n);
+    assert_eq!(c.ben.send("POST", &at(&c, "/memories"), Some(json!({ "title": "Hush one" }))).ok()["outcome"], "confirmed");
+    assert_eq!(c.cleo.send("POST", &at(&c, "/memories"), Some(json!({ "title": "Hush three" }))).status, 403);
+    assert_eq!(log()[n..], ["person memory.changed done", "person memory.added denied"]);
+    let text = c.ann.get(&c.at("/audit?limit=100")).text;
+    assert!(!text.contains("Hush") && text.contains(m.as_str().unwrap()), "which one it was, and not what's in it: {text}");
+}
+
 /// A proposal that only one person sees is told of by nothing of this.
 #[test]
 fn a_private_proposal_is_not_told_of() {
@@ -369,9 +430,12 @@ fn files_take_them_along() {
     let c = company("memories-files");
     let mut p = excalidraw_rs::architecture_ui::example();
     p.memories = vec![Memory { id: "one".into(), title: "From a file".into(), created: START, updated: START, confirmed: START, ..Default::default() }, Memory { id: "../x".into(), title: "An id that can't be".into(), ..Default::default() }, Memory { id: "two".into(), ..Default::default() }];
+    // one whose newer one can't be taken in counts again, or nobody would be told of it any more
+    p.memories[0].replaced_by = Some("../x".into());
     let l = c.ann.publish(&c.o, &p);
     let of = |u: &User, l: &str| -> Vec<Memory> { serde_json::from_value(u.get(&format!("/landscapes/{l}/memories")).ok()["memories"].clone()).unwrap() };
     assert_eq!(of(&c.ann, &l).iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["one"], "what can't be isn't taken in");
+    assert!(of(&c.ann, &l)[0].replaced_by.is_none());
     let file = Project::parse(&c.ann.get(&format!("/landscapes/{l}/file")).text).unwrap();
     assert_eq!(file.memories.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["From a file"]);
     // what an app opens is the same as without, so an older one goes on
@@ -417,6 +481,9 @@ fn the_command_line_does_it_for_any_agent() {
     assert_eq!(fine(&["remember", "The shop sleeps at night", "--about", "Shop", "--kind", "pitfall"]), "Noted.\n");
     assert!(does(&["remember", "The shop sleeps at night or so", "--about", "Shop"]).code == 5);
     assert!(fine(&["recall", "when does the shop sleep"]).contains("1. The shop sleeps at night"));
+    assert!(fine(&["recall", "when does the shop sleep", "--about", "Shop"]).contains("pitfall about Shop, by Agent (program)"));
+    let v: Value = serde_json::from_str(&fine(&["recall", "when does the shop sleep", "--json"])).unwrap();
+    assert!(v["memories"][0]["title"] == "The shop sleeps at night" && v["memories"][0]["look"].is_null() && v["context"].is_string());
     // one's own session isn't in the way, and what the change breaks is
     let g = fine(&["guard", "shop/a.ts"]);
     assert!(g.contains("No keys in the code") && g.contains("The shop sleeps at night") && !g.contains("works on that"), "{g}");
@@ -433,6 +500,13 @@ fn the_command_line_does_it_for_any_agent() {
     k.send("POST", &at(&c, "/work-sessions"), Some(json!({ "task": "Move it all", "agent": "Other", "objects": ["Shop"], "alone": true }))).ok();
     let g = does(&["guard", "shop/a.ts"]);
     assert!(g.code == 6 && g.out.contains("asked that nobody else does"), "{}", g.out);
+    // a server has more of them than a file, and all of these are looked through
+    let many: Vec<Memory> = (0..excalidraw_rs::architecture::memory::MOST_IN_FILE as i64 + 5).map(|i| Memory { id: format!("m{i}"), title: if i == 0 { "Zebras cross at noon".into() } else { format!("Number {i}") }, confirmed: START + i, ..Default::default() }).collect();
+    let l = c.ann.publish(&c.o, &Project { memories: many, ..excalidraw_rs::architecture_ui::example() });
+    let k = c.ann.program(&c.o, "Reader", "read", &[&l]);
+    let env = |n: &str| Some(match n { "EXCALIPANEL_ADDRESS" => c.s.address.clone(), "EXCALIPANEL_LANDSCAPE" => l.clone(), "EXCALIPANEL_KEY" => k.key.clone(), _ => return None });
+    let s = run(&["recall", "when do zebras cross", "--server"].map(String::from), &Around { env: &env, here: &dir, color: false });
+    assert!(s.code == 0 && s.out.contains("1. Zebras cross at noon"), "{} {}", s.out, s.err);
     // whatever is wrong with the server, nobody is stopped by that
     for address in ["http://127.0.0.1:9", &format!("{}/nowhere", c.s.address)] {
         let g = run_at(address, &["guard", "shop/a.ts"]);

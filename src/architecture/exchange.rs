@@ -356,7 +356,7 @@ fn has_secret(url: &str) -> bool {
 }
 
 /// What stands around a word without being of it.
-fn is_around(c: char) -> bool {
+pub(super) fn is_around(c: char) -> bool {
     c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '`' | ',')
 }
 

@@ -46,6 +46,9 @@ fn the_same_again_confirms_it_and_what_is_alike_is_named() {
     let again = Memory { author: "Ben".into(), ..says(&now, "b", "  retries wait for 30  seconds", "Then twice as long each time.", std::slice::from_ref(&orders)) };
     let Heard::Confirmed(r) = hear(&all, again, &plain, NOW + DAY) else { panic!() };
     assert_eq!((r.id.as_str(), r.times, r.confirmed, r.confirmed_by.as_str(), r.author.as_str(), r.created), ("a", 1, NOW + DAY, "Ben", "Ann", NOW));
+    // somebody who asked a moment before others did doesn't make it look older than what they were told already
+    let Heard::Confirmed(r) = hear(&[r], says(&now, "b", "Retries wait for 30 seconds", "Then twice as long each time.", std::slice::from_ref(&orders)), &plain, NOW + DAY - 1) else { panic!() };
+    assert_eq!((r.times, r.updated), (2, NOW + DAY));
     // another number isn't the same
     let other = says(&now, "c", "Retries wait for 60 seconds", "Then twice as long each time.", std::slice::from_ref(&orders));
     let Heard::Near(l) = hear(&all, other.clone(), &plain, NOW) else { panic!() };
@@ -66,6 +69,24 @@ fn the_same_again_confirms_it_and_what_is_alike_is_named() {
     assert!(memory::hear(&all, says(&now, "e", "x", "", &[]), &Meant { replaces: Some("nothing".into()), anyway: false }, NOW).is_err());
     let Heard::Near(l) = hear(&all, says(&now, "f", "Retries wait for 30 seconds", "Then twice as long each time.", std::slice::from_ref(&orders)), &plain, NOW) else { panic!() };
     assert!(l.iter().any(|s| s.how == Alike::Same && all[s.at].id == "a"));
+}
+
+/// However many say the same of something else, saying one of them again confirms that one.
+#[test]
+fn the_same_about_many_things_is_found_each_time() {
+    let p = sample();
+    let g = Graph::new(&p.model);
+    let now = Now::new(&p.model, &g);
+    let some: Vec<Id> = p.model.objects.values().filter(|o| o.kind == ObjectKind::App).take(7).map(|o| o.id.clone()).collect();
+    let all: Vec<Memory> = some.iter().enumerate().map(|(i, o)| says(&now, &format!("m{i}"), "It starts slowly", "", std::slice::from_ref(o))).collect();
+    for (i, o) in some.iter().enumerate() {
+        for anyway in [false, true] {
+            let heard = memory::hear(&all, says(&now, "new", "It starts slowly", "", std::slice::from_ref(o)), &Meant { anyway, ..Default::default() }, NOW).unwrap();
+            assert!(matches!(&heard, Heard::Confirmed(r) if r.id == format!("m{i}")), "{i} {heard:?}");
+        }
+    }
+    let Heard::Near(l) = memory::hear(&all, says(&now, "new", "It starts slowly", "", &[]), &Meant::default(), NOW).unwrap() else { panic!() };
+    assert_eq!(l.len(), 5);
 }
 
 #[test]
@@ -237,7 +258,8 @@ fn for_a_server_what_is_private_is_taken_out() {
     Arc::make_mut(p.model.objects.get_mut(&orders).unwrap()).description = "The plan is at /home/ann/plans/orders.md".into();
     let g = Graph::new(&p.model);
     let r = { let now = Now::new(&p.model, &g); Memory { text: "See /home/ann/notes/orders.md".into(), session: Some("s".into()), ..says(&now, "a", "x", "", &[orders]) } };
-    p.memories = vec![r];
+    // one that a server takes in no way isn't counted either
+    p.memories = vec![r.clone(), Memory { id: "b".into(), text: "The password is hunter2".into(), ..r }];
     let (out, told) = for_a_server(&p, &[], true).unwrap();
     let r = &out.memories[0];
     assert!(told.memories == 1 && r.author.is_empty() && r.session.is_none() && !r.text.contains("/home/"), "{r:?}");

@@ -369,6 +369,11 @@ fn what_is_remembered_is_found_again() {
     assert!(text.contains("\"schema\": 3") && excalidraw_rs::architecture::Session::read(&text).is_ok());
     let s = with(&d, &["remember", "Key ghp_abcdefghijklmnopqrstuvwxyz0123456789"], None);
     assert!(s.code == 2 && !s.err.contains("ghp_"), "{} {}", s.code, s.err);
+    // one that can't be confirmed doesn't end the session that says it was right
+    let y = shop("agents-memory-right");
+    fine(&y, &["session", "start", "Round prices", "--about", "Prices"]);
+    assert_eq!(with(&y, &["session", "finish", "Done", "--right", "some"], None).code, 1);
+    assert!(fine(&y, &["session", "list"]).contains("Round prices"));
     // what's only files has no place for it, and says so
     let s = with(&shop("agents-memory-yaml"), &["remember", "x"], None);
     assert!(s.code == 1 && s.err.contains("keeps memories"), "{}", s.err);
@@ -418,6 +423,36 @@ fn a_file_is_guarded_before_it_is_changed() {
     assert_eq!(with(&d, &["guard", "api/src/prices/more.ts"], None).code, 0, "that's one's own");
     let s = with(&d, &["guard", "api/src/prices/more.ts", "--session", "mine"], None);
     assert!(s.code == 6 && s.out.contains("Other works on that"), "{} {}", s.code, s.out);
+}
+
+/// The rules of a model are for its repositories, and not for what somebody has elsewhere on their computer.
+#[test]
+fn only_files_of_the_model_are_guarded() {
+    let d = shop_as_project("agents-guard-where");
+    let mut m: Value = serde_json::from_str(&std::fs::read_to_string(d.join("shop.excalipanel")).unwrap()).unwrap();
+    m["model"]["landscape"]["rules"]["keys"] = serde_json::json!({ "name": "No keys", "severity": "high", "check": { "kind": "text", "files": "**", "never": "AKIA[A-Z0-9]{12}" } });
+    std::fs::write(d.join("shop.excalipanel"), m.to_string()).unwrap();
+    let away = std::env::temp_dir().join(format!("excalipanel-guard-{}", std::process::id()));
+    for (f, t) in [("plain/a.md", "x"), ("other/.git/HEAD", "ref: refs/heads/main\n"), ("other/.git/config", "[remote \"origin\"]\n\turl = git@github.com:example/other.git\n"), ("other/a.md", "x"), ("nowhere/.git/HEAD", "x"), ("nowhere/a.md", "x"), ("again/.git/HEAD", "x"), ("again/.git/config", "[remote \"origin\"]\n\turl = git@github.com:example/shop.git\n")] {
+        std::fs::create_dir_all(away.join(f).parent().unwrap()).unwrap();
+        std::fs::write(away.join(f), t).unwrap();
+    }
+    let asks = |f: PathBuf| with(&d, &["guard", "--hook"], Some(&hook(&d, "Write", serde_json::json!({ "file_path": f, "content": "const k = 'AKIAABCDEFGHIJKL';" }))));
+    assert_eq!(asks(d.join("api/new.ts")).code, 2);
+    for f in ["plain/a.md", "plain/new/b.md", "other/a.md", "nowhere/a.md"] {
+        let s = asks(away.join(f));
+        assert!(s.code == 0 && s.out.is_empty() && s.err.is_empty(), "{f}: {} {} {}", s.code, s.out, s.err);
+        assert!(with(&d, &["guard", &away.join(f).to_string_lossy()], None).err.contains("isn't in the repository here"));
+    }
+    // another copy of the same one is still guarded
+    assert_eq!(asks(away.join("again/a.ts")).code, 2);
+    // and a folder that's in no repository is known by where it's run, with paths from there on
+    std::fs::rename(d.join(".git"), away.join("git")).unwrap();
+    std::fs::rename(&d, away.join("bare")).unwrap();
+    let bare = away.join("bare");
+    let g: Value = serde_json::from_str(&with(&bare, &["guard", "api/src/prices/more.ts", "--json"], None).out).unwrap();
+    assert!(g["path"] == "api/src/prices/more.ts" && g["rules"].as_array().unwrap().iter().any(|r| r.as_str().unwrap().contains("Prices know nothing of pages")), "{g}");
+    std::fs::remove_dir_all(&away).unwrap();
 }
 
 /// Whatever goes wrong with it, and whatever it's given, nobody is kept from working.

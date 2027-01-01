@@ -19,6 +19,7 @@ use excalidraw_rs::architecture::{Graph, Id, Model};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 
 pub const TABLES: &str = "
 CREATE TABLE memories (
@@ -100,9 +101,19 @@ pub struct Remembered {
     pub similar: Vec<SimilarMemory>,
 }
 
-fn all(db: &Connection, landscape: &str) -> Result<Vec<Memory>> {
-    let rows: Vec<String> = db.prepare_cached("SELECT record FROM memories WHERE landscape = ? ORDER BY confirmed DESC, id")?.query_map([landscape], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+/// All of them as they're written down.
+fn rows(db: &Connection, landscape: &str) -> Result<Vec<String>> {
+    Ok(db.prepare_cached("SELECT record FROM memories WHERE landscape = ? ORDER BY confirmed DESC, id")?.query_map([landscape], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+}
+
+fn read(rows: &[String]) -> Result<Vec<Memory>> {
     Ok(rows.iter().map(|r| serde_json::from_str(r)).collect::<std::result::Result<_, _>>()?)
+}
+
+/// Has one count again if the newer one in its place isn't there.
+fn whole(l: &mut [Memory]) {
+    let there: HashSet<Id> = l.iter().map(|r| r.id.clone()).collect();
+    l.iter_mut().for_each(|r| r.replaced_by = r.replaced_by.take().filter(|b| there.contains(b)));
 }
 
 fn one(db: &Connection, landscape: &str, id: &str) -> Result<Option<Memory>> {
@@ -128,9 +139,11 @@ fn fine(r: &Memory) -> Result<()> {
 
 /// Takes the memories out of a file that becomes a landscape, as a server keeps them beside it.
 pub(crate) fn arrived(t: &Connection, landscape: &str, user: &str, l: &[Memory]) -> Result<()> {
-    for r in l.iter().filter(|r| memory::trouble(r).is_none() && checked(&r.id).is_ok()).take(MOST as usize) {
+    let mut l: Vec<Memory> = l.iter().filter(|r| memory::trouble(r).is_none() && checked(&r.id).is_ok()).take(MOST as usize).cloned().collect();
+    whole(&mut l);
+    for r in l {
         let about = r.about.iter().map(|s| Seen { extra: Map::new(), ..s.clone() }).collect();
-        keep(t, landscape, user, &Memory { about, extra: Map::new(), session: None, ..r.clone() })?;
+        keep(t, landscape, user, &Memory { about, extra: Map::new(), session: None, ..r })?;
     }
     Ok(())
 }
@@ -161,6 +174,14 @@ impl AsNow {
         }
         Ok(out)
     }
+
+    /// The same for a newer one in the place of another: what that one was about and is gone by now stays what it was called.
+    fn about_still(&self, l: &[String], was: &[Seen]) -> Result<Vec<Seen>> {
+        let gone = |o: &String| was.iter().find(|s| s.id == *o && !self.model.objects.contains_key(o)).cloned();
+        let mut out = self.about(&l.iter().filter(|o| gone(o).is_none()).cloned().collect::<Vec<_>>())?;
+        was.iter().filter(|s| l.iter().any(|o| *o == s.id && gone(o).is_some())).for_each(|s| out.push(s.clone()));
+        Ok(out)
+    }
 }
 
 impl Service {
@@ -181,7 +202,8 @@ impl Service {
     }
 
     pub fn memories(&self, landscape: &str) -> Result<Vec<Memory>> {
-        all(&self.store.db(), landscape)
+        let rows = rows(&self.store.db(), landscape)?;
+        read(&rows)
     }
 
     pub fn memory(&self, landscape: &str, id: &str) -> Result<Memory> {
@@ -194,51 +216,66 @@ impl Service {
         Self::may_note(&self.store.db(), landscape, user)?;
         let m = self.as_now(landscape)?;
         let (time, (title, text)) = (self.now(), memory::tidied(&n.title, &n.text));
-        let said = n.about.as_ref().map(|l| m.about(l)).transpose()?;
-        let mut told: Vec<Memory> = vec![];
-        let out = self.store.all(|t| {
-            Self::may_note(t, landscape, user)?;
-            let (author, program) = self.told_as(t, user)?;
-            let there = all(t, landscape)?;
+        let (author, program) = self.told_as(&self.store.db(), user)?;
+        let session = n.session.as_ref().map(|s| crate::work::noted_in(&self.store.db(), landscape, user, s)).transpose()?;
+        // what comes of it, with those that are changed by it
+        let weigh = |there: &[Memory]| -> Result<(Remembered, Vec<Memory>)> {
             let old = n.replaces.as_ref().and_then(|o| there.iter().find(|r| r.id == *o));
-            let about = said.clone().unwrap_or_else(|| old.map(|o| o.about.iter().map(|s| m.now().seen(&s.id).unwrap_or_else(|| s.clone())).collect()).unwrap_or_default());
-            let session = match &n.session {
-                Some(s) => Some(crate::work::noted_in(t, landscape, user, s)?),
-                None => None,
+            let was = old.map_or(&[][..], |o| &o.about);
+            let about = match &n.about {
+                Some(l) => m.about_still(l, was)?,
+                None => was.iter().map(|s| m.now().seen(&s.id).unwrap_or_else(|| s.clone())).collect(),
             };
-            let new = Memory { id: id.clone(), kind: n.kind.or(old.map(|o| o.kind)).unwrap_or_default(), title: title.clone(), text: text.clone(), about, author, program, session, ..Default::default() };
+            let new = Memory {
+                id: id.clone(), kind: n.kind.or(old.map(|o| o.kind)).unwrap_or_default(), title: title.clone(), text: text.clone(), about, author: author.clone(), program, session: session.clone(), ..Default::default()
+            };
             if let Some(x) = there.iter().find(|r| r.id == id) {
                 // only the answer got lost
                 let same = (&x.title, &x.text, x.kind) == (&new.title, &new.text, new.kind);
-                return if same { Ok(Remembered { outcome: Outcome::New, memory: Some(x.clone()), similar: vec![] }) } else { Err(Error::Conflict("There's a memory with this id already. Change that one, or use another id.".into())) };
+                return if same { Ok((Remembered { outcome: Outcome::New, memory: Some(x.clone()), similar: vec![] }, vec![])) } else { Err(Error::Conflict("There's a memory with this id already. Change that one, or use another id.".into())) };
             }
-            let heard = memory::hear(&there, new, &Meant { replaces: n.replaces.clone(), anyway: n.anyway }, time).map_err(|(_, why)| Error::Bad(why))?;
+            let heard = memory::hear(there, new, &Meant { replaces: n.replaces.clone(), anyway: n.anyway }, time).map_err(|(_, why)| Error::Bad(why))?;
+            let kept = |outcome, r: &Memory| Remembered { outcome, memory: Some(r.clone()), similar: vec![] };
             Ok(match heard {
-                Heard::Near(l) => Remembered { outcome: Outcome::Similar, memory: None, similar: l.iter().map(|s| SimilarMemory { memory: there[s.at].clone(), how: s.how, much: s.much }).collect() },
-                Heard::New(r) => {
-                    room(t, landscape)?;
-                    keep(t, landscape, user, &r)?;
-                    told.push(r.clone());
-                    Remembered { outcome: Outcome::New, memory: Some(r), similar: vec![] }
-                }
-                Heard::Confirmed(r) => {
-                    keep(t, landscape, user, &r)?;
-                    told.push(r.clone());
-                    Remembered { outcome: Outcome::Confirmed, memory: Some(r), similar: vec![] }
-                }
-                Heard::InPlaceOf(r, old) => {
-                    room(t, landscape)?;
-                    keep(t, landscape, user, &r)?;
-                    keep(t, landscape, user, &old)?;
-                    told.extend([r.clone(), *old]);
-                    Remembered { outcome: Outcome::InPlace, memory: Some(r), similar: vec![] }
-                }
+                Heard::Near(l) => (Remembered { outcome: Outcome::Similar, memory: None, similar: l.iter().map(|s| SimilarMemory { memory: there[s.at].clone(), how: s.how, much: s.much }).collect() }, vec![]),
+                Heard::New(r) => (kept(Outcome::New, &r), vec![r]),
+                Heard::Confirmed(r) => (kept(Outcome::Confirmed, &r), vec![r]),
+                Heard::InPlaceOf(r, old) => (kept(Outcome::InPlace, &r), vec![r, *old]),
             })
-        })?;
+        };
+        // looking through thousands of them takes a while, so nobody else waits for that. It's only done again if something was noted meanwhile, and in the
+        // end while others wait, or it could go on like that for ever
+        let mut tries = 0;
+        let (out, changed) = loop {
+            tries += 1;
+            let before = rows(&self.store.db(), landscape)?;
+            let weighed = weigh(&read(&before)?)?;
+            let done = self.store.all(|t| {
+                Self::may_note(t, landscape, user)?;
+                let now = rows(t, landscape)?;
+                let (out, changed) = match now == before {
+                    true => weighed,
+                    false if tries < 4 => return Ok(None),
+                    false => weigh(&read(&now)?)?,
+                };
+                if let Some(r) = changed.first() {
+                    let confirmed = out.outcome == Outcome::Confirmed;
+                    if !confirmed {
+                        room(t, landscape)?;
+                    }
+                    changed.iter().try_for_each(|r| keep(t, landscape, user, r))?;
+                    crate::audit::beside(t, landscape, if confirmed { "memory.changed" } else { "memory.added" }, "memory", &r.id, time)?;
+                }
+                Ok(Some((out, changed)))
+            })?;
+            if let Some(d) = done {
+                break d;
+            }
+        };
         if let (Some(s), Some(r), Outcome::New | Outcome::InPlace) = (&n.session, &out.memory, out.outcome) {
             self.noted(landscape, s, r)?;
         }
-        told.iter().for_each(|r| self.hub.tell(landscape, "memory", json!(r), None));
+        changed.iter().for_each(|r| self.hub.tell(landscape, "memory", json!(r), None));
         Ok(out)
     }
 
@@ -248,8 +285,8 @@ impl Service {
             Some(l) => {
                 // what's gone by now stays what it was called, unless it's left out
                 let (m, was) = (self.as_now(landscape)?, self.memory(landscape, id)?);
-                let (known, new): (Vec<&String>, Vec<&String>) = l.iter().partition(|o| was.about.iter().any(|s| s.id == **o));
-                let mut out: Vec<Seen> = known.into_iter().filter_map(|o| was.about.iter().find(|s| s.id == *o).cloned()).collect();
+                let new: Vec<&String> = l.iter().filter(|o| !was.about.iter().any(|s| s.id == **o)).collect();
+                let mut out: Vec<Seen> = was.about.iter().filter(|s| l.contains(&s.id)).cloned().collect();
                 m.about(&new.into_iter().cloned().collect::<Vec<_>>())?.into_iter().for_each(|s| if !out.iter().any(|x| x.id == s.id) { out.push(s) });
                 Some(out)
             }
@@ -267,6 +304,7 @@ impl Service {
             }
             let r = Memory { updated: time.max(was.updated + 1), ..r };
             keep(t, landscape, user, &r)?;
+            crate::audit::beside(t, landscape, "memory.changed", "memory", &r.id, time)?;
             Ok((r, true))
         })?;
         if other {
@@ -276,26 +314,36 @@ impl Service {
     }
 
     /// Has one be confirmed by whoever asks, with what it's about as that is now.
-    pub fn confirm_memories(&self, landscape: &str, user: &str, ids: &[Id]) -> Result<Vec<Memory>> {
+    pub fn confirm_memory(&self, landscape: &str, user: &str, id: &str) -> Result<Memory> {
         Self::may_note(&self.store.db(), landscape, user)?;
         let (m, time) = (self.as_now(landscape)?, self.now());
-        let now = m.now();
-        let out = self.store.all(|t| {
+        let r = self.store.all(|t| {
             Self::may_note(t, landscape, user)?;
-            let by = self.told_as(t, user)?.0;
-            let mut out = vec![];
-            for id in ids {
-                let was = one(t, landscape, id)?.ok_or(Error::NotFound)?;
-                if was.replaced_by.is_some() {
-                    return Err(Error::Conflict("A newer one took its place. Confirm that one.".into()));
-                }
-                let r = excalidraw_rs::memory_tools::again(&now, &was, &by, time.max(was.updated + 1));
-                keep(t, landscape, user, &r)?;
-                out.push(r);
+            let was = one(t, landscape, id)?.ok_or(Error::NotFound)?;
+            if was.replaced_by.is_some() {
+                return Err(Error::Conflict("A newer one took its place. Confirm that one.".into()));
             }
-            Ok(out)
+            self.confirmed(t, landscape, user, &m, &was, time)
         })?;
-        out.iter().for_each(|r| self.hub.tell(landscape, "memory", json!(r), None));
+        self.hub.tell(landscape, "memory", json!(r), None);
+        Ok(r)
+    }
+
+    fn confirmed(&self, t: &Connection, landscape: &str, user: &str, m: &AsNow, was: &Memory, time: i64) -> Result<Memory> {
+        let r = excalidraw_rs::memory_tools::again(&m.now(), was, &self.told_as(t, user)?.0, time.max(was.updated + 1));
+        keep(t, landscape, user, &r)?;
+        crate::audit::beside(t, landscape, "memory.changed", "memory", &r.id, time)?;
+        Ok(r)
+    }
+
+    /// The same for several along with something else. One that was deleted or replaced just now is left alone, as the rest is right all the same.
+    pub(crate) fn confirm_along(&self, t: &Connection, landscape: &str, user: &str, m: &AsNow, ids: &[Id], time: i64) -> Result<Vec<Memory>> {
+        let mut out = vec![];
+        for id in ids.iter().collect::<HashSet<_>>() {
+            if let Some(was) = one(t, landscape, id)?.filter(|r| r.replaced_by.is_none()) {
+                out.push(self.confirmed(t, landscape, user, m, &was, time)?);
+            }
+        }
         Ok(out)
     }
 
@@ -307,7 +355,10 @@ impl Service {
             if t.execute("DELETE FROM memories WHERE landscape = ? AND id = ?", [landscape, id])? == 0 {
                 return Err(Error::NotFound);
             }
-            let again: Vec<Memory> = all(t, landscape)?.into_iter().filter(|r| r.replaced_by.as_deref() == Some(id)).map(|r| Memory { replaced_by: None, updated: time.max(r.updated + 1), ..r }).collect();
+            crate::audit::beside(t, landscape, "memory.deleted", "memory", id, time)?;
+            // most have nothing to do with it, and needn't be read for that
+            let some: Vec<String> = rows(t, landscape)?.into_iter().filter(|r| r.contains(id)).collect();
+            let again: Vec<Memory> = read(&some)?.into_iter().filter(|r| r.replaced_by.as_deref() == Some(id)).map(|r| Memory { replaced_by: None, updated: time.max(r.updated + 1), ..r }).collect();
             again.iter().try_for_each(|r| keep(t, landscape, user, r))?;
             Ok(again)
         })?;
@@ -321,6 +372,7 @@ impl Service {
 pub(crate) fn into_file(s: &Service, landscape: &str, p: &mut excalidraw_rs::architecture::Project) -> Result<()> {
     p.memories = s.memories(landscape)?;
     p.memories.truncate(memory::MOST_IN_FILE);
+    whole(&mut p.memories);
     // what a session made is only known here
     p.memories.iter_mut().for_each(|r| r.session = None);
     Ok(())
@@ -366,5 +418,5 @@ async fn remove(State(s): State<App>, Who(me): Who, Path((l, m)): Path<(String, 
 
 async fn confirm(State(s): State<App>, Who(me): Who, Path((l, m)): Path<(String, String)>) -> Result<Json<Value>> {
     let (l, m) = (checked(&l)?, checked(&m)?);
-    apart(move || Ok(Json(json!(s.confirm_memories(&l, &me.user, &[m])?)))).await
+    apart(move || Ok(Json(json!(s.confirm_memory(&l, &me.user, &m)?)))).await
 }

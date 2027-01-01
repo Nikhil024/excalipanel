@@ -158,7 +158,7 @@ impl App {
     fn work_list(&mut self, ui: &mut Ui, m: &Model, all: &[Work], now: i64) {
         let wanted = plain_name(&self.architecture.at_work.search);
         let words: Vec<&str> = wanted.split_whitespace().collect();
-        let mut some: Vec<Work> = all.iter().filter(|w| {
+        let mut some: Vec<Work> = all.iter().filter(|w| words.is_empty() || {
             let names: Vec<String> = w.objects.iter().map(|o| called(m, o)).collect();
             let text = plain_name(&format!("{} {} {} {} {} {}", w.task, w.agent, w.by, w.summary, names.join(" "), w.left.join(" ")));
             words.iter().all(|x| text.contains(x))
@@ -179,7 +179,7 @@ impl App {
             };
             Line {
                 id: w.id.clone(), icon: AGENT, name: w.task.split_whitespace().collect::<Vec<_>>().join(" "),
-                about: [w.agent.clone(), names, when].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "),
+                about: [w.agent.clone(), when, names].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "),
                 word: if w.alone && w.state == WorkState::Working { t("arch.w_alone", "alone").into() } else { state_word(w.state).into() },
             }
         }).collect();

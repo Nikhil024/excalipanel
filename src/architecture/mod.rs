@@ -62,6 +62,7 @@ pub mod rules;
 mod run;
 mod scene;
 pub mod search;
+mod secret;
 pub mod shared;
 mod schedule;
 pub mod score;

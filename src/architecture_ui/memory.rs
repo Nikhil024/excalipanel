@@ -229,8 +229,16 @@ impl App {
     /// Writes a newer one that takes the place of one.
     fn replace_memory(&mut self, r: &Memory) {
         self.settle();
-        let memory = Memory { id: new_id(), kind: r.kind, title: r.title.clone(), text: r.text.clone(), about: r.about.clone(), ..Default::default() };
+        let memory = Memory { id: new_id(), kind: r.kind, title: r.title.clone(), text: r.text.clone(), about: self.as_now(&r.about), ..Default::default() };
         self.open_memory(MemoryDialog { was: None, memory, meant: Meant { replaces: Some(r.id.clone()), anyway: false }, fresh: true, sent: false, near: vec![], problem: None });
+    }
+
+    /// What one is about as that is now, as whoever writes a newer one says that it's right about that. What's gone stays as it was.
+    fn as_now(&self, about: &[memory::Seen]) -> Vec<memory::Seen> {
+        let Some(s) = self.session() else { return about.to_vec() };
+        let g = Graph::new(s.current());
+        let now = Now::new(s.current(), &g);
+        about.iter().map(|x| now.seen(&x.id).unwrap_or_else(|| x.clone())).collect()
     }
 
     fn open_memory(&mut self, d: MemoryDialog) {
@@ -412,7 +420,7 @@ impl App {
             if let Some(id) = instead {
                 // if it doesn't say what it's about, that's still what the older one is
                 if d.memory.about.is_empty() && let Some(r) = all.iter().find(|r| r.id == id) {
-                    d.memory.about = r.about.clone();
+                    d.memory.about = self.as_now(&r.about);
                 }
                 d.meant = Meant { replaces: Some(id), anyway: false };
                 keep = !self.keep_memory(&ui.ctx().clone(), d);
@@ -436,18 +444,29 @@ impl App {
         }
         let about: Vec<&Id> = d.memory.about.iter().map(|s| &s.id).collect();
         if let Some(was) = &d.was {
-            let other = (&was.title, &was.text, was.kind) != (&d.memory.title, &d.memory.text, d.memory.kind) || was.about != d.memory.about;
-            if !other {
+            // only what was changed here goes on, as somebody can have changed or confirmed it since this was opened
+            let (title, text, kind) = (was.title != d.memory.title, was.text != d.memory.text, was.kind != d.memory.kind);
+            let other = !was.about.iter().map(|s| &s.id).eq(about.iter().copied());
+            if !(title || text || kind || other) {
                 return true;
             }
             if self.shared().is_some() {
-                self.do_beside(ctx, "PATCH", &format!("/memories/{}", was.id), json!({ "title": d.memory.title, "text": d.memory.text, "kind": d.memory.kind, "about": about }), Then::Dialog);
+                let v = json!({ "title": title.then_some(&d.memory.title), "text": text.then_some(&d.memory.text), "kind": kind.then_some(d.memory.kind), "about": other.then_some(about) });
+                self.do_beside(ctx, "PATCH", &format!("/memories/{}", was.id), v, Then::Dialog);
                 d.sent = true;
                 return false;
             }
-            let r = Memory { updated: now_ms(), ..d.memory.clone() };
-            let done = self.session_mut().map_or(Ok(()), |s| s.change_memories(&format!("Change {}", r.title), vec![r.clone()], &[]));
-            d.problem = done.err().map(|e| e.message);
+            let Some(s) = self.session_mut() else { return true };
+            let Some(now) = s.project().memories.iter().find(|r| r.id == was.id).cloned() else {
+                d.problem = Some(t("arch.mem_gone", "Somebody deleted it meanwhile").into());
+                return false;
+            };
+            let pick = |other: bool, new: &String, now: String| if other { new.clone() } else { now };
+            let r = Memory {
+                title: pick(title, &d.memory.title, now.title), text: pick(text, &d.memory.text, now.text), kind: if kind { d.memory.kind } else { now.kind }, about: if other { d.memory.about.clone() } else { now.about },
+                updated: now_ms(), ..now
+            };
+            d.problem = s.change_memories(&format!("Change {}", r.title), vec![r.clone()], &[]).err().map(|e| e.message);
             return d.problem.is_none();
         }
         if self.shared().is_some() {

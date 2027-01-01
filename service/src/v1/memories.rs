@@ -197,7 +197,7 @@ pub fn operations() -> Vec<Operation> {
         op(Method::DELETE, "/landscapes/{landscape}/memories/{memory}", "memories.delete", "Deletes a memory. Those that it took the place of count again").beside()
             .does(|c| c.s.delete_memory(&id(c)?, &c.key.id, &c.id("memory")?).map(|()| Answer::Nothing)),
         op(Method::POST, "/landscapes/{landscape}/memories/{memory}/confirm", "memories.confirm", "Says that a memory is still right").beside().gives::<Memory>()
-            .does(|c| c.s.confirm_memories(&id(c)?, &c.key.id, &[c.id("memory")?])?.pop().ok_or(Error::NotFound).and_then(Answer::json)),
+            .does(|c| Answer::json(c.s.confirm_memory(&id(c)?, &c.key.id, &c.id("memory")?)?)),
         op(Method::GET, "/landscapes/{landscape}/memory-answers", "memories.recall", "Finds the memories that come closest to a question by their words").query::<MemoryQuestion>().gives::<RecalledMemories>().does(recall),
         op(Method::GET, "/landscapes/{landscape}/work-sessions", "work.list", "Lists the sessions of agents, the last one first").query::<WhichWork>().lists::<Work>().does(sessions),
         op(Method::POST, "/landscapes/{landscape}/work-sessions", "work.begin", "Says what an agent is about to do and where, and gives it what to know for that").beside().body::<NewWork>().gives::<WorkBegun>().does(begun),

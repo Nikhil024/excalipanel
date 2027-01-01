@@ -144,7 +144,7 @@ pub fn heard(m: &Model, now: &Now, all: &[Memory], h: &Heard, time: i64) -> Valu
                 });
                 v
             }).collect();
-            json!({ "remembered": false, "similar": near, "next": NEAR })
+            json!({ "remembered": false, "similar": near, "context": CONTEXT, "next": NEAR })
         }
     }
 }

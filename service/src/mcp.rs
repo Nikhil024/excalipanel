@@ -265,7 +265,7 @@ impl Service {
             }
             "confirm_memory" => {
                 let id = text("memory").unwrap_or_default();
-                self.confirm_memories(l, &k.id, &[id.into()]).map_err(|e| if matches!(e, Error::NotFound) { format!("There's no memory with the id \"{id}\". recall finds them") } else { said(e) })?;
+                self.confirm_memory(l, &k.id, id).map_err(|e| if matches!(e, Error::NotFound) { format!("There's no memory with the id \"{id}\". recall finds them") } else { said(e) })?;
                 json!({ "confirmed": true, "id": id, "project": l })
             }
             "begin_work" => {

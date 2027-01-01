@@ -36,7 +36,9 @@ them in it. What has to be so is for [rules](code.md#rules), and what was decide
   another memory, a decision, a document, a contract, a channel or a diagram by what it's called, and can name something **that isn't there yet**. If several are
   called that, it's the object that's furthest up, and `[[Shop / Web]]` says which one
 - Who wrote it, whether that was a program, and when it was last confirmed is said below it
-- What looks like a key or a password is refused, in the app, over the API and from agents. What was found isn't repeated
+- What looks like a key or a password is refused, in the app, over the API and from agents: how keys of well-known services begin, addresses with a password in
+  them, and what's behind words such as `password:` or `token=`. What stands for one, such as `$TOKEN` or `<key>`, is fine. A password in the middle of a
+  sentence isn't found. What was found isn't repeated
 
 An object has what's remembered about it and about what it's in at its side. It's found by the [search](guide.md#finding-things), and it's in
 [reports](exchange.md) with **With what's remembered**, without who wrote it if what could be private is left out.
@@ -212,6 +214,7 @@ ends with 2 to stop, as that program wants it, and the agent reads why. What it'
 in Claude Code itself.
 
 - What's in a file is only read on this computer. A server sends the rules, and gets the path
+- It's only for repositories that the model knows, by where they're from, and for the one that it's run in. Files elsewhere on the computer are nobody's business there
 - Files that may hold a password by their names aren't read, nor what's behind links. Then only the name counts
 - A rule about the model can't be broken by a file, so those are only told
 
@@ -233,7 +236,8 @@ Tested for each address by `each_address_with_each_asker` in `service/tests/memo
   proposal can't be named by a session or a memory, as both are about how things are now
 - Objects that are [locked](working-together.md) for a team can have memories by others too, as a comment can. Nothing of the object changes by that
 - When somebody leaves, what they noted stays with the name they had
-- The [log](audit-log.md) says who added, changed or deleted a memory and who began and ended a session, and nothing of what's in them
+- The [log](audit-log.md) says who added, changed or deleted a memory and who began and ended a session, also for assistants, and which one it was. It has nothing of
+  what's in them
 
 ## For other programs
 
@@ -285,7 +289,8 @@ know of a session with a file has to be noted as a memory or a decision.
 | | Memories | Sessions |
 |---|---|---|
 | Undo in a file | yes | |
-| Publishing a file, or getting a copy as a file | taken along, if its past is, without who wrote them | no |
+| Publishing a file | taken along, if its past is, without who wrote them | no |
+| Getting a landscape as a file | yes, the 2000 that were confirmed last, with who wrote them | no |
 | Duplicating a landscape | no | no |
 | A backup, and getting it back | yes | yes |
 | Moving between SQLite and PostgreSQL | yes | yes |

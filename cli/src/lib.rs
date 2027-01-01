@@ -352,7 +352,7 @@ pub fn run(args: &[String], around: &Around) -> Said {
     let key = (around.env)("EXCALIPANEL_KEY").unwrap_or_default().trim().to_string();
     let mut out = String::new();
     // whatever goes wrong with this one, nobody is kept from working by it
-    let guards = args.first().is_some_and(|a| a == "guard");
+    let guards = args.iter().find(|a| !a.starts_with('-')).is_some_and(|a| a == "guard");
     let done = read_args(args).map_err(|e| if guards { Stop(0, e.1) } else { e }).and_then(|a| act(&a, around, &key, &mut out));
     let clean = |s: &str| if key.len() < 8 { s.to_string() } else { s.replace(&key, "(the key)") };
     let (code, err) = match done {

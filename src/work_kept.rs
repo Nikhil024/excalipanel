@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// More than that isn't read. So many sessions are far less.
-const LARGEST: u64 = 16 << 20;
+/// More than that isn't read. As many sessions as there can be, each as long as it can be, are less.
+const LARGEST: u64 = 64 << 20;
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
 /// Where they are, below the folder of the app.

@@ -283,6 +283,8 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
         let about = r.about.iter().map(|s| now.as_ref().filter(|n| n.0.since(s).is_empty() && !s.print.is_empty()).and_then(|n| n.1.seen(&s.id)).unwrap_or_else(|| super::memory::Seen { name: super::redacted(&s.name), extra: Default::default(), ..s.clone() })).collect();
         let (title, body) = (text(&r.title, &mut told), text(&r.text, &mut told));
         memories.push(super::memory::Memory { title, text: body, about, author: String::new(), confirmed_by: String::new(), session: None, extra: Default::default(), ..r.clone() });
+        // a server takes none that can't be, and so none is counted
+        memories.pop_if(|r| super::memory::trouble(r).is_some());
     }
     told.memories = memories.len();
     let models = std::iter::once(&model).chain(versions.iter().map(|v| &*v.model)).chain(drafts.iter().flat_map(|d| [&*d.base, &d.model]));

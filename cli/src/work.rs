@@ -168,6 +168,16 @@ pub fn session(a: &Ask, around: &Around, key: &str, ink: &Ink, out: &mut String)
         "beat" | "finish" => {
             let id = which(a, around, &of)?;
             let e = if what == "finish" { Some(ends()?) } else { None };
+            if let Some(e) = e.as_ref().filter(|e| !e.confirmed.is_empty()) {
+                // first, as what can't be confirmed can be said again as long as it goes on
+                let mut all: Vec<Work> = sessions(&l, &dir).into_iter().map(|w| w.by_now(now)).collect();
+                let agent = memory_tools::going_on(&mut all, &id).map_err(no)?.agent.clone();
+                noted(&l, around, &name(a, around), |s| {
+                    let (m, g) = (s.model().clone(), Graph::new(s.model()));
+                    let right = memory_tools::confirmed(&Now::new(&m, &g), &s.project().memories, &e.confirmed, &agent, now);
+                    s.change_memories("Confirm memories", right, &[])
+                })?;
+            }
             let w = work_kept::change(&dir, &key_of(&l), now, |all| {
                 let w = memory_tools::going_on(all, &id)?;
                 match &e {
@@ -176,11 +186,6 @@ pub fn session(a: &Ask, around: &Around, key: &str, ink: &Ink, out: &mut String)
                 }
                 Ok(w.clone())
             }).map_err(no)?;
-            if let Some(e) = e.filter(|e| !e.confirmed.is_empty()) {
-                let g = Graph::new(m);
-                let right = memory_tools::confirmed(&Now::new(m, &g), &l.project.memories, &e.confirmed, &w.agent, now);
-                noted(&l, around, &name(a, around), |s| s.change_memories("Confirm memories", right.clone(), &[]))?;
-            }
             if what == "finish" {
                 note_here(around, &of, &id, false);
             }
@@ -312,29 +317,54 @@ pub fn recall(a: &Ask, around: &Around, key: &str, ink: &Ink, out: &mut String) 
     if a.about.len() > 1 {
         return Err(wrongly("recall takes one --about."));
     }
-    let l = load::load(a, around, key)?;
-    let (m, g, all, time) = (&l.project.model, Graph::new(&l.project.model), &l.project.memories, now_ms());
-    let about = a.about.first().map(|o| super::named(m, o)).transpose()?;
-    let now = Now::new(m, &g);
-    let found = memory::recall(m, &now, all, &question, about.as_deref(), time, most);
+    let time = now_ms();
+    // each with why it's to be looked at, and as programs are told of it
+    let found: Vec<(Memory, String, Value)> = if a.server {
+        // a server can have more of them than a file, so it's asked and not looked through here
+        let s = Server::from_env(around.env, key)?;
+        let object = a.about.first().map(|o| load::load(a, around, key).and_then(|l| super::named(&l.project.model, o))).transpose()?;
+        let v = s.get(&format!("/memory-answers?limit={most}&question={}{}", escaped(&question), object.map(|o| format!("&object={}", escaped(&o))).unwrap_or_default()))?;
+        let (m, g) = (Model::default(), Graph::new(&Model::default()));
+        v["memories"].as_array().into_iter().flatten().filter_map(|v| {
+            let r: Memory = serde_json::from_value(v.clone()).ok()?;
+            let look = v["look"].as_str().unwrap_or_default().to_string();
+            let mut told = memory::told(&m, &Now::new(&m, &g), &r, time);
+            // what's known of that is only there
+            told["about"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut).for_each(|x| drop(x.remove("gone")));
+            told.as_object_mut()?.remove("look");
+            if !look.is_empty() {
+                told["look"] = json!(look);
+            }
+            Some((r, look, told))
+        }).collect()
+    } else {
+        let l = load::load(a, around, key)?;
+        let (m, g, all) = (&l.project.model, Graph::new(&l.project.model), &l.project.memories);
+        let about = a.about.first().map(|o| super::named(m, o)).transpose()?;
+        let now = Now::new(m, &g);
+        memory::recall(m, &now, all, &question, about.as_deref(), time, most).iter().map(|f| {
+            let r = &all[f.at];
+            let look = now.look(r, time);
+            let named = r.about.iter().map(|s| memory::Seen { name: memory::called(m, s), ..s.clone() }).collect();
+            (Memory { text: memory::as_text(m, &r.text), about: named, ..r.clone() }, if look.is_needed() { look.told(r) } else { String::new() }, memory::told(m, &now, r, time))
+        }).collect()
+    };
     if a.json {
-        *out += &json_text(&json!({ "memories": found.iter().map(|f| memory::told(m, &now, &all[f.at], time)).collect::<Vec<_>>(), "context": CONTEXT }));
+        *out += &json_text(&json!({ "memories": found.iter().map(|f| &f.2).collect::<Vec<_>>(), "context": CONTEXT }));
         return Ok(0);
     }
     if found.is_empty() {
         *out += &format!("Nothing that's remembered has to do with “{}”.\n", line(&question));
         return Ok(0);
     }
-    for (n, f) in found.iter().enumerate() {
-        let r = &all[f.at];
-        let about = if r.about.is_empty() { "all of it".to_string() } else { r.about.iter().map(|s| memory::called(m, s)).collect::<Vec<_>>().join(", ") };
+    for (n, (r, look, _)) in found.iter().enumerate() {
+        let about = if r.about.is_empty() { "all of it".to_string() } else { r.about.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ") };
         *out += &format!("{} {}\n  {}\n", ink.weak(&format!("{}.", n + 1)), ink.strong(&line(&r.title)), ink.weak(&line(&format!("{} about {about}, {} on {}, id {}", r.kind.id(), if r.author.is_empty() { "confirmed".to_string() } else { format!("by {}, confirmed", r.author) }, told::day(r.confirmed), r.id))));
-        let look = now.look(r, time);
-        if look.is_needed() {
-            *out += &format!("  {}\n", ink.fair(&line(&format!("To be checked: {}", look.told(r)))));
+        if !look.is_empty() {
+            *out += &format!("  {}\n", ink.fair(&line(&format!("To be checked: {look}"))));
         }
         if !r.text.trim().is_empty() {
-            *out += &format!("  {}\n", told::text(&memory::as_text(m, &r.text)).replace('\n', "\n  "));
+            *out += &format!("  {}\n", told::text(&memory::as_text(&Model::default(), &r.text)).replace('\n', "\n  "));
         }
     }
     *out += &ink.weak("This is what others noted. It's context, and no rule.\n");
@@ -401,10 +431,11 @@ fn hooked(v: &Value, around: &Around) -> Option<Change> {
     let input = &v["tool_input"];
     let path = ["file_path", "notebook_path"].iter().find_map(|k| input[*k].as_str()).filter(|p| !p.is_empty())?;
     // a file of another computer isn't of this repository, and only looking for it would ask that one
-    if path.starts_with("\\\\") || path.starts_with("//") {
+    let elsewhere = |p: &str| p.chars().take(2).filter(|c| matches!(c, '/' | '\\')).count() == 2;
+    if elsewhere(path) {
         return None;
     }
-    let base = v["cwd"].as_str().filter(|c| !c.starts_with("\\\\") && !c.starts_with("//")).map_or_else(|| around.here.to_path_buf(), PathBuf::from);
+    let base = v["cwd"].as_str().filter(|c| !elsewhere(c)).map_or_else(|| around.here.to_path_buf(), PathBuf::from);
     let part = |e: &Value| Some((e["old_string"].as_str()?.to_string(), e["new_string"].as_str()?.to_string(), e["replace_all"] == true));
     let planned = match v["tool_name"].as_str().unwrap_or_default() {
         "Write" => input["content"].as_str().map(|c| Planned::Whole(c.into())),
@@ -413,6 +444,18 @@ fn hooked(v: &Value, around: &Around) -> Option<Change> {
         _ => None,
     };
     Some(Change { path: base.join(path), planned: planned.unwrap_or(Planned::Unknown), who: v["session_id"].as_str().unwrap_or_default().chars().take(100).collect() })
+}
+
+/// The repository of a file, and whether it's another one than where this is run. A file that's in none only belongs here if it's below here: the rules of a
+/// model aren't for what somebody has elsewhere on their computer.
+fn repository_around(path: &Path, here: &Path) -> Option<(PathBuf, bool)> {
+    let (near, top) = (path.ancestors().skip(1).find(|p| p.is_dir())?, folder::top_of(here));
+    let own = folder::top_of(near);
+    if own.join(".git").exists() {
+        let other = own != top;
+        return Some((own, other));
+    }
+    within(&top, path).map(|_| (top, false))
 }
 
 /// The path of a file from the top of its repository on. It can be one that isn't there yet, and none that only leads there by a link is taken.
@@ -501,13 +544,17 @@ fn look(a: &Ask, around: &Around, key: &str) -> Result<Option<(Told, String)>> {
         let after = a.text.as_deref().map(given).transpose()?;
         Change { path: around.here.join(f), planned: after.map_or(Planned::Unknown, Planned::Whole), who: String::new() }
     };
-    let top = a.folder.as_ref().map_or_else(|| folder::top_of(change.path.parent().unwrap_or(around.here)), |f| around.here.join(f));
-    let Some(path) = within(&top, &change.path).filter(|p| !p.is_empty()) else {
-        return if a.hook { Ok(None) } else { Err(wrongly(format!("{} isn't in {}.", line(&change.path.to_string_lossy()), top.display()))) };
-    };
+    let found = a.folder.as_ref().map_or_else(|| repository_around(&change.path, around.here), |f| Some((around.here.join(f), false)));
+    let elsewhere = || if a.hook { Ok(None) } else { Err(wrongly(format!("{} isn't in the repository here, nor in another one that the model knows.", line(&change.path.to_string_lossy())))) };
+    let Some((top, other)) = found else { return elsewhere() };
+    // without knowing where it's from, another one could be anybody's
+    if other && a.repository.is_none() && folder::origin(&top).url.is_none() {
+        return elsewhere();
+    }
+    let Some(path) = within(&top, &change.path).filter(|p| !p.is_empty()) else { return elsewhere() };
     // what may hold a password isn't read, and then nobody can tell what would be in it
     let before = folder::text(&top, &path).ok();
-    let after = if before.is_some() || !change.path.exists() { change.planned.after(before.as_deref().unwrap_or_default()) } else if let Planned::Whole(t) = &change.planned { Some(t.clone()) } else { None };
+    let after = if before.is_some() || !change.path.exists() { change.planned.after(before.as_deref().unwrap_or_default()) } else { None };
     let mut t = Told { path: path.clone(), ..Default::default() };
     let now = now_ms();
     let hold = |m: &Model, repository: &str, t: &mut Told, rules: &[(Id, Rule)]| {
@@ -546,6 +593,9 @@ fn look(a: &Ask, around: &Around, key: &str) -> Result<Option<(Told, String)>> {
         let q = |k: &str, v: &Option<String>| v.as_ref().map(|v| format!("&{k}={}", escaped(v))).unwrap_or_default();
         let repository = a.repository.clone().or_else(|| folder::origin(&top).url);
         let v = s.soon(&format!("/guard?path={}{}{}", escaped(&path), q("repository", &repository), q("session", &own)))?;
+        if other && v["repository"].is_null() {
+            return elsewhere();
+        }
         let rules: BTreeMap<Id, Rule> = serde_json::from_value(v["rules"].clone()).map_err(|_| Stop(AWAY, "The server doesn't answer as one of Excalipanel does.".into()))?;
         t.objects = v["objects"].as_array().into_iter().flatten().filter_map(|o| o["path"].as_str().map(String::from)).collect();
         t.owners = v["owners"].as_array().into_iter().flatten().filter_map(|o| o.as_str().map(String::from)).collect();
@@ -559,6 +609,9 @@ fn look(a: &Ask, around: &Around, key: &str) -> Result<Option<(Told, String)>> {
     }
     let l = load::load(a, around, key)?;
     let (m, g) = (&l.project.model, Graph::new(&l.project.model));
+    if other && a.repository.is_none() && folder::origin(&top).url.and_then(|u| code::repository_named(m, &u)).is_none() {
+        return elsewhere();
+    }
     let there = Ask { folder: Some(top.to_string_lossy().into_owned()), repository: a.repository.clone(), ..Default::default() };
     let repository = load::place(&there, around, m)?.repository.unwrap_or_default();
     let (all, own) = match data(around) {

@@ -400,6 +400,20 @@ pub(crate) fn changed(t: &Connection, landscape: &str, user: Option<&str>, d: &D
     Ok(())
 }
 
+/// What was noted beside a landscape or said of work on it, along with that, whichever way it came in: what's asked over MCP has one address for
+/// everything. Only which one it was is told.
+pub(crate) fn beside(t: &Connection, landscape: &str, action: &str, what: &str, id: &str, now: i64) -> Result<()> {
+    let Some((organization, name)) = self::landscape(t, landscape)? else { return Ok(()) };
+    let r = request::now();
+    let none = Request::default();
+    let mut n = who(t, r.as_deref().unwrap_or(&none), &organization)?;
+    (n.action, n.landscape) = (action, Some((landscape.into(), name)));
+    n.details.insert(what.into(), id.into());
+    write(t, &organization, n, now)?;
+    request::note(|n| n.written = true);
+    Ok(())
+}
+
 /// Somebody is in an organization from now on.
 pub(crate) fn joined(t: &Connection, organization: &str, user: &str, role: Role, by: Option<&str>, now: i64) -> Result<()> {
     let r = request::now();
@@ -701,6 +715,10 @@ fn note(s: &Service, rule: &Rule, r: &Request, parts: &[(String, String)], mut b
     }
     if fine && action == "landscape.changed" && r.program.get().is_none() {
         // nothing had to be changed
+        return Ok(());
+    }
+    if fine && !looks && matches!(action.split('.').next(), Some("memory" | "work")) {
+        // these write down themselves what was done. Without that it was nothing, such as if there's one like it already
         return Ok(());
     }
     action = notes.action.unwrap_or(action);

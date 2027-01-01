@@ -24,6 +24,11 @@ fn all(db: &Connection, landscape: &str) -> Result<Vec<Work>> {
     Ok(rows.iter().map(|r| serde_json::from_str(r)).collect::<std::result::Result<_, _>>()?)
 }
 
+fn one(t: &Connection, landscape: &str, id: &str) -> Result<Option<Work>> {
+    let r: Option<String> = t.prepare_cached("SELECT record FROM work_sessions WHERE landscape = ? AND id = ?")?.query_row([landscape, id], |r| r.get(0)).optional()?;
+    Ok(r.map(|r| serde_json::from_str(&r)).transpose()?)
+}
+
 fn keep(t: &Connection, landscape: &str, by: &str, w: &Work) -> Result<()> {
     let q = "INSERT INTO work_sessions (landscape, id, made_by, begun, record) VALUES (?, ?, ?, ?, ?) ON CONFLICT (landscape, id) DO UPDATE SET record = excluded.record";
     t.prepare_cached(q)?.execute(params![landscape, w.id, by, w.begun, serde_json::to_string(w)?])?;
@@ -105,6 +110,7 @@ impl Service {
             let w = work::begin(&model, &there, b, id.clone(), &name, &name, now).map_err(Error::Conflict)?;
             let w = Work { proposal: proposal.clone(), ..w };
             keep(t, landscape, user, &w)?;
+            crate::audit::beside(t, landscape, "work.begun", "session", &w.id, now)?;
             let mut over: Vec<(i64, &Id)> = there.iter().filter(|w| w.state != WorkState::Working).map(|w| (w.ended.unwrap_or(w.beat), &w.id)).collect();
             over.sort();
             for (_, id) in over.iter().take(over.len().saturating_sub(MOST_KEPT)) {
@@ -132,20 +138,19 @@ impl Service {
     /// Ends one, with what came of it. What it says was right is confirmed along with that.
     pub fn finish_work(&self, landscape: &str, user: &str, id: &str, e: &Ends) -> Result<Work> {
         caller(&self.store.db(), landscape, user)?.check(Right::Change)?;
-        let model = self.hub.look(landscape, |l| l.project().model.clone())?;
+        let m = self.as_now(landscape)?;
         let proposal = self.proposal(landscape, user, &e.proposal)?;
         let (now, memories) = (self.now(), self.memories(landscape)?);
-        let right: Vec<Id> = memories.iter().filter(|r| e.confirmed.contains(&r.id) && r.replaced_by.is_none()).map(|r| r.id.clone()).collect();
-        let w = self.store.all(|t| {
+        // both or neither, or it'd be over and said that it isn't
+        let (w, right) = self.store.all(|t| {
             caller(t, landscape, user)?.check(Right::Change)?;
             let w = going_on(t, landscape, user, id, now)?;
-            let w = work::end(&model, &w, e, &memories, proposal.clone(), now).map_err(Error::Bad)?;
+            let w = work::end(&m.model, &w, e, &memories, proposal.clone(), now).map_err(Error::Bad)?;
             keep(t, landscape, user, &w)?;
-            Ok(w)
+            crate::audit::beside(t, landscape, "work.ended", "session", &w.id, now)?;
+            Ok((w, self.confirm_along(t, landscape, user, &m, &e.confirmed, now)?))
         })?;
-        if !right.is_empty() {
-            self.confirm_memories(landscape, user, &right)?;
-        }
+        right.iter().for_each(|r| self.hub.tell(landscape, "memory", json!(r), None));
         self.tell_of_work(landscape);
         Ok(w)
     }
@@ -156,12 +161,13 @@ impl Service {
         let w = self.store.all(|t| {
             caller(t, landscape, user)?.check(Right::Change)?;
             people_only(t, user, "Only a person ends the session of somebody else.")?;
-            let w = all(t, landscape)?.into_iter().find(|w| w.id == id).ok_or(Error::NotFound)?.by_now(now);
+            let w = one(t, landscape, id)?.ok_or(Error::NotFound)?.by_now(now);
             if w.state != WorkState::Working {
                 return Ok(w);
             }
             let w = Work { state: WorkState::GivenUp, ended: Some(now), ..w };
             keep(t, landscape, user, &w)?;
+            crate::audit::beside(t, landscape, "work.ended", "session", &w.id, now)?;
             Ok(w)
         })?;
         self.tell_of_work(landscape);
@@ -173,7 +179,7 @@ impl Service {
     /// Has a session know of a memory that came from it.
     pub(crate) fn noted(&self, landscape: &str, session: &str, r: &Memory) -> Result<()> {
         self.store.all(|t| {
-            let Some(mut w) = all(t, landscape)?.into_iter().find(|w| w.id == session) else { return Ok(()) };
+            let Some(mut w) = one(t, landscape, session)? else { return Ok(()) };
             if w.memories.len() < MOST_OBJECTS && !w.memories.iter().any(|n| n.id == r.id) {
                 w.memories.push(Named::of(r.id.clone(), r.title.clone()));
                 keep(t, landscape, "", &w)?;

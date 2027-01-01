@@ -67,19 +67,30 @@ fn what_somebody_notes_is_there_for_all() {
     for h in [&mut a, &mut c] {
         until(h, "the new one", |h| has(h, "The night shift can't pay"));
     }
+    let noted = |title: &str| s.s.memories(&l).unwrap().into_iter().find(|r| r.title == title).unwrap();
+    assert_eq!(noted("The night shift can't pay").about[0].name, "Payment client");
+    // what somebody else changed while it's being changed here stays
+    let k = ann.program(&o, "Night agent", "write", &[&l]);
+    app::push(&mut a, "Change…");
+    a.run_steps(15);
+    k.send("PATCH", &format!("/landscapes/{l}/memories/{}", noted("The night shift can't pay").id), Some(json!({ "text": "It's from ten to six." }))).ok();
+    app::retype(&mut a, "What it says, in a sentence", "The night shift can't pay at all");
+    app::push(&mut a, "Save");
+    until(&mut a, "the dialog to close", |h| h.state().dialog.is_none());
+    assert_eq!(noted("The night shift can't pay at all").text, "It's from ten to six.");
     // what's like one is named by the server, before anything is kept
     app::push(&mut a, "Remember something…");
     a.run_steps(15);
     app::retype(&mut a, "What it says, in a sentence", "The night shift can't pay by card");
     app::push(&mut a, "Save");
     until(&mut a, "what's like it", |h| has(h, "There's something like it already"));
-    app::push(&mut a, "In its place: The night shift can't pay");
+    app::push(&mut a, "In its place: The night shift can't pay at all");
     until(&mut a, "the dialog to close", |h| h.state().dialog.is_none());
     until(&mut c, "the newer one", |h| has(h, "The night shift can't pay by card"));
+    assert_eq!(noted("The night shift can't pay by card").about[0].name, "Payment client", "without saying what it's about, it's the same as before");
     a.run_steps(5);
     shot(&mut a, "857-memories-of-a-shared-landscape");
     // confirmed by an agent, and both see it
-    let k = ann.program(&o, "Night agent", "write", &[&l]);
     let all = k.get(&format!("/landscapes/{l}/memories?text=by%20card")).ok();
     let id = all["items"][0]["id"].as_str().unwrap().to_string();
     k.send("POST", &format!("/landscapes/{l}/memories/{id}/confirm"), None).ok();
@@ -120,7 +131,10 @@ fn everybody_sees_where_an_agent_is_at_work() {
     }
     // one that's gone is ended by a person, for all
     k.send("POST", &format!("/landscapes/{l}/work-sessions"), Some(json!({ "task": "Look around", "objects": ["Storefront"] }))).ok();
-    until(&mut a, "another one", |h| has(h, "1 is at work now"));
+    // both, or nobody at work would be what was there before
+    for h in [&mut a, &mut b] {
+        until(h, "another one", |h| has(h, "1 is at work now"));
+    }
     let row = a.get_by_label_contains("Look around, at work").rect().center();
     app::click(&mut a, row);
     app::push(&mut a, "End it");

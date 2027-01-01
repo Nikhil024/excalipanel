@@ -21,6 +21,8 @@ pub const MOST_ABOUT: usize = 20;
 pub const OLD: i64 = 365 * DAY;
 /// How similar another one has to be for it to be named before one is added, out of 1.
 pub const NEAR: f32 = 0.5;
+/// How many of these are named.
+const MOST_NEAR: usize = 5;
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// How many names a text can have in double brackets. What's beyond that is only words.
 const MOST_NAMES: usize = 50;
@@ -134,9 +136,9 @@ What has to be kept is in the rules and in decisions that were accepted.";
 
 const SECRET: &str = "There's something in it that looks like a key or a password. That's for nobody to read here, so take it out.";
 
-/// Whether a text has something in it that looks like a key, as it's found elsewhere too.
+/// Whether a text has something in it that looks like a key or a password.
 pub fn has_key(s: &str) -> bool {
-    exchange::without_secrets(s) != s
+    super::secret::has_one(s)
 }
 
 /// The first field of one that can't be, with what's wrong. It never repeats what was found.
@@ -486,11 +488,13 @@ pub fn hear(all: &[Memory], mut new: Memory, meant: &Meant, time: i64) -> Result
         let old = Memory { replaced_by: Some(new.id.clone()), updated: time, ..old.clone() };
         return Ok(Heard::InPlaceOf(new, old.into()));
     }
-    let near = similar(all, &new, 5);
+    let mut near = similar(all, &new, usize::MAX);
     let same = near.iter().map(|s| (&all[s.at], s.how)).find(|(r, how)| *how == Alike::Same && r.replaced_by.is_none() && r.kind == new.kind && about_same(r, &new));
     if let Some((r, _)) = same {
         return Ok(Heard::Confirmed(confirmed(r, &new.about, &new.author, time)));
     }
+    // only now, as more than these can say the same of something else
+    near.truncate(MOST_NEAR);
     if !near.is_empty() && !meant.anyway {
         return Ok(Heard::Near(near));
     }
@@ -500,7 +504,7 @@ pub fn hear(all: &[Memory], mut new: Memory, meant: &Meant, time: i64) -> Result
 /// One that somebody says is still so. `about` is how what it's about is now.
 pub fn confirmed(r: &Memory, about: &[Seen], by: &str, time: i64) -> Memory {
     let about = r.about.iter().map(|s| about.iter().find(|n| n.id == s.id).map_or_else(|| s.clone(), |n| Seen { extra: s.extra.clone(), ..n.clone() })).collect();
-    Memory { about, confirmed: time, updated: time, confirmed_by: by.into(), times: r.times.saturating_add(1), ..r.clone() }
+    Memory { about, confirmed: time, updated: time.max(r.updated), confirmed_by: by.into(), times: r.times.saturating_add(1), ..r.clone() }
 }
 
 // ------------------------------------------------------------------ finding them
@@ -740,14 +744,8 @@ fn bracketed(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
 
 /// The names that a text has in double brackets, each once.
 pub fn names_in(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    for (_, n) in bracketed(text) {
-        let n = context::cleaned_line(n);
-        if !n.is_empty() && !out.iter().any(|x| plain_name(x) == plain_name(&n)) {
-            out.push(n);
-        }
-    }
-    out
+    let mut there = HashSet::new();
+    bracketed(text).into_iter().map(|(_, n)| context::cleaned_line(n)).filter(|n| !n.is_empty() && there.insert(plain_name(n))).collect()
 }
 
 /// A text in which the names in double brackets are links to what they lead to. One that leads nowhere is said to, by `nowhere`.
