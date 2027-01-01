@@ -27,9 +27,10 @@ pub(super) enum What {
     Digests,
     Mails,
     ReleaseHooks,
+    Runs,
 }
 
-const ALL: [What; 6] = [What::Proposals, What::Follows, What::Releases, What::Digests, What::Mails, What::ReleaseHooks];
+const ALL: [What; 7] = [What::Proposals, What::Follows, What::Releases, What::Runs, What::Digests, What::Mails, What::ReleaseHooks];
 
 /// What's done with an answer besides asking again for what it changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +59,9 @@ pub struct Beside {
     /// Which mails whoever is signed in wants, with all else they prefer.
     pub(super) preferences: Option<Value>,
     pub(super) hooks: Option<Vec<Value>>,
+    /// What was found running, and the clusters that the server asks if whoever is here may know of them.
+    pub(super) looks: Option<Arc<Vec<crate::architecture::runs::Look>>>,
+    pub(super) clusters: Option<Vec<Value>>,
     wants: Vec<What>,
     asked: Option<(What, Coming)>,
     doing: Vec<(Coming, Then)>,
@@ -106,6 +110,7 @@ impl Beside {
                 }
             }
             "proposals" => self.want_again(What::Proposals),
+            "runs" => if self.looks.is_some() { self.want_again(What::Runs) },
             _ => return false,
         }
         true
@@ -130,6 +135,13 @@ impl Beside {
             What::Digests => self.digests = Some(v),
             What::Mails => self.preferences = Some(v["preferences"].clone()),
             What::ReleaseHooks => self.hooks = v.as_array().cloned(),
+            What::Runs => {
+                let l: Vec<crate::architecture::runs::Look> = serde_json::from_value(v["looks"].clone()).unwrap_or_default();
+                if self.looks.as_ref().is_none_or(|was| **was != l) {
+                    self.looks = Some(Arc::new(l));
+                }
+                self.clusters = v["clusters"].as_array().cloned();
+            }
         }
     }
 }
@@ -201,6 +213,9 @@ impl App {
                 if b.releases.is_some() {
                     b.want(What::Releases);
                 }
+                if b.looks.is_some() {
+                    b.want(What::Runs);
+                }
             }
         } else if b.there != Some(false) && b.asked.is_none() && b.again.is_none_or(|t| t < Instant::now()) {
             if b.there.is_none() {
@@ -214,6 +229,7 @@ impl App {
                     What::Releases => format!("/landscapes/{l}/releases"),
                     What::Follows => format!("/landscapes/{l}/follows"),
                     What::ReleaseHooks => format!("/landscapes/{l}/release-hooks"),
+                    What::Runs => format!("/landscapes/{l}/runs"),
                     What::Digests => format!("/organizations/{o}/digests"),
                     What::Mails => "/me".into(),
                 };

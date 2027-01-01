@@ -68,8 +68,8 @@ noted as failed or taken back makes them better than they are. There are no mark
 
 ## From a pipeline
 
-A key that **only tells of releases** can do nothing else: it reads nothing, not even which landscapes there are, adds releases, and changes those that it told
-of itself. An admin makes one on the page of the organization, under **Programs**. One request is enough:
+A key that **only tells of releases and what runs** can do nothing else: it reads nothing, not even which landscapes there are, adds releases, changes those that it told
+of itself, and can say [what runs in a cluster](what-runs.md#a-cluster-that-tells-of-itself). An admin makes one on the page of the organization, under **Programs**. One request is enough:
 
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \

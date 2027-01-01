@@ -35,6 +35,9 @@ pub enum ArchitectureDialog {
     Around { reason: String, merge: Option<Id>, fresh: bool },
     Release(Box<super::delivery::ReleaseDialog>),
     ReleaseHook(Box<super::delivery_hooks::HookDialog>),
+    /// What's asked before it's looked at what runs, and the clusters that the server asks.
+    Look(Box<super::runs::LookDialog>),
+    Clusters(Box<super::runs::ClusterDialog>),
     WebPage(Box<super::webpage::WebPageDialog>),
     Digest(Box<super::digests::DigestDialog>),
     /// Somebody who's to come to the organization that has the landscape.
@@ -199,6 +202,8 @@ impl App {
             ArchitectureDialog::Around { reason, merge, fresh } => self.around_dialog(ui, reason, merge, fresh),
             ArchitectureDialog::Release(d) => self.release_dialog(ui, d),
             ArchitectureDialog::ReleaseHook(d) => self.release_hook_dialog(ui, d),
+            ArchitectureDialog::Look(d) => self.look_dialog(ui, d),
+            ArchitectureDialog::Clusters(d) => self.cluster_dialog(ui, d),
             ArchitectureDialog::WebPage(d) => self.web_page_dialog(ui, d),
             ArchitectureDialog::Digest(d) => self.digest_dialog(ui, d),
             ArchitectureDialog::Invite(d) => self.invite_dialog(ui, d),

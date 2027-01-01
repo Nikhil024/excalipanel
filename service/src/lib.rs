@@ -44,6 +44,7 @@ pub mod record;
 pub mod releases;
 pub mod request;
 pub mod reviews;
+pub mod running;
 pub mod saml;
 pub mod secrets;
 pub mod shown;

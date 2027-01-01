@@ -41,7 +41,7 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Idempotency-Key: ad
 | Go back to a version, delete one, members, invitations, new and deleted landscapes | No | No | Yes, if it's for all landscapes |
 | Make keys, or delete the organization | No | No | No, only people do |
 
-A fourth one, `report`, only [tells of releases](releases-and-reviews.md#from-a-pipeline), and changes those that it told of. It reads nothing.
+A fourth one, `report`, only [tells of releases](releases-and-reviews.md#from-a-pipeline), changes those that it told of, and tells [what runs in a cluster](what-runs.md#a-cluster-that-tells-of-itself). It reads nothing.
 Whatever a key may do, it goes by [the rules of a landscape](releases-and-reviews.md#only-by-proposals): if that's only changed by proposals, so it is for keys.
 
 - A key is for all landscapes of its organization, or for some. Any other is as if it weren't there

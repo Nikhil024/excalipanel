@@ -136,7 +136,7 @@ CREATE INDEX link_sessions_of ON link_sessions (link);
 CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 ", crate::keys::TABLES, crate::assistants::TABLES, crate::logs::TABLES, crate::hooks::TABLES, crate::v1::jobs::TABLES, "
 ALTER TABLE links ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;
-", crate::sso::TABLES, crate::audit::TABLES, crate::stream::TABLES, crate::record::TABLES, crate::releases::TABLES, crate::doors::TABLES, crate::plans::TABLES, crate::recap::TABLES, crate::accounts::TABLES, crate::plans::MORE, crate::pins::TABLES, crate::library::MORE, crate::delivery::TABLES, crate::reviews::TABLES, crate::following::TABLES, crate::digests::TABLES, crate::links::MORE, crate::hooks::MORE, crate::broken::TABLES];
+", crate::sso::TABLES, crate::audit::TABLES, crate::stream::TABLES, crate::record::TABLES, crate::releases::TABLES, crate::doors::TABLES, crate::plans::TABLES, crate::recap::TABLES, crate::accounts::TABLES, crate::plans::MORE, crate::pins::TABLES, crate::library::MORE, crate::delivery::TABLES, crate::reviews::TABLES, crate::following::TABLES, crate::digests::TABLES, crate::links::MORE, crate::hooks::MORE, crate::broken::TABLES, crate::running::TABLES];
 
 /// After so many changes there's a new checkpoint, so that opening doesn't take longer and longer.
 pub const BETWEEN: u64 = 200;
@@ -549,6 +549,7 @@ pub fn add_landscape(t: &Connection, organization: &str, user: &str, request: Op
         put_image(t, &id, f)?;
     }
     crate::delivery::arrived(t, &id, user, &whole.releases, now)?;
+    crate::running::arrived(t, &id, user, whole, now)?;
     crate::reviews::arrived(t, &id, user, p, now)?;
     Ok(id)
 }

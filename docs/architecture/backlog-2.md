@@ -86,7 +86,7 @@ in `service/tests/gaps.rs`:
 | D03 | [The whole model as YAML](by-hand.md) to write by hand, in several files, with what's gone taken out | done |
 | D04 | [Import from Structurizr, LikeC4 and Backstage](by-hand.md#from-other-tools), and export to Structurizr | done |
 | D06 | [A program for the command line](code.md#at-the-command-line): search, what needs what, why a file is there, who to ask, `CODEOWNERS` | done |
-| D07 | What runs in Kubernetes against what the model says | later |
+| D07 | [What runs in Kubernetes](what-runs.md) against what the model says | done |
 | D08 | A memory at objects: what one has to know, with a map and a review | later |
 | D09 | Sessions of coding agents: who works on what, what they have to know, and what they left | later |
 | D10 | Boards that several people draw on, on the server | later |

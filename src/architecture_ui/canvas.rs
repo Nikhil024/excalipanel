@@ -138,6 +138,7 @@ impl App {
         below += self.show_reach_bar(ctx, pos2(left + 12.0, below));
         below += self.show_lights_bar(ctx, pos2(left + 12.0, below));
         self.show_filters(ctx, pos2(left + 12.0, below), 76.0, None);
+        self.show_rings(ctx, pos2(left + 12.0, below));
         if !self.view {
             let width = ctx.content_rect().width() - left - right;
             // not over what's at the bottom left
@@ -286,6 +287,7 @@ impl App {
             self.flows_button(ui);
             self.filters_button(ui);
             self.versions_button(ui);
+            self.rings_button(ui);
             self.comment_button(ui);
             self.open_comments_button(ui, &d.id);
             if let Some(id) = go {

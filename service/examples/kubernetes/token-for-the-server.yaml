@@ -1,0 +1,50 @@
+# An account with a token that only reads, for a server that asks the cluster by itself. After applying it:
+#   kubectl -n excalipanel get secret excalipanel-reads -o jsonpath='{.data.token}' | base64 -d
+#   kubectl -n excalipanel get secret excalipanel-reads -o jsonpath='{.data.ca\.crt}' | base64 -d
+# are the token and the certificates that the app asks for. Deleting the Secret ends the token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: excalipanel-reads
+  namespace: excalipanel
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: excalipanel-reads
+  namespace: excalipanel
+  annotations:
+    kubernetes.io/service-account.name: excalipanel-reads
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: excalipanel-reads
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: excalipanel-reads
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: excalipanel-reads
+subjects:
+  - kind: ServiceAccount
+    name: excalipanel-reads
+    namespace: excalipanel

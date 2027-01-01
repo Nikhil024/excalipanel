@@ -96,6 +96,7 @@ pub fn router(s: App) -> Router {
         .merge(crate::comments::routes())
         .merge(crate::links::routes())
         .merge(crate::delivery::api_routes())
+        .merge(crate::running::api_routes())
         .merge(crate::webpage::api_routes())
         .merge(crate::reviews::routes())
         .merge(crate::following::routes())

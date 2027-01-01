@@ -5,6 +5,7 @@
 
 mod check;
 mod load;
+mod runs;
 mod server;
 mod told;
 
@@ -73,6 +74,10 @@ CHECK
   codeowners               who owns which folders. --write puts it into CODEOWNERS,
                            --check only says whether it's as it should be
 
+WHAT RUNS
+  runs [<file>]            what runs in Kubernetes against an environment of the model
+  runs push [<file>]       tells a server what runs. See excalipanel-cli help runs
+
 CHANGE
   diff <file>              what a model in files would change
   apply <file>             the same, and changes it
@@ -133,6 +138,25 @@ excalipanel-cli codeowners
   --organization <name>  what teams are called with: @name/team. If the description of a
                          team has something with an @ in it, that's what it's called
 ",
+        "runs" => "\
+excalipanel-cli runs [<file>...] --environment <name>
+excalipanel-cli runs push [<file>...] --environment <name> --cluster <name>
+
+  Reads what kubectl get deploy,sts,ds,cj,svc,ing -A -o json wrote, or manifests. Without
+  a file, or with -, from what comes in. It's held against an environment: what's only
+  running, what's only in the model, and what's different.
+
+  With push it's told to the server that the variables name, for everybody there. A key
+  that only tells of releases is enough. Names, images and counts are all that's sent.
+
+  --environment <name>   which one of the model, by its name or its id
+  --cluster <name>       what the cluster is called. What it told before is replaced
+  --namespace <name>     only this one. Can be there several times. Without it it's all but
+                         those of the cluster itself (kube-...)
+  --in-cluster           asks the cluster that it runs in, as the account of its pod
+  --exit-code            without push: ends with 5 if something isn't as in the model
+  --all                  also what's left out
+",
         "diff" => "\
 excalipanel-cli diff <file>
 
@@ -188,6 +212,10 @@ struct Ask {
     force: bool,
     keep: bool,
     exit_code: bool,
+    environment: Option<String>,
+    cluster: Option<String>,
+    namespaces: Vec<String>,
+    in_cluster: bool,
     ids: bool,
     private: bool,
     help: bool,
@@ -235,6 +263,10 @@ fn read_args(args: &[String]) -> Result<Ask> {
             "--force" => a.force = true,
             "--keep" => a.keep = true,
             "--exit-code" => a.exit_code = true,
+            "--environment" => a.environment = Some(value("the name of an environment")?),
+            "--cluster" => a.cluster = Some(value("a name")?),
+            "--namespace" => a.namespaces.push(value("the name of a namespace")?),
+            "--in-cluster" => a.in_cluster = true,
             "--ids" => a.ids = true,
             "--private" => a.private = true,
             "--help" | "-h" => a.help = true,
@@ -297,6 +329,9 @@ fn act(a: &Ask, around: &Around, key: &str, out: &mut String) -> Result<u8> {
     if matches!(a.what.as_str(), "diff" | "apply") {
         return change(a, around, key, &ink, out);
     }
+    if a.what == "runs" && a.of.first().is_some_and(|w| w == "push") {
+        return runs::push(a, around, key, out);
+    }
     // how it was called comes first, as the model may be far away
     let of = match a.what.as_str() {
         "search" => Some("words to look for"),
@@ -343,6 +378,7 @@ fn act(a: &Ask, around: &Around, key: &str, out: &mut String) -> Result<u8> {
             Ok(0)
         }
         "check" => check::check(a, around, &l, &g, &ink, out),
+        "runs" => runs::compare(a, around, &l.project, &ink, out),
         "codeowners" => owners(a, around, m, out),
         "export" => export(a, around, &l, &g, out),
         _ => unreachable!("it was looked up"),
