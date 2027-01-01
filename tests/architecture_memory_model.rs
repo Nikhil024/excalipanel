@@ -220,7 +220,7 @@ fn a_file_keeps_them_and_takes_them_back() {
     let old = p.memories.clone();
     assert_eq!(Project::parse(&p.to_file()).unwrap().memories, old);
     // without them, a file is what it was before, letter by letter
-    (p.memories, p.releases) = (vec![], vec![]);
+    (p.memories, p.releases, p.looks, p.dashboards) = Default::default();
     (p.model.contracts, p.model.channels, p.model.documents) = Default::default();
     p.versions.clear();
     p.drafts.clear();
