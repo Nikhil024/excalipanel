@@ -103,4 +103,6 @@ can have Markdown.
 - An object lists the decisions about it in the inspector. The search finds them too
 - Decisions are in versions, in proposals and in copies of a landscape. A copy leads to its own objects, and to no proposals
 
+On a shared landscape proposals can be [reviewed](releases-and-reviews.md#reviews-of-proposals), and it can be so that [nothing is changed without one](releases-and-reviews.md#only-by-proposals).
+
 What of all this goes into exports is in [import and export](exchange.md#versions-and-proposals).

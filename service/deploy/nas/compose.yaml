@@ -37,6 +37,9 @@ services:
       EXCALIPANEL_SMTP_USER: ${SMTP_USER:-}
       EXCALIPANEL_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       EXCALIPANEL_MAIL_FROM: ${MAIL_FROM:-}
+      # programs in the network at home that the server may ask, and those that it may send to
+      EXCALIPANEL_ASKS_INSIDE: ${ASKS_INSIDE:-}
+      EXCALIPANEL_WEBHOOKS_INSIDE: ${WEBHOOKS_INSIDE:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ./data:/data

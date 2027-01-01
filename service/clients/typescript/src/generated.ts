@@ -13,6 +13,20 @@ export type About = {
 /** What somebody has been given for a landscape. */
 export type Access = "none" | "view" | "edit";
 
+/** Where something answers. */
+export type Address = {
+  description?: string;
+  url: string;
+};
+
+/** One of the two. A version is what it's compared with, and a text is what would take its place. */
+export type Against = {
+  /** Another text of it. */
+  text?: string | null;
+  /** The id of a version of the landscape in which it was another one. */
+  version?: string | null;
+};
+
 /** What came of inviting each address. */
 export type AllInvited = {
   items: Array<Invited>;
@@ -30,8 +44,85 @@ export type Anchor = {
   y: number;
 };
 
+/** The same, or one that a newer version of the app made. That's kept and not checked. */
+export type AnyRuleCheck = RuleCheck | unknown;
+
+/** The same, or one that a newer version of the app made. That's kept and not shown. */
+export type AnyTileSource = TileSource | unknown;
+
 /** What a technology is for, as far as the radar tells it apart. */
 export type Area = "languages" | "frameworks" | "data" | "infrastructure";
+
+/** A file that's attached to a document. What's in it is among the files of the project, under the same id. */
+export type Attachment = {
+  name: string;
+  /** In bytes. */
+  size?: number;
+};
+
+/** A board as it's listed, for somebody. */
+export type BoardInfo = {
+  /** What whoever asks may do with it. */
+  access: Access;
+  changed: number;
+  changedBy: string;
+  /** Whether it's only for those who were named. */
+  closed: boolean;
+  created: number;
+  deleted?: number | null;
+  folder: string;
+  id: string;
+  /** The landscape that it's in, if it isn't beside them. */
+  landscape?: string | null;
+  madeBy: string;
+  /** Whether they decide whom it's for, and can delete it. */
+  manages: boolean;
+  name: string;
+  organization: string;
+  /** That of its last change. */
+  revision: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type BoardInfoPage = {
+  items: Array<BoardInfo>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** Something that isn't as a rule wants it. It's worked out from the model by fixed rules, so asking again gives the same. */
+export type Breach = {
+  connections: Array<string>;
+  /** Stays the same for as long as it's about the same. */
+  key: string;
+  /** Why it's left as it is. */
+  left?: RuleException | null;
+  /** What the rule is called. */
+  name: string;
+  objects: Array<RuleObject>;
+  rule: string;
+  severity: Severity;
+  /** In one line. */
+  title: string;
+  /** Why the rule is there. */
+  why: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type BreachPage = {
+  items: Array<Breach>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** What carries the messages of a channel. */
+export type Broker = "kafka" | "nats" | "rabbitmq" | "sqs" | "redis" | "pulsar" | "other";
+
+/** What somebody has because they're in a team. */
+export type ByTeam = {
+  access: Access;
+  team: string;
+};
 
 /** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
 export type ByType = {
@@ -45,6 +136,9 @@ export type ByType = {
   /** How much people and programs did. */
   total: number;
 };
+
+/** The bytes of a file. */
+export type Bytes = string;
 
 export type Camera = {
   /** The scene point at the top left. */
@@ -83,10 +177,86 @@ export type ChangeKind = "added" | "changed" | "removed";
 /** What to change of a link. What's left out stays, and null takes away a password or an end. */
 export type ChangedLink = {
   ends?: number | null;
+  files?: boolean | null;
   hosts?: Array<string> | null;
   inside?: boolean | null;
   name?: string | null;
   password?: string | null;
+  written?: boolean | null;
+};
+
+/** Something that messages go through, with who puts them in and who takes them out. */
+export type Channel = {
+  broker?: Broker;
+  consumers?: Array<string>;
+  created?: number;
+  /** Markdown. */
+  description?: string;
+  format?: MessageFormat;
+  id: string;
+  name: string;
+  /** The store in the model that stands for it, if there's one. */
+  object?: string | null;
+  producers?: Array<string>;
+  schema?: string;
+  /** What the broker calls it: a topic, a subject, a queue. */
+  topic?: string;
+  updated?: number;
+};
+
+export type ChannelFields = {
+  broker?: Broker | null;
+  consumers?: Array<string> | null;
+  description?: string | null;
+  format?: MessageFormat | null;
+  name?: string | null;
+  object?: string | null;
+  producers?: Array<string> | null;
+  schema?: string | null;
+  topic?: string | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ChannelPage = {
+  items: Array<Channel>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** What was found at one look at one place. */
+export type ClusterLook = {
+  by?: ClusterSeenBy;
+  /** What the cluster is called. A later look at the same one in the same environment takes the place of this. */
+  cluster: string;
+  environment: string;
+  id: string;
+  /** Whether there was more than is kept. */
+  more?: boolean;
+  things: Array<RunningThing>;
+  /** In milliseconds since 1970. */
+  time: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ClusterLookPage = {
+  items: Array<ClusterLook>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** Where it's known from. */
+export type ClusterSeenBy = "kubectl" | "file" | "manifests" | "server" | "told";
+
+/** Where something is in the code. */
+export type CodePlace = {
+  /** Only if it's another one than that of the repository. */
+  branch?: string;
+  /** Counted from 1. */
+  line?: number | null;
+  /** A folder or a file, from the top of the repository on and with `/`. Empty for all of it. */
+  path?: string;
+  /** One of the repositories of the landscape, by its id. */
+  repository: string;
 };
 
 /** Something that somebody said about a landscape. Its answers are a list of their own. */
@@ -116,6 +286,8 @@ export type Comment = {
   resolvedBy?: string | null;
   /** Goes up with each change of it or its answers. It has nothing to do with that of the landscape. */
   revision: number;
+  /** Whose it is to do something about it, and until when. It's done once it's resolved. */
+  task?: Task | null;
   /** Whoever is mentioned stands in it as `<@id>`. */
   text: string;
   time: number;
@@ -128,6 +300,8 @@ export type CommentFields = {
   category?: Category | null;
   pinned?: boolean | null;
   resolved?: boolean | null;
+  /** Makes a task of it, or null for none. */
+  task?: NewTask | null;
   text?: string | null;
 };
 
@@ -136,6 +310,62 @@ export type CommentPage = {
   items: Array<Comment>;
   /** Missing at the end. */
   next?: string | null;
+};
+
+/** Something that was said about a diagram or what's on it. */
+export type CommentRecord = {
+  /** What the diagram or the object is called. */
+  about: string;
+  category: Category;
+  diagram: string;
+  id: string;
+  /** How many there are, with the answers. */
+  messages: number;
+  object?: string | null;
+  /** If it's about a proposal. */
+  proposal?: string | null;
+  resolved: boolean;
+  /** What somebody wrote. Only if the webhook is to have that. */
+  text?: string | null;
+  /** `new`, `answered`, `edited`, `resolved`, `reopened` or `deleted`. */
+  what: string;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type CommentRecordEvent = {
+  data: CommentRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type CommentRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: CommentRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+/** What differs between an earlier and a later text of a contract. */
+export type Compared = {
+  /** Whether anything of it breaks others. */
+  breaks: boolean;
+  /** How many of each weight there are, and as `texts` how many descriptions are others. */
+  count: Record<string, number>;
+  /** Whether there are more than are listed. */
+  cut: boolean;
+  differences: Array<Different>;
 };
 
 export type ConflictReason = "both" | "gone" | "deletes" | "accepts" | "invalid";
@@ -248,6 +478,79 @@ export type ContentFields = {
   under?: Record<string, Record<string, unknown> | null> | null;
 };
 
+/** What's read of the text of a contract. */
+export type Contents = {
+  /** The language with its version, such as OpenAPI 3.1.0, what it calls itself, its servers, its operations in groups, its types, and notes on what wasn't read. Without a text there's nothing in here. */
+  contents: unknown;
+  /** Why it can't be read, with the line if that's known. */
+  trouble?: string | null;
+};
+
+/** What's agreed between those that offer an interface and those that use it. */
+export type Contract = {
+  /** The objects that use it. */
+  consumers?: Array<string>;
+  created?: number;
+  /** Markdown. */
+  description?: string;
+  /** The file it's read from again when somebody asks for that. Beside the project's file if it isn't a full path. */
+  file?: string;
+  id: string;
+  kind: ContractKind;
+  name: string;
+  /** The objects that offer it. */
+  providers?: Array<string>;
+  /** When that was read last, in milliseconds since 1970. */
+  read?: number;
+  servers?: Array<Address>;
+  /** The contract itself, as it was written or last read. */
+  text?: string;
+  updated?: number;
+  /** Where it can be looked at. It's only ever opened by a click. */
+  url?: string;
+  /** As people call it, such as 2.1. What the text says about itself can be another one. */
+  version?: string;
+};
+
+export type ContractFields = {
+  consumers?: Array<string> | null;
+  description?: string | null;
+  kind?: ContractKind | null;
+  name?: string | null;
+  providers?: Array<string> | null;
+  servers?: Array<Address> | null;
+  text?: string | null;
+  url?: string | null;
+  version?: string | null;
+};
+
+/** In which language a contract is written. */
+export type ContractKind = "graphql" | "openapi" | "grpc" | "asyncapi" | "mcp";
+
+/** A contract without its text, which can be long. */
+export type ContractRow = {
+  consumers: Array<string>;
+  created: number;
+  description: string;
+  id: string;
+  kind: ContractKind;
+  name: string;
+  providers: Array<string>;
+  servers: Array<Address>;
+  /** How long its text is, in bytes. */
+  size: number;
+  updated: number;
+  url: string;
+  version: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ContractRowPage = {
+  items: Array<ContractRow>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** What a copy would be. */
 export type CopyPreview = {
   /** How many of each kind there would be in it. */
@@ -278,6 +581,32 @@ export type Counted = {
   kind: string;
 };
 
+/** A page with tiles. */
+export type Dashboard = {
+  created?: number;
+  id: string;
+  /** Whether links to the whole landscape and to parts of it have it too. */
+  inLinks?: boolean;
+  name: string;
+  order?: number;
+  tiles?: Array<Tile>;
+  updated?: number;
+};
+
+/** A dashboard as it's to be. */
+export type DashboardFields = {
+  dashboard: Dashboard;
+  /** What `updated` said when it was looked at. It's refused if somebody changed it since. Left out for a new one. */
+  seen?: number | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type DashboardPage = {
+  items: Array<Dashboard>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 export type Decision = {
   author?: string;
   /** Markdown, and so are the next two. */
@@ -301,6 +630,15 @@ export type Decision = {
   /** Every status it had, the first one first. */
   transitions?: Array<Transition>;
   updated?: number;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type DecisionEvent = {
+  data: DecisionTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
 };
 
 /** Once it's accepted, only its status can change, to `superseded` or `deprecated`. */
@@ -331,6 +669,23 @@ export type DecisionPage = {
 
 export type DecisionStatus = "draft" | "accepted" | "rejected" | "deprecated" | "superseded";
 
+export type DecisionTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Decision | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
 /** An event that was sent, or is about to be. */
 export type Delivery = {
   /** The same however often it's sent. It's in the header `webhook-id`. */
@@ -354,6 +709,24 @@ export type Delivery = {
   webhook: string;
   /** Why it didn't work the last time: `answered`, `no-address`, `no-connection` or `too-slow`. */
   why?: string | null;
+};
+
+/** Four numbers about how things are brought to an environment. */
+export type DeliveryNumbers = {
+  /** The part that failed or was taken back, from 0 to 1. */
+  changeFailureRate: Figure;
+  /** How many days are counted. It's less than the weeks have if the first release that's known is younger. */
+  days: number;
+  environment: Named;
+  /** Milliseconds from the commit until it's live, in the middle. */
+  leadTime: Figure;
+  /** The same time in parts, the first one first. */
+  parts: Array<TimeSlice>;
+  /** How many went live in a week. */
+  perWeek: Figure;
+  /** Milliseconds from going wrong until it was right again, in the middle. */
+  timeToRight: Figure;
+  weeks: number;
 };
 
 /** A part of a list. With `next` as `cursor` there's more of it. */
@@ -551,8 +924,64 @@ export type DiagramTold = {
   tooLarge?: boolean | null;
 };
 
+export type Different = {
+  /** Where it is, from the outside in: an operation or a type, a part of it, and a field. */
+  at: Array<string>;
+  /** `added`, `changed` or `removed`. */
+  how: string;
+  /** `breaks`, `look` for what depends on how others use it, or `fine`. */
+  weight: string;
+  what: string;
+};
+
 /** Which ends of a connection have an arrowhead. */
 export type Direction = "outgoing" | "none" | "both";
+
+/** A page of its own, about any number of things. */
+export type Document = {
+  /** By the id of the file, which is where its contents are. */
+  attachments?: Record<string, Attachment>;
+  created?: number;
+  decisions?: Array<string>;
+  diagrams?: Array<string>;
+  id: string;
+  objects?: Array<string>;
+  tags?: Array<string>;
+  /** Markdown. */
+  text?: string;
+  title: string;
+  updated?: number;
+};
+
+export type DocumentFields = {
+  decisions?: Array<string> | null;
+  diagrams?: Array<string> | null;
+  objects?: Array<string> | null;
+  tags?: Array<string> | null;
+  text?: string | null;
+  title?: string | null;
+};
+
+/** A document without its text. */
+export type DocumentRow = {
+  /** The files that are attached to it, by their ids. */
+  attachments: Record<string, Attachment>;
+  created: number;
+  decisions: Array<string>;
+  diagrams: Array<string>;
+  id: string;
+  objects: Array<string>;
+  tags: Array<string>;
+  title: string;
+  updated: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type DocumentRowPage = {
+  items: Array<DocumentRow>;
+  /** Missing at the end. */
+  next?: string | null;
+};
 
 export type Domain = {
   created?: number;
@@ -799,6 +1228,8 @@ export type Environment = {
   id: string;
   name: string;
   order?: number;
+  /** What people said about what runs there, by `namespace/kind/name`. */
+  ties?: Record<string, RunningTie>;
   updated?: number;
 };
 
@@ -885,7 +1316,7 @@ export type Exists = {
   exists: boolean;
 };
 
-export type ExportFormat = "pdf" | "html" | "markdown" | "objects-csv" | "connections-csv" | "dependencies" | "json" | "yaml" | "excalipanel" | "llms";
+export type ExportFormat = "pdf" | "html" | "markdown" | "objects-csv" | "connections-csv" | "contracts-csv" | "channels-csv" | "dependencies" | "json" | "yaml" | "by-hand" | "structurizr" | "excalipanel" | "llms";
 
 /** Objects and connections that have any of these. */
 export type Facets = {
@@ -923,8 +1354,31 @@ export type FieldChange = {
   subject: Subject;
 };
 
+/** One of the four. Either there's a value, or why there's none. */
+export type Figure = {
+  missing?: Missing | null;
+  /** How many releases it was worked out from. */
+  of: number;
+  value?: number | null;
+};
+
+/** What holds for a file. */
+export type FileGuard = {
+  memories: Array<unknown>;
+  /** The objects that it belongs to. */
+  objects: Array<unknown>;
+  others: Array<unknown>;
+  owners: Array<string>;
+  path: string;
+  repository?: string | null;
+  /** The rules for the file and for what it belongs to, by their ids. Those about code can be checked where the file is. */
+  rules: Record<string, unknown>;
+};
+
 /** Something about a part of a file. */
 export type FileIssue = {
+  /** Which file it's in, if several were sent. */
+  file?: string;
   /** Counted from 1, if it's known. */
   line?: number | null;
   message: string;
@@ -936,6 +1390,8 @@ export type FileIssue = {
 export type Finding = {
   /** What one can do about it. */
   advice: string;
+  /** The channel that it's about, if it's about one. */
+  channel?: Part | null;
   connections: Array<string>;
   /** How many there are of what's counted, and from how many on it's found. Only of rules with a limit. */
   count?: number | null;
@@ -1021,7 +1477,7 @@ export type FlowTold = {
 
 export type Format = "png" | "svg" | "pdf";
 
-export type FoundKind = "domain" | "object" | "connection" | "diagram" | "flow" | "decision" | "step" | "environment";
+export type FoundKind = "domain" | "object" | "connection" | "diagram" | "flow" | "decision" | "contract" | "channel" | "document" | "step" | "environment";
 
 /** A link, and its address if it was made just now. */
 export type GivenLink = {
@@ -1068,6 +1524,7 @@ export type HookFields = {
   /** Null for all of them. */
   landscapes?: Array<string> | null;
   name?: string | null;
+  texts?: boolean | null;
   url?: string | null;
 };
 
@@ -1078,6 +1535,7 @@ export type HookInfo = {
   events: Array<string>;
   /** Since when nothing gets through. */
   failing?: number | null;
+  form: WebhookForm;
   id: string;
   /** Null for all of them, also those that come later. */
   landscapes?: Array<string> | null;
@@ -1087,6 +1545,9 @@ export type HookInfo = {
   offWhy?: string | null;
   /** Until when it's also signed with the secret before this one. */
   oldEnds?: number | null;
+  /** Whether it also has what people wrote. */
+  texts: boolean;
+  /** For Slack, Teams and Discord only the server, as the rest is a secret. */
   url: string;
   /** How many events weren't sent yet. */
   waiting: number;
@@ -1125,11 +1586,15 @@ export type ImportCheck = {
   nothing: boolean;
   /** What's in the file and isn't imported, such as diagrams. */
   skipped: Array<LeftOut>;
+  /** Which other tool it was written for: `Structurizr`, `LikeC4` or `Backstage`. */
+  writtenFor?: string | null;
 };
 
 /** How many records of a file are new, change something, or are there already. */
 export type ImportCounts = {
   changed: number;
+  /** Those that are in none of the files any more, and are taken out. Only for what's written by hand. */
+  gone?: number;
   new: number;
   same: number;
 };
@@ -1275,6 +1740,83 @@ export type LandscapeFields = {
   name?: string | null;
 };
 
+/** A memory with whether it's to be looked at. */
+export type LandscapeMemory = {
+  /** The objects that it's about. Without any it's about all of the landscape. */
+  about?: Array<MemoryAbout>;
+  /** Who or what wrote it. */
+  author?: string;
+  /** When somebody last said that it's so. */
+  confirmed?: number;
+  confirmedBy?: string;
+  created?: number;
+  id: string;
+  /** Always written, as whoever reads it elsewhere shouldn't have to know what it is without it. */
+  kind?: MemoryKind;
+  /** Why it's to be looked at again. Missing if it isn't. */
+  look?: string | null;
+  /** Whether a program wrote it and not a person. */
+  program?: boolean;
+  /** The newer one that took its place. It stays, and says so. */
+  replacedBy?: string | null;
+  /** The session of an agent that it comes from. */
+  session?: string | null;
+  /** Markdown. `[[Order service]]` names an object, another memory, a decision and so on, also one that isn't there yet. */
+  text?: string;
+  /** How often it was said again after the first time. */
+  times?: number;
+  title: string;
+  /** When something about it was last changed. */
+  updated?: number;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LandscapeMemoryPage = {
+  items: Array<LandscapeMemory>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** A repository that things of the landscape are in. Where it is on somebody's computer isn't said here, ever. */
+export type LandscapeRepository = {
+  /** The branch that places are in if they don't say another one. `main` if it isn't said. */
+  branch?: string;
+  id: string;
+  name: string;
+  /** Where it is on the web, such as `https://github.com/example/shop`. */
+  url?: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LandscapeRepositoryPage = {
+  items: Array<LandscapeRepository>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** A rule with its id. */
+export type LandscapeRule = {
+  check: AnyRuleCheck;
+  /** What's left as it is: objects and connections by their ids, and files by globs. */
+  except?: Record<string, RuleException>;
+  /** The collection that it was taken from, and which of that it is, as in `basics/owner`. */
+  from?: string;
+  id: string;
+  name: string;
+  off?: boolean;
+  order?: number;
+  severity: Severity;
+  /** Why it's there. Whoever breaks it reads this. */
+  why?: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LandscapeRulePage = {
+  items: Array<LandscapeRule>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** A landscape, without what's in it. */
 export type LandscapeSummary = {
   changed: number;
@@ -1318,6 +1860,9 @@ export type LeftOut = {
 
 export type Level = "landscape" | "context" | "app" | "component" | "code" | "deployment";
 
+/** Something that can be said of a connection. */
+export type LineNeed = "name" | "technology" | "description" | "relation";
+
 export type Link = {
   id: string;
   name?: string;
@@ -1329,6 +1874,8 @@ export type Link = {
 export type LinkInfo = {
   created: number;
   ends?: number | null;
+  /** Whether it also has the files that are attached to these documents. */
+  files: boolean;
   hosts: Array<string>;
   id: string;
   inside: boolean;
@@ -1342,6 +1889,8 @@ export type LinkInfo = {
   what: Scope;
   /** What that's called now, if it's still there. */
   whatName?: string | null;
+  /** Whether it also has the contracts, channels and documents that are about what it shows. */
+  written: boolean;
 };
 
 /** A part of a list. With `next` as `cursor` there's more of it. */
@@ -1351,8 +1900,26 @@ export type LinkInfoPage = {
   next?: string | null;
 };
 
+/** What's live of something somewhere. */
+export type LiveRelease = {
+  /** How many newer versions of it are live elsewhere. */
+  behind: number;
+  environment: Named;
+  object: Named;
+  release: Release;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type LiveReleasePage = {
+  items: Array<LiveRelease>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
 /** Somebody in an organization, with what they may do. */
 export type Member = {
+  /** What they have by the teams that they're in, by landscape. The most of this and of what they have by themselves counts. */
+  byTeams?: Record<string, Array<ByTeam>> | null;
   email?: string | null;
   everywhere?: Access | null;
   grants?: Record<string, Access> | null;
@@ -1382,6 +1949,61 @@ export type MemberPage = {
   next?: string | null;
 };
 
+/** All times are in milliseconds since 1970. */
+export type Memory = {
+  /** The objects that it's about. Without any it's about all of the landscape. */
+  about?: Array<MemoryAbout>;
+  /** Who or what wrote it. */
+  author?: string;
+  /** When somebody last said that it's so. */
+  confirmed?: number;
+  confirmedBy?: string;
+  created?: number;
+  id: string;
+  /** Always written, as whoever reads it elsewhere shouldn't have to know what it is without it. */
+  kind?: MemoryKind;
+  /** Whether a program wrote it and not a person. */
+  program?: boolean;
+  /** The newer one that took its place. It stays, and says so. */
+  replacedBy?: string | null;
+  /** The session of an agent that it comes from. */
+  session?: string | null;
+  /** Markdown. `[[Order service]]` names an object, another memory, a decision and so on, also one that isn't there yet. */
+  text?: string;
+  /** How often it was said again after the first time. */
+  times?: number;
+  title: string;
+  /** When something about it was last changed. */
+  updated?: number;
+};
+
+/** An object that one is about, as it was when somebody last said that it's right. */
+export type MemoryAbout = {
+  id: string;
+  /** What it was called then, for when it's gone. */
+  name?: string;
+  /** Tells whether it's still the same: what it is, what it's connected with, and where its code is. See [`print_of`]. */
+  print?: string;
+};
+
+/** What to change of one. If it says something else by now, rather say a new one that takes its place. */
+export type MemoryFields = {
+  about?: Array<string> | null;
+  kind?: MemoryKind | null;
+  text?: string | null;
+  title?: string | null;
+};
+
+export type MemoryKind = "note" | "convention" | "pitfall";
+
+/** How another one is like a new one. */
+export type MemoryLikeness = "similar" | "same" | "numbers";
+
+/** What came of saying something. */
+export type MemoryOutcome = "new" | "confirmed" | "in-place" | "similar";
+
+export type MemoryState = "replaced" | "all" | "current" | "look";
+
 export type MergedDraft = {
   /** All conflicts, with what was chosen for them. */
   conflicts: Array<DraftConflict>;
@@ -1390,8 +2012,75 @@ export type MergedDraft = {
   version?: VersionInfo | null;
 };
 
-/** JSON, YAML or Mermaid, up to 8 MB. */
+/** In which language the schema of a message is written. */
+export type MessageFormat = "json-schema" | "avro" | "protobuf" | "text";
+
+/** Why there's no number. */
+export type Missing = "no-releases" | "none-in-time" | "no-commits" | "nothing-failed" | "not-right-yet";
+
+/** JSON, YAML, Mermaid, Structurizr's DSL, LikeC4 or a catalogue of Backstage, up to 8 MB. Several files that belong together come as a ZIP. */
 export type ModelText = string;
+
+/** Something of the model with the name it had then, for when it's gone. */
+export type Named = {
+  id: string;
+  name?: string;
+};
+
+/** An object with its name. */
+export type NamedObject = {
+  id: string;
+  name: string;
+};
+
+/** Something that can be said of an object. */
+export type Need = "description" | "caption" | "technology" | "tag" | "link" | "owner" | "place" | "diagram";
+
+/** An empty one, or one with a drawing. */
+export type NewBoardFields = {
+  /** Whether it's only for those who are named, and for admins. Only a key for admins can see it after that. */
+  closed?: boolean;
+  /** What's in an Excalidraw file, with its images. */
+  drawing?: unknown;
+  /** Such as `Workshops / Spring`. */
+  folder?: string;
+  /** The landscape that it goes into. Without one it's beside all of them. */
+  landscape?: string | null;
+  name: string;
+};
+
+export type NewChannel = {
+  broker?: Broker;
+  consumers?: Array<string>;
+  /** Markdown. */
+  description?: string;
+  format?: MessageFormat;
+  /** Made by the server if there's none. */
+  id?: string | null;
+  name: string;
+  /** What stands for it on diagrams. */
+  object?: string | null;
+  producers?: Array<string>;
+  /** What a message looks like, 1 MB at most. */
+  schema?: string;
+  /** What the broker calls it. */
+  topic?: string;
+};
+
+/** What was found, as it's told by a cluster or by another program. */
+export type NewClusterLook = {
+  /** Where it's known from, if it's not a cluster that tells of itself. */
+  by?: ClusterSeenBy | null;
+  /** What the cluster is called. What it told before is replaced. */
+  cluster: string;
+  /** The id or the name of an environment of the landscape. */
+  environment: string;
+  /** Whether there was more than is told. */
+  more?: boolean;
+  things: Array<RunningThing>;
+  /** When it was looked at, in milliseconds since 1970. Now if it isn't said. */
+  time?: number | null;
+};
 
 export type NewComment = {
   anchor: Place;
@@ -1420,6 +2109,25 @@ export type NewConnection = {
   to: string;
   /** What it goes through, such as a queue. */
   via?: string | null;
+};
+
+export type NewContract = {
+  /** The objects that use it. */
+  consumers?: Array<string>;
+  /** Markdown. */
+  description?: string;
+  /** Made by the server if there's none. */
+  id?: string | null;
+  kind: ContractKind;
+  name: string;
+  /** The objects that offer it. */
+  providers?: Array<string>;
+  servers?: Array<Address>;
+  /** The contract itself, 1 MB at most. */
+  text?: string;
+  /** The page where it can be looked at. */
+  url?: string;
+  version?: string;
 };
 
 /** It starts as a draft. */
@@ -1465,6 +2173,18 @@ export type NewDiagram = {
   scope: string;
 };
 
+export type NewDocument = {
+  decisions?: Array<string>;
+  diagrams?: Array<string>;
+  /** Made by the server if there's none. */
+  id?: string | null;
+  objects?: Array<string>;
+  tags?: Array<string>;
+  /** Markdown, 256 kB at most. `[Shop](record:object/x)` names an object, a diagram, a decision, a document, a contract or a channel. */
+  text?: string;
+  title: string;
+};
+
 export type NewDomain = {
   description?: string;
   handles?: Array<string>;
@@ -1500,6 +2220,8 @@ export type NewExport = {
   /** What the steps of a flow are about. */
   flow?: string | null;
   format: ExportFormat;
+  /** Whether everything has its id beside its name. Only for `by-hand`. */
+  ids?: boolean | null;
   /** An object with all that's in it. */
   object?: string | null;
   /** How the pages of a PDF lie. */
@@ -1508,7 +2230,7 @@ export type NewExport = {
   paper?: PaperSize | null;
   /** Whether paths, mail addresses and links with keys are left out. They are if nothing is said. */
   redact?: boolean | null;
-  /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If it needs more than you can read, the export fails and says so. */
+  /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1, 2 or 3. A file is always written as the oldest one that has all that's in it. If it needs more than you can read, the export fails and says so. */
   schemaVersion?: number | null;
   /** A version, rather than how it is now. */
   version?: string | null;
@@ -1536,10 +2258,14 @@ export type NewGroup = {
 export type NewHook = {
   /** Such as `object` for all that happens to objects, or `object.deleted` for only that. */
   events: Array<string>;
+  /** Who it's for: signed events for a program, or messages for people as Slack, Teams or Discord take them. */
+  form?: WebhookForm;
   /** The only landscapes that it's told of. Without it all of them, also those that come later. */
   landscapes?: Array<string> | null;
   name: string;
-  /** Where it's sent, beginning with `https://`. */
+  /** Whether it also has what people wrote in comments and tasks, and for people also in reviews and about proposals. Without it there's only where that is. */
+  texts?: boolean;
+  /** Where it's sent, beginning with `https://`. For Slack, Teams and Discord it's a secret, so it's encrypted and never told again. */
   url: string;
 };
 
@@ -1570,6 +2296,8 @@ export type NewLandscapeTechnology = {
 /** What's asked for to have a new link. It has a password in it, so it's never written anywhere. */
 export type NewLink = {
   ends?: number | null;
+  /** Also the files that are attached to these documents. */
+  files?: boolean;
   hosts?: Array<string>;
   inside?: boolean;
   name?: string;
@@ -1577,6 +2305,28 @@ export type NewLink = {
   source?: Source;
   view?: View | null;
   what: Scope;
+  /** Also the contracts, channels and documents that are about what it shows. */
+  written?: boolean;
+};
+
+/** A memory as it's said. */
+export type NewMemory = {
+  /** The objects that it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without any it's about all of the landscape. */
+  about?: Array<string> | null;
+  /** Whether to add it although there are some like it. */
+  anyway?: boolean;
+  /** Up to 64 letters, digits, - and _. With one of your own, asking again does nothing twice. */
+  id?: string | null;
+  /** Without it, it's a note. */
+  kind?: MemoryKind | null;
+  /** The id of an older one that this one takes the place of. That one stays, and says so. Without `about` and `kind` it has those of the older one. */
+  replaces?: string | null;
+  /** The session of yours that it comes from. */
+  session?: string | null;
+  /** Markdown. `[[Order service]]` names an object, another memory or a decision, also one that isn't there yet. */
+  text?: string;
+  /** What it says, in one sentence. */
+  title?: string;
 };
 
 export type NewObject = {
@@ -1602,6 +2352,8 @@ export type NewObject = {
   of?: string | null;
   /** What it's in: a domain's root, a system, an app or store, or a component. Without it it's in the first domain. A node or infrastructure is in an environment or on another node, and an instance is on a node. */
   parent?: string | null;
+  /** Where it is in the code. */
+  places?: Array<CodePlace>;
   status?: Status;
   /** What kind of an app, a store, code or a node it is. Which ones fit goes by `kind`. */
   subtype?: Subtype | null;
@@ -1666,6 +2418,31 @@ export type NewPicture = {
   width?: number | null;
 };
 
+/** A release as it's told. What isn't said is as usual: it's live, since now. */
+export type NewRelease = {
+  /** Who it was, if a program tells of what somebody did. Else it's what the key is called. */
+  author?: string | null;
+  /** When it was taken back. */
+  back?: When | null;
+  commit?: string;
+  /** When the commit was made. Without it there's no telling how long it took from there until it's live. */
+  committed?: When | null;
+  /** The id or the name of an environment of the landscape. */
+  environment?: string;
+  /** Up to 64 letters, digits, - and _. With one of your own you can change it later without looking for it. */
+  id?: string | null;
+  /** Markdown. */
+  notes?: string;
+  /** The systems, apps or stores that it brings: their ids, what programs know them by, or their names. If there are several of a name, say what it's in, as in `Shop / Web`. */
+  objects?: Array<string>;
+  status?: ReleaseStatus | null;
+  /** When it went live, failed or began, or for when it's planned. */
+  time?: When | null;
+  /** Where there's more about it, such as the run of a pipeline. */
+  url?: string;
+  version?: string;
+};
+
 export type NewReply = {
   id?: string | null;
   /** `<@id>` mentions somebody who may look at the landscape. */
@@ -1677,6 +2454,18 @@ export type NewRevert = {
   reason: string;
   /** The version to go back to. */
   version: string;
+};
+
+export type NewRule = {
+  check: AnyRuleCheck;
+  except?: Record<string, RuleException>;
+  /** Up to 64 letters, digits, `-` and `_`. One is made up without it. */
+  id?: string | null;
+  name: string;
+  off?: boolean;
+  order?: number | null;
+  severity: Severity;
+  why?: string;
 };
 
 export type NewStep = {
@@ -1703,10 +2492,38 @@ export type NewTagGroup = {
   order?: number | null;
 };
 
+/** Whose a task is, and until when. */
+export type NewTask = {
+  /** Such as 2027-01-31. */
+  day?: string | null;
+  /** Somebody who may look at the landscape. Without it it's nobody's yet. */
+  to?: string | null;
+};
+
 export type NewVersion = {
   id?: string | null;
   name: string;
   notes?: string;
+};
+
+/** A session that begins. */
+export type NewWork = {
+  /** What it calls itself. Without it, it's what the key is called. */
+  agent?: string | null;
+  /** Whether nobody else may work there meanwhile. It's refused if somebody does, and it needs objects or files. */
+  alone?: boolean;
+  /** Files or folders that it's going to change, from the top of the repository on. */
+  files?: Array<string>;
+  /** Up to 64 letters, digits, - and _. With one of your own, asking again begins no other one. */
+  id?: string | null;
+  /** What it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without these and files it's found by what the task says. */
+  objects?: Array<string>;
+  /** The id of a proposal that it works on. */
+  proposal?: string | null;
+  /** The name, the address or the id of the repository. Only needed if the landscape has several. */
+  repository?: string | null;
+  /** What it's about to do, in a sentence or two. */
+  task?: string;
 };
 
 /** Something in the model. Where it's shown, and how large, is up to the diagrams. */
@@ -1743,6 +2560,8 @@ export type Object = {
   of?: string | null;
   /** What it's part of. Only a root has none. For what isn't on another node it's the environment. */
   parent?: string | null;
+  /** Where it is in the code. Links to code say so as well. */
+  places?: Array<CodePlace>;
   status?: Status;
   /** What kind of an app, a store and so on it is, if somebody said so. */
   subtype?: Subtype | null;
@@ -1779,6 +2598,7 @@ export type ObjectFields = {
   locked?: boolean | null;
   name?: string | null;
   parent?: string | null;
+  places?: Array<CodePlace> | null;
   status?: Status | null;
   subtype?: Subtype | null;
   tags?: Array<string> | null;
@@ -1911,6 +2731,14 @@ export type OwnedObjectPage = {
   next?: string | null;
 };
 
+/** A team that owns something that a proposal changes. */
+export type OwnersSay = {
+  /** Whether one of them approved it, or made it. */
+  fine?: boolean;
+  name?: string;
+  team?: string;
+};
+
 export type PaperSize = "a3" | "a4" | "a5" | "letter" | "legal" | "tabloid";
 
 export type Part = {
@@ -1985,6 +2813,49 @@ export type PlacementFields = {
   z?: number | null;
 };
 
+/** A proposal, without the model in it. */
+export type ProposalRecord = {
+  /** How many approvals count, and how many there have to be. */
+  approvals?: number | null;
+  author?: string | null;
+  contributors?: Array<string> | null;
+  description?: string | null;
+  id: string;
+  name?: string | null;
+  needed?: number | null;
+  /** Of the proposal, and not of the landscape. */
+  revision?: number | null;
+  state: ProposalState;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type ProposalRecordEvent = {
+  data: ProposalRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type ProposalRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: ProposalRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+export type ProposalState = "changes-asked" | "merged" | "working" | "ready" | "approved" | "closed";
+
 /** Somebody who can be mentioned. */
 export type Reader = {
   name: string;
@@ -1998,8 +2869,97 @@ export type ReaderPage = {
   next?: string | null;
 };
 
+/** The ones that come closest, the closest first. */
+export type RecalledMemories = {
+  memories: Array<LandscapeMemory>;
+};
+
 /** The kinds of connections. Each is a word that stands between what it starts from and what it leads to. */
 export type Relation = "uses" | "calls" | "reads-from" | "writes-to" | "sends-to" | "receives-from" | "publishes-to" | "consumes-from" | "depends-on" | "implements" | "extends" | "reads-and-writes";
+
+/** Something that was brought to where it runs, or is about to be. All times are in milliseconds since 1970. */
+export type Release = {
+  /** Who or what told of it. */
+  author?: string;
+  /** When it was taken back. */
+  back?: number | null;
+  /** What it was made from. */
+  commit?: string;
+  /** When that was. */
+  committed?: number | null;
+  created?: number;
+  environment: Named;
+  id: string;
+  notes?: string;
+  /** The systems, apps or stores that it brings. */
+  objects: Array<Named>;
+  source?: ReportedBy;
+  /** Always written, as whoever reads it elsewhere shouldn't have to know what it is without it. */
+  status?: ReleaseStatus;
+  /** When it went live or failed. When it began if it's under way, and for when it's meant if it's planned. */
+  time: number;
+  updated?: number;
+  /** Where there's more about it. */
+  url?: string;
+  version: string;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type ReleaseEvent = {
+  data: ReleaseTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+/** What to change of one. Without a time, one that's another status now has it since now. */
+export type ReleaseFields = {
+  back?: When | null;
+  commit?: string | null;
+  /** Null takes one out that was wrong. */
+  committed?: When | null;
+  environment?: string | null;
+  notes?: string | null;
+  objects?: Array<string> | null;
+  status?: ReleaseStatus | null;
+  time?: When | null;
+  url?: string | null;
+  version?: string | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ReleasePage = {
+  items: Array<Release>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+export type ReleaseStatus = "planned" | "live" | "under-way" | "failed" | "taken-back";
+
+export type ReleaseTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: Release | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+export type Remembered = {
+  /** The one that's kept. Missing if nothing was. */
+  memory?: Memory | null;
+  outcome: MemoryOutcome;
+  similar?: Array<SimilarMemory>;
+};
 
 /** An answer to a comment. */
 export type Reply = {
@@ -2031,6 +2991,19 @@ export type ReplyPage = {
   next?: string | null;
 };
 
+/** Where it's known from. */
+export type ReportedBy = "hand" | "github" | "gitlab" | "api";
+
+export type RepositoryFields = {
+  branch?: string;
+  name: string;
+  /** Where it is on the web. */
+  url?: string;
+};
+
+/** What becomes of what's in none of the files, where they have the list that it'd be in. */
+export type RestWord = "keep" | "remove" | "force";
+
 /** Once that somebody went back to a version. */
 export type Revert = {
   author: string;
@@ -2052,10 +3025,95 @@ export type RevertPage = {
   next?: string | null;
 };
 
+/** Something that was said about a proposal, and about which state of it. */
+export type Review = {
+  /** Whether it still says something about the proposal as it is now. */
+  counts?: boolean;
+  /** Whether they may not look at the landscape any more. Then it's only shown what they said. */
+  gone?: boolean;
+  id?: string;
+  name?: string;
+  /** Whether it was a program or an assistant. What these say is shown, but no approval of theirs counts. */
+  program?: boolean;
+  /** The revision of the proposal that was looked at. */
+  revision?: number;
+  text?: string;
+  time?: number;
+  user?: string;
+  verdict?: ReviewVerdict;
+};
+
+/** Whether others are to look at a proposal, and who's asked to. */
+export type ReviewFields = {
+  /** People to ask who aren't asked yet, by their ids from `/readers`. */
+  ask?: Array<string> | null;
+  /** `false` says that it's being worked on again. */
+  ready?: boolean | null;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type ReviewPage = {
+  items: Array<Review>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** Something that was said about a proposal. */
+export type ReviewRecord = {
+  /** What they're called. */
+  by: string;
+  id: string;
+  name: string;
+  /** The id of the proposal, and what it's called. */
+  proposal: string;
+  /** Of the proposal that was looked at. */
+  revision: number;
+  text: string;
+  user: string;
+  verdict: ReviewVerdict;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type ReviewRecordEvent = {
+  data: ReviewRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type ReviewRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: ReviewRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
+/** What somebody says after looking at a proposal. */
+export type ReviewVerdict = "approve" | "ask-for-changes" | "comment";
+
 /** The revisions that something was looked at. They're those of the model and of the draft, and not the one of the landscape that's in the header `Revision`. */
 export type Reviewed = {
   draft: number;
   model: number;
+};
+
+/** Somebody who was asked to look at it. */
+export type Reviewer = {
+  /** Whether they said something about it as it is now. */
+  answered?: boolean;
+  name?: string;
+  user?: string;
 };
 
 /** What was decided about a technology. */
@@ -2072,15 +3130,226 @@ export type Rotation = {
 export type Route = "curved" | "straight" | "orthogonal";
 
 /** What's looked for. */
-export type Rule = "many-in" | "many-out" | "no-description" | "ring" | "single-point" | "outside-at-data" | "still-needed" | "shared-store" | "many-in-all" | "alone" | "almost-the-same";
+export type Rule = "many-in" | "many-out" | "no-description" | "ring" | "single-point" | "outside-at-data" | "still-needed" | "shared-store" | "many-in-all" | "alone" | "almost-the-same" | "nobody-consumes" | "nobody-produces";
+
+/** What's checked. */
+export type RuleCheck = {
+  kind: "names";
+  like: string;
+  not?: boolean;
+  of?: WhichObjects;
+} | {
+  from?: WhichObjects;
+  kind: "uses";
+  only?: boolean;
+  /** Only connections of these kinds. All of them if there are none. */
+  relations?: Array<Relation>;
+  to?: WhichObjects;
+} | {
+  kind: "shared";
+  most: number;
+  of?: WhichObjects;
+} | {
+  kind: "has";
+  needs: Array<Need>;
+  of?: WhichObjects;
+} | {
+  from?: WhichObjects;
+  kind: "lines-have";
+  needs: Array<LineNeed>;
+  to?: WhichObjects;
+} | {
+  group?: string | null;
+  kind: "tagged";
+  of?: WhichObjects;
+  tags?: Array<string>;
+} | {
+  kind: "made-with";
+  of?: WhichObjects;
+  only?: boolean;
+  rings?: Array<Ring>;
+  technologies?: Array<string>;
+} | {
+  kind: "no-rings";
+  of?: WhichObjects;
+} | {
+  kind: "levels";
+  most: number;
+  of?: WhichObjects;
+} | {
+  kind: "at-most";
+  most: number;
+  of?: WhichObjects;
+  what?: WhatIsCounted;
+} | {
+  /** Is in each of them. */
+  always?: string;
+  files?: string;
+  kind: "text";
+  /** Is in none of them. */
+  never?: string;
+} | {
+  files?: string;
+  kind: "file-names";
+  like: string;
+  not?: boolean;
+} | {
+  files?: string;
+  kind: "imports";
+  modules?: Array<string>;
+  only?: boolean;
+  paths?: string;
+};
+
+/** Why something is left as it is. */
+export type RuleException = {
+  author?: string;
+  reason: string;
+  /** In milliseconds since 1970. */
+  time?: number;
+};
+
+/** Only what's given changes. A new `check` takes the place of the whole one before. An exception that's null is taken away. */
+export type RuleFields = {
+  check?: AnyRuleCheck | null;
+  except?: Record<string, RuleException | null> | null;
+  name?: string | null;
+  off?: boolean | null;
+  order?: number | null;
+  severity?: Severity | null;
+  why?: string | null;
+};
+
+export type RuleObject = {
+  id: string;
+  name: string;
+};
+
+/** How a rule came out. */
+export type RuleState = {
+  /** How often it's broken, without what's left as it is. */
+  broken: number;
+  name: string;
+  /** Why it can't be told. */
+  problem?: string | null;
+  rule: string;
+  /** `kept`, `broken`, `off`, `unclear`, or `no-code` for a rule about files, which a server has none of. */
+  state: string;
+};
+
+/** What a landscape asks for before anything changes in it. An admin decides it. */
+export type Rules = {
+  /** How many people have to approve one, from 0 to 5. */
+  approvals?: number;
+  /** The model is only changed by merging proposals. */
+  onlyProposals?: boolean;
+  /** Each team that owns something that's changed has to approve it. */
+  owners?: boolean;
+};
+
+/** What was looked at, and how each rule came out. */
+export type RulesSummary = {
+  connections: number;
+  objects: number;
+  rules: Array<RuleState>;
+};
 
 export type Running = "runs" | "within" | "missing" | "unknown";
+
+export type RunningDifference = {
+  what: "no-instance";
+} | {
+  model: number;
+  runs: number;
+  what: "count";
+} | {
+  released: string;
+  runs: string;
+  what: "version";
+};
+
+/** How something is. What's worse comes later. */
+export type RunningHealth = "fine" | "unknown" | "off" | "partly" | "down";
+
+export type RunningStanding = "known" | "left-out" | "different" | "only-runs" | "only-model";
+
+/** Something that was found. */
+export type RunningThing = {
+  /** The names under which an ingress can be reached, or the ports of a service. */
+  at?: Array<string>;
+  /** The images of its containers, in their order. */
+  images?: Array<string>;
+  kind: RunningThingKind;
+  /** What a service or an ingress leads to, as `namespace/kind/name`. */
+  leads?: Array<string>;
+  name: string;
+  namespace?: string;
+  /** It's turned off for now. */
+  off?: boolean;
+  /** How many of them are ready. It isn't known from a manifest. */
+  ready?: number | null;
+  /** How many there are to be. */
+  wanted?: number | null;
+};
+
+export type RunningThingKind = "deployment" | "stateful-set" | "daemon-set" | "cron-job" | "service" | "ingress";
+
+/** What somebody said about a thing: which object it is, or why it's left out. One of the two. */
+export type RunningTie = {
+  left?: string | null;
+  of?: string | null;
+};
+
+export type RunsAgainstCluster = {
+  by: ClusterSeenBy;
+  name: string;
+  time: number;
+};
+
+/** What runs in an environment held against the model, for programs. */
+export type RunsAgainstModel = {
+  clusters: Array<RunsAgainstCluster>;
+  counts: Record<string, number>;
+  environment: Named;
+  /** There was more than is kept. */
+  more: boolean;
+  rows: Array<RunsAgainstRow>;
+  /** When it was looked at: the look that's longest ago. */
+  time?: number | null;
+};
+
+export type RunsAgainstRow = {
+  differences: Array<RunningDifference>;
+  health: RunningHealth;
+  /** Why it's left out. */
+  left?: string | null;
+  /** Which object it is, with the names of what it's in. */
+  object?: Named | null;
+  ready?: number | null;
+  /** Somebody said what it is. Otherwise it's known by its name. */
+  said: boolean;
+  standing: RunningStanding;
+  /** What runs, each as `namespace/kind/name`. */
+  things: Array<string>;
+  version?: string | null;
+  wanted?: number | null;
+};
 
 export type RunsIn = {
   environment: string;
   /** The instances of it, or of what it's in. */
   instances: Array<string>;
   state: Running;
+};
+
+export type SayReview = {
+  id?: string | null;
+  /** The `revision` of the proposal that was looked at, as in `reviewed.draft` of the proposal. If it was changed since, nothing is said. */
+  revision: number;
+  /** Markdown. It can only be left out with an approval. */
+  text?: string;
+  /** An approval of a program is shown, but it doesn't count: only people approve. */
+  verdict: ReviewVerdict;
 };
 
 /** What an export is about. It never has more than that, apart from [`Exchange::references`]. */
@@ -2149,6 +3418,13 @@ export type SettingsFields = {
 
 export type Severity = "high" | "medium" | "low";
 
+export type SimilarMemory = {
+  how: MemoryLikeness;
+  memory: Memory;
+  /** How many words both have out of all that either has, from 0 to 1. */
+  much: number;
+};
+
 /** One field that was changed, or a whole record that came or went. */
 export type Single = {
   after?: unknown;
@@ -2174,6 +3450,8 @@ export type SinglePage = {
 
 export type SmallFormat = "png" | "svg";
 
+export type Sort = "name" | "changed";
+
 /** Which model a link shows. */
 export type Source = {
   kind: "live";
@@ -2193,6 +3471,29 @@ export type Spot = {
   before?: string | null;
   /** At the end of this path. */
   path?: string | null;
+};
+
+/** All that a server knows of a proposal besides what's in it. */
+export type Standing = {
+  /** When it was opened again after it was closed. */
+  again?: number | null;
+  /** How many approvals count, and how many there have to be. */
+  approvals?: number;
+  asked?: Array<Reviewer>;
+  draft?: string;
+  /** Why it can't be merged yet, if that's so. In plain English. */
+  held?: string | null;
+  /** Who made or changed it, as far as that's known. None of them can approve it. */
+  makers?: Array<string>;
+  needed?: number;
+  owners?: Array<OwnersSay>;
+  /** Whether only whoever made it sees it. */
+  private?: boolean;
+  /** Since when it's ready. */
+  ready?: number | null;
+  /** What was said, the first one first. */
+  reviews?: Array<Review>;
+  state?: ProposalState;
 };
 
 export type Status = "live" | "future" | "deprecated" | "removed";
@@ -2397,16 +3698,118 @@ export type TagTold = {
   tooLarge?: boolean | null;
 };
 
+/** What makes a task of a comment. It's done once the comment is resolved. */
+export type Task = {
+  /** Who made a task of it. */
+  by?: string;
+  /** Until when, as in 2027-01-31. */
+  day?: string | null;
+  /** What they're called. */
+  name?: string;
+  /** Whose it is. Nobody's yet if it isn't there. */
+  to?: string | null;
+};
+
+/** What one has to know for a task. */
+export type TaskBriefing = {
+  decisions: Array<unknown>;
+  /** Whether the objects were only found by the words of the task. */
+  found_by_words: boolean;
+  memories: Array<unknown>;
+  /** What it's about, with who owns each and where its code is. */
+  objects: Array<unknown>;
+  /** Sessions of others that are on the same just now. */
+  others: Array<unknown>;
+  /** The same as a page of Markdown, for an agent. */
+  page: string;
+  rules: Array<unknown>;
+};
+
+/** A comment that somebody has something to do about. */
+export type TaskInfo = {
+  /** What it's on is called this. */
+  about: string;
+  /** The id of the comment. */
+  comment: string;
+  diagram: string;
+  done: boolean;
+  object?: string | null;
+  task: Task;
+  text: string;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type TaskInfoPage = {
+  items: Array<TaskInfo>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** What somebody has to do about a comment. It has the id of that. */
+export type TaskRecord = {
+  /** What the diagram or the object is called. */
+  about: string;
+  category: Category;
+  /** Until when, as in 2027-01-31. */
+  day?: string | null;
+  diagram: string;
+  done: boolean;
+  id: string;
+  /** How many there are, with the answers. */
+  messages: number;
+  name: string;
+  object?: string | null;
+  /** If it's about a proposal. */
+  proposal?: string | null;
+  resolved: boolean;
+  /** What somebody wrote. Only if the webhook is to have that. */
+  text?: string | null;
+  /** Whose it is, and what they're called. */
+  to?: string | null;
+  /** `new`, `answered`, `edited`, `resolved`, `reopened` or `deleted`. */
+  what: string;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type TaskRecordEvent = {
+  data: TaskRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type TaskRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: TaskRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
 export type TeamFields = {
   /** As in `#1971c2`, or empty. */
   color?: string | null;
   description?: string | null;
+  /** What everybody in it may do, by landscape: `view` or `edit`. Null takes that away, and landscapes that are left out stay as they are. */
+  grants?: Record<string, Access | null>;
   name?: string | null;
 };
 
 export type TeamInfo = {
   color: string;
   description: string;
+  /** What everybody in it may do, by landscape. Only for admins. */
+  grants?: Record<string, Access> | null;
   id: string;
   members: Array<TeamMember>;
   name: string;
@@ -2500,6 +3903,82 @@ export type ThumbnailPage = {
   next?: string | null;
 };
 
+export type Tile = {
+  bad?: number | null;
+  h: number;
+  id: string;
+  /** For a status: from where on it's worth a look, and from where on it's bad. If the second is lower, less is worse. */
+  look?: number | null;
+  show?: TileShow;
+  source: AnyTileSource;
+  /** What it's called. Without one it's what it tells about. */
+  title?: string;
+  /** What's behind a number of another program, such as `ms`. */
+  unit?: string;
+  w: number;
+  /** Where it is, in columns and rows from the top left, and how large. */
+  x: number;
+  y: number;
+};
+
+/** A number that a landscape has of its own. */
+export type TileMeasure = "objects" | "connections" | "how-often" | "lead-time" | "failure-rate" | "time-to-right" | "findings" | "broken-rules" | "in-code" | "tasks" | "runs" | "ready";
+
+export type TileShow = "number" | "list" | "line" | "status";
+
+/** What a tile tells about. */
+export type TileSource = {
+  /** Only what's in this domain. */
+  domain?: string | null;
+  /** For what's about one. Without it the one that people use. */
+  environment?: string | null;
+  kind: "own";
+  measure: TileMeasure;
+  /** For the numbers about releases: 4, 13, 26 or 52. */
+  weeks?: number | null;
+} | {
+  kind: "note";
+  text: string;
+} | {
+  /** Such as `https://prometheus.example.com`. */
+  address: string;
+  /** How far back a line goes, in hours. */
+  hours?: number | null;
+  kind: "prometheus";
+  query: string;
+} | {
+  address: string;
+  kind: "json";
+  /** Where in the answer it is, such as `data.items[0].count`. */
+  path: string;
+};
+
+export type TileTone = "plain" | "fine" | "look" | "bad";
+
+/** What one tile of a dashboard shows now. */
+export type TileValue = {
+  number?: number | null;
+  tile: string;
+  /** Whether it's fine, worth a look or bad, by the limits of the tile. */
+  tone?: TileTone | null;
+  /** All of it: also the lines of a list, what it's of how many, and why there's no number. */
+  value: unknown;
+};
+
+/** What there was in a part of the time. */
+export type TimeSlice = {
+  /** How many came to an end: they went live, or failed. */
+  ended: number;
+  from: number;
+  /** In milliseconds, in the middle. Missing if none says it. */
+  leadTime?: number | null;
+  live: number;
+  timeToRight?: number | null;
+  until: number;
+  /** How many failed or were taken back. */
+  wrong: number;
+};
+
 /** Who gave a decision a status, and when. */
 export type Transition = {
   author?: string;
@@ -2591,9 +4070,90 @@ export type View = {
   step?: string | null;
 };
 
+/** Something that isn't as a rule wants it. It's told once it's so, and with `.deleted` once it isn't any more. */
+export type ViolationRecord = {
+  /** The same for as long as it's about the same. */
+  id: string;
+  /** What the rule is called, and why it's there. */
+  name: string;
+  objects: Array<NamedObject>;
+  rule: string;
+  severity: Severity;
+  text: string;
+  /** `broken`, or with `.deleted` why it isn't told any more: `kept`, `left` as somebody said why it may be so, or `unchecked` as the rule is gone or off. */
+  what: string;
+  why?: string | null;
+};
+
+/** What another program is sent. `R` is the record as it is in the model. */
+export type ViolationRecordEvent = {
+  data: ViolationRecordTold;
+  /** When it was changed, such as `2027-01-01T12:00:00.000Z`. When it's sent is in the header `webhook-timestamp`. */
+  timestamp: string;
+  /** Such as `object.changed`. */
+  type: string;
+};
+
+export type ViolationRecordTold = {
+  /** If it was changed, how the fields that are different now were. Null for what wasn't there. Of a version it isn't known. */
+  before?: Record<string, unknown> | null;
+  /** The id of who did it, a person or a key. Null if the server did it by itself. */
+  by?: string | null;
+  /** Of the record that it's about. */
+  id: string;
+  landscape: string;
+  organization: string;
+  /** As it is after it. If it was deleted, as it was before. */
+  record?: ViolationRecord | null;
+  /** The revision that the landscape got with it, as in the header `Revision`. All that was changed at once has the same. */
+  revision: number;
+  /** The record is too large to be sent. Ask for it. */
+  tooLarge?: boolean | null;
+};
+
 export type Wanted = {
   about: string;
   value: string;
+};
+
+export type WebhookForm = "slack" | "teams" | "discord" | "signed";
+
+/** What came of a test. */
+export type WebhookTest = {
+  arrived: boolean;
+  /** What was answered. */
+  status?: number | null;
+  /** Why it didn't work: `answered`, `no-address`, `no-connection` or `too-slow`. */
+  why?: string | null;
+};
+
+export type WhatIsCounted = "parts" | "uses" | "used-by";
+
+/** A time in milliseconds since 1970, or as text such as `2027-01-31T12:00:00Z`, which is what `git` and `date` write. */
+export type When = number | string;
+
+/** Some objects. All that's said has to fit, and of each list one. If no kinds are said it's about systems, apps, stores and components. */
+export type WhichObjects = {
+  domains?: Array<string>;
+  /** Only what's external, or only what isn't. */
+  external?: boolean | null;
+  /** The same. */
+  groups?: Array<string>;
+  kinds?: Array<ObjectKind>;
+  /** A regular expression that's somewhere in the name. */
+  name?: string;
+  /** These, and what's in them. */
+  objects?: Array<string>;
+  /** Live if nothing is said here, with what's deprecated. What was removed is never looked at. */
+  status?: Array<Status>;
+  subtypes?: Array<Subtype>;
+  /** It has one of them, or something that it's in does. */
+  tags?: Array<string>;
+  /** Who owns it, or the nearest thing that it's in and that has an owner. */
+  teams?: Array<string>;
+  technologies?: Array<string>;
+  /** Only what somebody or something from outside uses: a person, or what's external. */
+  usedFromOutside?: boolean;
 };
 
 /** A webhook with what signatures are checked with. It's told this once. */
@@ -2603,6 +4163,7 @@ export type WithSecret = {
   events: Array<string>;
   /** Since when nothing gets through. */
   failing?: number | null;
+  form: WebhookForm;
   id: string;
   /** Null for all of them, also those that come later. */
   landscapes?: Array<string> | null;
@@ -2614,6 +4175,9 @@ export type WithSecret = {
   oldEnds?: number | null;
   /** Missing if it's the same request again, with an `Idempotency-Key`. */
   secret?: string | null;
+  /** Whether it also has what people wrote. */
+  texts: boolean;
+  /** For Slack, Teams and Discord only the server, as the rest is a secret. */
   url: string;
   /** How many events weren't sent yet. */
   waiting: number;
@@ -2622,6 +4186,88 @@ export type WithSecret = {
   /** When something got through the last time. */
   worked?: number | null;
 };
+
+/** A session of an agent. All times are in milliseconds since 1970. */
+export type Work = {
+  /** What the agent calls itself. */
+  agent: string;
+  /** Whether it asked that nobody else works there. */
+  alone?: boolean;
+  /** When it was last heard of. */
+  beat: number;
+  begun: number;
+  /** Whose key or sign-in it works with. Nothing for one on this computer. */
+  by?: string;
+  /** What it decided and noted. */
+  decisions?: Array<Named>;
+  ended?: number | null;
+  /** Files or folders, from the top of their repository on. */
+  files?: Array<string>;
+  id: string;
+  /** What's still to be done. */
+  left?: Array<string>;
+  memories?: Array<Named>;
+  /** What it works on, with the names they had then. */
+  objects?: Array<Named>;
+  /** The proposal that it made. Left out for everybody who can't see that one. */
+  proposal?: Named | null;
+  state?: WorkState;
+  /** What came of it. Markdown. */
+  summary?: string;
+  /** What it's about to do. */
+  task: string;
+};
+
+/** A session that began, with what to know for it. */
+export type WorkBegun = {
+  briefing: TaskBriefing;
+  session: Work;
+};
+
+/** A part of a list. With `next` as `cursor` there's more of it. */
+export type WorkPage = {
+  items: Array<Work>;
+  /** Missing at the end. */
+  next?: string | null;
+};
+
+/** What an agent says when it begins. */
+export type WorkPlan = {
+  /** What it calls itself. Without it, it's what the key is called. */
+  agent?: string | null;
+  /** Whether nobody else may work there meanwhile. It's refused if somebody does, and it needs objects or files. */
+  alone?: boolean;
+  /** Files or folders that it's going to change, from the top of the repository on. */
+  files?: Array<string>;
+  /** What it's about: ids or names. Say what something is in if several have its name, as in `Shop / Web`. Without these and files it's found by what the task says. */
+  objects?: Array<string>;
+  /** The id of a proposal that it works on. */
+  proposal?: string | null;
+  /** The name, the address or the id of the repository. Only needed if the landscape has several. */
+  repository?: string | null;
+  /** What it's about to do, in a sentence or two. */
+  task?: string;
+};
+
+/** What an agent says at the end. */
+export type WorkResult = {
+  /** The ids of memories that turned out to be right. They're confirmed by that. */
+  confirmed?: Array<string>;
+  /** The ids of decisions that it made. */
+  decisions?: Array<string>;
+  /** Whether it ended without coming to what was wanted. */
+  givenUp?: boolean;
+  /** What's still to be done, each in a line. */
+  left?: Array<string>;
+  /** The ids of memories that it made. */
+  memories?: Array<string>;
+  /** The id of the proposal that it made. */
+  proposal?: string | null;
+  /** What came of it, in Markdown. It's kept at what it worked on. */
+  summary?: string;
+};
+
+export type WorkState = "working" | "done" | "given-up" | "silent";
 
 /** What of a model can't be as it was asked for. */
 export type Wrong = {
@@ -2635,9 +4281,21 @@ export type Wrong = {
 
 /** What there is to call, by name. */
 export const operations = {
+  'boards.create': { method: 'POST', path: '/boards', file: false, body: 'application/json' },
+  'boards.delete': { method: 'DELETE', path: '/boards/{board}', file: false, body: null },
+  'boards.drawing': { method: 'GET', path: '/boards/{board}/drawing', file: true, body: null },
+  'boards.get': { method: 'GET', path: '/boards/{board}', file: false, body: null },
+  'boards.list': { method: 'GET', path: '/boards', file: false, body: null },
+  'breaches.list': { method: 'GET', path: '/landscapes/{landscape}/breaches', file: false, body: null },
+  'breaches.summary': { method: 'GET', path: '/landscapes/{landscape}/breaches/summary', file: false, body: null },
   'catalog.get': { method: 'GET', path: '/technologies/{technology}', file: false, body: null },
   'catalog.list': { method: 'GET', path: '/technologies', file: false, body: null },
   'catalog.picture': { method: 'GET', path: '/technologies/{technology}/picture', file: true, body: null },
+  'channels.create': { method: 'POST', path: '/landscapes/{landscape}/channels', file: false, body: 'application/json' },
+  'channels.delete': { method: 'DELETE', path: '/landscapes/{landscape}/channels/{channel}', file: false, body: null },
+  'channels.get': { method: 'GET', path: '/landscapes/{landscape}/channels/{channel}', file: false, body: null },
+  'channels.list': { method: 'GET', path: '/landscapes/{landscape}/channels', file: false, body: null },
+  'channels.update': { method: 'PATCH', path: '/landscapes/{landscape}/channels/{channel}', file: false, body: 'application/json' },
   'comments.create': { method: 'POST', path: '/landscapes/{landscape}/comments', file: false, body: 'application/json' },
   'comments.delete': { method: 'DELETE', path: '/landscapes/{landscape}/comments/{comment}', file: false, body: null },
   'comments.get': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}', file: false, body: null },
@@ -2651,11 +4309,23 @@ export const operations = {
   'connections.list': { method: 'GET', path: '/landscapes/{landscape}/connections', file: false, body: null },
   'connections.suggest': { method: 'POST', path: '/landscapes/{landscape}/connections/{connection}/suggest-description', file: false, body: 'application/json' },
   'connections.update': { method: 'PATCH', path: '/landscapes/{landscape}/connections/{connection}', file: false, body: 'application/json' },
+  'contracts.compare': { method: 'POST', path: '/landscapes/{landscape}/contracts/{contract}/compare', file: false, body: 'application/json' },
+  'contracts.contents': { method: 'GET', path: '/landscapes/{landscape}/contracts/{contract}/contents', file: false, body: null },
+  'contracts.create': { method: 'POST', path: '/landscapes/{landscape}/contracts', file: false, body: 'application/json' },
+  'contracts.delete': { method: 'DELETE', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: null },
+  'contracts.get': { method: 'GET', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: null },
+  'contracts.list': { method: 'GET', path: '/landscapes/{landscape}/contracts', file: false, body: null },
+  'contracts.update': { method: 'PATCH', path: '/landscapes/{landscape}/contracts/{contract}', file: false, body: 'application/json' },
+  'dashboards.delete': { method: 'DELETE', path: '/landscapes/{landscape}/dashboards/{dashboard}', file: false, body: null },
+  'dashboards.list': { method: 'GET', path: '/landscapes/{landscape}/dashboards', file: false, body: null },
+  'dashboards.put': { method: 'PUT', path: '/landscapes/{landscape}/dashboards/{dashboard}', file: false, body: 'application/json' },
+  'dashboards.values': { method: 'GET', path: '/landscapes/{landscape}/dashboards/{dashboard}/values', file: false, body: null },
   'decisions.create': { method: 'POST', path: '/landscapes/{landscape}/decisions', file: false, body: 'application/json' },
   'decisions.delete': { method: 'DELETE', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: null },
   'decisions.get': { method: 'GET', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: null },
   'decisions.list': { method: 'GET', path: '/landscapes/{landscape}/decisions', file: false, body: null },
   'decisions.update': { method: 'PATCH', path: '/landscapes/{landscape}/decisions/{decision}', file: false, body: 'application/json' },
+  'delivery.get': { method: 'GET', path: '/landscapes/{landscape}/delivery', file: false, body: null },
   'deployments.list': { method: 'GET', path: '/landscapes/{landscape}/deployments', file: false, body: null },
   'diagramGroups.create': { method: 'POST', path: '/landscapes/{landscape}/diagram-groups', file: false, body: 'application/json' },
   'diagramGroups.delete': { method: 'DELETE', path: '/landscapes/{landscape}/diagram-groups/{group}', file: false, body: null },
@@ -2675,6 +4345,14 @@ export const operations = {
   'diagrams.thumbnail': { method: 'GET', path: '/landscapes/{landscape}/diagrams/{diagram}/thumbnail', file: true, body: null },
   'diagrams.thumbnails': { method: 'GET', path: '/landscapes/{landscape}/diagram-thumbnails', file: false, body: null },
   'diagrams.update': { method: 'PATCH', path: '/landscapes/{landscape}/diagrams/{diagram}', file: false, body: 'application/json' },
+  'documents.attach': { method: 'POST', path: '/landscapes/{landscape}/documents/{document}/attachments', file: false, body: 'application/octet-stream' },
+  'documents.attachment': { method: 'GET', path: '/landscapes/{landscape}/documents/{document}/attachments/{attachment}', file: true, body: null },
+  'documents.create': { method: 'POST', path: '/landscapes/{landscape}/documents', file: false, body: 'application/json' },
+  'documents.delete': { method: 'DELETE', path: '/landscapes/{landscape}/documents/{document}', file: false, body: null },
+  'documents.detach': { method: 'DELETE', path: '/landscapes/{landscape}/documents/{document}/attachments/{attachment}', file: false, body: null },
+  'documents.get': { method: 'GET', path: '/landscapes/{landscape}/documents/{document}', file: false, body: null },
+  'documents.list': { method: 'GET', path: '/landscapes/{landscape}/documents', file: false, body: null },
+  'documents.update': { method: 'PATCH', path: '/landscapes/{landscape}/documents/{document}', file: false, body: 'application/json' },
   'domains.create': { method: 'POST', path: '/landscapes/{landscape}/domains', file: false, body: 'application/json' },
   'domains.delete': { method: 'DELETE', path: '/landscapes/{landscape}/domains/{domain}', file: false, body: null },
   'domains.exists': { method: 'GET', path: '/landscapes/{landscape}/domains/{domain}/exists', file: false, body: null },
@@ -2749,6 +4427,13 @@ export const operations = {
   'members.get': { method: 'GET', path: '/organizations/{organization}/members/{member}', file: false, body: null },
   'members.list': { method: 'GET', path: '/organizations/{organization}/members', file: false, body: null },
   'members.update': { method: 'PATCH', path: '/organizations/{organization}/members/{member}', file: false, body: 'application/json' },
+  'memories.confirm': { method: 'POST', path: '/landscapes/{landscape}/memories/{memory}/confirm', file: false, body: null },
+  'memories.create': { method: 'POST', path: '/landscapes/{landscape}/memories', file: false, body: 'application/json' },
+  'memories.delete': { method: 'DELETE', path: '/landscapes/{landscape}/memories/{memory}', file: false, body: null },
+  'memories.get': { method: 'GET', path: '/landscapes/{landscape}/memories/{memory}', file: false, body: null },
+  'memories.list': { method: 'GET', path: '/landscapes/{landscape}/memories', file: false, body: null },
+  'memories.recall': { method: 'GET', path: '/landscapes/{landscape}/memory-answers', file: false, body: null },
+  'memories.update': { method: 'PATCH', path: '/landscapes/{landscape}/memories/{memory}', file: false, body: 'application/json' },
   'objects.create': { method: 'POST', path: '/landscapes/{landscape}/objects', file: false, body: 'application/json' },
   'objects.csv': { method: 'GET', path: '/landscapes/{landscape}/objects.csv', file: true, body: null },
   'objects.delete': { method: 'DELETE', path: '/landscapes/{landscape}/objects/{object}', file: false, body: null },
@@ -2765,14 +4450,37 @@ export const operations = {
   'organizations.list': { method: 'GET', path: '/organizations', file: false, body: null },
   'organizations.update': { method: 'PATCH', path: '/organizations/{organization}', file: false, body: 'application/json' },
   'pictures.begin': { method: 'POST', path: '/landscapes/{landscape}/diagrams/{diagram}/pictures', file: false, body: 'application/json' },
+  'releases.create': { method: 'POST', path: '/landscapes/{landscape}/releases', file: false, body: 'application/json' },
+  'releases.delete': { method: 'DELETE', path: '/landscapes/{landscape}/releases/{release}', file: false, body: null },
+  'releases.get': { method: 'GET', path: '/landscapes/{landscape}/releases/{release}', file: false, body: null },
+  'releases.list': { method: 'GET', path: '/landscapes/{landscape}/releases', file: false, body: null },
+  'releases.live': { method: 'GET', path: '/landscapes/{landscape}/live-releases', file: false, body: null },
+  'releases.update': { method: 'PATCH', path: '/landscapes/{landscape}/releases/{release}', file: false, body: 'application/json' },
   'replies.create': { method: 'POST', path: '/landscapes/{landscape}/comments/{comment}/replies', file: false, body: 'application/json' },
   'replies.delete': { method: 'DELETE', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: null },
   'replies.get': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: null },
   'replies.list': { method: 'GET', path: '/landscapes/{landscape}/comments/{comment}/replies', file: false, body: null },
   'replies.update': { method: 'PATCH', path: '/landscapes/{landscape}/comments/{comment}/replies/{reply}', file: false, body: 'application/json' },
+  'repositories.delete': { method: 'DELETE', path: '/landscapes/{landscape}/repositories/{repository}', file: false, body: null },
+  'repositories.list': { method: 'GET', path: '/landscapes/{landscape}/repositories', file: false, body: null },
+  'repositories.put': { method: 'PUT', path: '/landscapes/{landscape}/repositories/{repository}', file: false, body: 'application/json' },
   'reverts.create': { method: 'POST', path: '/landscapes/{landscape}/reverts', file: false, body: 'application/json' },
   'reverts.get': { method: 'GET', path: '/landscapes/{landscape}/reverts/{revert}', file: false, body: null },
   'reverts.list': { method: 'GET', path: '/landscapes/{landscape}/reverts', file: false, body: null },
+  'reviewRules.get': { method: 'GET', path: '/landscapes/{landscape}/review-rules', file: false, body: null },
+  'reviews.ask': { method: 'PATCH', path: '/landscapes/{landscape}/drafts/{draft}/review', file: false, body: 'application/json' },
+  'reviews.create': { method: 'POST', path: '/landscapes/{landscape}/drafts/{draft}/reviews', file: false, body: 'application/json' },
+  'reviews.list': { method: 'GET', path: '/landscapes/{landscape}/drafts/{draft}/reviews', file: false, body: null },
+  'reviews.state': { method: 'GET', path: '/landscapes/{landscape}/drafts/{draft}/review', file: false, body: null },
+  'rules.create': { method: 'POST', path: '/landscapes/{landscape}/rules', file: false, body: 'application/json' },
+  'rules.delete': { method: 'DELETE', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: null },
+  'rules.get': { method: 'GET', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: null },
+  'rules.list': { method: 'GET', path: '/landscapes/{landscape}/rules', file: false, body: null },
+  'rules.update': { method: 'PATCH', path: '/landscapes/{landscape}/rules/{rule}', file: false, body: 'application/json' },
+  'runs.against': { method: 'GET', path: '/landscapes/{landscape}/runs/against', file: false, body: null },
+  'runs.delete': { method: 'DELETE', path: '/landscapes/{landscape}/runs/{look}', file: false, body: null },
+  'runs.list': { method: 'GET', path: '/landscapes/{landscape}/runs', file: false, body: null },
+  'runs.tell': { method: 'PUT', path: '/landscapes/{landscape}/runs', file: false, body: 'application/json' },
   'search.all': { method: 'GET', path: '/search', file: false, body: null },
   'search.landscape': { method: 'GET', path: '/landscapes/{landscape}/search', file: false, body: null },
   'statistics.byEntity': { method: 'GET', path: '/landscapes/{landscape}/statistics/by-entity', file: false, body: null },
@@ -2787,6 +4495,7 @@ export const operations = {
   'tags.get': { method: 'GET', path: '/landscapes/{landscape}/tags/{tag}', file: false, body: null },
   'tags.list': { method: 'GET', path: '/landscapes/{landscape}/tags', file: false, body: null },
   'tags.update': { method: 'PATCH', path: '/landscapes/{landscape}/tags/{tag}', file: false, body: 'application/json' },
+  'tasks.list': { method: 'GET', path: '/landscapes/{landscape}/tasks', file: false, body: null },
   'teams.addMember': { method: 'PUT', path: '/organizations/{organization}/teams/{team}/members/{user}', file: false, body: null },
   'teams.create': { method: 'POST', path: '/organizations/{organization}/teams', file: false, body: 'application/json' },
   'teams.delete': { method: 'DELETE', path: '/organizations/{organization}/teams/{team}', file: false, body: null },
@@ -2816,8 +4525,68 @@ export const operations = {
   'webhooks.get': { method: 'GET', path: '/webhooks/{webhook}', file: false, body: null },
   'webhooks.list': { method: 'GET', path: '/webhooks', file: false, body: null },
   'webhooks.secret': { method: 'POST', path: '/webhooks/{webhook}/secret', file: false, body: 'application/json' },
+  'webhooks.test': { method: 'POST', path: '/webhooks/{webhook}/test', file: false, body: null },
   'webhooks.update': { method: 'PATCH', path: '/webhooks/{webhook}', file: false, body: 'application/json' },
+  'work.beat': { method: 'POST', path: '/landscapes/{landscape}/work-sessions/{session}/beat', file: false, body: null },
+  'work.begin': { method: 'POST', path: '/landscapes/{landscape}/work-sessions', file: false, body: 'application/json' },
+  'work.brief': { method: 'POST', path: '/landscapes/{landscape}/briefing', file: false, body: 'application/json' },
+  'work.finish': { method: 'POST', path: '/landscapes/{landscape}/work-sessions/{session}/finish', file: false, body: 'application/json' },
+  'work.guard': { method: 'GET', path: '/landscapes/{landscape}/guard', file: false, body: null },
+  'work.list': { method: 'GET', path: '/landscapes/{landscape}/work-sessions', file: false, body: null },
 } as const;
+
+export class Boards {
+  constructor(private readonly call: Call) {}
+
+  /** Adds a board: an empty one, or with an Excalidraw drawing. Needs a key that can write. */
+  create(body: NewBoardFields, options?: Changing): Promise<BoardInfo> {
+    return this.call.one('boards.create', {}, body, options) as Promise<BoardInfo>;
+  }
+
+  /** Takes a board away from everybody. It needs a key for admins, or the one that made it. For 30 days people can have it back. Needs a key that can write. */
+  delete(at: { board: string }, options?: Changing): Promise<void> {
+    return this.call.one('boards.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives what's on a board as an Excalidraw file, with its images. Objects of landscapes are boxes with their names. Needs a key that can read. */
+  drawing(at: { board: string }, options?: Looking): Promise<Uint8Array> {
+    return this.call.one('boards.drawing', at, undefined, options) as Promise<Uint8Array>;
+  }
+
+  /** Gives a board, without what's drawn on it. Needs a key that can read. */
+  get(at: { board: string }, options?: Looking): Promise<BoardInfo> {
+    return this.call.one('boards.get', at, undefined, options) as Promise<BoardInfo>;
+  }
+
+  /** Lists the boards that the key is for. Needs a key that can read. */
+  list(at: { folder?: string; landscape?: string; sort?: Sort; text?: string; cursor?: string; limit?: number } = {}, options?: Looking): Promise<BoardInfoPage> {
+    return this.call.one('boards.list', at, undefined, options) as Promise<BoardInfoPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { folder?: string; landscape?: string; sort?: Sort; text?: string; limit?: number } = {}, options?: Looking): AsyncIterable<BoardInfo> {
+    return this.call.all('boards.list', at, options) as AsyncIterable<BoardInfo>;
+  }
+}
+
+export class Breaches {
+  constructor(private readonly call: Call) {}
+
+  /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+  list(at: { landscape: string; domain?: string; left?: boolean; rule?: string; severity?: Severity; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<BreachPage> {
+    return this.call.one('breaches.list', at, undefined, options) as Promise<BreachPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; domain?: string; left?: boolean; rule?: string; severity?: Severity; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Breach> {
+    return this.call.all('breaches.list', at, options) as AsyncIterable<Breach>;
+  }
+
+  /** Says how each rule came out, and what was looked at. Needs a key that can read. */
+  summary(at: { landscape: string; draft?: string; version?: string }, options?: Looking): Promise<RulesSummary> {
+    return this.call.one('breaches.summary', at, undefined, options) as Promise<RulesSummary>;
+  }
+}
 
 export class Catalog {
   constructor(private readonly call: Call) {}
@@ -2840,6 +4609,40 @@ export class Catalog {
   /** Gives the picture of a technology that all organizations here have. Needs a key that can read. */
   picture(at: { technology: string }, options?: Looking): Promise<Uint8Array> {
     return this.call.one('catalog.picture', at, undefined, options) as Promise<Uint8Array>;
+  }
+}
+
+export class Channels {
+  constructor(private readonly call: Call) {}
+
+  /** Adds a channel. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewChannel, options?: Changing): Promise<Channel> {
+    return this.call.one('channels.create', at, body, options) as Promise<Channel>;
+  }
+
+  /** Deletes a channel. What puts something in and takes something out stays. Needs a key that can write. */
+  delete(at: { landscape: string; channel: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('channels.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a channel. Needs a key that can read. */
+  get(at: { landscape: string; channel: string; draft?: string; version?: string }, options?: Looking): Promise<Channel> {
+    return this.call.one('channels.get', at, undefined, options) as Promise<Channel>;
+  }
+
+  /** Lists the channels that messages go through, by name. Needs a key that can read. */
+  list(at: { landscape: string; broker?: Broker; object?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ChannelPage> {
+    return this.call.one('channels.list', at, undefined, options) as Promise<ChannelPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; broker?: Broker; object?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<Channel> {
+    return this.call.all('channels.list', at, options) as AsyncIterable<Channel>;
+  }
+
+  /** Changes some fields of a channel. Needs a key that can write. */
+  update(at: { landscape: string; channel: string; draft?: string }, body: ChannelFields, options?: Changing): Promise<Channel> {
+    return this.call.one('channels.update', at, body, options) as Promise<Channel>;
   }
 }
 
@@ -2931,6 +4734,79 @@ export class Connections {
   }
 }
 
+export class Contracts {
+  constructor(private readonly call: Call) {}
+
+  /** Says what differs from how a contract was in a version, or from another text, and what of it breaks others. Nothing is changed. Needs a key that can read. */
+  compare(at: { landscape: string; contract: string; draft?: string }, body: Against, options?: Changing): Promise<Compared> {
+    return this.call.one('contracts.compare', at, body, options) as Promise<Compared>;
+  }
+
+  /** Gives what's in a contract: its operations with what they take and give, and its types. Needs a key that can read. */
+  contents(at: { landscape: string; contract: string; draft?: string; version?: string }, options?: Looking): Promise<Contents> {
+    return this.call.one('contracts.contents', at, undefined, options) as Promise<Contents>;
+  }
+
+  /** Adds a contract. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewContract, options?: Changing): Promise<Contract> {
+    return this.call.one('contracts.create', at, body, options) as Promise<Contract>;
+  }
+
+  /** Deletes a contract. Needs a key that can write. */
+  delete(at: { landscape: string; contract: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('contracts.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a contract with its text. Needs a key that can read. */
+  get(at: { landscape: string; contract: string; draft?: string; version?: string }, options?: Looking): Promise<Contract> {
+    return this.call.one('contracts.get', at, undefined, options) as Promise<Contract>;
+  }
+
+  /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+  list(at: { landscape: string; object?: string; text?: string; type?: ContractKind; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<ContractRowPage> {
+    return this.call.one('contracts.list', at, undefined, options) as Promise<ContractRowPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; object?: string; text?: string; type?: ContractKind; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<ContractRow> {
+    return this.call.all('contracts.list', at, options) as AsyncIterable<ContractRow>;
+  }
+
+  /** Changes some fields of a contract. Needs a key that can write. */
+  update(at: { landscape: string; contract: string; draft?: string }, body: ContractFields, options?: Changing): Promise<Contract> {
+    return this.call.one('contracts.update', at, body, options) as Promise<Contract>;
+  }
+}
+
+export class Dashboards {
+  constructor(private readonly call: Call) {}
+
+  /** Deletes a dashboard with what was asked for it. Needs a key that can write. */
+  delete(at: { landscape: string; dashboard: string }, options?: Changing): Promise<void> {
+    return this.call.one('dashboards.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Lists the dashboards with their tiles. Needs a key that can read. */
+  list(at: { landscape: string; cursor?: string; limit?: number }, options?: Looking): Promise<DashboardPage> {
+    return this.call.one('dashboards.list', at, undefined, options) as Promise<DashboardPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<Dashboard> {
+    return this.call.all('dashboards.list', at, options) as AsyncIterable<Dashboard>;
+  }
+
+  /** Adds a dashboard, or changes it. Only people let a server ask other programs, so tiles that do can only stay as they are. Needs a key that can write. */
+  put(at: { landscape: string; dashboard: string }, body: DashboardFields, options?: Changing): Promise<Dashboard> {
+    return this.call.one('dashboards.put', at, body, options) as Promise<Dashboard>;
+  }
+
+  /** Gives what each tile of a dashboard shows now. Needs a key that can read. */
+  values(at: { landscape: string; dashboard: string }, options?: Looking): Promise<Array<TileValue>> {
+    return this.call.one('dashboards.values', at, undefined, options) as Promise<Array<TileValue>>;
+  }
+}
+
 export class Decisions {
   constructor(private readonly call: Call) {}
 
@@ -2962,6 +4838,15 @@ export class Decisions {
   /** Changes some fields of a decision, or accepts, rejects or supersedes it. Needs a key that can write. */
   update(at: { landscape: string; decision: string; draft?: string }, body: DecisionFields, options?: Changing): Promise<Decision> {
     return this.call.one('decisions.update', at, body, options) as Promise<Decision>;
+  }
+}
+
+export class DeliveryApi {
+  constructor(private readonly call: Call) {}
+
+  /** Gives four numbers about how things are brought to an environment. Needs a key that can read. */
+  get(at: { landscape: string; environment?: string; object?: string; team?: string; weeks?: number }, options?: Looking): Promise<DeliveryNumbers> {
+    return this.call.one('delivery.get', at, undefined, options) as Promise<DeliveryNumbers>;
   }
 }
 
@@ -3089,6 +4974,55 @@ export class Diagrams {
   /** Changes some fields of a diagram, or what it looks into. Needs a key that can write. */
   update(at: { landscape: string; diagram: string; draft?: string }, body: DiagramFields, options?: Changing): Promise<DiagramInfo> {
     return this.call.one('diagrams.update', at, body, options) as Promise<DiagramInfo>;
+  }
+}
+
+export class Documents {
+  constructor(private readonly call: Call) {}
+
+  /** Attaches a file of up to 10 MB to a document. Needs a key that can write. */
+  attach(at: { landscape: string; document: string; name?: string; draft?: string }, body: Sent, options?: Changing): Promise<Document> {
+    return this.call.one('documents.attach', at, body, options) as Promise<Document>;
+  }
+
+  /** Gives a file that's attached to a document, to be saved. Needs a key that can read. */
+  attachment(at: { landscape: string; document: string; attachment: string; draft?: string; version?: string }, options?: Looking): Promise<Uint8Array> {
+    return this.call.one('documents.attachment', at, undefined, options) as Promise<Uint8Array>;
+  }
+
+  /** Adds a document. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewDocument, options?: Changing): Promise<Document> {
+    return this.call.one('documents.create', at, body, options) as Promise<Document>;
+  }
+
+  /** Deletes a document. Versions still have it, with its files. Needs a key that can write. */
+  delete(at: { landscape: string; document: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('documents.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Takes a file off a document. Needs a key that can write. */
+  detach(at: { landscape: string; document: string; attachment: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('documents.detach', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a document with its text. Needs a key that can read. */
+  get(at: { landscape: string; document: string; draft?: string; version?: string }, options?: Looking): Promise<Document> {
+    return this.call.one('documents.get', at, undefined, options) as Promise<Document>;
+  }
+
+  /** Lists documents by title, without their texts. Needs a key that can read. */
+  list(at: { landscape: string; diagram?: string; object?: string; tag?: string; text?: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<DocumentRowPage> {
+    return this.call.one('documents.list', at, undefined, options) as Promise<DocumentRowPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; diagram?: string; object?: string; tag?: string; text?: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<DocumentRow> {
+    return this.call.all('documents.list', at, options) as AsyncIterable<DocumentRow>;
+  }
+
+  /** Changes some fields of a document. Needs a key that can write. */
+  update(at: { landscape: string; document: string; draft?: string }, body: DocumentFields, options?: Changing): Promise<Document> {
+    return this.call.one('documents.update', at, body, options) as Promise<Document>;
   }
 }
 
@@ -3374,12 +5308,12 @@ export class Imports {
   constructor(private readonly call: Call) {}
 
   /** Begins to import a file into a landscape, or into a proposal. With Expected-Revision only if nothing was changed since. Needs a key that can write. */
-  begin(at: { landscape: string; known?: KnownWord; draft?: string }, body: Sent, options?: Changing): Promise<Job> {
+  begin(at: { landscape: string; known?: KnownWord; rest?: RestWord; draft?: string }, body: Sent, options?: Changing): Promise<Job> {
     return this.call.one('imports.begin', at, body, options) as Promise<Job>;
   }
 
   /** Says what importing a file would change, and what's wrong with it. Nothing is changed. Needs a key that can read. */
-  check(at: { landscape: string; known?: KnownWord; draft?: string }, body: Sent, options?: Changing): Promise<ImportCheck> {
+  check(at: { landscape: string; known?: KnownWord; rest?: RestWord; draft?: string }, body: Sent, options?: Changing): Promise<ImportCheck> {
     return this.call.one('imports.check', at, body, options) as Promise<ImportCheck>;
   }
 }
@@ -3588,6 +5522,50 @@ export class Members {
   }
 }
 
+export class Memories {
+  constructor(private readonly call: Call) {}
+
+  /** Says that a memory is still right. Needs a key that can write. */
+  confirm(at: { landscape: string; memory: string }, options?: Changing): Promise<Memory> {
+    return this.call.one('memories.confirm', at, undefined, options) as Promise<Memory>;
+  }
+
+  /** Notes something, confirms the same that's there, or takes the place of an older one. If there are some like it, nothing is kept and they're told. Needs a key that can write. */
+  create(at: { landscape: string }, body: NewMemory, options?: Changing): Promise<Remembered> {
+    return this.call.one('memories.create', at, body, options) as Promise<Remembered>;
+  }
+
+  /** Deletes a memory. Those that it took the place of count again. Needs a key that can write. */
+  delete(at: { landscape: string; memory: string }, options?: Changing): Promise<void> {
+    return this.call.one('memories.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a memory. Needs a key that can read. */
+  get(at: { landscape: string; memory: string }, options?: Looking): Promise<LandscapeMemory> {
+    return this.call.one('memories.get', at, undefined, options) as Promise<LandscapeMemory>;
+  }
+
+  /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+  list(at: { landscape: string; kind?: MemoryKind; object?: string; state?: MemoryState; text?: string; cursor?: string; limit?: number }, options?: Looking): Promise<LandscapeMemoryPage> {
+    return this.call.one('memories.list', at, undefined, options) as Promise<LandscapeMemoryPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; kind?: MemoryKind; object?: string; state?: MemoryState; text?: string; limit?: number }, options?: Looking): AsyncIterable<LandscapeMemory> {
+    return this.call.all('memories.list', at, options) as AsyncIterable<LandscapeMemory>;
+  }
+
+  /** Finds the memories that come closest to a question by their words. Needs a key that can read. */
+  recall(at: { landscape: string; limit?: number; object?: string; question?: string }, options?: Looking): Promise<RecalledMemories> {
+    return this.call.one('memories.recall', at, undefined, options) as Promise<RecalledMemories>;
+  }
+
+  /** Changes how a memory is written. Needs a key that can write. */
+  update(at: { landscape: string; memory: string }, body: MemoryFields, options?: Changing): Promise<Memory> {
+    return this.call.one('memories.update', at, body, options) as Promise<Memory>;
+  }
+}
+
 export class Objects {
   constructor(private readonly call: Call) {}
 
@@ -3713,6 +5691,50 @@ export class Pictures {
   }
 }
 
+export class Releases {
+  constructor(private readonly call: Call) {}
+
+  /** Tells that something was brought to an environment, or is about to be. Needs a key that can write. */
+  create(at: { landscape: string }, body: NewRelease, options?: Changing): Promise<Release> {
+    return this.call.one('releases.create', at, body, options) as Promise<Release>;
+  }
+
+  /** Deletes a release, as if nobody had told of it. Needs a key that can write. */
+  delete(at: { landscape: string; release: string }, options?: Changing): Promise<void> {
+    return this.call.one('releases.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a release. Needs a key that can read. */
+  get(at: { landscape: string; release: string }, options?: Looking): Promise<Release> {
+    return this.call.one('releases.get', at, undefined, options) as Promise<Release>;
+  }
+
+  /** Lists what was brought where, the last one first. Needs a key that can read. */
+  list(at: { landscape: string; environment?: string; object?: string; status?: ReleaseStatus; cursor?: string; limit?: number }, options?: Looking): Promise<ReleasePage> {
+    return this.call.one('releases.list', at, undefined, options) as Promise<ReleasePage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; environment?: string; object?: string; status?: ReleaseStatus; limit?: number }, options?: Looking): AsyncIterable<Release> {
+    return this.call.all('releases.list', at, options) as AsyncIterable<Release>;
+  }
+
+  /** Lists what's live of each thing in each environment. Needs a key that can read. */
+  live(at: { landscape: string; cursor?: string; limit?: number }, options?: Looking): Promise<LiveReleasePage> {
+    return this.call.one('releases.live', at, undefined, options) as Promise<LiveReleasePage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  liveAll(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<LiveRelease> {
+    return this.call.all('releases.live', at, options) as AsyncIterable<LiveRelease>;
+  }
+
+  /** Changes a release, such as from under way to live. Needs a key that can write. */
+  update(at: { landscape: string; release: string }, body: ReleaseFields, options?: Changing): Promise<Release> {
+    return this.call.one('releases.update', at, body, options) as Promise<Release>;
+  }
+}
+
 export class Replies {
   constructor(private readonly call: Call) {}
 
@@ -3747,6 +5769,30 @@ export class Replies {
   }
 }
 
+export class Repositories {
+  constructor(private readonly call: Call) {}
+
+  /** Deletes a repository, and takes it off all that says it's in there. Needs a key that can write. */
+  delete(at: { landscape: string; repository: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('repositories.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+  list(at: { landscape: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<LandscapeRepositoryPage> {
+    return this.call.one('repositories.list', at, undefined, options) as Promise<LandscapeRepositoryPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<LandscapeRepository> {
+    return this.call.all('repositories.list', at, options) as AsyncIterable<LandscapeRepository>;
+  }
+
+  /** Adds a repository, or changes the one with this id. Needs a key that can write. */
+  put(at: { landscape: string; repository: string; draft?: string }, body: RepositoryFields, options?: Changing): Promise<LandscapeRepository> {
+    return this.call.one('repositories.put', at, body, options) as Promise<LandscapeRepository>;
+  }
+}
+
 export class Reverts {
   constructor(private readonly call: Call) {}
 
@@ -3768,6 +5814,107 @@ export class Reverts {
   /** The same, one after the other, however many pages that takes. */
   all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<Revert> {
     return this.call.all('reverts.list', at, options) as AsyncIterable<Revert>;
+  }
+}
+
+export class ReviewRules {
+  constructor(private readonly call: Call) {}
+
+  /** Gives what a landscape asks for before anything changes in it. Only people who are admins decide that, in the app. Needs a key that can read. */
+  get(at: { landscape: string }, options?: Looking): Promise<Rules> {
+    return this.call.one('reviewRules.get', at, undefined, options) as Promise<Rules>;
+  }
+}
+
+export class Reviews {
+  constructor(private readonly call: Call) {}
+
+  /** Says that a proposal is ready for review, and asks people to look at it. Needs a key that can write. */
+  ask(at: { landscape: string; draft: string }, body: ReviewFields, options?: Changing): Promise<Standing> {
+    return this.call.one('reviews.ask', at, body, options) as Promise<Standing>;
+  }
+
+  /** Says something about a proposal, and whether it can be merged as it is. Needs a key that can write. */
+  create(at: { landscape: string; draft: string }, body: SayReview, options?: Changing): Promise<Review> {
+    return this.call.one('reviews.create', at, body, options) as Promise<Review>;
+  }
+
+  /** Lists what was said about a proposal, the first one first. Needs a key that can read. */
+  list(at: { landscape: string; draft: string; cursor?: string; limit?: number }, options?: Looking): Promise<ReviewPage> {
+    return this.call.one('reviews.list', at, undefined, options) as Promise<ReviewPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; draft: string; limit?: number }, options?: Looking): AsyncIterable<Review> {
+    return this.call.all('reviews.list', at, options) as AsyncIterable<Review>;
+  }
+
+  /** Gives how it stands with a proposal: its state, who's asked, and what's still missing. Needs a key that can read. */
+  state(at: { landscape: string; draft: string }, options?: Looking): Promise<Standing> {
+    return this.call.one('reviews.state', at, undefined, options) as Promise<Standing>;
+  }
+}
+
+export class RulesApi {
+  constructor(private readonly call: Call) {}
+
+  /** Adds a rule. Needs a key that can write. */
+  create(at: { landscape: string; draft?: string }, body: NewRule, options?: Changing): Promise<LandscapeRule> {
+    return this.call.one('rules.create', at, body, options) as Promise<LandscapeRule>;
+  }
+
+  /** Deletes a rule. Needs a key that can write. */
+  delete(at: { landscape: string; rule: string; draft?: string }, options?: Changing): Promise<void> {
+    return this.call.one('rules.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Gives a rule. Needs a key that can read. */
+  get(at: { landscape: string; rule: string; draft?: string; version?: string }, options?: Looking): Promise<LandscapeRule> {
+    return this.call.one('rules.get', at, undefined, options) as Promise<LandscapeRule>;
+  }
+
+  /** Lists the rules of a landscape in their order. Needs a key that can read. */
+  list(at: { landscape: string; draft?: string; version?: string; cursor?: string; limit?: number }, options?: Looking): Promise<LandscapeRulePage> {
+    return this.call.one('rules.list', at, undefined, options) as Promise<LandscapeRulePage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; draft?: string; version?: string; limit?: number }, options?: Looking): AsyncIterable<LandscapeRule> {
+    return this.call.all('rules.list', at, options) as AsyncIterable<LandscapeRule>;
+  }
+
+  /** Changes some fields of a rule. Needs a key that can write. */
+  update(at: { landscape: string; rule: string; draft?: string }, body: RuleFields, options?: Changing): Promise<LandscapeRule> {
+    return this.call.one('rules.update', at, body, options) as Promise<LandscapeRule>;
+  }
+}
+
+export class Runs {
+  constructor(private readonly call: Call) {}
+
+  /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+  against(at: { landscape: string; environment?: string }, options?: Looking): Promise<RunsAgainstModel> {
+    return this.call.one('runs.against', at, undefined, options) as Promise<RunsAgainstModel>;
+  }
+
+  /** Forgets what was found in a cluster. Needs a key that can write. */
+  delete(at: { landscape: string; look: string }, options?: Changing): Promise<void> {
+    return this.call.one('runs.delete', at, undefined, options) as Promise<void>;
+  }
+
+  /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+  list(at: { landscape: string; cursor?: string; limit?: number }, options?: Looking): Promise<ClusterLookPage> {
+    return this.call.one('runs.list', at, undefined, options) as Promise<ClusterLookPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; limit?: number }, options?: Looking): AsyncIterable<ClusterLook> {
+    return this.call.all('runs.list', at, options) as AsyncIterable<ClusterLook>;
+  }
+
+  /** Tells what runs in a cluster. What it told before is replaced. Needs a key that can write. */
+  tell(at: { landscape: string }, body: NewClusterLook, options?: Changing): Promise<ClusterLook> {
+    return this.call.one('runs.tell', at, body, options) as Promise<ClusterLook>;
   }
 }
 
@@ -3879,6 +6026,20 @@ export class Tags {
   /** Changes some fields of a tag, or puts it into another group. Needs a key that can write. */
   update(at: { landscape: string; tag: string; draft?: string }, body: TagFields, options?: Changing): Promise<Tag> {
     return this.call.one('tags.update', at, body, options) as Promise<Tag>;
+  }
+}
+
+export class Tasks {
+  constructor(private readonly call: Call) {}
+
+  /** Lists comments that somebody has something to do about, by their day. They're changed as comments. Needs a key that can read. */
+  list(at: { landscape: string; done?: boolean; object?: string; to?: string; until?: string; cursor?: string; limit?: number }, options?: Looking): Promise<TaskInfoPage> {
+    return this.call.one('tasks.list', at, undefined, options) as Promise<TaskInfoPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; done?: boolean; object?: string; to?: string; until?: string; limit?: number }, options?: Looking): AsyncIterable<TaskInfo> {
+    return this.call.all('tasks.list', at, options) as AsyncIterable<TaskInfo>;
   }
 }
 
@@ -4081,21 +6242,72 @@ export class Webhooks {
     return this.call.one('webhooks.secret', at, body, options) as Promise<Secret>;
   }
 
+  /** Sends a test there at once, and tells what came of it. Needs a key that can look after the organization. */
+  test(at: { webhook: string }, options?: Changing): Promise<WebhookTest> {
+    return this.call.one('webhooks.test', at, undefined, options) as Promise<WebhookTest>;
+  }
+
   /** Changes a webhook, or turns it on or off. Needs a key that can look after the organization. */
   update(at: { webhook: string }, body: HookFields, options?: Changing): Promise<HookInfo> {
     return this.call.one('webhooks.update', at, body, options) as Promise<HookInfo>;
   }
 }
 
+export class WorkApi {
+  constructor(private readonly call: Call) {}
+
+  /** Says that an agent is still at it. It ends by itself after 30 minutes without. Needs a key that can write. */
+  beat(at: { landscape: string; session: string }, options?: Changing): Promise<Work> {
+    return this.call.one('work.beat', at, undefined, options) as Promise<Work>;
+  }
+
+  /** Says what an agent is about to do and where, and gives it what to know for that. Needs a key that can write. */
+  begin(at: { landscape: string }, body: NewWork, options?: Changing): Promise<WorkBegun> {
+    return this.call.one('work.begin', at, body, options) as Promise<WorkBegun>;
+  }
+
+  /** Gives what one has to know for a task: objects, owners, decisions, rules, memories and who else works there. It changes nothing. Needs a key that can read. */
+  brief(at: { landscape: string }, body: WorkPlan, options?: Changing): Promise<TaskBriefing> {
+    return this.call.one('work.brief', at, body, options) as Promise<TaskBriefing>;
+  }
+
+  /** Ends a session, with what came of it and what's left to do. Needs a key that can write. */
+  finish(at: { landscape: string; session: string }, body: WorkResult, options?: Changing): Promise<Work> {
+    return this.call.one('work.finish', at, body, options) as Promise<Work>;
+  }
+
+  /** Gives what holds for a file before it's changed: rules, who works there and memories. Needs a key that can read. */
+  guard(at: { landscape: string; path?: string; repository?: string; session?: string }, options?: Looking): Promise<FileGuard> {
+    return this.call.one('work.guard', at, undefined, options) as Promise<FileGuard>;
+  }
+
+  /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+  list(at: { landscape: string; object?: string; state?: WorkState; cursor?: string; limit?: number }, options?: Looking): Promise<WorkPage> {
+    return this.call.one('work.list', at, undefined, options) as Promise<WorkPage>;
+  }
+
+  /** The same, one after the other, however many pages that takes. */
+  all(at: { landscape: string; object?: string; state?: WorkState; limit?: number }, options?: Looking): AsyncIterable<Work> {
+    return this.call.all('work.list', at, options) as AsyncIterable<Work>;
+  }
+}
+
 /** Everything, in groups. */
 export abstract class Groups {
+  readonly boards: Boards;
+  readonly breaches: Breaches;
   readonly catalog: Catalog;
+  readonly channels: Channels;
   readonly comments: Comments;
   readonly connections: Connections;
+  readonly contracts: Contracts;
+  readonly dashboards: Dashboards;
   readonly decisions: Decisions;
+  readonly delivery: DeliveryApi;
   readonly deployments: Deployments;
   readonly diagramGroups: DiagramGroups;
   readonly diagrams: Diagrams;
+  readonly documents: Documents;
   readonly domains: Domains;
   readonly drafts: Drafts;
   readonly environments: Environments;
@@ -4110,31 +6322,47 @@ export abstract class Groups {
   readonly landscapes: Landscapes;
   readonly links: Links;
   readonly members: Members;
+  readonly memories: Memories;
   readonly objects: Objects;
   readonly organizationHistory: OrganizationHistory;
   readonly organizationStatistics: OrganizationStatistics;
   readonly organizations: Organizations;
   readonly pictures: Pictures;
+  readonly releases: Releases;
   readonly replies: Replies;
+  readonly repositories: Repositories;
   readonly reverts: Reverts;
+  readonly reviewRules: ReviewRules;
+  readonly reviews: Reviews;
+  readonly rules: RulesApi;
+  readonly runs: Runs;
   readonly search: Search;
   readonly statistics: Statistics;
   readonly tagGroups: TagGroups;
   readonly tags: Tags;
+  readonly tasks: Tasks;
   readonly teams: Teams;
   readonly technologies: Technologies;
   readonly versions: Versions;
   readonly webhookEvents: WebhookEvents;
   readonly webhooks: Webhooks;
+  readonly work: WorkApi;
 
   constructor(call: Call) {
+    this.boards = new Boards(call);
+    this.breaches = new Breaches(call);
     this.catalog = new Catalog(call);
+    this.channels = new Channels(call);
     this.comments = new Comments(call);
     this.connections = new Connections(call);
+    this.contracts = new Contracts(call);
+    this.dashboards = new Dashboards(call);
     this.decisions = new Decisions(call);
+    this.delivery = new DeliveryApi(call);
     this.deployments = new Deployments(call);
     this.diagramGroups = new DiagramGroups(call);
     this.diagrams = new Diagrams(call);
+    this.documents = new Documents(call);
     this.domains = new Domains(call);
     this.drafts = new Drafts(call);
     this.environments = new Environments(call);
@@ -4149,21 +6377,30 @@ export abstract class Groups {
     this.landscapes = new Landscapes(call);
     this.links = new Links(call);
     this.members = new Members(call);
+    this.memories = new Memories(call);
     this.objects = new Objects(call);
     this.organizationHistory = new OrganizationHistory(call);
     this.organizationStatistics = new OrganizationStatistics(call);
     this.organizations = new Organizations(call);
     this.pictures = new Pictures(call);
+    this.releases = new Releases(call);
     this.replies = new Replies(call);
+    this.repositories = new Repositories(call);
     this.reverts = new Reverts(call);
+    this.reviewRules = new ReviewRules(call);
+    this.reviews = new Reviews(call);
+    this.rules = new RulesApi(call);
+    this.runs = new Runs(call);
     this.search = new Search(call);
     this.statistics = new Statistics(call);
     this.tagGroups = new TagGroups(call);
     this.tags = new Tags(call);
+    this.tasks = new Tasks(call);
     this.teams = new Teams(call);
     this.technologies = new Technologies(call);
     this.versions = new Versions(call);
     this.webhookEvents = new WebhookEvents(call);
     this.webhooks = new Webhooks(call);
+    this.work = new WorkApi(call);
   }
 }

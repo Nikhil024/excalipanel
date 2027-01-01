@@ -9,7 +9,9 @@ const BEGINS: &str = "excalipanel:";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
     pub server: String,
+    /// Empty if it's about a board.
     pub landscape: String,
+    pub board: Option<String>,
     /// What people said there, if it's about that.
     pub thread: Option<String>,
     /// The object that it's about.
@@ -51,7 +53,9 @@ pub fn read(s: &str) -> Option<Link> {
     }
     let get = |k: &str| asked.split('&').find_map(|p| decoded(p.strip_prefix(k)?.strip_prefix('=')?));
     let id = |s: String| Some(s).filter(|s| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
-    Some(Link { server: tidy_address(&get("server")?).ok()?, landscape: id(get("landscape")?)?, thread: get("thread").and_then(id), object: get("object").and_then(id) })
+    let board = get("board").and_then(id);
+    let landscape = if board.is_some() { String::new() } else { id(get("landscape")?)? };
+    Some(Link { server: tidy_address(&get("server")?).ok()?, landscape, board, thread: get("thread").and_then(id), object: get("object").and_then(id) })
 }
 
 #[test]
@@ -60,10 +64,12 @@ fn links_are_read() {
     assert_eq!((l.server.as_str(), l.landscape.as_str(), l.thread), ("https://a.example.com", "x-1", None));
     let l = read("excalipanel://open?server=https%3A%2F%2Fa.example.com&landscape=x&object=shop_1").unwrap();
     assert_eq!(l.object.as_deref(), Some("shop_1"));
+    let l = read("excalipanel://open?server=https%3A%2F%2Fa.example.com&board=b_1").unwrap();
+    assert_eq!((l.landscape.as_str(), l.board.as_deref()), ("", Some("b_1")));
     for bad in [
         "excalipanel://open?server=http%3A%2F%2Fa.example.com&landscape=x", "excalipanel://open?server=https%3A%2F%2Fa.example.com&landscape=..%2Fme",
         "excalipanel://open?landscape=x", "excalipanel://delete?server=https%3A%2F%2Fa.example.com&landscape=x", "excalipanel://open?server=https%3A%2F%2Fa%40b.example&landscape=x",
-        "https://a.example.com", "excalipanel://open?server=%ZZ&landscape=x", "excalipanel://open?server=file%3A%2F%2F%2Fetc&landscape=x",
+        "excalipanel://open?server=https%3A%2F%2Fa.example.com&board=..%2Fme", "https://a.example.com", "excalipanel://open?server=%ZZ&landscape=x", "excalipanel://open?server=file%3A%2F%2F%2Fetc&landscape=x",
     ] {
         assert_eq!(read(bad), None, "{bad}");
     }

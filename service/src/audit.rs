@@ -124,7 +124,8 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         return match path {
             // in the page of somebody else there's only the picture at first
             "/view/{token}/model" | "/view/{token}/about" | "/view/{token}/diagrams/{d}" => Look("link.opened"),
-            "/view/{token}/password" | "/view/{token}/sso" => Look("link.unlocked"),
+            "/view/{token}/password" | "/view/{token}/sso" | "/board/{token}/password" | "/board/{token}/sso" => Look("link.unlocked"),
+            "/board/{token}/about" | "/board/{token}/picture" => Look("link.opened"),
             // what a tool looks at is noted by it, and the rest isn't about anything
             "/mcp" => Look(""),
             _ => Skip,
@@ -135,7 +136,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
     match (method.as_str(), &parts[..]) {
         // oneself
         ("POST", ["sign-out"]) | ("DELETE", ["sessions", ..]) => Everywhere("session.ended"),
-        ("PATCH", ["me"]) | (_, ["inbox"]) | (_, ["organizations", "*", "first-steps"]) => Skip,
+        ("PATCH", ["me"]) | ("PUT", ["me", "asks"]) | (_, ["inbox"]) | (_, ["organizations", "*", "first-steps"]) => Skip,
         ("POST", ["sessions", "app"]) => Skip,
         ("POST", ["invitations", "*"]) => Do("invitation.accepted"),
         ("POST", ["joinable", "*"]) => Do("request.made"),
@@ -195,6 +196,12 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "webhooks", "*", "secret"]) | ("POST", ["webhooks", "*", "secret"]) => Do("webhook.secret-changed"),
         ("POST", ["organizations", "*", "webhooks", "*", "events", "*", "resend"]) | ("POST", ["webhooks", "*", "events", "*", "resend"]) => Do("webhook.resent"),
 
+        ("POST", ["organizations", "*", "webhooks", "*", "test"]) | ("POST", ["webhooks", "*", "test"]) => Do("webhook.tested"),
+
+        ("GET", ["organizations", "*", "digests"]) | ("POST", ["organizations", "*", "digests", "preview" | "test"]) | ("PATCH", ["organizations", "*", "digests", "*"]) => Skip,
+        ("PUT", ["organizations", "*", "digests"]) => Do("digest.set"),
+        ("DELETE", ["organizations", "*", "digests", "*"]) => Do("digest.deleted"),
+
         ("GET", ["organizations", "*", "sso"]) => Look("sso.read"),
         ("PATCH", ["organizations", "*", "sso"]) => Do("sso.changed"),
         ("PUT", ["organizations", "*", "sso", "next"]) => Do("sso.prepared"),
@@ -211,6 +218,23 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "audit", "stream", "secret"]) => Do("audit.stream-secret-changed"),
         ("POST", ["organizations", "*", "audit", "stream", "test"]) => Do("audit.stream-tested"),
 
+        ("POST", ["organizations", "*", "boards"]) | ("POST", ["boards"]) => Do("board.created"),
+        ("GET", ["organizations", "*", "boards"]) | ("POST", ["organizations", "*", "references"]) | (_, ["boards", "*", "presence" | "images" | "picture", ..]) => Skip,
+        // who draws on one is noted once in a while, as there are thousands of strokes
+        ("POST", ["boards", "*", "changes"]) => Look("board.changed"),
+        ("GET", ["boards", "*", "events" | "drawing"]) => Look("board.opened"),
+        ("GET", ["boards", "*", "file"]) => Do("board.exported"),
+        ("GET", ["boards", "*", "access"]) => Look("people.read"),
+        ("PUT", ["boards", "*", "access"]) => Do("board.access-changed"),
+        ("POST", ["boards", "*", "restore"]) => Do("board.restored"),
+        ("POST", ["boards", "*", "links"]) => Do("link.created"),
+        ("PATCH", ["boards", "*", "links", "*"]) => Do("link.changed"),
+        ("DELETE", ["boards", "*", "links", "*"]) => Do("link.revoked"),
+        ("PATCH", ["boards", "*"]) => Do("board.changed"),
+        ("DELETE", ["boards", "*"]) => Do("board.deleted"),
+        ("GET", ["boards", ..]) => if api { Look("board.read") } else { Skip },
+        ("GET", ["landscapes", "*", "access"]) => Look("people.read"),
+        ("PUT", ["landscapes", "*", "access", ..]) => Do("landscape.access-changed"),
         ("DELETE", ["landscapes", "*"]) => Do("landscape.deleted"),
         ("GET", ["landscapes", "*", "project" | "events"]) => Look("landscape.opened"),
         ("GET", ["landscapes", "*", "export" | "file" | "objects.csv" | "connections.csv" | "dependencies.json"]) => Do("landscape.exported"),
@@ -221,9 +245,11 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["landscapes", "*", "imports", "check"]) => Look("landscape.read"),
         ("POST", ["landscapes", "*", "copy" | "duplicate"]) => Do("landscape.copied"),
         ("POST", ["landscapes", "*", "copy", "preview"]) => Look("landscape.read"),
+        ("POST", ["landscapes", "*", "contracts", "*", "compare"]) => Look("landscape.read"),
         ("POST", ["landscapes", "*", "views"]) => Look("diagram.opened"),
         // where somebody is just now is told to others and never kept, and images are a part of the change that shows them
-        (_, ["landscapes", "*", "presence" | "images", ..]) => Skip,
+        (_, ["landscapes", "*", "presence" | "images", ..]) | ("PUT", ["landscapes", "*", "files", ..]) => Skip,
+        ("GET", ["landscapes", "*", "files", ..]) => Look("landscape.read"),
 
         ("GET", ["landscapes", "*", "links", ..]) | ("POST", ["landscapes", "*", "links", "*", "view"]) => Skip,
         ("POST", ["landscapes", "*", "links"]) => Do("link.created"),
@@ -235,6 +261,36 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["landscapes", "*", "threads" | "comments", ..]) => Do("comment.added"),
         ("PATCH", ["landscapes", "*", "threads" | "comments", ..]) => Do("comment.changed"),
         ("DELETE", ["landscapes", "*", "threads" | "comments", ..]) => Do("comment.deleted"),
+        ("POST", ["landscapes", "*", "releases"]) => Do("release.reported"),
+        ("PATCH", ["landscapes", "*", "releases", "*"]) => Do("release.changed"),
+        ("DELETE", ["landscapes", "*", "releases", "*"]) => Do("release.deleted"),
+        ("POST", ["landscapes", "*", "memories"]) => Do("memory.added"),
+        ("PATCH", ["landscapes", "*", "memories", "*"]) | ("POST", ["landscapes", "*", "memories", "*", "confirm"]) => Do("memory.changed"),
+        ("DELETE", ["landscapes", "*", "memories", "*"]) => Do("memory.deleted"),
+        ("POST", ["landscapes", "*", "work-sessions"]) => Do("work.begun"),
+        ("POST", ["landscapes", "*", "work-sessions", "*", "finish"]) | ("POST", ["landscapes", "*", "work", "*", "end"]) => Do("work.ended"),
+        // that somebody is still there says nothing, and comes every few minutes
+        ("POST", ["landscapes", "*", "work-sessions", "*", "beat"]) => Skip,
+        ("POST", ["landscapes", "*", "briefing"]) => Look("landscape.read"),
+        // a cluster tells of itself every few minutes
+        ("PUT", ["landscapes", "*", "runs"]) => Look("runs.told"),
+        ("DELETE", ["landscapes", "*", "runs", "*"]) => Do("runs.forgotten"),
+        ("POST", ["landscapes", "*", "clusters"]) => Do("cluster.connected"),
+        ("PATCH", ["landscapes", "*", "clusters", "*"]) => Do("cluster.changed"),
+        ("DELETE", ["landscapes", "*", "clusters", "*"]) => Do("cluster.disconnected"),
+        ("POST", ["landscapes", "*", "clusters", "*", "ask"]) | ("POST", ["landscapes", "*", "dashboards", "*", "ask"]) => Skip,
+        ("PUT", ["landscapes", "*", "dashboards", "*", "tiles", "*", "secret"]) => Do("dashboard.secret-changed"),
+        ("PUT", ["landscapes", "*", "dashboards", "*"]) => Do("dashboard.changed"),
+        ("DELETE", ["landscapes", "*", "dashboards", "*"]) => Do("dashboard.deleted"),
+        ("POST", ["landscapes", "*", "web-page"]) => Look("technology.page-asked"),
+        ("POST", ["landscapes", "*", "release-hooks"]) => Do("release-hook.created"),
+        ("PATCH", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.changed"),
+        ("DELETE", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.deleted"),
+        ("POST", ["landscapes", "*", "proposals" | "drafts", "*", "reviews"]) => Do("proposal.reviewed"),
+        ("PATCH", ["landscapes", "*", "proposals", "*"]) | ("PATCH", ["landscapes", "*", "drafts", "*", "review"]) | (_, ["landscapes", "*", "proposals", "*", "reviewers", "*"]) => Do("proposal.review-asked"),
+        ("PUT", ["landscapes", "*", "rules"]) => Do("landscape.rules-changed"),
+        // what somebody hears of is their own business
+        (_, ["landscapes", "*", "follows", ..]) => Skip,
         // it says who's asked about a text, and changes nothing
         ("POST", ["landscapes", "*", "connections", "*", "suggest-description"]) => Do("landscape.ai-asked"),
         ("GET", ["landscapes", "*", _, ..]) if api => Look("landscape.read"),
@@ -356,6 +412,11 @@ pub(crate) fn changed(t: &Connection, landscape: &str, user: Option<&str>, d: &D
         (n.actor, n.name) = (Some(u.into()), name);
     }
     (n.action, n.landscape) = ("landscape.changed", Some((landscape.into(), name.into())));
+    let around = request::now().and_then(|r| r.notes.lock().unwrap_or_else(|e| e.into_inner()).around.take());
+    if let Some(why) = around.filter(|_| r.is_some()) {
+        n.action = "landscape.changed-around-rules";
+        n.details.insert("reason".into(), why.into());
+    }
     n.details.insert("revision".into(), d.seq.into());
     let mut kinds: std::collections::BTreeMap<String, u64> = Default::default();
     d.changes.iter().for_each(|c| *kinds.entry(word(c.kind)).or_default() += 1);
@@ -366,6 +427,20 @@ pub(crate) fn changed(t: &Connection, landscape: &str, user: Option<&str>, d: &D
     }
     n.details.insert("changed".into(), json!(kinds));
     write(t, &organization, n, d.time)?;
+    request::note(|n| n.written = true);
+    Ok(())
+}
+
+/// What was noted beside a landscape or said of work on it, along with that, whichever way it came in: what's asked over MCP has one address for
+/// everything. Only which one it was is told.
+pub(crate) fn beside(t: &Connection, landscape: &str, action: &str, what: &str, id: &str, now: i64) -> Result<()> {
+    let Some((organization, name)) = self::landscape(t, landscape)? else { return Ok(()) };
+    let r = request::now();
+    let none = Request::default();
+    let mut n = who(t, r.as_deref().unwrap_or(&none), &organization)?;
+    (n.action, n.landscape) = (action, Some((landscape.into(), name)));
+    n.details.insert(what.into(), id.into());
+    write(t, &organization, n, now)?;
     request::note(|n| n.written = true);
     Ok(())
 }
@@ -514,6 +589,10 @@ fn called(t: &Connection, organization: &str, part: &str, id: &str) -> Result<Op
         "technologies" => ("technology", "SELECT name FROM technologies WHERE organization = ? AND id = ?"),
         "invitations" => ("invitation", "SELECT email FROM invitations WHERE organization = ? AND id = ?"),
         "requests" => ("person", "SELECT u.name FROM join_requests j JOIN users u ON u.id = j.user WHERE j.organization = ? AND j.id = ?"),
+        "releases" => ("release", "SELECT r.version FROM landscape_releases r JOIN landscapes l ON l.id = r.landscape WHERE l.organization = ? AND r.id = ?"),
+        "clusters" => ("cluster", "SELECT c.name FROM clusters c JOIN landscapes l ON l.id = c.landscape WHERE l.organization = ? AND c.id = ?"),
+        "release-hooks" => ("webhook", "SELECT h.name FROM release_hooks h JOIN landscapes l ON l.id = h.landscape WHERE l.organization = ? AND h.id = ?"),
+        "boards" => ("board", "SELECT name FROM boards WHERE organization = ? AND id = ?"),
         "links" => ("link", "SELECT k.name FROM links k JOIN landscapes l ON l.id = k.landscape WHERE l.organization = ? AND k.id = ?"),
         _ => return Ok(None),
     };
@@ -522,9 +601,9 @@ fn called(t: &Connection, organization: &str, part: &str, id: &str) -> Result<Op
 
 /// What of a request says what was asked for. Only what's known to be harmless is taken.
 fn told(v: &Value) -> Map<String, Value> {
-    const PLAIN: [&str; 27] = [
+    const PLAIN: [&str; 33] = [
         "name", "role", "everywhere", "grants", "level", "days", "hours", "mode", "active", "events", "landscapes", "inside", "ends", "hosts", "accept", "settings", "emails", "to", "domain", "required",
-        "recovery", "rules", "write", "organization", "what", "source", "color",
+        "recovery", "rules", "write", "organization", "what", "source", "color", "version", "status", "verdict", "ready", "team", "rhythm",
     ];
     let Value::Object(m) = v else { return Map::new() };
     let mut out = Map::new();
@@ -628,6 +707,13 @@ fn before(t: &Connection, parts: &[(String, String)]) -> Result<Before> {
     {
         (b.organization, b.landscape) = (Some(o), Some((l.into(), name)));
     }
+    if let Some(x) = get("boards") {
+        let of: Option<(Id, Option<Id>)> = t.query_row("SELECT organization, landscape FROM boards WHERE id = ?", [x], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        if let Some((o, l)) = of {
+            b.landscape = l.map(|l| landscape(t, &l).map(|n| (l, n.map(|n| n.1).unwrap_or_default()))).transpose()?;
+            b.organization = Some(o);
+        }
+    }
     if let Some(o) = get("organizations") {
         b.organization = Some(o.into());
     }
@@ -669,6 +755,10 @@ fn note(s: &Service, rule: &Rule, r: &Request, parts: &[(String, String)], mut b
     }
     if fine && action == "landscape.changed" && r.program.get().is_none() {
         // nothing had to be changed
+        return Ok(());
+    }
+    if fine && !looks && matches!(action.split('.').next(), Some("memory" | "work")) {
+        // these write down themselves what was done. Without that it was nothing, such as if there's one like it already
         return Ok(());
     }
     action = notes.action.unwrap_or(action);

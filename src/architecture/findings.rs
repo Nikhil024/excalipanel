@@ -37,6 +37,10 @@ pub enum Rule {
     /// Names that differ only in case, signs or a letter.
     AlmostTheSame,
     NoDescription,
+    /// A channel that messages go into, and nobody takes them out.
+    NobodyConsumes,
+    /// The other way round.
+    NobodyProduces,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -61,9 +65,9 @@ impl Severity {
 }
 
 impl Rule {
-    pub const ALL: [Rule; 11] = {
+    pub const ALL: [Rule; 13] = {
         use Rule::*;
-        [Ring, SinglePoint, OutsideAtData, StillNeeded, SharedStore, ManyIn, ManyOut, ManyInAll, Alone, AlmostTheSame, NoDescription]
+        [Ring, SinglePoint, OutsideAtData, StillNeeded, SharedStore, ManyIn, ManyOut, ManyInAll, Alone, NobodyConsumes, NobodyProduces, AlmostTheSame, NoDescription]
     };
 
     /// As it's in files.
@@ -80,6 +84,8 @@ impl Rule {
             Rule::Alone => "alone",
             Rule::AlmostTheSame => "almost-the-same",
             Rule::NoDescription => "no-description",
+            Rule::NobodyConsumes => "nobody-consumes",
+            Rule::NobodyProduces => "nobody-produces",
         }
     }
 
@@ -97,6 +103,8 @@ impl Rule {
             Rule::Alone => "Without any connection",
             Rule::AlmostTheSame => "Almost the same name",
             Rule::NoDescription => "Without a description",
+            Rule::NobodyConsumes => "Channels that nobody takes from",
+            Rule::NobodyProduces => "Channels that nobody puts into",
         }
     }
 
@@ -203,7 +211,7 @@ pub struct Text {
 }
 
 impl Text {
-    fn new(key: &'static str, english: &'static str, values: &[(&'static str, String)]) -> Text {
+    pub(super) fn new(key: &'static str, english: &'static str, values: &[(&'static str, String)]) -> Text {
         Text { key, english, values: values.to_vec() }
     }
 
@@ -221,6 +229,8 @@ pub struct Finding {
     /// What it's about, the most important first. For a ring these are its things in their order.
     pub objects: Vec<Id>,
     pub connections: Vec<Id>,
+    /// The channel that it's about, if it's about one. Then `objects` are those that have a part in it, and can be none.
+    pub channel: Option<Id>,
     /// How many there are of what's counted.
     pub count: usize,
     pub limit: u32,
@@ -241,7 +251,7 @@ struct Line<'a> {
 }
 
 /// An object, what it's in, what that is in, and so on.
-type Chain<'a> = Vec<&'a Arc<Object>>;
+pub(super) type Chain<'a> = Vec<&'a Arc<Object>>;
 
 impl<'a> Line<'a> {
     fn outer(&self) -> (&'a Arc<Object>, &'a Arc<Object>) {
@@ -259,7 +269,7 @@ impl<'a> Line<'a> {
 }
 
 /// An object and what it's in, without the domain.
-fn chain<'a>(m: &'a Model, id: &str) -> Vec<&'a Arc<Object>> {
+pub(super) fn chain<'a>(m: &'a Model, id: &str) -> Vec<&'a Arc<Object>> {
     let mut out: Vec<&Arc<Object>> = vec![];
     let mut next = m.objects.get(id);
     while let Some(o) = next.filter(|o| o.kind != ObjectKind::Root && out.len() < 100) {
@@ -329,6 +339,7 @@ impl<'a> Looker<'a> {
             key,
             rule: f.rule,
             severity: f.severity,
+            channel: if matches!(f.rule, Rule::NobodyConsumes | Rule::NobodyProduces) { f.more.first().map(|c| Id::from(*c)) } else { None },
             objects: f.objects,
             connections: f.connections,
             count: f.count,
@@ -592,6 +603,27 @@ impl<'a> Looker<'a> {
         }
     }
 
+    /// Channels with nobody at one end, or at both. What's removed takes no part any more.
+    fn channels(&mut self) {
+        let m = self.m;
+        for c in m.channels.values() {
+            let there = |l: &[Id]| super::channels::present(m, l).map(|o| o.id.clone()).collect::<Vec<_>>();
+            let (from, to) = (there(&c.producers), there(&c.consumers));
+            let (rule, severity, why) = match (from.is_empty(), to.is_empty()) {
+                (false, false) => continue,
+                (false, true) => (Rule::NobodyConsumes, Severity::Medium, Text::new("arch.why_no_consumer", "What's put in there is made and kept for nobody, or it isn't said yet who uses it.", &[])),
+                (true, false) => (Rule::NobodyProduces, Severity::Medium, Text::new("arch.why_no_producer", "Those that wait for something there never get anything, or it isn't said yet where it comes from.", &[])),
+                // said once, and not twice
+                (true, true) => (Rule::NobodyProduces, Severity::Low, Text::new("arch.why_nobody", "Neither is it said who puts something in, nor who takes it out.", &[])),
+            };
+            if self.limit(rule) == 0 {
+                continue;
+            }
+            let objects: Vec<Id> = c.object.iter().filter(|o| m.objects.contains_key(*o)).cloned().chain(from).chain(to).collect();
+            self.put(Found { rule, key: format!("{}:{}", rule.id(), c.id), severity, count: objects.len(), objects, connections: vec![], why, more: vec![&c.id] });
+        }
+    }
+
     fn alone(&mut self) {
         if self.limit(Rule::Alone) == 0 {
             return;
@@ -742,7 +774,7 @@ fn is_lettered(name: &str) -> bool {
 }
 
 /// What two chains don't have in common, or nothing if one is in the other.
-fn sides<'a>(mut a: Chain<'a>, mut b: Chain<'a>) -> Option<(Chain<'a>, Chain<'a>)> {
+pub(super) fn sides<'a>(mut a: Chain<'a>, mut b: Chain<'a>) -> Option<(Chain<'a>, Chain<'a>)> {
     while let (Some(x), Some(y)) = (a.last(), b.last()) {
         if x.id != y.id {
             break;
@@ -754,7 +786,7 @@ fn sides<'a>(mut a: Chain<'a>, mut b: Chain<'a>) -> Option<(Chain<'a>, Chain<'a>
 }
 
 /// Parts of a graph in which each leads to each other, of two or more (Tarjan, without calling itself).
-fn strong_parts(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
+pub(super) fn strong_parts(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
     const NEW: usize = usize::MAX;
     let n = next.len();
     let (mut index, mut low, mut on) = (vec![NEW; n], vec![0; n], vec![false; n]);
@@ -803,7 +835,7 @@ fn strong_parts(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
 
 /// The shortest ring in a part where each leads to each other, or nothing if it's only held together by connections that go both ways. One
 /// such connection is no ring by itself.
-fn shortest_ring(next: &[Vec<usize>], part: &[usize], lines: &HashMap<(usize, usize), Vec<usize>>) -> Option<Vec<usize>> {
+pub(super) fn shortest_ring(next: &[Vec<usize>], part: &[usize], lines: &HashMap<(usize, usize), Vec<usize>>) -> Option<Vec<usize>> {
     let inside: HashSet<usize> = part.iter().copied().collect();
     // whether going there and back is by the very same connection
     let same = |a: usize, b: usize| matches!((lines.get(&(a, b)), lines.get(&(b, a))), (Some(x), Some(y)) if x.len() == 1 && x == y);
@@ -917,11 +949,12 @@ pub fn findings(m: &Model, g: &Graph, domain: Option<&str>) -> Vec<Finding> {
     l.stores();
     l.still_needed();
     l.alone();
+    l.channels();
     l.undescribed();
     l.alike();
     let mut out = l.out;
     out.retain(|f| domain.is_none_or(|d| f.objects.iter().any(|o| m.objects.get(o).is_some_and(|o| o.domain == d))));
-    let name = |f: &Finding| f.objects.first().map(|o| m.path_of(o).to_lowercase()).unwrap_or_default();
+    let name = |f: &Finding| f.channel.as_ref().map(|c| m.name_of(Kind::Channel, c)).or_else(|| f.objects.first().map(|o| m.path_of(o))).unwrap_or_default().to_lowercase();
     out.sort_by_cached_key(|f| (f.severity, f.rule, std::cmp::Reverse(f.count), name(f), f.key.clone()));
     out
 }
@@ -929,6 +962,13 @@ pub fn findings(m: &Model, g: &Graph, domain: Option<&str>) -> Vec<Finding> {
 impl Finding {
     /// What was found, in one line.
     pub fn title(&self, m: &Model) -> Text {
+        if let Some(c) = &self.channel {
+            let name = [("name", m.name_of(Kind::Channel, c))];
+            return match self.rule {
+                Rule::NobodyConsumes => Text::new("arch.found_no_consumer", "Nobody takes messages out of {name}", &name),
+                _ => Text::new("arch.found_no_producer", "Nobody puts messages into {name}", &name),
+            };
+        }
         let name = |i: usize| self.objects.get(i).map(|o| m.name_of(Kind::Object, o)).unwrap_or_default();
         let one = [("name", name(0)), ("n", self.count.to_string())];
         let others = quoted(m, self.objects.get(1..).unwrap_or_default(), 4);
@@ -949,6 +989,8 @@ impl Finding {
             Rule::ManyInAll => Text::new("arch.found_many", "{name} has {n} connections in all", &one),
             Rule::Alone => Text::new("arch.found_alone", "{name} isn't connected with anything", &one),
             Rule::NoDescription => Text::new("arch.found_undescribed", "{name} has no description", &one),
+            // told of by its channel above
+            Rule::NobodyConsumes | Rule::NobodyProduces => Text::new("arch.found_channel", "A channel has nobody at one end", &[]),
             Rule::AlmostTheSame => {
                 let mut names: Vec<String> = self.objects.iter().map(|o| format!("“{}”", m.name_of(Kind::Object, o))).collect();
                 names.dedup();
@@ -975,6 +1017,8 @@ impl Finding {
             Rule::ManyInAll => ("arch.do_many", "See if it's really one thing, or if some of what it does belongs somewhere else."),
             Rule::Alone => ("arch.do_alone", "Connect it with what it works with, or take it out if it's gone."),
             Rule::AlmostTheSame => ("arch.do_alike", "If it's one thing, keep one of them and lead the connections there. If they're two, call one something else."),
+            Rule::NobodyConsumes => ("arch.do_no_consumer", "Add who takes the messages out. If that's really nobody, stop sending them, or say why they're kept."),
+            Rule::NobodyProduces => ("arch.do_no_producer", "Add who puts the messages in. If that's really nobody, those that wait for them can do without."),
             Rule::NoDescription => ("arch.do_undescribed", "Write one sentence on what it's for. A caption is enough."),
         };
         Text::new(key, english, &[])
@@ -989,6 +1033,9 @@ impl Finding {
         if self.is_counted() {
             (v["count"], v["limit"]) = (json!(self.count), json!(self.limit));
         }
+        if let Some(c) = &self.channel {
+            v["channel"] = json!({ "id": c, "name": m.name_of(Kind::Channel, c) });
+        }
         if let Some(t) = &self.team {
             v["team"] = json!({ "id": t, "name": m.name_of(Kind::Team, t) });
         }
@@ -1001,11 +1048,16 @@ impl Finding {
 
 /// The diagram that shows most of what a finding is about, if there's one that shows any.
 pub fn best_diagram(m: &Model, g: &Graph, f: &Finding) -> Option<Id> {
+    best_of(m, g, &f.objects, &f.connections)
+}
+
+/// The diagram that shows most of these.
+pub fn best_of(m: &Model, g: &Graph, objects: &[Id], connections: &[Id]) -> Option<Id> {
     let mut count: BTreeMap<&Id, usize> = BTreeMap::new();
-    for o in &f.objects {
+    for o in objects {
         g.shown_in(o).iter().for_each(|d| *count.entry(d).or_default() += 2);
     }
-    for c in &f.connections {
+    for c in connections {
         g.drawn_in(c).iter().for_each(|d| *count.entry(d).or_default() += 1);
     }
     // of those that show as much, the one with the least else on it

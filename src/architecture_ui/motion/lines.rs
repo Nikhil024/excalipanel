@@ -301,6 +301,11 @@ pub fn paint_line(p: &Painter, c: &Canvas, path: &Path, e: &Element, look: Look,
     }
 }
 
+/// A bent line in one colour, given by where it is on the diagram.
+pub fn stroke_on(p: &Painter, c: &Canvas, pts: &[Pt], s: Stroke) {
+    stroke(p, on_screen(c, pts), s);
+}
+
 /// A soft light behind a line.
 pub fn paint_glow(p: &Painter, c: &Canvas, path: &Path, gaps: &[(f64, f64)], color: Color32, strength: f64) {
     if strength <= 0.01 {

@@ -97,7 +97,7 @@ pub fn only_files() {
     FILES.store(true, Ordering::SeqCst);
 }
 
-fn listen(r: axum::Router) -> SocketAddr {
+pub fn listen(r: axum::Router) -> SocketAddr {
     listen_until(r).0
 }
 
@@ -426,7 +426,7 @@ impl User {
     }
 
     pub fn open(&self, landscape: &str) -> Copy {
-        let v = self.get(&format!("/landscapes/{landscape}/project")).ok();
+        let v = self.get(&format!("/landscapes/{landscape}/project?reads=3")).ok();
         Copy { user: self.clone(), landscape: landscape.into(), seq: v["seq"].as_u64().unwrap(), p: serde_json::from_value(v["project"].clone()).unwrap() }
     }
 
@@ -434,9 +434,20 @@ impl User {
         self.send("POST", &format!("/landscapes/{landscape}/requests"), Some(serde_json::to_value(r).unwrap()))
     }
 
+    /// Adds a document with one file that says this. Gives the path of the file.
+    pub fn attach(&self, landscape: &str, words: &str) -> String {
+        let auth = format!("Bearer {}", self.token);
+        let path = format!("/landscapes/{landscape}/files/attached-file");
+        let a = http("PUT", &format!("{}/api{path}", self.address), &[("authorization", &auth)], Some(("application/octet-stream", words.as_bytes())));
+        assert_eq!(a.status, 204, "{}", a.text);
+        let d = json!({ "document": { "id": "attached-to", "title": "With a file", "text": "", "attachments": { "attached-file": { "name": "a.svg", "size": words.len() } } } });
+        self.open(landscape).does(vec![Command::Put { record: serde_json::from_value(d).unwrap() }]).ok();
+        path
+    }
+
     /// Listens to what happens after a change.
     pub fn listen(&self, landscape: &str, after: u64) -> Events {
-        follow(&format!("{}/api/landscapes/{landscape}/events?after={after}", self.address), Some(("authorization", format!("Bearer {}", self.token))))
+        follow(&format!("{}/api/landscapes/{landscape}/events?after={after}&reads=3", self.address), Some(("authorization", format!("Bearer {}", self.token))))
     }
 }
 
@@ -475,7 +486,7 @@ impl User {
     }
 }
 
-fn follow(url: &str, header: Option<(&str, String)>) -> Events {
+pub fn follow(url: &str, header: Option<(&str, String)>) -> Events {
     let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
     let mut r = agent.get(url);
     if let Some((k, v)) = header {

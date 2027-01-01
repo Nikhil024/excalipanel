@@ -4,9 +4,11 @@
 
 mod support;
 
+use excalidraw_rs::architecture::delivery::{self, Named, Release, ReleaseStatus};
+use excalidraw_rs::architecture::memory::{self, Memory, MemoryKind, Now};
 use excalidraw_rs::architecture::shared::{Deed, carry_out};
 use excalidraw_rs::architecture_ui::{TEMPLATES, Template};
-use excalidraw_rs::model::{new_id, now_ms};
+use excalidraw_rs::model::{FileData, new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use support::*;
@@ -135,7 +137,137 @@ fn deeper(i: &mut Ids, m: &Model) -> Vec<(&'static str, Vec<Command>)> {
     all
 }
 
+/// Where things are in two repositories, how much of it was found in the last months, and some rules.
+fn coded(m: &Model) -> Vec<Command> {
+    let of = |name: &str| m.objects.values().find(|o| o.name == name && !o.kind.is_deployed()).unwrap_or_else(|| panic!("no {name}")).id.clone();
+    let (shop, warehouse) = ("rK2vQm8LxT4nBc7YhZp1d", "wT9sHb3NfE6jUq1XaRk5o");
+    let places: [(&str, &str, &str, Option<u32>); 20] = [
+        ("Store", shop, "", None), ("Storefront", shop, "storefront", None), ("Catalogue service", shop, "catalogue", None), ("Order service", shop, "orders", None), ("Range desk", shop, "range-desk", None),
+        ("Price check", shop, "orders/src/prices", None), ("Checkout", shop, "orders/src/checkout", None), ("Payment client", shop, "orders/src/payment", None), ("Outbox", shop, "orders/src/outbox/Outbox.kt", Some(14)),
+        ("Catalogue database", shop, "catalogue/migrations", None), ("PriceCheck", shop, "orders/src/prices/PriceCheck.kt", Some(14)), ("total", shop, "orders/src/prices/PriceCheck.kt", Some(58)),
+        ("PriceList", shop, "orders/src/prices/PriceList.kt", Some(6)), ("StoredPrices", shop, "orders/src/prices/StoredPrices.kt", Some(11)), ("BasketLine", shop, "orders/src/prices/Basket.kt", Some(9)),
+        ("Discount", shop, "orders/src/prices/Discount.kt", Some(3)), ("Warehouse system", warehouse, "", None), ("Order intake", warehouse, "cmd/intake", None), ("Stock service", warehouse, "cmd/stock", None),
+        ("Picking app", warehouse, "apps/picking", None),
+    ];
+    let mut out: Vec<Command> = places.iter().map(|(name, r, path, line)| patch(Kind::Object, &of(name), json!({ "places": [{ "repository": r, "path": path, "line": line }] }))).collect();
+    let days = [("2026-03-02", 9, 18), ("2026-03-30", 11, 19), ("2026-05-04", 14, 21), ("2026-06-01", 17, 21), ("2026-06-22", 18, 22)].map(|(d, found, counted)| (d.to_string(), json!({ "found": found, "counted": counted })));
+    let rule = |n: f64, name: &str, why: &str, severity: &str, check: Value| json!({ "name": name, "why": why, "severity": severity, "check": check, "order": n });
+    let mut held = rule(3.0, "Nothing new with what is on hold", "What is on hold is looked after until it is gone, and no more is made with it.", "medium", json!({ "kind": "made-with", "of": { "kinds": ["app"] }, "rings": ["hold"] }));
+    held["except"] = json!({ of("Range desk"): { "reason": "It is written anew with Next.js until autumn. See the radar.", "author": "Ann", "time": THEN - 9 * DAY } });
+    let fields = json!({
+        "code": {
+            "repositories": { shop: { "name": "shop", "url": "https://github.com/example/shop" }, warehouse: { "name": "warehouse", "url": "https://github.com/example/warehouse" } },
+            "days": serde_json::Map::from_iter(days),
+            "passed": { format!("{shop}:tools/load-test"): { "reason": "It only puts load on the test server, and nobody deploys it.", "author": "Ben", "time": THEN - 30 * DAY } },
+        },
+        "rules": {
+            "n4Gx7PdVwJq2MsLk9RbYt": rule(1.0, "Whatever runs has an owner", "When something is down at night, it has to be clear whom to call.", "high", json!({ "kind": "has", "of": { "kinds": ["app", "store"], "external": false }, "needs": ["owner"] })),
+            "c8Zt1HfRmUe5KaXo3WvQj": rule(2.0, "Pages only use services", "A page that reads a store by itself breaks whenever that store changes, and nobody is told.", "medium", json!({ "kind": "uses", "from": { "kinds": ["app"], "subtypes": ["web-app", "mobile-app"] }, "to": { "kinds": ["store"] } })),
+            "q6Lb9YsDgCi4TnPz2ExFm": held,
+            "h3Vk8JrNaWo7BuSd5GyTc": rule(4.0, "A database belongs to one system", "With two of them nobody can change a table any more.", "medium", json!({ "kind": "shared", "of": { "kinds": ["store"], "subtypes": ["database"] }, "most": 1 })),
+            "e5Mw2QxKpHt9ZlFj1CnRv": rule(5.0, "No keys in the code", "Whoever can read the repository could use them.", "high", json!({ "kind": "text", "files": "**/*.{kt,go,ts,tsx,yaml}", "never": "(?i)(api[_-]?key|secret)\\s*[:=]\\s*[\"'][A-Za-z0-9_-]{16,}" })),
+            "a7Rf4UbLyOi6XsVe8DhGp": rule(6.0, "Prices know nothing of pages", "They are worked out the same way for the storefront and for whoever calls.", "low", json!({ "kind": "imports", "files": "orders/src/prices/**", "paths": "orders/src/{checkout,payment}/**" })),
+        },
+    });
+    out.push(patch(Kind::Landscape, &m.landscape.id, fields));
+    out
+}
+
 const NOTE: &str = "Start here\n1. Double-click Store to go inside\n2. Flows, up there: play \"Buy something\"\n3. Proposals: look at \"Gift cards\", and merge it\n4. History: compare with \"At launch\"\n5. Environments: see what runs where\n6. Change whatever you like. It's yours";
+
+/// A file of what's written in it.
+fn part(name: &str) -> Vec<u8> {
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/architecture/explore").join(name)).unwrap()
+}
+
+/// Has contracts, channels and documents of what's there: how things are, in the proposal, and as far as there was something, before the sale.
+fn written(p: &mut Project) {
+    let m = &p.model;
+    let of = |name: &str| m.objects.values().filter(|o| o.of.is_none() && !o.kind.is_deployed()).find(|o| o.name == name).unwrap_or_else(|| panic!("{name}")).id.clone();
+    let all = |l: &[&str]| l.iter().map(|n| of(n)).collect::<Vec<_>>();
+    let text = |name: &str| String::from_utf8(part(name)).unwrap();
+    let diagram = |name: &str| m.diagrams.values().find(|d| d.name == name).unwrap().id.clone();
+    let decision = m.decisions.values().find(|d| d.number == 1).unwrap().id.clone();
+    let contract = |id: &str, name: &str, kind, version: &str, file: &str, about: &str, providers: &[&str], consumers: &[&str]| Contract {
+        id: id.into(), name: name.into(), kind, version: version.into(), description: about.into(), text: text(file), providers: all(providers), consumers: all(consumers), created: THEN - 80 * DAY, updated: THEN - 6 * DAY,
+        ..Default::default()
+    };
+    let orders = Contract {
+        servers: vec![Address { url: "https://orders.example.com/v1".into(), description: "Live".into(), extra: Default::default() }, Address { url: "https://orders.staging.example.com/v1".into(), description: "Staging".into(), extra: Default::default() }],
+        ..contract("ExploreOrdersContract", "Orders", ContractKind::Openapi, "1.3", "orders-1.3.yaml", "Whoever wants to place an order goes through this.", &["Order service"], &["Storefront", "Catalogue service"])
+    };
+    let before = Contract { version: "1.2".into(), text: text("orders-1.2.yaml"), updated: THEN - 80 * DAY, ..orders.clone() };
+    let contracts = [
+        orders,
+        contract("ExploreStockContract", "Stock", ContractKind::Grpc, "1", "stock.proto", "", &["Stock service"], &["Order intake"]),
+        contract("ExploreGoodsContract", "Goods", ContractKind::Graphql, "", "catalogue.graphql", "The same for the store and for the people who set the range.", &["Catalogue service"], &["Storefront", "Range desk"]),
+        contract("ExploreEventsContract", "What happens to orders", ContractKind::Asyncapi, "2", "order-events.yaml", "", &["Order service"], &["Order intake"]),
+        contract("ExploreToolsContract", "Tools for shopping assistants", ContractKind::Mcp, "", "assistant-tools.json", "What an assistant of a customer can ask for. Nobody can order with it yet.", &["Catalogue service"], &[]),
+    ];
+    let schema = r#"{
+  "type": "object",
+  "required": ["number", "lines", "paidAt"],
+  "properties": {
+    "number": { "type": "string", "description": "The same as on the bill" },
+    "paidAt": { "type": "string", "format": "date-time" },
+    "lines": { "type": "array", "items": { "type": "object", "properties": { "article": { "type": "string" }, "many": { "type": "integer" } } } }
+  }
+}
+"#;
+    let channel = |id: &str, name: &str, broker, topic: &str, about: &str, object: Option<&str>, producers: &[&str], consumers: &[&str]| Channel {
+        id: id.into(), name: name.into(), broker, topic: topic.into(), description: about.into(), object: object.map(of), producers: all(producers), consumers: all(consumers), created: THEN - 70 * DAY, updated: THEN - 20 * DAY, ..Default::default()
+    };
+    let channels = [
+        Channel { format: MessageFormat::JsonSchema, schema: schema.into(), ..channel("ExplorePaidChannel", "Paid orders", Broker::Kafka, "store.orders.paid.v2", "Kept for two weeks, in the order they were paid in.", Some("Order events"), &["Order service"], &["Order intake", "Recommendations"]) },
+        channel("ExplorePricesChannel", "Changed prices", Broker::Redis, "goods:prices", "Only the article number. Whoever needs the price asks for it.", None, &["Catalogue service"], &["Order service", "Recommendations"]),
+    ];
+    let mut document = |id: &str, title: &str, text: String, objects: &[&str], diagrams: Vec<Id>, files: &[(&str, &str)]| {
+        let mut attachments = std::collections::BTreeMap::new();
+        for (key, name) in files {
+            let b = part(name);
+            attachments.insert(key.to_string(), Attachment { name: name.to_string(), size: b.len() as u64, extra: Default::default() });
+            let mut f = FileData::from_bytes(documents::type_of(name, &b), &b);
+            (f.id, f.created) = (key.to_string(), THEN - 12 * DAY);
+            p.files.insert(key.to_string(), Arc::new(f));
+        }
+        Document { id: id.into(), title: title.into(), text, objects: all(objects), diagrams, attachments, created: THEN - 12 * DAY, updated: THEN - 5 * DAY, ..Default::default() }
+    };
+    let name = |kind, id: &str, name: &str| mentions::written(name, kind, id);
+    let object = |n: &str| name(Kind::Object, &of(n), n);
+    let packing = format!(
+        "A paid order comes to the {} by way of {}. The {} holds the goods then, and sends a pick list to the {}.\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n\
+1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the {} doesn't know that it's gone.\n3. Print the label once the box is closed.\n\n\
+Why the warehouse is never called by the store: {}.",
+        object("Warehouse system"), name(Kind::Channel, "ExplorePaidChannel", "Paid orders"), object("Order intake"), object("Picking app"), object("Stock service"), name(Kind::Decision, &decision, "Tell of orders by events")
+    );
+    let label = format!(
+        "The {} has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the {} didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\n\
+If a box has to go now, write the address by hand and set the order to sent. {} has the steps before this one.",
+        object("Label printer"), object("Parcel carrier"), name(Kind::Document, "ExplorePackingDocument", "How an order is packed")
+    );
+    let change = format!(
+        "Whoever uses {} has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe {} does all of this already. The page of the contract lists everything that changed.",
+        name(Kind::Contract, "ExploreOrdersContract", "Orders"), object("Storefront")
+    );
+    let documents = [
+        document("ExplorePackingDocument", "How an order is packed", packing, &["Warehouse system", "Picking app"], vec![diagram("Inside the warehouse")], &[("ExploreShelvesPicture", "shelves.png"), ("ExploreShelvesTable", "shelves.csv")]),
+        document("ExploreLabelDocument", "When a label doesn't print", label, &["Label printer", "Parcel carrier"], vec![], &[]),
+        document("ExploreChangeDocument", "Moving to orders 1.3", change, &["Order service", "Storefront"], vec![diagram("Inside the store")], &[]),
+    ];
+    let put = |m: &mut Model, contracts: &[Contract]| {
+        for r in contracts.iter().map(|c| Record::Contract(Arc::new(c.clone()))).chain(channels.iter().map(|c| Record::Channel(Arc::new(c.clone())))).chain(documents.iter().map(|d| Record::Document(Arc::new(d.clone())))) {
+            let id = r.id().to_string();
+            assert!(m.set(r.kind(), &id, Some(r)));
+        }
+    };
+    put(&mut p.model, &contracts);
+    for d in &mut p.drafts {
+        put(Arc::make_mut(&mut d.base), &contracts);
+        put(&mut d.model, &contracts);
+    }
+    let sale = p.versions.iter_mut().max_by_key(|v| v.time).unwrap();
+    let _ = Arc::make_mut(&mut sale.model).set(Kind::Contract, &before.id.clone(), Some(Record::Contract(Arc::new(before))));
+}
 
 fn made() -> Project {
     let store = TEMPLATES.iter().find(|t| t.key == "commerce").unwrap().project();
@@ -225,6 +357,7 @@ fn made() -> Project {
     go(8, "Ann", change("Decide about technologies", verdicts));
     // so that there's something that nobody owns
     go(8, "Ben", change("The warehouse system waits for an owner", vec![patch(Kind::Object, &i.of("warehouse"), json!({ "teams": [] }))]));
+    go(8, "Ann", change("Say where it is in the code, and what's to be so", coded(&m)));
     let why = "Customers asked for them before every holiday. A partner makes the codes, so we don't have to keep money for others.";
     go(5, "Ben", Deed::NewDraft { id: Some(i.of("proposal")), name: "Gift cards".into(), description: why.into() });
     let commands = vec![
@@ -249,7 +382,110 @@ fn made() -> Project {
     for d in &mut p.drafts {
         (d.created, d.updated) = (first(&d.id), *when.last().unwrap());
     }
+    written(&mut p);
+    p.releases = releases(&p.model);
+    p.memories = memories(&p.model);
     p
+}
+
+/// What was brought where in the four months until the last change: first to where it's tried, and a day or so later to customers. None is after that change, as
+/// it's what the example is moved to today by.
+fn releases(m: &Model) -> Vec<Release> {
+    const HOUR: i64 = DAY / 24;
+    let named = |n: &str| m.objects.values().find(|o| o.name == n && o.kind != ObjectKind::Instance).map(|o| Named::of(o.id.clone(), o.name.clone())).unwrap_or_else(|| panic!("no {n}"));
+    let place = |n: &str| m.environments.values().find(|e| e.name == n).map(|e| Named::of(e.id.clone(), e.name.clone())).unwrap_or_else(|| panic!("no {n}"));
+    let (staging, live) = (place("Staging"), place("Live"));
+    // what, which versions, how many days there are between two and until the last one, and how many hours it takes until it's tried and until it's live
+    let lines = [
+        ("Storefront", "4.", 12, 13, 6, 1, 4, 22), ("Order service", "2.", 31, 7, 11, 5, 7, 40), ("Catalogue service", "3.", 5, 9, 13, 9, 9, 66),
+        ("Picking app", "1.", 8, 5, 21, 12, 20, 96), ("Stock service", "1.", 20, 6, 17, 3, 11, 48), ("Range desk", "0.", 9, 4, 25, 15, 6, 30),
+    ];
+    // such as they look, and of nothing that there is
+    let hash = |t: i64| [3u64, 5, 7].map(|k| format!("{:016x}", (t as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(k as u32 * 9).wrapping_mul(k * 0x0100_0000_01b3))).concat()[..40].to_string();
+    let mut out = vec![];
+    for (what, major, first, many, apart, left, tried, waits) in lines {
+        for n in 0..many {
+            // working hours, and not the same each time
+            let time = THEN - 4 * DAY - (left + apart * (many - 1 - n)) * DAY - ((n * 5 + first) % 7) * HOUR - 2 * HOUR;
+            let commit = time - (waits + (n * 13) % 29) * HOUR;
+            let version = format!("{major}{}.0", first + n);
+            let one = |environment: &Named, time: i64, status: ReleaseStatus| Release {
+                id: String::new(), version: version.clone(), objects: vec![named(what)], environment: environment.clone(), status, time, author: if n % 3 == 1 { "Ben" } else { "Ann" }.into(), commit: hash(time),
+                committed: Some(commit), created: time, updated: time, ..Default::default()
+            };
+            out.push(one(&staging, commit + tried * HOUR, ReleaseStatus::Live));
+            // some are only told by whoever remembers, and then nobody knows the commit
+            let r = one(&live, time, ReleaseStatus::Live);
+            match (what, n) {
+                ("Storefront", 4) => {
+                    out.push(Release { status: ReleaseStatus::Failed, notes: "The pages came up without pictures.".into(), ..r.clone() });
+                    out.push(Release { version: format!("{major}{}.1", first + n), time: time + 3 * HOUR, updated: time + 3 * HOUR, created: time + 3 * HOUR, committed: Some(time + 2 * HOUR), notes: "Pictures are found again.".into(), ..r });
+                }
+                ("Order service", 3) => out.push(Release { status: ReleaseStatus::TakenBack, back: Some(time + 50 * HOUR / 60), updated: time + 50 * HOUR / 60, notes: "Orders with two addresses were refused.".into(), ..r }),
+                ("Picking app", 2) => out.push(Release { status: ReleaseStatus::Failed, notes: "Half of the handhelds didn't start it.".into(), ..r }),
+                ("Range desk", _) => out.push(Release { commit: String::new(), committed: None, ..r }),
+                // the last one is still being looked at
+                ("Storefront", 12) => {}
+                _ => out.push(r),
+            }
+        }
+    }
+    let last = THEN - 4 * DAY;
+    let r = Release { version: "3.14.0".into(), objects: vec![named("Catalogue service"), named("Goods index")], environment: live.clone(), status: ReleaseStatus::UnderWay, time: last - HOUR, author: "Ann".into(), created: last - HOUR, updated: last - HOUR, notes: "Goods are found by what they're made of too.\n\nThe index is built anew, which takes until the evening.".into(), ..Default::default() };
+    out.push(r);
+    out.sort_by_key(|r| r.time);
+    for (i, r) in out.iter_mut().enumerate() {
+        r.id = format!("ExploreRelease{i:04}Store");
+    }
+    out
+}
+
+/// What people and agents noted. One was replaced by a newer one, what one is about changed since, and some name things that aren't there yet.
+fn memories(m: &Model) -> Vec<Memory> {
+    use MemoryKind::*;
+    let g = Graph::new(m);
+    let now = Now::new(m, &g);
+    let seen = |n: &str| now.seen(&m.objects.values().filter(|o| o.name == n && o.kind != ObjectKind::Instance).min_by_key(|o| m.above(&o.id).len()).unwrap_or_else(|| panic!("no {n}")).id).unwrap();
+    // what, days before the last change, who, whether that's a program, the title, more, and what it's about
+    type One<'a> = (&'a str, MemoryKind, i64, &'a str, bool, &'a str, &'a str, &'a [&'a str]);
+    let all: [One; 19] = [
+        ("TwicePaid", Pitfall, 9, "Ben", false, "A payment that timed out may still have gone through", "Ask the payment provider with the number of the order before you try again. Without that a customer pays twice.\n\nThe provider keeps the number for **24 hours**. See [[Tell of orders by events]].", &["Payment client", "Payment provider"]),
+        ("OutboxOrder", Pitfall, 21, "Coding agent", true, "Events of one order have to stay in their order", "The [[Outbox]] sends them one after the other for each order. Sending several at once makes the [[Warehouse system]] pack what was taken back.", &["Outbox", "Order events"]),
+        ("PriceRounding", Pitfall, 33, "Ann", false, "Prices are rounded once, at the end", "Rounding each line gives another sum than the receipt. All of it is in [[PriceCheck]].", &["Price check"]),
+        ("PickingOffline", Pitfall, 48, "Ben", false, "The handhelds lose the network between the racks", "Whatever the app does has to work for ten minutes without it, and be sent later.", &["Picking app"]),
+        ("LabelQueue", Pitfall, 70, "Ann", false, "The label printer forgets what waits when it's turned off", "Labels have to be asked for again then. There's a page for that: [[When a label doesn't print]].", &["Label printer"]),
+        ("GoodsIndexRebuild", Pitfall, 15, "Coding agent", true, "Building the goods index anew takes 40 minutes", "Until it's done, goods are missing in the search. Build it beside the old one and change over at the end.", &["Goods index", "Catalogue service"]),
+        ("MigrationsTwoSteps", Convention, 12, "Ann", false, "A column is only dropped one release after nobody uses it", "So that the version before can still be brought back. It's written down in [[How we change databases]].", &["Order database", "Catalogue database"]),
+        ("ErrorsForPeople", Convention, 40, "Ben", false, "Errors that customers see say what they can do", "Never what went wrong inside. The texts are in the storefront and not in the services.", &["Storefront"]),
+        ("TestsWithContainers", Convention, 26, "Coding agent", true, "Tests use a real database in a container", "Made up ones hid two mistakes in how dates are kept.", &["Order service", "Catalogue service"]),
+        ("NamesOfEvents", Convention, 55, "Ann", false, "Events are called by what happened, in the past", "`order.paid` and not `pay-order`. What's in them is in [[What happens to orders]].", &["Order events"]),
+        ("FlagsGoAway", Convention, 62, "Ben", false, "Switches for something new are gone after two releases", "Who adds one writes down when it goes. The list is in [[Switches that are on]].", &[]),
+        ("WhoToAsk", Note, 18, "Ann", false, "The warehouse is asked before its systems are changed in December", "Nothing is brought there between the first Advent and the sixth of January.", &["Warehouse system"]),
+        ("StockIsLate", Note, 30, "Ann", false, "How much there is of something is up to a minute late", "The storefront shows *few left* from five on for that.", &["Stock service", "Storefront"]),
+        ("OldRangeDesk", Note, 90, "Ben", false, "The range desk runs beside what came before it", "Until all range managers use it. See [[Turning off the old range tool]].", &["Range desk"]),
+        ("CarrierLimits", Note, 44, "Coding agent", true, "The parcel carrier takes 600 parcels in one call", "More are refused as a whole.", &["Parcel carrier"]),
+        ("CarrierLimitsOld", Note, 120, "Ben", false, "The parcel carrier takes 200 parcels in one call", "More are refused as a whole.", &["Parcel carrier"]),
+        ("GoodsHoldTime", Note, 8, "Coding agent", true, "Goods are held for 15 minutes while somebody pays", "After that they're for others again, and the payment has to begin anew.", &["Goods hold", "Checkout"]),
+        ("RecommendationsSoon", Note, 25, "Ann", false, "Recommendations only get what was bought, and no names", "That was agreed on with those who look after data protection.", &["Recommendations"]),
+        ("WhereLogsAre", Note, 35, "Ben", false, "Logs are kept for 30 days and have the number of the order in them", "", &[]),
+    ];
+    let last = THEN - 4 * DAY;
+    all.iter().map(|(id, kind, days, author, program, title, text, about)| {
+        let time = last - days * DAY;
+        let mut r = Memory {
+            id: format!("ExploreMemory{id}"), kind: *kind, title: title.to_string(), text: text.to_string(), about: about.iter().map(|n| seen(n)).collect(), author: author.to_string(), program: *program, created: time, updated: time, confirmed: time,
+            confirmed_by: author.to_string(), ..Default::default()
+        };
+        match *id {
+            "CarrierLimitsOld" => r.replaced_by = Some("ExploreMemoryCarrierLimits".into()),
+            // said again by others since
+            "TwicePaid" => (r.created, r.times, r.confirmed_by) = (time - 80 * DAY, 3, "Coding agent".into()),
+            // what it's connected with was something else then
+            "StockIsLate" | "RecommendationsSoon" => r.about[0].print = { let p: Vec<&str> = r.about[0].print.split('.').collect(); format!("{}.0a1b2c3d.{}", p[0], p[2]) },
+            _ => {}
+        }
+        r
+    }).collect()
 }
 
 /// All that can be referred to, by a name that stays when ids are renewed: what it's called, and where it is.
@@ -283,13 +519,33 @@ fn ids(p: &Project) -> HashSet<Id> {
 #[test]
 fn it_has_something_of_everything() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/architecture/templates/explore.excalipanel");
-    if std::env::var_os("EXCALIPANEL_GOLDEN").is_some() {
-        std::fs::write(&file, made().to_file() + "\n").unwrap();
+    // with `releases` or `memories` only these are made anew, and all else stays what it was called
+    match std::env::var("EXCALIPANEL_GOLDEN").as_deref() {
+        Ok("releases") => {
+            let mut p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            p.releases = releases(&p.model);
+            std::fs::write(&file, p.to_file() + "\n").unwrap();
+        }
+        Ok("memories") => {
+            let mut p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            p.memories = memories(&p.model);
+            std::fs::write(&file, p.to_file() + "\n").unwrap();
+        }
+        Ok(_) => std::fs::write(&file, made().to_file() + "\n").unwrap(),
+        Err(_) => {}
+    }
+    // only these anew, with all else as it is
+    if std::env::var_os("EXCALIPANEL_GOLDEN_WRITTEN").is_some() {
+        let mut p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        written(&mut p);
+        std::fs::write(&file, p.to_file() + "\n").unwrap();
     }
     let p = Project::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert!(p.model.problems().is_empty() && p.dangling().is_empty(), "{:?} {:?}", p.model.problems(), p.dangling());
     assert_eq!([p.versions.len(), p.drafts.len(), p.model.decisions.len(), p.model.flows.len(), p.model.diagrams.len()], [2, 1, 2, 2, 8]);
     assert_eq!(p.model.environments.len(), 2);
+    assert_eq!([p.model.contracts.len(), p.model.channels.len(), p.model.documents.len(), p.files.len()], [5, 2, 3, 2]);
+    assert!(p.model.contracts.values().all(|c| c.outline().is_ok_and(|o| o.notes.is_empty())) && mentions::lost(&p.model).is_empty());
     for l in [Level::Landscape, Level::Context, Level::App, Level::Component, Level::Code, Level::Deployment] {
         assert!(p.model.diagrams.values().any(|d| d.level == l && !d.placements.is_empty()), "{l:?}");
     }
@@ -301,9 +557,24 @@ fn it_has_something_of_everything() {
     let found: Vec<_> = findings::findings(&p.model, &g, None).iter().map(|f| (f.rule, f.severity)).collect();
     assert_eq!(found, [(findings::Rule::Ring, findings::Severity::High), (findings::Rule::StillNeeded, findings::Severity::Medium)]);
     assert_eq!(p.model.technologies.values().filter(|t| t.verdict.is_some()).count(), 6);
+    let o = rules::check_model(&p.model, &g, &Default::default());
+    assert_eq!((o.open().count(), o.breaches.len(), p.model.landscape.rules.len()), (3, 4, 6), "{:?}", o.breaches);
+    assert_eq!((p.model.landscape.code.repositories.len(), p.model.landscape.code.days.len()), (2, 5));
+    assert_eq!(p.model.objects.values().filter(|o| !o.places.is_empty()).count(), 20);
     assert!(p.model.connections.values().filter_map(|c| c.relation).collect::<std::collections::BTreeSet<_>>().len() > 5);
     let owned = ownership::map(&p.model, None, false);
     assert!(owned.between.len() >= 3 && owned.teams.iter().any(|t| t.team.is_none()));
+    // for the page about releases there's one of each state but planned, and something to say for all four numbers
+    let about = delivery::About { environment: delivery::main_environment(&p.model).unwrap(), objects: None, until: THEN - 4 * DAY, weeks: 13 };
+    let n = delivery::numbers(&p.model, &p.releases, &about);
+    assert!(n.often().is_ok() && n.lead().is_ok() && n.wrong().is_ok_and(|w| w > 0.0 && w < 0.2) && n.mended().is_ok(), "{n:?}");
+    assert!(p.releases.iter().all(|r| delivery::trouble(r, THEN - 4 * DAY).is_none()));
+    // and for those of memories: each kind, one that was replaced, some to look at, and names that lead nowhere yet
+    let (now, l) = (Now::new(&p.model, &g), &p.memories);
+    assert!(l.iter().all(|r| memory::trouble(r).is_none()) && MemoryKind::ALL.iter().all(|k| l.iter().filter(|r| r.kind == *k).count() > 4));
+    assert_eq!((l.iter().filter(|r| r.replaced_by.is_some()).count(), l.iter().filter(|r| now.look(r, THEN).is_needed()).count()), (1, 2), "made anew with EXCALIPANEL_GOLDEN=memories after the model was changed");
+    let map = memory::map(&p.model, l, &(0..l.len()).collect::<Vec<_>>(), &memory::Names::new(&p.model, l));
+    assert_eq!(map.nowhere.iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), ["How we change databases", "Switches that are on", "Turning off the old range tool"]);
     assert!(p.journal.len() >= 6 && p.versions.iter().all(|v| !v.notes.is_empty()));
 }
 
@@ -324,6 +595,8 @@ fn each_is_ones_own_and_of_today() {
         let made = chrono::NaiveDate::parse_from_str(one.date.as_ref().unwrap(), "%Y-%m-%d").unwrap();
         let today = chrono::DateTime::from_timestamp_millis(now_ms()).unwrap().date_naive();
         assert!((19..=21).contains(&(today - made).num_days()), "{made}");
+        let kept = chrono::NaiveDate::parse_from_str(p.model.landscape.code.days.keys().last().unwrap(), "%Y-%m-%d").unwrap();
+        assert!((3..=8).contains(&(today - kept).num_days()), "{kept}");
     }
     // the same but for that: what's in it is what's in the file
     assert_eq!(named(&a.model).iter().map(|n| &n.0).collect::<HashSet<_>>(), named(&file.model).iter().map(|n| &n.0).collect::<HashSet<_>>());

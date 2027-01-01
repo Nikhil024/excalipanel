@@ -14,6 +14,11 @@ pub enum Target {
     Step { flow: Id, step: Id },
     Decision(Id),
     Environment(Id),
+    Contract(Id),
+    Channel(Id),
+    Document(Id),
+    /// It's beside the model, so only whoever has those finds them. See `memory::search`.
+    Memory(Id),
     /// A diagram of a draft. What's in drafts has the same ids as in the project itself.
     Draft { draft: Id, diagram: Id },
 }
@@ -49,7 +54,12 @@ pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram
         let plain = plain_name(&name);
         let whole = format!("{plain} {}", plain_name(&place));
         // what kind of a connection it is counts as its own
-        let kind = if let Target::Connection(c) = &target { m.connections[c].relation.map(|r| plain_name(r.name())).unwrap_or_default() } else { String::new() };
+        let kind = match &target {
+            Target::Connection(c) => m.connections[c].relation.map(|r| plain_name(r.name())).unwrap_or_default(),
+            // it can be called something else than its topic is
+            Target::Channel(c) => plain_name(&m.channels[c].topic),
+            _ => String::new(),
+        };
         // something of its own name has to fit, or all that's in a system would be found by the name of that
         if !words.iter().all(|w| whole.contains(w)) || !words.iter().any(|w| plain.contains(w) || kind.contains(w)) {
             return;
@@ -100,6 +110,16 @@ pub fn search(p: &Project, m: &Model, g: &Graph, text: &str, on: Option<&Diagram
         for x in m.decisions.values() {
             add(4, Target::Decision(x.id.clone()), x.title.clone(), format!("{}. {}", x.number, x.summary));
         }
+        let names = |l: &[Id]| l.iter().take(6).map(|o| m.name_of(Kind::Object, o)).collect::<Vec<_>>().join(", ");
+        for c in m.contracts.values() {
+            add(4, Target::Contract(c.id.clone()), c.name.clone(), [c.kind.name().to_string(), c.version.clone(), names(&c.providers)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "));
+        }
+        for c in m.channels.values() {
+            add(4, Target::Channel(c.id.clone()), c.name.clone(), [c.broker.name(), &c.topic].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "));
+        }
+        for d in m.documents.values() {
+            add(4, Target::Document(d.id.clone()), d.title.clone(), names(&d.objects));
+        }
         // those that are closed are only found on their page
         for x in p.drafts.iter().filter(|d| d.status == super::DraftStatus::InProgress) {
             // those that are the same as in the project are found there
@@ -125,6 +145,11 @@ impl Hit {
             Target::Diagram(id) | Target::Draft { diagram: id, .. } => (Kind::Diagram, id),
             Target::Decision(id) => (Kind::Decision, id),
             Target::Environment(id) => (Kind::Environment, id),
+            Target::Contract(id) => (Kind::Contract, id),
+            Target::Channel(id) => (Kind::Channel, id),
+            Target::Document(id) => (Kind::Document, id),
+            // it's no record, and about all of it at the least
+            Target::Memory(id) => (Kind::Landscape, id),
             Target::Flow(id) | Target::Step { flow: id, .. } => (Kind::Flow, id),
         }
     }

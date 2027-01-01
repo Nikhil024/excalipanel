@@ -150,6 +150,9 @@ fn unknown(r: &Record) -> &Map<String, Value> {
         Record::Team(r) => &r.extra,
         Record::Decision(r) => &r.extra,
         Record::Environment(r) => &r.extra,
+        Record::Contract(r) => &r.extra,
+        Record::Channel(r) => &r.extra,
+        Record::Document(r) => &r.extra,
     }
 }
 
@@ -215,6 +218,9 @@ impl Tx {
             Record::Diagram(r) => stamp!(r, Diagram),
             Record::Flow(r) => stamp!(r, Flow),
             Record::Environment(r) => stamp!(r, Environment),
+            Record::Contract(r) => stamp!(r, Contract),
+            Record::Channel(r) => stamp!(r, Channel),
+            Record::Document(r) => stamp!(r, Document),
             Record::Decision(mut r) => {
                 // every status it gets is kept, with who gave it
                 if r.transitions.last().is_none_or(|t| t.status != r.status) {
@@ -423,6 +429,9 @@ impl Tx {
         let all = all.chain(m.technologies.values().cloned().map(Record::Technology));
         let all = all.chain(m.teams.values().cloned().map(Record::Team));
         let all = all.chain(m.environments.values().cloned().map(Record::Environment));
+        let all = all.chain(m.contracts.values().cloned().map(Record::Contract));
+        let all = all.chain(m.channels.values().cloned().map(Record::Channel));
+        let all = all.chain(m.documents.values().cloned().map(Record::Document));
         all.chain(m.decisions.values().cloned().map(Record::Decision))
     }
 
@@ -524,6 +533,36 @@ impl Tx {
                 n.group = n.group.filter(|g| stays(Kind::DiagramGroup, g));
                 out.push(Record::Diagram(Arc::new(n)));
             }
+        }
+        for c in m.contracts.values().filter(|c| stays(Kind::Contract, &c.id)) {
+            let mut n = (**c).clone();
+            [&mut n.providers, &mut n.consumers].into_iter().for_each(|l| l.retain(|o| stays(Kind::Object, o)));
+            if n != **c {
+                out.push(Record::Contract(Arc::new(n)));
+            }
+        }
+        for c in m.channels.values().filter(|c| stays(Kind::Channel, &c.id)) {
+            let mut n = (**c).clone();
+            [&mut n.producers, &mut n.consumers].into_iter().for_each(|l| l.retain(|o| stays(Kind::Object, o)));
+            n.object = n.object.filter(|o| stays(Kind::Object, o));
+            if n != **c {
+                out.push(Record::Channel(Arc::new(n)));
+            }
+        }
+        for d in m.documents.values().filter(|d| stays(Kind::Document, &d.id)) {
+            let mut n = (**d).clone();
+            n.tags.retain(|t| stays(Kind::Tag, t));
+            n.objects.retain(|o| stays(Kind::Object, o));
+            n.diagrams.retain(|x| stays(Kind::Diagram, x));
+            n.decisions.retain(|x| stays(Kind::Decision, x));
+            if n != **d {
+                out.push(Record::Document(Arc::new(n)));
+            }
+        }
+        for e in m.environments.values().filter(|e| stays(Kind::Environment, &e.id) && e.ties.values().any(|t| t.of.as_ref().is_some_and(|o| is(Kind::Object, o)))) {
+            let mut n = (**e).clone();
+            n.ties.retain(|_, t| t.of.as_ref().is_none_or(|o| stays(Kind::Object, o)));
+            out.push(Record::Environment(Arc::new(n)));
         }
         for r in out {
             let (kind, id) = (r.kind(), r.id().to_string());

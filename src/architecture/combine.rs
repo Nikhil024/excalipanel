@@ -54,6 +54,8 @@ fn forget_unknown(r: &mut Record) {
             links(&mut d.links);
             d.transitions.iter_mut().for_each(|t| t.extra.clear());
         }
+        Record::Contract(c) if !c.servers.is_empty() => Arc::make_mut(c).servers.iter_mut().for_each(|a| a.extra.clear()),
+        Record::Document(d) if !d.attachments.is_empty() => Arc::make_mut(d).attachments.values_mut().for_each(|a| a.extra.clear()),
         Record::Diagram(d) => {
             let d = Arc::make_mut(d);
             places(&mut d.placements);
@@ -117,6 +119,7 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
     }
     all!(TagGroup tag_groups, Tag tags, Technology technologies, Team teams, Domain domains, Environment environments, Object objects, Connection connections);
     all!(DiagramGroup diagram_groups, Diagram diagrams, Flow flows, Decision decisions);
+    all!(Contract contracts, Channel channels, Document documents);
     for d in source.diagrams.values() {
         let inside = d.placements.values().filter_map(|p| p.inside.as_ref());
         let folded = inside.flat_map(|i| i.placements.keys().chain(i.edges.keys()));
@@ -124,12 +127,18 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
             ids.entry(id.clone()).or_insert_with(&mut *new_id);
         }
     }
+    let (repositories, more) = repositories_for(target, source);
     let mut taken: BTreeSet<String> = target.domains.values().map(|d| plain_name(&d.name)).collect();
     let order = target.domains.values().map(|d| d.order + 1.0).fold(0.0, f64::max);
     let mut commands = vec![];
     for r in records {
         let mut r = r;
         remap(&mut r, &ids);
+        if let Record::Object(o) = &mut r
+            && !o.places.is_empty()
+        {
+            Arc::make_mut(o).places.iter_mut().for_each(|p| if let Some(n) = repositories.get(&p.repository) { p.repository = n.clone() });
+        }
         if let Record::Decision(d) = &mut r {
             // they go on counting where the others are
             let before = source.decisions.values().filter(|s| (s.number, &s.id) < (d.number, &d.id) && ids.get(&s.id) != Some(&d.id)).count() as u32;
@@ -153,14 +162,34 @@ pub fn copied_into(target: &Model, source: &Model, new_id: &mut dyn FnMut() -> I
         }
         commands.push(Command::Put { record: r });
     }
+    commands.extend(more);
     ids.remove(&source.landscape.id);
     (commands, ids)
 }
 
-/// The images that a model shows, whether they're there or not.
+/// Which of its repositories another landscape has already, and what adds the others that something in there is in.
+fn repositories_for(target: &Model, source: &Model) -> (HashMap<Id, Id>, Option<Command>) {
+    let (mut same, mut more) = (HashMap::new(), Map::new());
+    let used: BTreeSet<&Id> = source.objects.values().flat_map(|o| &o.places).map(|p| &p.repository).collect();
+    for (id, r) in used.into_iter().filter_map(|id| Some((id, source.landscape.code.repositories.get(id)?))) {
+        let there = super::code::repository_named(target, if r.url.is_empty() { &r.name } else { &r.url });
+        match there {
+            Some(t) => drop(same.insert(id.clone(), t)),
+            None => drop(more.insert(id.clone(), serde_json::to_value(r).unwrap_or_default())),
+        }
+    }
+    // one that has no id yet gets them along with all else that's of it
+    let add = !more.is_empty() && !target.landscape.id.is_empty();
+    let fields = || Map::from_iter([("code".to_string(), serde_json::json!({ "repositories": more }))]);
+    let command = add.then(|| Command::Patch { kind: super::Kind::Landscape, id: target.landscape.id.clone(), fields: fields() });
+    (same, command)
+}
+
+/// The images that a model shows and the files that are attached in it, whether they're there or not.
 pub fn images_of(m: &Model) -> Vec<Id> {
     let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());
-    drawn.chain(m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone())).collect()
+    let icons = m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone());
+    drawn.chain(icons).chain(m.documents.values().flat_map(|d| d.attachments.keys().cloned())).collect()
 }
 
 /// What's left of a project that's to be shown to others, and what was changed for that.
@@ -174,6 +203,8 @@ pub struct Prepared {
     pub unlocked: usize,
     pub versions: usize,
     pub drafts: usize,
+    pub releases: usize,
+    pub memories: usize,
 }
 
 /// Gets a project ready for a server. Its history stays here, with who did what, and so do paths, mail addresses and keys.
@@ -183,6 +214,8 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
     let mut told = Prepared::default();
     let made = |m: &Model, told: &mut Prepared| -> Result<(Model, usize, usize), super::Error> {
         let mut m = clean(m, &mut told.cleaned)?;
+        // where it was on this computer means nothing there
+        m.contracts.values_mut().filter(|c| !c.file.is_empty()).for_each(|c| Arc::make_mut(c).file.clear());
         // who decided something is history as well
         for d in m.decisions.values_mut().filter(|d| !d.author.is_empty() || d.transitions.iter().any(|t| !t.author.is_empty())) {
             let d = Arc::make_mut(d);
@@ -190,6 +223,10 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
             d.transitions.iter_mut().for_each(|t| t.author.clear());
         }
         let same: std::collections::HashMap<Id, &super::Team> = m.teams.values().filter_map(|t| Some((t.id.clone(), teams.iter().find(|x| plain_name(&x.name) == plain_name(&t.name))?))).collect();
+        if !m.landscape.rules.is_empty() {
+            let ids = same.iter().map(|(old, new)| (old.clone(), new.id.clone())).collect();
+            Arc::make_mut(&mut m.landscape).rules.values_mut().for_each(|r| r.remap(&ids));
+        }
         for (old, new) in &same {
             m.teams.remove(old);
             m.teams.insert(new.id.clone(), Arc::new((*new).clone()));
@@ -232,10 +269,29 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
         drafts.push(super::Draft { base, model, author: String::new(), contributors: vec![], name, description, extra: Default::default(), ..d.clone() });
     }
     (told.teams, told.unlocked, told.versions, told.drafts) = (same, unlocked, versions.len(), drafts.len());
+    let mut releases = vec![];
+    for r in p.releases.iter().filter(|_| with_past) {
+        let (notes, url, version) = (text(&r.notes, &mut told), text(&r.url, &mut told), text(&r.version, &mut told));
+        releases.push(super::delivery::Release { notes, url: if url == r.url { url } else { String::new() }, version, author: String::new(), extra: Default::default(), ..r.clone() });
+    }
+    told.releases = releases.len();
+    let mut memories = vec![];
+    let graphs = (!p.memories.is_empty()).then(|| (super::Graph::new(&p.model), super::Graph::new(&model)));
+    let now = graphs.as_ref().map(|(a, b)| (super::memory::Now::new(&p.model, a), super::memory::Now::new(&model, b)));
+    for r in p.memories.iter().filter(|_| with_past) {
+        // what was left out of what they're about isn't a change of that
+        let about = r.about.iter().map(|s| now.as_ref().filter(|n| n.0.since(s).is_empty() && !s.print.is_empty()).and_then(|n| n.1.seen(&s.id)).unwrap_or_else(|| super::memory::Seen { name: super::redacted(&s.name), extra: Default::default(), ..s.clone() })).collect();
+        let (title, body) = (text(&r.title, &mut told), text(&r.text, &mut told));
+        memories.push(super::memory::Memory { title, text: body, about, author: String::new(), confirmed_by: String::new(), session: None, extra: Default::default(), ..r.clone() });
+        // a server takes none that can't be, and so none is counted
+        memories.pop_if(|r| super::memory::trouble(r).is_some());
+    }
+    told.memories = memories.len();
+    let (looks, dashboards) = (p.looks.iter().map(|l| super::runs::Look { extra: Default::default(), ..l.clone() }).collect(), p.dashboards.iter().map(|d| super::dashboards::Dashboard { extra: Default::default(), ..d.clone() }).collect());
     let models = std::iter::once(&model).chain(versions.iter().map(|v| &*v.model)).chain(drafts.iter().flat_map(|d| [&*d.base, &d.model]));
     let mut files = Files::default();
     models.for_each(|m| files.extend(files_of(m, &p.files)));
-    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, extra: Default::default() };
+    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, releases, memories, looks, dashboards, extra: Default::default() };
     Ok((out, told))
 }
 
@@ -258,17 +314,17 @@ fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
             _ => {}
         }
     }
-    fn walk(v: &mut serde_json::Value, known: &HashSet<String>, count: &mut usize) {
+    fn walk(v: &mut serde_json::Value, known: &HashSet<String>, count: &mut usize, of: &dyn Fn(&str) -> String) {
         match v {
             serde_json::Value::String(s) if !known.contains(s) => {
-                let c = super::redacted(s);
+                let c = of(s);
                 if c != *s {
                     *count += 1;
                     *s = c;
                 }
             }
-            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, known, count)),
-            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, known, count)),
+            serde_json::Value::Array(l) => l.iter_mut().for_each(|v| walk(v, known, count, of)),
+            serde_json::Value::Object(o) => o.iter_mut().for_each(|(_, v)| walk(v, known, count, of)),
             _ => {}
         }
     }
@@ -276,7 +332,20 @@ fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
     let mut v = serde_json::to_value(m).expect("a model is plain data");
     let mut known = HashSet::new();
     ids(&v, &mut known);
-    walk(&mut v, &known, count);
+    // what's written in a language of its own has paths that aren't of this computer
+    let mut source = vec![];
+    for (list, fields) in [("contracts", &["text"][..]), ("channels", &["schema", "topic"])] {
+        for (id, r) in v.get_mut(list).and_then(|l| l.as_object_mut()).into_iter().flatten() {
+            for f in fields {
+                if let Some(mut x) = r.as_object_mut().and_then(|r| r.remove(*f)) {
+                    walk(&mut x, &known, count, &super::redacted_source);
+                    source.push((list, id.clone(), *f, x));
+                }
+            }
+        }
+    }
+    walk(&mut v, &known, count, &super::redacted);
+    source.into_iter().for_each(|(list, id, f, x)| v[list][&id][f] = x);
     if *count == before {
         return Ok(m.clone());
     }
@@ -285,11 +354,9 @@ fn clean(m: &Model, count: &mut usize) -> Result<Model, super::Error> {
     serde_json::from_value(v).map_err(e)
 }
 
-/// The images that a model shows, out of those there are.
+/// The same out of those there are.
 pub fn files_of(m: &Model, files: &Files) -> Files {
-    let drawn = m.diagrams.values().flat_map(|d| d.under.iter().chain(&d.drawing)).filter_map(|e| e.file_id.clone());
-    let icons = m.technologies.values().filter(|t| t.custom).map(|t| t.icon.clone());
-    drawn.chain(icons).filter_map(|id| Some((id.clone(), files.get(&id)?.clone()))).collect()
+    images_of(m).into_iter().filter_map(|id| Some((id.clone(), files.get(&id)?.clone()))).collect()
 }
 
 impl Project {
@@ -315,6 +382,8 @@ impl Project {
             description: l.description.clone(),
             words: l.words,
             checks: { let mut c = l.checks.clone(); c.remap(&ids); c },
+            code: l.code.clone(),
+            rules: { let mut r = l.rules.clone(); r.values_mut().for_each(|r| r.remap(&ids)); r },
             default_domain,
             created: time,
             updated: time,
@@ -323,7 +392,9 @@ impl Project {
         let model = Model { landscape: Arc::new(landscape), ..empty };
         let model = tried(&model, &commands, time).expect("the ids are new");
         let files = files_of(&model, &self.files);
-        Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, extra: Map::new() }
+        let own = new_id();
+        let dashboards = self.dashboards.iter().map(|d| super::dashboards::remapped(d, &ids, new_id)).collect();
+        Project { id: own, revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, releases: vec![], memories: vec![], looks: vec![], dashboards, extra: Map::new() }
     }
 
     /// The same along with its past, for an example that has one: with ids of its own everywhere, and as if its last change
@@ -348,7 +419,7 @@ impl Project {
 }
 
 /// The names of what's a time, in milliseconds.
-const TIMES: [&str; 3] = ["created", "updated", "time"];
+const TIMES: [&str; 6] = ["created", "updated", "time", "back", "committed", "confirmed"];
 
 /// Tells of everything that has a name in there.
 fn found<'a>(v: &'a Value, tell: &mut dyn FnMut(&'a str, &'a Value)) {
@@ -364,10 +435,12 @@ fn found<'a>(v: &'a Value, tell: &mut dyn FnMut(&'a str, &'a Value)) {
 
 /// Other ids wherever they stand, and all times later by so much.
 fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
+    let day = |d: &str| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().and_then(|d| d.checked_add_signed(chrono::TimeDelta::try_milliseconds(later)?)).map(|d| d.format("%Y-%m-%d").to_string());
     match v {
         Value::String(s) => {
-            if let Some(new) = ids.get(s) {
-                *s = new.clone();
+            match ids.get(s) {
+                Some(new) => *s = new.clone(),
+                None => super::mentions::remap(s, ids),
             }
         }
         Value::Array(l) => l.iter_mut().for_each(|v| renewed(v, ids, later)),
@@ -376,11 +449,12 @@ fn renewed(v: &mut Value, ids: &HashMap<String, Id>, later: i64) {
                 match (&*k, &v) {
                     (k, Value::Number(n)) if TIMES.contains(&k) => v = n.as_i64().filter(|t| *t > 0).map_or(0, |t| t + later).into(),
                     ("date", Value::String(d)) => {
-                        let moved = chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok().and_then(|d| d.checked_add_signed(chrono::TimeDelta::try_milliseconds(later)?));
-                        if let Some(d) = moved {
-                            v = d.format("%Y-%m-%d").to_string().into();
+                        if let Some(d) = day(d) {
+                            v = d.into();
                         }
                     }
+                    // numbers that are kept by the day
+                    ("days", Value::Object(l)) => v = Value::Object(l.iter().map(|(d, x)| (day(d).unwrap_or_else(|| d.clone()), x.clone())).collect()),
                     _ => renewed(&mut v, ids, later),
                 }
                 // some have an id after what it's about, such as `ring:…`

@@ -149,7 +149,10 @@ impl App {
             (a.technologies, a.teams, a.flow_index, a.paged) = (Default::default(), Default::default(), Default::default(), front);
             (a.history, a.drafts, a.decisions) = Default::default();
             (a.radar, a.ownership, a.findings, a.lights) = Default::default();
+            (a.contracts, a.channels, a.documents, a.memory) = Default::default();
+            a.at_work.chosen = None;
             a.pictures.borrow_mut().clear();
+            a.no_pictures.borrow_mut().clear();
         }
     }
 
@@ -164,6 +167,9 @@ impl App {
             Page::Teams => a.teams.table.chosen.one(),
             Page::Dependencies => a.dependencies.chosen.as_ref(),
             Page::Viewer => a.viewer.chosen(),
+            Page::Contracts => a.contracts.chosen.as_ref(),
+            Page::Channels => a.channels.table.chosen.one(),
+            Page::Documents => a.documents.chosen.as_ref(),
             _ => None,
         }
         .cloned()

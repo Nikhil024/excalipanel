@@ -139,7 +139,7 @@ pub fn move_diagram(m: &Model, diagram: &str, scope: &str, time: i64) -> Plan {
     Plan { commands, effects, blocked }
 }
 
-/// Puts other ids in place of those in the map, wherever a record refers to something. Texts that look the same stay.
+/// Puts other ids in place of those in the map, wherever a record refers to something, also in a text that names it. Texts that only look the same stay.
 pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
     let one = |id: &mut Id| {
         if let Some(n) = ids.get(id) {
@@ -148,12 +148,15 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
     };
     let some = |id: &mut Option<Id>| id.iter_mut().for_each(one);
     let all = |l: &mut Vec<Id>| l.iter_mut().for_each(one);
+    // what a text names
+    let words = |s: &mut String| super::mentions::remap(s, ids);
     match r {
         Record::Landscape(r) => {
             let r = Arc::make_mut(r);
             one(&mut r.id);
             some(&mut r.default_domain);
             r.checks.remap(ids);
+            r.rules.values_mut().for_each(|r| r.remap(ids));
         }
         Record::Domain(r) => {
             let r = Arc::make_mut(r);
@@ -164,6 +167,7 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             let r = Arc::make_mut(r);
             one(&mut r.id);
             one(&mut r.domain);
+            words(&mut r.description);
             [&mut r.parent, &mut r.icon, &mut r.group_parent, &mut r.of].into_iter().for_each(some);
             [&mut r.tags, &mut r.technologies, &mut r.teams, &mut r.groups].into_iter().for_each(all);
         }
@@ -171,12 +175,14 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
             let r = Arc::make_mut(r);
             [&mut r.id, &mut r.from, &mut r.to].into_iter().for_each(one);
             some(&mut r.via);
+            words(&mut r.description);
             [&mut r.tags, &mut r.technologies].into_iter().for_each(all);
         }
         Record::Diagram(r) => {
             let r = Arc::make_mut(r);
             [&mut r.id, &mut r.scope].into_iter().for_each(one);
             [&mut r.group, &mut r.environment].into_iter().for_each(some);
+            words(&mut r.description);
             remap_places(&mut r.placements, ids);
             remap_lines(&mut r.edges, ids);
             r.landings = std::mem::take(&mut r.landings).into_iter().map(|(mut o, mut d)| {
@@ -203,11 +209,37 @@ pub fn remap(r: &mut Record, ids: &HashMap<Id, Id>) {
         }
         Record::Technology(r) => one(&mut Arc::make_mut(r).id),
         Record::Team(r) => one(&mut Arc::make_mut(r).id),
-        Record::Environment(r) => one(&mut Arc::make_mut(r).id),
+        Record::Environment(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            // one that isn't copied along would be somebody else's
+            r.ties.retain(|_, t| t.of.as_ref().is_none_or(|o| ids.contains_key(o)));
+            r.ties.values_mut().for_each(|t| some(&mut t.of));
+        }
         Record::Decision(r) => {
             let r = Arc::make_mut(r);
             one(&mut r.id);
+            [&mut r.context, &mut r.decision, &mut r.notes].into_iter().for_each(words);
             [&mut r.objects, &mut r.diagrams, &mut r.decisions].into_iter().for_each(all);
+        }
+        Record::Contract(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            words(&mut r.description);
+            [&mut r.providers, &mut r.consumers].into_iter().for_each(all);
+        }
+        Record::Channel(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            some(&mut r.object);
+            words(&mut r.description);
+            [&mut r.producers, &mut r.consumers].into_iter().for_each(all);
+        }
+        Record::Document(r) => {
+            let r = Arc::make_mut(r);
+            one(&mut r.id);
+            words(&mut r.text);
+            [&mut r.tags, &mut r.objects, &mut r.diagrams, &mut r.decisions].into_iter().for_each(all);
         }
     }
 }
@@ -260,6 +292,28 @@ fn remap_steps(l: &mut [Step], ids: &HashMap<Id, Id>) {
             StepKind::Introduction | StepKind::Information | StepKind::Conclusion => {}
         }
     }
+}
+
+/// What has to be merged into one value to get another, as RFC 7396 says. An empty map if they're the same.
+pub fn merge_patch(from: &Value, to: &Value) -> Value {
+    let (Value::Object(a), Value::Object(b)) = (from, to) else { return if from == to { json!({}) } else { to.clone() } };
+    let mut out = Map::new();
+    for k in a.keys().filter(|k| !b.contains_key(*k)) {
+        out.insert(k.clone(), Value::Null);
+    }
+    for (k, v) in b {
+        match a.get(k) {
+            Some(x) if x == v => {}
+            Some(x) if x.is_object() && v.is_object() => drop(out.insert(k.clone(), merge_patch(x, v))),
+            _ => drop(out.insert(k.clone(), v.clone())),
+        }
+    }
+    Value::Object(out)
+}
+
+/// A record and all that goes if it's deleted.
+pub fn gone_with(m: &Model, r: &Record) -> Vec<(Kind, Id)> {
+    super::run::goes_with(m, r)
 }
 
 /// Lets go of what's no longer there. A record may still refer to it, but a new one can't.
@@ -335,7 +389,7 @@ pub fn clones(m: &Model, objects: &[Id], connections: &[Id], new_id: &mut dyn Fn
         // in the copy of a group rather than in the group, if that's copied as well
         let other = |g: &Id| ids.get(g).unwrap_or(g).clone();
         let (groups, group_parent) = (o.groups.iter().map(other).collect(), o.group_parent.as_ref().map(other));
-        let n = Object { id: other(&o.id), name, groups, group_parent, external_id: None, handles: vec![], labels: Default::default(), created: 0, updated: 0, ..Object::clone(o) };
+        let n = Object { id: other(&o.id), name, groups, group_parent, places: vec![], external_id: None, handles: vec![], labels: Default::default(), created: 0, updated: 0, ..Object::clone(o) };
         let n = Object { icon: n.icon.clone().filter(|i| m.technologies.contains_key(i)), ..n };
         out.push(Command::Put { record: Record::Object(Arc::new(n)) });
     }

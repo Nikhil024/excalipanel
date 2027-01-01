@@ -7,6 +7,16 @@ import java.util.Map;
 
 /** Something about a part of a file. */
 public final class FileIssue extends Thing {
+    /** Which file it's in, if several were sent. */
+    public String file() {
+        return read("file", String.class);
+    }
+
+    public FileIssue file(String value) {
+        put("file", value);
+        return this;
+    }
+
     /** Counted from 1, if it's known. */
     public Long line() {
         return read("line", Long.class);

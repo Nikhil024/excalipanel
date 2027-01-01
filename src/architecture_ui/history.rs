@@ -13,7 +13,7 @@ use crate::lang::{fill, t, visual};
 use crate::ui::{BAD, bad, accent, danger_item, first_button, icon_button, item};
 use egui::{Color32, RichText, Sense, Ui, vec2};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 pub(super) const CLOCK: &str = "O10 10 7.5 7.5 M10 5.5 L10 10 L13.2 12";
@@ -117,13 +117,21 @@ pub(super) fn kind_word(k: Kind) -> &'static str {
         Kind::Team => t("arch.team", "Team"),
         Kind::Decision => t("arch.decision", "Decision"),
         Kind::Environment => t("arch.environment", "Environment"),
+        Kind::Contract => t("arch.contract", "Contract"),
+        Kind::Channel => t("arch.channel", "Channel"),
+        Kind::Document => t("arch.document", "Document"),
     }
 }
 
 /// A field as people call it.
 pub(super) fn field_word(f: &str) -> String {
     let first = f.split('.').next().unwrap_or_default();
+    // what somebody said about one thing that runs, whose name can have dots as well
+    if let Some(thing) = f.strip_prefix("ties.") {
+        return thing.rsplit('/').next().unwrap_or_default().into();
+    }
     match first {
+        "ties" => t("arch.k_tab_runs", "What runs").into(),
         "name" | "title" => t("arch.name", "Name").into(),
         "kind" => t("arch.type", "Type").into(),
         "parent" => t("arch.parent", "Part of").into(),
@@ -134,6 +142,9 @@ pub(super) fn field_word(f: &str) -> String {
         "key" => t("arch.key", "Key").into(),
         "words" => t("arch.words", "Words for kinds").into(),
         "checks" => t("arch.findings", "Findings").into(),
+        "places" => t("arch.in_code", "In the code").into(),
+        "code" => t("arch.code_page", "Code").into(),
+        "rules" => t("arch.rules", "Rules").into(),
         "area" => t("arch.area", "Part of the radar").into(),
         "verdict" => t("arch.verdict", "Decision").into(),
         "caption" => t("arch.caption", "Caption").into(),
@@ -143,6 +154,18 @@ pub(super) fn field_word(f: &str) -> String {
         "teams" => t("arch.teams", "Teams").into(),
         "technologies" => t("arch.technologies", "Technologies").into(),
         "links" => t("arch.links", "Links").into(),
+        "text" => t("arch.contract_as_text", "Text").into(),
+        "schema" => t("arch.message", "Message").into(),
+        "format" => t("arch.message_format", "Format of the messages").into(),
+        "topic" => t("arch.topic", "Topic or queue").into(),
+        "broker" => t("arch.broker", "Broker").into(),
+        "servers" => t("arch.servers", "Servers").into(),
+        "attachments" => t("arch.attached", "Attached files").into(),
+        "providers" => t("arch.who_offers", "Who offers it").into(),
+        "consumers" => t("arch.who_uses", "Who uses it").into(),
+        "producers" => t("arch.who_puts_in", "Who puts messages in").into(),
+        "file" => t("arch.contract_file", "Read from").into(),
+        "object" => t("arch.on_diagrams_as", "On diagrams as").into(),
         "docs" => t("arch.its_docs", "Address of its documentation").into(),
         "news" => t("arch.its_news", "Address of what's new").into(),
         "groups" => t("arch.groups", "Groups").into(),
@@ -365,7 +388,7 @@ impl App {
 
     /// What can't be changed is only looked at.
     pub(crate) fn look_after_showing(&mut self) {
-        let locked = self.session().is_some_and(|s| s.is_read_only());
+        let locked = self.is_locked();
         let a = &mut self.architecture;
         if locked && a.looked.is_none() {
             a.looked = Some(self.view);
@@ -386,7 +409,7 @@ impl App {
 
     /// Whether only looking can't be turned off, as this was once so, or is closed.
     pub(crate) fn is_locked(&self) -> bool {
-        self.session().is_some_and(|s| s.is_read_only())
+        self.session().is_some_and(|s| s.is_read_only()) || self.board.as_ref().is_some_and(|b| !b.info.may("change"))
     }
 
     /// The list of what can be shown: now, the proposals that are open, and the last versions.
@@ -404,6 +427,9 @@ impl App {
 
     /// Says what's shown if that isn't how it is now, and what can be done with it.
     pub(super) fn state_strip(&mut self, ui: &mut Ui) {
+        if self.has_strip() && self.session().is_some_and(|s| *s.showing() == Showing::Current) {
+            return self.closed_strip(ui);
+        }
         let Some(s) = self.session().filter(|s| *s.showing() != Showing::Current) else { return };
         let showing = s.showing().clone();
         let (icon, name, about) = match &showing {
@@ -456,7 +482,9 @@ impl App {
                         self.show_draft_page(id);
                     }
                     let open = self.session().and_then(|s| s.draft(id)).is_some_and(|d| d.status == DraftStatus::InProgress);
-                    if open && self.may("change") && ui.button(t("arch.merge", "Merge…")).clicked() {
+                    let held = self.merge_held(id);
+                    let b = |ui: &mut Ui| ui.add_enabled(held.is_none(), egui::Button::new(t("arch.merge", "Merge…"))).on_disabled_hover_text(visual(held.as_deref().unwrap_or_default()));
+                    if open && self.may("change") && b(ui).clicked() {
                         self.ask_merge(id);
                     }
                 }
@@ -867,11 +895,16 @@ impl App {
 
     /// One line for each, with what changed of it. With `to`, a click leads there.
     pub(super) fn difference_list(&mut self, ui: &mut Ui, all: &[Difference], to: Option<Leads>) {
+        self.difference_list_with(ui, all, to, &HashMap::new());
+    }
+
+    /// The same with the comments there are at each of them, which a click leads to.
+    pub(super) fn difference_list_with(&mut self, ui: &mut Ui, all: &[Difference], to: Option<Leads>, comments: &HashMap<Id, Vec<Id>>) {
         const MOST: usize = 150;
         if all.is_empty() {
             ui.label(RichText::new(t("arch.no_difference", "Nothing differs")).size(12.5).weak());
         }
-        let mut wanted = None;
+        let (mut wanted, mut talked) = (None, None);
         for d in all.iter().take(MOST) {
             let name = if d.name.trim().is_empty() { t("arch.unnamed", "Without a name").into() } else { d.name.clone() };
             let label = format!("{}: {name}, {}", how_word(d.how), kind_word(d.kind));
@@ -897,6 +930,14 @@ impl App {
             if d.how == How::Changed {
                 field_lines(ui, &d.fields, 4);
             }
+            for id in comments.get(&d.id).into_iter().flatten().take(5) {
+                if self.comment_line(ui, id) {
+                    talked = Some(id.clone());
+                }
+            }
+        }
+        if let Some(id) = talked {
+            self.show_thread(&ui.ctx().clone(), &id);
         }
         if all.len() > MOST {
             ui.label(RichText::new(fill("arch.n_more", "{n} more", &[("n", &(all.len() - MOST).to_string())])).size(12.0).weak());
@@ -1071,5 +1112,16 @@ pub(super) fn field_lines(ui: &mut Ui, all: &[FieldChange], most: usize) {
             ui.add_space(21.0);
             ui.label(RichText::new(fill("arch.n_more", "{n} more", &[("n", &(all.len() - most).to_string())])).size(11.5).weak());
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::field_word;
+
+    #[test]
+    fn what_runs_is_called_by_its_name() {
+        assert_eq!(field_word("ties.store/deployment/mail-relay.v2"), "mail-relay.v2");
+        assert_eq!(field_word("ties"), "What runs");
     }
 }

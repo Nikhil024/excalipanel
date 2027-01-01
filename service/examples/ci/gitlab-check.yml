@@ -1,0 +1,19 @@
+# Goes to .gitlab-ci.yml, or is included there. The model is in the repository: excalipanel.yaml, or a .excalipanel file.
+#
+# It needs no server and no secret. To set up, under Settings > CI/CD > Variables:
+#   EXCALIPANEL_IMAGE
+architecture-check:
+  stage: test
+  image:
+    name: $EXCALIPANEL_IMAGE
+    entrypoint: [""]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    # what was found is shown in the merge request, next to the lines
+    - excalipanel-cli check --as gitlab --fail-on never -o code-quality.json
+    - excalipanel-cli check --least 80
+  artifacts:
+    when: always
+    reports:
+      codequality: code-quality.json

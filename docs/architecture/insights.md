@@ -3,6 +3,9 @@
 Four things that a model knows once it's there: what connections mean, which technologies are used and wanted, who owns what, and what's worth a look
 in how things are put together. All of it is worked out on your computer by fixed rules, and without AI. The same model always gives the same.
 
+What you want to be so yourself is said with [rules](code.md#rules). What breaks them is on the page of findings too. And whether the code is as the
+model says is on [a page of its own](code.md).
+
 - [Kinds of connections](#kinds-of-connections)
 - [The radar of technologies](#the-radar-of-technologies), and [what a project depends on](#what-a-project-depends-on)
 - [Who owns what](#who-owns-what)
@@ -165,6 +168,7 @@ one between these systems, and between two apps of the same one as one between t
 | Many connections in all | **12** or more, if neither in nor out is told of already | The same |
 | Without any connection | Nothing leads to it, from it or through it, and there's something else beside it. If all it's in is by itself too, only that is told of | Medium. Low for people and components |
 | Almost the same name | They differ only in case, spaces and signs, or in one letter: missing, another one, or two that changed places. Only from 6 letters on, and not if it's a number, the first letter, a plural or a letter by itself at the end | Low |
+| Channel that nobody takes anything out of, or puts anything into | [Said of the channel](contracts-and-documents.md#channels), not of the topic or queue on diagrams. Without anybody at either end both are told | Medium |
 | Without a description | A system, app or store without a description and without a caption | Low |
 
 If something in a system is told of as a single point or for its many connections, the system isn't told of as well.

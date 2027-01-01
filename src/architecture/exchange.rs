@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const FORMAT: &str = "excalipanel-model";
-/// The newest that's read. What needs nothing of the second is written as the first, for programs that only know that.
-pub const FORMAT_VERSION: u32 = 2;
+/// The newest that's read. A file is written as the oldest one that has all that's in it, for programs that only know that.
+pub const FORMAT_VERSION: u32 = 3;
 
 fn unset<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
@@ -61,6 +61,13 @@ pub struct Exchange {
     pub diagrams: Vec<XDiagram>,
     #[serde(default, skip_serializing_if = "unset")]
     pub flows: Vec<XFlow>,
+    /// Since version 3, and so are the next two.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub contracts: Vec<super::XContract>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub channels: Vec<super::XChannel>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub documents: Vec<super::XDocument>,
     /// What isn't in the scope but is referred to, with nothing but its name.
     #[serde(default, skip_serializing_if = "unset")]
     pub references: Vec<Reference>,
@@ -349,7 +356,7 @@ fn has_secret(url: &str) -> bool {
 }
 
 /// What stands around a word without being of it.
-fn is_around(c: char) -> bool {
+pub(super) fn is_around(c: char) -> bool {
     c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '`' | ',')
 }
 
@@ -371,6 +378,29 @@ fn address_len(s: &str) -> usize {
 /// A text without addresses of people, addresses that hold secrets, and places on this computer.
 pub fn redacted(s: &str) -> String {
     without(s, true)
+}
+
+/// The same for what's written in a language of its own, such as a contract. What looks like a path in there is one of the interface.
+pub fn redacted_source(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut put = |word: &str| {
+        let bare = word.trim_matches(['.', ':', ';', '\'']);
+        let mail = !bare.contains('/') && bare.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.') && b.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-')));
+        match () {
+            _ if mail => out += &word.replace(bare, "(address left out)"),
+            _ if bare.get(..5).is_some_and(|b| b.eq_ignore_ascii_case("file:")) => out += &word.replace(bare, "(path left out)"),
+            _ => out += word,
+        }
+    };
+    let s = without_words(s, false);
+    let mut from = 0;
+    for (i, c) in s.char_indices().filter(|c| is_around(c.1)) {
+        put(&s[from..i]);
+        put(&s[i..i + c.len_utf8()]);
+        from = i + c.len_utf8();
+    }
+    put(&s[from..]);
+    out
 }
 
 /// The links that others get, without those that only work here or let somebody in.
@@ -496,6 +526,11 @@ fn without_paths(s: &str) -> String {
 }
 
 fn without(s: &str, all: bool) -> String {
+    // an id that's in there could look like anything
+    super::mentions::beside(s, &|s| without_text(s, all))
+}
+
+fn without_text(s: &str, all: bool) -> String {
     if !all {
         return without_words(s, false);
     }
@@ -780,7 +815,9 @@ impl Export<'_> {
         let used = |f: &dyn Fn(&XObject) -> Vec<Id>, g: &dyn Fn(&XConnection) -> Vec<Id>| -> BTreeSet<Id> {
             objects.iter().flat_map(f).chain(connections.iter().flat_map(g)).collect()
         };
-        let tags = used(&|o| o.tags.clone(), &|c| c.tags.clone());
+        let written = super::exchange_written::written(m, &self.scope, &s.objects, &s.diagrams, self.redact);
+        let mut tags = used(&|o| o.tags.clone(), &|c| c.tags.clone());
+        tags.extend(written.documents.iter().flat_map(|d| d.tags.iter().cloned()));
         let technologies = used(&|o| o.technologies.clone(), &|c| c.technologies.clone());
         let teams = used(&|o| o.teams.clone(), &|_| vec![]);
         let of_domains: BTreeSet<Id> = objects.iter().filter_map(|o| o.domain.clone()).chain(diagrams.iter().map(|d| d.scope.clone())).collect();
@@ -856,6 +893,7 @@ impl Export<'_> {
                 }
             }
         }
+        wanted.extend(written.wanted());
         let here = |k: &Kind, i: &Id| match k {
             Kind::Object => s.objects.contains(i),
             Kind::Connection => s.connections.contains(i),
@@ -867,6 +905,10 @@ impl Export<'_> {
         let mut references: Vec<Reference> = references.map(|(kind, id)| Reference { name: self.text(&m.name_of(kind, &id)), id, kind }).collect();
         references.sort_by(|a, b| (a.kind, &a.name, &a.id).cmp(&(b.kind, &b.name, &b.id)));
         left.out("decisions", m.decisions.len());
+        left.out("attached files", written.files);
+        left.out("private links", written.private);
+        left.out("links to decisions", written.decisions);
+        left.out("unknown fields", written.unknown);
         left.out("unknown fields", if all { m.extra.len() + m.landscape.extra.len() } else { 0 });
         let new_level = |l: super::Level| matches!(l, super::Level::Landscape | super::Level::Code | super::Level::Deployment);
         let new_kind = |o: &XObject| o.kind == ObjectKind::Code || o.kind.is_deployed() || o.subtype.is_some();
@@ -874,7 +916,11 @@ impl Export<'_> {
         let newer = !environments.is_empty() || tech.iter().any(new_technology) || connections.iter().any(|c| c.relation.is_some()) || objects.iter().any(new_kind) || diagrams.iter().any(|d| new_level(d.level));
         Some(Exchange {
             format: FORMAT.into(),
-            version: if newer { 2 } else { 1 },
+            version: match () {
+                _ if !written.is_empty() => 3,
+                _ if newer => 2,
+                _ => 1,
+            },
             name: self.text(&m.landscape.name),
             description: if all { self.text(&m.landscape.description) } else { String::new() },
             scope: Some(self.scope.clone()),
@@ -888,6 +934,9 @@ impl Export<'_> {
             connections,
             diagrams,
             flows,
+            contracts: written.contracts,
+            channels: written.channels,
+            documents: written.documents,
             references,
             omitted: left.0.into_iter().map(|(what, count)| Omission { what: what.into(), count }).collect(),
         })

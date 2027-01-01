@@ -146,6 +146,12 @@ impl App {
     pub(super) fn environments_page(&mut self, ui: &mut Ui) {
         let Some(m) = self.session().map(|s| s.model().clone()) else { return };
         let all = m.environments_in_order();
+        if !all.is_empty() {
+            self.runs_tabs(ui);
+            if self.architecture.runs.on {
+                return self.runs_part(ui);
+            }
+        }
         ui.horizontal(|ui| {
             super::objects::looker(ui, &mut self.architecture.environments.search, t("arch.search_running", "Search what runs..."));
             self.domain_pick(ui, "domain of the environments");

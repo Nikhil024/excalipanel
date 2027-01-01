@@ -1,0 +1,7 @@
+{ "tools": [
+  { "name": "find_orders", "title": "Find orders", "description": "Looks for orders by their number or a name.", "annotations": { "readOnlyHint": true },
+    "inputSchema": { "type": "object", "required": ["text"], "properties": { "text": { "type": "string", "description": "What to look for" }, "limit": { "type": "integer", "maximum": 50, "default": 10 },
+      "within": { "$ref": "#/$defs/Range" } }, "$defs": { "Range": { "type": "object", "properties": { "from": { "type": "string", "format": "date" }, "in": { "$ref": "#/$defs/Range" } } } } } },
+  { "name": "cancel_order", "description": "Cancels one.", "annotations": { "destructiveHint": true }, "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] },
+    "outputSchema": { "type": "object", "properties": { "done": { "type": "boolean" } } } }
+] }

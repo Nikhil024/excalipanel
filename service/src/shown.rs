@@ -4,13 +4,14 @@
 //! It's a list of what goes in, never of what's left out. A field that comes to the model later isn't shown until it's put here.
 
 use crate::error::{Error, Result};
+use crate::shown_written::{self, Beside, Written};
 use crate::store::digest;
 use base64::Engine;
 use excalidraw_rs::architecture::flows::{self, Along, Trouble};
 use excalidraw_rs::architecture::report::web_address;
 use excalidraw_rs::architecture::{
     Connection, Diagram, DiagramGroup, Direction, Domain, EdgeView, Environment, Flow, Graph, Id, Inside, KeyPlace, Kind, Landscape, Level, Link, Model, Object, ObjectKind, Path,
-    Placement, Scope, Status, Step, StepKind, Style, Tag, TagGroup, Team, Technology, markdown, redacted, technologies, view,
+    Placement, Scope, Status, Step, StepKind, Style, Tag, TagGroup, Team, Technology, markdown, mentions, redacted, technologies, view,
 };
 use excalidraw_rs::export::{self, Settings};
 use excalidraw_rs::model::{Crop, Element, FileData, Files, Kind as DrawnKind};
@@ -43,7 +44,7 @@ enum Told {
 /// Names for records that only this link has. They can't be used anywhere else, and tell nothing about the real ids, which can have
 /// words in them if they come from another program.
 #[derive(Clone, Debug)]
-struct Names(String);
+pub(crate) struct Names(String);
 
 impl Names {
     fn of(&self, parts: &[&str]) -> String {
@@ -55,7 +56,7 @@ impl Names {
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&h.finalize()[..12])
     }
 
-    fn record(&self, id: &str) -> String {
+    pub(crate) fn record(&self, id: &str) -> String {
         self.of(&["record", id])
     }
 
@@ -88,6 +89,7 @@ struct Allowed {
     connections: BTreeMap<Id, Told>,
     diagrams: BTreeSet<Id>,
     flows: BTreeSet<Id>,
+    written: Written,
 }
 
 impl Allowed {
@@ -184,13 +186,12 @@ fn allowed(m: &Model, what: &Scope, inside: bool) -> Option<Allowed> {
 
 // --------------------------------------------------------------- made anew
 
+/// Says a longer text, with what it names and maybe with files.
+type Long<'a> = &'a dyn Fn(&str, Option<&excalidraw_rs::architecture::Document>) -> String;
+
 /// A text without addresses of people, places on somebody's computer, and links with keys.
 fn say(s: &str) -> String {
     redacted(s)
-}
-
-fn say_long(s: &str) -> String {
-    redacted(&markdown::without_local_links(s))
 }
 
 fn style(s: &Option<Style>) -> Option<Style> {
@@ -236,9 +237,9 @@ fn drawn(list: &[Element]) -> Vec<Element> {
     }).collect()
 }
 
-fn step(s: &Step, a: &Allowed) -> Step {
+fn step(s: &Step, a: &Allowed, long: Long) -> Step {
     let object = |o: &Option<Id>| o.clone().filter(|o| a.objects.contains_key(o));
-    let on = |paths: &[Path]| paths.iter().map(|p| Path { id: p.id.clone(), name: say(&p.name), steps: p.steps.iter().map(|s| step(s, a)).collect(), extra: Default::default() }).collect();
+    let on = |paths: &[Path]| paths.iter().map(|p| Path { id: p.id.clone(), name: say(&p.name), steps: p.steps.iter().map(|s| step(s, a, long)).collect(), extra: Default::default() }).collect();
     let kind = match &s.kind {
         StepKind::Introduction => StepKind::Introduction,
         StepKind::Information => StepKind::Information,
@@ -251,12 +252,20 @@ fn step(s: &Step, a: &Allowed) -> Step {
         StepKind::Parallel { paths } => StepKind::Parallel { paths: on(paths) },
         StepKind::Subflow { flow } => StepKind::Subflow { flow: flow.clone().filter(|f| a.flows.contains(f)) },
     };
-    Step { id: s.id.clone(), title: say(&s.title), detail: say_long(&s.detail), kind, extra: Default::default() }
+    Step { id: s.id.clone(), title: say(&s.title), detail: long(&s.detail, None), kind, extra: Default::default() }
 }
 
 /// The model that's left of another. Things that aren't told of can still be in here if they hold others together, without a name
 /// and with nothing said about them, so that a picture has its frames in the same order. They never get out.
-fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
+fn made_anew(m: &Model, a: &Allowed, what: &Scope, beside: Beside, names: &Names) -> Model {
+    // only what the link shows is named in a text
+    let shows = |k: Kind, i: &str| match k {
+        Kind::Object => a.objects.contains_key(i),
+        Kind::Diagram => a.diagrams.contains(i),
+        k => a.written.has(k, i),
+    };
+    let long = |s: &str, files: Option<&excalidraw_rs::architecture::Document>| shown_written::told(m, names, &shows, files, s);
+    let say_long = |s: &str| long(s, None);
     let mut new = Model::default();
     // the words for kinds are on every diagram. The id is only there for diagrams of the whole landscape to refer to
     new.landscape = Arc::new(Landscape { id: m.landscape.id.clone(), words: m.landscape.words, ..Default::default() });
@@ -363,10 +372,11 @@ fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
         new.diagrams.insert(n.id.clone(), Arc::new(n));
     }
     for f in a.flows.iter().filter_map(|f| m.flows.get(f)) {
-        let steps = f.steps.iter().map(|s| step(s, a)).collect();
+        let steps = f.steps.iter().map(|s| step(s, a, &long)).collect();
         let f = Flow { id: f.id.clone(), name: say(&f.name), diagram: f.diagram.clone(), description: say_long(&f.description), order: f.order, steps, created: f.created, ..Default::default() };
         new.flows.insert(f.id.clone(), Arc::new(f));
     }
+    shown_written::put(m, &a.written, beside, &mut new, &|o| a.objects.get(o).is_some_and(|t| *t >= Told::Drawn), &long);
     let places: BTreeSet<&Id> = new.diagrams.values().filter_map(|d| d.environment.as_ref()).chain(new.objects.values().filter(|o| o.kind.is_deployed() && !o.domain.is_empty()).map(|o| &o.domain)).collect();
     for e in places.into_iter().filter_map(|e| m.environments.get(e)) {
         let e = Environment { id: e.id.clone(), name: say(&e.name), color: e.color.clone(), order: e.order, created: e.created, ..Default::default() };
@@ -401,7 +411,7 @@ fn made_anew(m: &Model, a: &Allowed, what: &Scope) -> Model {
 
 #[derive(Serialize)]
 #[serde(rename_all = "kebab-case", tag = "block")]
-enum Block {
+pub(crate) enum Block {
     Heading { level: usize, text: Vec<Span> },
     Paragraph { text: Vec<Span> },
     Quote { inside: Vec<Block> },
@@ -416,7 +426,7 @@ fn no(b: &bool) -> bool {
 
 /// A piece of text. The browser makes elements from these, and never reads HTML.
 #[derive(Serialize)]
-struct Span {
+pub(crate) struct Span {
     text: String,
     #[serde(skip_serializing_if = "no")]
     strong: bool,
@@ -429,11 +439,19 @@ struct Span {
     /// Only to a web page.
     #[serde(skip_serializing_if = "Option::is_none")]
     link: Option<String>,
+    /// A record of this link that it names, and what kind that is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<(String, String)>,
+    /// An attached file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
 }
 
-fn blocks(text: &str) -> Vec<Block> {
+pub(crate) fn blocks(text: &str) -> Vec<Block> {
     fn spans(l: &[markdown::Span]) -> Vec<Span> {
-        l.iter().map(|s| Span { text: s.text.clone(), strong: s.strong, emphasis: s.emphasis, struck: s.struck, code: s.code, link: s.link.as_deref().and_then(|l| web_address(l, true)) }).collect()
+        // the names are those of this link by now
+        let to = |l: &str| l.strip_prefix("record:")?.split_once('/').map(|(k, i)| (k.to_string(), i.to_string()));
+        l.iter().map(|s| Span { to: s.link.as_deref().and_then(to), file: s.link.as_deref().and_then(mentions::attached).map(String::from), text: s.text.clone(), strong: s.strong, emphasis: s.emphasis, struck: s.struck, code: s.code, link: s.link.as_deref().and_then(|l| web_address(l, true)) }).collect()
     }
     fn of(l: &[markdown::Block]) -> Vec<Block> {
         l.iter().map(|b| match b {
@@ -664,6 +682,12 @@ struct Projection {
     connections: Vec<PConnection>,
     diagrams: Vec<PDiagram>,
     flows: Vec<PFlow>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    contracts: Vec<shown_written::PContract>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    channels: Vec<shown_written::PChannel>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    documents: Vec<shown_written::PDocument>,
     tags: Vec<PFacet>,
     technologies: Vec<PFacet>,
     teams: Vec<PFacet>,
@@ -888,9 +912,16 @@ impl Maker<'_> {
 impl Shown {
     /// Nothing if what the link is for isn't in the model.
     pub fn new(m: &Model, what: &Scope, inside: bool, label: Option<Label>, embeds: bool, salt: &str) -> Option<Shown> {
-        let a = allowed(m, what, inside)?;
-        let model = made_anew(m, &a, what);
+        Shown::with(m, what, inside, Beside::default(), label, embeds, salt)
+    }
+
+    /// The same with what there is besides objects and diagrams.
+    pub fn with(m: &Model, what: &Scope, inside: bool, beside: Beside, label: Option<Label>, embeds: bool, salt: &str) -> Option<Shown> {
+        let mut a = allowed(m, what, inside)?;
+        a.written = Written::new(m, beside, &|o| a.objects.get(o) == Some(&Told::All), &a.diagrams);
         let names = Names(salt.into());
+        let model = made_anew(m, &a, what, beside, &names);
+        let (contracts, channels, documents) = shown_written::sent(&model, &names);
         let x = Maker { m: &model, whole: m, g: Graph::new(&model), a: &a, names: &names };
         let sorted = x.diagrams();
         let first = |scope: &dyn Fn(&Diagram) -> bool| sorted.iter().find(|d| scope(d)).map(|d| names.record(&d.id));
@@ -952,6 +983,9 @@ impl Shown {
             connections: connections.into_iter().map(|c| x.connection(c)).collect(),
             diagrams: sorted.iter().map(|d| x.diagram(d)).collect(),
             flows: flows.into_iter().map(|f| x.flow(f)).collect(),
+            contracts,
+            channels,
+            documents,
             tags: tags.into_iter().map(|t| PFacet { id: x.id(&t.id), name: t.name.clone(), group: group(t).map(|g| g.name.clone()).unwrap_or_default(), color: color(&t.color) }).collect(),
             technologies: by_name(model.technologies.values().map(|t| PFacet { id: x.id(&t.id), name: t.name.clone(), group: String::new(), color: String::new() }).collect()),
             teams: by_name(model.teams.values().map(|t| PFacet { id: x.id(&t.id), name: t.name.clone(), group: String::new(), color: color(&t.color) }).collect()),
@@ -961,11 +995,27 @@ impl Shown {
         // but not at what only holds things together, as a change of that is nobody's business
         let held: Vec<_> = model.objects.values().filter(|o| x.known(&o.id)).map(|o| (&o.id, model.above(&o.id).len(), &o.icon, &o.groups)).collect();
         let own = serde_json::to_vec(&(model.diagrams.values().map(|d| &**d).collect::<Vec<_>>(), held)).expect("plain data");
-        projection.print = names.of(&["print", &digest(&json(&projection)), &digest(&own)]);
+        // what's in a contract is asked for by itself, but it's a change all the same
+        let texts: String = model.contracts.values().map(|c| digest(c.text.as_bytes())).collect();
+        let (a, b) = (digest(&json(&projection)), digest(&own));
+        let mut of = vec!["print", &a, &b];
+        of.extend(Some(texts.as_str()).filter(|t| !t.is_empty()));
+        projection.print = names.of(&of);
         let about = serde_json::json!({ "title": projection.title, "what": projection.what, "label": projection.label, "embeds": embeds, "start": projection.start }).to_string();
         let diagrams = model.diagrams.keys().map(|d| (names.record(d), d.clone())).collect();
         let json = String::from_utf8(json(&projection)).expect("JSON is text");
         Some(Shown { print: projection.print.clone(), json, about, model, names, diagrams, projection })
+    }
+
+    /// What's in a contract of it, by the name that this link has for that.
+    pub fn contract(&self, name: &str) -> Result<String> {
+        self.model.contracts.values().find(|c| self.names.record(&c.id) == name).map(|c| shown_written::contents(c)).ok_or(Error::NotFound)
+    }
+
+    /// The id and the name of a file that's attached to a document of it.
+    pub fn file(&self, name: &str) -> Result<(Id, String)> {
+        let all = self.model.documents.values().flat_map(|d| &d.attachments);
+        all.into_iter().find(|(i, _)| self.names.record(i) == name).map(|(i, a)| (i.clone(), a.name.clone())).ok_or(Error::NotFound)
     }
 
     /// The model that's left, for tests to compare with.
@@ -1281,7 +1331,12 @@ impl Shown {
         Ok(out.join("&"))
     }
 
-    /// The name that this link has for a record, if it shows it. For tests.
+    /// A text from beside the model, as this link may have it.
+    pub fn note(&self, text: &str) -> serde_json::Value {
+        serde_json::json!(blocks(&shown_written::told(&self.model, &self.names, &|k, i| self.name_for(k, i).is_some(), None, text)))
+    }
+
+    /// The name that this link has for a record, if it shows it.
     pub fn name_for(&self, kind: Kind, id: &str) -> Option<String> {
         self.model.get(kind, id).filter(|_| kind != Kind::Object || self.projection.objects.iter().any(|o| o.id == self.names.record(id))).map(|_| self.names.record(id))
     }

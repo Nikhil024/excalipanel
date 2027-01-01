@@ -1,0 +1,37 @@
+"""
+What the pages of the shop read.
+"""
+schema { query: Query mutation: Changes }
+
+directive @cost(weight: Int = 1) on FIELD_DEFINITION | OBJECT
+
+type Query {
+  "One product"
+  product(id: ID!): Product
+  products(first: Int = 20, after: String, filter: ProductFilter): [Product!]!
+  node(id: ID!): Node @cost(weight: 3)
+}
+
+type Changes {
+  addToCart(product: ID!, count: Int = 1): Cart!
+}
+
+interface Node { id: ID! }
+
+type Product implements Node & Priced @cost {
+  id: ID!
+  name: String!
+  oldPrice: Int @deprecated(reason: "Use price")
+  price(currency: Currency = EUR): Money
+  related: [Product!]
+}
+
+interface Priced { price: Money }
+type Cart { lines: [CartLine!]! }
+type CartLine { product: Product!, count: Int! }
+type Money { amount: Int!, currency: Currency! }
+enum Currency { EUR "No longer shown" GBP @deprecated }
+union Found = | Product | Cart
+scalar Date
+input ProductFilter { text: String, inStock: Boolean = true }
+extend type Cart { total: Money }

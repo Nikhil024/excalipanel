@@ -12,15 +12,22 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | | |
 |---|---|
 | `session` | `started`, with which device and how; `ended`; `refused`, with why, for single sign-on |
-| `landscape` | `opened`, `read` by a program or an assistant, `changed`, `created`, `deleted`, `copied`, `imported`, `exported`, `ai-asked` |
+| `landscape` | `opened`, `read` by a program or an assistant, `changed`, `created`, `deleted`, `copied`, `imported`, `exported`, `ai-asked`, `rules-changed`, `changed-around-rules` with the reason that an admin gave, and `access-changed` if a team may do more or less |
 | `diagram` | `opened` |
+| `board` | `created`, `opened`, `read`, `changed`, `exported`, `access-changed`, `deleted`, `restored`. Who draws is noted once in ten minutes, and not each stroke |
 | `link` | `created`, `changed`, `revoked`, `address-changed`, `unlocked` with a password, `opened` |
 | `member`, `invitation`, `request`, `people` | `joined`, `changed` with what it was before, `removed`; `sent`, `accepted`, `withdrawn`; `made`, `settled`, `withdrawn`; `read` |
 | `organization`, `team`, `domain`, `technology` | What was made, changed and deleted, and `organization.searched` |
-| `key`, `assistant`, `webhook` | `created`, `changed`, `revoked`, `allowed`, `secret-changed`, `resent` |
+| `key`, `assistant`, `webhook` | `created`, `changed`, `revoked`, `allowed`, `secret-changed`, `resent`, `tested` |
+| `runs`, `cluster` | `told`, `forgotten`; `connected`, `changed`, `disconnected`, without the token |
+| `dashboard`, `technology.page-asked` | `changed`, `deleted`, `secret-changed`; that a page was asked for a technology |
 | `sso` | `prepared`, `tried`, `used`, `changed`, `certificates-changed`, `requirement-lifted` and the like |
 | `doors`, `bills` | Names and rules of [access](access.md), and what's done about [plans](operating.md#being-paid-for-it) |
 | `comment` | `added`, `changed`, `deleted`, without what was said |
+| `memory`, `work` | `added`, `changed` and `deleted`, also if one was only confirmed; `begun` and `ended` for [sessions of agents](memory-and-sessions.md). Which one it was is told and what's in them isn't, and neither is each sign that one is still at it |
+| `release`, `release-hook` | `reported`, `changed`, `deleted`, by whom or by which address; `created`, `changed`, `deleted` for the addresses themselves |
+| `proposal` | `reviewed`, with the verdict and without what was said; `review-asked` |
+| `digest` | `set`, `deleted` |
 | `audit` | Who read or exported this log, and where it's sent |
 
 - **A change of a landscape** is written together with the change. Either both are kept or neither is, and it has the revision that the landscape got. What it was exactly is in the history of the landscape

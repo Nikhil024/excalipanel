@@ -38,9 +38,9 @@ pub fn name_in(m: &Model, id: &str) -> Option<String> {
 /// Fields that only change along with others.
 const QUIET: [&str; 3] = ["updated", "created", "camera"];
 /// Fields that hold ids, which mean nothing to people once what they're of is gone.
-const IDS: [&str; 19] = [
+const IDS: [&str; 23] = [
     "of", "environment", "parent", "domain", "tags", "technologies", "teams", "groups", "groupParent", "icon", "from", "to", "via", "scope", "group", "diagram", "objects",
-    "diagrams", "decisions",
+    "diagrams", "decisions", "providers", "consumers", "producers", "object",
 ];
 
 struct Teller<'a> {
@@ -49,6 +49,12 @@ struct Teller<'a> {
 }
 
 impl Teller<'_> {
+    /// Where something is in the code, with the name of the repository.
+    fn place(&self, p: &super::code::Place) -> String {
+        let r = [self.after, self.before].iter().find_map(|m| m.landscape.code.repositories.get(&p.repository)).map(|r| r.name.clone()).unwrap_or_default();
+        format!("{r} {}", p.told()).trim().to_string()
+    }
+
     fn said(&self, field: &str, v: &Value) -> Option<Value> {
         let name = |id: &str| name_in(self.after, id).or_else(|| name_in(self.before, id)).map_or_else(|| id.into(), |n| exchange::without_secrets(&n));
         let v = match v {
@@ -96,6 +102,49 @@ impl Teller<'_> {
                     for i in keys.into_iter().filter(|i| a.get(*i) != b.get(*i)) {
                         out.push((format!("{path}.{i}"), brief(a.get(i)), brief(b.get(i))));
                     }
+                }
+                // each file by its name, as its id says nothing
+                "attachments" if at.is_empty() => {
+                    let (a, b) = (map(a.get(k)), map(b.get(k)));
+                    let ids: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+                    let name = |v: Option<&Value>| v.and_then(|v| self.said("name", v.get("name")?));
+                    out.extend(ids.into_iter().filter(|i| a.get(*i) != b.get(*i)).map(|i| (format!("{path}.{i}"), name(a.get(i)), name(b.get(i)))));
+                }
+                "servers" if at.is_empty() => {
+                    let all = |v: Option<&Value>| Some(v?.as_array()?.iter().filter_map(|s| self.said("url", s.get("url")?)).collect::<Value>());
+                    out.push((path, all(a.get(k)), all(b.get(k))));
+                }
+                // each repository, day, folder and rule by itself, with its name and what changed of it
+                "code" if at.is_empty() => self.fields(&map(a.get(k)), &map(b.get(k)), &path, out),
+                "repositories" | "days" | "passed" | "rules" if at == "code" || at.is_empty() => {
+                    let (a, b) = (map(a.get(k)), map(b.get(k)));
+                    let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+                    for i in keys.into_iter().filter(|i| a.get(*i) != b.get(*i)) {
+                        let (x, y) = (a.get(i), b.get(i));
+                        let brief = |v: Option<&Value>, other: Option<&Value>| {
+                            let (o, other) = (v?.as_object()?, other.and_then(Value::as_object));
+                            let name = o.get("name").and_then(Value::as_str).unwrap_or(if k == "days" { i } else { i.split_once(':').map_or(i, |p| p.1) });
+                            let changed = o.iter().filter(|(k, v)| *k != "name" && *k != "order" && other.is_none_or(|x| x.get(*k) != Some(v))).filter(|(_, v)| k != "rules" || other.is_some() && !v.is_object());
+                            let told: Vec<String> = changed.map(|(k, v)| format!("{k} {}", v.as_str().map_or_else(|| v.to_string(), Into::into))).collect();
+                            let text = if told.is_empty() { name.to_string() } else { format!("{name}: {}", told.join(", ")) };
+                            self.said("text", &json!(text))
+                        };
+                        out.push((format!("{path}.{i}"), brief(x, y), brief(y, x)));
+                    }
+                }
+                // each thing that runs by itself, with what it is or why it's left out
+                "ties" if at.is_empty() => {
+                    let (a, b) = (map(a.get(k)), map(b.get(k)));
+                    let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+                    let brief = |v: Option<&Value>| v.and_then(|v| v.get("of").map(|o| self.said("of", o)).or_else(|| v.get("left").map(|l| self.said("reason", l))).flatten());
+                    out.extend(keys.into_iter().filter(|i| a.get(*i) != b.get(*i)).map(|i| (format!("{path}.{i}"), brief(a.get(i)), brief(b.get(i)))));
+                }
+                "places" => {
+                    let l = |v: Option<&Value>| {
+                        let all: Vec<super::code::Place> = serde_json::from_value(v?.clone()).ok()?;
+                        self.said("text", &json!(all.iter().map(|p| self.place(p)).collect::<Vec<_>>()))
+                    };
+                    out.push((path, l(a.get(k)), l(b.get(k))));
                 }
                 "drawing" | "under" | "steps" | "points" => {
                     let count = |v: Option<&Value>| Some(json!(v.and_then(Value::as_array).map_or(0, Vec::len)));
@@ -228,7 +277,7 @@ pub fn differences(from: &Model, to: &Model) -> Vec<Difference> {
         let name = c.after.as_ref().map(|r| to.title(r)).or(c.before.as_ref().map(|r| from.title(r))).unwrap_or_default();
         Some(Difference { kind: c.kind, id: c.id.clone(), name, how, fields })
     }).collect();
-    let order = |k: Kind| [Kind::Object, Kind::Connection, Kind::Diagram, Kind::Flow, Kind::Decision].iter().position(|x| *x == k).unwrap_or(9);
+    let order = |k: Kind| [Kind::Object, Kind::Connection, Kind::Diagram, Kind::Flow, Kind::Decision, Kind::Contract, Kind::Channel, Kind::Document].iter().position(|x| *x == k).unwrap_or(9);
     out.sort_by_cached_key(|d| (order(d.kind), d.how, plain_name(&d.name), d.id.clone()));
     out
 }

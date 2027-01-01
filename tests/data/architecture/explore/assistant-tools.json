@@ -1,0 +1,29 @@
+{
+  "tools": [
+    {
+      "name": "find_goods",
+      "title": "Find goods",
+      "description": "Finds goods by words and by what they may cost.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["words"],
+        "properties": {
+          "words": { "type": "string" },
+          "most": { "type": "integer", "description": "What they may cost at most, in the smallest coin" }
+        }
+      },
+      "annotations": { "readOnlyHint": true }
+    },
+    {
+      "name": "where_is_my_order",
+      "title": "Where is my order?",
+      "description": "Tells how an order is doing. Asks for its number and the town it goes to.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["number", "town"],
+        "properties": { "number": { "type": "string" }, "town": { "type": "string" } }
+      },
+      "annotations": { "readOnlyHint": true }
+    }
+  ]
+}

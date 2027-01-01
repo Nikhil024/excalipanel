@@ -35,18 +35,23 @@ pub const SESSION: &str = "x-excalipanel-link";
 const PAGE: &str = include_str!("../web/viewer/index.html");
 const FRAME: &str = include_str!("../web/viewer/embed.html");
 /// What the pages load.
-const FILES: [(&str, &str, &str); 7] = [
+const FILES: [(&str, &str, &str); 12] = [
     ("viewer.css", "text/css; charset=utf-8", include_str!("../web/viewer/viewer.css")),
     ("viewer.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/viewer.js")),
     ("canvas.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/canvas.js")),
     ("play.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/play.js")),
     ("filters.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/filters.js")),
+    ("through.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/through.js")),
+    ("dashboards.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/dashboards.js")),
     ("words.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/words.js")),
+    ("written.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/written.js")),
+    ("board.css", "text/css; charset=utf-8", include_str!("../web/viewer/board.css")),
+    ("board.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/board.js")),
     ("embed.js", "text/javascript; charset=utf-8", include_str!("../web/viewer/embed.js")),
 ];
 
 /// Changes with the files, so that browsers can keep them for as long as they like.
-fn edition() -> &'static str {
+pub(crate) fn edition() -> &'static str {
     static E: OnceLock<String> = OnceLock::new();
     E.get_or_init(|| digest(FILES.map(|f| f.2).join("\n").as_bytes())[..16].into())
 }
@@ -61,6 +66,9 @@ pub fn routes() -> Router<App> {
         .route("/view/{token}/about", get(about))
         .route("/view/{token}/model", get(model))
         .route("/view/{token}/diagrams/{d}", get(picture))
+        .route("/view/{token}/contracts/{c}", get(contract))
+        .route("/view/{token}/dashboards", get(dashboards))
+        .route("/view/{token}/files/{f}", get(attached))
         .route("/view/{token}/events", get(events))
         .route("/view/{token}/sso", get(leave).post(come_back))
         .route("/view/{token}/password", post(password).layer(DefaultBodyLimit::max(4096)))
@@ -72,7 +80,7 @@ pub fn routes() -> Router<App> {
 type Gated = Extension<Arc<Gate>>;
 
 /// Has an answer never be kept by anybody on the way, nor by the browser.
-fn fresh(mut r: Response) -> Response {
+pub(crate) fn fresh(mut r: Response) -> Response {
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
     r
@@ -112,7 +120,7 @@ async fn with<T: Send + 'static>(s: App, gate: Arc<Gate>, token: String, headers
     done.await.unwrap_or_else(|e| Err(Shut::Else(Error::Broken(format!("a task: {e}")))))
 }
 
-fn answer(r: Result<impl IntoResponse, Shut>) -> Response {
+pub(crate) fn answer(r: Result<impl IntoResponse, Shut>) -> Response {
     fresh(match r {
         Ok(r) => r.into_response(),
         Err(e) => e.into_response(),
@@ -120,13 +128,13 @@ fn answer(r: Result<impl IntoResponse, Shut>) -> Response {
 }
 
 /// Pictures and models are long and much the same all over, so they're sent packed to those who say that they can read that.
-fn packed(b: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn packed(b: &[u8]) -> Result<Vec<u8>, Error> {
     let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
     z.write_all(b)?;
     Ok(z.finish()?)
 }
 
-fn unpacked(headers: &HeaderMap, z: &[u8]) -> Result<Response, Error> {
+pub(crate) fn unpacked(headers: &HeaderMap, z: &[u8]) -> Result<Response, Error> {
     if headers.get(header::ACCEPT_ENCODING).and_then(|h| h.to_str().ok()).is_some_and(|h| h.contains("gzip")) {
         return Ok(([(header::CONTENT_ENCODING, "gzip")], z.to_vec()).into_response());
     }
@@ -135,7 +143,7 @@ fn unpacked(headers: &HeaderMap, z: &[u8]) -> Result<Response, Error> {
     Ok(out.into_response())
 }
 
-fn typed(mut r: Response, mime: &'static str) -> Response {
+pub(crate) fn typed(mut r: Response, mime: &'static str) -> Response {
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     r
 }
@@ -150,6 +158,35 @@ async fn about(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Pa
 async fn model(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
     let h = headers.clone();
     answer(with(s, g, t, &headers, move |_, _, x| Ok(typed(unpacked(&h, &packed(x.json.as_bytes())?)?, JSON))).await)
+}
+
+/// What's in a contract that a link shows.
+async fn contract(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, c)): Path<(String, String)>) -> Response {
+    let h = headers.clone();
+    answer(with(s, g, t, &headers, move |_, _, x| Ok(typed(unpacked(&h, &packed(x.contract(&c)?.as_bytes())?)?, JSON))).await)
+}
+
+/// The dashboards that are to be in links, if this one is for more than a diagram and for how things are now.
+async fn dashboards(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path(t): Path<String>) -> Response {
+    use excalidraw_rs::architecture::{Kind, Scope};
+    let h = headers.clone();
+    answer(with(s, g, t, &headers, move |s, l, x| {
+        let fits = matches!(l.source, crate::links::Source::Live) && matches!(l.what, Scope::Landscape | Scope::Domain(_) | Scope::Object(_));
+        let all = if fits { s.dashboards_in_link(&l.landscape, x.model(), l.what == Scope::Landscape, &|o| x.name_for(Kind::Object, o), &|t| x.note(t))? } else { vec![] };
+        Ok(typed(unpacked(&h, &packed(serde_json::json!({ "dashboards": all }).to_string().as_bytes())?)?, JSON))
+    }).await)
+}
+
+/// A file of a document that a link shows, if it has these. It's only ever given to be saved, and pictures without what's hidden in them.
+async fn attached(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, f)): Path<(String, String)>) -> Response {
+    // pictures are made anew, which takes memory
+    let Ok(_one) = g.drawing.clone().acquire_owned().await else { return answer(Err::<(), _>(Shut::TooMany)) };
+    answer(with(s, g, t, &headers, move |s, l, x| {
+        let (id, name) = x.file(&f)?;
+        let f = s.store.image(&l.landscape, &id)?.ok_or(Error::NotFound)?;
+        let f = if crate::shown_written::is_shown(&f.mime_type) { crate::shown::clean_for(&f, None, None).ok_or(Error::NotFound)?.0 } else { f };
+        Ok(crate::api::as_download(&name, &f.mime_type, f.bytes().ok_or(Error::NotFound)?))
+    }).await)
 }
 
 async fn picture(State(s): State<App>, Extension(g): Gated, headers: HeaderMap, Path((t, d)): Path<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Response {

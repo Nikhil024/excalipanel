@@ -18,6 +18,10 @@ pub enum Page {
     Dependencies,
     Viewer,
     Environments,
+    /// What was brought where and when.
+    Releases,
+    /// Tiles with numbers, and how they were.
+    Dashboards,
     Flows,
     Tags,
     Technologies,
@@ -27,10 +31,23 @@ pub enum Page {
     /// Who owns what, and what lies between.
     Ownership,
     Decisions,
+    /// What's agreed between those that offer an interface and those that use it.
+    Contracts,
+    /// What messages go through.
+    Channels,
+    Documents,
+    /// What people and programs noted beside the model.
+    Memory,
+    /// Which agents work on what.
+    Agents,
     Drafts,
     History,
     /// What's worth a look in how things are put together.
     Findings,
+    /// What's to be so, in the model and in the code.
+    Rules,
+    /// Where things are in the code, and what of the model is there.
+    Code,
     /// What isn't right with it, or isn't known.
     Health,
     /// What people say. Only of a landscape on a server.
@@ -45,6 +62,7 @@ impl Page {
     /// Those there are, in the order they're listed at the side.
     pub const ALL: &[Page] = &[
         Page::Overview,
+        Page::Dashboards,
         Page::Diagrams,
         Page::Objects,
         Page::Connections,
@@ -52,15 +70,23 @@ impl Page {
         Page::Dependencies,
         Page::Viewer,
         Page::Environments,
+        Page::Contracts,
+        Page::Channels,
+        Page::Releases,
         Page::Tags,
         Page::Technologies,
         Page::Radar,
         Page::Teams,
         Page::Ownership,
+        Page::Documents,
         Page::Decisions,
+        Page::Memory,
+        Page::Agents,
         Page::Drafts,
         Page::History,
         Page::Findings,
+        Page::Rules,
+        Page::Code,
         Page::Health,
     ];
 
@@ -80,13 +106,22 @@ impl Page {
             Page::Radar => t("arch.radar", "Radar"),
             Page::Ownership => t("arch.ownership", "Ownership"),
             Page::Findings => t("arch.findings", "Findings"),
+            Page::Rules => t("arch.rules", "Rules"),
+            Page::Code => t("arch.code_page", "Code"),
             Page::Decisions => t("arch.decisions", "Decisions"),
+            Page::Contracts => t("arch.contracts", "Contracts"),
+            Page::Channels => t("arch.channels", "Channels"),
+            Page::Documents => t("arch.documents", "Documents"),
+            Page::Memory => t("arch.memory", "Memory"),
+            Page::Agents => t("arch.agents", "Agents"),
             Page::Drafts => t("arch.proposals", "Proposals"),
             Page::History => t("arch.history", "History"),
             Page::Health => t("arch.health", "Health check"),
             Page::Comments => t("arch.comments", "Comments"),
             Page::Import => t("arch.import", "Import"),
             Page::Environments => t("arch.environments", "Environments"),
+            Page::Releases => t("arch.releases", "Releases"),
+            Page::Dashboards => t("arch.dashboards", "Dashboards"),
             Page::Told => t("arch.flow", "Flow"),
         }
     }
@@ -103,14 +138,23 @@ impl Page {
             Page::Dependencies => "O10 10 2.5 2.5 O3.5 4 1.5 1.5 O16.5 4 1.5 1.5 O10 17.5 1.5 1.5 M4.7 5 L8 8.2 M15.3 5 L12 8.2 M10 12.5 L10 16",
             Page::Viewer => icons::GRID,
             Page::Environments => super::environments::RUNS,
+            Page::Releases => super::delivery::RELEASES,
+            Page::Dashboards => super::dashboards::DASHBOARDS,
             Page::Told => super::told::SEQUENCE,
             Page::Flows => super::flows::FLOWS,
             Page::Radar => super::radar::RADAR,
             Page::Ownership => super::ownership::OWNERS,
             Page::Findings => super::findings::LOOK,
+            Page::Rules => super::rules::RULES,
+            Page::Code => super::code::CODE,
             Page::Tags => "M3 3 L10 3 L17 10 L10 17 L3 10 Z O6.5 6.5 1.2 1.2",
             Page::Technologies => "M7 5 L2.5 10 L7 15 M13 5 L17.5 10 L13 15",
             Page::Decisions => super::decisions::DECISION,
+            Page::Contracts => super::contracts::CONTRACT,
+            Page::Channels => super::channels::CHANNEL,
+            Page::Documents => super::documents::DOCUMENT,
+            Page::Memory => super::memory::MEMORY,
+            Page::Agents => super::at_work::AGENT,
             Page::Drafts => super::history::PROPOSAL,
             Page::History => super::history::CLOCK,
             Page::Import => "M10 3 L10 13 M6 9 L10 13 L14 9 M4 16.5 L16 16.5",
@@ -129,6 +173,7 @@ impl App {
         // from anywhere else it's about all of the landscape
         self.architecture.scored.diagram = None;
         self.settle();
+        self.keep_rule();
         self.fresh_pages();
         self.ed.selected.clear();
         self.architecture.chooser = None;
@@ -180,6 +225,8 @@ impl App {
             Page::Viewer => self.viewer_page(ui),
             Page::Import => self.import_page(ui),
             Page::Environments => self.environments_page(ui),
+            Page::Releases => self.delivery_page(ui),
+            Page::Dashboards => self.dashboards_page(ui),
             Page::Told => self.told_page(ui),
             Page::Objects => self.objects_page(ui),
             Page::Connections => self.connections_page(ui),
@@ -190,7 +237,14 @@ impl App {
             Page::Radar => self.radar_page(ui),
             Page::Ownership => self.ownership_page(ui),
             Page::Findings => self.findings_page(ui),
+            Page::Rules => self.rules_page(ui),
+            Page::Code => self.code_page(ui),
             Page::Decisions => self.decisions_page(ui),
+            Page::Contracts => self.contracts_page(ui),
+            Page::Channels => self.channels_page(ui),
+            Page::Documents => self.documents_page(ui),
+            Page::Memory => self.memory_page(ui),
+            Page::Agents => self.agents_page(ui),
             Page::Drafts => self.drafts_page(ui),
             Page::History => self.history_page(ui),
             Page::Health => self.health_page(ui),

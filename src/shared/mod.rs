@@ -3,8 +3,11 @@
 //!
 //! Nothing here is ever used for files of one's own.
 
+pub mod ask;
+pub mod board;
 pub mod line;
 pub mod link;
+mod listening;
 #[cfg_attr(target_arch = "wasm32", path = "../web/sign_in.rs")]
 pub mod sign_in;
 #[cfg_attr(target_arch = "wasm32", path = "../web/wire.rs")]
@@ -13,6 +16,8 @@ mod wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub use wire::now;
 pub use wire::asking;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use wire::agent_for_pages;
 
 use crate::app::{private_dir, write_file};
 use crate::architecture::Id;
@@ -194,6 +199,18 @@ pub struct Stored {
     pub of: String,
 }
 
+/// A copy of a board, the same way.
+#[derive(Serialize, Deserialize)]
+pub struct StoredBoard {
+    pub server: String,
+    pub user: Id,
+    pub board: Id,
+    pub info: board::BoardInfo,
+    pub kept: crate::board::mirror::Kept,
+    pub files: Value,
+    pub of: String,
+}
+
 impl Shelf {
     pub fn open(data: Option<&Path>) -> Shelf {
         let dir = data.map(|d| d.join("shared"));
@@ -296,10 +313,56 @@ impl Shelf {
         }
     }
 
+    fn board_file(&self, a: &Account, board: &str) -> Option<PathBuf> {
+        let name = self.file(a, &format!("board/{board}"))?.file_name()?.to_string_lossy().into_owned();
+        Some(self.dir.as_ref()?.join(format!("board-{name}")))
+    }
+
+    pub fn keep_board(&self, a: &Account, info: &board::BoardInfo, kept: crate::board::mirror::Kept, files: &Files, of: &str) {
+        let Some(f) = self.board_file(a, &info.id) else { return };
+        let (server, user, info, files, of) = (a.server.clone(), a.user.clone(), info.clone(), files.clone(), of.to_string());
+        self.later(Box::new(move || {
+            let s = StoredBoard { server, user, board: info.id.clone(), info, kept, files: crate::model::files_to_json(&files), of };
+            let done = private_dir(f.parent().expect("it's in a folder")).and_then(|()| write_file(&f, &serde_json::to_vec(&s)?));
+            if let Err(e) = done {
+                eprintln!("the copy of a board couldn't be written: {e}");
+            }
+        }));
+    }
+
+    pub fn stored_board(&self, a: &Account, board: &str) -> Option<StoredBoard> {
+        self.finish();
+        let s: StoredBoard = serde_json::from_slice(&std::fs::read(self.board_file(a, board)?).ok()?).ok()?;
+        (s.server == a.server && s.user == a.user && s.board == board).then_some(s)
+    }
+
+    pub fn forget_board(&self, a: &Account, board: &str) {
+        self.finish();
+        if let Some(f) = self.board_file(a, board) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    fn all_boards(&self) -> Vec<(PathBuf, StoredBoard)> {
+        self.finish();
+        let Some(d) = self.dir.as_ref().and_then(|d| std::fs::read_dir(d).ok()) else { return vec![] };
+        let files = d.flatten().map(|f| f.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("board-")));
+        files.filter_map(|p| Some((p.clone(), serde_json::from_slice(&std::fs::read(&p).ok()?).ok()?))).collect()
+    }
+
+    /// Boards with something that the server doesn't have yet: on which server, and what they're called.
+    pub fn unsent_boards(&self) -> Vec<(String, String)> {
+        let waits = |k: &crate::board::mirror::Kept| {
+            let of = |l: &[Value]| l.iter().filter_map(|v| v["id"].as_str().map(|i| (i.to_string(), v.clone()))).collect::<std::collections::BTreeMap<_, _>>();
+            k.paper != k.now_paper || of(&k.known) != of(&k.now)
+        };
+        self.all_boards().into_iter().map(|s| s.1).filter(|s| waits(&s.kept)).map(|s| (s.server, s.info.name)).collect()
+    }
+
     fn all(&self) -> Vec<(PathBuf, Stored)> {
         self.finish();
         let Some(d) = self.dir.as_ref().and_then(|d| std::fs::read_dir(d).ok()) else { return vec![] };
-        let files = d.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "json") && !p.ends_with("accounts.json"));
+        let files = d.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "json") && !p.ends_with("accounts.json") && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("board-")));
         files.filter_map(|p| Some((p.clone(), serde_json::from_slice(&std::fs::read(&p).ok()?).ok()?))).collect()
     }
 
@@ -311,6 +374,9 @@ impl Shelf {
     /// `but` is whose copies may stay.
     fn forget_copies(&self, server: &str, but: Option<&str>) {
         for (p, _) in self.all().into_iter().filter(|s| s.1.server == server && Some(s.1.user.as_str()) != but) {
+            let _ = std::fs::remove_file(p);
+        }
+        for (p, _) in self.all_boards().into_iter().filter(|s| s.1.server == server && Some(s.1.user.as_str()) != but) {
             let _ = std::fs::remove_file(p);
         }
     }

@@ -3,34 +3,98 @@
 use super::inspector::pick;
 use super::{App, Page};
 use crate::app::Ask;
-use crate::architecture::{Action, Import, Kind, Known, Model, read_import};
+use crate::architecture::hand::{self, Gone, Shelf, Source};
+use crate::architecture::{Action, Import, Kind, Known, Model, foreign, read_import_from};
 use crate::icons;
 use crate::lang::{fill, t, visual};
 use crate::model::{new_id, now_ms};
 use crate::ui::{bad, first_button};
 use egui::{Context, FontId, RichText, Sense, Ui, vec2};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// A small model that has one of everything.
 pub const SAMPLE: &str = include_str!("../../assets/architecture/sample.yaml");
 /// What can be in a file, as a JSON Schema.
-pub const SCHEMA: &str = include_str!("../../docs/architecture/exchange-2.json");
+pub const SCHEMA: &str = include_str!("../../docs/architecture/exchange-3.json");
+
+/// The same for a model that's written by hand.
+pub const SCHEMA_BY_HAND: &str = hand::SCHEMA;
+
+/// What an import was worked out for: the text, its file, the choices and the state of the project.
+type Key = (String, String, Known, Gone, u64);
 
 #[derive(Default)]
 pub struct Importing {
     pub text: String,
-    /// The file it's from.
+    /// The file that's seen.
     pub file: String,
+    /// The one that it all begins with, which is the same if there's only one.
+    main: String,
+    /// The others that belong to it, as far as they were needed.
+    beside: RefCell<BTreeMap<String, String>>,
+    /// Where they're from.
+    disk: Option<crate::folder::OnDisk>,
     pub known: Known,
-    /// What came of it, for this text, choice and state of the project.
-    looked: Option<((String, Known, u64), Import)>,
+    /// What happens to what's no longer in the files.
+    pub gone: Gone,
+    /// What came of it.
+    looked: Option<(Key, Import)>,
     /// The line to go to.
     line: Option<usize>,
+}
+
+impl Shelf for Importing {
+    fn text(&self, path: &str) -> Result<String, String> {
+        if path == self.file {
+            return Ok(self.text.clone());
+        }
+        if let Some(t) = self.beside.borrow().get(path) {
+            return Ok(t.clone());
+        }
+        let t = self.disk.as_ref().ok_or("it isn't here. Choose the file itself, or a ZIP with all of them")?.text(path)?;
+        self.beside.borrow_mut().insert(path.into(), t.clone());
+        Ok(t)
+    }
+
+    fn names(&self) -> Vec<String> {
+        let mut all = self.disk.as_ref().map(|d| d.names()).unwrap_or_default();
+        all.extend(self.beside.borrow().keys().cloned());
+        all.push(self.file.clone());
+        all.sort();
+        all.dedup();
+        all
+    }
 }
 
 impl Importing {
     pub fn found(&self) -> Option<&Import> {
         self.looked.as_ref().map(|l| &l.1)
+    }
+
+    /// Begins with something else. The choices stay.
+    pub fn take(&mut self, file: &str, text: String) {
+        *self = Importing { text, file: file.into(), main: file.into(), known: self.known, gone: self.gone, ..Default::default() };
+    }
+
+    /// Shows another one of the files.
+    fn turn_to(&mut self, file: &str) {
+        if file == self.file {
+            return;
+        }
+        if let Ok(t) = self.text(file) {
+            let own = std::mem::replace(&mut self.text, t);
+            self.beside.borrow_mut().insert(std::mem::replace(&mut self.file, file.into()), own);
+            self.beside.borrow_mut().remove(file);
+        }
+    }
+
+    fn go_to(&mut self, at: &crate::architecture::Issue) {
+        if !at.file.is_empty() {
+            self.turn_to(&at.file);
+        }
+        self.line = at.line;
     }
 }
 
@@ -87,18 +151,35 @@ impl App {
 
     /// The same with a file. Without a project it's for a new one.
     pub fn import_file(&mut self, ctx: &Context, path: &Path) {
-        match crate::app::read_text(path) {
-            Ok(text) => {
+        let name = crate::app::file_name(path);
+        let read = || -> Result<Importing, String> {
+            let bytes = crate::app::read_file(path).map_err(|e| e.to_string())?;
+            let mut i = Importing::default();
+            if bytes.starts_with(b"PK") {
+                let mut all = foreign::unpacked(&bytes)?;
+                let main = foreign::main_of(&all).ok_or("There's no model in it")?;
+                i.take(&main, all.remove(&main).unwrap_or_default());
+                i.beside = all.into();
+            } else {
+                i.take(&name, String::from_utf8(bytes).map_err(|_| "It isn't text")?);
+                if !crate::IN_A_PAGE {
+                    i.disk = path.parent().map(crate::folder::OnDisk::new);
+                }
+            }
+            Ok(i)
+        };
+        match read() {
+            Ok(new) => {
                 if self.arch.is_none() {
                     let name = path.file_stem().unwrap_or_default().to_string_lossy();
                     let domain = t("arch.default_domain", "Main");
                     self.new_project(&name, domain, t("arch.context", "Context"));
                 }
                 let i = &mut self.architecture.importing;
-                (i.text, i.file, i.looked, i.line) = (text, crate::app::file_name(path), None, None);
+                *i = Importing { known: i.known, gone: i.gone, ..new };
                 self.ask_import();
             }
-            Err(e) => self.say(ctx, crate::app::cant_open(&crate::app::file_name(path), &e.to_string())),
+            Err(e) => self.say(ctx, crate::app::cant_open(&name, &e)),
         }
     }
 
@@ -108,13 +189,19 @@ impl App {
             ui.spacing_mut().item_spacing.x = 8.0;
             choose = ui.button(t("arch.choose_file", "Choose a file…")).clicked();
             if ui.button(t("arch.use_sample", "Show a sample")).clicked() {
-                let i = &mut self.architecture.importing;
-                (i.text, i.file) = (SAMPLE.into(), String::new());
+                self.architecture.importing.take("", SAMPLE.into());
             }
-            if ui.button(t("arch.copy_schema", "Copy the schema")).clicked() {
-                ui.ctx().copy_text(SCHEMA.into());
-                self.tell(t("arch.schema_copied", "The JSON Schema is on the clipboard"));
-            }
+            let b = ui.button(t("arch.copy_schema", "Copy the schema"));
+            egui::Popup::menu(&b).show(|ui| {
+                ui.set_width(300.0);
+                let all = [(SCHEMA, t("arch.schema_exchange", "Of the format for programs")), (SCHEMA_BY_HAND, t("arch.schema_by_hand", "Of the format to write by hand"))];
+                for (schema, name) in all {
+                    if crate::ui::item(ui, name, "") {
+                        ui.ctx().copy_text(schema.into());
+                        self.tell(t("arch.schema_copied", "The JSON Schema is on the clipboard"));
+                    }
+                }
+            });
             ui.scope(|ui| {
                 ui.set_max_width(260.0);
                 let all = [
@@ -126,19 +213,33 @@ impl App {
                     i.known = k;
                 }
             });
+            // only what's written by hand can say what isn't there any more
+            if self.architecture.importing.found().is_some_and(|f| f.by_hand) {
+                ui.scope(|ui| {
+                    ui.set_max_width(280.0);
+                    let all = [
+                        (Gone::Keep, t("arch.gone_keep", "What isn't in it stays").to_string()), (Gone::TakeOut, t("arch.gone_out", "Take out what isn't in it").into()),
+                        (Gone::Force, t("arch.gone_force", "Take it out, however much it is").into()),
+                    ];
+                    let i = &mut self.architecture.importing;
+                    if let Some(g) = pick(ui, "gone", t("arch.gone", "What isn't in it any more"), &i.gone.clone(), &all) {
+                        i.gone = g;
+                    }
+                });
+            }
         });
         if choose {
             self.ask = Some(Ask::ImportModel);
         }
-        let about = "YAML, JSON or C4 diagrams of Mermaid, up to 8 MB. Each object needs an id, a name and a type, and says by id what it's in. The ids are kept, so the same file can be imported again.";
-        ui.label(RichText::new(t("arch.import_about", about)).size(12.0).weak());
+        let about = "YAML by hand or for programs, JSON, C4 diagrams of Mermaid, and the files of Structurizr (.dsl), LikeC4 (.c4) and Backstage, up to 8 MB each. Files that belong to it are read from the same folder, or from a ZIP. The same file can be imported again: what's known is updated. Nothing in it is run, and no address is fetched.";
+        crate::ui::wrapped(ui, t("arch.import_about_all", about), |t| t.size(12.0).weak());
         ui.add_space(6.0);
         let Some(state) = self.session().map(|s| s.state()) else { return };
         let i = &self.architecture.importing;
-        let key = (i.text.clone(), i.known, state);
+        let key = (i.text.clone(), i.file.clone(), i.known, i.gone, state);
         if i.looked.as_ref().is_none_or(|l| l.0 != key) && !ui.input(|i| i.pointer.any_down()) {
             let s = self.session().expect("seen above");
-            let found = read_import(s.model(), &s.project().id, &key.0, key.1, &mut new_id, now_ms());
+            let found = read_import_from(s.model(), &s.project().id, &Source { main: &i.main, shelf: i }, i.known, i.gone, &mut new_id, now_ms());
             self.architecture.importing.looked = Some((key, found));
         }
         let whole = ui.available_rect_before_wrap();
@@ -152,7 +253,16 @@ impl App {
 
     fn import_text(&mut self, ui: &mut Ui) {
         let i = &mut self.architecture.importing;
-        if !i.file.is_empty() {
+        let others: Vec<String> = i.beside.borrow().keys().filter(|f| **f != i.main).cloned().collect();
+        if !others.is_empty() || i.file != i.main {
+            let mut all = vec![(i.main.clone(), i.main.clone())];
+            let mut others: Vec<String> = others.into_iter().chain((i.file != i.main).then(|| i.file.clone())).collect();
+            others.sort();
+            all.extend(others.into_iter().map(|f| (f.clone(), f)));
+            if let Some(f) = pick(ui, "file of it", t("arch.file_seen", "The file that's seen"), &i.file.clone(), &all) {
+                i.turn_to(&f);
+            }
+        } else if !i.file.is_empty() {
             ui.label(RichText::new(visual(&i.file)).strong());
         }
         let line = i.line.take();
@@ -192,7 +302,14 @@ impl App {
             go = ui.add_enabled_ui(ready, |ui| first_button(ui, t("arch.import_now", "Import"), vec2(90.0, 28.0)).clicked()).inner;
             let values = [("new", &*count(Action::New)), ("changed", &*count(Action::Update)), ("same", &*count(Action::Keep))];
             ui.label(fill("arch.import_counts", "New: {new}   Changed: {changed}   As it was: {same}", &values));
+            let gone = found.rows.iter().filter(|r| r.action == Action::Gone).count();
+            if gone > 0 {
+                ui.colored_label(bad(ui), fill("arch.import_gone", "Taken out: {n}", &[("n", &gone.to_string())]));
+            }
         });
+        if let Some(f) = found.from {
+            ui.label(RichText::new(fill("arch.read_as", "Read as a file of {tool}", &[("tool", f.name())])).size(12.0).weak());
+        }
         if found.issues.is_empty() && found.is_empty() {
             ui.label(RichText::new(t("arch.nothing_new", "All of it is here already.")).weak());
         }
@@ -200,7 +317,7 @@ impl App {
             let s = t("arch.from_icepanel", "This looks like a file of IcePanel. It's read as far as its format is known, which was never checked with a real export. Compare what's below with the original.");
             ui.colored_label(crate::ui::accent(ui.visuals().dark_mode), RichText::new(s).size(12.0));
         }
-        import_notes(ui, &found.notes, &mut self.architecture.importing.line);
+        import_notes(ui, &found.notes, &mut self.architecture.importing);
         for (what, n) in &found.skipped {
             if what == crate::architecture::ONLY_IDS {
                 let en = "Technologies of which the file only has the id: {count}. They're called by that. Rename them, or replace them by others, on the page Technologies";
@@ -231,10 +348,8 @@ impl App {
             egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, height, found.issues.len(), |ui, range| {
                 for i in &found.issues[range] {
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, height - 4.0), Sense::click());
-                    let place = match i.line {
-                        Some(l) => format!("{} · {}", i.path, fill("arch.line_number", "line {number}", &[("number", &l.to_string())])),
-                        None => i.path.clone(),
-                    };
+                    let line = i.line.map(|l| fill("arch.line_number", "line {number}", &[("number", &l.to_string())])).unwrap_or_default();
+                    let place = [&*i.file, &*line, &*i.path].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {}", i.path, i.message)));
                     if resp.hovered() {
                         ui.painter().rect_filled(r, 5.0, ui.visuals().widgets.inactive.bg_fill);
@@ -248,26 +363,31 @@ impl App {
                     text(ui, &i.message, 13.0, ui.visuals().text_color(), 2.0);
                     text(ui, place.trim_start_matches([' ', '·']), 11.0, ui.visuals().weak_text_color(), 21.0);
                     if resp.on_hover_text(visual(&i.message)).clicked() {
-                        self.architecture.importing.line = i.line;
+                        self.architecture.importing.go_to(i);
                     }
                 }
             });
             return;
         }
-        egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, 22.0, found.rows.len(), |ui, range| {
-            for r in &found.rows[range] {
+        // what happens comes first
+        let mut rows: Vec<&crate::architecture::Row> = found.rows.iter().collect();
+        rows.sort_by_key(|r| r.action == Action::Keep);
+        egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, 22.0, rows.len(), |ui, range| {
+            for r in &rows[range] {
                 ui.horizontal(|ui| {
                     let (icon, what) = match r.action {
                         Action::New => (icons::PLUS, t("arch.new", "New")),
                         Action::Update => (icons::PENCIL, t("arch.changed_one", "Changed")),
                         Action::Keep => (icons::TICK, t("arch.as_it_was", "As it was")),
+                        Action::Gone => (icons::DELETE, t("arch.taken_out", "Taken out")),
                     };
                     let (at, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
                     let ink = if r.action == Action::Keep { ui.visuals().weak_text_color() } else { ui.visuals().text_color() };
                     icons::paint(ui.painter(), at.shrink(2.0), icon, ink, 1.2);
                     let name = if r.name.is_empty() { t("arch.unnamed", "Without a name").to_string() } else { visual(&r.name) };
                     ui.add(egui::Label::new(RichText::new(name).size(13.0)).truncate());
-                    ui.label(RichText::new(format!("{} · {what}", kind_of_record(r.kind))).size(12.0).weak());
+                    let kind = kind_of_record(r.kind);
+                    ui.label(RichText::new(if kind.is_empty() { what.to_string() } else { format!("{kind} · {what}") }).size(12.0).weak());
                 });
             }
         });
@@ -287,8 +407,7 @@ impl App {
             return;
         }
         self.tell(fill("arch.imported", "Imported: {count}", &[("count", &n.to_string())]));
-        let i = &mut self.architecture.importing;
-        (i.text, i.file, i.looked) = Default::default();
+        self.architecture.importing.take("", String::new());
         match found.created.first() {
             Some(first) => {
                 let first = first.clone();
@@ -306,7 +425,7 @@ impl App {
 }
 
 /// What was passed over or should be looked at. Each leads to its line.
-fn import_notes(ui: &mut Ui, notes: &[crate::architecture::Issue], line: &mut Option<usize>) {
+fn import_notes(ui: &mut Ui, notes: &[crate::architecture::Issue], to: &mut Importing) {
     if notes.is_empty() {
         return;
     }
@@ -315,9 +434,10 @@ fn import_notes(ui: &mut Ui, notes: &[crate::architecture::Issue], line: &mut Op
         egui::ScrollArea::vertical().id_salt("notes").max_height(110.0).show(ui, |ui| {
             for n in notes {
                 let at = n.line.map(|l| fill("arch.line_number", "line {number}", &[("number", &l.to_string())])).unwrap_or_default();
+                let at = if n.file.is_empty() || n.file == to.main { at } else { format!("{} {at}", n.file) };
                 let b = egui::Button::new(RichText::new(format!("{at}  {}", visual(&n.message))).size(12.0).weak()).frame(false).wrap();
                 if ui.add(b).clicked() {
-                    *line = n.line;
+                    to.go_to(n);
                 }
             }
         });
@@ -334,6 +454,10 @@ fn kind_of_record(k: Kind) -> &'static str {
         Kind::Technology => t("arch.technology", "Technology"),
         Kind::Team => t("arch.team", "Team"),
         Kind::Diagram => t("arch.diagram", "Diagram"),
+        Kind::Flow => t("arch.flow", "Flow"),
+        Kind::Decision => t("arch.decision", "Decision"),
+        Kind::Environment => t("arch.environment", "Environment"),
+        // that's said by the name
         _ => "",
     }
 }

@@ -23,8 +23,13 @@ at=https://diagrams.example.com/api/v1
 | Those that a landscape knows | `/landscapes/$L/technologies` | Look, add, change, delete |
 | Teams | `/organizations/$O/teams` | Look. A key for admins also changes them |
 | Decisions | `/landscapes/$L/decisions` | Look, add, change, delete |
+| [Contracts](contracts-and-documents.md#for-other-programs) | `/landscapes/$L/contracts`, with `/{contract}/contents` and `/{contract}/compare` | Look, compare, add, change, delete |
+| Channels | `/landscapes/$L/channels` | Look, add, change, delete |
+| Documents | `/landscapes/$L/documents`, with `/{document}/attachments` | Look, add, change, delete |
 | Proposals | `/landscapes/$L/drafts` | Look, begin, describe, put aside, merge, delete |
 | Versions | `/landscapes/$L/versions` | Look, keep, describe. A key for admins also deletes them |
+| Rules, repositories | `/landscapes/$L/rules`, `repositories` | Look, add, change, delete |
+| What breaks rules | `/landscapes/$L/breaches`, `breaches/summary` | Look |
 | Going back | `/landscapes/$L/reverts` | Look. A key for admins also goes back |
 
 What's called *for admins* here needs a key for all landscapes of the organization.
@@ -125,6 +130,24 @@ api -X PATCH $at/landscapes/$L/decisions/one-queue -d '{ "status": "accepted" }'
 
 They go the same ways [as in the app](history.md#decisions). Each begins as a draft.
 
+## Contracts, channels and documents
+
+A contract with its text, and what another text would break. It stops a build if that breaks anybody:
+
+```bash
+jq -n --rawfile text orders.yaml '{ id: "orders", name: "Orders", kind: "openapi", text: $text, providers: ["shop"] }' | api -X POST $at/landscapes/$L/contracts -d @-
+jq -n --rawfile text orders-new.yaml '{ text: $text }' | api -X POST $at/landscapes/$L/contracts/orders/compare -d @- | jq -e '.breaks | not'
+```
+
+A document with a file. In a text, `[Shop](record:object/shop)` names a record:
+
+```bash
+api -X POST $at/landscapes/$L/documents -d '{ "id": "returns", "title": "Returns", "text": "Ask [Shop](record:object/shop).", "objects": ["shop"] }'
+curl -sf -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: application/octet-stream" --data-binary @plan.pdf "$at/landscapes/$L/documents/returns/attachments?name=plan.pdf"
+```
+
+[What's in them](contracts-and-documents.md) says the rules and limits.
+
 | From | To |
 |---|---|
 | `draft` | `accepted`, `rejected` |
@@ -155,6 +178,24 @@ api -X POST $at/landscapes/$L/drafts/split/merge -d '{
 - One choice can lead to another. With `"preview": true` you get what's left with these choices, and nothing is merged
 - If the draft or the landscape was changed since you looked, it's a `conflict`. Look at it again
 - It's merged once. What comes of it is kept as a version, which is in the answer. What teams have locked stays locked, so that needs a key for admins
+
+## Rules and repositories
+
+```bash
+api -X POST $at/landscapes/$L/rules -d '{ "id": "owners", "name": "Apps have an owner", "why": "Somebody has to be called", "severity": "high",
+  "check": { "kind": "has", "of": { "kinds": ["app"] }, "needs": ["owner"] } }'
+api "$at/landscapes/$L/breaches?severity=high"
+api -X PATCH $at/landscapes/$L/rules/owners -d '{ "except": { "old-app": { "reason": "It goes in spring" } } }'
+api -X PUT $at/landscapes/$L/repositories/shop -d '{ "name": "shop", "url": "https://github.com/example/shop" }'
+api -X PATCH $at/landscapes/$L/objects/api -d '{ "places": [{ "repository": "shop", "path": "services/api" }] }'
+```
+
+- [What a rule can check](code.md#what-a-rule-can-check) has all kinds. One that can't be told, such as with an expression that's wrong, is refused
+- `/breaches` has what isn't as the rules about the model want it. For rules about files it's `no-code` in `/breaches/summary`, as a server has none:
+  [excalipanel-cli](code.md#at-the-command-line) checks them where the files are, with the rules from here
+- What was decided for the organization on its radar counts as well
+- `PATCH` changes single fields. Exceptions come and go one by one, `null` takes one away
+- A repository goes with all places in it
 
 ## Versions and going back
 

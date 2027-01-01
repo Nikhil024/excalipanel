@@ -1,0 +1,665 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A model for excalipanel, version 3",
+  "description": "To import into an architecture project. JSON or YAML. Exports have the same form, with more in it. A file is written as the oldest version that has all that's in it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version"
+  ],
+  "properties": {
+    "format": {
+      "const": "excalipanel-model"
+    },
+    "version": {
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "environments": {
+      "description": "Where things run.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tagGroups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "technologies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string"
+          },
+          "news": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "teams": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "objects": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "actor",
+              "system",
+              "app",
+              "store",
+              "component",
+              "group",
+              "person",
+              "container",
+              "application",
+              "service",
+              "software-system",
+              "database",
+              "queue",
+              "code",
+              "node",
+              "infrastructure",
+              "instance"
+            ]
+          },
+          "subtype": {
+            "enum": [
+              "web-app",
+              "mobile-app",
+              "desktop-app",
+              "service",
+              "api",
+              "function",
+              "job",
+              "command-line",
+              "database",
+              "cache",
+              "queue",
+              "topic",
+              "file-storage",
+              "search",
+              "class",
+              "interface",
+              "struct",
+              "enum",
+              "table",
+              "type",
+              "cloud",
+              "region",
+              "cluster",
+              "server",
+              "container-runtime",
+              "load-balancer",
+              "firewall",
+              "dns",
+              "other"
+            ],
+            "description": "What kind of an app, a store, code or a node it is."
+          },
+          "domain": {
+            "type": "string",
+            "description": "Can be left out if there's a parent, or only one domain."
+          },
+          "environment": {
+            "type": "string",
+            "description": "For nodes, infrastructure and instances, in place of a domain. Can be left out if there's a parent."
+          },
+          "of": {
+            "type": "string",
+            "description": "For an instance: the system, app or store that it is one of. Its name follows that."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "How many of a node or an instance there are."
+          },
+          "parent": {
+            "type": "string",
+            "description": "The object it's in, unless it's right in the domain."
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "live",
+              "future",
+              "deprecated",
+              "removed"
+            ],
+            "default": "live"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "http, https, mailto or a local path."
+                }
+              }
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "technologies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groupParent": {
+            "type": "string"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "connections": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "outgoing",
+              "none",
+              "both"
+            ],
+            "default": "outgoing"
+          },
+          "relation": {
+            "description": "What kind of a connection it is.",
+            "enum": [
+              "uses",
+              "calls",
+              "reads-from",
+              "writes-to",
+              "reads-and-writes",
+              "sends-to",
+              "receives-from",
+              "publishes-to",
+              "consumes-from",
+              "depends-on",
+              "implements",
+              "extends"
+            ]
+          },
+          "status": {
+            "enum": [
+              "live",
+              "future",
+              "deprecated",
+              "removed"
+            ],
+            "default": "live"
+          },
+          "description": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "http, https, mailto or a local path."
+                }
+              }
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "technologies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "scope": {
+      "description": "Only in exports: what it's about.",
+      "type": "object"
+    },
+    "source": {
+      "description": "Only in exports: where it's from.",
+      "type": "object"
+    },
+    "diagrams": {
+      "description": "Only in exports. They aren't imported.",
+      "type": "array"
+    },
+    "flows": {
+      "description": "Only in exports. They aren't imported.",
+      "type": "array"
+    },
+    "references": {
+      "description": "Only in exports: what's referred to, but isn't in the scope.",
+      "type": "array"
+    },
+    "omitted": {
+      "description": "Only in exports: what was left out.",
+      "type": "array"
+    },
+    "contracts": {
+      "description": "What's agreed between those that offer an interface and those that use it. Since version 3.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "openapi",
+              "grpc",
+              "graphql",
+              "asyncapi",
+              "mcp"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "text": {
+            "description": "The contract itself, 1 MB at most.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consumers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "channels": {
+      "description": "What messages go through. Since version 3.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "broker": {
+            "enum": [
+              "kafka",
+              "nats",
+              "rabbitmq",
+              "sqs",
+              "redis",
+              "pulsar",
+              "other"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "json-schema",
+              "avro",
+              "protobuf",
+              "text"
+            ]
+          },
+          "schema": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "object": {
+            "description": "What stands for it on diagrams.",
+            "type": "string"
+          },
+          "producers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consumers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "documents": {
+      "description": "Pages of their own. Attached files aren't in here. Since version 3.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "description": "Markdown, 256 kB at most. `[Shop](record:object/x)` names an object of the file.",
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagrams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

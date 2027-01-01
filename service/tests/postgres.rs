@@ -58,16 +58,18 @@ fn filled(db: &Connection) {
             continue;
         }
         let columns: Vec<(String, String)> = db.prepare("SELECT name, type FROM pragma_table_info(?)").unwrap().query_map([t], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
-        let needs: Vec<(String, String)> = db.prepare("SELECT \"from\", \"table\" FROM pragma_foreign_key_list(?)").unwrap().query_map([t], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+        let needs: Vec<(String, String, i64)> = db.prepare("SELECT \"from\", \"table\", seq + 1 FROM pragma_foreign_key_list(?)").unwrap().query_map([t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect();
         let values: Vec<String> = columns.iter().enumerate().map(|(i, (c, kind))| match needs.iter().find(|x| x.0 == *c) {
-            Some((_, other)) => {
-                let key: String = db.query_row("SELECT name FROM pragma_table_info(?) WHERE pk = 1", [other], |r| r.get(0)).unwrap();
+            Some((_, other, n)) => {
+                // some are told apart by more than one
+                let key: String = db.query_row("SELECT name FROM pragma_table_info(?) WHERE pk = ?", excalipanel_service::params![other, n], |r| r.get(0)).unwrap();
                 let key = if t == "proofs" && other == "sessions" { "id".into() } else { key };
                 // not of Acme, which has to go on with it
                 format!("(SELECT \"{key}\" FROM \"{other}\" ORDER BY {} LIMIT 1)", if other == "organizations" { "name DESC" } else { "rowid" })
             }
             None if t == "deliveries" && c == "n" => "7".into(),
             None if kind == "INTEGER" => format!("{}", [1, 0, -5, i64::MAX, 1 << 40][(n + i) % 5]),
+            None if kind == "REAL" => "0.1".into(),
             None if kind == "BLOB" => "x'00ff0127005c'".into(),
             None => format!("CAST(x'{}' AS TEXT)", ODD[(n + i) % ODD.len()].bytes().map(|b| format!("{b:02x}")).collect::<String>()),
         }).collect();
@@ -88,6 +90,7 @@ fn full(name: &str, key: Option<Arc<dyn crypt::KeyService>>) -> Company {
     c.ann.send("PATCH", &c.at(""), Some(json!({ "settings": { "links": true } }))).ok();
     c.ann.send("POST", &format!("/landscapes/{}/links", c.l), Some(json!({ "what": { "kind": "landscape" }, "name": "For all" }))).ok();
     c.ann.program(&c.o, "Builder", "write", &[]);
+    c.ann.attach(&c.l, "a file that moves 📎");
     filled(&c.s.s.store.db());
     c
 }
@@ -135,10 +138,15 @@ fn all_of_it_moves_there_and_back() {
         let s = opened(&config).unwrap();
         assert_eq!(counts(&s.store, &c.l, None).unwrap(), was);
         assert_eq!(s.hook_key(true).unwrap().unwrap(), secret, "webhooks are signed as before");
+        // that it's only changed by proposals came along too. It's put away for what's next, and back after it
+        let rule: (String, i64, i64, String, i64) = s.store.db().query_row("SELECT landscape, approvals, owners, by, changed FROM landscape_rules", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).unwrap();
+        s.store.db().execute("DELETE FROM landscape_rules", []).unwrap();
         c.s.serve(s);
-        assert_eq!(c.cleo.get(&format!("/landscapes/{}/project", c.l)).status, 200);
+        assert_eq!(c.cleo.get(&format!("/landscapes/{}/project?reads=3", c.l)).status, 200);
+        assert_eq!(c.cleo.get(&format!("/landscapes/{}/files/attached-file", c.l)).text, "a file that moves 📎");
         let x = c.ben.open(&c.l);
         x.does(rename(&x.id("Zoë's shop 📐 ?"), "Shop")).ok();
+        c.s.s.store.db().execute("INSERT INTO landscape_rules (landscape, approvals, owners, by, changed) VALUES (?, ?, ?, ?, ?)", params![rule.0, rule.1, rule.2, rule.3, rule.4]).unwrap();
         assert!(c.ann.get("/operations").status == 404 && !format!("{config:?}").contains("password"));
         // numbers that were given out aren't again, also if what had them is gone
         let next = |db: &Connection| -> i64 {

@@ -18,6 +18,8 @@ Then you see the landscapes that you may open. Whoever is an admin can make a ne
 
 ![The list of landscapes](screenshots/372-shared-landscapes.png)
 
+**Boards** beside them are [free drawings](boards.md) that several people draw on at once.
+
 ## Working
 
 It's like a file, only that there's nothing to save. What you do is seen at once and sent behind that. Below the name of the landscape
@@ -57,6 +59,8 @@ Teams and technologies of [your organization](organizations.md) are offered alon
 
 **Open in the app** on the pages of the server is a link that begins with `excalipanel://`. If you aren't signed in at that server, the app shows you its address and
 asks first. Any page can have such a link, so look at the address.
+
+An admin can have it be so that a landscape is [only changed by proposals](releases-and-reviews.md#only-by-proposals), which others approve.
 
 ### People of a team
 

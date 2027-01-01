@@ -58,6 +58,9 @@ enum Wanted {
     Delete(Kind, Id),
 }
 
+/// How many pages are listed if somebody wants only some.
+const FEW: usize = 7;
+
 impl App {
     /// Opens the panel with the keyboard in its search.
     pub fn search_model(&mut self) {
@@ -220,7 +223,7 @@ impl App {
         let chosen = self.selected_object().map(|o| o.id.clone());
         let mut wanted = None;
         // the first steps are below it
-        let below = if self.prefs.skip_first_steps { 0.0 } else { 152.0 };
+        let below = self.first_steps_height();
         let height = (ui.available_height() - below).max(120.0);
         ui.spacing_mut().item_spacing.y = 1.0;
         egui::ScrollArea::vertical().auto_shrink(false).max_height(height).show_rows(ui, 26.0, lines.len(), |ui, seen| {
@@ -320,11 +323,32 @@ impl App {
     fn page_list(&mut self, ui: &mut Ui) {
         let now = self.page();
         let width = (ui.available_width() - 4.0) / 2.0;
-        ui.spacing_mut().item_spacing.y = 2.0;
-        for pair in self.pages().chunks(2) {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        let few = self.prefs.fewer_pages;
+        // the one that's shown is always there
+        let mut all: Vec<Option<super::Page>> = self.pages().into_iter().enumerate().filter(|(i, p)| !few || *i < FEW || now == Some(*p)).map(|p| Some(p.1)).collect();
+        // at the end is what has the others be there or not
+        all.push(None);
+        for pair in all.chunks(2) {
             ui.horizontal(|ui| {
                 for p in pair {
-                    let (r, resp) = ui.allocate_exact_size(vec2(width, 23.0), Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(vec2(width, 20.0), Sense::click());
+                    let Some(p) = p else {
+                        let name = if few { t("arch.all_pages", "All pages") } else { t("arch.fewer_pages", "Fewer pages") };
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+                        let v = ui.visuals();
+                        if resp.hovered() || resp.has_focus() {
+                            ui.painter().rect_filled(r, 6.0, v.widgets.inactive.bg_fill);
+                        }
+                        let at = Rect::from_center_size(pos2(r.left() + 13.0, r.center().y), vec2(13.0, 13.0));
+                        icons::paint(ui.painter(), at, if few { icons::DOWN } else { icons::UP }, v.weak_text_color(), 1.2);
+                        ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, visual(name), FontId::proportional(13.0), v.weak_text_color());
+                        if resp.clicked() {
+                            self.prefs.fewer_pages = !few;
+                            self.save_preferences();
+                        }
+                        continue;
+                    };
                     let on = now == Some(*p);
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, p.name()));
                     let v = ui.visuals();

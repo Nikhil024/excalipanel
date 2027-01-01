@@ -150,6 +150,7 @@ impl App {
                     if tech.custom && ui.button(t("arch.use_letters", "Use letters")).clicked() {
                         self.patch(&format!("Change icon of {}", tech.name), Kind::Technology, &tech.id, json!({ "custom": null, "icon": null }));
                     }
+                    self.web_page_button(ui, tech);
                 });
             } else {
                 ui.label(visual(&tech.description));

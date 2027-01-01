@@ -271,6 +271,8 @@ fn statement(mut all: Vec<Token>) -> Said<String> {
             all[i].text = "BIGINT".into();
         } else if all[i].is("BLOB") {
             all[i].text = "BYTEA".into();
+        } else if all[i].is("REAL") {
+            all[i].text = "DOUBLE PRECISION".into();
         } else if all[i].is("TEXT") && i > 0 && all[i - 1].kind != Kind::Sign {
             // in the order of the bytes, as SQLite has it, whatever the database goes by
             all[i].text = "TEXT COLLATE \"C\"".into();

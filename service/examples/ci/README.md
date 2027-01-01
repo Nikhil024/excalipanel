@@ -1,5 +1,7 @@
 # A model that's kept next to the code
 
+To only [tell of releases](#telling-of-releases), see below.
+
 With this, a file in a repository is what a landscape is made of. A pull request says what would change, and once it's merged it's imported.
 [github-actions.yml](github-actions.yml) and [gitlab-ci.yml](gitlab-ci.yml) are to be copied, and [landscape.yaml](landscape.yaml) is what a
 model looks like. `excalipanel-sync` does the work. [What it does and says](../../../docs/architecture/api-jobs.md#from-a-build).
@@ -35,3 +37,30 @@ excalipanel-sync import landscape.yaml   # there's nothing to change
 - Diagrams are drawn in the app, and what's in the file doesn't change where things are
 - Texts of the file are in the log of the build, so who can read that can read these
 - A pull request from a fork gets no secrets, so it's only looked at whether the file is right by itself
+
+## Check the code against the model
+
+[github-check.yml](github-check.yml) and [gitlab-check.yml](gitlab-check.yml) look at each pull request with `excalipanel-cli`, which is in the same image.
+They need no server and no key, as the model is in the repository: whether its [rules](../../../docs/architecture/code.md#rules) are kept, how much of the
+model is in the code, and whether `CODEOWNERS` is as the model says. Everything is only read, and with GitHub without any network.
+
+```bash
+excalipanel-cli check                       # what a build would say
+excalipanel-cli codeowners --write          # mends CODEOWNERS
+excalipanel-cli diff excalipanel.yaml --server   # with a key: what a landscape would get from the file
+```
+
+These two files were read by a program that knows their format, and what they run was run by hand. No run at GitHub or GitLab was tried.
+
+# Telling of releases
+
+[releases-github-actions.yml](releases-github-actions.yml) and [releases-gitlab-ci.yml](releases-gitlab-ci.yml) tell a landscape what was brought
+where, with one request. They need `curl` and `jq`, and no image. [What comes of that](../../../docs/architecture/releases-and-reviews.md).
+
+1. Make a key on the page of the organization, under **Programs**, that **only tells of releases**, for this landscape only. It can't read anything,
+   and can only change what it told of itself
+2. Put the address, the landscape and the key where the comment at the top says, and write what it brings and to where at `OBJECTS` and `PLACE`
+3. Push a tag. Running the same job once more tells of another release, and a request that's sent twice doesn't
+
+If you'd rather have nothing in the pipeline, GitHub and GitLab can tell of releases and tags by themselves: on the page **Releases** of the app, an
+admin makes an address for that. Such a one only says that something was released, and not whether bringing it there went well.

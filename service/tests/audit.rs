@@ -233,7 +233,7 @@ fn nothing_that_can_be_asked_for_is_forgotten() {
             for m in ["get", "post", "put", "patch", "delete"].iter().filter(|m| line.contains(&format!("{m}("))) {
                 seen += 1;
                 // these say about themselves whether they're below /api
-                let whole = if ["/view", "/embed", "/viewer", "/health", "/sign-in", "/saml", "/oauth", "/.well-known", "/mcp", "/admin", "/v1"].iter().any(|p| path.starts_with(p)) { path.to_string() } else { format!("/api{path}") };
+                let whole = if ["/view", "/embed", "/viewer", "/health", "/sign-in", "/saml", "/oauth", "/.well-known", "/mcp", "/admin", "/v1", "/incoming", "/digest"].iter().any(|p| path.starts_with(p)) { path.to_string() } else { format!("/api{path}") };
                 assert_ne!(rule(&method(m), &whole), Rule::Do("other"), "{m} {path} in {}", f.display());
             }
         }
@@ -244,7 +244,8 @@ fn nothing_that_can_be_asked_for_is_forgotten() {
             seen += 1;
             let r = rule(&method(m), &format!("/api/v1{path}"));
             assert_ne!(r, Rule::Do("other"), "{m} {path}");
-            assert!(m == "get" || r != Rule::Skip || path.contains("/jobs"), "{m} {path} isn't noted");
+            // that an agent is still at it only moves a time, every few minutes
+            assert!(m == "get" || r != Rule::Skip || path.contains("/jobs") || path.ends_with("/work-sessions/{session}/beat"), "{m} {path} isn't noted");
         }
     }
     assert!(seen > 230, "{seen}");

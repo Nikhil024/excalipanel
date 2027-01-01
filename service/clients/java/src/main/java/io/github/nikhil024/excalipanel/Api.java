@@ -16,13 +16,20 @@ public abstract class Api {
 
     record Operation(String method, String path, String body) {}
 
+    public final BoardsApi boards = new BoardsApi();
+    public final BreachesApi breaches = new BreachesApi();
     public final CatalogApi catalog = new CatalogApi();
+    public final ChannelsApi channels = new ChannelsApi();
     public final CommentsApi comments = new CommentsApi();
     public final ConnectionsApi connections = new ConnectionsApi();
+    public final ContractsApi contracts = new ContractsApi();
+    public final DashboardsApi dashboards = new DashboardsApi();
     public final DecisionsApi decisions = new DecisionsApi();
+    public final DeliveryApi delivery = new DeliveryApi();
     public final DeploymentsApi deployments = new DeploymentsApi();
     public final DiagramGroupsApi diagramGroups = new DiagramGroupsApi();
     public final DiagramsApi diagrams = new DiagramsApi();
+    public final DocumentsApi documents = new DocumentsApi();
     public final DomainsApi domains = new DomainsApi();
     public final DraftsApi drafts = new DraftsApi();
     public final EnvironmentsApi environments = new EnvironmentsApi();
@@ -37,22 +44,157 @@ public abstract class Api {
     public final LandscapesApi landscapes = new LandscapesApi();
     public final LinksApi links = new LinksApi();
     public final MembersApi members = new MembersApi();
+    public final MemoriesApi memories = new MemoriesApi();
     public final ObjectsApi objects = new ObjectsApi();
     public final OrganizationHistoryApi organizationHistory = new OrganizationHistoryApi();
     public final OrganizationStatisticsApi organizationStatistics = new OrganizationStatisticsApi();
     public final OrganizationsApi organizations = new OrganizationsApi();
     public final PicturesApi pictures = new PicturesApi();
+    public final ReleasesApi releases = new ReleasesApi();
     public final RepliesApi replies = new RepliesApi();
+    public final RepositoriesApi repositories = new RepositoriesApi();
     public final RevertsApi reverts = new RevertsApi();
+    public final ReviewRulesApi reviewRules = new ReviewRulesApi();
+    public final ReviewsApi reviews = new ReviewsApi();
+    public final RulesApi rules = new RulesApi();
+    public final RunsApi runs = new RunsApi();
     public final SearchApi search = new SearchApi();
     public final StatisticsApi statistics = new StatisticsApi();
     public final TagGroupsApi tagGroups = new TagGroupsApi();
     public final TagsApi tags = new TagsApi();
+    public final TasksApi tasks = new TasksApi();
     public final TeamsApi teams = new TeamsApi();
     public final TechnologiesApi technologies = new TechnologiesApi();
     public final VersionsApi versions = new VersionsApi();
     public final WebhookEventsApi webhookEvents = new WebhookEventsApi();
     public final WebhooksApi webhooks = new WebhooksApi();
+    public final WorkApi work = new WorkApi();
+
+    public final class BoardsApi {
+
+        /** Adds a board: an empty one, or with an Excalidraw drawing. Needs a key that can write. */
+        public Answer<BoardInfo> create(NewBoardFields body) {
+            return Api.this.one(new Operation("POST", "/boards", "application/json"), new String[] {}, null, body, Options.NONE, BoardInfo.class);
+        }
+
+        /** Adds a board: an empty one, or with an Excalidraw drawing. Needs a key that can write. */
+        public Answer<BoardInfo> create(NewBoardFields body, Options options) {
+            return Api.this.one(new Operation("POST", "/boards", "application/json"), new String[] {}, null, body, options, BoardInfo.class);
+        }
+
+        /** Takes a board away from everybody. It needs a key for admins, or the one that made it. For 30 days people can have it back. Needs a key that can write. */
+        public Answer<Void> delete(String board) {
+            return Api.this.one(new Operation("DELETE", "/boards/{board}", null), new String[] {board}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Takes a board away from everybody. It needs a key for admins, or the one that made it. For 30 days people can have it back. Needs a key that can write. */
+        public Answer<Void> delete(String board, Options options) {
+            return Api.this.one(new Operation("DELETE", "/boards/{board}", null), new String[] {board}, null, null, options, Void.class);
+        }
+
+        /** Gives what's on a board as an Excalidraw file, with its images. Objects of landscapes are boxes with their names. Needs a key that can read. */
+        public Answer<byte[]> drawing(String board) {
+            return Api.this.one(new Operation("GET", "/boards/{board}/drawing", null), new String[] {board}, null, null, Options.NONE, byte[].class);
+        }
+
+        /** Gives what's on a board as an Excalidraw file, with its images. Objects of landscapes are boxes with their names. Needs a key that can read. */
+        public Answer<byte[]> drawing(String board, Options options) {
+            return Api.this.one(new Operation("GET", "/boards/{board}/drawing", null), new String[] {board}, null, null, options, byte[].class);
+        }
+
+        /** Gives a board, without what's drawn on it. Needs a key that can read. */
+        public Answer<BoardInfo> get(String board) {
+            return Api.this.one(new Operation("GET", "/boards/{board}", null), new String[] {board}, null, null, Options.NONE, BoardInfo.class);
+        }
+
+        /** Gives a board, without what's drawn on it. Needs a key that can read. */
+        public Answer<BoardInfo> get(String board, Options options) {
+            return Api.this.one(new Operation("GET", "/boards/{board}", null), new String[] {board}, null, null, options, BoardInfo.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list() {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, null, null, Options.NONE, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list(BoardsListQuery query) {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, query, null, Options.NONE, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list(Options options) {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, null, null, options, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Answer<BoardInfoPage> list(BoardsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/boards", null), new String[] {}, query, null, options, BoardInfoPage.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Iterable<BoardInfo> all() {
+            return Api.this.all(new Operation("GET", "/boards", null), new String[] {}, null, Options.NONE, BoardInfo.class);
+        }
+
+        /** Lists the boards that the key is for. Needs a key that can read. */
+        public Iterable<BoardInfo> all(BoardsListQuery query) {
+            return Api.this.all(new Operation("GET", "/boards", null), new String[] {}, query, Options.NONE, BoardInfo.class);
+        }
+    }
+
+    public final class BreachesApi {
+
+        /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+        public Answer<BreachPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches", null), new String[] {landscape}, null, null, Options.NONE, BreachPage.class);
+        }
+
+        /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+        public Answer<BreachPage> list(String landscape, BreachesListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches", null), new String[] {landscape}, query, null, Options.NONE, BreachPage.class);
+        }
+
+        /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+        public Answer<BreachPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches", null), new String[] {landscape}, null, null, options, BreachPage.class);
+        }
+
+        /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+        public Answer<BreachPage> list(String landscape, BreachesListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches", null), new String[] {landscape}, query, null, options, BreachPage.class);
+        }
+
+        /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+        public Iterable<Breach> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/breaches", null), new String[] {landscape}, null, Options.NONE, Breach.class);
+        }
+
+        /** Lists what isn't as the rules about the model want it, the most severe first. Those about code need the code: see excalipanel-cli. Needs a key that can read. */
+        public Iterable<Breach> all(String landscape, BreachesListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/breaches", null), new String[] {landscape}, query, Options.NONE, Breach.class);
+        }
+
+        /** Says how each rule came out, and what was looked at. Needs a key that can read. */
+        public Answer<RulesSummary> summary(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches/summary", null), new String[] {landscape}, null, null, Options.NONE, RulesSummary.class);
+        }
+
+        /** Says how each rule came out, and what was looked at. Needs a key that can read. */
+        public Answer<RulesSummary> summary(String landscape, BreachesSummaryQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches/summary", null), new String[] {landscape}, query, null, Options.NONE, RulesSummary.class);
+        }
+
+        /** Says how each rule came out, and what was looked at. Needs a key that can read. */
+        public Answer<RulesSummary> summary(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches/summary", null), new String[] {landscape}, null, null, options, RulesSummary.class);
+        }
+
+        /** Says how each rule came out, and what was looked at. Needs a key that can read. */
+        public Answer<RulesSummary> summary(String landscape, BreachesSummaryQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/breaches/summary", null), new String[] {landscape}, query, null, options, RulesSummary.class);
+        }
+    }
 
     public final class CatalogApi {
 
@@ -104,6 +246,119 @@ public abstract class Api {
         /** Gives the picture of a technology that all organizations here have. Needs a key that can read. */
         public Answer<byte[]> picture(String technology, Options options) {
             return Api.this.one(new Operation("GET", "/technologies/{technology}/picture", null), new String[] {technology}, null, null, options, byte[].class);
+        }
+    }
+
+    public final class ChannelsApi {
+
+        /** Adds a channel. Needs a key that can write. */
+        public Answer<Channel> create(String landscape, NewChannel body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/channels", "application/json"), new String[] {landscape}, null, body, Options.NONE, Channel.class);
+        }
+
+        /** Adds a channel. Needs a key that can write. */
+        public Answer<Channel> create(String landscape, NewChannel body, ChannelsCreateQuery query) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/channels", "application/json"), new String[] {landscape}, query, body, Options.NONE, Channel.class);
+        }
+
+        /** Adds a channel. Needs a key that can write. */
+        public Answer<Channel> create(String landscape, NewChannel body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/channels", "application/json"), new String[] {landscape}, null, body, options, Channel.class);
+        }
+
+        /** Adds a channel. Needs a key that can write. */
+        public Answer<Channel> create(String landscape, NewChannel body, ChannelsCreateQuery query, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/channels", "application/json"), new String[] {landscape}, query, body, options, Channel.class);
+        }
+
+        /** Deletes a channel. What puts something in and takes something out stays. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String channel) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a channel. What puts something in and takes something out stays. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String channel, ChannelsDeleteQuery query) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, query, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a channel. What puts something in and takes something out stays. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String channel, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, null, null, options, Void.class);
+        }
+
+        /** Deletes a channel. What puts something in and takes something out stays. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String channel, ChannelsDeleteQuery query, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, query, null, options, Void.class);
+        }
+
+        /** Gives a channel. Needs a key that can read. */
+        public Answer<Channel> get(String landscape, String channel) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, null, null, Options.NONE, Channel.class);
+        }
+
+        /** Gives a channel. Needs a key that can read. */
+        public Answer<Channel> get(String landscape, String channel, ChannelsGetQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, query, null, Options.NONE, Channel.class);
+        }
+
+        /** Gives a channel. Needs a key that can read. */
+        public Answer<Channel> get(String landscape, String channel, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, null, null, options, Channel.class);
+        }
+
+        /** Gives a channel. Needs a key that can read. */
+        public Answer<Channel> get(String landscape, String channel, ChannelsGetQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels/{channel}", null), new String[] {landscape, channel}, query, null, options, Channel.class);
+        }
+
+        /** Lists the channels that messages go through, by name. Needs a key that can read. */
+        public Answer<ChannelPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels", null), new String[] {landscape}, null, null, Options.NONE, ChannelPage.class);
+        }
+
+        /** Lists the channels that messages go through, by name. Needs a key that can read. */
+        public Answer<ChannelPage> list(String landscape, ChannelsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels", null), new String[] {landscape}, query, null, Options.NONE, ChannelPage.class);
+        }
+
+        /** Lists the channels that messages go through, by name. Needs a key that can read. */
+        public Answer<ChannelPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels", null), new String[] {landscape}, null, null, options, ChannelPage.class);
+        }
+
+        /** Lists the channels that messages go through, by name. Needs a key that can read. */
+        public Answer<ChannelPage> list(String landscape, ChannelsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/channels", null), new String[] {landscape}, query, null, options, ChannelPage.class);
+        }
+
+        /** Lists the channels that messages go through, by name. Needs a key that can read. */
+        public Iterable<Channel> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/channels", null), new String[] {landscape}, null, Options.NONE, Channel.class);
+        }
+
+        /** Lists the channels that messages go through, by name. Needs a key that can read. */
+        public Iterable<Channel> all(String landscape, ChannelsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/channels", null), new String[] {landscape}, query, Options.NONE, Channel.class);
+        }
+
+        /** Changes some fields of a channel. Needs a key that can write. */
+        public Answer<Channel> update(String landscape, String channel, ChannelFields body) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/channels/{channel}", "application/json"), new String[] {landscape, channel}, null, body, Options.NONE, Channel.class);
+        }
+
+        /** Changes some fields of a channel. Needs a key that can write. */
+        public Answer<Channel> update(String landscape, String channel, ChannelFields body, ChannelsUpdateQuery query) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/channels/{channel}", "application/json"), new String[] {landscape, channel}, query, body, Options.NONE, Channel.class);
+        }
+
+        /** Changes some fields of a channel. Needs a key that can write. */
+        public Answer<Channel> update(String landscape, String channel, ChannelFields body, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/channels/{channel}", "application/json"), new String[] {landscape, channel}, null, body, options, Channel.class);
+        }
+
+        /** Changes some fields of a channel. Needs a key that can write. */
+        public Answer<Channel> update(String landscape, String channel, ChannelFields body, ChannelsUpdateQuery query, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/channels/{channel}", "application/json"), new String[] {landscape, channel}, query, body, options, Channel.class);
         }
     }
 
@@ -363,6 +618,222 @@ public abstract class Api {
         }
     }
 
+    public final class ContractsApi {
+
+        /** Says what differs from how a contract was in a version, or from another text, and what of it breaks others. Nothing is changed. Needs a key that can read. */
+        public Answer<Compared> compare(String landscape, String contract, Against body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts/{contract}/compare", "application/json"), new String[] {landscape, contract}, null, body, Options.NONE, Compared.class);
+        }
+
+        /** Says what differs from how a contract was in a version, or from another text, and what of it breaks others. Nothing is changed. Needs a key that can read. */
+        public Answer<Compared> compare(String landscape, String contract, Against body, ContractsCompareQuery query) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts/{contract}/compare", "application/json"), new String[] {landscape, contract}, query, body, Options.NONE, Compared.class);
+        }
+
+        /** Says what differs from how a contract was in a version, or from another text, and what of it breaks others. Nothing is changed. Needs a key that can read. */
+        public Answer<Compared> compare(String landscape, String contract, Against body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts/{contract}/compare", "application/json"), new String[] {landscape, contract}, null, body, options, Compared.class);
+        }
+
+        /** Says what differs from how a contract was in a version, or from another text, and what of it breaks others. Nothing is changed. Needs a key that can read. */
+        public Answer<Compared> compare(String landscape, String contract, Against body, ContractsCompareQuery query, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts/{contract}/compare", "application/json"), new String[] {landscape, contract}, query, body, options, Compared.class);
+        }
+
+        /** Gives what's in a contract: its operations with what they take and give, and its types. Needs a key that can read. */
+        public Answer<Contents> contents(String landscape, String contract) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}/contents", null), new String[] {landscape, contract}, null, null, Options.NONE, Contents.class);
+        }
+
+        /** Gives what's in a contract: its operations with what they take and give, and its types. Needs a key that can read. */
+        public Answer<Contents> contents(String landscape, String contract, ContractsContentsQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}/contents", null), new String[] {landscape, contract}, query, null, Options.NONE, Contents.class);
+        }
+
+        /** Gives what's in a contract: its operations with what they take and give, and its types. Needs a key that can read. */
+        public Answer<Contents> contents(String landscape, String contract, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}/contents", null), new String[] {landscape, contract}, null, null, options, Contents.class);
+        }
+
+        /** Gives what's in a contract: its operations with what they take and give, and its types. Needs a key that can read. */
+        public Answer<Contents> contents(String landscape, String contract, ContractsContentsQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}/contents", null), new String[] {landscape, contract}, query, null, options, Contents.class);
+        }
+
+        /** Adds a contract. Needs a key that can write. */
+        public Answer<Contract> create(String landscape, NewContract body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts", "application/json"), new String[] {landscape}, null, body, Options.NONE, Contract.class);
+        }
+
+        /** Adds a contract. Needs a key that can write. */
+        public Answer<Contract> create(String landscape, NewContract body, ContractsCreateQuery query) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts", "application/json"), new String[] {landscape}, query, body, Options.NONE, Contract.class);
+        }
+
+        /** Adds a contract. Needs a key that can write. */
+        public Answer<Contract> create(String landscape, NewContract body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts", "application/json"), new String[] {landscape}, null, body, options, Contract.class);
+        }
+
+        /** Adds a contract. Needs a key that can write. */
+        public Answer<Contract> create(String landscape, NewContract body, ContractsCreateQuery query, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/contracts", "application/json"), new String[] {landscape}, query, body, options, Contract.class);
+        }
+
+        /** Deletes a contract. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String contract) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a contract. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String contract, ContractsDeleteQuery query) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, query, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a contract. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String contract, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, null, null, options, Void.class);
+        }
+
+        /** Deletes a contract. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String contract, ContractsDeleteQuery query, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, query, null, options, Void.class);
+        }
+
+        /** Gives a contract with its text. Needs a key that can read. */
+        public Answer<Contract> get(String landscape, String contract) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, null, null, Options.NONE, Contract.class);
+        }
+
+        /** Gives a contract with its text. Needs a key that can read. */
+        public Answer<Contract> get(String landscape, String contract, ContractsGetQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, query, null, Options.NONE, Contract.class);
+        }
+
+        /** Gives a contract with its text. Needs a key that can read. */
+        public Answer<Contract> get(String landscape, String contract, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, null, null, options, Contract.class);
+        }
+
+        /** Gives a contract with its text. Needs a key that can read. */
+        public Answer<Contract> get(String landscape, String contract, ContractsGetQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts/{contract}", null), new String[] {landscape, contract}, query, null, options, Contract.class);
+        }
+
+        /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+        public Answer<ContractRowPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts", null), new String[] {landscape}, null, null, Options.NONE, ContractRowPage.class);
+        }
+
+        /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+        public Answer<ContractRowPage> list(String landscape, ContractsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts", null), new String[] {landscape}, query, null, Options.NONE, ContractRowPage.class);
+        }
+
+        /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+        public Answer<ContractRowPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts", null), new String[] {landscape}, null, null, options, ContractRowPage.class);
+        }
+
+        /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+        public Answer<ContractRowPage> list(String landscape, ContractsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/contracts", null), new String[] {landscape}, query, null, options, ContractRowPage.class);
+        }
+
+        /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+        public Iterable<ContractRow> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/contracts", null), new String[] {landscape}, null, Options.NONE, ContractRow.class);
+        }
+
+        /** Lists the contracts of interfaces by name, without their texts. Needs a key that can read. */
+        public Iterable<ContractRow> all(String landscape, ContractsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/contracts", null), new String[] {landscape}, query, Options.NONE, ContractRow.class);
+        }
+
+        /** Changes some fields of a contract. Needs a key that can write. */
+        public Answer<Contract> update(String landscape, String contract, ContractFields body) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/contracts/{contract}", "application/json"), new String[] {landscape, contract}, null, body, Options.NONE, Contract.class);
+        }
+
+        /** Changes some fields of a contract. Needs a key that can write. */
+        public Answer<Contract> update(String landscape, String contract, ContractFields body, ContractsUpdateQuery query) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/contracts/{contract}", "application/json"), new String[] {landscape, contract}, query, body, Options.NONE, Contract.class);
+        }
+
+        /** Changes some fields of a contract. Needs a key that can write. */
+        public Answer<Contract> update(String landscape, String contract, ContractFields body, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/contracts/{contract}", "application/json"), new String[] {landscape, contract}, null, body, options, Contract.class);
+        }
+
+        /** Changes some fields of a contract. Needs a key that can write. */
+        public Answer<Contract> update(String landscape, String contract, ContractFields body, ContractsUpdateQuery query, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/contracts/{contract}", "application/json"), new String[] {landscape, contract}, query, body, options, Contract.class);
+        }
+    }
+
+    public final class DashboardsApi {
+
+        /** Deletes a dashboard with what was asked for it. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String dashboard) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/dashboards/{dashboard}", null), new String[] {landscape, dashboard}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a dashboard with what was asked for it. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String dashboard, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/dashboards/{dashboard}", null), new String[] {landscape, dashboard}, null, null, options, Void.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, null, null, Options.NONE, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape, DashboardsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, query, null, Options.NONE, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, null, null, options, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Answer<DashboardPage> list(String landscape, DashboardsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, query, null, options, DashboardPage.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Iterable<Dashboard> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, null, Options.NONE, Dashboard.class);
+        }
+
+        /** Lists the dashboards with their tiles. Needs a key that can read. */
+        public Iterable<Dashboard> all(String landscape, DashboardsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/dashboards", null), new String[] {landscape}, query, Options.NONE, Dashboard.class);
+        }
+
+        /** Adds a dashboard, or changes it. Only people let a server ask other programs, so tiles that do can only stay as they are. Needs a key that can write. */
+        public Answer<Dashboard> put(String landscape, String dashboard, DashboardFields body) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/dashboards/{dashboard}", "application/json"), new String[] {landscape, dashboard}, null, body, Options.NONE, Dashboard.class);
+        }
+
+        /** Adds a dashboard, or changes it. Only people let a server ask other programs, so tiles that do can only stay as they are. Needs a key that can write. */
+        public Answer<Dashboard> put(String landscape, String dashboard, DashboardFields body, Options options) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/dashboards/{dashboard}", "application/json"), new String[] {landscape, dashboard}, null, body, options, Dashboard.class);
+        }
+
+        /** Gives what each tile of a dashboard shows now. Needs a key that can read. */
+        public Answer<List<TileValue>> values(String landscape, String dashboard) {
+            return Api.this.many(new Operation("GET", "/landscapes/{landscape}/dashboards/{dashboard}/values", null), new String[] {landscape, dashboard}, null, null, Options.NONE, TileValue.class);
+        }
+
+        /** Gives what each tile of a dashboard shows now. Needs a key that can read. */
+        public Answer<List<TileValue>> values(String landscape, String dashboard, Options options) {
+            return Api.this.many(new Operation("GET", "/landscapes/{landscape}/dashboards/{dashboard}/values", null), new String[] {landscape, dashboard}, null, null, options, TileValue.class);
+        }
+    }
+
     public final class DecisionsApi {
 
         /** Adds a decision, as a draft. Needs a key that can write. */
@@ -473,6 +944,29 @@ public abstract class Api {
         /** Changes some fields of a decision, or accepts, rejects or supersedes it. Needs a key that can write. */
         public Answer<Decision> update(String landscape, String decision, DecisionFields body, DecisionsUpdateQuery query, Options options) {
             return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/decisions/{decision}", "application/json"), new String[] {landscape, decision}, query, body, options, Decision.class);
+        }
+    }
+
+    public final class DeliveryApi {
+
+        /** Gives four numbers about how things are brought to an environment. Needs a key that can read. */
+        public Answer<DeliveryNumbers> get(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/delivery", null), new String[] {landscape}, null, null, Options.NONE, DeliveryNumbers.class);
+        }
+
+        /** Gives four numbers about how things are brought to an environment. Needs a key that can read. */
+        public Answer<DeliveryNumbers> get(String landscape, DeliveryGetQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/delivery", null), new String[] {landscape}, query, null, Options.NONE, DeliveryNumbers.class);
+        }
+
+        /** Gives four numbers about how things are brought to an environment. Needs a key that can read. */
+        public Answer<DeliveryNumbers> get(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/delivery", null), new String[] {landscape}, null, null, options, DeliveryNumbers.class);
+        }
+
+        /** Gives four numbers about how things are brought to an environment. Needs a key that can read. */
+        public Answer<DeliveryNumbers> get(String landscape, DeliveryGetQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/delivery", null), new String[] {landscape}, query, null, options, DeliveryNumbers.class);
         }
     }
 
@@ -902,6 +1396,179 @@ public abstract class Api {
         /** Changes some fields of a diagram, or what it looks into. Needs a key that can write. */
         public Answer<DiagramInfo> update(String landscape, String diagram, DiagramFields body, DiagramsUpdateQuery query, Options options) {
             return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/diagrams/{diagram}", "application/json"), new String[] {landscape, diagram}, query, body, options, DiagramInfo.class);
+        }
+    }
+
+    public final class DocumentsApi {
+
+        /** Attaches a file of up to 10 MB to a document. Needs a key that can write. */
+        public Answer<Document> attach(String landscape, String document, byte[] body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents/{document}/attachments", "application/octet-stream"), new String[] {landscape, document}, null, body, Options.NONE, Document.class);
+        }
+
+        /** Attaches a file of up to 10 MB to a document. Needs a key that can write. */
+        public Answer<Document> attach(String landscape, String document, byte[] body, DocumentsAttachQuery query) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents/{document}/attachments", "application/octet-stream"), new String[] {landscape, document}, query, body, Options.NONE, Document.class);
+        }
+
+        /** Attaches a file of up to 10 MB to a document. Needs a key that can write. */
+        public Answer<Document> attach(String landscape, String document, byte[] body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents/{document}/attachments", "application/octet-stream"), new String[] {landscape, document}, null, body, options, Document.class);
+        }
+
+        /** Attaches a file of up to 10 MB to a document. Needs a key that can write. */
+        public Answer<Document> attach(String landscape, String document, byte[] body, DocumentsAttachQuery query, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents/{document}/attachments", "application/octet-stream"), new String[] {landscape, document}, query, body, options, Document.class);
+        }
+
+        /** Gives a file that's attached to a document, to be saved. Needs a key that can read. */
+        public Answer<byte[]> attachment(String landscape, String document, String attachment) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, null, null, Options.NONE, byte[].class);
+        }
+
+        /** Gives a file that's attached to a document, to be saved. Needs a key that can read. */
+        public Answer<byte[]> attachment(String landscape, String document, String attachment, DocumentsAttachmentQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, query, null, Options.NONE, byte[].class);
+        }
+
+        /** Gives a file that's attached to a document, to be saved. Needs a key that can read. */
+        public Answer<byte[]> attachment(String landscape, String document, String attachment, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, null, null, options, byte[].class);
+        }
+
+        /** Gives a file that's attached to a document, to be saved. Needs a key that can read. */
+        public Answer<byte[]> attachment(String landscape, String document, String attachment, DocumentsAttachmentQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, query, null, options, byte[].class);
+        }
+
+        /** Adds a document. Needs a key that can write. */
+        public Answer<Document> create(String landscape, NewDocument body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents", "application/json"), new String[] {landscape}, null, body, Options.NONE, Document.class);
+        }
+
+        /** Adds a document. Needs a key that can write. */
+        public Answer<Document> create(String landscape, NewDocument body, DocumentsCreateQuery query) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents", "application/json"), new String[] {landscape}, query, body, Options.NONE, Document.class);
+        }
+
+        /** Adds a document. Needs a key that can write. */
+        public Answer<Document> create(String landscape, NewDocument body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents", "application/json"), new String[] {landscape}, null, body, options, Document.class);
+        }
+
+        /** Adds a document. Needs a key that can write. */
+        public Answer<Document> create(String landscape, NewDocument body, DocumentsCreateQuery query, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/documents", "application/json"), new String[] {landscape}, query, body, options, Document.class);
+        }
+
+        /** Deletes a document. Versions still have it, with its files. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String document) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a document. Versions still have it, with its files. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String document, DocumentsDeleteQuery query) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, query, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a document. Versions still have it, with its files. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String document, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, null, null, options, Void.class);
+        }
+
+        /** Deletes a document. Versions still have it, with its files. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String document, DocumentsDeleteQuery query, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, query, null, options, Void.class);
+        }
+
+        /** Takes a file off a document. Needs a key that can write. */
+        public Answer<Void> detach(String landscape, String document, String attachment) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Takes a file off a document. Needs a key that can write. */
+        public Answer<Void> detach(String landscape, String document, String attachment, DocumentsDetachQuery query) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, query, null, Options.NONE, Void.class);
+        }
+
+        /** Takes a file off a document. Needs a key that can write. */
+        public Answer<Void> detach(String landscape, String document, String attachment, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, null, null, options, Void.class);
+        }
+
+        /** Takes a file off a document. Needs a key that can write. */
+        public Answer<Void> detach(String landscape, String document, String attachment, DocumentsDetachQuery query, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/documents/{document}/attachments/{attachment}", null), new String[] {landscape, document, attachment}, query, null, options, Void.class);
+        }
+
+        /** Gives a document with its text. Needs a key that can read. */
+        public Answer<Document> get(String landscape, String document) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, null, null, Options.NONE, Document.class);
+        }
+
+        /** Gives a document with its text. Needs a key that can read. */
+        public Answer<Document> get(String landscape, String document, DocumentsGetQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, query, null, Options.NONE, Document.class);
+        }
+
+        /** Gives a document with its text. Needs a key that can read. */
+        public Answer<Document> get(String landscape, String document, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, null, null, options, Document.class);
+        }
+
+        /** Gives a document with its text. Needs a key that can read. */
+        public Answer<Document> get(String landscape, String document, DocumentsGetQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents/{document}", null), new String[] {landscape, document}, query, null, options, Document.class);
+        }
+
+        /** Lists documents by title, without their texts. Needs a key that can read. */
+        public Answer<DocumentRowPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents", null), new String[] {landscape}, null, null, Options.NONE, DocumentRowPage.class);
+        }
+
+        /** Lists documents by title, without their texts. Needs a key that can read. */
+        public Answer<DocumentRowPage> list(String landscape, DocumentsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents", null), new String[] {landscape}, query, null, Options.NONE, DocumentRowPage.class);
+        }
+
+        /** Lists documents by title, without their texts. Needs a key that can read. */
+        public Answer<DocumentRowPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents", null), new String[] {landscape}, null, null, options, DocumentRowPage.class);
+        }
+
+        /** Lists documents by title, without their texts. Needs a key that can read. */
+        public Answer<DocumentRowPage> list(String landscape, DocumentsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/documents", null), new String[] {landscape}, query, null, options, DocumentRowPage.class);
+        }
+
+        /** Lists documents by title, without their texts. Needs a key that can read. */
+        public Iterable<DocumentRow> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/documents", null), new String[] {landscape}, null, Options.NONE, DocumentRow.class);
+        }
+
+        /** Lists documents by title, without their texts. Needs a key that can read. */
+        public Iterable<DocumentRow> all(String landscape, DocumentsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/documents", null), new String[] {landscape}, query, Options.NONE, DocumentRow.class);
+        }
+
+        /** Changes some fields of a document. Needs a key that can write. */
+        public Answer<Document> update(String landscape, String document, DocumentFields body) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/documents/{document}", "application/json"), new String[] {landscape, document}, null, body, Options.NONE, Document.class);
+        }
+
+        /** Changes some fields of a document. Needs a key that can write. */
+        public Answer<Document> update(String landscape, String document, DocumentFields body, DocumentsUpdateQuery query) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/documents/{document}", "application/json"), new String[] {landscape, document}, query, body, Options.NONE, Document.class);
+        }
+
+        /** Changes some fields of a document. Needs a key that can write. */
+        public Answer<Document> update(String landscape, String document, DocumentFields body, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/documents/{document}", "application/json"), new String[] {landscape, document}, null, body, options, Document.class);
+        }
+
+        /** Changes some fields of a document. Needs a key that can write. */
+        public Answer<Document> update(String landscape, String document, DocumentFields body, DocumentsUpdateQuery query, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/documents/{document}", "application/json"), new String[] {landscape, document}, query, body, options, Document.class);
         }
     }
 
@@ -2297,6 +2964,109 @@ public abstract class Api {
         }
     }
 
+    public final class MemoriesApi {
+
+        /** Says that a memory is still right. Needs a key that can write. */
+        public Answer<Memory> confirm(String landscape, String memory) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/memories/{memory}/confirm", null), new String[] {landscape, memory}, null, null, Options.NONE, Memory.class);
+        }
+
+        /** Says that a memory is still right. Needs a key that can write. */
+        public Answer<Memory> confirm(String landscape, String memory, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/memories/{memory}/confirm", null), new String[] {landscape, memory}, null, null, options, Memory.class);
+        }
+
+        /** Notes something, confirms the same that's there, or takes the place of an older one. If there are some like it, nothing is kept and they're told. Needs a key that can write. */
+        public Answer<Remembered> create(String landscape, NewMemory body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/memories", "application/json"), new String[] {landscape}, null, body, Options.NONE, Remembered.class);
+        }
+
+        /** Notes something, confirms the same that's there, or takes the place of an older one. If there are some like it, nothing is kept and they're told. Needs a key that can write. */
+        public Answer<Remembered> create(String landscape, NewMemory body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/memories", "application/json"), new String[] {landscape}, null, body, options, Remembered.class);
+        }
+
+        /** Deletes a memory. Those that it took the place of count again. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String memory) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/memories/{memory}", null), new String[] {landscape, memory}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a memory. Those that it took the place of count again. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String memory, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/memories/{memory}", null), new String[] {landscape, memory}, null, null, options, Void.class);
+        }
+
+        /** Gives a memory. Needs a key that can read. */
+        public Answer<LandscapeMemory> get(String landscape, String memory) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memories/{memory}", null), new String[] {landscape, memory}, null, null, Options.NONE, LandscapeMemory.class);
+        }
+
+        /** Gives a memory. Needs a key that can read. */
+        public Answer<LandscapeMemory> get(String landscape, String memory, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memories/{memory}", null), new String[] {landscape, memory}, null, null, options, LandscapeMemory.class);
+        }
+
+        /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+        public Answer<LandscapeMemoryPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memories", null), new String[] {landscape}, null, null, Options.NONE, LandscapeMemoryPage.class);
+        }
+
+        /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+        public Answer<LandscapeMemoryPage> list(String landscape, MemoriesListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memories", null), new String[] {landscape}, query, null, Options.NONE, LandscapeMemoryPage.class);
+        }
+
+        /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+        public Answer<LandscapeMemoryPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memories", null), new String[] {landscape}, null, null, options, LandscapeMemoryPage.class);
+        }
+
+        /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+        public Answer<LandscapeMemoryPage> list(String landscape, MemoriesListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memories", null), new String[] {landscape}, query, null, options, LandscapeMemoryPage.class);
+        }
+
+        /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+        public Iterable<LandscapeMemory> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/memories", null), new String[] {landscape}, null, Options.NONE, LandscapeMemory.class);
+        }
+
+        /** Lists what people and programs noted, what was confirmed last first. Needs a key that can read. */
+        public Iterable<LandscapeMemory> all(String landscape, MemoriesListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/memories", null), new String[] {landscape}, query, Options.NONE, LandscapeMemory.class);
+        }
+
+        /** Finds the memories that come closest to a question by their words. Needs a key that can read. */
+        public Answer<RecalledMemories> recall(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memory-answers", null), new String[] {landscape}, null, null, Options.NONE, RecalledMemories.class);
+        }
+
+        /** Finds the memories that come closest to a question by their words. Needs a key that can read. */
+        public Answer<RecalledMemories> recall(String landscape, MemoriesRecallQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memory-answers", null), new String[] {landscape}, query, null, Options.NONE, RecalledMemories.class);
+        }
+
+        /** Finds the memories that come closest to a question by their words. Needs a key that can read. */
+        public Answer<RecalledMemories> recall(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memory-answers", null), new String[] {landscape}, null, null, options, RecalledMemories.class);
+        }
+
+        /** Finds the memories that come closest to a question by their words. Needs a key that can read. */
+        public Answer<RecalledMemories> recall(String landscape, MemoriesRecallQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/memory-answers", null), new String[] {landscape}, query, null, options, RecalledMemories.class);
+        }
+
+        /** Changes how a memory is written. Needs a key that can write. */
+        public Answer<Memory> update(String landscape, String memory, MemoryFields body) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/memories/{memory}", "application/json"), new String[] {landscape, memory}, null, body, Options.NONE, Memory.class);
+        }
+
+        /** Changes how a memory is written. Needs a key that can write. */
+        public Answer<Memory> update(String landscape, String memory, MemoryFields body, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/memories/{memory}", "application/json"), new String[] {landscape, memory}, null, body, options, Memory.class);
+        }
+    }
+
     public final class ObjectsApi {
 
         /** Adds an object to the model. Needs a key that can write. */
@@ -2642,6 +3412,109 @@ public abstract class Api {
         }
     }
 
+    public final class ReleasesApi {
+
+        /** Tells that something was brought to an environment, or is about to be. Needs a key that can write. */
+        public Answer<Release> create(String landscape, NewRelease body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/releases", "application/json"), new String[] {landscape}, null, body, Options.NONE, Release.class);
+        }
+
+        /** Tells that something was brought to an environment, or is about to be. Needs a key that can write. */
+        public Answer<Release> create(String landscape, NewRelease body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/releases", "application/json"), new String[] {landscape}, null, body, options, Release.class);
+        }
+
+        /** Deletes a release, as if nobody had told of it. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String release) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/releases/{release}", null), new String[] {landscape, release}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a release, as if nobody had told of it. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String release, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/releases/{release}", null), new String[] {landscape, release}, null, null, options, Void.class);
+        }
+
+        /** Gives a release. Needs a key that can read. */
+        public Answer<Release> get(String landscape, String release) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/releases/{release}", null), new String[] {landscape, release}, null, null, Options.NONE, Release.class);
+        }
+
+        /** Gives a release. Needs a key that can read. */
+        public Answer<Release> get(String landscape, String release, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/releases/{release}", null), new String[] {landscape, release}, null, null, options, Release.class);
+        }
+
+        /** Lists what was brought where, the last one first. Needs a key that can read. */
+        public Answer<ReleasePage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/releases", null), new String[] {landscape}, null, null, Options.NONE, ReleasePage.class);
+        }
+
+        /** Lists what was brought where, the last one first. Needs a key that can read. */
+        public Answer<ReleasePage> list(String landscape, ReleasesListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/releases", null), new String[] {landscape}, query, null, Options.NONE, ReleasePage.class);
+        }
+
+        /** Lists what was brought where, the last one first. Needs a key that can read. */
+        public Answer<ReleasePage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/releases", null), new String[] {landscape}, null, null, options, ReleasePage.class);
+        }
+
+        /** Lists what was brought where, the last one first. Needs a key that can read. */
+        public Answer<ReleasePage> list(String landscape, ReleasesListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/releases", null), new String[] {landscape}, query, null, options, ReleasePage.class);
+        }
+
+        /** Lists what was brought where, the last one first. Needs a key that can read. */
+        public Iterable<Release> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/releases", null), new String[] {landscape}, null, Options.NONE, Release.class);
+        }
+
+        /** Lists what was brought where, the last one first. Needs a key that can read. */
+        public Iterable<Release> all(String landscape, ReleasesListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/releases", null), new String[] {landscape}, query, Options.NONE, Release.class);
+        }
+
+        /** Lists what's live of each thing in each environment. Needs a key that can read. */
+        public Answer<LiveReleasePage> live(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/live-releases", null), new String[] {landscape}, null, null, Options.NONE, LiveReleasePage.class);
+        }
+
+        /** Lists what's live of each thing in each environment. Needs a key that can read. */
+        public Answer<LiveReleasePage> live(String landscape, ReleasesLiveQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/live-releases", null), new String[] {landscape}, query, null, Options.NONE, LiveReleasePage.class);
+        }
+
+        /** Lists what's live of each thing in each environment. Needs a key that can read. */
+        public Answer<LiveReleasePage> live(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/live-releases", null), new String[] {landscape}, null, null, options, LiveReleasePage.class);
+        }
+
+        /** Lists what's live of each thing in each environment. Needs a key that can read. */
+        public Answer<LiveReleasePage> live(String landscape, ReleasesLiveQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/live-releases", null), new String[] {landscape}, query, null, options, LiveReleasePage.class);
+        }
+
+        /** Lists what's live of each thing in each environment. Needs a key that can read. */
+        public Iterable<LiveRelease> liveAll(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/live-releases", null), new String[] {landscape}, null, Options.NONE, LiveRelease.class);
+        }
+
+        /** Lists what's live of each thing in each environment. Needs a key that can read. */
+        public Iterable<LiveRelease> liveAll(String landscape, ReleasesLiveQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/live-releases", null), new String[] {landscape}, query, Options.NONE, LiveRelease.class);
+        }
+
+        /** Changes a release, such as from under way to live. Needs a key that can write. */
+        public Answer<Release> update(String landscape, String release, ReleaseFields body) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/releases/{release}", "application/json"), new String[] {landscape, release}, null, body, Options.NONE, Release.class);
+        }
+
+        /** Changes a release, such as from under way to live. Needs a key that can write. */
+        public Answer<Release> update(String landscape, String release, ReleaseFields body, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/releases/{release}", "application/json"), new String[] {landscape, release}, null, body, options, Release.class);
+        }
+    }
+
     public final class RepliesApi {
 
         /** Answers a comment. Who began it and who was mentioned hear of it. Needs a key that can write. */
@@ -2715,6 +3588,79 @@ public abstract class Api {
         }
     }
 
+    public final class RepositoriesApi {
+
+        /** Deletes a repository, and takes it off all that says it's in there. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String repository) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/repositories/{repository}", null), new String[] {landscape, repository}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a repository, and takes it off all that says it's in there. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String repository, RepositoriesDeleteQuery query) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/repositories/{repository}", null), new String[] {landscape, repository}, query, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a repository, and takes it off all that says it's in there. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String repository, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/repositories/{repository}", null), new String[] {landscape, repository}, null, null, options, Void.class);
+        }
+
+        /** Deletes a repository, and takes it off all that says it's in there. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String repository, RepositoriesDeleteQuery query, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/repositories/{repository}", null), new String[] {landscape, repository}, query, null, options, Void.class);
+        }
+
+        /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+        public Answer<LandscapeRepositoryPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/repositories", null), new String[] {landscape}, null, null, Options.NONE, LandscapeRepositoryPage.class);
+        }
+
+        /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+        public Answer<LandscapeRepositoryPage> list(String landscape, RepositoriesListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/repositories", null), new String[] {landscape}, query, null, Options.NONE, LandscapeRepositoryPage.class);
+        }
+
+        /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+        public Answer<LandscapeRepositoryPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/repositories", null), new String[] {landscape}, null, null, options, LandscapeRepositoryPage.class);
+        }
+
+        /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+        public Answer<LandscapeRepositoryPage> list(String landscape, RepositoriesListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/repositories", null), new String[] {landscape}, query, null, options, LandscapeRepositoryPage.class);
+        }
+
+        /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+        public Iterable<LandscapeRepository> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/repositories", null), new String[] {landscape}, null, Options.NONE, LandscapeRepository.class);
+        }
+
+        /** Lists the repositories that things in a landscape are in, by name. Needs a key that can read. */
+        public Iterable<LandscapeRepository> all(String landscape, RepositoriesListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/repositories", null), new String[] {landscape}, query, Options.NONE, LandscapeRepository.class);
+        }
+
+        /** Adds a repository, or changes the one with this id. Needs a key that can write. */
+        public Answer<LandscapeRepository> put(String landscape, String repository, RepositoryFields body) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/repositories/{repository}", "application/json"), new String[] {landscape, repository}, null, body, Options.NONE, LandscapeRepository.class);
+        }
+
+        /** Adds a repository, or changes the one with this id. Needs a key that can write. */
+        public Answer<LandscapeRepository> put(String landscape, String repository, RepositoryFields body, RepositoriesPutQuery query) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/repositories/{repository}", "application/json"), new String[] {landscape, repository}, query, body, Options.NONE, LandscapeRepository.class);
+        }
+
+        /** Adds a repository, or changes the one with this id. Needs a key that can write. */
+        public Answer<LandscapeRepository> put(String landscape, String repository, RepositoryFields body, Options options) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/repositories/{repository}", "application/json"), new String[] {landscape, repository}, null, body, options, LandscapeRepository.class);
+        }
+
+        /** Adds a repository, or changes the one with this id. Needs a key that can write. */
+        public Answer<LandscapeRepository> put(String landscape, String repository, RepositoryFields body, RepositoriesPutQuery query, Options options) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/repositories/{repository}", "application/json"), new String[] {landscape, repository}, query, body, options, LandscapeRepository.class);
+        }
+    }
+
     public final class RevertsApi {
 
         /** Goes back to a version with all of the landscape. How it is now is kept as a version first. Needs a key that can look after the organization. */
@@ -2765,6 +3711,268 @@ public abstract class Api {
         /** Lists when somebody went back to a version, and why. The latest is first. Needs a key that can read. */
         public Iterable<Revert> all(String landscape, RevertsListQuery query) {
             return Api.this.all(new Operation("GET", "/landscapes/{landscape}/reverts", null), new String[] {landscape}, query, Options.NONE, Revert.class);
+        }
+    }
+
+    public final class ReviewRulesApi {
+
+        /** Gives what a landscape asks for before anything changes in it. Only people who are admins decide that, in the app. Needs a key that can read. */
+        public Answer<Rules> get(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/review-rules", null), new String[] {landscape}, null, null, Options.NONE, Rules.class);
+        }
+
+        /** Gives what a landscape asks for before anything changes in it. Only people who are admins decide that, in the app. Needs a key that can read. */
+        public Answer<Rules> get(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/review-rules", null), new String[] {landscape}, null, null, options, Rules.class);
+        }
+    }
+
+    public final class ReviewsApi {
+
+        /** Says that a proposal is ready for review, and asks people to look at it. Needs a key that can write. */
+        public Answer<Standing> ask(String landscape, String draft, ReviewFields body) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/drafts/{draft}/review", "application/json"), new String[] {landscape, draft}, null, body, Options.NONE, Standing.class);
+        }
+
+        /** Says that a proposal is ready for review, and asks people to look at it. Needs a key that can write. */
+        public Answer<Standing> ask(String landscape, String draft, ReviewFields body, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/drafts/{draft}/review", "application/json"), new String[] {landscape, draft}, null, body, options, Standing.class);
+        }
+
+        /** Says something about a proposal, and whether it can be merged as it is. Needs a key that can write. */
+        public Answer<Review> create(String landscape, String draft, SayReview body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/drafts/{draft}/reviews", "application/json"), new String[] {landscape, draft}, null, body, Options.NONE, Review.class);
+        }
+
+        /** Says something about a proposal, and whether it can be merged as it is. Needs a key that can write. */
+        public Answer<Review> create(String landscape, String draft, SayReview body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/drafts/{draft}/reviews", "application/json"), new String[] {landscape, draft}, null, body, options, Review.class);
+        }
+
+        /** Lists what was said about a proposal, the first one first. Needs a key that can read. */
+        public Answer<ReviewPage> list(String landscape, String draft) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/reviews", null), new String[] {landscape, draft}, null, null, Options.NONE, ReviewPage.class);
+        }
+
+        /** Lists what was said about a proposal, the first one first. Needs a key that can read. */
+        public Answer<ReviewPage> list(String landscape, String draft, ReviewsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/reviews", null), new String[] {landscape, draft}, query, null, Options.NONE, ReviewPage.class);
+        }
+
+        /** Lists what was said about a proposal, the first one first. Needs a key that can read. */
+        public Answer<ReviewPage> list(String landscape, String draft, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/reviews", null), new String[] {landscape, draft}, null, null, options, ReviewPage.class);
+        }
+
+        /** Lists what was said about a proposal, the first one first. Needs a key that can read. */
+        public Answer<ReviewPage> list(String landscape, String draft, ReviewsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/reviews", null), new String[] {landscape, draft}, query, null, options, ReviewPage.class);
+        }
+
+        /** Lists what was said about a proposal, the first one first. Needs a key that can read. */
+        public Iterable<Review> all(String landscape, String draft) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/reviews", null), new String[] {landscape, draft}, null, Options.NONE, Review.class);
+        }
+
+        /** Lists what was said about a proposal, the first one first. Needs a key that can read. */
+        public Iterable<Review> all(String landscape, String draft, ReviewsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/reviews", null), new String[] {landscape, draft}, query, Options.NONE, Review.class);
+        }
+
+        /** Gives how it stands with a proposal: its state, who's asked, and what's still missing. Needs a key that can read. */
+        public Answer<Standing> state(String landscape, String draft) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/review", null), new String[] {landscape, draft}, null, null, Options.NONE, Standing.class);
+        }
+
+        /** Gives how it stands with a proposal: its state, who's asked, and what's still missing. Needs a key that can read. */
+        public Answer<Standing> state(String landscape, String draft, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/drafts/{draft}/review", null), new String[] {landscape, draft}, null, null, options, Standing.class);
+        }
+    }
+
+    public final class RulesApi {
+
+        /** Adds a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> create(String landscape, NewRule body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/rules", "application/json"), new String[] {landscape}, null, body, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Adds a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> create(String landscape, NewRule body, RulesCreateQuery query) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/rules", "application/json"), new String[] {landscape}, query, body, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Adds a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> create(String landscape, NewRule body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/rules", "application/json"), new String[] {landscape}, null, body, options, LandscapeRule.class);
+        }
+
+        /** Adds a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> create(String landscape, NewRule body, RulesCreateQuery query, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/rules", "application/json"), new String[] {landscape}, query, body, options, LandscapeRule.class);
+        }
+
+        /** Deletes a rule. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String rule) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a rule. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String rule, RulesDeleteQuery query) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, query, null, Options.NONE, Void.class);
+        }
+
+        /** Deletes a rule. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String rule, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, null, null, options, Void.class);
+        }
+
+        /** Deletes a rule. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String rule, RulesDeleteQuery query, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, query, null, options, Void.class);
+        }
+
+        /** Gives a rule. Needs a key that can read. */
+        public Answer<LandscapeRule> get(String landscape, String rule) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, null, null, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Gives a rule. Needs a key that can read. */
+        public Answer<LandscapeRule> get(String landscape, String rule, RulesGetQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, query, null, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Gives a rule. Needs a key that can read. */
+        public Answer<LandscapeRule> get(String landscape, String rule, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, null, null, options, LandscapeRule.class);
+        }
+
+        /** Gives a rule. Needs a key that can read. */
+        public Answer<LandscapeRule> get(String landscape, String rule, RulesGetQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules/{rule}", null), new String[] {landscape, rule}, query, null, options, LandscapeRule.class);
+        }
+
+        /** Lists the rules of a landscape in their order. Needs a key that can read. */
+        public Answer<LandscapeRulePage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules", null), new String[] {landscape}, null, null, Options.NONE, LandscapeRulePage.class);
+        }
+
+        /** Lists the rules of a landscape in their order. Needs a key that can read. */
+        public Answer<LandscapeRulePage> list(String landscape, RulesListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules", null), new String[] {landscape}, query, null, Options.NONE, LandscapeRulePage.class);
+        }
+
+        /** Lists the rules of a landscape in their order. Needs a key that can read. */
+        public Answer<LandscapeRulePage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules", null), new String[] {landscape}, null, null, options, LandscapeRulePage.class);
+        }
+
+        /** Lists the rules of a landscape in their order. Needs a key that can read. */
+        public Answer<LandscapeRulePage> list(String landscape, RulesListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/rules", null), new String[] {landscape}, query, null, options, LandscapeRulePage.class);
+        }
+
+        /** Lists the rules of a landscape in their order. Needs a key that can read. */
+        public Iterable<LandscapeRule> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/rules", null), new String[] {landscape}, null, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Lists the rules of a landscape in their order. Needs a key that can read. */
+        public Iterable<LandscapeRule> all(String landscape, RulesListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/rules", null), new String[] {landscape}, query, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Changes some fields of a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> update(String landscape, String rule, RuleFields body) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/rules/{rule}", "application/json"), new String[] {landscape, rule}, null, body, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Changes some fields of a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> update(String landscape, String rule, RuleFields body, RulesUpdateQuery query) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/rules/{rule}", "application/json"), new String[] {landscape, rule}, query, body, Options.NONE, LandscapeRule.class);
+        }
+
+        /** Changes some fields of a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> update(String landscape, String rule, RuleFields body, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/rules/{rule}", "application/json"), new String[] {landscape, rule}, null, body, options, LandscapeRule.class);
+        }
+
+        /** Changes some fields of a rule. Needs a key that can write. */
+        public Answer<LandscapeRule> update(String landscape, String rule, RuleFields body, RulesUpdateQuery query, Options options) {
+            return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/rules/{rule}", "application/json"), new String[] {landscape, rule}, query, body, options, LandscapeRule.class);
+        }
+    }
+
+    public final class RunsApi {
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, null, null, Options.NONE, RunsAgainstModel.class);
+        }
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape, RunsAgainstQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, query, null, Options.NONE, RunsAgainstModel.class);
+        }
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, null, null, options, RunsAgainstModel.class);
+        }
+
+        /** Holds what runs against an environment: what's only there, only in the model, or different. Needs a key that can read. */
+        public Answer<RunsAgainstModel> against(String landscape, RunsAgainstQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs/against", null), new String[] {landscape}, query, null, options, RunsAgainstModel.class);
+        }
+
+        /** Forgets what was found in a cluster. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String look) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/runs/{look}", null), new String[] {landscape, look}, null, null, Options.NONE, Void.class);
+        }
+
+        /** Forgets what was found in a cluster. Needs a key that can write. */
+        public Answer<Void> delete(String landscape, String look, Options options) {
+            return Api.this.one(new Operation("DELETE", "/landscapes/{landscape}/runs/{look}", null), new String[] {landscape, look}, null, null, options, Void.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, null, null, Options.NONE, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape, RunsListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, query, null, Options.NONE, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, null, null, options, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Answer<ClusterLookPage> list(String landscape, RunsListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, query, null, options, ClusterLookPage.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Iterable<ClusterLook> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, null, Options.NONE, ClusterLook.class);
+        }
+
+        /** Lists what was found running, one for each cluster in an environment. Needs a key that can read. */
+        public Iterable<ClusterLook> all(String landscape, RunsListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/runs", null), new String[] {landscape}, query, Options.NONE, ClusterLook.class);
+        }
+
+        /** Tells what runs in a cluster. What it told before is replaced. Needs a key that can write. */
+        public Answer<ClusterLook> tell(String landscape, NewClusterLook body) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/runs", "application/json"), new String[] {landscape}, null, body, Options.NONE, ClusterLook.class);
+        }
+
+        /** Tells what runs in a cluster. What it told before is replaced. Needs a key that can write. */
+        public Answer<ClusterLook> tell(String landscape, NewClusterLook body, Options options) {
+            return Api.this.one(new Operation("PUT", "/landscapes/{landscape}/runs", "application/json"), new String[] {landscape}, null, body, options, ClusterLook.class);
         }
     }
 
@@ -3107,6 +4315,39 @@ public abstract class Api {
         /** Changes some fields of a tag, or puts it into another group. Needs a key that can write. */
         public Answer<Tag> update(String landscape, String tag, TagFields body, TagsUpdateQuery query, Options options) {
             return Api.this.one(new Operation("PATCH", "/landscapes/{landscape}/tags/{tag}", "application/json"), new String[] {landscape, tag}, query, body, options, Tag.class);
+        }
+    }
+
+    public final class TasksApi {
+
+        /** Lists comments that somebody has something to do about, by their day. They're changed as comments. Needs a key that can read. */
+        public Answer<TaskInfoPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/tasks", null), new String[] {landscape}, null, null, Options.NONE, TaskInfoPage.class);
+        }
+
+        /** Lists comments that somebody has something to do about, by their day. They're changed as comments. Needs a key that can read. */
+        public Answer<TaskInfoPage> list(String landscape, TasksListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/tasks", null), new String[] {landscape}, query, null, Options.NONE, TaskInfoPage.class);
+        }
+
+        /** Lists comments that somebody has something to do about, by their day. They're changed as comments. Needs a key that can read. */
+        public Answer<TaskInfoPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/tasks", null), new String[] {landscape}, null, null, options, TaskInfoPage.class);
+        }
+
+        /** Lists comments that somebody has something to do about, by their day. They're changed as comments. Needs a key that can read. */
+        public Answer<TaskInfoPage> list(String landscape, TasksListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/tasks", null), new String[] {landscape}, query, null, options, TaskInfoPage.class);
+        }
+
+        /** Lists comments that somebody has something to do about, by their day. They're changed as comments. Needs a key that can read. */
+        public Iterable<TaskInfo> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/tasks", null), new String[] {landscape}, null, Options.NONE, TaskInfo.class);
+        }
+
+        /** Lists comments that somebody has something to do about, by their day. They're changed as comments. Needs a key that can read. */
+        public Iterable<TaskInfo> all(String landscape, TasksListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/tasks", null), new String[] {landscape}, query, Options.NONE, TaskInfo.class);
         }
     }
 
@@ -3564,6 +4805,16 @@ public abstract class Api {
             return Api.this.one(new Operation("POST", "/webhooks/{webhook}/secret", "application/json"), new String[] {webhook}, null, body, options, Secret.class);
         }
 
+        /** Sends a test there at once, and tells what came of it. Needs a key that can look after the organization. */
+        public Answer<WebhookTest> test(String webhook) {
+            return Api.this.one(new Operation("POST", "/webhooks/{webhook}/test", null), new String[] {webhook}, null, null, Options.NONE, WebhookTest.class);
+        }
+
+        /** Sends a test there at once, and tells what came of it. Needs a key that can look after the organization. */
+        public Answer<WebhookTest> test(String webhook, Options options) {
+            return Api.this.one(new Operation("POST", "/webhooks/{webhook}/test", null), new String[] {webhook}, null, null, options, WebhookTest.class);
+        }
+
         /** Changes a webhook, or turns it on or off. Needs a key that can look after the organization. */
         public Answer<HookInfo> update(String webhook, HookFields body) {
             return Api.this.one(new Operation("PATCH", "/webhooks/{webhook}", "application/json"), new String[] {webhook}, null, body, Options.NONE, HookInfo.class);
@@ -3572,6 +4823,99 @@ public abstract class Api {
         /** Changes a webhook, or turns it on or off. Needs a key that can look after the organization. */
         public Answer<HookInfo> update(String webhook, HookFields body, Options options) {
             return Api.this.one(new Operation("PATCH", "/webhooks/{webhook}", "application/json"), new String[] {webhook}, null, body, options, HookInfo.class);
+        }
+    }
+
+    public final class WorkApi {
+
+        /** Says that an agent is still at it. It ends by itself after 30 minutes without. Needs a key that can write. */
+        public Answer<Work> beat(String landscape, String session) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/work-sessions/{session}/beat", null), new String[] {landscape, session}, null, null, Options.NONE, Work.class);
+        }
+
+        /** Says that an agent is still at it. It ends by itself after 30 minutes without. Needs a key that can write. */
+        public Answer<Work> beat(String landscape, String session, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/work-sessions/{session}/beat", null), new String[] {landscape, session}, null, null, options, Work.class);
+        }
+
+        /** Says what an agent is about to do and where, and gives it what to know for that. Needs a key that can write. */
+        public Answer<WorkBegun> begin(String landscape, NewWork body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/work-sessions", "application/json"), new String[] {landscape}, null, body, Options.NONE, WorkBegun.class);
+        }
+
+        /** Says what an agent is about to do and where, and gives it what to know for that. Needs a key that can write. */
+        public Answer<WorkBegun> begin(String landscape, NewWork body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/work-sessions", "application/json"), new String[] {landscape}, null, body, options, WorkBegun.class);
+        }
+
+        /** Gives what one has to know for a task: objects, owners, decisions, rules, memories and who else works there. It changes nothing. Needs a key that can read. */
+        public Answer<TaskBriefing> brief(String landscape, WorkPlan body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/briefing", "application/json"), new String[] {landscape}, null, body, Options.NONE, TaskBriefing.class);
+        }
+
+        /** Gives what one has to know for a task: objects, owners, decisions, rules, memories and who else works there. It changes nothing. Needs a key that can read. */
+        public Answer<TaskBriefing> brief(String landscape, WorkPlan body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/briefing", "application/json"), new String[] {landscape}, null, body, options, TaskBriefing.class);
+        }
+
+        /** Ends a session, with what came of it and what's left to do. Needs a key that can write. */
+        public Answer<Work> finish(String landscape, String session, WorkResult body) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/work-sessions/{session}/finish", "application/json"), new String[] {landscape, session}, null, body, Options.NONE, Work.class);
+        }
+
+        /** Ends a session, with what came of it and what's left to do. Needs a key that can write. */
+        public Answer<Work> finish(String landscape, String session, WorkResult body, Options options) {
+            return Api.this.one(new Operation("POST", "/landscapes/{landscape}/work-sessions/{session}/finish", "application/json"), new String[] {landscape, session}, null, body, options, Work.class);
+        }
+
+        /** Gives what holds for a file before it's changed: rules, who works there and memories. Needs a key that can read. */
+        public Answer<FileGuard> guard(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/guard", null), new String[] {landscape}, null, null, Options.NONE, FileGuard.class);
+        }
+
+        /** Gives what holds for a file before it's changed: rules, who works there and memories. Needs a key that can read. */
+        public Answer<FileGuard> guard(String landscape, WorkGuardQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/guard", null), new String[] {landscape}, query, null, Options.NONE, FileGuard.class);
+        }
+
+        /** Gives what holds for a file before it's changed: rules, who works there and memories. Needs a key that can read. */
+        public Answer<FileGuard> guard(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/guard", null), new String[] {landscape}, null, null, options, FileGuard.class);
+        }
+
+        /** Gives what holds for a file before it's changed: rules, who works there and memories. Needs a key that can read. */
+        public Answer<FileGuard> guard(String landscape, WorkGuardQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/guard", null), new String[] {landscape}, query, null, options, FileGuard.class);
+        }
+
+        /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+        public Answer<WorkPage> list(String landscape) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/work-sessions", null), new String[] {landscape}, null, null, Options.NONE, WorkPage.class);
+        }
+
+        /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+        public Answer<WorkPage> list(String landscape, WorkListQuery query) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/work-sessions", null), new String[] {landscape}, query, null, Options.NONE, WorkPage.class);
+        }
+
+        /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+        public Answer<WorkPage> list(String landscape, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/work-sessions", null), new String[] {landscape}, null, null, options, WorkPage.class);
+        }
+
+        /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+        public Answer<WorkPage> list(String landscape, WorkListQuery query, Options options) {
+            return Api.this.one(new Operation("GET", "/landscapes/{landscape}/work-sessions", null), new String[] {landscape}, query, null, options, WorkPage.class);
+        }
+
+        /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+        public Iterable<Work> all(String landscape) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/work-sessions", null), new String[] {landscape}, null, Options.NONE, Work.class);
+        }
+
+        /** Lists the sessions of agents, the last one first. Needs a key that can read. */
+        public Iterable<Work> all(String landscape, WorkListQuery query) {
+            return Api.this.all(new Operation("GET", "/landscapes/{landscape}/work-sessions", null), new String[] {landscape}, query, Options.NONE, Work.class);
         }
     }
 }

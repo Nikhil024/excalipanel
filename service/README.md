@@ -54,6 +54,8 @@ At the provider, add a client for a web application, with `https://diagrams.exam
 | `EXCALIPANEL_AI`, `_AI_MODEL`, `_AI_KEY` | An AI that suggests descriptions, see [below](#ai). Without it there are no suggestions, and nothing goes out |
 | `EXCALIPANEL_EDITOR` | A folder with the app for browsers, so that landscapes can be [edited without installing anything](../docs/architecture/browser.md). The image has it. Without it nobody is offered that |
 | `EXCALIPANEL_WEBHOOKS_INSIDE` | Servers in your own network that [webhooks](../docs/architecture/api-events.md) and the [audit log](../docs/architecture/audit-log.md#sending-it-on) may be sent to, and the [metadata of identity providers](../docs/architecture/single-sign-on.md) loaded from, with commas: `https://hooks.internal,http://localhost:9000`. All others have to be on the internet |
+| `EXCALIPANEL_ASKS_INSIDE` | The same for what the server may read from: [clusters](../docs/architecture/what-runs.md#a-cluster-that-the-server-asks) and [tiles of dashboards](../docs/architecture/dashboards.md#tiles-from-outside), such as `https://192.168.1.10:6443,http://prometheus:9090`. Admins of any organization on this server can have it ask there, so only name what all of them may read |
+| `EXCALIPANEL_CHATS_ELSEWHERE` | Only to try things out: servers that messages for [Slack, Teams and Discord](../docs/architecture/api-events.md#slack-teams-and-discord) may be sent to besides their own |
 | `EXCALIPANEL_INSECURE` | `yes` to start without `https`, which only makes sense where nobody else can listen in |
 
 For Caddy, this is all:
@@ -101,7 +103,7 @@ Programs with a key can [have descriptions of connections suggested](../docs/arc
 - `excalipanel-server backup <file>` writes one while the server runs, and looks at whether it's whole. So does what's made each day. **Keep
   some on another computer**
 - `excalipanel-server check <file>` says whether one is whole
-- Secrets of [webhooks](../docs/architecture/api-events.md#how-the-secret-is-kept), and of where the audit log is sent, aren't in it. They're made with the file `webhooks.key` in the data folder. Keep a copy of that somewhere else,
+- Secrets of [webhooks](../docs/architecture/api-events.md#how-the-secret-is-kept), and of where the audit log is sent, and tokens for [clusters](../docs/architecture/what-runs.md) and [dashboards](../docs/architecture/dashboards.md), aren't in it in a way that's of use to anybody. They're made or encrypted with the file `webhooks.key` in the data folder. Keep a copy of that somewhere else,
   apart from the backups. Without it each webhook needs a new secret
 - `excalipanel-server rehearse <file>` gets everything back from one, only to see whether that works
 - To go back with everything: stop the server, `excalipanel-server go-back <file>`, and start it. What was there stays next to it

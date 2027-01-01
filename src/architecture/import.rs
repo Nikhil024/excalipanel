@@ -39,6 +39,8 @@ pub enum Action {
     Update,
     /// It's there already, and stays as it is.
     Keep,
+    /// It's no longer in the file, and is taken out.
+    Gone,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,8 +52,10 @@ pub struct Row {
     pub action: Action,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Issue {
+    /// Which file it's in, if there are several.
+    pub file: String,
     /// Such as `objects[3].parent`. Empty if it's about the whole file.
     pub path: String,
     /// The line, counted from 1, if that's known.
@@ -71,6 +75,12 @@ pub struct Import {
     pub effects: Vec<super::Effect>,
     /// It's one of IcePanel's, which was never tried with a real one.
     pub from_icepanel: bool,
+    /// It was written for another tool.
+    pub from: Option<super::foreign::Foreign>,
+    /// It's one that somebody wrote by hand, see [`super::hand`].
+    pub by_hand: bool,
+    /// Where objects and the like are written down, if they were by hand: the file and the line.
+    pub places: BTreeMap<Id, (String, usize)>,
     /// The objects that are new, by their ids in the model.
     pub created: Vec<Id>,
     /// What was passed over without harm, or should be looked at. The import can be done all the same.
@@ -80,6 +90,10 @@ pub struct Import {
 }
 
 impl Import {
+    pub(super) fn by_hand() -> Import {
+        Import { by_hand: true, ..Default::default() }
+    }
+
     /// Whether there's anything to do.
     pub fn is_empty(&self) -> bool {
         self.rows.iter().all(|r| r.action == Action::Keep) && self.commands.is_empty()
@@ -97,18 +111,23 @@ impl Import {
 
 /// Where each value is, by its path. Only what tells one path from another is kept, as there can be a great many, and long ones.
 #[derive(Default)]
-struct Lines(HashMap<u64, u32>);
+pub(super) struct Lines(HashMap<u64, u32>);
 
 /// What a path goes on with, after what it's made of so far. The whole of it at once comes to the same (FNV-1a).
-fn further(from: u64, s: &str) -> u64 {
+pub(super) fn further(from: u64, s: &str) -> u64 {
     s.bytes().fold(from, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
-const NOTHING: u64 = 0xcbf2_9ce4_8422_2325;
+pub(super) const NOTHING: u64 = 0xcbf2_9ce4_8422_2325;
 
 impl Lines {
-    fn of(&self, path: &str) -> Option<usize> {
+    pub(super) fn of(&self, path: &str) -> Option<usize> {
         self.0.get(&further(NOTHING, path)).map(|l| *l as usize)
+    }
+
+    /// The line of what has this number as its path, and of the name in front of it if that's kept.
+    pub(super) fn at(&self, path: u64) -> Option<usize> {
+        self.0.get(&further(path, NAMED)).or_else(|| self.0.get(&path)).map(|l| *l as usize)
     }
 }
 
@@ -117,6 +136,9 @@ impl From<HashMap<String, usize>> for Lines {
         Lines(l.into_iter().map(|(p, l)| (further(NOTHING, &p), l as u32)).collect())
     }
 }
+
+/// What comes after a path for the place of the name itself, and not of what it stands for.
+const NAMED: &str = "\u{0}";
 
 /// Makes JSON of YAML. Scalars stay as they're written, so `no` and `1.10` are texts where a text is expected.
 struct Reader {
@@ -127,6 +149,10 @@ struct Reader {
     error: Option<(usize, String)>,
     documents: usize,
     values: usize,
+    /// Whether the places of names are kept as well.
+    named: bool,
+    /// Whether there can be several documents, which are put into a list then.
+    several: bool,
 }
 
 const NUMBERS: [&str; 10] = ["count", "version", "created", "updated", "exported", "revision", "x", "y", "width", "height"];
@@ -139,6 +165,7 @@ impl Reader {
 
     fn path(&self) -> u64 {
         match self.stack.last() {
+            None if self.several => further(NOTHING, &format!("[{}]", self.documents.saturating_sub(1))),
             None => NOTHING,
             Some((Value::Array(l), p, _)) => further(*p, &format!("[{}]", l.len())),
             Some((_, p, Some(k))) if *p == NOTHING => further(*p, k),
@@ -153,6 +180,10 @@ impl Reader {
 
     fn put(&mut self, v: Value, m: Marker) {
         match self.stack.last_mut() {
+            None if self.several => match &mut self.out {
+                Some(Value::Array(l)) => l.push(v),
+                o => *o = Some(json!([v])),
+            },
             None => self.out = Some(v),
             Some((Value::Array(l), ..)) => l.push(v),
             Some((Value::Object(o), _, key)) => match key.take() {
@@ -186,7 +217,7 @@ impl MarkedEventReceiver for Reader {
             Event::Alias(_) => self.fail(m, "aliases (*) aren't allowed"),
             Event::DocumentStart => {
                 self.documents += 1;
-                if self.documents > 1 {
+                if self.documents > 1 && !self.several {
                     self.fail(m, "there's more than one document in it");
                 }
             }
@@ -211,6 +242,11 @@ impl MarkedEventReceiver for Reader {
                 let p = self.path();
                 if !is_key {
                     self.at(p, &m);
+                } else if matches!(self.stack.last(), Some((Value::Object(o), ..)) if o.contains_key(&*s)) {
+                    return self.fail(m, &format!("`{s}` is there twice"));
+                } else if self.named {
+                    let own = if p == NOTHING { further(p, &s) } else { further(further(p, "."), &s) };
+                    self.at(further(own, NAMED), &m);
                 }
                 let key = self.stack.last().and_then(|s| s.2.clone()).unwrap_or_default();
                 let plain = style == TScalarStyle::Plain;
@@ -219,7 +255,7 @@ impl MarkedEventReceiver for Reader {
                     "" | "~" | "null" if plain => Value::Null,
                     "true" | "yes" if plain && FLAGS.contains(&&*key) => json!(true),
                     "false" | "no" if plain && FLAGS.contains(&&*key) => json!(false),
-                    n if plain && NUMBERS.contains(&&*key) => {
+                    n if plain && NUMBERS.contains(&&*key) && (key != "version" || self.stack.len() == 1) => {
                         n.parse::<i64>().map(|n| json!(n)).or_else(|_| n.parse::<f64>().map(|n| json!(n))).unwrap_or(Value::String(s))
                     }
                     _ => Value::String(s),
@@ -241,7 +277,12 @@ fn depth(v: &Value) -> usize {
 
 /// Reads the text as either of the two.
 fn parse(text: &str) -> Result<(Value, Lines), Issue> {
-    let whole = |line, message: String| Issue { path: String::new(), line, message };
+    parse_as(text, false, false)
+}
+
+/// The same, with the places of names, and for several documents as a list of these.
+pub(super) fn parse_as(text: &str, named: bool, several: bool) -> Result<(Value, Lines), Issue> {
+    let whole = |line, message: String| Issue { path: String::new(), line, message, ..Default::default() };
     if text.len() > MOST_BYTES {
         return Err(whole(None, format!("The file is larger than {} MB.", MOST_BYTES >> 20)));
     }
@@ -251,9 +292,9 @@ fn parse(text: &str) -> Result<(Value, Lines), Issue> {
         if depth(&v) > MOST_DEPTH {
             return Err(whole(None, "It's nested too deep.".into()));
         }
-        return Ok((v, Lines::default()));
+        return Ok((if several && !v.is_array() { json!([v]) } else { v }, Lines::default()));
     }
-    let mut r = Reader { stack: vec![], out: None, lines: Lines::default(), error: None, documents: 0, values: 0 };
+    let mut r = Reader { stack: vec![], out: None, lines: Lines::default(), error: None, documents: 0, values: 0, named, several };
     // one by one, as the reader's own way calls itself for each level, however deep it goes
     let mut p = Parser::new_from_str(text);
     let done = loop {
@@ -311,7 +352,7 @@ impl Lists<'_> {
                 None => break None,
             }
         };
-        self.issues.push(Issue { path: path.into(), line, message });
+        self.issues.push(Issue { path: path.into(), line, message, ..Default::default() });
     }
 
     /// The rows of a list that can be read, each with its path and the names of what it says.
@@ -344,12 +385,12 @@ impl Lists<'_> {
                     *r = known.id().into();
                 }
                 // ids that look like numbers are still ids
-                for k in ["id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent", "of", "environment"] {
+                for k in ["version", "id", "name", "parent", "domain", "from", "to", "via", "externalId", "groupParent", "of", "environment"] {
                     if let Some(n @ Value::Number(_)) = o.get_mut(k) {
                         *n = Value::String(n.to_string());
                     }
                 }
-                if let Some(k) = o.iter().find(|(_, v)| v.as_str().is_some_and(|s| s.len() > MOST_TEXT)).map(|(k, _)| k.clone()) {
+                if let Some(k) = o.iter().find(|(k, v)| v.as_str().is_some_and(|s| s.len() > super::exchange_written::longest(name, k).unwrap_or(MOST_TEXT))).map(|(k, _)| k.clone()) {
                     self.issue(&format!("{path}.{k}"), "This text is too long.".into());
                     continue;
                 }
@@ -364,12 +405,65 @@ impl Lists<'_> {
     }
 }
 
+/// Looks at one file or several for a model, and can take out what's no longer in them, which only what's written by hand can say.
+#[allow(clippy::too_many_arguments)]
+pub fn read_import_from(m: &Model, project: &str, source: &super::hand::Source, known: Known, gone: super::hand::Gone, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
+    match source.shelf.text(source.main) {
+        Ok(t) if super::hand::is_by_hand(&t) => super::hand::read(m, source, known, gone, new_id, time),
+        Ok(t) => match super::foreign::which(source.main, &t) {
+            Some(what) => {
+                let c = super::foreign::read(what, source.main, source.shelf);
+                let mut out = imported(m, project, "", Some(c), known, new_id, time);
+                out.from = Some(what);
+                out
+            }
+            None => read_import(m, project, &t, known, new_id, time),
+        },
+        Err(e) => Import { issues: vec![Issue { file: source.main.into(), message: format!("It can't be read: {e}."), ..Default::default() }], ..Default::default() },
+    }
+}
+
 /// Looks at a file for a model. `project` is the id of the project, to know its own exports again.
 pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
+    if text.len() <= MOST_BYTES && super::hand::is_by_hand(text) {
+        let own = super::hand::alone("", text);
+        return super::hand::read(m, &super::hand::Source { main: "", shelf: &own }, known, super::hand::Gone::Keep, new_id, time);
+    }
+    if text.len() <= MOST_BYTES && super::foreign::which("", text).is_some() {
+        let own = super::hand::alone("", text);
+        return read_import_from(m, project, &super::hand::Source { main: "", shelf: &own }, known, super::hand::Gone::Keep, new_id, time);
+    }
+    imported(m, project, text, None, known, new_id, time)
+}
+
+/// The same for a text in our own format, that of IcePanel or Mermaid, or for what was read of another one.
+fn imported(m: &Model, project: &str, text: &str, read: Option<super::C4>, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64) -> Import {
+    let mut files = HashMap::new();
+    let mut out = looked_at(m, project, text, read, known, new_id, time, &mut files);
+    // which file it was in, for several
+    for i in out.issues.iter_mut().chain(&mut out.notes).filter(|i| i.file.is_empty()) {
+        let row = i.path.find(']').map_or(i.path.as_str(), |e| &i.path[..=e]);
+        i.file = files.get(row).cloned().unwrap_or_default();
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn looked_at(m: &Model, project: &str, text: &str, read: Option<super::C4>, known: Known, new_id: &mut dyn FnMut() -> Id, time: i64, files: &mut HashMap<String, String>) -> Import {
     let mut out = Import::default();
     let of = |id: &str| m.objects.values().find(|o| o.external_id.as_deref() == Some(id) && o.kind != ObjectKind::Root);
     let mut c4 = None;
-    let read = if super::is_c4(text) && text.len() <= MOST_BYTES {
+    let read = if let Some(mut c) = read {
+        out.notes = std::mem::take(&mut c.notes);
+        if !c.issues.is_empty() {
+            out.issues = c.issues;
+            return out;
+        }
+        *files = std::mem::take(&mut c.files);
+        let read = (std::mem::take(&mut c.file), Lines::from(std::mem::take(&mut c.lines)));
+        c4 = Some(c.views);
+        Ok(read)
+    } else if super::is_c4(text) && text.len() <= MOST_BYTES {
         let joined = |a: &str, b: &str| {
             let (Some(a), Some(b)) = (of(a), of(b)) else { return false };
             m.connections.values().any(|c| c.from == a.id && c.to == b.id || c.from == b.id && c.to == a.id)
@@ -400,7 +494,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
         out.from_icepanel = true;
     }
     let Value::Object(file) = v else {
-        out.issues.push(Issue { path: String::new(), line: None, message: "There's no model in this file.".into() });
+        out.issues.push(Issue { path: String::new(), line: None, message: "There's no model in this file.".into(), ..Default::default() });
         return out;
     };
     // what's there already, by its name and by what it's called elsewhere. The first of several counts, as it would by looking through them
@@ -435,7 +529,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
     }
     let fields = [
         "format", "version", "name", "description", "scope", "source", "domains", "tagGroups", "technologies", "teams", "environments", "objects", "connections",
-        "diagrams", "flows", "references", "omitted",
+        "diagrams", "flows", "contracts", "channels", "documents", "references", "omitted",
     ];
     for k in file.keys().filter(|k| !fields.contains(&k.as_str())) {
         l.issue(k, format!("There's nothing called `{k}`."));
@@ -726,7 +820,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                 keys.retain(|k| f.get(k).is_some() && !(k == "name" && o.kind == ObjectKind::Instance));
                 let changes = pick(&f, &keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
                 let changes = with_links(changes, &keys_said, &o.links, &x.links, new_id);
-                let mut note = |message: String| out.notes.push(Issue { path: path.clone(), line: lines.of(path), message });
+                let mut note = |message: String| out.notes.push(Issue { path: path.clone(), line: lines.of(path), message, ..Default::default() });
                 if c4.is_some() && known == Known::Update && changes.contains_key("name") {
                     note(format!("“{}” is {} here already, which gets this name. If it's something else, give it another name to refer to it by.", o.id, x.name));
                 }
@@ -762,6 +856,7 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
                     caption: o.caption.clone(),
                     description: o.description.clone(),
                     links: links(&o.links, new_id),
+                    places: vec![],
                     tags,
                     technologies,
                     icon: None,
@@ -849,6 +944,53 @@ pub fn read_import(m: &Model, project: &str, text: &str, known: Known, new_id: &
             }
         }
     }
+    // a tag is found as an object is
+    let tag = |s: &str| ids.get(s).cloned().or_else(|| m.tags.get(s).filter(|_| own).map(|t| t.id.clone()));
+    let mut rows: Vec<(String, Kind, Id, String, Vec<String>, super::exchange_written::Read)> = vec![];
+    rows.extend(l.rows::<super::XContract>("contracts").into_iter().map(|(p, x, k)| { let f = x.fields(&find); (p, Kind::Contract, x.id, x.name, k, f) }));
+    rows.extend(l.rows::<super::XChannel>("channels").into_iter().map(|(p, x, k)| { let f = x.fields(&find); (p, Kind::Channel, x.id, x.name, k, f) }));
+    rows.extend(l.rows::<super::XDocument>("documents").into_iter().map(|(p, x, k)| { let f = x.fields(m, &tag, &find); (p, Kind::Document, x.id, x.title, k, f) }));
+    let mut new_ids: HashMap<Id, Id> = HashMap::new();
+    for (path, kind, id, name, keys, fields) in rows {
+        if id.is_empty() || ids.contains_key(&id) || new_ids.contains_key(&id) {
+            l.issue(&format!("{path}.id"), format!("The id `{id}` is there twice, or is empty."));
+            continue;
+        }
+        let mut f = match fields {
+            Ok(f) => f,
+            Err((field, why)) => {
+                l.issue(&format!("{path}.{field}"), why);
+                continue;
+            }
+        };
+        // the one of this project, or else one of the same kind that's called the same
+        let same = |k: Kind| m.records_named(k, &name);
+        let there = m.get(kind, &id).filter(|_| own).or_else(|| same(kind));
+        let act = match there {
+            Some(x) => {
+                new_ids.insert(id, x.id().into());
+                super::exchange_written::as_it_was(&x, &mut f);
+                let was = serde_json::to_value(&x).ok().and_then(|v| v.as_object()?.values().next().cloned()).unwrap_or_default();
+                let known_keys: Vec<String> = keys.iter().map(|k| if k == "type" { "kind".to_string() } else { k.clone() }).collect();
+                let changes = pick(&f, &known_keys, |k| was.get(k).cloned().unwrap_or_else(|| usual_of(&f[k])));
+                from.insert(x.id().into(), path.clone());
+                act_on(&mut commands, kind, x.id(), changes, known)
+            }
+            None => {
+                let new = new_id();
+                new_ids.insert(id, new.clone());
+                from.insert(new.clone(), path.clone());
+                match super::exchange_written::record(kind, &new, f) {
+                    Some(record) => commands.push(Command::Put { record }),
+                    None => l.issue(&path, "This can't be read.".into()),
+                }
+                Action::New
+            }
+        };
+        row(&mut out, &path, kind, &name, act);
+    }
+    let all_ids: HashMap<Id, Id> = ids.iter().map(|(a, b)| (a.clone(), b.clone())).chain(new_ids).collect();
+    super::exchange_written::renamed(&mut commands, &all_ids, m);
     // addresses that would do something else than open a page or a file
     for (path, o, _) in &objects {
         for (i, x) in o.links.iter().enumerate().filter(|(_, x)| !is_plain_link(&x.url)) {
@@ -960,7 +1102,7 @@ fn usual_of(v: &Value) -> Value {
 fn pick(now: &Value, keys: &[String], was: impl Fn(&str) -> Value) -> Map<String, Value> {
     let fields = now.as_object().into_iter().flatten().filter(|(k, _)| keys.iter().any(|x| x == *k));
     // a text that comes back from an export without what's private is the one that's there
-    let same = |a: &Value, b: &Value| a == b || matches!((a, b), (Value::String(a), Value::String(b)) if super::redacted(a) == *b);
+    let same = |a: &Value, b: &Value| a == b || matches!((a, b), (Value::String(a), Value::String(b)) if super::redacted(a) == *b || super::redacted_source(a) == *b);
     fields.filter(|(k, v)| !same(&was(k), v)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 

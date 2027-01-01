@@ -1,6 +1,8 @@
 // What the app can't do by itself in a page. It's asked for by src/web/mod.rs, which gets what comes of it from editor.js.
 
 const SETTINGS = "excalipanel-settings";
+/** What keys of AI services are remembered under, if somebody wants that. Signing out on the pages of the server forgets them. */
+const KEY = "excalipanel-key ";
 /** What's told to the app, once it's there. */
 export const app = {};
 
@@ -135,4 +137,25 @@ export function keep_setting(text) {
   } catch {
     // it's as at first the next time
   }
+}
+
+export function key(whose) {
+  try {
+    return localStorage.getItem(KEY + whose) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function keep_key(whose, text) {
+  try {
+    if (text) localStorage.setItem(KEY + whose, text);
+    else localStorage.removeItem(KEY + whose);
+  } catch {
+    // it's asked for again the next time
+  }
+}
+
+export function may_ask() {
+  return document.querySelector("meta[name=asks]")?.content || undefined;
 }

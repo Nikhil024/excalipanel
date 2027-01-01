@@ -52,6 +52,7 @@ class Canvas {
     if (!all.length && !o.exact) all = fits.filter((n) => name(n).includes(label));
     if (o.left) all.sort((a, b) => a.rect[0] - b.rect[0]);
     if (o.right) all.sort((a, b) => b.rect[0] - a.rect[0]);
+    if (o.high) all.sort((a, b) => a.rect[1] - b.rect[1]);
     if (o.low) all.sort((a, b) => b.rect[1] - a.rect[1]);
     return all[o.nth ?? 0];
   }

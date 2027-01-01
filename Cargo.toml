@@ -1,5 +1,5 @@
 [workspace]
-members = ["service", "service/demo"]
+members = ["cli", "service", "service/demo"]
 # the server is only built when it's asked for
 default-members = ["."]
 
@@ -30,11 +30,15 @@ base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 crc32fast = "1.5.6"
 egui = "0.38.1"
+# chrono has it already
+iana-time-zone = "0.1.65"
 flate2 = "1.1.11"
 gif = { version = "0.14", default-features = false, features = ["std"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 rand = "0.10.5"
 raw-window-handle = "0.6.2"
+# takes no longer than the text is long, whatever somebody writes in a rule
+regex = { version = "1.13", default-features = false, features = ["perf", "std", "unicode-case", "unicode-perl"] }
 resvg = { version = "0.51.0", default-features = false, features = ["system-fonts", "text"] }
 rustybuzz = "0.20.1"
 schemars = { version = "1.2", optional = true }
@@ -105,7 +109,9 @@ web-sys = { version = "0.3", features = [
     "ReadableStream",
     "ReadableStreamDefaultReader",
     "RequestCache",
+    "RequestCredentials",
     "RequestInit",
+    "RequestMode",
     "RequestRedirect",
     "Response",
     "Window",

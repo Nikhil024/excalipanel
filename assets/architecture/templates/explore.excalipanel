@@ -1,6 +1,6 @@
 {
   "type": "excalipanel",
-  "schema": 2,
+  "schema": 3,
   "id": "yAcBCm8hlnPdqjUTBBQj8",
   "revision": 13,
   "model": {
@@ -9,6 +9,155 @@
       "name": "Online store, to explore",
       "description": "Begin here. A store that has been worked on for months: with versions to compare, a proposal and decisions.",
       "defaultDomain": "zrjFH7NFg__CA8Rh-Jxip",
+      "code": {
+        "repositories": {
+          "rK2vQm8LxT4nBc7YhZp1d": {
+            "name": "shop",
+            "url": "https://github.com/example/shop"
+          },
+          "wT9sHb3NfE6jUq1XaRk5o": {
+            "name": "warehouse",
+            "url": "https://github.com/example/warehouse"
+          }
+        },
+        "days": {
+          "2026-03-02": {
+            "found": 9,
+            "counted": 18
+          },
+          "2026-03-30": {
+            "found": 11,
+            "counted": 19
+          },
+          "2026-05-04": {
+            "found": 14,
+            "counted": 21
+          },
+          "2026-06-01": {
+            "found": 17,
+            "counted": 21
+          },
+          "2026-06-22": {
+            "found": 18,
+            "counted": 22
+          }
+        },
+        "passed": {
+          "rK2vQm8LxT4nBc7YhZp1d:tools/load-test": {
+            "reason": "It only puts load on the test server, and nobody deploys it.",
+            "author": "Ben",
+            "time": 1780304400000
+          }
+        }
+      },
+      "rules": {
+        "a7Rf4UbLyOi6XsVe8DhGp": {
+          "name": "Prices know nothing of pages",
+          "why": "They are worked out the same way for the storefront and for whoever calls.",
+          "severity": "low",
+          "check": {
+            "kind": "imports",
+            "files": "orders/src/prices/**",
+            "paths": "orders/src/{checkout,payment}/**"
+          },
+          "order": 6.0
+        },
+        "c8Zt1HfRmUe5KaXo3WvQj": {
+          "name": "Pages only use services",
+          "why": "A page that reads a store by itself breaks whenever that store changes, and nobody is told.",
+          "severity": "medium",
+          "check": {
+            "kind": "uses",
+            "from": {
+              "kinds": [
+                "app"
+              ],
+              "subtypes": [
+                "web-app",
+                "mobile-app"
+              ]
+            },
+            "to": {
+              "kinds": [
+                "store"
+              ]
+            }
+          },
+          "order": 2.0
+        },
+        "e5Mw2QxKpHt9ZlFj1CnRv": {
+          "name": "No keys in the code",
+          "why": "Whoever can read the repository could use them.",
+          "severity": "high",
+          "check": {
+            "kind": "text",
+            "files": "**/*.{kt,go,ts,tsx,yaml}",
+            "never": "(?i)(api[_-]?key|secret)\\s*[:=]\\s*[\"'][A-Za-z0-9_-]{16,}"
+          },
+          "order": 5.0
+        },
+        "h3Vk8JrNaWo7BuSd5GyTc": {
+          "name": "A database belongs to one system",
+          "why": "With two of them nobody can change a table any more.",
+          "severity": "medium",
+          "check": {
+            "kind": "shared",
+            "of": {
+              "kinds": [
+                "store"
+              ],
+              "subtypes": [
+                "database"
+              ]
+            },
+            "most": 1
+          },
+          "order": 4.0
+        },
+        "n4Gx7PdVwJq2MsLk9RbYt": {
+          "name": "Whatever runs has an owner",
+          "why": "When something is down at night, it has to be clear whom to call.",
+          "severity": "high",
+          "check": {
+            "kind": "has",
+            "of": {
+              "kinds": [
+                "app",
+                "store"
+              ],
+              "external": false
+            },
+            "needs": [
+              "owner"
+            ]
+          },
+          "order": 1.0
+        },
+        "q6Lb9YsDgCi4TnPz2ExFm": {
+          "name": "Nothing new with what is on hold",
+          "why": "What is on hold is looked after until it is gone, and no more is made with it.",
+          "severity": "medium",
+          "check": {
+            "kind": "made-with",
+            "of": {
+              "kinds": [
+                "app"
+              ]
+            },
+            "rings": [
+              "hold"
+            ]
+          },
+          "except": {
+            "obF-aOzADLaTXIfvy8EDI": {
+              "reason": "It is written anew with Next.js until autumn. See the radar.",
+              "author": "Ann",
+              "time": 1782118800000
+            }
+          },
+          "order": 3.0
+        }
+      },
       "created": 1775124000000,
       "updated": 1775124000000
     },
@@ -83,6 +232,12 @@
         "parent": "mnsxSLHfX09dQANS0hlsQ",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "Makes pick lists of orders",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o",
+            "path": "cmd/intake"
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -100,6 +255,12 @@
         "parent": "mnsxSLHfX09dQANS0hlsQ",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "What lies where, and how many",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o",
+            "path": "cmd/stock"
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -155,6 +316,12 @@
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Turns baskets into orders",
         "description": "Turns a basket into an order, and is the only one that knows what an order costs.\n\n## What it promises\n\n- An order is only accepted once its payment is\n- Goods are held for 15 minutes until then\n- Every paid order is told exactly once\n\n## If it's down\n\nCustomers can look around, but not buy. The warehouse goes on with what it has. Call the **Orders** team, day and night.",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders"
+          }
+        ],
         "tags": [
           "HXozkCrq4A-qOOGcujbKU"
         ],
@@ -188,6 +355,12 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Works out discounts and tax",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices"
+          }
+        ],
         "created": 1775124000000,
         "updated": 1775124000000
       },
@@ -199,6 +372,12 @@
         "parent": "mnsxSLHfX09dQANS0hlsQ",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "Leads packers through the aisles",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o",
+            "path": "apps/picking"
+          }
+        ],
         "tags": [
           "SQ47csffuFQL84XkXvrwA"
         ],
@@ -219,6 +398,11 @@
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Shows goods and takes orders",
         "description": "The store is what customers see: goods, prices, baskets and orders. It hands over to the warehouse once an order is paid.",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d"
+          }
+        ],
         "tags": [
           "HXozkCrq4A-qOOGcujbKU"
         ],
@@ -283,6 +467,13 @@
             "url": "./orders/src/prices/PriceList.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/PriceList.kt",
+            "line": 6
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -318,6 +509,13 @@
             "url": "./orders/src/prices/Basket.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/Basket.kt",
+            "line": 9
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -337,6 +535,13 @@
             "id": "Lhno4pjuaXovXbBBDOfJG",
             "name": "PriceCheck.kt:58",
             "url": "./orders/src/prices/PriceCheck.kt"
+          }
+        ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/PriceCheck.kt",
+            "line": 58
           }
         ],
         "technologies": [
@@ -403,6 +608,13 @@
             "url": "./orders/src/prices/StoredPrices.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/StoredPrices.kt",
+            "line": 11
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -449,6 +661,13 @@
             "url": "./orders/src/prices/Discount.kt"
           }
         ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/Discount.kt",
+            "line": 3
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -463,6 +682,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Pages, basket and checkout",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "storefront"
+          }
+        ],
         "technologies": [
           "86kvUcjSkR7LKwomeQPEE"
         ],
@@ -506,6 +731,13 @@
             "id": "gogo0CWq1T9itXclzDe1n",
             "name": "PriceCheck.kt:14",
             "url": "./orders/src/prices/PriceCheck.kt"
+          }
+        ],
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/prices/PriceCheck.kt",
+            "line": 14
           }
         ],
         "technologies": [
@@ -588,6 +820,12 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Talks to the provider",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/payment"
+          }
+        ],
         "tags": [
           "bbAzGN6zZYuFWE23ch1lM"
         ],
@@ -644,6 +882,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Goods, texts and prices",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "catalogue"
+          }
+        ],
         "technologies": [
           "c1wLq93Oga3ykPB5E8kWr"
         ],
@@ -670,6 +914,13 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Sends events, and never twice",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/outbox/Outbox.kt",
+            "line": 14
+          }
+        ],
         "created": 1775124000000,
         "updated": 1775124000000
       },
@@ -680,6 +931,11 @@
         "parent": "wW2JMpBCGfJ62qaW8RbYl",
         "domain": "FqUFsNz0q3hC83tzIaShX",
         "caption": "Knows where everything lies",
+        "places": [
+          {
+            "repository": "wT9sHb3NfE6jUq1XaRk5o"
+          }
+        ],
         "tags": [
           "SQ47csffuFQL84XkXvrwA"
         ],
@@ -705,6 +961,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Where goods get texts and prices",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "range-desk"
+          }
+        ],
         "technologies": [
           "p9EA41tzRm2Gc0JB_rOec"
         ],
@@ -801,6 +1063,12 @@
         "parent": "Byn5mN2k2txPClhBcbLee",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Takes basket and address",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "orders/src/checkout"
+          }
+        ],
         "created": 1775124000000,
         "updated": 1775124000000
       },
@@ -812,6 +1080,12 @@
         "parent": "Kgqg_LCjX6iSphXiBaqFR",
         "domain": "zrjFH7NFg__CA8Rh-Jxip",
         "caption": "Goods and price lists",
+        "places": [
+          {
+            "repository": "rK2vQm8LxT4nBc7YhZp1d",
+            "path": "catalogue/migrations"
+          }
+        ],
         "technologies": [
           "Lculhdk7HrDSj47A5tg_a"
         ],
@@ -3211,6 +3485,11 @@
         "description": "Every change is here for a day before it goes live.",
         "color": "#1971c2",
         "order": 1.0,
+        "ties": {
+          "store/deployment/catalogue": {
+            "of": "kaKiTCAFEBN5EeEyA-GQJ"
+          }
+        },
         "created": 1779703200000,
         "updated": 1779703200000
       },
@@ -3219,9 +3498,205 @@
         "name": "Live",
         "description": "What customers use.",
         "color": "#2f9e44",
+        "ties": {
+          "store/deployment/catalogue": {
+            "of": "kaKiTCAFEBN5EeEyA-GQJ"
+          },
+          "watching/daemonset/node-exporter": {
+            "left": "It measures the servers themselves, and nobody here looks after it."
+          }
+        },
         "created": 1779703200000,
         "updated": 1779703200000
       }
+    },
+    "contracts": {
+      "ExploreEventsContract": {
+        "id": "ExploreEventsContract",
+        "name": "What happens to orders",
+        "kind": "asyncapi",
+        "version": "2",
+        "text": "asyncapi: 3.0.0\ninfo:\n  title: What happens to orders\n  version: \"2\"\nservers:\n  live:\n    host: events.example.com\n    protocol: kafka\nchannels:\n  paid:\n    address: store.orders.paid.v2\n    messages:\n      OrderPaid: { $ref: '#/components/messages/OrderPaid' }\n  cancelled:\n    address: store.orders.cancelled.v1\n    messages:\n      OrderCancelled: { $ref: '#/components/messages/OrderCancelled' }\noperations:\n  tellPaid:\n    action: send\n    summary: Tells that an order was paid\n    channel: { $ref: '#/channels/paid' }\n  tellCancelled:\n    action: send\n    summary: Tells that somebody took an order back\n    channel: { $ref: '#/channels/cancelled' }\ncomponents:\n  messages:\n    OrderPaid:\n      name: OrderPaid\n      payload:\n        type: object\n        required: [number, lines, paidAt]\n        properties:\n          number: { type: string }\n          paidAt: { type: string, format: date-time }\n          lines:\n            type: array\n            items:\n              type: object\n              required: [article, many]\n              properties:\n                article: { type: string }\n                many: { type: integer }\n    OrderCancelled:\n      name: OrderCancelled\n      payload:\n        type: object\n        required: [number]\n        properties:\n          number: { type: string }\n          reason: { type: string }\n",
+        "providers": [
+          "Byn5mN2k2txPClhBcbLee"
+        ],
+        "consumers": [
+          "5iMqg-U3pff9PA2-RIS2j"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreGoodsContract": {
+        "id": "ExploreGoodsContract",
+        "name": "Goods",
+        "kind": "graphql",
+        "description": "The same for the store and for the people who set the range.",
+        "text": "\"What the store sells, for everything that shows it.\"\ntype Query {\n  \"One of the goods, by its article number.\"\n  article(number: ID!): Article\n  search(words: String!, first: Int = 20, category: ID): Found!\n}\n\ntype Mutation {\n  \"Only for the people who set the range.\"\n  setPrice(article: ID!, price: MoneyInput!, from: Date): Article!\n}\n\ntype Article {\n  number: ID!\n  name: String!\n  about: String\n  price: Money!\n  category: Category!\n  oldNumber: String @deprecated(reason: \"Nobody has these any more\")\n}\n\ntype Category {\n  id: ID!\n  name: String!\n  articles(first: Int = 20): [Article!]!\n}\n\ntype Found {\n  many: Int!\n  articles: [Article!]!\n}\n\ntype Money {\n  amount: Int!\n  currency: Currency!\n}\n\ninput MoneyInput {\n  amount: Int!\n  currency: Currency!\n}\n\nenum Currency {\n  EUR\n  USD\n  GBP\n}\n\nscalar Date\n",
+        "providers": [
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "consumers": [
+          "WZ5X-wDECXK4ck7nnCbi9",
+          "obF-aOzADLaTXIfvy8EDI"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreOrdersContract": {
+        "id": "ExploreOrdersContract",
+        "name": "Orders",
+        "kind": "openapi",
+        "version": "1.3",
+        "description": "Whoever wants to place an order goes through this.",
+        "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.3\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n  /orders/{number}/cancellation:\n    post:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Also after it's packed. The warehouse is told then.\n      parameters:\n        - { name: number, in: path, required: true, schema: { type: string } }\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                reason: { type: string }\n      responses:\n        \"202\": { description: It's being taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 200 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address, phone]\n      properties:\n        basket: { type: string }\n        phone: { type: string, description: For the driver }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent, cancelled] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n        gift: { type: boolean, description: Without prices on the paper }\n",
+        "servers": [
+          {
+            "url": "https://orders.example.com/v1",
+            "description": "Live"
+          },
+          {
+            "url": "https://orders.staging.example.com/v1",
+            "description": "Staging"
+          }
+        ],
+        "providers": [
+          "Byn5mN2k2txPClhBcbLee"
+        ],
+        "consumers": [
+          "WZ5X-wDECXK4ck7nnCbi9",
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreStockContract": {
+        "id": "ExploreStockContract",
+        "name": "Stock",
+        "kind": "grpc",
+        "version": "1",
+        "text": "syntax = \"proto3\";\n\npackage stock.v1;\n\n// Knows how many of each article there are, and holds them for orders.\nservice Stock {\n  // Holds goods for an order until they're packed.\n  rpc Reserve (ReserveRequest) returns (Reservation);\n  // Gives goods back that aren't needed after all.\n  rpc Release (ReleaseRequest) returns (Released);\n  // Tells of every change of an article, for as long as somebody listens.\n  rpc Watch (WatchRequest) returns (stream Level);\n}\n\nmessage ReserveRequest {\n  string order = 1;\n  repeated Line lines = 2;\n}\n\nmessage Line {\n  string article = 1;\n  uint32 many = 2;\n}\n\nmessage Reservation {\n  string id = 1;\n  // What there wasn't enough of.\n  repeated Line missing = 2;\n  State state = 3;\n}\n\nenum State {\n  STATE_UNSPECIFIED = 0;\n  STATE_HELD = 1;\n  STATE_PARTLY = 2;\n}\n\nmessage ReleaseRequest {\n  string id = 1;\n}\n\nmessage Released {}\n\nmessage WatchRequest {\n  repeated string articles = 1;\n}\n\nmessage Level {\n  string article = 1;\n  int64 there = 2;\n  int64 held = 3;\n}\n",
+        "providers": [
+          "7VNM0fxpsHJBS0bBmRRwA"
+        ],
+        "consumers": [
+          "5iMqg-U3pff9PA2-RIS2j"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      },
+      "ExploreToolsContract": {
+        "id": "ExploreToolsContract",
+        "name": "Tools for shopping assistants",
+        "kind": "mcp",
+        "description": "What an assistant of a customer can ask for. Nobody can order with it yet.",
+        "text": "{\n  \"tools\": [\n    {\n      \"name\": \"find_goods\",\n      \"title\": \"Find goods\",\n      \"description\": \"Finds goods by words and by what they may cost.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"words\"],\n        \"properties\": {\n          \"words\": { \"type\": \"string\" },\n          \"most\": { \"type\": \"integer\", \"description\": \"What they may cost at most, in the smallest coin\" }\n        }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    },\n    {\n      \"name\": \"where_is_my_order\",\n      \"title\": \"Where is my order?\",\n      \"description\": \"Tells how an order is doing. Asks for its number and the town it goes to.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"number\", \"town\"],\n        \"properties\": { \"number\": { \"type\": \"string\" }, \"town\": { \"type\": \"string\" } }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    }\n  ]\n}\n",
+        "providers": [
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "created": 1775988000000,
+        "updated": 1782381600000
+      }
+    },
+    "channels": {
+      "ExplorePaidChannel": {
+        "id": "ExplorePaidChannel",
+        "name": "Paid orders",
+        "broker": "kafka",
+        "topic": "store.orders.paid.v2",
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"number\", \"lines\", \"paidAt\"],\n  \"properties\": {\n    \"number\": { \"type\": \"string\", \"description\": \"The same as on the bill\" },\n    \"paidAt\": { \"type\": \"string\", \"format\": \"date-time\" },\n    \"lines\": { \"type\": \"array\", \"items\": { \"type\": \"object\", \"properties\": { \"article\": { \"type\": \"string\" }, \"many\": { \"type\": \"integer\" } } } }\n  }\n}\n",
+        "description": "Kept for two weeks, in the order they were paid in.",
+        "object": "bToExKCwah3IeFssw7D3q",
+        "producers": [
+          "Byn5mN2k2txPClhBcbLee"
+        ],
+        "consumers": [
+          "5iMqg-U3pff9PA2-RIS2j",
+          "-hHcVSEtKFb8jPJOaMIrm"
+        ],
+        "created": 1776852000000,
+        "updated": 1781172000000
+      },
+      "ExplorePricesChannel": {
+        "id": "ExplorePricesChannel",
+        "name": "Changed prices",
+        "broker": "redis",
+        "topic": "goods:prices",
+        "description": "Only the article number. Whoever needs the price asks for it.",
+        "producers": [
+          "kaKiTCAFEBN5EeEyA-GQJ"
+        ],
+        "consumers": [
+          "Byn5mN2k2txPClhBcbLee",
+          "-hHcVSEtKFb8jPJOaMIrm"
+        ],
+        "created": 1776852000000,
+        "updated": 1781172000000
+      }
+    },
+    "documents": {
+      "ExploreChangeDocument": {
+        "id": "ExploreChangeDocument",
+        "title": "Moving to orders 1.3",
+        "text": "Whoever uses [Orders](record:contract/ExploreOrdersContract) has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe [Storefront](record:object/WZ5X-wDECXK4ck7nnCbi9) does all of this already. The page of the contract lists everything that changed.",
+        "objects": [
+          "Byn5mN2k2txPClhBcbLee",
+          "WZ5X-wDECXK4ck7nnCbi9"
+        ],
+        "diagrams": [
+          "O89-q75ojbv-DWz1sZD7D"
+        ],
+        "created": 1781863200000,
+        "updated": 1782468000000
+      },
+      "ExploreLabelDocument": {
+        "id": "ExploreLabelDocument",
+        "title": "When a label doesn't print",
+        "text": "The [Label printer](record:object/WE_-32KiQfLHnnzJ5pR21) has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the [Parcel carrier](record:object/o3THfgd2JxbCl2CGadbmy) didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\nIf a box has to go now, write the address by hand and set the order to sent. [How an order is packed](record:document/ExplorePackingDocument) has the steps before this one.",
+        "objects": [
+          "WE_-32KiQfLHnnzJ5pR21",
+          "o3THfgd2JxbCl2CGadbmy"
+        ],
+        "created": 1781863200000,
+        "updated": 1782468000000
+      },
+      "ExplorePackingDocument": {
+        "id": "ExplorePackingDocument",
+        "title": "How an order is packed",
+        "text": "A paid order comes to the [Warehouse system](record:object/mnsxSLHfX09dQANS0hlsQ) by way of [Paid orders](record:channel/ExplorePaidChannel). The [Order intake](record:object/5iMqg-U3pff9PA2-RIS2j) holds the goods then, and sends a pick list to the [Picking app](record:object/KCZn6Y2jehEYaRS3t2m8L).\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the [Stock service](record:object/7VNM0fxpsHJBS0bBmRRwA) doesn't know that it's gone.\n3. Print the label once the box is closed.\n\nWhy the warehouse is never called by the store: [Tell of orders by events](record:decision/UsssixQmW1k-ZjJoA5JeM).",
+        "objects": [
+          "mnsxSLHfX09dQANS0hlsQ",
+          "KCZn6Y2jehEYaRS3t2m8L"
+        ],
+        "diagrams": [
+          "2x8tf1ijvlpN4MMyhq2gW"
+        ],
+        "attachments": {
+          "ExploreShelvesPicture": {
+            "name": "shelves.png",
+            "size": 1471
+          },
+          "ExploreShelvesTable": {
+            "name": "shelves.csv",
+            "size": 91
+          }
+        },
+        "created": 1781863200000,
+        "updated": 1782468000000
+      }
+    }
+  },
+  "files": {
+    "ExploreShelvesPicture": {
+      "created": 1781863200000,
+      "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAaQAAADmCAMAAACtdQHUAAAAYFBMVEX////p7O//7Jnz4ZLi5eiy8rus6rWl2P//ycm+0cvSvK+ur62Os7mTm5aSjICXfXdyj4JteXYZccJwaWZfWFBNW1JNUVBNSEE7Q0U5ODgzOzswMS8pKSgkJCMgICAeHh4zZCVbAAAFGklEQVR42u3cW2/iOhSG4TLJMA0hB3IGO17//19uJ5lSLqC7AhuH6ftdVK4URakevHxKeXsjLxAhKw9IIBF3SNT8VY9GIIFEQAKJgERAAomAREACiYAEEgGJgAQSAYmABBIBCSSQQCIggURAIiD9KKTHX5D9vyfg9iD9DKQ/9+c7f+bv+/Od2/+6P9+5/fv9AQkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJC1SekKav6bUjKotPSFFRa+M7ovIB9LyLatG9cUuNNJejHTekE5t23ZKZNj6QCpGGfumNzLmXpCOjY29vakDI7VyEOMNaelCpZGDB6RaxrkPRbVI7gOpWBr2s9CHRTLmz/BFvXOC9LsV5R4pF5OfuXTkD+l9N0odEqm0ta6UwTNSKaNzpEhLfdHOPSK9F2J2AZGmXrT/ot65QTrIyTmS7UifvaeRxifSu77alZ6FNPucbtc7N0gnKZ0jNdJfdKso8orUXB2VnoRUzjO7w+165wBpm3Wmdj8FV5/Vzs866RKpEBUOaelDe5G9t3XSlHrrHmmU4plIJhjSx2ikbtY7R+sknb06kg6GdDh/1gefY9Jeidq+dLmr5RgMSclpmHOz3rmZOGQimWuk/pkTh16aUEh7Gc9aB59IW7kxvXsAqZAxuhArfCLtjOShkFppz3Xv9GpIkfmEse2dT6T66pD0HCR9LnI353fOyt3e+bZQLWZ3XjMdfY5J2fWO9BSkTPTFXPzgdeLQut+7i/qPDdZGxp0/pF1trm/dPQWpO1e7qd4pX1Pw9iTS+TiqsDii++Yoonbejip6e/uxCHdUYS5K3K1652Axa7S3Q79dfdSjanKPh3729uEP/Tg+5x0HkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCSSQQAIJJJBAAgkkkEACCaR7kR7KN56A24P0E5C+TvVGfOdRpKpCCSTyMFJVobR2pKpCCSTyMFJVoQQSeRipqlBaO1JVoQQSeRipqlB6nR2HVQakF0CqQKIrvRbSKgMSSCCBBBJIIIEEEkgggQQSSCCBBBJIIPl9tHtjkby/oA3Sg0jPeIsepOXRNiECEkgggQQSSCCBBBJIIIEEEkgBkOQIUmikaefG6C6LQVoxkkrTNGtkiEFaL9JikJoepLUjbWrJZqxO6y6dWtkwqjr5uKCWA0jBkRJp7M+DdFk2mHRqNVk5qmS5oLzTCCSnSLFRth/NUrGyTa2n3iTlfEEmNeVuBUgbNW42jSRTM5fU/mpnEnE696TU1IxJq0Cauo7S8ZTUjk+5qDJZLkjGJgZpFeVuapiPM+/clr5B5GgHJ9FqmVOAFBwpnYYdrdMlcx9Kcm15RDo1piCtAamx49Cmk7mupXmSZMk85evsajdOplkeSMGRlvlbNtW5TTzoOJF+roHDfEEqxxik0NtCnSxzg1bqv+ukelox9VO5W9ZJXQxS2A1W1f4ddOJ8GFUz1bY4G7Sa9h6WrtbcuVICyQUS50kggQQSSCCBBBJIIIHk69H4/ySQQCIggURAIiCBREAiIIFEQAIJJJAISD8Fiaw6IIFE/skzLnIl/wH2hT7CUx9hgAAAAABJRU5ErkJggg==",
+      "id": "ExploreShelvesPicture",
+      "mimeType": "image/png"
+    },
+    "ExploreShelvesTable": {
+      "created": 1781863200000,
+      "dataURL": "data:text/plain;base64,QWlzbGUsR29vZHMsV2FsayBmcm9tIHRoZSBkZXNrIGluIHMKQSxCb29rcywyMApCLEdhbWVzLDM1CkMsTGFtcHMsNTAKRCxFdmVyeXRoaW5nIGhlYXZ5LDc1Cg==",
+      "id": "ExploreShelvesTable",
+      "mimeType": "text/plain"
     }
   },
   "versions": [
@@ -7868,6 +8343,35 @@
             "created": 1779703200000,
             "updated": 1779703200000
           }
+        },
+        "contracts": {
+          "ExploreOrdersContract": {
+            "id": "ExploreOrdersContract",
+            "name": "Orders",
+            "kind": "openapi",
+            "version": "1.2",
+            "description": "Whoever wants to place an order goes through this.",
+            "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.2\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n    delete:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Only before it's packed.\n      responses:\n        \"204\": { description: It's taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 50 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address]\n      properties:\n        basket: { type: string }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n",
+            "servers": [
+              {
+                "url": "https://orders.example.com/v1",
+                "description": "Live"
+              },
+              {
+                "url": "https://orders.staging.example.com/v1",
+                "description": "Staging"
+              }
+            ],
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1775988000000
+          }
         }
       }
     }
@@ -11097,6 +11601,180 @@
             "color": "#2f9e44",
             "created": 1779703200000,
             "updated": 1779703200000
+          }
+        },
+        "contracts": {
+          "ExploreEventsContract": {
+            "id": "ExploreEventsContract",
+            "name": "What happens to orders",
+            "kind": "asyncapi",
+            "version": "2",
+            "text": "asyncapi: 3.0.0\ninfo:\n  title: What happens to orders\n  version: \"2\"\nservers:\n  live:\n    host: events.example.com\n    protocol: kafka\nchannels:\n  paid:\n    address: store.orders.paid.v2\n    messages:\n      OrderPaid: { $ref: '#/components/messages/OrderPaid' }\n  cancelled:\n    address: store.orders.cancelled.v1\n    messages:\n      OrderCancelled: { $ref: '#/components/messages/OrderCancelled' }\noperations:\n  tellPaid:\n    action: send\n    summary: Tells that an order was paid\n    channel: { $ref: '#/channels/paid' }\n  tellCancelled:\n    action: send\n    summary: Tells that somebody took an order back\n    channel: { $ref: '#/channels/cancelled' }\ncomponents:\n  messages:\n    OrderPaid:\n      name: OrderPaid\n      payload:\n        type: object\n        required: [number, lines, paidAt]\n        properties:\n          number: { type: string }\n          paidAt: { type: string, format: date-time }\n          lines:\n            type: array\n            items:\n              type: object\n              required: [article, many]\n              properties:\n                article: { type: string }\n                many: { type: integer }\n    OrderCancelled:\n      name: OrderCancelled\n      payload:\n        type: object\n        required: [number]\n        properties:\n          number: { type: string }\n          reason: { type: string }\n",
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreGoodsContract": {
+            "id": "ExploreGoodsContract",
+            "name": "Goods",
+            "kind": "graphql",
+            "description": "The same for the store and for the people who set the range.",
+            "text": "\"What the store sells, for everything that shows it.\"\ntype Query {\n  \"One of the goods, by its article number.\"\n  article(number: ID!): Article\n  search(words: String!, first: Int = 20, category: ID): Found!\n}\n\ntype Mutation {\n  \"Only for the people who set the range.\"\n  setPrice(article: ID!, price: MoneyInput!, from: Date): Article!\n}\n\ntype Article {\n  number: ID!\n  name: String!\n  about: String\n  price: Money!\n  category: Category!\n  oldNumber: String @deprecated(reason: \"Nobody has these any more\")\n}\n\ntype Category {\n  id: ID!\n  name: String!\n  articles(first: Int = 20): [Article!]!\n}\n\ntype Found {\n  many: Int!\n  articles: [Article!]!\n}\n\ntype Money {\n  amount: Int!\n  currency: Currency!\n}\n\ninput MoneyInput {\n  amount: Int!\n  currency: Currency!\n}\n\nenum Currency {\n  EUR\n  USD\n  GBP\n}\n\nscalar Date\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "obF-aOzADLaTXIfvy8EDI"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreOrdersContract": {
+            "id": "ExploreOrdersContract",
+            "name": "Orders",
+            "kind": "openapi",
+            "version": "1.3",
+            "description": "Whoever wants to place an order goes through this.",
+            "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.3\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n  /orders/{number}/cancellation:\n    post:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Also after it's packed. The warehouse is told then.\n      parameters:\n        - { name: number, in: path, required: true, schema: { type: string } }\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                reason: { type: string }\n      responses:\n        \"202\": { description: It's being taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 200 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address, phone]\n      properties:\n        basket: { type: string }\n        phone: { type: string, description: For the driver }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent, cancelled] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n        gift: { type: boolean, description: Without prices on the paper }\n",
+            "servers": [
+              {
+                "url": "https://orders.example.com/v1",
+                "description": "Live"
+              },
+              {
+                "url": "https://orders.staging.example.com/v1",
+                "description": "Staging"
+              }
+            ],
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreStockContract": {
+            "id": "ExploreStockContract",
+            "name": "Stock",
+            "kind": "grpc",
+            "version": "1",
+            "text": "syntax = \"proto3\";\n\npackage stock.v1;\n\n// Knows how many of each article there are, and holds them for orders.\nservice Stock {\n  // Holds goods for an order until they're packed.\n  rpc Reserve (ReserveRequest) returns (Reservation);\n  // Gives goods back that aren't needed after all.\n  rpc Release (ReleaseRequest) returns (Released);\n  // Tells of every change of an article, for as long as somebody listens.\n  rpc Watch (WatchRequest) returns (stream Level);\n}\n\nmessage ReserveRequest {\n  string order = 1;\n  repeated Line lines = 2;\n}\n\nmessage Line {\n  string article = 1;\n  uint32 many = 2;\n}\n\nmessage Reservation {\n  string id = 1;\n  // What there wasn't enough of.\n  repeated Line missing = 2;\n  State state = 3;\n}\n\nenum State {\n  STATE_UNSPECIFIED = 0;\n  STATE_HELD = 1;\n  STATE_PARTLY = 2;\n}\n\nmessage ReleaseRequest {\n  string id = 1;\n}\n\nmessage Released {}\n\nmessage WatchRequest {\n  repeated string articles = 1;\n}\n\nmessage Level {\n  string article = 1;\n  int64 there = 2;\n  int64 held = 3;\n}\n",
+            "providers": [
+              "7VNM0fxpsHJBS0bBmRRwA"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreToolsContract": {
+            "id": "ExploreToolsContract",
+            "name": "Tools for shopping assistants",
+            "kind": "mcp",
+            "description": "What an assistant of a customer can ask for. Nobody can order with it yet.",
+            "text": "{\n  \"tools\": [\n    {\n      \"name\": \"find_goods\",\n      \"title\": \"Find goods\",\n      \"description\": \"Finds goods by words and by what they may cost.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"words\"],\n        \"properties\": {\n          \"words\": { \"type\": \"string\" },\n          \"most\": { \"type\": \"integer\", \"description\": \"What they may cost at most, in the smallest coin\" }\n        }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    },\n    {\n      \"name\": \"where_is_my_order\",\n      \"title\": \"Where is my order?\",\n      \"description\": \"Tells how an order is doing. Asks for its number and the town it goes to.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"number\", \"town\"],\n        \"properties\": { \"number\": { \"type\": \"string\" }, \"town\": { \"type\": \"string\" } }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    }\n  ]\n}\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          }
+        },
+        "channels": {
+          "ExplorePaidChannel": {
+            "id": "ExplorePaidChannel",
+            "name": "Paid orders",
+            "broker": "kafka",
+            "topic": "store.orders.paid.v2",
+            "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"number\", \"lines\", \"paidAt\"],\n  \"properties\": {\n    \"number\": { \"type\": \"string\", \"description\": \"The same as on the bill\" },\n    \"paidAt\": { \"type\": \"string\", \"format\": \"date-time\" },\n    \"lines\": { \"type\": \"array\", \"items\": { \"type\": \"object\", \"properties\": { \"article\": { \"type\": \"string\" }, \"many\": { \"type\": \"integer\" } } } }\n  }\n}\n",
+            "description": "Kept for two weeks, in the order they were paid in.",
+            "object": "bToExKCwah3IeFssw7D3q",
+            "producers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          },
+          "ExplorePricesChannel": {
+            "id": "ExplorePricesChannel",
+            "name": "Changed prices",
+            "broker": "redis",
+            "topic": "goods:prices",
+            "description": "Only the article number. Whoever needs the price asks for it.",
+            "producers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "Byn5mN2k2txPClhBcbLee",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          }
+        },
+        "documents": {
+          "ExploreChangeDocument": {
+            "id": "ExploreChangeDocument",
+            "title": "Moving to orders 1.3",
+            "text": "Whoever uses [Orders](record:contract/ExploreOrdersContract) has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe [Storefront](record:object/WZ5X-wDECXK4ck7nnCbi9) does all of this already. The page of the contract lists everything that changed.",
+            "objects": [
+              "Byn5mN2k2txPClhBcbLee",
+              "WZ5X-wDECXK4ck7nnCbi9"
+            ],
+            "diagrams": [
+              "O89-q75ojbv-DWz1sZD7D"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExploreLabelDocument": {
+            "id": "ExploreLabelDocument",
+            "title": "When a label doesn't print",
+            "text": "The [Label printer](record:object/WE_-32KiQfLHnnzJ5pR21) has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the [Parcel carrier](record:object/o3THfgd2JxbCl2CGadbmy) didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\nIf a box has to go now, write the address by hand and set the order to sent. [How an order is packed](record:document/ExplorePackingDocument) has the steps before this one.",
+            "objects": [
+              "WE_-32KiQfLHnnzJ5pR21",
+              "o3THfgd2JxbCl2CGadbmy"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExplorePackingDocument": {
+            "id": "ExplorePackingDocument",
+            "title": "How an order is packed",
+            "text": "A paid order comes to the [Warehouse system](record:object/mnsxSLHfX09dQANS0hlsQ) by way of [Paid orders](record:channel/ExplorePaidChannel). The [Order intake](record:object/5iMqg-U3pff9PA2-RIS2j) holds the goods then, and sends a pick list to the [Picking app](record:object/KCZn6Y2jehEYaRS3t2m8L).\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the [Stock service](record:object/7VNM0fxpsHJBS0bBmRRwA) doesn't know that it's gone.\n3. Print the label once the box is closed.\n\nWhy the warehouse is never called by the store: [Tell of orders by events](record:decision/UsssixQmW1k-ZjJoA5JeM).",
+            "objects": [
+              "mnsxSLHfX09dQANS0hlsQ",
+              "KCZn6Y2jehEYaRS3t2m8L"
+            ],
+            "diagrams": [
+              "2x8tf1ijvlpN4MMyhq2gW"
+            ],
+            "attachments": {
+              "ExploreShelvesPicture": {
+                "name": "shelves.png",
+                "size": 1471
+              },
+              "ExploreShelvesTable": {
+                "name": "shelves.csv",
+                "size": 91
+              }
+            },
+            "created": 1781863200000,
+            "updated": 1782468000000
           }
         }
       },
@@ -14406,6 +15084,180 @@
             "created": 1779703200000,
             "updated": 1779703200000
           }
+        },
+        "contracts": {
+          "ExploreEventsContract": {
+            "id": "ExploreEventsContract",
+            "name": "What happens to orders",
+            "kind": "asyncapi",
+            "version": "2",
+            "text": "asyncapi: 3.0.0\ninfo:\n  title: What happens to orders\n  version: \"2\"\nservers:\n  live:\n    host: events.example.com\n    protocol: kafka\nchannels:\n  paid:\n    address: store.orders.paid.v2\n    messages:\n      OrderPaid: { $ref: '#/components/messages/OrderPaid' }\n  cancelled:\n    address: store.orders.cancelled.v1\n    messages:\n      OrderCancelled: { $ref: '#/components/messages/OrderCancelled' }\noperations:\n  tellPaid:\n    action: send\n    summary: Tells that an order was paid\n    channel: { $ref: '#/channels/paid' }\n  tellCancelled:\n    action: send\n    summary: Tells that somebody took an order back\n    channel: { $ref: '#/channels/cancelled' }\ncomponents:\n  messages:\n    OrderPaid:\n      name: OrderPaid\n      payload:\n        type: object\n        required: [number, lines, paidAt]\n        properties:\n          number: { type: string }\n          paidAt: { type: string, format: date-time }\n          lines:\n            type: array\n            items:\n              type: object\n              required: [article, many]\n              properties:\n                article: { type: string }\n                many: { type: integer }\n    OrderCancelled:\n      name: OrderCancelled\n      payload:\n        type: object\n        required: [number]\n        properties:\n          number: { type: string }\n          reason: { type: string }\n",
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreGoodsContract": {
+            "id": "ExploreGoodsContract",
+            "name": "Goods",
+            "kind": "graphql",
+            "description": "The same for the store and for the people who set the range.",
+            "text": "\"What the store sells, for everything that shows it.\"\ntype Query {\n  \"One of the goods, by its article number.\"\n  article(number: ID!): Article\n  search(words: String!, first: Int = 20, category: ID): Found!\n}\n\ntype Mutation {\n  \"Only for the people who set the range.\"\n  setPrice(article: ID!, price: MoneyInput!, from: Date): Article!\n}\n\ntype Article {\n  number: ID!\n  name: String!\n  about: String\n  price: Money!\n  category: Category!\n  oldNumber: String @deprecated(reason: \"Nobody has these any more\")\n}\n\ntype Category {\n  id: ID!\n  name: String!\n  articles(first: Int = 20): [Article!]!\n}\n\ntype Found {\n  many: Int!\n  articles: [Article!]!\n}\n\ntype Money {\n  amount: Int!\n  currency: Currency!\n}\n\ninput MoneyInput {\n  amount: Int!\n  currency: Currency!\n}\n\nenum Currency {\n  EUR\n  USD\n  GBP\n}\n\nscalar Date\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "obF-aOzADLaTXIfvy8EDI"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreOrdersContract": {
+            "id": "ExploreOrdersContract",
+            "name": "Orders",
+            "kind": "openapi",
+            "version": "1.3",
+            "description": "Whoever wants to place an order goes through this.",
+            "text": "openapi: 3.0.3\ninfo:\n  title: Orders of the store\n  version: \"1.3\"\n  description: Baskets, orders and what became of them.\nservers:\n  - url: https://orders.example.com/v1\n    description: Live\n  - url: https://orders.staging.example.com/v1\n    description: Staging\ntags:\n  - name: Orders\n    description: What customers bought.\n  - name: Baskets\n    description: What they're about to buy.\npaths:\n  /orders:\n    post:\n      tags: [Orders]\n      summary: Places an order\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: '#/components/schemas/NewOrder' }\n      responses:\n        \"201\":\n          description: The order, before it's paid\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"409\": { description: Something in it is sold out }\n  /orders/{number}:\n    parameters:\n      - { name: number, in: path, required: true, schema: { type: string } }\n    get:\n      tags: [Orders]\n      summary: Tells how an order is doing\n      responses:\n        \"200\":\n          description: The order\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Order' }\n        \"404\": { description: There's no such order }\n  /orders/{number}/cancellation:\n    post:\n      tags: [Orders]\n      summary: Takes an order back\n      description: Also after it's packed. The warehouse is told then.\n      parameters:\n        - { name: number, in: path, required: true, schema: { type: string } }\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                reason: { type: string }\n      responses:\n        \"202\": { description: It's being taken back }\n  /baskets/{id}/total:\n    get:\n      tags: [Baskets]\n      summary: Adds a basket up\n      parameters:\n        - { name: id, in: path, required: true, schema: { type: string } }\n        - { name: code, in: query, description: A code for a discount, schema: { type: string } }\n      responses:\n        \"200\":\n          description: What it comes to\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/Money' }\ncomponents:\n  schemas:\n    Money:\n      type: object\n      required: [amount, currency]\n      properties:\n        amount: { type: integer, description: In the smallest coin }\n        currency: { type: string, enum: [EUR, USD, GBP] }\n    Line:\n      type: object\n      required: [article, many]\n      properties:\n        article: { type: string }\n        many: { type: integer, minimum: 1, maximum: 200 }\n        note: { type: string, description: What to engrave }\n    NewOrder:\n      type: object\n      required: [basket, address, phone]\n      properties:\n        basket: { type: string }\n        phone: { type: string, description: For the driver }\n        address: { $ref: '#/components/schemas/Address' }\n    Address:\n      type: object\n      required: [name, street, town, country]\n      properties:\n        name: { type: string }\n        street: { type: string }\n        town: { type: string }\n        country: { type: string, minLength: 2, maxLength: 2 }\n    Order:\n      type: object\n      required: [number, state, lines, total]\n      properties:\n        number: { type: string }\n        state: { type: string, enum: [placed, paid, packed, sent, cancelled] }\n        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }\n        total: { $ref: '#/components/schemas/Money' }\n        tracking: { type: string, format: uri }\n        gift: { type: boolean, description: Without prices on the paper }\n",
+            "servers": [
+              {
+                "url": "https://orders.example.com/v1",
+                "description": "Live"
+              },
+              {
+                "url": "https://orders.staging.example.com/v1",
+                "description": "Staging"
+              }
+            ],
+            "providers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "WZ5X-wDECXK4ck7nnCbi9",
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreStockContract": {
+            "id": "ExploreStockContract",
+            "name": "Stock",
+            "kind": "grpc",
+            "version": "1",
+            "text": "syntax = \"proto3\";\n\npackage stock.v1;\n\n// Knows how many of each article there are, and holds them for orders.\nservice Stock {\n  // Holds goods for an order until they're packed.\n  rpc Reserve (ReserveRequest) returns (Reservation);\n  // Gives goods back that aren't needed after all.\n  rpc Release (ReleaseRequest) returns (Released);\n  // Tells of every change of an article, for as long as somebody listens.\n  rpc Watch (WatchRequest) returns (stream Level);\n}\n\nmessage ReserveRequest {\n  string order = 1;\n  repeated Line lines = 2;\n}\n\nmessage Line {\n  string article = 1;\n  uint32 many = 2;\n}\n\nmessage Reservation {\n  string id = 1;\n  // What there wasn't enough of.\n  repeated Line missing = 2;\n  State state = 3;\n}\n\nenum State {\n  STATE_UNSPECIFIED = 0;\n  STATE_HELD = 1;\n  STATE_PARTLY = 2;\n}\n\nmessage ReleaseRequest {\n  string id = 1;\n}\n\nmessage Released {}\n\nmessage WatchRequest {\n  repeated string articles = 1;\n}\n\nmessage Level {\n  string article = 1;\n  int64 there = 2;\n  int64 held = 3;\n}\n",
+            "providers": [
+              "7VNM0fxpsHJBS0bBmRRwA"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          },
+          "ExploreToolsContract": {
+            "id": "ExploreToolsContract",
+            "name": "Tools for shopping assistants",
+            "kind": "mcp",
+            "description": "What an assistant of a customer can ask for. Nobody can order with it yet.",
+            "text": "{\n  \"tools\": [\n    {\n      \"name\": \"find_goods\",\n      \"title\": \"Find goods\",\n      \"description\": \"Finds goods by words and by what they may cost.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"words\"],\n        \"properties\": {\n          \"words\": { \"type\": \"string\" },\n          \"most\": { \"type\": \"integer\", \"description\": \"What they may cost at most, in the smallest coin\" }\n        }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    },\n    {\n      \"name\": \"where_is_my_order\",\n      \"title\": \"Where is my order?\",\n      \"description\": \"Tells how an order is doing. Asks for its number and the town it goes to.\",\n      \"inputSchema\": {\n        \"type\": \"object\",\n        \"required\": [\"number\", \"town\"],\n        \"properties\": { \"number\": { \"type\": \"string\" }, \"town\": { \"type\": \"string\" } }\n      },\n      \"annotations\": { \"readOnlyHint\": true }\n    }\n  ]\n}\n",
+            "providers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "created": 1775988000000,
+            "updated": 1782381600000
+          }
+        },
+        "channels": {
+          "ExplorePaidChannel": {
+            "id": "ExplorePaidChannel",
+            "name": "Paid orders",
+            "broker": "kafka",
+            "topic": "store.orders.paid.v2",
+            "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"number\", \"lines\", \"paidAt\"],\n  \"properties\": {\n    \"number\": { \"type\": \"string\", \"description\": \"The same as on the bill\" },\n    \"paidAt\": { \"type\": \"string\", \"format\": \"date-time\" },\n    \"lines\": { \"type\": \"array\", \"items\": { \"type\": \"object\", \"properties\": { \"article\": { \"type\": \"string\" }, \"many\": { \"type\": \"integer\" } } } }\n  }\n}\n",
+            "description": "Kept for two weeks, in the order they were paid in.",
+            "object": "bToExKCwah3IeFssw7D3q",
+            "producers": [
+              "Byn5mN2k2txPClhBcbLee"
+            ],
+            "consumers": [
+              "5iMqg-U3pff9PA2-RIS2j",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          },
+          "ExplorePricesChannel": {
+            "id": "ExplorePricesChannel",
+            "name": "Changed prices",
+            "broker": "redis",
+            "topic": "goods:prices",
+            "description": "Only the article number. Whoever needs the price asks for it.",
+            "producers": [
+              "kaKiTCAFEBN5EeEyA-GQJ"
+            ],
+            "consumers": [
+              "Byn5mN2k2txPClhBcbLee",
+              "-hHcVSEtKFb8jPJOaMIrm"
+            ],
+            "created": 1776852000000,
+            "updated": 1781172000000
+          }
+        },
+        "documents": {
+          "ExploreChangeDocument": {
+            "id": "ExploreChangeDocument",
+            "title": "Moving to orders 1.3",
+            "text": "Whoever uses [Orders](record:contract/ExploreOrdersContract) has to do three things before the first of the month:\n\n1. Send a phone number with each new order.\n2. Take orders back with a cancellation, as deleting them is gone.\n3. Expect the state `cancelled`.\n\nThe [Storefront](record:object/WZ5X-wDECXK4ck7nnCbi9) does all of this already. The page of the contract lists everything that changed.",
+            "objects": [
+              "Byn5mN2k2txPClhBcbLee",
+              "WZ5X-wDECXK4ck7nnCbi9"
+            ],
+            "diagrams": [
+              "O89-q75ojbv-DWz1sZD7D"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExploreLabelDocument": {
+            "id": "ExploreLabelDocument",
+            "title": "When a label doesn't print",
+            "text": "The [Label printer](record:object/WE_-32KiQfLHnnzJ5pR21) has no screen, so it's hard to tell what it wants.\n\n- **It blinks slowly**: there's no paper.\n- **It blinks fast**: the [Parcel carrier](record:object/o3THfgd2JxbCl2CGadbmy) didn't answer. It tries again each minute, so wait for five.\n- **It's dark**: look whether somebody needed the socket.\n\nIf a box has to go now, write the address by hand and set the order to sent. [How an order is packed](record:document/ExplorePackingDocument) has the steps before this one.",
+            "objects": [
+              "WE_-32KiQfLHnnzJ5pR21",
+              "o3THfgd2JxbCl2CGadbmy"
+            ],
+            "created": 1781863200000,
+            "updated": 1782468000000
+          },
+          "ExplorePackingDocument": {
+            "id": "ExplorePackingDocument",
+            "title": "How an order is packed",
+            "text": "A paid order comes to the [Warehouse system](record:object/mnsxSLHfX09dQANS0hlsQ) by way of [Paid orders](record:channel/ExplorePaidChannel). The [Order intake](record:object/5iMqg-U3pff9PA2-RIS2j) holds the goods then, and sends a pick list to the [Picking app](record:object/KCZn6Y2jehEYaRS3t2m8L).\n\n## The shelves\n\n![The shelves and the desk](attachment:ExploreShelvesPicture)\n\n1. Take the list with the shortest walk first. [How long each one is](attachment:ExploreShelvesTable)\n2. Scan every article, or the [Stock service](record:object/7VNM0fxpsHJBS0bBmRRwA) doesn't know that it's gone.\n3. Print the label once the box is closed.\n\nWhy the warehouse is never called by the store: [Tell of orders by events](record:decision/UsssixQmW1k-ZjJoA5JeM).",
+            "objects": [
+              "mnsxSLHfX09dQANS0hlsQ",
+              "KCZn6Y2jehEYaRS3t2m8L"
+            ],
+            "diagrams": [
+              "2x8tf1ijvlpN4MMyhq2gW"
+            ],
+            "attachments": {
+              "ExploreShelvesPicture": {
+                "name": "shelves.png",
+                "size": 1471
+              },
+              "ExploreShelvesTable": {
+                "name": "shelves.csv",
+                "size": 91
+              }
+            },
+            "created": 1781863200000,
+            "updated": 1782468000000
+          }
         }
       },
       "contributors": [
@@ -15700,6 +16552,2754 @@
         "id": "mfn3Yz_Ct98JUjQy9nUF3",
         "name": "Gift cards"
       }
+    }
+  ],
+  "releases": [
+    {
+      "id": "ExploreRelease0000Store",
+      "version": "3.5.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1772560800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "3f0b5c44bc2619d86980fffe05ab8f9da19c0627",
+      "committed": 1772528400000,
+      "created": 1772560800000,
+      "updated": 1772560800000
+    },
+    {
+      "id": "ExploreRelease0001Store",
+      "version": "3.5.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1772766000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "9467e1f3ff2efccd94e56ce3f80dd147cd591380",
+      "committed": 1772528400000,
+      "created": 1772766000000,
+      "updated": 1772766000000
+    },
+    {
+      "id": "ExploreRelease0002Store",
+      "version": "3.6.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1773644400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "dde1ff614623a7c9a70d99430a1e2ce10d121242",
+      "committed": 1773612000000,
+      "created": 1773644400000,
+      "updated": 1773644400000
+    },
+    {
+      "id": "ExploreRelease0003Store",
+      "version": "3.6.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1773896400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "a985059738766c693173a26ae76e715ef66f0337",
+      "committed": 1773612000000,
+      "created": 1773896400000,
+      "updated": 1773896400000
+    },
+    {
+      "id": "ExploreRelease0004Store",
+      "version": "1.8.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1773975600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "991008544a55ed0e98b4e83ceb288c8a2d7d9816",
+      "committed": 1773903600000,
+      "created": 1773975600000,
+      "updated": 1773975600000
+    },
+    {
+      "id": "ExploreRelease0005Store",
+      "version": "1.8.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1774249200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "603610e8a3b71d5d27e5796f83ab8ec2bd24548d",
+      "committed": 1773903600000,
+      "created": 1774249200000,
+      "updated": 1774249200000
+    },
+    {
+      "id": "ExploreRelease0006Store",
+      "version": "0.9.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1774677600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "87319fdbafaa3f902e0c5e19af1a61f149dbee2d",
+      "committed": 1774656000000,
+      "created": 1774677600000,
+      "updated": 1774677600000
+    },
+    {
+      "id": "ExploreRelease0007Store",
+      "version": "3.7.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1774728000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "7cb89f55082130a1e38a57880e90d2a4f8881e5e",
+      "committed": 1774695600000,
+      "created": 1774728000000,
+      "updated": 1774728000000
+    },
+    {
+      "id": "ExploreRelease0008Store",
+      "version": "0.9.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1774764000000,
+      "author": "Ann",
+      "source": "hand",
+      "created": 1774764000000,
+      "updated": 1774764000000
+    },
+    {
+      "id": "ExploreRelease0009Store",
+      "version": "1.20.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1774789200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "f001217d941f5a169b6d977bcba0a674fa593450",
+      "committed": 1774749600000,
+      "created": 1774789200000,
+      "updated": 1774789200000
+    },
+    {
+      "id": "ExploreRelease0010Store",
+      "version": "1.20.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1774922400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "5453a57ddfa2e04b0d995de8a359b131512045f6",
+      "committed": 1774749600000,
+      "created": 1774922400000,
+      "updated": 1774922400000
+    },
+    {
+      "id": "ExploreRelease0011Store",
+      "version": "3.7.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1775026800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bea2296339bddc05cf11b2f1d6cf08f69f84f2ed",
+      "committed": 1774695600000,
+      "created": 1775026800000,
+      "updated": 1775026800000
+    },
+    {
+      "id": "ExploreRelease0012Store",
+      "version": "1.9.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1775725200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "2d834220bde51f210efca6a2263867fe4ad6fc6f",
+      "committed": 1775653200000,
+      "created": 1775725200000,
+      "updated": 1775725200000
+    },
+    {
+      "id": "ExploreRelease0013Store",
+      "version": "3.8.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1775890800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "0b1a4505dbfe3f3787485b9f16bd93931b0cbf59",
+      "committed": 1775858400000,
+      "created": 1775890800000,
+      "updated": 1775890800000
+    },
+    {
+      "id": "ExploreRelease0014Store",
+      "version": "1.9.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776045600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "6aefcb648e90311bfe3eaf16a9a9648a181d9c81",
+      "committed": 1775653200000,
+      "created": 1776045600000,
+      "updated": 1776045600000
+    },
+    {
+      "id": "ExploreRelease0015Store",
+      "version": "3.8.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776132000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "58fbceb562c9d5a51058fe41967474f33144ca8c",
+      "committed": 1775858400000,
+      "created": 1776132000000,
+      "updated": 1776132000000
+    },
+    {
+      "id": "ExploreRelease0016Store",
+      "version": "4.12.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776157200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "d3bf5006730550ba6b9fe878c62fa90dc89ae2a4",
+      "committed": 1776142800000,
+      "created": 1776157200000,
+      "updated": 1776157200000
+    },
+    {
+      "id": "ExploreRelease0017Store",
+      "version": "1.21.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776218400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "4707cf2eff0375162383286c833f7cddca6bf896",
+      "committed": 1776178800000,
+      "created": 1776218400000,
+      "updated": 1776218400000
+    },
+    {
+      "id": "ExploreRelease0018Store",
+      "version": "4.12.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776222000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "c64850f8e030899578efaa98f7c7f33c3b78452c",
+      "committed": 1776142800000,
+      "created": 1776222000000,
+      "updated": 1776222000000
+    },
+    {
+      "id": "ExploreRelease0019Store",
+      "version": "2.31.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776283200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "3990d3216c2eb30a30d2ea8cb4d7c70c3d495b1e",
+      "committed": 1776258000000,
+      "created": 1776283200000,
+      "updated": 1776283200000
+    },
+    {
+      "id": "ExploreRelease0020Store",
+      "version": "1.21.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776398400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "21a0d6b5f9d0e20ff4b08b1b45e68a6dded2edd7",
+      "committed": 1776178800000,
+      "created": 1776398400000,
+      "updated": 1776398400000
+    },
+    {
+      "id": "ExploreRelease0021Store",
+      "version": "2.31.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776402000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "a0e1557fdafdf1754a1d0d47ba6f00cc4fdf3a6d",
+      "committed": 1776258000000,
+      "created": 1776402000000,
+      "updated": 1776402000000
+    },
+    {
+      "id": "ExploreRelease0022Store",
+      "version": "4.13.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776636000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "f041de72d76f63fe2744c6915114ecef03feac75",
+      "committed": 1776621600000,
+      "created": 1776636000000,
+      "updated": 1776636000000
+    },
+    {
+      "id": "ExploreRelease0023Store",
+      "version": "4.13.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776747600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "59116314bbe4839d94a5fff36d9b3172b47bf298",
+      "committed": 1776621600000,
+      "created": 1776747600000,
+      "updated": 1776747600000
+    },
+    {
+      "id": "ExploreRelease0024Store",
+      "version": "0.10.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776798000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "4e98628e145b74ae4a23fe61cd11aaa4632822c9",
+      "committed": 1776776400000,
+      "created": 1776798000000,
+      "updated": 1776798000000
+    },
+    {
+      "id": "ExploreRelease0025Store",
+      "version": "0.10.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1776931200000,
+      "author": "Ben",
+      "source": "hand",
+      "created": 1776931200000,
+      "updated": 1776931200000
+    },
+    {
+      "id": "ExploreRelease0026Store",
+      "version": "3.9.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1776974400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "a9f0e82265fbcd28c4d4f9e41b3039568682cb74",
+      "committed": 1776942000000,
+      "created": 1776974400000,
+      "updated": 1776974400000
+    },
+    {
+      "id": "ExploreRelease0027Store",
+      "version": "4.14.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777114800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "0cc46cdf3bd97742e2e9a4a9dbfa30d13f627645",
+      "committed": 1777100400000,
+      "created": 1777114800000,
+      "updated": 1777114800000
+    },
+    {
+      "id": "ExploreRelease0028Store",
+      "version": "2.32.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777194000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "fc4f6f7385b8f7e7491b0f7bdfb4547cf6710b25",
+      "committed": 1777168800000,
+      "created": 1777194000000,
+      "updated": 1777194000000
+    },
+    {
+      "id": "ExploreRelease0029Store",
+      "version": "3.9.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777262400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "6e18f2589c114541ace733c885d5150a5a5aba42",
+      "committed": 1776942000000,
+      "created": 1777262400000,
+      "updated": 1777262400000
+    },
+    {
+      "id": "ExploreRelease0030Store",
+      "version": "4.14.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777273200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "ebda7207cf98788caf4c7a4de36e7827ad7fa004",
+      "committed": 1777100400000,
+      "created": 1777273200000,
+      "updated": 1777273200000
+    },
+    {
+      "id": "ExploreRelease0031Store",
+      "version": "2.32.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777359600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "d9e675816bd21d16c276a478d039801146a6ce0e",
+      "committed": 1777168800000,
+      "created": 1777359600000,
+      "updated": 1777359600000
+    },
+    {
+      "id": "ExploreRelease0032Store",
+      "version": "1.10.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777500000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "3cb9fa3e41afc730e08b4f3e9103778cff8678e0",
+      "committed": 1777428000000,
+      "created": 1777500000000,
+      "updated": 1777500000000
+    },
+    {
+      "id": "ExploreRelease0033Store",
+      "version": "1.22.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777647600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "9e0e7fb7a1e7952faa88de5d3ade5bc51a7ebcdd",
+      "committed": 1777608000000,
+      "created": 1777647600000,
+      "updated": 1777647600000
+    },
+    {
+      "id": "ExploreRelease0034Store",
+      "version": "4.15.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1777672800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "18d1fddfea230b2b04bfe8946a998fdf31d4d4f5",
+      "committed": 1777658400000,
+      "created": 1777672800000,
+      "updated": 1777672800000
+    },
+    {
+      "id": "ExploreRelease0035Store",
+      "version": "4.15.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777773600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "03e002d29b10f77f6fbbe071298679c48f2d3557",
+      "committed": 1777658400000,
+      "created": 1777773600000,
+      "updated": 1777773600000
+    },
+    {
+      "id": "ExploreRelease0036Store",
+      "version": "1.10.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "failed",
+      "time": 1777867200000,
+      "notes": "Half of the handhelds didn't start it.",
+      "author": "Ann",
+      "source": "hand",
+      "commit": "f06d0408c1a4bad52ecef3f4ff6276eb8a6cfc8d",
+      "committed": 1777428000000,
+      "created": 1777867200000,
+      "updated": 1777867200000
+    },
+    {
+      "id": "ExploreRelease0037Store",
+      "version": "1.22.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1777874400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "eeee04c54bfedebadab7d34de8735b2aec8595b9",
+      "committed": 1777608000000,
+      "created": 1777874400000,
+      "updated": 1777874400000
+    },
+    {
+      "id": "ExploreRelease0038Store",
+      "version": "2.33.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778079600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "444a8d9d5707c6c8072c2033dad59cd49842a312",
+      "committed": 1778054400000,
+      "created": 1778079600000,
+      "updated": 1778079600000
+    },
+    {
+      "id": "ExploreRelease0039Store",
+      "version": "4.16.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778151600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "35548f4c4e8d2388c064c6acf57ed3c16d389ec6",
+      "committed": 1778137200000,
+      "created": 1778151600000,
+      "updated": 1778151600000
+    },
+    {
+      "id": "ExploreRelease0040Store",
+      "version": "3.10.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778162400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "b3160efb821456d3c2ca0d32531836dec05d8487",
+      "committed": 1778130000000,
+      "created": 1778162400000,
+      "updated": 1778162400000
+    },
+    {
+      "id": "ExploreRelease0041Store",
+      "version": "2.33.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778292000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "98281409246acda2de797172b648cb3c26184997",
+      "committed": 1778054400000,
+      "created": 1778292000000,
+      "updated": 1778292000000
+    },
+    {
+      "id": "ExploreRelease0042Store",
+      "version": "4.16.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "failed",
+      "time": 1778299200000,
+      "notes": "The pages came up without pictures.",
+      "author": "Ben",
+      "source": "hand",
+      "commit": "96a911ee76c4ec6e8b7235cb9f59b7fa0830e2c3",
+      "committed": 1778137200000,
+      "created": 1778299200000,
+      "updated": 1778299200000
+    },
+    {
+      "id": "ExploreRelease0043Store",
+      "version": "4.16.1",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778310000000,
+      "notes": "Pictures are found again.",
+      "author": "Ben",
+      "source": "hand",
+      "commit": "96a911ee76c4ec6e8b7235cb9f59b7fa0830e2c3",
+      "committed": 1778306400000,
+      "created": 1778310000000,
+      "updated": 1778310000000
+    },
+    {
+      "id": "ExploreRelease0044Store",
+      "version": "3.10.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778392800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "833615fbd558b4dd4975694f7535b5218370a9f9",
+      "committed": 1778130000000,
+      "created": 1778392800000,
+      "updated": 1778392800000
+    },
+    {
+      "id": "ExploreRelease0045Store",
+      "version": "4.17.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778734800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bc25a19e0d1232863d81f9ceb3d96f68f701158e",
+      "committed": 1778720400000,
+      "created": 1778734800000,
+      "updated": 1778734800000
+    },
+    {
+      "id": "ExploreRelease0046Store",
+      "version": "4.17.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1778824800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "297223e18a78e676a618ab26152cf6300134902f",
+      "committed": 1778720400000,
+      "created": 1778824800000,
+      "updated": 1778824800000
+    },
+    {
+      "id": "ExploreRelease0047Store",
+      "version": "0.11.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1778893200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "9b3ba6c6a0d133d009e4cf72bb4db6be651e3f4c",
+      "committed": 1778871600000,
+      "created": 1778893200000,
+      "updated": 1778893200000
+    },
+    {
+      "id": "ExploreRelease0048Store",
+      "version": "0.11.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779073200000,
+      "author": "Ann",
+      "source": "hand",
+      "created": 1779073200000,
+      "updated": 1779073200000
+    },
+    {
+      "id": "ExploreRelease0049Store",
+      "version": "2.34.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779094800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "7157adac02ad075fdfdcba2c392782091fcf0010",
+      "committed": 1779069600000,
+      "created": 1779094800000,
+      "updated": 1779094800000
+    },
+    {
+      "id": "ExploreRelease0050Store",
+      "version": "1.23.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779181200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "5f63b1259ee6abe9f306e95725f29272b8f62e1b",
+      "committed": 1779141600000,
+      "created": 1779181200000,
+      "updated": 1779181200000
+    },
+    {
+      "id": "ExploreRelease0051Store",
+      "version": "4.18.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779213600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "d8a8300a717c45caf926d7e73ebeb34a3264df5f",
+      "committed": 1779199200000,
+      "created": 1779213600000,
+      "updated": 1779213600000
+    },
+    {
+      "id": "ExploreRelease0052Store",
+      "version": "3.11.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779246000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "51ecb2180c11e4c40056ab77578adca12bd390a3",
+      "committed": 1779213600000,
+      "created": 1779246000000,
+      "updated": 1779246000000
+    },
+    {
+      "id": "ExploreRelease0053Store",
+      "version": "2.34.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "taken-back",
+      "time": 1779249600000,
+      "back": 1779252600000,
+      "notes": "Orders with two addresses were refused.",
+      "author": "Ann",
+      "source": "hand",
+      "commit": "d12d310ab53ef42a56d30da3cc1353001cdfdd39",
+      "committed": 1779069600000,
+      "created": 1779249600000,
+      "updated": 1779252600000
+    },
+    {
+      "id": "ExploreRelease0054Store",
+      "version": "4.18.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779350400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bc3b35fd662ce07ec1cf00808b0034667a383d9a",
+      "committed": 1779199200000,
+      "created": 1779350400000,
+      "updated": 1779350400000
+    },
+    {
+      "id": "ExploreRelease0055Store",
+      "version": "1.23.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779350400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "bc3b35fd662ce07ec1cf00808b0034667a383d9a",
+      "committed": 1779141600000,
+      "created": 1779350400000,
+      "updated": 1779350400000
+    },
+    {
+      "id": "ExploreRelease0056Store",
+      "version": "1.11.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779379200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "b63f361857956af9728271e42f43e75e829aa249",
+      "committed": 1779307200000,
+      "created": 1779379200000,
+      "updated": 1779379200000
+    },
+    {
+      "id": "ExploreRelease0057Store",
+      "version": "3.11.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779523200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "985339c7d6a02479e71379d664964cb92c8699b0",
+      "committed": 1779213600000,
+      "created": 1779523200000,
+      "updated": 1779523200000
+    },
+    {
+      "id": "ExploreRelease0058Store",
+      "version": "1.11.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779688800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "75ea3facf4b949a85f5f33d3551b80cdfcbc5c9a",
+      "committed": 1779307200000,
+      "created": 1779688800000,
+      "updated": 1779688800000
+    },
+    {
+      "id": "ExploreRelease0059Store",
+      "version": "4.19.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1779771600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "e4b5c433e7c5decc1c0d00d1cd5e1ad7a4d73e0f",
+      "committed": 1779757200000,
+      "created": 1779771600000,
+      "updated": 1779771600000
+    },
+    {
+      "id": "ExploreRelease0060Store",
+      "version": "4.19.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1779850800000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "d440c3c831a55a58823e6ba3d1183e825be5d2ee",
+      "committed": 1779757200000,
+      "created": 1779850800000,
+      "updated": 1779850800000
+    },
+    {
+      "id": "ExploreRelease0061Store",
+      "version": "2.35.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780005600000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "341649fe1c374c3cf824da1b640406fad8f6b016",
+      "committed": 1779980400000,
+      "created": 1780005600000,
+      "updated": 1780005600000
+    },
+    {
+      "id": "ExploreRelease0062Store",
+      "version": "2.35.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780207200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "0a3250e37e131fcbce1cc4d4e1ddd24593a770da",
+      "committed": 1779980400000,
+      "created": 1780207200000,
+      "updated": 1780207200000
+    },
+    {
+      "id": "ExploreRelease0063Store",
+      "version": "4.20.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780250400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "013852a04c2ff210d7b1d9ea5843563ae03b07df",
+      "committed": 1780236000000,
+      "created": 1780250400000,
+      "updated": 1780250400000
+    },
+    {
+      "id": "ExploreRelease0064Store",
+      "version": "4.20.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780376400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "6709d5bb455954609ce4e0fe46eb7cb854e98059",
+      "committed": 1780236000000,
+      "created": 1780376400000,
+      "updated": 1780376400000
+    },
+    {
+      "id": "ExploreRelease0065Store",
+      "version": "3.12.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780408800000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "e04e57c8dfeef35aa414af8e5fb79d904e58319d",
+      "committed": 1780376400000,
+      "created": 1780408800000,
+      "updated": 1780408800000
+    },
+    {
+      "id": "ExploreRelease0066Store",
+      "version": "1.24.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780585200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "3ba6dd5d318f4bd41ec5ab10add62c4271b2da49",
+      "committed": 1780545600000,
+      "created": 1780585200000,
+      "updated": 1780585200000
+    },
+    {
+      "id": "ExploreRelease0067Store",
+      "version": "3.12.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780628400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "32acdf19ffac1e19285ac526243bb8b6be46714e",
+      "committed": 1780376400000,
+      "created": 1780628400000,
+      "updated": 1780628400000
+    },
+    {
+      "id": "ExploreRelease0068Store",
+      "version": "1.24.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780801200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "0ec4e2e4701f62144d9f3e7bfdd1d1097094cd63",
+      "committed": 1780545600000,
+      "created": 1780801200000,
+      "updated": 1780801200000
+    },
+    {
+      "id": "ExploreRelease0069Store",
+      "version": "4.21.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1780833600000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "880964f20ab5010e54cf120c169dfa606a037ea7",
+      "committed": 1780819200000,
+      "created": 1780833600000,
+      "updated": 1780833600000
+    },
+    {
+      "id": "ExploreRelease0070Store",
+      "version": "4.21.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1780902000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "f9d2e7d7210d4e68b89b3658bcbebaeecded2dc5",
+      "committed": 1780819200000,
+      "created": 1780902000000,
+      "updated": 1780902000000
+    },
+    {
+      "id": "ExploreRelease0071Store",
+      "version": "2.36.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781020800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "61236a358fdc8cd3d1e55413c255ec2fe0830d14",
+      "committed": 1780995600000,
+      "created": 1781020800000,
+      "updated": 1781020800000
+    },
+    {
+      "id": "ExploreRelease0072Store",
+      "version": "0.12.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781118000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "ccf0ed35979d64a8e664e4c40cba57364ccf20e0",
+      "committed": 1781096400000,
+      "created": 1781118000000,
+      "updated": 1781118000000
+    },
+    {
+      "id": "ExploreRelease0073Store",
+      "version": "1.12.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781154000000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "c575ee35db60130844111a809a0ef6ec374a1eba",
+      "committed": 1781082000000,
+      "created": 1781154000000,
+      "updated": 1781154000000
+    },
+    {
+      "id": "ExploreRelease0074Store",
+      "version": "2.36.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781164800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "433770e50ee74b6c46766105f7a85a098a6f047b",
+      "committed": 1780995600000,
+      "created": 1781164800000,
+      "updated": 1781164800000
+    },
+    {
+      "id": "ExploreRelease0075Store",
+      "version": "0.12.0",
+      "objects": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781240400000,
+      "author": "Ann",
+      "source": "hand",
+      "created": 1781240400000,
+      "updated": 1781240400000
+    },
+    {
+      "id": "ExploreRelease0076Store",
+      "version": "4.22.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781287200000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "29c8720d5ee3993db52d00ed71c801a90e113060",
+      "committed": 1781272800000,
+      "created": 1781287200000,
+      "updated": 1781287200000
+    },
+    {
+      "id": "ExploreRelease0077Store",
+      "version": "4.22.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781402400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "11d875a1ec85c842790a9c7c02d6bc8baf9ac319",
+      "committed": 1781272800000,
+      "created": 1781402400000,
+      "updated": 1781402400000
+    },
+    {
+      "id": "ExploreRelease0078Store",
+      "version": "3.13.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781492400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "7f24fae569ec814be1a14dd3642a4353b9ce3db9",
+      "committed": 1781460000000,
+      "created": 1781492400000,
+      "updated": 1781492400000
+    },
+    {
+      "id": "ExploreRelease0079Store",
+      "version": "1.12.0",
+      "objects": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781510400000,
+      "author": "Ben",
+      "source": "hand",
+      "commit": "fb677b5127cdd87b8fef73b1aad48aaf6f0bbca6",
+      "committed": 1781082000000,
+      "created": 1781510400000,
+      "updated": 1781510400000
+    },
+    {
+      "id": "ExploreRelease0080Store",
+      "version": "3.13.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781758800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "47ca02bd38f38db5c4e8faad139c58cde75c6105",
+      "committed": 1781460000000,
+      "created": 1781758800000,
+      "updated": 1781758800000
+    },
+    {
+      "id": "ExploreRelease0081Store",
+      "version": "4.23.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781766000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "464b03a28b4db19a71e1bf05fcad458bc974fa30",
+      "committed": 1781751600000,
+      "created": 1781766000000,
+      "updated": 1781766000000
+    },
+    {
+      "id": "ExploreRelease0082Store",
+      "version": "2.37.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1781906400000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "a91e885f612b5bb48ff664cbbd7734878254a502",
+      "committed": 1781881200000,
+      "created": 1781906400000,
+      "updated": 1781906400000
+    },
+    {
+      "id": "ExploreRelease0083Store",
+      "version": "4.23.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1781928000000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "a4a187950039c24a93b111d678a9fac1a89e7084",
+      "committed": 1781751600000,
+      "created": 1781928000000,
+      "updated": 1781928000000
+    },
+    {
+      "id": "ExploreRelease0084Store",
+      "version": "2.37.0",
+      "objects": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1782097200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "01790c6cc77ff6df62792dffddb7a53469e08004",
+      "committed": 1781881200000,
+      "created": 1782097200000,
+      "updated": 1782097200000
+    },
+    {
+      "id": "ExploreRelease0085Store",
+      "version": "1.25.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1782118800000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "fcfc0ecb2e8e628e6743b60a98ea62ef102a4b87",
+      "committed": 1782079200000,
+      "created": 1782118800000,
+      "updated": 1782118800000
+    },
+    {
+      "id": "ExploreRelease0086Store",
+      "version": "1.25.0",
+      "objects": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "live",
+      "time": 1782277200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "dc12141c8a4d63d834b66baea05eaa45fe477545",
+      "committed": 1782079200000,
+      "created": 1782277200000,
+      "updated": 1782277200000
+    },
+    {
+      "id": "ExploreRelease0087Store",
+      "version": "4.24.0",
+      "objects": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront"
+        }
+      ],
+      "environment": {
+        "id": "PwhEOHRR8Nvoi-6LRCCQ-",
+        "name": "Staging"
+      },
+      "status": "live",
+      "time": 1782349200000,
+      "author": "Ann",
+      "source": "hand",
+      "commit": "cd1c15cb81d2c098edef1227bb07e132d33d70f8",
+      "committed": 1782334800000,
+      "created": 1782349200000,
+      "updated": 1782349200000
+    },
+    {
+      "id": "ExploreRelease0088Store",
+      "version": "3.14.0",
+      "objects": [
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service"
+        },
+        {
+          "id": "AHBEsVNh7nCzmAl3KF0El",
+          "name": "Goods index"
+        }
+      ],
+      "environment": {
+        "id": "pbDnMpLBLmmRc9Ad4zMg2",
+        "name": "Live"
+      },
+      "status": "under-way",
+      "time": 1782550800000,
+      "notes": "Goods are found by what they're made of too.\n\nThe index is built anew, which takes until the evening.",
+      "author": "Ann",
+      "source": "hand",
+      "created": 1782550800000,
+      "updated": 1782550800000
+    }
+  ],
+  "memories": [
+    {
+      "id": "ExploreMemoryTwicePaid",
+      "kind": "pitfall",
+      "title": "A payment that timed out may still have gone through",
+      "text": "Ask the payment provider with the number of the order before you try again. Without that a customer pays twice.\n\nThe provider keeps the number for **24 hours**. See [[Tell of orders by events]].",
+      "about": [
+        {
+          "id": "f8luDdktfDXAn0FU9VYG_",
+          "name": "Payment client",
+          "print": "bff9e993.e8e4bf7c.96dc57b3"
+        },
+        {
+          "id": "HS5b3OT8hMCdgI5UzoSzt",
+          "name": "Payment provider",
+          "print": "473fa002.37903a91.4fd0bfc1"
+        }
+      ],
+      "author": "Ben",
+      "created": 1774864800000,
+      "updated": 1781776800000,
+      "confirmed": 1781776800000,
+      "confirmedBy": "Coding agent",
+      "times": 3
+    },
+    {
+      "id": "ExploreMemoryOutboxOrder",
+      "kind": "pitfall",
+      "title": "Events of one order have to stay in their order",
+      "text": "The [[Outbox]] sends them one after the other for each order. Sending several at once makes the [[Warehouse system]] pack what was taken back.",
+      "about": [
+        {
+          "id": "m_bxn3st5Vs_RtgtGd-CT",
+          "name": "Outbox",
+          "print": "2f26f4cb.4fcb97d9.ddb1a38d"
+        },
+        {
+          "id": "bToExKCwah3IeFssw7D3q",
+          "name": "Order events",
+          "print": "555ada72.676f880d.4fd0bfc1"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1780740000000,
+      "updated": 1780740000000,
+      "confirmed": 1780740000000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryPriceRounding",
+      "kind": "pitfall",
+      "title": "Prices are rounded once, at the end",
+      "text": "Rounding each line gives another sum than the receipt. All of it is in [[PriceCheck]].",
+      "about": [
+        {
+          "id": "Hi2cQD8ujot5Dw586dqMY",
+          "name": "Price check",
+          "print": "9e90c1b2.b7d0fc6e.d8bd5cc9"
+        }
+      ],
+      "author": "Ann",
+      "created": 1779703200000,
+      "updated": 1779703200000,
+      "confirmed": 1779703200000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryPickingOffline",
+      "kind": "pitfall",
+      "title": "The handhelds lose the network between the racks",
+      "text": "Whatever the app does has to work for ten minutes without it, and be sent later.",
+      "about": [
+        {
+          "id": "KCZn6Y2jehEYaRS3t2m8L",
+          "name": "Picking app",
+          "print": "0c2734f4.af015a39.5b5386f4"
+        }
+      ],
+      "author": "Ben",
+      "created": 1778407200000,
+      "updated": 1778407200000,
+      "confirmed": 1778407200000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryLabelQueue",
+      "kind": "pitfall",
+      "title": "The label printer forgets what waits when it's turned off",
+      "text": "Labels have to be asked for again then. There's a page for that: [[When a label doesn't print]].",
+      "about": [
+        {
+          "id": "WE_-32KiQfLHnnzJ5pR21",
+          "name": "Label printer",
+          "print": "f267e95f.020d10ab.4fd0bfc1"
+        }
+      ],
+      "author": "Ann",
+      "created": 1776506400000,
+      "updated": 1776506400000,
+      "confirmed": 1776506400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryGoodsIndexRebuild",
+      "kind": "pitfall",
+      "title": "Building the goods index anew takes 40 minutes",
+      "text": "Until it's done, goods are missing in the search. Build it beside the old one and change over at the end.",
+      "about": [
+        {
+          "id": "AHBEsVNh7nCzmAl3KF0El",
+          "name": "Goods index",
+          "print": "892c202d.a0752f38.4fd0bfc1"
+        },
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service",
+          "print": "482c55bc.e941ce7d.3650c68f"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1781258400000,
+      "updated": 1781258400000,
+      "confirmed": 1781258400000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryMigrationsTwoSteps",
+      "kind": "convention",
+      "title": "A column is only dropped one release after nobody uses it",
+      "text": "So that the version before can still be brought back. It's written down in [[How we change databases]].",
+      "about": [
+        {
+          "id": "UCgsOwHJ3Ilr-9xIhCMeo",
+          "name": "Order database",
+          "print": "d8f90de4.f7ba2358.4fd0bfc1"
+        },
+        {
+          "id": "ys3v5cTSO_BT0_IvmptMC",
+          "name": "Catalogue database",
+          "print": "d22df6c4.d905a381.667060e2"
+        }
+      ],
+      "author": "Ann",
+      "created": 1781517600000,
+      "updated": 1781517600000,
+      "confirmed": 1781517600000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryErrorsForPeople",
+      "kind": "convention",
+      "title": "Errors that customers see say what they can do",
+      "text": "Never what went wrong inside. The texts are in the storefront and not in the services.",
+      "about": [
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront",
+          "print": "2972ce3e.f0c4a62a.1bebdb9b"
+        }
+      ],
+      "author": "Ben",
+      "created": 1779098400000,
+      "updated": 1779098400000,
+      "confirmed": 1779098400000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryTestsWithContainers",
+      "kind": "convention",
+      "title": "Tests use a real database in a container",
+      "text": "Made up ones hid two mistakes in how dates are kept.",
+      "about": [
+        {
+          "id": "Byn5mN2k2txPClhBcbLee",
+          "name": "Order service",
+          "print": "4b218119.4eae5f6c.d536fafd"
+        },
+        {
+          "id": "kaKiTCAFEBN5EeEyA-GQJ",
+          "name": "Catalogue service",
+          "print": "482c55bc.e941ce7d.3650c68f"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1780308000000,
+      "updated": 1780308000000,
+      "confirmed": 1780308000000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryNamesOfEvents",
+      "kind": "convention",
+      "title": "Events are called by what happened, in the past",
+      "text": "`order.paid` and not `pay-order`. What's in them is in [[What happens to orders]].",
+      "about": [
+        {
+          "id": "bToExKCwah3IeFssw7D3q",
+          "name": "Order events",
+          "print": "555ada72.676f880d.4fd0bfc1"
+        }
+      ],
+      "author": "Ann",
+      "created": 1777802400000,
+      "updated": 1777802400000,
+      "confirmed": 1777802400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryFlagsGoAway",
+      "kind": "convention",
+      "title": "Switches for something new are gone after two releases",
+      "text": "Who adds one writes down when it goes. The list is in [[Switches that are on]].",
+      "author": "Ben",
+      "created": 1777197600000,
+      "updated": 1777197600000,
+      "confirmed": 1777197600000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryWhoToAsk",
+      "kind": "note",
+      "title": "The warehouse is asked before its systems are changed in December",
+      "text": "Nothing is brought there between the first Advent and the sixth of January.",
+      "about": [
+        {
+          "id": "mnsxSLHfX09dQANS0hlsQ",
+          "name": "Warehouse system",
+          "print": "06d1bca7.cd54d062.949e54ab"
+        }
+      ],
+      "author": "Ann",
+      "created": 1780999200000,
+      "updated": 1780999200000,
+      "confirmed": 1780999200000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryStockIsLate",
+      "kind": "note",
+      "title": "How much there is of something is up to a minute late",
+      "text": "The storefront shows *few left* from five on for that.",
+      "about": [
+        {
+          "id": "7VNM0fxpsHJBS0bBmRRwA",
+          "name": "Stock service",
+          "print": "e9679eef.0a1b2c3d.afc62eb0"
+        },
+        {
+          "id": "WZ5X-wDECXK4ck7nnCbi9",
+          "name": "Storefront",
+          "print": "2972ce3e.f0c4a62a.1bebdb9b"
+        }
+      ],
+      "author": "Ann",
+      "created": 1779962400000,
+      "updated": 1779962400000,
+      "confirmed": 1779962400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryOldRangeDesk",
+      "kind": "note",
+      "title": "The range desk runs beside what came before it",
+      "text": "Until all range managers use it. See [[Turning off the old range tool]].",
+      "about": [
+        {
+          "id": "obF-aOzADLaTXIfvy8EDI",
+          "name": "Range desk",
+          "print": "69ea9e23.2f65fad7.7c49edf1"
+        }
+      ],
+      "author": "Ben",
+      "created": 1774778400000,
+      "updated": 1774778400000,
+      "confirmed": 1774778400000,
+      "confirmedBy": "Ben"
+    },
+    {
+      "id": "ExploreMemoryCarrierLimits",
+      "kind": "note",
+      "title": "The parcel carrier takes 600 parcels in one call",
+      "text": "More are refused as a whole.",
+      "about": [
+        {
+          "id": "o3THfgd2JxbCl2CGadbmy",
+          "name": "Parcel carrier",
+          "print": "ae4cfb2c.28dde253.4fd0bfc1"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1778752800000,
+      "updated": 1778752800000,
+      "confirmed": 1778752800000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryCarrierLimitsOld",
+      "kind": "note",
+      "title": "The parcel carrier takes 200 parcels in one call",
+      "text": "More are refused as a whole.",
+      "about": [
+        {
+          "id": "o3THfgd2JxbCl2CGadbmy",
+          "name": "Parcel carrier",
+          "print": "ae4cfb2c.28dde253.4fd0bfc1"
+        }
+      ],
+      "author": "Ben",
+      "created": 1772186400000,
+      "updated": 1772186400000,
+      "confirmed": 1772186400000,
+      "confirmedBy": "Ben",
+      "replacedBy": "ExploreMemoryCarrierLimits"
+    },
+    {
+      "id": "ExploreMemoryGoodsHoldTime",
+      "kind": "note",
+      "title": "Goods are held for 15 minutes while somebody pays",
+      "text": "After that they're for others again, and the payment has to begin anew.",
+      "about": [
+        {
+          "id": "3QjtUZ2YSw1rS3Uy6OxZ0",
+          "name": "Goods hold",
+          "print": "864cc01e.61a99517.4fd0bfc1"
+        },
+        {
+          "id": "yFqLcLSI2IleoSks3h7p0",
+          "name": "Checkout",
+          "print": "165c81a7.2aa74191.93d54ed0"
+        }
+      ],
+      "author": "Coding agent",
+      "program": true,
+      "created": 1781863200000,
+      "updated": 1781863200000,
+      "confirmed": 1781863200000,
+      "confirmedBy": "Coding agent"
+    },
+    {
+      "id": "ExploreMemoryRecommendationsSoon",
+      "kind": "note",
+      "title": "Recommendations only get what was bought, and no names",
+      "text": "That was agreed on with those who look after data protection.",
+      "about": [
+        {
+          "id": "-hHcVSEtKFb8jPJOaMIrm",
+          "name": "Recommendations",
+          "print": "b97904b3.0a1b2c3d.4fd0bfc1"
+        }
+      ],
+      "author": "Ann",
+      "created": 1780394400000,
+      "updated": 1780394400000,
+      "confirmed": 1780394400000,
+      "confirmedBy": "Ann"
+    },
+    {
+      "id": "ExploreMemoryWhereLogsAre",
+      "kind": "note",
+      "title": "Logs are kept for 30 days and have the number of the order in them",
+      "author": "Ben",
+      "created": 1779530400000,
+      "updated": 1779530400000,
+      "confirmed": 1779530400000,
+      "confirmedBy": "Ben"
+    }
+  ],
+  "looks": [
+    {
+      "id": "ExploreLook0001Store",
+      "environment": "pbDnMpLBLmmRc9Ad4zMg2",
+      "cluster": "frankfurt",
+      "by": "kubectl",
+      "time": 1782549000000,
+      "things": [
+        {
+          "kind": "cron-job",
+          "namespace": "store",
+          "name": "nightly-prices",
+          "images": [
+            "registry.example.com/store/prices:2.37.0"
+          ]
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "catalogue",
+          "images": [
+            "registry.example.com/store/catalogue:v3.13.0"
+          ],
+          "wanted": 2,
+          "ready": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "mail-relay",
+          "images": [
+            "docker.io/boky/postfix:v4.4.0"
+          ],
+          "wanted": 1,
+          "ready": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "order-service",
+          "images": [
+            "registry.example.com/store/orders:2.36.1"
+          ],
+          "wanted": 3,
+          "ready": 3
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "range-desk",
+          "images": [
+            "registry.example.com/store/range-desk:0.12.0"
+          ],
+          "wanted": 1,
+          "ready": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "recommendations",
+          "images": [
+            "registry.example.com/store/recommendations:0.3.2"
+          ],
+          "wanted": 2,
+          "ready": 0
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "storefront",
+          "images": [
+            "registry.example.com/store/storefront:4.23.0"
+          ],
+          "wanted": 4,
+          "ready": 4
+        },
+        {
+          "kind": "ingress",
+          "namespace": "store",
+          "name": "front-door",
+          "leads": [
+            "store/service/storefront"
+          ],
+          "at": [
+            "store.example.com"
+          ]
+        },
+        {
+          "kind": "service",
+          "namespace": "store",
+          "name": "catalogue",
+          "leads": [
+            "store/deployment/catalogue"
+          ],
+          "at": [
+            "8080"
+          ]
+        },
+        {
+          "kind": "service",
+          "namespace": "store",
+          "name": "order-service",
+          "leads": [
+            "store/deployment/order-service"
+          ],
+          "at": [
+            "8080"
+          ]
+        },
+        {
+          "kind": "service",
+          "namespace": "store",
+          "name": "storefront",
+          "leads": [
+            "store/deployment/storefront"
+          ],
+          "at": [
+            "80"
+          ]
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "catalogue-database",
+          "images": [
+            "docker.io/library/postgres:17.5"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "goods-index",
+          "images": [
+            "docker.io/opensearchproject/opensearch:2.19.1"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "order-database",
+          "images": [
+            "docker.io/library/postgres:17.5"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "order-events",
+          "images": [
+            "docker.io/apache/kafka:4.0.0"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "daemon-set",
+          "namespace": "watching",
+          "name": "node-exporter",
+          "images": [
+            "quay.io/prometheus/node-exporter:v1.9.1"
+          ],
+          "wanted": 3,
+          "ready": 3
+        }
+      ]
+    },
+    {
+      "id": "ExploreLook0002Store",
+      "environment": "PwhEOHRR8Nvoi-6LRCCQ-",
+      "cluster": "testing",
+      "by": "manifests",
+      "time": 1782376200000,
+      "things": [
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "catalogue",
+          "images": [
+            "registry.example.com/store/catalogue:v3.14.0"
+          ],
+          "wanted": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "order-service",
+          "images": [
+            "registry.example.com/store/orders:2.37.0"
+          ],
+          "wanted": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "storefront",
+          "images": [
+            "registry.example.com/store/storefront:4.24.0"
+          ],
+          "wanted": 1
+        }
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "ExploreBoard0001Store",
+      "name": "At a glance",
+      "tiles": [
+        {
+          "id": "ExploreTile0001Store",
+          "source": {
+            "kind": "own",
+            "measure": "objects"
+          },
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0002Store",
+          "source": {
+            "kind": "own",
+            "measure": "findings"
+          },
+          "show": "status",
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "look": 3.0,
+          "bad": 15.0
+        },
+        {
+          "id": "ExploreTile0003Store",
+          "source": {
+            "kind": "own",
+            "measure": "broken-rules"
+          },
+          "show": "status",
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0004Store",
+          "source": {
+            "kind": "own",
+            "measure": "ready"
+          },
+          "show": "status",
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "look": 99.0,
+          "bad": 75.0
+        },
+        {
+          "id": "ExploreTile0005Store",
+          "source": {
+            "kind": "own",
+            "measure": "in-code"
+          },
+          "show": "line",
+          "x": 0,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0006Store",
+          "source": {
+            "kind": "own",
+            "measure": "how-often",
+            "weeks": 13
+          },
+          "show": "line",
+          "x": 6,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0007Store",
+          "source": {
+            "kind": "own",
+            "measure": "runs"
+          },
+          "show": "list",
+          "x": 0,
+          "y": 5,
+          "w": 6,
+          "h": 4
+        },
+        {
+          "id": "ExploreTile0008Store",
+          "source": {
+            "kind": "own",
+            "measure": "findings"
+          },
+          "show": "list",
+          "x": 6,
+          "y": 5,
+          "w": 6,
+          "h": 4
+        }
+      ],
+      "inLinks": true,
+      "created": 1779703200000,
+      "updated": 1782376200000
+    },
+    {
+      "id": "ExploreBoard0002Store",
+      "name": "How releases go",
+      "tiles": [
+        {
+          "id": "ExploreTile0009Store",
+          "source": {
+            "kind": "own",
+            "measure": "how-often",
+            "weeks": 13
+          },
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0010Store",
+          "source": {
+            "kind": "own",
+            "measure": "lead-time",
+            "weeks": 13
+          },
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0011Store",
+          "source": {
+            "kind": "own",
+            "measure": "failure-rate",
+            "weeks": 13
+          },
+          "show": "status",
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "look": 15.0,
+          "bad": 30.0
+        },
+        {
+          "id": "ExploreTile0012Store",
+          "source": {
+            "kind": "own",
+            "measure": "time-to-right",
+            "weeks": 13
+          },
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0013Store",
+          "source": {
+            "kind": "own",
+            "measure": "lead-time",
+            "weeks": 26
+          },
+          "show": "line",
+          "x": 0,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0014Store",
+          "source": {
+            "kind": "own",
+            "measure": "failure-rate",
+            "weeks": 26
+          },
+          "show": "line",
+          "x": 6,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0015Store",
+          "source": {
+            "kind": "note",
+            "text": "**We bring small things often.** More than a day from a commit until it's live means that something waits for somebody. Ask in the stand-up what."
+          },
+          "x": 0,
+          "y": 5,
+          "w": 12,
+          "h": 2
+        }
+      ],
+      "order": 1.0,
+      "created": 1779703200000,
+      "updated": 1782376200000
     }
   ]
 }

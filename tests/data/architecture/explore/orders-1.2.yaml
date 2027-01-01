@@ -1,0 +1,102 @@
+openapi: 3.0.3
+info:
+  title: Orders of the store
+  version: "1.2"
+  description: Baskets, orders and what became of them.
+servers:
+  - url: https://orders.example.com/v1
+    description: Live
+  - url: https://orders.staging.example.com/v1
+    description: Staging
+tags:
+  - name: Orders
+    description: What customers bought.
+  - name: Baskets
+    description: What they're about to buy.
+paths:
+  /orders:
+    post:
+      tags: [Orders]
+      summary: Places an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewOrder' }
+      responses:
+        "201":
+          description: The order, before it's paid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        "409": { description: Something in it is sold out }
+  /orders/{number}:
+    parameters:
+      - { name: number, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Orders]
+      summary: Tells how an order is doing
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        "404": { description: There's no such order }
+    delete:
+      tags: [Orders]
+      summary: Takes an order back
+      description: Only before it's packed.
+      responses:
+        "204": { description: It's taken back }
+  /baskets/{id}/total:
+    get:
+      tags: [Baskets]
+      summary: Adds a basket up
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: code, in: query, description: A code for a discount, schema: { type: string } }
+      responses:
+        "200":
+          description: What it comes to
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Money' }
+components:
+  schemas:
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, description: In the smallest coin }
+        currency: { type: string, enum: [EUR, USD, GBP] }
+    Line:
+      type: object
+      required: [article, many]
+      properties:
+        article: { type: string }
+        many: { type: integer, minimum: 1, maximum: 50 }
+        note: { type: string, description: What to engrave }
+    NewOrder:
+      type: object
+      required: [basket, address]
+      properties:
+        basket: { type: string }
+        address: { $ref: '#/components/schemas/Address' }
+    Address:
+      type: object
+      required: [name, street, town, country]
+      properties:
+        name: { type: string }
+        street: { type: string }
+        town: { type: string }
+        country: { type: string, minLength: 2, maxLength: 2 }
+    Order:
+      type: object
+      required: [number, state, lines, total]
+      properties:
+        number: { type: string }
+        state: { type: string, enum: [placed, paid, packed, sent] }
+        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        total: { $ref: '#/components/schemas/Money' }
+        tracking: { type: string, format: uri }

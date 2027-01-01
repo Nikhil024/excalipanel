@@ -1,5 +1,8 @@
 { "version": "1.7.0", "capabilities": [
   {"name": "C4 models, diagrams, flows and decisions in the app, without a server", "state": "there", "about": "guide.md"},
+  {"name": "Contracts of interfaces, with what breaks others", "state": "there", "about": "contracts-and-documents.md"},
+  {"name": "Asking a running MCP server for its tools", "state": "not there", "about": "contracts-and-documents.md", "why": "Their list is taken in as a file"},
+  {"name": "Event channels, and documents with files", "state": "there", "about": "contracts-and-documents.md"},
   {"name": "Versions, proposals and merging", "state": "there", "about": "history.md"},
   {"name": "Examples to start with, one with a past", "state": "there", "about": "guide.md"},
   {"name": "Kinds of connections, a radar of technologies with a check of projects, who owns what, and findings", "state": "there", "about": "insights.md"},

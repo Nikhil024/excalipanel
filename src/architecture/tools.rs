@@ -7,7 +7,7 @@ use super::flows::{self, Harm, Trouble};
 use super::{
     ChangeSet, Command, Connection, Decision, Diagram, Effect, Flow, Graph, Id, Kind, Level, Link, Model, Object, ObjectKind, Placement, Project, Record, Step, Subtype,
     all_steps, arranged, convert, dependencies, draw_lines, lay_out, links, plain_name, plan, proposal::kind_of, reach, relocate, retarget, search,
-    tried,
+    tried, written_told,
 };
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -19,7 +19,7 @@ pub const MOST_ROWS: usize = 200;
 pub const MOST_CHANGES: usize = 300;
 
 /// The kinds that can be listed, by the words the tools have for them.
-pub const KINDS: [(&str, Kind); 12] = [
+pub const KINDS: [(&str, Kind); 15] = [
     ("landscape", Kind::Landscape),
     ("domain", Kind::Domain),
     ("object", Kind::Object),
@@ -32,6 +32,9 @@ pub const KINDS: [(&str, Kind); 12] = [
     ("technology", Kind::Technology),
     ("decision", Kind::Decision),
     ("environment", Kind::Environment),
+    ("contract", Kind::Contract),
+    ("channel", Kind::Channel),
+    ("document", Kind::Document),
 ];
 
 /// The words for the kinds of objects.
@@ -46,16 +49,16 @@ fn kebab(v: impl serde::Serialize) -> Value {
 }
 
 /// An id with its name.
-fn named(m: &Model, kind: Kind, id: &str) -> Value {
+pub(super) fn named(m: &Model, kind: Kind, id: &str) -> Value {
     json!({ "id": id, "name": m.name_of(kind, id) })
 }
 
-fn all_named(m: &Model, kind: Kind, ids: &[Id]) -> Value {
+pub(super) fn all_named(m: &Model, kind: Kind, ids: &[Id]) -> Value {
     ids.iter().map(|i| named(m, kind, i)).collect()
 }
 
 /// Leaves out what says nothing.
-fn brief(mut v: Value) -> Value {
+pub(super) fn brief(mut v: Value) -> Value {
     if let Some(o) = v.as_object_mut() {
         o.retain(|_, v| !(v.is_null() || v == "" || *v == json!([]) || *v == json!({})));
     }
@@ -124,6 +127,9 @@ pub fn row(m: &Model, kind: Kind, id: &str) -> Value {
         Some(Record::Flow(f)) => json!({ "id": f.id, "name": f.name, "diagram": named(m, Kind::Diagram, &f.diagram), "steps": all_steps(&f.steps).len() }),
         Some(Record::Tag(t)) => json!({ "id": t.id, "name": t.name, "group": named(m, Kind::TagGroup, &t.group) }),
         Some(Record::Decision(d)) => brief(json!({ "id": d.id, "number": d.number, "name": d.title, "status": d.status, "date": d.date, "summary": d.summary })),
+        Some(Record::Contract(c)) => written_told::contract_row(m, &c),
+        Some(Record::Channel(c)) => written_told::channel_row(m, &c),
+        Some(Record::Document(d)) => written_told::document_row(m, &d),
         Some(r) => json!({ "id": r.id(), "name": m.title(&r) }),
         None => Value::Null,
     }
@@ -184,6 +190,16 @@ pub fn listed(m: &Model, kind: Kind, n: &Narrow) -> Vec<Id> {
         Kind::Technology => m.technologies.values().map(|r| (plain_name(&r.name), r.id.clone())).collect(),
         Kind::Environment => m.environments.values().map(|r| (format!("{:020.3}", r.order), r.id.clone())).collect(),
         Kind::DiagramGroup => vec![],
+        Kind::Contract | Kind::Channel | Kind::Document => {
+            // those of something are those that it, or something inside of it, has a part in
+            let about = |l: &[&[Id]]| l.concat().iter().any(|o| in_domain(o) && n.parent.as_ref().is_none_or(|p| m.domains.get(p).map_or_else(|| m.is_within(o, p), |d| m.objects.get(o).is_some_and(|o| o.domain == d.id))));
+            let all = n.domain.is_none() && n.parent.is_none();
+            match kind {
+                Kind::Contract => m.contracts.values().filter(|c| all || about(&[&c.providers, &c.consumers])).map(|c| (plain_name(&c.name), c.id.clone())).collect(),
+                Kind::Channel => m.channels.values().filter(|c| all || about(&[&c.producers, &c.consumers, c.object.as_slice()])).map(|c| (plain_name(&c.name), c.id.clone())).collect(),
+                _ => m.documents.values().filter(|d| (all || about(&[&d.objects])) && has(&n.tag, &d.tags) && n.diagram.as_ref().is_none_or(|x| d.diagrams.contains(x))).map(|d| (plain_name(&d.title), d.id.clone())).collect(),
+            }
+        }
     };
     out.sort();
     out.into_iter().map(|r| r.1).collect()
@@ -281,6 +297,7 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
                 "flows": super::inventory::told_in(m, id).iter().map(|f| named(m, Kind::Flow, f)).collect::<Vec<_>>(), "decisions": decisions_about(m, id),
             });
             v.as_object_mut().zip(more.as_object()).into_iter().for_each(|(v, more)| v.extend(more.clone()));
+            written_told::at(m, id).into_iter().for_each(|(k, l)| v[k] = l);
             v
         }
         Record::Connection(c) => {
@@ -340,6 +357,9 @@ pub fn detail(m: &Model, g: &Graph, kind: Kind, id: &str) -> Option<Value> {
             "diagrams": m.diagrams.values().filter(|d| d.environment.as_ref() == Some(&e.id)).map(|d| named(m, Kind::Diagram, &d.id)).collect::<Vec<_>>(),
         }),
         Record::DiagramGroup(g) => json!({ "id": g.id, "name": g.name }),
+        Record::Contract(c) => written_told::contract(m, c),
+        Record::Channel(c) => written_told::channel(m, c),
+        Record::Document(d) => written_told::document(m, d),
     };
     Some(brief(v))
 }
@@ -406,20 +426,25 @@ pub fn fields_of(kind: Kind) -> &'static [&'static str] {
         Kind::Flow => &["name", "diagram", "description", "steps"],
         Kind::Decision => &["title", "status", "summary", "context", "decision", "notes", "date", "author", "links", "objects", "diagrams", "decisions"],
         Kind::Environment => &["name", "description", "color"],
+        Kind::Contract => &["name", "type", "version", "description", "text", "url", "servers", "providers", "consumers"],
+        Kind::Channel => &["name", "broker", "topic", "format", "schema", "description", "object", "producers", "consumers"],
+        Kind::Document => &["title", "text", "tags", "objects", "diagrams", "decisions"],
         _ => &[],
     }
 }
 
 /// What can be made and changed, in words.
-const CHANGEABLE: &str = "object, connection, diagram, flow, decision or environment";
+const CHANGEABLE: &str = "object, connection, diagram, flow, decision, environment, contract, channel or document";
 const NO_TYPE: &str = "type has to be actor, system, app, store, component, code, group, node, infrastructure or instance";
 
 fn text(f: &Fields, k: &str) -> Result<Option<String>, String> {
     match f.get(k) {
         None => Ok(None),
         Some(Value::Null) => Ok(Some(String::new())),
+        // these have limits of their own, and mean what they say to the letter
+        Some(Value::String(s)) if matches!(k, "text" | "schema") => Ok(Some(s.clone())),
         // these are on one line
-        Some(Value::String(s)) if matches!(k, "name" | "title" | "caption" | "date" | "author" | "external_id") => Ok(Some(cleaned_line(s))),
+        Some(Value::String(s)) if matches!(k, "name" | "title" | "caption" | "date" | "author" | "external_id" | "version" | "topic" | "url") => Ok(Some(cleaned_line(s))),
         Some(Value::String(s)) if s.len() <= 100_000 => Ok(Some(cleaned(s))),
         Some(Value::String(_)) => Err(format!("{k} is too long")),
         Some(v) => Err(format!("{k} has to be a text, not {v}")),
@@ -568,7 +593,7 @@ impl Asking<'_> {
     /// The fields that are the same whether it's new or not, with the names they have in a record.
     fn shared(&mut self, kind: Kind, own: Option<&str>, f: &Fields) -> Result<Fields, String> {
         let mut out = Fields::new();
-        for (k, to) in [("name", "name"), ("title", "title"), ("caption", "caption"), ("description", "description"), ("summary", "summary"), ("context", "context"), ("decision", "decision"), ("notes", "notes"), ("date", "date"), ("author", "author"), ("color", "color"), ("external_id", "externalId")] {
+        for (k, to) in [("name", "name"), ("title", "title"), ("caption", "caption"), ("description", "description"), ("summary", "summary"), ("context", "context"), ("decision", "decision"), ("notes", "notes"), ("date", "date"), ("author", "author"), ("color", "color"), ("external_id", "externalId"), ("version", "version"), ("text", "text"), ("topic", "topic"), ("schema", "schema"), ("url", "url")] {
             if let Some(s) = text(f, k)? {
                 if s.is_empty() && matches!(k, "name" | "title") && kind != Kind::Connection {
                     return Err(format!("{k} can't be empty"));
@@ -576,7 +601,7 @@ impl Asking<'_> {
                 out.insert(to.into(), if s.is_empty() { Value::Null } else { json!(s) });
             }
         }
-        for (k, v) in [("status", f.get("status")), ("direction", f.get("direction")), ("external", f.get("external")), ("count", f.get("count")), ("subtype", f.get("subtype")), ("relation", f.get("relation"))] {
+        for (k, v) in [("status", f.get("status")), ("direction", f.get("direction")), ("external", f.get("external")), ("count", f.get("count")), ("subtype", f.get("subtype")), ("relation", f.get("relation")), ("broker", f.get("broker")), ("format", f.get("format"))] {
             if let Some(v) = v {
                 out.insert(k.into(), v.clone());
             }
@@ -584,10 +609,29 @@ impl Asking<'_> {
         if let Some(l) = self.links(f)? {
             out.insert("links".into(), l);
         }
+        if kind == Kind::Contract {
+            if let Some(k) = f.get("type") {
+                let known = serde_json::from_value::<super::ContractKind>(k.clone()).map_err(|_| "type has to be openapi, grpc, graphql, asyncapi or mcp")?;
+                out.insert("kind".into(), json!(known));
+            }
+            if let Some(url) = out.get("url").and_then(Value::as_str).filter(|u| !matches!(links::target(u), links::Target::Web(_))) {
+                return Err(format!("url: \"{}\" isn't the address of a page", url.chars().take(60).collect::<String>()));
+            }
+            if let Some(l) = f.get("servers") {
+                let all: Vec<super::Address> = if l.is_null() { vec![] } else { serde_json::from_value(l.clone()).map_err(|_| "servers has to be a list of {url, description}")? };
+                out.insert("servers".into(), json!(all));
+            }
+        }
+        if kind == Kind::Channel && let Some(o) = self.one(f, "object", Kind::Object)? {
+            out.insert("object".into(), o);
+        }
         let lists: &[(&str, Kind)] = match kind {
             Kind::Object => &[("tags", Kind::Tag), ("technologies", Kind::Technology), ("teams", Kind::Team), ("groups", Kind::Object)],
             Kind::Connection => &[("tags", Kind::Tag), ("technologies", Kind::Technology)],
             Kind::Decision => &[("objects", Kind::Object), ("diagrams", Kind::Diagram), ("decisions", Kind::Decision)],
+            Kind::Contract => &[("providers", Kind::Object), ("consumers", Kind::Object)],
+            Kind::Channel => &[("producers", Kind::Object), ("consumers", Kind::Object)],
+            Kind::Document => &[("tags", Kind::Tag), ("objects", Kind::Object), ("diagrams", Kind::Diagram), ("decisions", Kind::Decision)],
             _ => &[],
         };
         for (k, of) in lists {
@@ -736,6 +780,19 @@ impl Asking<'_> {
                 need("name")?;
                 own.insert("order".into(), json!(self.now.environments.values().map(|e| e.order + 1.0).fold(0.0, f64::max)));
                 "environment"
+            }
+            Kind::Contract => {
+                need("name")?;
+                need("type")?;
+                "contract"
+            }
+            Kind::Channel => {
+                need("name")?;
+                "channel"
+            }
+            Kind::Document => {
+                need("title")?;
+                "document"
             }
             _ => {
                 need("title")?;

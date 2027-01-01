@@ -264,6 +264,11 @@ fn losing_a_key_loses_nothing_else() {
     push(&mut h, if quick { "Close" } else { "Cancel" });
     std::thread::sleep(std::time::Duration::from_millis(300));
     h.run_steps(5);
+    // the answer can come just when the button is pressed, and then it's another one
+    if h.state().dialog.is_some() {
+        push(&mut h, "Close");
+        h.run_steps(5);
+    }
     assert!(h.state().dialog.is_none() && model(&h) == was && h.state().session().unwrap().state() == state);
 }
 

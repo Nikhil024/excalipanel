@@ -204,9 +204,10 @@ fn reading_isnt_changing() {
     let other = p.ann.landscape(&p.o);
     let (r, w) = (Assistant::let_in(&p.ben, &p.o, Some(&[&p.l]), false), Assistant::let_in(&p.ben, &p.o, Some(&[&p.l]), true));
     let change = |a: &Assistant, name: &str| a.tool("change_model", json!({ "project": p.l, "changes": [{ "action": "create", "kind": "object", "fields": { "name": name, "type": "system", "parent": domain(&p) } }] }));
-    assert!(!r.tools().iter().any(|t| ["change_model", "delete_from_model", "undo_model_change", "start_proposal"].contains(&t.as_str())) && r.tools().len() == 6, "{:?}", r.tools());
+    assert!(!r.tools().iter().any(|t| ["change_model", "delete_from_model", "undo_model_change", "start_proposal", "remember", "confirm_memory", "begin_work", "continue_work", "finish_work"].contains(&t.as_str())) && r.tools().len() == 13, "{:?}", r.tools());
     let before = p.ann.open(&p.l).seq;
-    for (tool, args) in [("change_model", json!({ "project": p.l, "changes": [] })), ("delete_from_model", json!({ "project": p.l, "kind": "object", "ids": ["shop"] })), ("undo_model_change", json!({ "project": p.l })), ("start_proposal", json!({ "project": p.l, "name": "x" }))] {
+    for (tool, args) in [("change_model", json!({ "project": p.l, "changes": [] })), ("delete_from_model", json!({ "project": p.l, "kind": "object", "ids": ["shop"] })), ("undo_model_change", json!({ "project": p.l })), ("start_proposal", json!({ "project": p.l, "name": "x" })),
+        ("remember", json!({ "project": p.l, "title": "x" })), ("begin_work", json!({ "project": p.l, "task": "x" }))] {
         assert!(r.tool(tool, args).unwrap_err().contains("only let in to read"), "{tool}");
     }
     assert_eq!(p.ann.open(&p.l).seq, before);
@@ -304,9 +305,17 @@ fn a_key_does_as_well() {
     let p = place("assistants-key");
     let k = p.ann.program(&p.o, "Copilot", "admin", &[&p.l]);
     let a = Assistant { address: p.s.address.clone(), client: String::new(), token: k.key.clone(), next: String::new() };
-    assert_eq!(a.tools().len(), 10);
+    assert_eq!(a.tools().len(), 22);
     p.policy("read");
-    assert_eq!(a.tools().len(), 6);
+    assert_eq!(a.tools().len(), 13);
+    // a server has no folders to compare with
+    assert!(!a.tools().iter().any(|t| t == "compare_with_code"));
+    // rules can be read, and only of what it was let into
+    assert_eq!(a.tool("check_rules", json!({ "project": p.l })).unwrap()["total"], 0);
+    let other = p.ann.landscape(&p.o);
+    for tool in ["check_rules", "get_brief", "find_by_code"] {
+        assert!(a.tool(tool, json!({ "project": other, "object": "shop", "path": "src" })).is_err(), "{tool}");
+    }
     p.policy("off");
     assert_eq!(a.send(json!({}), &[]).status, 403);
     // the key itself still does what it did

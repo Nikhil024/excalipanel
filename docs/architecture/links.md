@@ -8,6 +8,8 @@ A link shows a landscape, or a part of it, to people who have no account and no 
 **Whoever has the address sees what the link shows.** It can be passed on, and nobody is told that it was. So give it to those it's for,
 and use a password or an end where that's not enough.
 
+Links to [boards](boards.md#links) are made on the page of the board, and work the same way.
+
 ## What a link is for
 
 | | Shows | Doesn't show |
@@ -20,6 +22,9 @@ and use a password or an end where that's not enough.
 
 - `inside` widens a link to a diagram by what's inside of the things on it, and one to a flow by the flows that it leads to. It's never on
   by itself
+- [Contracts, channels and documents](contracts-and-documents.md#in-links) that are about what it shows are in it if that's ticked, and files of these documents
+  only if that's ticked too. Links from before have neither
+- [Dashboards](dashboards.md#in-links) that are ticked for links, with numbers of what the link shows and nothing else. Links from before have them as well, as it's ticked at the dashboard
 - On the diagrams of a domain or an object there can be **things from elsewhere**. Of these there's only what the diagram says itself: name,
   type, caption, status, technologies, tags and teams. There's no description, no links, and no way into them
 - Where a line stands for a connection further inside, the diagram names its two ends, and what it goes through. So does the link
@@ -29,7 +34,7 @@ and use a password or an end where that's not enough.
 ### Never in it
 
 Comments, who's there now, names and addresses of people, who changed what and when, the history, decisions, other versions and proposals,
-notes of a version, ids of other programs, names that AI apps gave to things, settings, and fields that this version doesn't know.
+notes of a version, ids of other programs, names that AI apps gave to things, where things are in the code, rules, settings, and fields that this version doesn't know.
 
 - **Links and addresses in texts**: only those to web pages. Paths of files, mail addresses, and links with a key or a password are taken out,
   also out of names, captions and what's drawn. That goes by how things are written, as for an [export](exchange.md#leaving-out-whats-private). It can't
@@ -108,13 +113,15 @@ itself, nginx needs `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for
 |---|---|
 | Drag, wheel | Move it |
 | `Ctrl` and wheel, two fingers, `+`, `-`, `0` | Zoom, and all of it |
-| Click, `Enter` | What's written about it |
+| Click, `Enter` | What's written about it, with [what goes through it](motion.md#what-goes-through-something) lit up |
 | Double click, or the arrow in the corner | Go into it |
 | `/` | Search what the link shows |
 | `Left`, `Right`, `Escape` | Tell a flow, and stop |
 
 The address in the browser always has what's in view behind the `#`: the diagram, what's in the middle and how large, what's selected, the filters,
 and the step of a flow. Copy it to show somebody the same. That part never gets to the server.
+
+The light runs along what goes through it, unless your computer is set to show fewer animations. **All the way** and **What’s next to it** at the side say how far.
 
 ## In other pages
 
@@ -160,7 +167,7 @@ for them.
 |---|---|
 | `GET /api/landscapes/{l}/links` | `{ "on": true, "links": [link] }`. `on` is whether the organization has links turned on |
 | `POST /api/landscapes/{l}/links` | Makes one. `201` with `{ "link": link, "address": "…", "embed": "<iframe …>" }`. **Only now** is there an address |
-| `PATCH /api/landscapes/{l}/links/{id}` | Changes `name`, `inside`, `password`, `hosts`, `ends`. What's left out stays. `null` takes away a password or an end. Gives the link |
+| `PATCH /api/landscapes/{l}/links/{id}` | Changes `name`, `inside`, `written`, `files`, `password`, `hosts`, `ends`. What's left out stays. `null` takes away a password or an end. Gives the link |
 | `POST /api/landscapes/{l}/links/{id}/rotate` | A new address. The same answer as for making one |
 | `POST /api/landscapes/{l}/links/{id}/view` | `{ "fragment": "d=…" }` for a view, to be put behind the `#` of an address that somebody has |
 | `DELETE /api/landscapes/{l}/links/{id}` | Revokes it. `204` |
@@ -173,6 +180,8 @@ To make one:
   "name": "For the auditors",
   "what": { "kind": "diagram", "id": "<id>" },
   "inside": false,
+  "written": false,
+  "files": false,
   "source": { "kind": "version", "id": "<id>" },
   "password": "at least 8 signs",
   "hosts": ["https://wiki.example.com"],
@@ -192,7 +201,7 @@ A link in an answer:
 
 ```json
 {
-  "id": "…", "name": "For the auditors", "what": { "kind": "diagram", "id": "…" }, "whatName": "Business", "inside": false,
+  "id": "…", "name": "For the auditors", "what": { "kind": "diagram", "id": "…" }, "whatName": "Business", "inside": false, "written": false, "files": false,
   "source": { "kind": "version", "id": "…" }, "sourceName": "Q4", "password": true, "hosts": [], "ends": null, "created": 1798718400000,
   "madeBy": "Ann", "state": "works"
 }

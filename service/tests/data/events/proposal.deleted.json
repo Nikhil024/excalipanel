@@ -1,0 +1,15 @@
+{
+  "data": {
+    "by": "person-1",
+    "id": "new-proposal",
+    "landscape": "landscape-1",
+    "organization": "organization-1",
+    "record": {
+      "id": "new-proposal",
+      "state": "approved"
+    },
+    "revision": 24
+  },
+  "timestamp": "2027-01-01T12:00:00.000Z",
+  "type": "proposal.deleted"
+}

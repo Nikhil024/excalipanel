@@ -2,6 +2,7 @@
 
 use crate::ai;
 use crate::architecture::Session;
+use crate::architecture_ui::boards::OpenBoard;
 use crate::architecture_ui::{self, ArchitectureDialog, Open, Panels, View};
 use crate::canvas::{Canvas, Gesture};
 use crate::chart::Pasted;
@@ -175,6 +176,10 @@ pub enum Ask {
     /// Files, or a folder with some, that say what a project depends on.
     Manifests,
     ManifestFolder,
+    /// What `kubectl` wrote, or manifests.
+    Runs,
+    /// The folder of a repository, to hold the model against it.
+    CodeFolder,
     ExportPng,
     ExportSvg,
     ExportPdf,
@@ -190,12 +195,21 @@ pub enum Ask {
     BringIn,
     /// What the window for exports has.
     Give,
+    /// A new contract, and another text of the one that's shown.
+    Contract,
+    ContractAgainst,
+    /// Something for a document, and where something from one goes.
+    Attach,
+    SaveAttachment,
+    /// Markdown files that become documents and decisions, or a folder of them.
+    Pages,
+    PagesFolder,
     SaveLibrary,
 }
 
 impl Ask {
     pub fn saves(self) -> bool {
-        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder)
+        !matches!(self, Ask::Open | Ask::OpenLibrary | Ask::Image | Ask::Picture | Ask::ImportModel | Ask::ReadPicture | Ask::BringIn | Ask::Manifests | Ask::ManifestFolder | Ask::Runs | Ask::CodeFolder | Ask::Contract | Ask::ContractAgainst | Ask::Attach | Ask::Pages | Ask::PagesFolder)
     }
 
     /// What the files are called and how their names end. New ones get the first ending.
@@ -205,9 +219,13 @@ impl Ask {
             Ask::SaveAs => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw"]),
             Ask::SaveProjectAs => (plain("arch.project", "Architecture project"), &[architecture_ui::ENDING]),
             Ask::OpenLibrary => (plain("toolBar.library", "Library"), &["excalidrawlib", "json"]),
-            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md"]),
+            Ask::ImportModel => (plain("arch.model_file", "Model"), &["yaml", "yml", "json", "mmd", "mermaid", "md", "dsl", "c4", "likec4", "zip"]),
             // these have all kinds of names
-            Ask::Manifests | Ask::ManifestFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
+            Ask::Manifests | Ask::ManifestFolder | Ask::CodeFolder => (plain("arch.manifests", "Files of a project"), &["*"]),
+            Ask::Contract | Ask::ContractAgainst => (plain("arch.contract_files", "Contracts"), &["yaml", "yml", "json", "proto", "graphql", "graphqls", "gql", "txt"]),
+            Ask::Attach | Ask::SaveAttachment => (plain("app.all_files", "All files"), &["*"]),
+            Ask::Pages | Ask::PagesFolder => ("Markdown", &["md", "markdown"]),
+            Ask::Runs => ("Kubernetes", &["json", "yaml", "yml", "txt"]),
             Ask::ReadPicture => (plain("app.images", "Images"), &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
             Ask::BringIn => (plain("app.drawing", "Excalidraw drawing"), &["excalidraw", "json", "png", "svg"]),
             // the ending goes by the format
@@ -241,6 +259,8 @@ pub struct Preferences {
     pub dark: bool,
     /// Leave out what there is to try in an architecture project.
     pub skip_first_steps: bool,
+    /// Only the first of an architecture project's pages are listed at the side.
+    pub fewer_pages: bool,
     /// Who changes architecture projects, for their history. It's written into them.
     pub author: String,
     /// Don't tell others where one is in a landscape that's shared.
@@ -342,6 +362,8 @@ struct Tab {
     recovery: Option<Recovery>,
     /// Set if it shows a diagram of an architecture project.
     arch: Option<View>,
+    /// Set if it's a board on a server.
+    board: Option<Box<OpenBoard>>,
 }
 
 pub struct App {
@@ -428,6 +450,8 @@ pub struct App {
     pub projects: Vec<Open>,
     /// What the tab in front shows of one.
     pub arch: Option<View>,
+    /// The board on a server that's in front, if it's one.
+    pub board: Option<Box<OpenBoard>>,
     pub architecture: Panels,
 }
 
@@ -535,6 +559,11 @@ pub fn write_file_with(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> std
     name.push(".tmp");
     let tmp = path.with_file_name(name);
     let mut file = std::fs::File::create(&tmp)?;
+    // who may read it stays as it was, before there's anything in it
+    #[cfg(unix)]
+    if let Ok(m) = std::fs::metadata(path) {
+        let _ = file.set_permissions(m.permissions());
+    }
     let filled = fill(&mut file);
     drop(file);
     filled.and_then(|()| std::fs::rename(&tmp, path)).inspect_err(|_| {
@@ -618,6 +647,7 @@ impl App {
             home: Home::default(),
             projects: vec![],
             arch: None,
+            board: None,
             architecture: Panels::default(),
         };
         app.architecture.local = architecture_ui::Local::read(app.data_dir.as_deref());
@@ -747,7 +777,32 @@ impl App {
         if let Some(p) = self.project_of_tab(i) {
             return p.session.is_dirty() || i == self.front && self.has_loose_changes();
         }
+        if self.tab_board(i).is_some() {
+            // whatever is done is sent, or kept on this computer until it can be
+            return false;
+        }
         if i == self.front { self.ed.is_dirty() } else { self.tabs[i].ed.is_dirty() }
+    }
+
+    /// The board on a server that a tab shows.
+    pub fn tab_board(&self, i: usize) -> Option<&OpenBoard> {
+        if i == self.front { self.board.as_deref() } else { self.tabs[i].board.as_deref() }
+    }
+
+    pub(crate) fn tab_drawing(&self, i: usize) -> Option<(&OpenBoard, &Editor)> {
+        Some((self.tab_board(i)?, if i == self.front { &self.ed } else { &self.tabs[i].ed }))
+    }
+
+    /// Each board that's open, with what's drawn on it, and whether it's in front.
+    pub(crate) fn each_board(&mut self, f: &mut dyn FnMut(&mut OpenBoard, &mut Editor, &mut Canvas, bool)) {
+        if let Some(b) = &mut self.board {
+            f(b, &mut self.ed, &mut self.canvas, true);
+        }
+        for t in &mut self.tabs {
+            if let Some(b) = &mut t.board {
+                f(b, &mut t.ed, &mut t.canvas, false);
+            }
+        }
     }
 
     pub fn tab_name(&self, i: usize) -> String {
@@ -756,6 +811,9 @@ impl App {
             let v = if i == self.front { &self.arch } else { &self.tabs[i].arch };
             let d = v.as_ref().and_then(|v| m.diagrams.get(v.diagram.as_ref()?));
             return d.map_or(&m.landscape.name, |d| &d.name).clone();
+        }
+        if let Some(b) = self.tab_board(i) {
+            return b.info.name.clone();
         }
         match (self.tab_path(i), self.tabs[i].number) {
             (Some(p), _) => p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
@@ -792,6 +850,7 @@ impl App {
         std::mem::swap(&mut self.agent_left, &mut t.agent_left);
         std::mem::swap(&mut self.recovery, &mut t.recovery);
         std::mem::swap(&mut self.arch, &mut t.arch);
+        std::mem::swap(&mut self.board, &mut t.board);
     }
 
     /// Brings a drawing to the front.
@@ -849,7 +908,7 @@ impl App {
     pub(crate) fn make_room(&mut self) {
         self.stop_presenting();
         self.settle();
-        if self.arch.is_some() || self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
+        if self.arch.is_some() || self.board.is_some() || self.path.is_some() || self.ed.is_dirty() || !self.ed.elements().is_empty() {
             self.new_tab();
         }
     }
@@ -866,6 +925,7 @@ impl App {
     }
 
     pub(crate) fn drop_tab(&mut self, i: usize) {
+        self.close_board(i);
         if self.tabs.len() == 1 {
             // there's always one, though the page for starting is there instead
             let tool = self.tool;
@@ -893,6 +953,7 @@ impl App {
 
     pub(crate) fn load(&mut self, ed: Editor, path: Option<PathBuf>) {
         self.arch = None;
+        self.board = None;
         // a diagram has none of its own
         if self.recovery.is_none() {
             self.recovery = self.new_recovery();
@@ -998,6 +1059,13 @@ impl App {
 
     fn write_drawing(&mut self, ctx: &Context, path: &Path) -> std::io::Result<()> {
         let project = self.tab_project(self.front);
+        if self.board.is_some() {
+            // a copy, which has nothing to do with the board any more
+            self.settle();
+            write_file(path, self.scope_of(false).to_file().as_bytes())?;
+            self.say(ctx, fill("toast.fileSavedToFilename", "Saved {filename}", &[("filename", &file_name(path))]));
+            return Ok(());
+        }
         if project.is_some() {
             self.settle();
             self.write_project(path)?;
@@ -1035,6 +1103,10 @@ impl App {
         if self.shared().is_some() {
             // there's nothing to save: whatever is done is sent
             self.say(ctx, t("arch.kept_on_server", "This landscape is on its server, which keeps each change by itself"));
+            return self.continue_after_save(ctx);
+        }
+        if self.board.is_some() {
+            self.say(ctx, t("board.kept_on_server", "This board is on its server, which keeps each change by itself"));
             return self.continue_after_save(ctx);
         }
         match self.file() {
@@ -1137,7 +1209,7 @@ impl App {
         }
         let (about, endings) = ask.kind();
         #[cfg(windows)]
-        if ask.saves()
+        if ask.saves() && ask != Ask::SaveAttachment
             && let Ok(path) = crate::savewindow::ask(frame, about, endings[0], &self.name_for(ask))
         {
             return self.answered(ctx, ask, path.into_iter().collect());
@@ -1150,8 +1222,10 @@ impl App {
             d = d.set_file_name(self.name_for(ask));
         }
         let run = move || match ask {
-            Ask::Image | Ask::Manifests => d.pick_files().unwrap_or_default(),
-            Ask::ManifestFolder => d.pick_folder().into_iter().collect(),
+            Ask::Image | Ask::Manifests | Ask::Runs | Ask::Attach | Ask::Pages => d.pick_files().unwrap_or_default(),
+            Ask::ManifestFolder | Ask::CodeFolder | Ask::PagesFolder => d.pick_folder().into_iter().collect(),
+            // it has its own ending, whatever that is
+            Ask::SaveAttachment => d.save_file().into_iter().collect(),
             _ if ask.saves() => d.save_file().map(|p| with_ending(p, endings[0])).into_iter().collect(),
             _ => d.pick_file().into_iter().collect(),
         };
@@ -1175,6 +1249,9 @@ impl App {
         if ask == Ask::Give {
             let (name, ending) = self.given_name();
             return format!("{name}.{ending}");
+        }
+        if ask == Ask::SaveAttachment {
+            return self.attachment_name().unwrap_or_else(|| "file".into());
         }
         format!("{name}.{}", ask.kind().1[0])
     }
@@ -1242,6 +1319,17 @@ impl App {
         if matches!(ask, Ask::Manifests | Ask::ManifestFolder) && !paths.is_empty() {
             return self.check_paths(&paths);
         }
+        if paths.is_empty() {
+            (self.architecture.attach_to, self.architecture.saving) = (None, None);
+        } else if ask == Ask::Attach {
+            return self.attach_files(&paths);
+        } else if ask == Ask::Runs {
+            return self.look_from_files(&paths);
+        } else if matches!(ask, Ask::Pages | Ask::PagesFolder) {
+            // the app's own window has no way to choose a folder, so it's the one that the file is in
+            let folder = paths.first().filter(|p| ask == Ask::PagesFolder && p.is_file()).and_then(|p| p.parent()).map(|p| vec![p.to_path_buf()]);
+            return self.read_pages(&folder.unwrap_or(paths));
+        }
         for p in paths {
             match ask {
                 Ask::Open => self.open_path(ctx, &p),
@@ -1257,7 +1345,11 @@ impl App {
                     self.insert_image_file(ctx, &p, at);
                 }
                 Ask::Picture => self.take_picture(&p),
-                Ask::Manifests | Ask::ManifestFolder => {}
+                Ask::Contract => self.contract_from(&p),
+                Ask::ContractAgainst => self.contract_against(&p),
+                Ask::SaveAttachment => self.save_attachment_to(&p),
+                Ask::Manifests | Ask::ManifestFolder | Ask::Runs | Ask::Attach | Ask::Pages | Ask::PagesFolder => {}
+                Ask::CodeFolder => self.code_folder_chosen(&p),
                 Ask::ExportPng => {
                     let result = self.export_png();
                     self.finish_export(ctx, ask, &p, result);
@@ -1298,6 +1390,9 @@ impl App {
         // what a filter hides isn't given to others unnoticed
         if self.ed.veil.values().any(|v| *v == 0.0) {
             crate::architecture::picture::take_out(&mut s, &|id| self.ed.veil.get(id) == Some(&0.0));
+        }
+        if let Some(b) = &self.board {
+            s = crate::board::reference::drawn(&s, |r| b.names.get(r).cloned());
         }
         s
     }
@@ -1479,11 +1574,15 @@ impl App {
     }
 
     fn drop_files(&mut self, ctx: &Context, files: &[egui::DroppedFileHandle]) {
+        let here = !self.home.open && self.take_dropped_here(&files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>());
+        if here {
+            return;
+        }
         for f in files {
             let p = f.path();
             let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let has_drawing = || embed::can_have(p) && std::fs::read(p).is_ok_and(|b| embed::drawing(&b).is_some());
-            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid") || is_library(p) || has_drawing() {
+            if ext == "excalidraw" || ext == architecture_ui::ENDING || matches!(&*ext, "json" | "yaml" | "yml" | "mmd" | "mermaid" | "dsl" | "c4" | "likec4") || is_library(p) || has_drawing() {
                 self.open_path(ctx, p);
                 continue;
             }
@@ -1651,7 +1750,7 @@ impl App {
         self.describe.models = None;
         self.describe.looking = None;
         match self.prefs.ai.access() {
-            Ok(a) => self.describe.looking = Some(ai::aside(ctx, move || ai::models(&a))),
+            Ok(a) => self.describe.looking = Some(crate::shared::asking(ctx, move || async move { ai::listed(&a).await })),
             Err(e) => self.describe.models = Some(Err(e)),
         }
     }
@@ -1759,7 +1858,7 @@ impl App {
             }
             self.end_flowchart();
         }
-        if key == Key::Escape && (self.stop_picking() || !self.canvas.busy() && !egui::Popup::is_any_open(ctx) && self.end_reach()) {
+        if key == Key::Escape && (self.stop_picking() || !self.canvas.busy() && !egui::Popup::is_any_open(ctx) && (self.end_reach() || self.end_through())) {
             return;
         }
         if let Some(a) = self.prefs.keys.find(key, physical, m) {

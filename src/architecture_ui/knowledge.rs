@@ -32,6 +32,10 @@ pub enum KnowledgeDialog {
     Link { kind: Kind, of: Id, id: Option<Id>, name: String, url: String, fresh: bool },
     /// Where a link leads, before it's opened.
     Open { link: String },
+    /// Channels that the model has already.
+    Channels(super::channels::Finding),
+    /// Pages of Markdown to be taken over.
+    Pages(super::pages_from::Pages),
 }
 
 /// A diagram with a line through it.
@@ -266,6 +270,9 @@ impl App {
             self.list_part(ui, kind, ids, list);
         }
         if let [id] = ids {
+            if kind == Kind::Object {
+                self.place_part(ui, id);
+            }
             self.link_part(ui, kind, id);
         }
     }
@@ -474,6 +481,10 @@ impl App {
         let mut on = on.to_vec();
         on.sort_by_cached_key(|d| crate::architecture::plain_name(&s.model().name_of(Kind::Diagram, d)));
         let here = if self.page().is_none() { self.arch.as_ref().and_then(|v| v.diagram.clone()) } else { None };
+        if kind == Kind::Object {
+            self.tasks_of(ui, id);
+        }
+        let Some(s) = self.session() else { return };
         ui.add_space(4.0);
         let title = match &on[..] {
             [] => t("arch.gap_diagram", "On no diagram").to_string(),
@@ -518,6 +529,7 @@ impl App {
             self.told_in_flows(ui, id);
         }
         self.decisions_about(ui, kind, id);
+        self.written_about(ui, kind, id);
         let n = self.history_count(kind, id);
         if n > 0 && Self::way(ui, super::history::CLOCK, &fill("arch.history_n", "History ({n})", &[("n", &n.to_string())]), true) {
             self.show_history_of(kind, id);
@@ -566,6 +578,10 @@ impl App {
                 if self.view {
                     self.instance_section(ui, &o);
                     self.runs_section(ui, id);
+                    self.releases_section(ui, id);
+                    if self.memory_section(ui, id) {
+                        self.remember_button(ui, id);
+                    }
                 }
                 self.references(ui, kind, id);
                 let Some(s) = self.session() else { return };
@@ -614,7 +630,11 @@ impl App {
 
     /// What can be done with the rows that are chosen, at the end of the line above.
     fn row_buttons(&mut self, ui: &mut Ui, kind: Kind, ids: &[Id]) {
+        let one = ids.first().filter(|_| kind == Kind::Object && ids.len() == 1);
         if self.view {
+            if let Some(o) = one {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.follow_icon(ui, o));
+            }
             return;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -627,6 +647,9 @@ impl App {
             }
             if kind == Kind::Object && icon_button(ui, icons::DUPLICATE, t("arch.duplicate", "Duplicate"), false, true, 26.0, "").clicked() {
                 self.duplicate_objects(ids);
+            }
+            if let Some(o) = one {
+                self.follow_icon(ui, o);
             }
         });
     }
@@ -727,6 +750,8 @@ impl App {
         let cancel = |ui: &mut Ui| ui.button(t("buttons.cancel", "Cancel")).clicked();
         let mut keep = true;
         match d {
+            KnowledgeDialog::Channels(f) => return self.channels_dialog(ui, f),
+            KnowledgeDialog::Pages(x) => return self.pages_dialog(ui, x),
             KnowledgeDialog::Change { title, about, comes, problem, button, label, commands } => {
                 ui.set_width(420.0);
                 ui.heading(&**title);

@@ -44,6 +44,15 @@ public final class WithSecret extends Thing {
         return this;
     }
 
+    public WebhookForm form() {
+        return read("form", WebhookForm.class);
+    }
+
+    public WithSecret form(WebhookForm value) {
+        put("form", value);
+        return this;
+    }
+
     public String id() {
         return read("id", String.class);
     }
@@ -111,6 +120,17 @@ public final class WithSecret extends Thing {
         return this;
     }
 
+    /** Whether it also has what people wrote. */
+    public Boolean texts() {
+        return read("texts", Boolean.class);
+    }
+
+    public WithSecret texts(Boolean value) {
+        put("texts", value);
+        return this;
+    }
+
+    /** For Slack, Teams and Discord only the server, as the rest is a secret. */
     public String url() {
         return read("url", String.class);
     }

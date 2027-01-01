@@ -59,7 +59,7 @@ concerns. What they did stays under their name.
 ## Teams
 
 A team owns objects. What's locked is changed by its members and by admins only, see [what a lock is about](sharing.md#what-a-lock-is-about).
-Admins make teams and say who's in them. Owners are chosen in the app, at the side of an object. A team by itself lets nobody in anywhere.
+Admins make teams and say who's in them. Owners are chosen in the app, at the side of an object. A team lets nobody in anywhere, unless an admin [gives it something](#what-a-team-may-do).
 
 - A team has one name. A new one is brought to all landscapes that know the team, and their history says who gave it. In a landscape nobody
   but an admin can call it something else, but an editor can have it own something there
@@ -68,12 +68,37 @@ Admins make teams and say who's in them. Owners are chosen in the app, at the si
 - Before a team is deleted, or somebody leaves one, you see which locks that changes: only admins can change it, others who own it still
   can, or everybody who edits can. A deleted team can leave what it owns to another one, with its locks. Without that, its locks fall away
 
+### What a team may do
+
+**Access…** at a team gives it *View* or *Edit* for some landscapes. Everybody in it has that for as long as they're in it.
+
+![What a team may do](screenshots/888-what-a-team-may-do.png)
+
+- It only ever adds. Whoever has more by themselves keeps that, and if somebody is in several teams, the most of all counts. To keep a landscape from somebody, take
+  them out of the teams that have it
+- Viewers only look and comment, also if their team may edit
+- **People** says at each who has more by a team, and by which. The page of a landscape has all who may do something with it, and why
+
+![More by teams](screenshots/889-more-by-teams.png)
+![Who may do what, and why](screenshots/894-who-may-do-what.png)
+
+- It counts at once. Whoever is taken out of a team has what they only had by it closed, wherever it's open. So it is if the team is deleted, also if another team
+  gets what it owned
+- [Groups of an identity provider](single-sign-on.md) don't put anybody into teams. Who's in one is said here
+- There's none for all landscapes at once. New ones are given to a team by themselves. A duplicate of a landscape is for the same teams, and a copy in another organization for none
+- [Boards](boards.md#whom-its-for) can be given to teams too, on the page of the board
+- It's in the [audit log](audit-log.md), as `team.changed` and `landscape.access-changed`
+
+## Boards
+
+Free drawings that several people draw on at once are under **Boards**. They have [a page of their own](boards.md).
+
 ## Copying to another organization
 
 An admin of both can copy a landscape. First you see what's copied, what stays behind, and the new id of each thing. If somebody changes the
 landscape meanwhile, you look at it again. The copy has nothing to do with the first one after that.
 
-**What stays behind:** names of people, also in decisions; the history, versions and proposals; teams, owners and locks; comments; who may see
+**What stays behind:** names of people, also in decisions; the history, versions and proposals; teams, owners and locks; comments; [boards](boards.md) in it; who may see
 it; links to it; what apps and imports call things; links in it that have a key in them, lead to this server or to a file on a computer; and mail
 addresses, keys and such links in texts, which say `(link left out)` instead. Pictures of technologies and drawings go along. **Look at names,
 texts and pictures yourself:** nobody can tell that a project's name is a secret.

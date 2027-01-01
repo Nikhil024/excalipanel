@@ -1,12 +1,16 @@
 //! A project while it's open: one model for all tabs that show it, with its history and its file.
 
+mod beside;
+
 use super::files_of;
 use super::shared::Deed;
 use super::{
     Camera, ChangeSet, Code, Command, Domain, Draft, DraftStatus, Error, Graph, Id, JournalEntry, Kind, Landscape, Model, Object, ObjectKind, Project,
     ReadError, Record, Status, Subject, Transaction, Version, refit, refit_after, run, swap, tried,
 };
-use super::{history, merge, schedule};
+use super::delivery::{MOST_IN_FILE, Release};
+use super::memory::{self, Heard, Meant, Memory};
+use super::{history, merge, review, schedule};
 use crate::model::{Files, new_id, now_ms};
 use serde_json::json;
 use std::collections::HashMap;
@@ -35,6 +39,12 @@ struct Aside {
     merged: Option<(Id, u64)>,
     /// Versions that were kept along with it.
     versions: Vec<Version>,
+    /// Releases as they were before it and after it. They're no part of the model.
+    releases: Vec<(Option<Release>, Option<Release>)>,
+    /// The same for memories.
+    memories: Vec<(Option<Memory>, Option<Memory>)>,
+    /// The same for looks at what runs and for dashboards.
+    others: beside::Steps,
 }
 
 /// One thing the user did, whatever tab it was in.
@@ -76,6 +86,8 @@ pub struct Session {
     saved: Option<u64>,
     /// Who changes it now, for the history. Empty if that's not known.
     pub author: String,
+    /// Their id on the server that this is a copy from. In a file nobody has one.
+    pub user: Id,
     number: u64,
     /// Why the last step couldn't be taken back.
     pub last_problem: Option<String>,
@@ -127,6 +139,10 @@ impl Project {
             drafts: vec![],
             journal: vec![],
             schedule: None,
+            releases: vec![],
+            memories: vec![],
+            looks: vec![],
+            dashboards: vec![],
             extra: Default::default(),
         }
     }
@@ -149,7 +165,7 @@ impl Session {
     /// A project that isn't in a file yet.
     pub fn new(project: Project) -> Session {
         let graph = Arc::new(Graph::new(&project.model));
-        Session { project, graph, fitted: None, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new(), number: next_number(), last_problem: None, mirror: None, given: None }
+        Session { project, graph, fitted: None, path: None, steps: HashMap::new(), showing: Showing::Current, look: 0, state: 0, last_state: 0, saved: None, author: String::new(), user: Id::new(), number: next_number(), last_problem: None, mirror: None, given: None }
     }
 
     pub fn read(text: &str) -> Result<Session, OpenError> {
@@ -300,7 +316,7 @@ impl Session {
             return true;
         }
         match &self.showing {
-            Showing::Current => false,
+            Showing::Current => self.mirror.as_ref().is_some_and(|m| m.closed),
             Showing::Draft(id) => self.draft(id).is_none_or(|d| d.status != DraftStatus::InProgress),
             _ => true,
         }
@@ -329,6 +345,9 @@ impl Session {
     pub fn carry_out(&mut self, t: &Transaction, diagram: Option<&str>) -> Result<ChangeSet, Error> {
         if self.mirror.as_ref().is_some_and(|m| !m.can_change) {
             return Err(read_only("You may only look at this landscape."));
+        }
+        if self.showing == Showing::Current && self.mirror.as_ref().is_some_and(|m| m.closed) {
+            return Err(read_only("This landscape is only changed by proposals."));
         }
         let before = self.model().clone();
         let set = match self.showing.clone() {
@@ -422,6 +441,11 @@ impl Session {
 
     /// Notes something that isn't a change of the model, about a version or a draft.
     fn note_about(&mut self, op: &str, kind: &str, id: &str, name: &str) {
+        // all people read the history, so what one of them keeps to themselves isn't in it
+        if kind == "draft" && self.draft(id).is_some_and(|d| review::private_to(d).is_some()) {
+            self.state = self.next_state();
+            return;
+        }
         let clean = super::exchange::without_secrets;
         let subject = Subject { kind: kind.into(), id: id.into(), name: clean(name), ..Default::default() };
         self.project.journal.push(JournalEntry {
@@ -539,6 +563,18 @@ impl Session {
         let (from, to) = if back { (d.after, d.before) } else { (d.before, d.after) };
         // it's only the same as before if nothing else was done to the project meanwhile
         self.state = if self.state == from { to } else { self.next_state() };
+        if !d.aside.releases.is_empty() || !d.aside.memories.is_empty() || !d.aside.others.is_empty() {
+            for (before, after) in &d.aside.releases {
+                self.put_release(if back { (after, before) } else { (before, after) });
+            }
+            for (before, after) in &d.aside.memories {
+                self.put_memory(if back { (after, before) } else { (before, after) });
+            }
+            d.aside.others.put(&mut self.project, back);
+            let s = self.steps.entry(self.showing.clone()).or_default();
+            if back { s.redo.push(d) } else { s.undo.push(d) }
+            return None;
+        }
         match self.showing.clone() {
             Showing::Draft(id) => {
                 if let Some(x) = self.draft_mut(&id) {
@@ -658,7 +694,7 @@ impl Session {
         self.project.versions.push(head.clone());
         let kept = head.id.clone();
         let deed = Deed::Revert { id: Some(kept.clone()), version: id.into(), reason: reason.into() };
-        let done = self.replace(new, set, "revert", &format!("Go back to {}", v.name), reason, Aside { merged: None, versions: vec![head] })?;
+        let done = self.replace(new, set, "revert", &format!("Go back to {}", v.name), reason, Aside { versions: vec![head], ..Default::default() })?;
         // names can change and be there twice, so it also says which ones it was
         if let Some(e) = self.project.journal.last_mut() {
             e.extra.extend([("version".to_string(), json!(id)), ("kept".to_string(), json!(kept))]);
@@ -680,6 +716,109 @@ impl Session {
         }
         self.stepped_to(set.clone(), label, None, aside);
         Ok(set)
+    }
+
+    // ---------------------------------------------------------------- releases
+
+    /// Adds, changes and takes away releases in a file, as one step. None has the id of another one. On a server they aren't kept in here.
+    pub fn change_releases(&mut self, label: &str, put: Vec<Release>, gone: &[Id]) -> Result<(), Error> {
+        if self.mirror.is_some() || self.showing != Showing::Current {
+            return Err(read_only("Releases are only changed next to how things are now."));
+        }
+        let was = |id: &str| self.project.releases.iter().find(|r| r.id == id).cloned();
+        let mut steps: Vec<(Option<Release>, Option<Release>)> = gone.iter().filter_map(|i| Some((Some(was(i)?), None))).collect();
+        for mut r in put {
+            let before = was(&r.id);
+            // what somebody else did to it since stays unknown here, so the times are its own
+            r.updated = now_ms();
+            r.created = before.as_ref().map_or(r.updated, |b| b.created);
+            if before.as_ref().is_none_or(|b| Release { updated: b.updated, ..r.clone() } != *b) {
+                steps.push((before, Some(r)));
+            }
+        }
+        let new = steps.iter().filter(|s| s.0.is_none()).count();
+        let left = self.project.releases.len() - steps.iter().filter(|s| s.1.is_none()).count();
+        if new > 0 && left + new > MOST_IN_FILE {
+            return Err(Error { code: Code::InvalidField, message: format!("A file has {MOST_IN_FILE} releases at most. Delete old ones first."), id: Id::new(), field: "releases".into() });
+        }
+        if steps.is_empty() {
+            return Ok(());
+        }
+        steps.iter().for_each(|(a, b)| self.put_release((a, b)));
+        self.stepped_to(ChangeSet { revision: self.revision(), changes: vec![] }, label, None, Aside { releases: steps, ..Default::default() });
+        Ok(())
+    }
+
+    /// Has one be as it is in the second place, if it's there or not.
+    fn put_release(&mut self, (from, to): (&Option<Release>, &Option<Release>)) {
+        let Some(id) = from.as_ref().or(to.as_ref()).map(|r| r.id.clone()) else { return };
+        let all = &mut self.project.releases;
+        match (all.iter().position(|r| r.id == id), to) {
+            (Some(i), Some(r)) => all[i] = r.clone(),
+            (Some(i), None) => drop(all.remove(i)),
+            (None, Some(r)) => all.push(r.clone()),
+            (None, None) => {}
+        }
+    }
+
+    // ---------------------------------------------------------------- memories
+
+    /// Takes in something that somebody says about a part, as one step: it's new, confirms one that's there, or takes the place of an older one.
+    /// If there are some like it, nothing is done and they're told. On a server they aren't kept in here.
+    pub fn remember(&mut self, new: Memory, meant: &Meant) -> Result<Heard, Error> {
+        let heard = memory::hear(&self.project.memories, new, meant, now_ms()).map_err(|(field, message)| Error { code: Code::InvalidField, message, id: Id::new(), field: field.into() })?;
+        match heard.clone() {
+            Heard::Near(_) => {}
+            Heard::New(r) => self.change_memories(&format!("Remember {}", r.title), vec![r], &[])?,
+            Heard::Confirmed(r) => self.change_memories(&format!("Confirm {}", r.title), vec![r], &[])?,
+            Heard::InPlaceOf(r, old) => self.change_memories(&format!("Remember {}", r.title), vec![r, *old], &[])?,
+        }
+        Ok(heard)
+    }
+
+    /// Adds, changes and takes away memories in a file, as one step. One that took the place of one that goes leaves that as it was before.
+    pub fn change_memories(&mut self, label: &str, put: Vec<Memory>, gone: &[Id]) -> Result<(), Error> {
+        if self.mirror.is_some() || self.showing != Showing::Current {
+            return Err(read_only("Memories are only changed next to how things are now."));
+        }
+        let no = |field: &str, message: String| Error { code: Code::InvalidField, message, id: Id::new(), field: field.into() };
+        let all = &self.project.memories;
+        let was = |id: &str| all.iter().find(|r| r.id == id).cloned();
+        let mut steps: Vec<(Option<Memory>, Option<Memory>)> = gone.iter().filter_map(|i| Some((Some(was(i)?), None))).collect();
+        for r in all.iter().filter(|r| r.replaced_by.as_ref().is_some_and(|b| gone.contains(b)) && !gone.contains(&r.id)) {
+            steps.push((Some(r.clone()), Some(Memory { replaced_by: None, updated: now_ms(), ..r.clone() })));
+        }
+        for r in put {
+            if let Some((field, why)) = memory::trouble(&r) {
+                return Err(no(field, why));
+            }
+            let before = was(&r.id);
+            if before.as_ref() != Some(&r) {
+                steps.push((before, Some(r)));
+            }
+        }
+        let new = steps.iter().filter(|s| s.0.is_none()).count();
+        let left = all.len() - steps.iter().filter(|s| s.1.is_none()).count();
+        if new > 0 && left + new > memory::MOST_IN_FILE {
+            return Err(no("memories", format!("A file has {} memories at most. Delete some that aren't needed first.", memory::MOST_IN_FILE)));
+        }
+        if steps.is_empty() {
+            return Ok(());
+        }
+        steps.iter().for_each(|(a, b)| self.put_memory((a, b)));
+        self.stepped_to(ChangeSet { revision: self.revision(), changes: vec![] }, label, None, Aside { memories: steps, ..Default::default() });
+        Ok(())
+    }
+
+    fn put_memory(&mut self, (from, to): (&Option<Memory>, &Option<Memory>)) {
+        let Some(id) = from.as_ref().or(to.as_ref()).map(|r| r.id.clone()) else { return };
+        let all = &mut self.project.memories;
+        match (all.iter().position(|r| r.id == id), to) {
+            (Some(i), Some(r)) => all[i] = r.clone(),
+            (Some(i), None) => drop(all.remove(i)),
+            (None, Some(r)) => all.push(r.clone()),
+            (None, None) => {}
+        }
     }
 
     pub fn schedule(&self) -> schedule::Schedule {
@@ -712,8 +851,35 @@ impl Session {
 
     /// Starts a proposal from how it is now. Gives its id.
     pub fn new_draft(&mut self, name: &str, description: &str) -> Id {
+        self.begin_draft(name, description, false)
+    }
+
+    /// The same for one that nobody else sees yet. Where nobody has an id it's one like any other.
+    pub fn new_private_draft(&mut self, name: &str, description: &str) -> Id {
+        self.begin_draft(name, description, !self.user.is_empty())
+    }
+
+    /// Has everybody see a proposal. After that nobody can make it private again, as others know it.
+    pub fn show_draft(&mut self, id: &str, time: i64) -> Result<(), Error> {
+        let d = self.draft_mut(id).ok_or_else(|| gone("This proposal isn't there any more."))?;
+        if review::reveal(d, time) {
+            let name = d.name.clone();
+            self.note_about("draft", "draft", id, &name);
+            self.sent_as(Deed::ShowDraft { draft: id.into() });
+        }
+        Ok(())
+    }
+
+    /// Says that a proposal that was merged just now, and that nobody else knew of, was shown at this time.
+    pub(super) fn shown_at(&mut self, id: &str, time: i64) {
+        if let Some(d) = self.draft_mut(id) {
+            review::shown_at(d, time);
+        }
+    }
+
+    fn begin_draft(&mut self, name: &str, description: &str, private: bool) -> Id {
         let time = now_ms();
-        let d = Draft {
+        let mut d = Draft {
             id: self.given.clone().unwrap_or_else(new_id),
             name: name.into(),
             description: description.into(),
@@ -729,9 +895,13 @@ impl Session {
             extra: Default::default(),
         };
         let id = d.id.clone();
+        if private {
+            review::hide(&mut d, &self.user);
+        }
         self.project.drafts.push(d);
         self.note_about("draft", "draft", &id, name);
-        self.sent_as(Deed::NewDraft { id: Some(id.clone()), name: name.into(), description: description.into() });
+        let (new, name, description) = (Some(id.clone()), name.to_string(), description.to_string());
+        self.sent_as(if private { Deed::NewPrivateDraft { id: new, name, description } } else { Deed::NewDraft { id: new, name, description } });
         id
     }
 
@@ -763,12 +933,16 @@ impl Session {
 
     pub fn delete_draft(&mut self, id: &str) -> Result<(), Error> {
         let i = self.project.drafts.iter().position(|d| d.id == id).ok_or_else(|| gone("This proposal isn't there any more."))?;
+        let private = review::private_to(&self.project.drafts[i]).is_some();
         if matches!(&self.showing, Showing::Draft(d) | Showing::Base(d) if d == id) {
             self.show(Showing::Current)?;
         }
         let d = self.project.drafts.remove(i);
         self.steps.remove(&Showing::Draft(id.into()));
-        self.note_about("delete", "draft", id, &d.name);
+        match private {
+            true => self.state = self.next_state(),
+            false => self.note_about("delete", "draft", id, &d.name),
+        }
         self.sent_as(Deed::DeleteDraft { draft: id.into() });
         Ok(())
     }
@@ -799,12 +973,15 @@ impl Session {
         }
         let set = history::diff(&self.project.model, &m.model);
         self.show(Showing::Current)?;
-        self.draft_mut(id).expect("it's there").status = DraftStatus::Merged;
+        let x = self.draft_mut(id).expect("it's there");
+        x.status = DraftStatus::Merged;
+        // everybody sees what came of it
+        review::reveal(x, now_ms());
         let after = Version { revision: self.project.revision + 1, model: Arc::new(m.model.clone()), ..self.version_now(&d.name, &d.description) };
         let after = Version { extra: [("draft".to_string(), json!(id))].into_iter().collect(), ..after };
         self.project.versions.push(after.clone());
         let deed = Deed::Merge { id: Some(after.id.clone()), draft: id.into(), choices: super::shared::to_list(choices), reviewed };
-        let done = self.replace(m.model, set, "merge", &format!("Merge {}", d.name), "", Aside { merged: Some((id.into(), d.revision)), versions: vec![after] })?;
+        let done = self.replace(m.model, set, "merge", &format!("Merge {}", d.name), "", Aside { merged: Some((id.into(), d.revision)), versions: vec![after], ..Default::default() })?;
         self.sent_as(deed);
         Ok(done)
     }
@@ -844,7 +1021,13 @@ fn read_only(message: &str) -> Error {
 
 /// An older model with the decisions of today. What they're about may be gone, which they can stand.
 fn with_decisions(old: &Model, now: &Model) -> Model {
-    Model { decisions: now.decisions.clone(), ..old.clone() }
+    let mut m = Model { decisions: now.decisions.clone(), ..old.clone() };
+    // a document can't stand that
+    let lost = |d: &&Arc<super::Document>| d.decisions.iter().any(|i| !now.decisions.contains_key(i));
+    for id in m.documents.values().filter(lost).map(|d| d.id.clone()).collect::<Vec<_>>() {
+        Arc::make_mut(m.documents.get_mut(&id).expect("just seen")).decisions.retain(|i| now.decisions.contains_key(i));
+    }
+    m
 }
 
 /// What a draft makes of a transaction: whatever it adds is there in the future, and what's there already stays what and

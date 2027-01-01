@@ -1,0 +1,46 @@
+// What's in stock.
+syntax = "proto3";
+
+package shop.stock.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "example.com/stock";
+
+// Tells how much there is of something, and keeps it for an order.
+service Stock {
+  // Reads one article.
+  rpc GetLevel(GetLevelRequest) returns (Level);
+  rpc Watch(WatchRequest) returns (stream Level) {
+    option deprecated = true;
+  }
+  rpc Reserve(stream Reservation) returns (Reserved) {}
+}
+
+message GetLevelRequest { string article = 1; }
+message WatchRequest { repeated string articles = 1; }
+
+/* How much there is.
+ * In all places together. */
+message Level {
+  reserved 4, 6 to 9;
+  reserved "place";
+  string article = 1; // As in the catalog
+  int32 count = 2 [deprecated = true];
+  Kind kind = 3;
+  map<string, int32> by_place = 5;
+  oneof more {
+    string note = 10;
+    Reservation last = 11;
+  }
+  google.protobuf.Timestamp changed = 12;
+  message Part { string name = 1; Level of = 2; }
+  repeated Part parts = 13;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_WHOLE = 1;
+  }
+}
+
+message Reservation { string order = 1; string article = 2; int32 count = 3; }
+message Reserved { bool done = 1; }

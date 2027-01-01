@@ -5,22 +5,38 @@
 
 mod ai_settings;
 mod assist;
+pub mod at_work;
 mod autoplay;
+pub mod beside;
+pub mod boards;
+pub mod boards_window;
 mod c4;
 mod canvas;
+pub mod channels;
 mod choose;
+pub mod code;
 mod connections;
+pub mod contracts;
 mod decisions;
+pub mod delivery;
+pub mod delivery_hooks;
+pub mod dashboards;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kubectl;
+pub mod runs;
 mod dependencies;
 mod diagrams;
 mod dialogs;
+pub mod digests;
 mod docs;
+pub mod documents;
 mod drafts;
 mod edges;
 mod everybody;
 pub mod film;
 mod environments;
 pub mod findings;
+pub mod following;
 mod filters;
 mod flow_index;
 mod flows;
@@ -34,19 +50,26 @@ mod knowledge;
 mod landscapes;
 mod lights;
 mod links;
+pub mod memory;
+mod memory_ask;
+mod memory_map;
 mod mend;
 pub mod motion;
+mod naming;
 mod navigator;
 mod objects;
 mod overview;
 pub mod ownership;
 mod pages;
+pub mod pages_from;
 mod playback;
 mod project_check;
 pub mod radar;
 mod relation;
 mod relations;
 mod review;
+pub mod reviews;
+pub mod rules;
 mod scores;
 mod search;
 mod shapes;
@@ -55,6 +78,7 @@ pub mod sharing;
 pub mod comments;
 mod table;
 mod tags;
+pub mod tasks;
 mod teams;
 mod technologies;
 mod templates;
@@ -62,7 +86,9 @@ pub mod timelapse;
 mod told;
 mod viewer;
 mod ways;
+pub mod webpage;
 mod worked;
+mod written;
 
 pub(crate) use c4::{speak, subtype_word};
 pub(crate) use relation::relation_word;
@@ -184,6 +210,8 @@ pub struct Panels {
     pub filters: filters::Filters,
     pub assist: Assist,
     pub sharing: sharing::Sharing,
+    pub boards: boards::Boards,
+    pub(crate) asks: ai_settings::Asks,
     pub comments: comments::Comments,
     pub links: share_links::Links,
     /// A place that's to be seen, once the diagram it's on is there.
@@ -194,6 +222,19 @@ pub struct Panels {
     pub drafts: DraftsPage,
     pub decisions: DecisionsPage,
     pub environments: Environments,
+    pub contracts: contracts::ContractsPage,
+    pub channels: channels::ChannelsPage,
+    pub documents: documents::DocumentsPage,
+    pub(crate) named_at: written::NamedAt,
+    /// The list of what can be named in the text that's typed.
+    pub naming: naming::Naming,
+    /// Files that somebody chose here since the app was started, so that they can be read again.
+    pub(crate) known_files: std::collections::HashSet<std::path::PathBuf>,
+    /// The document that the file is for that's being chosen, and the attached file that's being saved.
+    pub(crate) attach_to: Option<Id>,
+    pub(crate) saving: Option<Id>,
+    /// What was attached while a document is written, to be named in it.
+    pub(crate) attached_now: Vec<(Id, String, bool)>,
     pub telling: Telling,
     /// How many of a node or an instance there are to be, while that's typed or dragged, and the last frame that had the field.
     pub(crate) counting: Option<(Id, u32, u64)>,
@@ -227,6 +268,17 @@ pub struct Panels {
     pub radar: radar::RadarPage,
     pub ownership: ownership::OwnershipPage,
     pub findings: findings::FindingsPage,
+    pub delivery: delivery::DeliveryPage,
+    pub memory: memory::MemoryPage,
+    pub at_work: at_work::AtWork,
+    pub runs: runs::RunsPage,
+    /// Where `kubectl` is, for tests. Else it's looked for.
+    pub kubectl: Option<std::path::PathBuf>,
+    pub dashboards: dashboards::DashboardsPage,
+    pub reviewing: reviews::Reviewing,
+    pub tasks: tasks::TaskList,
+    pub rules: rules::RulesPage,
+    pub code: code::CodePage,
     pub lights: lights::Lights,
     /// The documentation that's being written.
     pub writing: Option<docs::Writing>,
@@ -238,6 +290,8 @@ pub struct Panels {
     pub(crate) paged: Option<u64>,
     /// The pictures of technologies, by their files.
     pub(crate) pictures: std::cell::RefCell<HashMap<Id, egui::TextureHandle>>,
+    /// Attached files that can't be shown as one, so that they aren't unpacked for each frame.
+    pub no_pictures: std::cell::RefCell<std::collections::HashSet<Id>>,
     /// How much tags and the like are used, for which model and which domain.
     pub(crate) uses: std::cell::RefCell<Option<Counted>>,
     /// What's dragged onto the canvas from a panel.
@@ -739,6 +793,9 @@ impl App {
         let a = view::absorb(s.model(), &d, &v.shown, &self.ed.scene);
         if !a.wishes.is_empty() {
             return Some("Lines between objects of the architecture model are connections, which only the user can make".into());
+        }
+        if self.only_proposals() && *s.showing() == crate::architecture::Showing::Current {
+            return Some("This landscape is only changed by proposals. The user can make one, and then this works on it".into());
         }
         if s.is_read_only() {
             return Some("A version is shown, which can only be looked at (read-only)".into());

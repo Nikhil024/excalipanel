@@ -62,7 +62,7 @@ impl Context {
 }
 
 /// A text of the user's in quotes, without what's private.
-fn quoted(s: &str) -> String {
+pub(super) fn quoted(s: &str) -> String {
     // in the preview nobody could look through what isn't seen
     let s: String = redacted(&cleaned(s)).chars().filter(|c| !matches!(c, '\u{200c}' | '\u{200d}')).collect();
     let short: String = s.chars().take(LONGEST).collect();
@@ -166,7 +166,7 @@ impl Writer<'_> {
     fn object(&mut self, o: &Object) {
         self.head(o);
         self.field("Caption", &o.caption);
-        self.field("Description", &o.description);
+        self.field("Description", &super::mentions::as_written(&o.description));
         self.list("Technologies", self.names(Kind::Technology, &o.technologies));
         self.list("Owned by", self.names(Kind::Team, &o.teams));
         self.list("Tags", self.names(Kind::Tag, &o.tags));
@@ -192,7 +192,7 @@ impl Writer<'_> {
         let status = if c.status == Status::Live { String::new() } else { format!(". Status: {}", status_name(c.status).to_lowercase()) };
         let kind = c.relation.map(|r| format!(". Kind: {}", r.name().to_lowercase())).unwrap_or_default();
         self.line(&format!("[{n}] {name}: {way}{via}{kind}{status}"));
-        self.field("Description", &c.description);
+        self.field("Description", &super::mentions::as_written(&c.description));
         self.list("Technologies", self.names(Kind::Technology, &c.technologies));
     }
 }
@@ -238,7 +238,7 @@ pub fn context(m: &Model, g: &Graph, about: &About, withheld: &BTreeSet<Id>) -> 
                 let whole = (d.scope == m.landscape.id).then(|| "the whole landscape".to_string());
                 let of = of.map(|o| if o.kind == ObjectKind::Root { format!("the domain {}", quoted(&m.name_of(Kind::Domain, &o.domain))) } else { w.name(Kind::Object, &o.id) });
                 w.line(&format!("{n}: a diagram that looks into {}", of.or(whole).unwrap_or_default()));
-                w.field("Description", &d.description);
+                w.field("Description", &super::mentions::as_written(&d.description));
                 let mut on: Vec<Id> = d.placements.values().map(|p| p.object.clone()).filter(|o| w.may_object(o)).collect();
                 on.sort_by_cached_key(|o| m.path_of(o));
                 on.truncate(MOST_AROUND);

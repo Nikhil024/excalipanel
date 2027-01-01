@@ -79,6 +79,9 @@ enum FoundKind {
     Decision,
     /// A place where things run.
     Environment,
+    Contract,
+    Channel,
+    Document,
 }
 
 /// Something that was found by its name.
@@ -111,6 +114,11 @@ fn hit(f: Found) -> (String, Hit) {
         Target::Step { flow, step } => (FoundKind::Step, step, Some(flow), None),
         Target::Decision(i) => (FoundKind::Decision, i, None, None),
         Target::Environment(i) => (FoundKind::Environment, i, None, None),
+        Target::Contract(i) => (FoundKind::Contract, i, None, None),
+        Target::Channel(i) => (FoundKind::Channel, i, None, None),
+        Target::Document(i) => (FoundKind::Document, i, None, None),
+        // these are beside the model, and have a search of their own
+        Target::Memory(_) => unreachable!("only the model is looked through"),
         Target::Draft { draft, diagram } => (FoundKind::Diagram, diagram, None, Some(draft)),
     };
     let key = format!("{rank}{order}\n{}\n{}\n{id}\n{}{}", plain_name(&f.hit.name), f.landscape, flow.as_deref().unwrap_or_default(), draft.as_deref().unwrap_or_default());

@@ -22,12 +22,15 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: appli
 | `DELETE /webhooks/{webhook}` | Gone, with its history |
 | `GET /webhook-events` | What was sent in the last 30 days, the last first |
 | `POST /webhooks/{webhook}/events/{event}/resend` | Once more, with the same id |
+| `POST /webhooks/{webhook}/test` | A test, at once. It gives whether that arrived, and what was answered. Once in 5 seconds, and in no list |
 | `GET /webhook-events/types` | What there can be events of |
 
 - `events` has to be said. There's none that somebody gets without choosing it
 - Without `landscapes` it's all of them, also those that come later
 - **Whoever gets events learns what's in these landscapes.** So only admins make webhooks, and a key for some landscapes can't
 - It belongs to the organization. If whoever made it leaves, it goes on, so look through the list then
+- `form` says who it's for: `signed` events for a program, or [messages for people](#slack-teams-and-discord)
+- **Send a test** is at each webhook on the page. For a program it's `{"type": "webhook.test", …}`, signed like all others
 
 ## What there are events of
 
@@ -38,9 +41,14 @@ curl -X POST -H "Authorization: Bearer $EXCALIPANEL_KEY" -H "Content-Type: appli
 | `diagram`, `diagram-group`, `flow` | Yes | Yes | Yes | *Provisional* |
 | `tag`, `tag-group` | Yes | Yes | Yes | *Provisional* |
 | `domain`, `technology`, `version` | Yes | Yes | Yes | Not in its list |
-| Comments | No | No | No | They're between people, and can be for some of them only |
+| `proposal` | Yes | Yes | Yes | Not in its list. `.changed` is told when how it stands with one is another: ready for review, approved, changes asked for, merged, closed. The model in it isn't in there, and one that only its maker sees isn't told of until it's shown |
+| `review` | Yes | | | Not in its list. What somebody said about a proposal, which stays as it was said |
+| `release` | Yes | Yes | Yes | Not in its list. [What was brought where](releases-and-reviews.md) |
+| `decision` | Yes | Yes | Yes | Not in its list. Nothing is told while it's a draft: `.created` is when it was decided |
+| `comment` | Yes | Yes | Yes | Not in its list. Where it is, and in `what` whether it was answered, changed, resolved or opened again. What people wrote is only in it with `texts` |
+| `task` | Yes | Yes | Yes | Not in its list. Whose it is and until when. It has the id of its comment. `what` is `done` once it is |
+| `violation` | Yes | | Yes | Not in its list. A [rule](code.md#rules) about the model is newly broken, or that isn't told any more. Then `what` says why: `kept`, `left` as somebody said why it may be so, or `unchecked` as the rule is gone or off. It's looked at within half a minute after a change. What was broken before anybody asked for it is no news |
 | Teams | No | No | No | They belong to the organization, and are in landscapes as copies |
-| Decisions, proposals | No | No | No | They can be drafts. Once a proposal is taken over, what it changed is told |
 | Landscapes themselves | No | No | No | Ask for the list |
 
 **Provisional** means that the names of these events are known, but not what's in them, when they're sent, how often, or in which order: the pages that say so
@@ -78,6 +86,47 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 - `by` is the id of the person or key that did it, so a program can leave out what it did itself. Names of people aren't in it, but for `author` of a new version
 - With a record of more than 64 KB, `tooLarge` is there instead of `record` and `before`. Ask for it with its `id`
 - What a new landscape comes with isn't told, and neither is anything that happens in a proposal
+
+## Slack, Teams and Discord
+
+With `form` as `slack`, `teams` or `discord` a webhook sends messages for people, in the form that these take, in place of our signed one. On the page it's **Who it's for**. Each says what happened, where, who did it, and has a link to the landscape.
+
+![A webhook for a channel](screenshots/925-a-webhook-for-a-channel.png)
+
+| | Where the address is from | What's sent |
+|---|---|---|
+| Slack | An app with *Incoming Webhooks* turned on: `https://hooks.slack.com/services/…` | `text` for where there's no room, and `blocks`: a header, a section, a line below |
+| Teams | A workflow *When a Teams webhook request is received*: `https://….logic.azure.com/…` or `https://….environment.api.powerplatform.com/…`. Connectors of before (`….webhook.office.com`) take the same | An Adaptive Card in a message |
+| Discord | *Integrations*, *Webhooks* in the settings of a channel: `https://discord.com/api/webhooks/…` | One embed |
+
+- **Only the addresses of these services are taken.** To try it out with a server of your own, whoever runs the server names it in `EXCALIPANEL_CHATS_ELSEWHERE`
+- **The address is a secret**, as whoever has it can write there. It's encrypted, and only the name of the server is ever shown. To change it, give it anew
+- All that was changed at once is one message, with up to 10 lines
+- **Nobody is called by what somebody wrote.** `@channel`, `<!here>`, `@everyone` and names are made harmless, links in texts are only text, and signs that turn a text around or that nobody sees are taken out. Discord is also told to call nobody
+- **Not more than one in a second**, one after the other. If a service answers 429, nothing is sent there for as long as it says in `Retry-After`, up to an hour, or else for a minute. That isn't counted as a try
+- What people wrote in comments, tasks and reviews, and what a proposal is about, is only in there if that's ticked (`texts`). What things are called is always there. What a proposal is about that only its maker sees is never told, and neither are comments in it
+- There's no signature, as nobody there would look at it. All else is as below: what's promised, when it's given up, and the history
+
+### What was compared with their descriptions
+
+**Nothing was ever sent to these services.** Their pages couldn't be opened from where this was made, and a search of them could be read. So this was held against what the search gave of each one's own pages on 2027-01-01, field by field:
+
+| | What they say | Here |
+|---|---|---|
+| Slack | A [header](https://docs.slack.dev/reference/block-kit/blocks/header-block/) has up to 150 letters, a [section](https://docs.slack.dev/reference/block-kit/blocks/section-block/) 1 to 3000, a [context](https://docs.slack.dev/reference/block-kit/blocks/context-block/) up to 10 parts. `text` is best with up to 4000. In it `&`, `<` and `>` are written as entities | The same |
+| | [One message in a second](https://docs.slack.dev/apis/web-api/rate-limits/), and 429 with `Retry-After` in seconds if it's too much. 404 if an address is gone, and [410](https://api.slack.com/changelog/2016-05-17-changes-to-errors-for-incoming-webhooks) if the channel is archived | It waits. With 410 it's turned off |
+| Discord | A [title](https://docs.discord.com/developers/resources/message) has up to 256 letters, a description 4096, a footer 2048, all together 6000. One that's longer is refused as a whole | The same, with the signs in front of others counted |
+| | Without `allowed_mentions` everybody can be called. `{"parse": []}` calls nobody | Always there |
+| | Without `wait=true` [it isn't said](https://docs.discord.com/developers/resources/webhook) that a message wasn't kept | It's put behind the address, next to what's there already, such as the `thread_id` that a forum needs |
+| Teams | `type` is `message`, with the card in `attachments` and `contentUrl` as null. [About 28 KB](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/connectors-using) in all | The same |
+| | Texts in a [`TextRun`](https://learn.microsoft.com/en-us/adaptive-cards/schema-explorer/text-run) aren't read as Markdown. It came with version 1.2 of cards | The card says 1.2, as more isn't needed |
+| | [Addresses of Power Automate at `logic.azure.com`](https://learn.microsoft.com/en-us/troubleshoot/power-platform/power-automate/flow-run-issues/triggers-troubleshoot) don't work any more since 2025-11-30. New ones are at `environment.api.powerplatform.com` and can be long. Azure Logic Apps still have the others | Both are taken, up to 2000 letters |
+
+Not found there, so only as far as it's known: whether webhooks of Slack take `unfurl_links`, how long a part of a context can be, and where workflows of clouds for governments are. Their addresses aren't taken.
+
+- **A workflow of Teams answers before it writes anything**, with 202. Whether a message is in the channel is in its run history, and not in ours. It also writes only [so many in five minutes](https://learn.microsoft.com/en-us/connectors/teams/), 25 by its table
+- A message that a service can't read (400, 413 or 422) isn't tried again, so those behind it don't wait for it. If nothing else gets through either for about 18 hours, the webhook is turned off like others
+- A text that's too long is cut, and ends with `…`
 
 ## Checking it
 
@@ -138,5 +187,5 @@ If a request is repeated with the same `Idempotency-Key`, the answer comes witho
 
 ## What was tried
 
-`cargo test -p excalipanel-service --test v1_hooks` has it all, with receivers on this computer. With `-- --ignored` the three examples take real events and check them with `standardwebhooks` 1.4.2 for
+`cargo test -p excalipanel-service --test v1_hooks` has it all, with receivers on this computer, and `--test world` what's for Slack, Teams and Discord. With `-- --ignored` the three examples take real events and check them with `standardwebhooks` 1.4.2 for
 Python, Node and Java. **Nothing was sent over the internet**, and no program of somebody else got any of it.

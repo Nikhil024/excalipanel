@@ -218,6 +218,7 @@ fn full_model() -> Model {
         status: Status::Future,
         caption: s("Sells"),
         description: s("# Shop"),
+        places: vec![code::Place { repository: s("repo"), branch: s("next"), path: s("services/shop/main.rs"), line: Some(12), extra: later() }],
         links: links(),
         tags: vec![s("t")],
         technologies: vec![s("rust")],
@@ -383,6 +384,27 @@ fn full_model() -> Model {
             notes: [("ring:shop".to_string(), findings::Note { team: id("team"), left: Some(findings::Left { reason: s("Fine"), author: s("Ann"), time: 1, extra: later() }), about: vec![s("shop")], extra: later() })].into(),
             extra: later(),
         },
+        code: code::CodeNotes {
+            repositories: [("repo".to_string(), code::Repository { name: s("shop"), url: s("https://github.com/example/shop"), branch: s("trunk"), extra: later() })].into(),
+            days: [("2026-12-29".to_string(), code::Day { found: 3, counted: 4, extra: later() })].into(),
+            passed: [("repo:tools".to_string(), code::Passed { reason: s("Only for tests"), author: s("Ann"), time: 1, extra: later() })].into(),
+            extra: later(),
+        },
+        rules: [(
+            "rule".to_string(),
+            rules::Rule {
+                name: s("Apps have an owner"),
+                why: s("Somebody has to be called"),
+                severity: findings::Severity::High,
+                off: true,
+                check: rules::Check::Known(rules::What::Has { of: rules::Which { kinds: vec![ObjectKind::App], teams: vec![s("team")], ..Default::default() }, needs: vec![rules::Need::Owner] }.into()),
+                except: [("shop".to_string(), rules::Except { reason: s("Fine"), author: s("Ann"), time: 1, extra: later() })].into(),
+                from: s("basics/owner"),
+                order: 1.0,
+                extra: later(),
+            },
+        )]
+        .into(),
         created: 1,
         updated: 2,
         extra: extra.clone(),
@@ -412,9 +434,24 @@ fn full_model() -> Model {
         description: s("Text"),
         color: s("#2f9e44"),
         order: 1.0,
+        ties: BTreeMap::from([
+            (s("shop/deployment/web"), runs::Tie { of: Some(s("shop")), extra: later(), ..Default::default() }), (s("shop/daemonset/agent"), runs::Tie { left: Some(s("It only watches")), extra: later(), ..Default::default() }),
+        ]),
         created: 1,
         updated: 2,
         extra: later(),
+    };
+    let contract = Contract {
+        id: s("con"), name: s("Orders API"), kind: ContractKind::Grpc, version: s("2.1"), description: s("Text"), text: s("message A {}"), file: s("api/orders.proto"), read: 3, url: s("https://example.com/orders"),
+        servers: vec![Address { url: s("https://api.example.com"), description: s("Live"), extra: later() }], providers: vec![s("shop")], consumers: vec![s("shop")], created: 1, updated: 2, extra: later(),
+    };
+    let channel = Channel {
+        id: s("cha"), name: s("Orders"), broker: Broker::Kafka, topic: s("orders.placed"), format: MessageFormat::Avro, schema: s("\"string\""), description: s("Text"), object: id("shop"),
+        producers: vec![s("shop")], consumers: vec![s("shop")], created: 1, updated: 2, extra: later(),
+    };
+    let document = Document {
+        id: s("doc"), title: s("How to deploy"), text: s("Text"), tags: vec![s("t")], objects: vec![s("shop")], diagrams: vec![s("dia")], decisions: vec![s("adr")],
+        attachments: [(s("picture"), Attachment { name: s("a.png"), size: 3, extra: later() })].into(), created: 1, updated: 2, extra: later(),
     };
     fn one<T>(id: &str, v: T) -> Shared<T> {
         BTreeMap::from([(id.into(), Arc::new(v))]).into()
@@ -433,6 +470,9 @@ fn full_model() -> Model {
         teams: one("team", team),
         decisions: one("adr", decision),
         environments: one("live", environment),
+        contracts: one("con", contract),
+        channels: one("cha", channel),
+        documents: one("doc", document),
         extra,
     }
 }
@@ -494,6 +534,25 @@ fn full_project() -> Project {
         versions: vec![version],
         drafts: vec![draft],
         journal: vec![entry],
+        releases: vec![delivery::Release {
+            id: s("r-1"), version: s("4.2.0"), objects: vec![delivery::Named { extra: later(), ..delivery::Named::of("shop", "Shop") }], environment: delivery::Named::of("live", "Live"), status: delivery::ReleaseStatus::TakenBack, time: 3, back: Some(4), notes: s("Went wrong"),
+            author: s("Ann"), source: delivery::ReportedBy::Github, commit: s("9f2c1e7"), committed: Some(2), url: s("https://example.com/4.2.0"), created: 3, updated: 4, extra: later(),
+        }],
+        memories: vec![memory::Memory {
+            id: s("m-1"), kind: memory::MemoryKind::Pitfall, title: s("It sleeps at night"), text: s("See [[Shop]]."), about: vec![memory::Seen { id: s("shop"), name: s("Shop"), print: s("01234567.89abcdef.01234567"), extra: later() }], author: s("Ann"), program: true,
+            created: 1, updated: 3, confirmed: 2, confirmed_by: s("Ben"), times: 1, replaced_by: Some(s("m-2")), session: Some(s("s-1")), extra: later(),
+        }],
+        looks: vec![runs::Look {
+            id: s("look"), environment: s("live"), cluster: s("home"), by: runs::SeenBy::Kubectl, time: 5, more: true, extra: later(), things: vec![runs::Thing {
+                kind: runs::ThingKind::Ingress, namespace: s("shop"), name: s("web"), images: vec![s("web:1.0")], wanted: Some(2), ready: Some(1), off: true, leads: vec![s("shop/service/web")], at: vec![s("shop.example.com")], extra: later(),
+            }],
+        }],
+        dashboards: vec![dashboards::Dashboard {
+            id: s("board"), name: s("At a glance"), in_links: true, order: 1.0, created: 1, updated: 2, extra: later(), tiles: vec![dashboards::Tile {
+                title: s("Objects"), x: 1, y: 2, w: 3, h: 2, unit: s("ms"), look: Some(1.0), bad: Some(2.0), extra: later(),
+                ..dashboards::Tile::new(s("tile"), dashboards::Source::Own { measure: dashboards::Measure::Objects, domain: Some(s("business")), environment: Some(s("live")), weeks: Some(4) }, dashboards::Show::Status)
+            }],
+        }],
         schedule: Some(Schedule { on: true, last: Some(s("2026-12-25")), extra: later(), ..Default::default() }),
         extra: later(),
     }
@@ -503,11 +562,11 @@ fn full_project() -> Project {
 fn every_field_is_in_the_schema_and_survives() {
     let p = full_project();
     let v = value(&p.to_file());
-    let c = Checker::of(2, true).run(&v);
+    let c = Checker::of(3, true).run(&v);
     assert!(c.errors.is_empty(), "{:#?}", c.errors);
 
     // the schema has nothing that isn't written, and all records can hold what's unknown
-    let schema = value(&text("docs/architecture/schema-2.json"));
+    let schema = value(&text("docs/architecture/schema-3.json"));
     let mut defs = schema["$defs"].as_object().unwrap().clone();
     defs.insert("project".into(), schema);
     for (name, def) in &defs {
@@ -522,6 +581,9 @@ fn every_field_is_in_the_schema_and_survives() {
     assert_eq!(p.versions, again.versions);
     assert_eq!(p.drafts, again.drafts);
     assert_eq!(p.journal, again.journal);
+    assert_eq!(p.releases, again.releases);
+    assert_eq!(p.memories, again.memories);
+    assert_eq!((&p.looks, &p.dashboards), (&again.looks, &again.dashboards));
     assert_eq!(p.extra, again.extra, "without `type` and `schema`");
     assert_eq!(v, value(&again.to_file()));
 }
@@ -547,7 +609,7 @@ fn defaults_are_left_out() {
 fn newer_schemas_are_refused() {
     let mut v = value(&two_views());
     v["schema"] = json!(SCHEMA + 1);
-    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(3));
+    assert_eq!(Project::parse(&v.to_string()).unwrap_err(), ReadError::Newer(4));
     // also if nothing else in it makes sense to this version
     let odd = r#"{"schema": 7, "model": [], "type": "excalipanel"}"#;
     assert_eq!(Project::parse(odd).unwrap_err(), ReadError::Newer(7));
@@ -578,6 +640,30 @@ fn only_what_is_new_makes_a_file_of_the_next_schema() {
     assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).key = Some(KeyPlace::default())), 2);
     assert_eq!(written(|m| Arc::make_mut(m.diagrams.get_mut("business").unwrap()).level = Level::Landscape), 2);
     assert_eq!(written(|m| drop(m.environments.insert(s("live"), Arc::new(Environment { id: s("live"), name: s("Live"), ..Default::default() })))), 2);
+    // and the third for what's written next to the objects
+    assert_eq!(written(|m| drop(m.contracts.insert(s("c"), Arc::new(Contract { id: s("c"), name: s("C"), ..Default::default() })))), 3);
+    assert_eq!(written(|m| drop(m.channels.insert(s("c"), Arc::new(Channel { id: s("c"), name: s("C"), ..Default::default() })))), 3);
+    assert_eq!(written(|m| drop(m.documents.insert(s("c"), Arc::new(Document { id: s("c"), title: s("C"), ..Default::default() })))), 3);
+    // releases came later than that
+    let mut p = Project::parse(&two_views()).unwrap();
+    p.releases.push(delivery::Release { id: s("r"), environment: delivery::Named::of("live", ""), ..Default::default() });
+    let v = value(&p.to_file());
+    agrees(&v, true);
+    assert_eq!(v["schema"], json!(3));
+    // and so did memories
+    let mut p = Project::parse(&two_views()).unwrap();
+    p.memories.push(memory::Memory { id: s("m"), title: s("M"), ..Default::default() });
+    let v = value(&p.to_file());
+    agrees(&v, true);
+    assert_eq!(v["schema"], json!(3));
+    // and what runs and dashboards later than these
+    for what in ["looks", "dashboards"] {
+        let mut v = value(&two_views());
+        v[what] = if what == "looks" { json!([{ "id": "l", "environment": "live", "cluster": "home", "time": 1, "things": [] }]) } else { json!([{ "id": "d", "name": "D" }]) };
+        let v = value(&Project::parse(&v.to_string()).unwrap().to_file());
+        agrees(&v, true);
+        assert_eq!((v["schema"].as_u64(), v[what].as_array().map(Vec::len)), (Some(3), Some(1)));
+    }
     // what's only in a version or a proposal counts too
     let mut p = Project::parse(&two_views()).unwrap();
     let mut m = p.model.clone();
@@ -659,7 +745,7 @@ fn invalid_projects_say_what_to_expect() {
 #[test]
 fn any_record_can_be_taken_and_put_back() {
     let full = full_model();
-    let ids = ["land", "d", "shop", "c", "dia", "dg", "f", "tg", "t", "rust", "team", "adr", "live"];
+    let ids = ["land", "d", "shop", "c", "dia", "dg", "f", "tg", "t", "rust", "team", "adr", "live", "con", "cha", "doc"];
     assert_eq!(ids.len(), Kind::ALL.len());
     let mut m = Model::default();
     for (kind, id) in Kind::ALL.iter().zip(ids) {
@@ -702,4 +788,30 @@ fn commands_are_as_documented() {
     let e: Error = serde_json::from_value(refused.clone()).unwrap();
     assert_eq!(e.code, Code::MissingReference);
     assert_eq!(json!(e), refused);
+}
+
+/// What the program is built of is also there when the image is built, as that only gets what `.dockerignore` lets in.
+#[test]
+fn the_image_gets_all_that_is_built_in() {
+    let root = path("").canonicalize().unwrap();
+    let lines = std::fs::read_to_string(root.join(".dockerignore")).unwrap();
+    let (allowed, not): (Vec<&str>, Vec<&str>) = lines.lines().filter(|l| !l.is_empty() && !l.starts_with('#') && *l != "*").partition(|l| l.starts_with('!'));
+    let mut next = vec![root.join("src"), root.join("service/src"), root.join("cli/src")];
+    let mut found = 0;
+    while let Some(p) = next.pop() {
+        if p.is_dir() {
+            next.extend(std::fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&p) else { continue };
+        for part in text.split("include_").skip(1).filter_map(|r| r.strip_prefix("str!(\"").or(r.strip_prefix("bytes!(\""))) {
+            let file = p.parent().unwrap().join(part.split('"').next().unwrap());
+            let Ok(file) = file.canonicalize() else { continue };
+            let file = file.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+            let under = |a: &&str| file == *a || file.starts_with(&format!("{a}/"));
+            assert!(allowed.iter().any(|a| under(&&a[1..])) && !not.iter().any(under), "{file} doesn't get into the image");
+            found += 1;
+        }
+    }
+    assert!(found > 20, "{found}");
 }

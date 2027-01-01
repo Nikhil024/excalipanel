@@ -7,13 +7,20 @@ pub mod asked;
 pub mod assistants;
 pub mod audit;
 pub mod backups;
+pub mod boards;
+pub mod broken;
 pub mod browser;
+pub mod chat;
 pub mod comments;
 pub mod config;
 pub mod copies;
 pub mod crypt;
+pub mod dashboards;
+pub mod delivery;
+pub mod digests;
 pub mod doors;
 pub mod error;
+pub mod following;
 pub mod hooks;
 pub mod hub;
 pub mod identity;
@@ -24,6 +31,7 @@ pub mod keys;
 pub mod library;
 pub mod mail;
 pub mod mcp;
+pub mod memories;
 pub mod moving;
 pub mod links;
 pub mod logs;
@@ -38,16 +46,23 @@ pub mod recap;
 pub mod record;
 pub mod releases;
 pub mod request;
+pub mod reviews;
+pub mod running;
 pub mod saml;
+pub mod secrets;
 pub mod shown;
+mod shown_written;
 pub mod sql;
 pub mod sso;
 pub mod store;
 pub mod stream;
 pub mod suggest;
+pub mod team_access;
 pub mod teams;
 pub mod v1;
 pub mod viewer;
+pub mod webpage;
+pub mod work;
 
 pub use error::{Error, Result};
 
@@ -60,6 +75,9 @@ pub struct Service {
     pub config: config::Config,
     pub store: Arc<store::Store>,
     pub hub: hub::Hub,
+    /// The boards that somebody has open, and what links to some show.
+    pub boards: boards::Hub,
+    pub board_gate: Arc<links::Gate>,
     pub identity: identity::Identity,
     pub accounts: accounts::Accounts,
     pub meters: keys::Meters,
@@ -149,7 +167,7 @@ impl Service {
         let hub = hub::Hub::new(store.clone(), clock.clone());
         let identity = identity::Identity::new(&config);
         let accounts = accounts::Accounts::new(config.accounts);
-        let s = Service { hub, store, identity, accounts, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
+        let s = Service { boards: Default::default(), board_gate: Default::default(), hub, store, identity, accounts, clock, config, _in_use, meters: Default::default(), asked: Default::default(), flows: Default::default(), audited: Default::default(), watch: Default::default(), hosts: Default::default(), countries: Default::default() };
         s.has_key_since(s.now(), why);
         if begins && !s.store.is_locked() {
             s.begin()?;
@@ -163,8 +181,11 @@ impl Service {
         self.store.db().execute("DELETE FROM due WHERE done = 0", [])?;
         v1::jobs::after_restart(&self.store, self.now())?;
         self.note_version()?;
+        // what's told of a change is written where the settings aren't known
+        self.store.db().execute("INSERT INTO about (key, value) VALUES ('address', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [&self.config.address])?;
         self.look_at_plans()?;
         recap::begins(&self.store.db(), self.now())?;
+        reviews::begins(&self.store)?;
         if let Err(e) = self.look_at_doors() {
             eprintln!("{e}");
         }

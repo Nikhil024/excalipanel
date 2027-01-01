@@ -191,6 +191,13 @@ fn texts(description: &str, url: &str) -> Result<(String, String)> {
     Ok((description.into(), url.into()))
 }
 
+/// What the organization of a landscape decided about technologies, by their names.
+pub(crate) fn verdicts(db: &Connection, landscape: &str) -> Result<excalidraw_rs::architecture::radar::Verdicts> {
+    let q = "SELECT t.name, t.verdict FROM technologies t JOIN landscapes l ON l.organization = t.organization WHERE l.id = ? AND t.verdict IS NOT NULL";
+    let all = db.prepare_cached(q)?.query_map([landscape], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(all.into_iter().filter_map(|(n, v)| Some((excalidraw_rs::architecture::plain_name(&n), serde_json::from_str(&v).ok()?))).collect())
+}
+
 impl Service {
     /// What an organization says about AI on a landscape. The app asks for this each time before it uses AI there. If it gets no
     /// answer, that's a no.

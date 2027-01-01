@@ -17,6 +17,8 @@ public enum Rule {
     MANY_IN_ALL("many-in-all"),
     ALONE("alone"),
     ALMOST_THE_SAME("almost-the-same"),
+    NOBODY_CONSUMES("nobody-consumes"),
+    NOBODY_PRODUCES("nobody-produces"),
     /** Something that this version of the client doesn't know yet. It can't be sent. */
     @JsonEnumDefaultValue
     UNKNOWN_TO_CLIENT("unknown-to-client");

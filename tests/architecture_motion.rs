@@ -818,6 +818,186 @@ fn dependencies_are_coloured_by_distance() {
     assert!(d.placements.keys().all(|p| alpha(&h, p) == 1.0));
 }
 
+/// A placement on the diagram in front by the name of its object. There are instances of the same name elsewhere.
+fn here(h: &H, name: &str) -> Id {
+    let m = model(h);
+    h.state().diagram().unwrap().placements.values().find(|p| m.objects[&p.object].name == name).unwrap_or_else(|| panic!("{name} isn't here")).id.clone()
+}
+
+/// The largest diagram of the example to explore.
+fn inside_the_store(name: &str) -> H {
+    let mut h = begin(Amount::Full);
+    open(&mut h, name, &TEMPLATES.iter().find(|t| t.key == "explore").unwrap().instantiate());
+    wait(&mut h, 1.0);
+    let on = model(&h).diagrams.values().find(|d| d.name == "Inside the store").unwrap().id.clone();
+    h.state_mut().show_diagram(&on);
+    h
+}
+
+/// A click while a drawing is only looked at lights up what goes through it.
+#[test]
+fn a_click_lights_up_what_goes_through() {
+    let mut h = inside_the_store("motion-through");
+    wait(&mut h, 1.0);
+    let middle = |h: &H, id: &str| {
+        let e = h.state().ed.get(id).unwrap().clone();
+        h.state().canvas.to_screen([e.x + e.width / 2.0, e.y + e.height / 2.0])
+    };
+    let on_line = |h: &H, id: &str, u: f64| {
+        let path = excalidraw_rs::architecture_ui::motion::Path::of(h.state().ed.get(id).unwrap());
+        h.state().canvas.to_screen(path.point(path.length() * u))
+    };
+    let click = |h: &mut H, p: Pos2| {
+        support::click(h, p);
+        h.step();
+    };
+    let shown = |h: &H| h.state().through_shown().map(|(p, t)| (p.clone(), t.clone()));
+
+    // while it can be changed a click selects, and nothing else
+    let storefront = here(&h, "Storefront");
+    let at = middle(&h, &storefront);
+    click(&mut h, at);
+    assert_eq!(shown(&h), None);
+    h.state_mut().toggle_view();
+    wait(&mut h, 0.6);
+    let before = (file(&h), state(&h));
+    let view = h.state().canvas.view();
+
+    let at = middle(&h, &storefront);
+    click(&mut h, at);
+    let (part, t) = shown(&h).unwrap();
+    assert_eq!(part, storefront);
+    let [customer, orders] = ["Customer", "Order service"].map(|n| here(&h, n));
+    assert_eq!((t.placements[&storefront], t.placements[&customer], t.placements[&orders]), (0, -1, 1));
+    let d = h.state().diagram().unwrap();
+    let whole = excalidraw_rs::architecture::through::through(&model(&h), &d, &storefront, excalidraw_rs::architecture::through::Far::All);
+    assert_eq!(t, whole);
+    // it runs along what comes to it, and then on
+    let r = diagram_area(&h);
+    let mut strip = Strip::new("820-what-goes-through-it", r, 620);
+    let mut turns = vec![];
+    for i in 0..frames(6.0) {
+        if let Some((n, _)) = h.state().through_runs().filter(|(n, _)| turns.last() != Some(n)) {
+            turns.push(n);
+        }
+        if [frames(0.12), frames(0.72), frames(1.4), frames(2.1)].contains(&i) {
+            let label = format!("{:.1} s", i as f64 * DT);
+            strip.take(&mut h, &label);
+        }
+        h.step();
+    }
+    strip.save();
+    let all = t.turns();
+    assert!(all.len() > 2 && turns.starts_with(&all), "{turns:?} isn't {all:?}");
+    assert_eq!(turns.get(all.len()), all.first(), "and starts anew");
+    for p in d.placements.keys() {
+        assert_eq!(alpha(&h, p) == 1.0, t.placements.contains_key(p), "the rest steps back");
+    }
+    assert!(!rests(&h));
+    away(&mut h);
+    shot(&mut h, "821-all-the-way");
+
+    // only what's next to it
+    push(&mut h, "What's next to it");
+    wait(&mut h, 0.8);
+    let (_, near) = shown(&h).unwrap();
+    assert!(near.edges.values().all(|e| e.step.abs() == 1) && near.edges.len() < t.edges.len());
+    shot(&mut h, "822-whats-next-to-it");
+
+    // a line, and what was chosen before stays so
+    let places = line(&h, "Places orders");
+    let at = on_line(&h, &places, 0.15);
+    click(&mut h, at);
+    let (part, l) = shown(&h).unwrap();
+    assert_eq!((part, l.edges[&places].step), (places.clone(), 0));
+    assert!(l.edges.values().all(|e| e.step.abs() <= 1));
+    push(&mut h, "All the way");
+    wait(&mut h, 1.7);
+    shot(&mut h, "823-through-a-line");
+    h.state_mut().prefs.dark = true;
+    wait(&mut h, 0.4);
+    shot(&mut h, "824-through-a-line-in-the-dark");
+    h.state_mut().prefs.dark = false;
+
+    // moving the canvas isn't a click, and a click beside everything ends it
+    let was = shown(&h);
+    drag(&mut h, at, at + egui::vec2(60.0, 30.0));
+    wait(&mut h, 0.2);
+    assert_eq!(shown(&h), was);
+    h.state_mut().canvas.set_view(view);
+    wait(&mut h, 1.0);
+    let empty = Pos2::new(r.left() + 20.0, r.bottom() - 120.0);
+    click(&mut h, empty);
+    assert_eq!(shown(&h), None);
+    wait(&mut h, 0.6);
+    assert!(d.placements.keys().all(|p| alpha(&h, p) == 1.0));
+
+    // a flow that tells of it can be played from there
+    let at = middle(&h, &orders);
+    wait(&mut h, 0.6);
+    click(&mut h, at);
+    wait(&mut h, 0.3);
+    push(&mut h, "Play Buy something");
+    assert!(h.state().is_playing() && shown(&h).is_none());
+    h.state_mut().stop_flow(true);
+    wait(&mut h, 0.6);
+
+    // Escape ends it, and nothing of all that changed the project
+    click(&mut h, at);
+    assert!(shown(&h).is_some());
+    press(&mut h, Key::Escape);
+    assert_eq!(shown(&h), None);
+    wait(&mut h, 0.6);
+    assert_eq!((file(&h), state(&h)), before);
+
+    // with little or no motion it's lit at once and rests
+    for amount in [Amount::Little, Amount::None] {
+        h.state_mut().prefs.motion = Some(amount);
+        wait(&mut h, 0.6);
+        click(&mut h, at);
+        away(&mut h);
+        wait(&mut h, 1.0);
+        assert_eq!(shown(&h).unwrap().0, orders);
+        assert_eq!(h.state().architecture.motion.drifted, 0);
+        assert!(rests(&h), "{amount:?} {:?}", next_frame(&h));
+        press(&mut h, Key::Escape);
+    }
+    // it ends once something can be changed again
+    click(&mut h, at);
+    assert!(shown(&h).is_some());
+    h.state_mut().toggle_view();
+    h.run_steps(2);
+    assert_eq!(shown(&h), None);
+}
+
+/// The same as a picture that moves, for the docs.
+#[test]
+fn a_light_runs_along_it() {
+    if !wants_shots() {
+        return;
+    }
+    let mut h = inside_the_store("motion-light");
+    h.state_mut().toggle_view();
+    wait(&mut h, 1.0);
+    let part = here(&h, "Storefront");
+    let e = h.state().ed.get(&part).unwrap().clone();
+    let at = h.state().canvas.to_screen([e.x + e.width / 2.0, e.y + e.height / 2.0]);
+    let r = diagram_area(&h);
+    let turns = {
+        let (m, d) = (model(&h), h.state().diagram().unwrap());
+        excalidraw_rs::architecture::through::through(&m, &d, &part, Default::default()).turns().len()
+    };
+    let long = 0.8 + turns as f64 * excalidraw_rs::architecture_ui::motion::HOP + 0.6;
+    let mut clicked = false;
+    film(&mut h, "825-a-light-runs-along-it", r, 760, long, |h, t| {
+        if t > 0.35 && !clicked {
+            clicked = true;
+            support::click(h, at);
+        }
+    });
+    assert!(h.state().through_shown().is_some());
+}
+
 /// How long a frame takes with 1,000 objects on a diagram, with and without motion.
 #[test]
 fn a_thousand_objects_stay_quick() {

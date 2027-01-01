@@ -28,7 +28,7 @@ pub struct DraftsPage {
 #[derive(Clone, Debug)]
 pub enum DraftDialog {
     /// A new one, or the name and description of one that's there.
-    Name { id: Option<Id>, name: String, description: String, fresh: bool },
+    Name { id: Option<Id>, name: String, description: String, fresh: bool, private: bool },
     Delete { id: Id },
     Merge(Merging),
 }
@@ -59,7 +59,7 @@ impl App {
             return self.tell_no_right();
         }
         self.settle();
-        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Draft(DraftDialog::Name { id: None, name: String::new(), description: String::new(), fresh: true })));
+        self.dialog = Some(Dialog::Architecture(ArchitectureDialog::Draft(DraftDialog::Name { id: None, name: String::new(), description: String::new(), fresh: true, private: false })));
     }
 
     pub fn show_draft_page(&mut self, id: &str) {
@@ -134,6 +134,7 @@ impl App {
             });
         });
         ui.add_space(4.0);
+        self.rules_line(ui);
         self.split(ui, Self::drafts_list, Self::about_draft);
     }
 
@@ -183,7 +184,13 @@ impl App {
                 cell(ui.painter(), line(3.0, 22.0), &visual(&d.name), v.text_color(), 13.5);
                 let changes = if n == 1 { t("arch.one_change", "1 change").to_string() } else { fill("arch.n_changes", "{n} changes", &[("n", &n.to_string())]) };
                 let people = if d.contributors.is_empty() { who(&d.author) } else { d.contributors.join(", ") };
-                cell(ui.painter(), line(21.0, 39.0), &visual(&format!("{changes} · {people} · {}", when(d.updated))), v.weak_text_color(), 11.5);
+                let mut at = line(21.0, 39.0);
+                if let Some(s) = self.standing(&d.id).filter(|s| s.state.is_open()) {
+                    let word = if s.private { t("arch.only_you_see_it", "Only you see it") } else { super::reviews::state_word(s.state) };
+                    let ink = super::knowledge::shade(super::reviews::state_color(s.state), v.dark_mode);
+                    at = at.with_min_x(at.left() + cell(ui.painter(), at, word, ink, 11.5) + 6.0);
+                }
+                cell(ui.painter(), at, &visual(&format!("{changes} · {people} · {}", when(d.updated))), v.weak_text_color(), 11.5);
                 if resp.clicked() {
                     now = Some(d.id.clone());
                 }
@@ -220,14 +227,17 @@ impl App {
             return;
         };
         ui.horizontal(|ui| {
-            ui.label(RichText::new(status_text(d.status)).strong());
+            match self.standing(&d.id).map(|s| s.state) {
+                Some(s) => super::reviews::state_pill(ui, s),
+                None => drop(ui.label(RichText::new(status_text(d.status)).strong())),
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let b = icon_button(ui, icons::MORE, t("arch.more", "More"), false, true, 26.0, "");
                 egui::Popup::menu(&b).show(|ui| {
                     ui.set_width(190.0);
                     let ask = |d: DraftDialog| Some(Dialog::Architecture(ArchitectureDialog::Draft(d)));
                     if item(ui, t("arch.name_and_description", "Name and description…"), "") {
-                        self.dialog = ask(DraftDialog::Name { id: Some(d.id.clone()), name: d.name.clone(), description: d.description.clone(), fresh: true });
+                        self.dialog = ask(DraftDialog::Name { id: Some(d.id.clone()), name: d.name.clone(), description: d.description.clone(), fresh: true, private: false });
                     }
                     if danger_item(ui, t("arch.delete_proposal", "Delete proposal…")) {
                         self.dialog = ask(DraftDialog::Delete { id: d.id.clone() });
@@ -250,7 +260,7 @@ impl App {
         if !d.contributors.is_empty() {
             ui.label(RichText::new(visual(&fill("arch.contributors", "Contributors: {names}", &[("names", &d.contributors.join(", "))]))).size(12.0).weak());
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if first_button(ui, t("arch.open", "Open"), vec2(76.0, 26.0)).clicked() {
                 self.open_draft(&d.id);
             }
@@ -258,8 +268,13 @@ impl App {
             if !self.may("change") {
                 // it can only be looked at
             } else if d.status == DraftStatus::InProgress {
-                if ui.add(big(t("arch.merge", "Merge…"))).clicked() {
+                let held = self.merge_held(&d.id);
+                let b = ui.add_enabled(held.is_none(), big(t("arch.merge", "Merge…")));
+                if b.on_disabled_hover_text(visual(held.as_deref().unwrap_or_default())).clicked() {
                     self.ask_merge(&d.id);
+                }
+                if held.is_some() && self.may("manage") && ui.add(big(t("arch.merge_anyway_button", "Merge anyway…"))).clicked() {
+                    self.ask_around(Some(d.id.clone()));
                 }
                 if ui.add(big(t("arch.archive", "Archive"))).clicked() {
                     self.archive(&d.id, true);
@@ -268,6 +283,8 @@ impl App {
                 self.archive(&d.id, false);
             }
         });
+        self.review_part(ui, &d);
+        self.follow_part(ui, "proposal", &d.id);
         let l = self.changes_of(&d);
         head(ui, &fill("arch.what_it_changes", "What it changes ({n})", &[("n", &l.len().to_string())]));
         if l.len() > 8 {
@@ -276,7 +293,8 @@ impl App {
         let wanted = plain_name(&self.architecture.drafts.find);
         let some: Vec<Difference> = l.iter().filter(|x| plain_name(&format!("{} {}", x.name, how_word(x.how))).contains(&wanted)).cloned().collect();
         let id = d.id.clone();
-        self.difference_list(ui, &some, Some(&move |a: &mut App, x: &Difference| a.go_to_difference(&id, x)));
+        let at = self.comments_at(&d.id);
+        self.difference_list_with(ui, &some, Some(&move |a: &mut App, x: &Difference| a.go_to_difference(&id, x)), &at);
         // decisions tell what it's for
         let about: Vec<(Id, String)> = self.session().map(|s| s.model().decisions.values().filter(|x| x.drafts.contains(&d.id)).map(|x| (x.id.clone(), format!("{}. {}", x.number, x.title))).collect()).unwrap_or_default();
         if !about.is_empty() {
@@ -320,6 +338,7 @@ impl App {
             Kind::Team => self.turn_to(Page::Teams),
             Kind::Environment => self.show_environments(Some(&d.id)),
             Kind::Decision => self.show_decision(&d.id),
+            Kind::Contract | Kind::Channel | Kind::Document => self.show_written(d.kind, &d.id),
             Kind::DiagramGroup | Kind::Domain | Kind::Landscape => self.turn_to(Page::Diagrams),
         }
     }
@@ -330,7 +349,7 @@ impl App {
     pub(super) fn draft_dialog(&mut self, ui: &mut Ui, d: &mut DraftDialog) -> bool {
         let mut keep = true;
         match d {
-            DraftDialog::Name { id, name, description, fresh } => {
+            DraftDialog::Name { id, name, description, fresh, private } => {
                 ui.set_width(400.0);
                 ui.heading(if id.is_some() { t("arch.name_and_description_title", "Name and description") } else { t("arch.new_proposal_title", "New proposal") });
                 if id.is_none() {
@@ -340,6 +359,9 @@ impl App {
                 ui.label(RichText::new(t("arch.description", "Description")).size(12.0));
                 let e = ui.add(egui::TextEdit::multiline(description).desired_rows(3).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 5)));
                 e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, t("arch.description", "Description")));
+                if id.is_none() && self.there().is_some() {
+                    ui.checkbox(private, t("arch.private_proposal", "Only I see it for now")).on_hover_text(t("arch.private_proposal_about", "Until you show it to others, or say that it's ready for review"));
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let word = if id.is_some() { t("buttons.save", "Save") } else { t("arch.start_it", "Start") };
@@ -349,7 +371,7 @@ impl App {
                         match id {
                             Some(i) => drop(self.session_mut().map(|s| s.describe_draft(i, &n, &about))),
                             None => {
-                                if let Some(i) = self.session_mut().map(|s| s.new_draft(&n, &about)) {
+                                if let Some(i) = self.session_mut().map(|s| if *private { s.new_private_draft(&n, &about) } else { s.new_draft(&n, &about) }) {
                                     self.architecture.drafts.chosen = Some(i.clone());
                                     self.open_draft(&i);
                                 }

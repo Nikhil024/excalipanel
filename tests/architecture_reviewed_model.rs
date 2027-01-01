@@ -88,6 +88,9 @@ fn shop() -> Session {
         put("diagram", json!({ "id": "where", "name": "Where", "level": "deployment", "scope": "shop", "environment": "live" })),
         put("diagram", json!({ "id": "test", "name": "Test", "level": "deployment", "scope": r, "environment": "staging" })),
         put("decision", json!({ "id": "adr", "number": 1, "title": "Take PostgreSQL", "objects": ["db"], "diagrams": ["apps"] })),
+        put("contract", json!({ "id": "con", "name": "Orders API", "kind": "openapi", "version": "1", "text": "openapi: 3.0.0\npaths:\n  /orders:\n    get: {responses: {'200': {description: All}}}\n", "providers": ["api"], "consumers": ["site", "desk"], "servers": [{ "url": "https://api.example.com", "description": "Live" }] })),
+        put("channel", json!({ "id": "chan", "name": "Orders placed", "broker": "kafka", "topic": "orders", "format": "json-schema", "schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}", "object": "db", "producers": ["api"], "consumers": ["desk"] })),
+        put("document", json!({ "id": "doc", "title": "How orders work", "text": "The [API](record:object/api) keeps them, see [why](record:decision/adr) and [what](record:contract/con).", "tags": ["tag1"], "objects": ["api", "db"], "diagrams": ["apps"], "decisions": ["adr"], "attachments": { "file1": { "name": "a.txt", "size": 5 } } })),
         patch(Kind::Landscape, &land, json!({ "checks": { "limits": { "single-point": 3 }, "notes": { "alone:tax": { "team": "t1", "about": ["tax"], "left": { "reason": "So be it", "time": 5 } } } } })),
     ];
     s.run("Prepare", None, all).unwrap();
@@ -101,6 +104,12 @@ fn shop() -> Session {
 }
 
 const NAMES: [&str; 12] = ["", " ", "A", "Shop", "shop ", "API", "Ünïcode \u{1F980} name", "\u{5d0}\u{5d1}\u{5d2} \u{202e}x", "a:b\"c\" (d) %{e}", "Live", "Orders database", "x 2"];
+
+/// Texts of contracts, some of which can't be read.
+const SOURCES: [&str; 6] = [
+    "", "openapi: 3.0.0\npaths:\n  /a:\n    get: {parameters: [{name: q, in: query, schema: {$ref: '#/components/schemas/A'}}]}\ncomponents: {schemas: {A: {allOf: [{$ref: '#/components/schemas/A'}]}}}\n",
+    "syntax = \"proto3\"; message A { A a = 1; } service S { rpc Go (A) returns (A); }", "type Query { a(b: B): [A!]! } type A { a: A } input B { b: B }", "{\"tools\":[{\"name\":\"x\",\"inputSchema\":{\"type\":\"object\"}}]}", "{ [ \" \u{202e}",
+];
 
 /// Things that somebody could do, by what the app itself has for it. With `sure`, the model must take them.
 fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<Command>)> {
@@ -123,7 +132,7 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
     let planned = |p: Plan| p.blocked.is_empty().then_some(p.commands);
     let kinds = ["actor", "system", "app", "store", "component", "code", "group", "node", "infrastructure", "instance"];
     let subtypes = Subtype::ALL;
-    Some(match d.roll(40) {
+    Some(match d.roll(57) {
         0 => ("environment", false, vec![put("environment", json!({ "id": id, "name": format!("{name}{}", n % 5), "order": (n % 7) as f64 - 3.0, "color": "#2f9e44" }))]),
         1 | 2 => {
             let (p, e) = place(d)?;
@@ -197,7 +206,70 @@ fn deed(m: &Model, d: &mut Dice, mark: &str) -> Option<(&'static str, bool, Vec<
         36 => ("key", true, vec![patch(Kind::Diagram, &d.any(&m.diagrams)?.id, json!({ "key": ([json!(null), json!({ "x": n, "y": -5 })][n % 2].clone()) }))]),
         37 => ("goes", false, vec![delete([Kind::Technology, Kind::Team, Kind::TagGroup, Kind::DiagramGroup, Kind::Flow, Kind::Domain][n % 6], match n % 6 { 0 => &d.any(&m.technologies)?.id, 1 => &d.any(&m.teams)?.id, 2 => &d.any(&m.tag_groups)?.id, 3 => &d.any(&m.diagram_groups)?.id, 4 => &d.any(&m.flows)?.id, _ => &d.any(&m.domains)?.id })]),
         38 => ("belongs", false, vec![patch(Kind::Object, &object(d)?.id, json!({ "teams": [d.any(&m.teams)?.id], "technologies": [d.any(&m.technologies)?.id], "external": n.is_multiple_of(2) }))]),
-        _ => ("anything", false, vec![anything(m, d, mark)?]),
+        40 => ("contract", true, vec![put("contract", json!({ "id": id, "name": format!("{name}c"), "kind": ContractKind::ALL[n % 5], "text": SOURCES[n % SOURCES.len()], "providers": [object(d)?.id] }))]),
+        41 => ("channel", true, vec![put("channel", json!({ "id": id, "name": format!("{name}c"), "broker": Broker::ALL[n % Broker::ALL.len()], "topic": name, "producers": [object(d)?.id], "consumers": [object(d)?.id] }))]),
+        42 => {
+            let o = object(d)?;
+            ("document", true, vec![put("document", json!({ "id": id, "title": format!("{name}d"), "text": format!("{name} {} and {}", mentions::written(&o.name, Kind::Object, &o.id), mentions::written("it", Kind::Diagram, &d.any(&m.diagrams)?.id)), "objects": [o.id], "diagrams": [d.any(&m.diagrams)?.id] }))])
+        }
+        43 | 44 => {
+            let (c, a, b) = (d.any(&m.contracts)?, object(d)?.id.clone(), object(d)?.id.clone());
+            let v = [json!({ "text": SOURCES[n / 7 % SOURCES.len()] }), json!({ "consumers": if a == b { vec![a.clone()] } else { vec![a.clone(), b] } }), json!({ "providers": [], "version": name }), json!({ "description": mentions::written(name, Kind::Object, &a) })][n % 4].clone();
+            ("contract is", true, vec![patch(Kind::Contract, &c.id, v)])
+        }
+        45 | 46 => {
+            let (c, a) = (d.any(&m.channels)?, object(d)?.id.clone());
+            let v = [json!({ "object": a }), json!({ "object": null }), json!({ "producers": [a] }), json!({ "consumers": [] }), json!({ "topic": name, "broker": "nats" })][n % 5].clone();
+            ("channel is", true, vec![patch(Kind::Channel, &c.id, v)])
+        }
+        47 | 48 => {
+            let (c, a) = (d.any(&m.documents)?, object(d)?.id.clone());
+            let v = [json!({ "text": format!("{} {name}", mentions::written(name, Kind::Contract, &d.any(&m.contracts).map_or("gone".into(), |c| c.id.clone()))) }), json!({ "objects": [a] }), json!({ "decisions": [], "tags": [] }), json!({ "attachments": { format!("f{}", n % 3): { "name": "x.png", "size": n } } }), json!({ "attachments": { "file1": null } })][n % 5].clone();
+            ("document is", true, vec![patch(Kind::Document, &c.id, v)])
+        }
+        49 => match n % 3 {
+            0 => ("contract goes", true, vec![delete(Kind::Contract, &d.any(&m.contracts)?.id)]),
+            1 => ("channel goes", true, vec![delete(Kind::Channel, &d.any(&m.channels)?.id)]),
+            _ => ("document goes", true, vec![delete(Kind::Document, &d.any(&m.documents)?.id)]),
+        },
+        50 => {
+            let all = channels::told(m, &mut new_id);
+            if all.is_empty() {
+                return None;
+            }
+            ("channels of it", true, channels::taken(all.iter()))
+        }
+        51 => {
+            let set = &rules::SETS[n % rules::SETS.len()];
+            let all: serde_json::Map<_, _> = rules::from_set(set.key, None, m.landscape.rules.values(), &mut new_id).into_iter().map(|(id, r)| (id, json!(r))).collect();
+            ("rules of a collection", true, vec![patch(Kind::Landscape, &m.landscape.id, json!({ "rules": all }))])
+        }
+        52 => {
+            // what a folder with a few apps in it has more than the model
+            let r = m.landscape.code.repositories.keys().next()?.clone();
+            let files: Vec<String> = (0..4).flat_map(|i| [format!("apps/part{}/package.json", (n + i) % 9), format!("apps/part{}/src/a.ts", (n + i) % 9)]).collect();
+            let a = code::against(m, &BTreeMap::from([(r, Arc::new(code::Tree::new(files)))]));
+            ("taken from the code", true, code::taken(m, &Graph::new(m), &a.new, &BTreeMap::new(), &mut new_id).0)
+        }
+        53 => ("repository goes", true, code::without_repository(m, m.landscape.code.repositories.keys().next()?)),
+        54 => ("anything", false, vec![anything(m, d, mark)?]),
+        // what runs somewhere is something, is left out, or nobody knows any more
+        55 => {
+            let (e, key) = (d.any(&m.environments)?.id.clone(), format!("shop/deployment/part{}", n % 4));
+            let tie = match n % 3 {
+                0 => None,
+                1 => Some(runs::Tie { left: Some("So be it".into()), ..Default::default() }),
+                _ => Some(runs::Tie { of: Some(of_kind(d, &|k| k.runs())?.id.clone()), ..Default::default() }),
+            };
+            ("what runs is something", true, vec![runs::say(&e, &key, tie)])
+        }
+        // and it's taken over as something new
+        _ => {
+            let (e, system) = (d.any(&m.environments)?.id.clone(), of_kind(d, &|k| k == ObjectKind::System)?.id.clone());
+            let t: runs::Thing = serde_json::from_value(json!({ "kind": "deployment", "namespace": "shop", "name": format!("run{n}"), "wanted": n % 5 })).unwrap();
+            let of = if n.is_multiple_of(2) { runs::As::New { name: format!("Runs {n}"), system, store: n.is_multiple_of(4) } } else { runs::As::Object(of_kind(d, &|k| k.runs())?.id.clone()) };
+            ("taken over from a cluster", false, runs::taken_over(m, &e, &t, &of, None, &mut new_id)?.0)
+        }
     })
 }
 
@@ -234,7 +306,23 @@ fn looked_at(m: &Model) {
     }
     let _ = report::report(m, &g, &Scope::Landscape, false).map(|r| (r.markdown(), r.html(m, &files)));
     let _ = objects_csv(m, &g, &Scope::Landscape, false);
+    let _ = rules::check_model(m, &g, &Default::default());
+    let _ = (hand::write(m, hand::Ways::default()), foreign::structurizr(m, &g, true));
+    let p = Project { model: m.clone(), ..Project::empty("", "") };
+    for o in m.objects.keys() {
+        let _ = brief::page(&p, &g, o, &Default::default());
+    }
+    for r in m.landscape.code.repositories.keys() {
+        let _ = brief::codeowners(m, r, "acme");
+        let _ = brief::why(&p, &g, r, "src/3", Some(4));
+    }
     let _ = connections_csv(m, &g, &Scope::Landscape, true);
+    let _ = (contracts_csv(m, &Scope::Landscape, true), channels_csv(m, &Scope::Landscape, false), mentions::lost(m), channels::told(m, &mut counter("t".into())));
+    let all: Vec<_> = m.contracts.values().collect();
+    for c in &all {
+        let _ = c.outline();
+        let _ = written_told::compared(all[0], c);
+    }
 }
 
 #[test]
@@ -373,6 +461,11 @@ fn told_plainly(m: &Model) -> BTreeSet<String> {
     for c in m.connections.values() {
         out.insert(format!("{:?} {} {} {:?} {:?} {:?} {:?}", c.name, path(&c.from), path(&c.to), c.via.as_ref().map(|v| path(v)), c.direction, c.relation, c.status));
     }
+    let objects = |l: &[Id]| l.iter().map(|o| path(o)).collect::<Vec<_>>();
+    out.extend(m.contracts.values().map(|c| format!("{} {:?} {} {:?} {:?} {:?}", c.name, c.kind, c.version, c.text, objects(&c.providers), objects(&c.consumers))));
+    out.extend(m.channels.values().map(|c| format!("{} {:?} {} {:?} {:?} {:?} {:?}", c.name, c.broker, c.topic, c.schema, c.object.as_ref().map(|o| path(o)), objects(&c.producers), objects(&c.consumers))));
+    // decisions aren't in the format, and diagrams aren't read from it, so there's only what a link to one is called
+    out.extend(m.documents.values().map(|c| format!("{} {:?} {:?}", c.title, mentions::as_names(m, &markdown::with_links(&c.text, &mut |label, a| (a.starts_with("record:decision") || a.starts_with("record:diagram")).then(|| label.to_string()))), objects(&c.objects))));
     out
 }
 
@@ -855,9 +948,9 @@ fn how_long_large_ones_take() {
     }
 }
 
-const PAGES: [Page; 22] = [
+const PAGES: [Page; 25] = [
     Page::Overview, Page::Diagrams, Page::Objects, Page::Connections, Page::Dependencies, Page::Viewer, Page::Environments, Page::Flows, Page::Tags, Page::Technologies, Page::Radar,
-    Page::Teams, Page::Ownership, Page::Decisions, Page::Drafts, Page::History, Page::Findings, Page::Health, Page::Comments, Page::Import, Page::Told, Page::Diagram,
+    Page::Teams, Page::Ownership, Page::Decisions, Page::Drafts, Page::History, Page::Findings, Page::Health, Page::Comments, Page::Import, Page::Told, Page::Contracts, Page::Channels, Page::Documents, Page::Diagram,
 ];
 
 fn opened(name: &str, p: &Project) -> Option<H> {
@@ -892,6 +985,18 @@ fn all_looked_at(h: &mut H) {
         h.run_steps(4);
     }
     let m = h.state().session().unwrap().model().clone();
+    let written = m.contracts.keys().map(|i| (Kind::Contract, i)).chain(m.channels.keys().map(|i| (Kind::Channel, i))).chain(m.documents.keys().map(|i| (Kind::Document, i)));
+    for (kind, id) in written {
+        h.state_mut().show_written(kind, id);
+        h.run_steps(3);
+        use excalidraw_rs::architecture_ui::contracts::Tab;
+        for tab in [Tab::Text, Tab::Changes, Tab::About, Tab::Contents] {
+            if kind == Kind::Contract {
+                h.state_mut().architecture.contracts.tab = tab;
+                h.run_steps(3);
+            }
+        }
+    }
     for f in m.flows.keys() {
         for how in [dynamic::Told::Dynamic, dynamic::Told::Sequence] {
             h.state_mut().show_told(f, how);
@@ -955,6 +1060,11 @@ fn odd_names_do_no_harm_on_any_page() {
     for (i, x) in m.diagrams.values().enumerate() {
         c.push(patch(Kind::Diagram, &x.id, json!({ "name": odd[i % odd.len()], "key": { "x": 0, "y": 900 } })));
     }
+    for (kind, id, title) in [(Kind::Contract, "con", "name"), (Kind::Channel, "chan", "name"), (Kind::Document, "doc", "title")] {
+        c.push(patch(kind, id, json!({ title: odd[2] })));
+    }
+    c.push(patch(Kind::Channel, "chan", json!({ "topic": odd[1], "description": odd[3] })));
+    c.push(patch(Kind::Document, "doc", json!({ "text": format!("{} {}", odd.join("\n\n"), mentions::written(&odd[2], Kind::Object, "api")), "attachments": { "file1": { "name": odd[2], "size": MOST_ATTACHED } } })));
     c.push(patch(Kind::Object, "blue", json!({ "count": u32::MAX })));
     c.push(patch(Kind::Object, "api-1", json!({ "count": u32::MAX })));
     s.run("Odd", None, c).unwrap();

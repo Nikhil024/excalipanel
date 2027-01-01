@@ -311,12 +311,19 @@ fn it_is_said_what_runs_where() {
     drop_in(&mut h, "Instance", "API", to);
     let api = instances(&h, "API");
     assert_eq!((api.len(), api[0].name.as_str(), api[0].parent.as_ref()), (1, "API", Some(&node(&h, "Cluster", "Live").id)));
+    // the whole tree is in sight without these
+    h.state_mut().prefs.skip_first_steps = true;
+    h.run_steps(3);
     let (from, to) = (in_tree(&h, "Website"), at_node(&h, "Cluster", 0.5, 0.9));
     drag(&mut h, from, to);
     h.run_steps(3);
     assert_eq!(instances(&h, "Website").len(), 1);
+    // so far down in the tree that it needs some more room
+    h.set_size(vec2(1440.0, 940.0));
+    h.run_steps(3);
     let (from, to) = (in_tree(&h, "Orders"), at_node(&h, "Cloud", 0.5, 0.97));
     drag(&mut h, from, to);
+    h.set_size(vec2(1440.0, 860.0));
     h.run_steps(3);
     assert_eq!(instances(&h, "Orders").len(), 1);
     // the lines between them come from the model, and are no connections of their own

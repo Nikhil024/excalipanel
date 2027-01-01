@@ -9,6 +9,7 @@ use crate::keys::Meter;
 use crate::policy::Right;
 use crate::suggest;
 use axum::http::Method;
+use excalidraw_rs::architecture::code::Place;
 use excalidraw_rs::architecture::context::About;
 use excalidraw_rs::architecture::inventory::{Filter, Finder, Want};
 use excalidraw_rs::architecture::{
@@ -99,6 +100,9 @@ struct NewObject {
     description: String,
     #[serde(default)]
     links: Vec<Link>,
+    /// Where it is in the code.
+    #[serde(default)]
+    places: Vec<Place>,
     #[serde(default)]
     tags: Vec<Id>,
     #[serde(default)]
@@ -139,6 +143,7 @@ struct ObjectFields {
     caption: Option<String>,
     description: Option<String>,
     links: Option<Vec<Link>>,
+    places: Option<Vec<Place>>,
     tags: Option<Vec<Id>>,
     technologies: Option<Vec<Id>>,
     icon: Option<Id>,
@@ -617,7 +622,7 @@ pub fn operations() -> Vec<Operation> {
                     let n = n.clone();
                     let b = bring(c, &l, m, &n.technologies, &n.teams)?;
                     let o = Object {
-                        id, parent: Some(parent), domain, name: n.name, kind: n.kind, subtype: n.subtype, of: n.of, count: n.count, external: n.external, status: n.status, caption: n.caption, description: n.description, links: n.links,
+                        id, parent: Some(parent), domain, name: n.name, kind: n.kind, subtype: n.subtype, of: n.of, count: n.count, external: n.external, status: n.status, caption: n.caption, description: n.description, links: n.links, places: n.places,
                         tags: n.tags, technologies: b.all(n.technologies), icon: n.icon.map(|i| b.one(m, i)), teams: n.teams, locked: n.locked, groups: n.groups, group_parent: n.group_parent, external_id: n.external_id,
                         handles: n.handles, labels: n.labels, ..Default::default()
                     };

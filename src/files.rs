@@ -44,6 +44,10 @@ impl FileWindow {
     /// Where to save, with the ending the name may lack.
     fn target(&self) -> PathBuf {
         let (name, ending) = (self.name.trim(), self.ask.kind().1[0]);
+        // it has an ending of its own already
+        if ending == "*" {
+            return self.folder.join(name);
+        }
         let has = Path::new(name).extension().is_some_and(|e| e.eq_ignore_ascii_case(ending));
         self.folder.join(if has { name.into() } else { format!("{name}.{ending}") })
     }

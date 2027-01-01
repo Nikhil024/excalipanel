@@ -277,7 +277,7 @@ module.exports = ({ scenario, api, control, values, named, shot, add, rename, co
     await c.press('Escape');
     await c.press('Control+,');
     await c.says('Appearance');
-    await none([/^AI$/, /^Updates$/]);
+    await none([/^Updates$/]);
     await c.click('Keyboard shortcuts', { role: 'Button' });
     await none([/^New$/, /New architecture project/, /^Library$/]);
     await c.press('Escape');

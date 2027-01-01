@@ -68,9 +68,9 @@ fn inner(r: &Record) -> Map<String, Value> {
 }
 
 /// Fields where the order means nothing, so both sides can add and take away.
-const SETS: [&str; 9] = ["tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts", "handles"];
+const SETS: [&str; 13] = ["places", "tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts", "handles", "providers", "consumers", "producers"];
 /// Fields that hold things by their id.
-const MAPS: [&str; 5] = ["placements", "edges", "landings", "labels", "checks"];
+const MAPS: [&str; 9] = ["placements", "edges", "landings", "labels", "checks", "attachments", "code", "rules", "ties"];
 /// They say when something was done, or what was in view, which isn't a change.
 const QUIET: [&str; 4] = ["updated", "created", "camera", "transitions"];
 
@@ -229,7 +229,9 @@ struct Joining<'a> {
 }
 
 /// Fields that let go of what's deleted, as they also do outside of drafts.
-const LOOSE: [&str; 8] = ["tags", "technologies", "teams", "groups", "groupParent", "via", "group", "defaultDomain"];
+const LOOSE: [&str; 15] = [
+    "tags", "technologies", "teams", "groups", "groupParent", "via", "group", "defaultDomain", "object", "objects", "diagrams", "decisions", "providers", "consumers", "producers",
+];
 
 impl Joining<'_> {
     fn put(&mut self, kind: Kind, id: &str, r: Option<Record>) {
@@ -507,7 +509,8 @@ fn missing(m: &Model, r: &Record, field: &str) -> Option<(Kind, Id)> {
         "technologies" => Kind::Technology,
         "teams" => Kind::Team,
         "connection" => Kind::Connection,
-        "diagram" => Kind::Diagram,
+        "diagram" | "diagrams" => Kind::Diagram,
+        "decisions" => Kind::Decision,
         "group" if r.kind() == Kind::Tag => Kind::TagGroup,
         "group" => Kind::DiagramGroup,
         "from" | "to" if field.contains('.') => return None,

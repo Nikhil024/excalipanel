@@ -2,9 +2,9 @@
 
 use super::{Carried, kinds_for};
 use crate::app::App;
-use crate::architecture::Showing;
 use crate::architecture::view::{self, Part};
 use crate::architecture::{Id, Model, Object, ObjectKind, Words};
+use crate::geom::Pt;
 use crate::icons;
 use crate::keys::Action;
 use crate::lang::{fill, t, visual};
@@ -97,6 +97,7 @@ impl App {
         if self.arch.is_none() {
             self.architecture.chooser = None;
             self.architecture.writing = None;
+            self.show_board(ctx, left, right);
             return;
         }
         self.look_after_showing();
@@ -125,7 +126,7 @@ impl App {
         }
         let mut below = top + 46.0;
         self.canvas.head = 88.0;
-        if *self.session().map_or(&Showing::Current, |s| s.showing()) != Showing::Current {
+        if self.has_strip() {
             let room = ctx.content_rect().width() - left - right - 40.0;
             let strip = area("what is shown", Align2::LEFT_TOP, left + 12.0, below).show(ctx, |ui| {
                 island(ui).show(ui, |ui| {
@@ -138,14 +139,18 @@ impl App {
         below += self.show_reach_bar(ctx, pos2(left + 12.0, below));
         below += self.show_lights_bar(ctx, pos2(left + 12.0, below));
         self.show_filters(ctx, pos2(left + 12.0, below), 76.0, None);
+        self.show_rings(ctx, pos2(left + 12.0, below));
         if !self.view {
             let width = ctx.content_rect().width() - left - right;
             // not over what's at the bottom left
             let up = if width < 1050.0 { -60.0 } else { -12.0 };
             area("objects to add", Align2::CENTER_BOTTOM, (left - right) / 2.0, up).show(ctx, |ui| island(ui).show(ui, |ui| self.palette(ui)));
         }
+        self.show_through_bar(ctx, left, right);
         self.offer_to_fill(ctx, left, right);
         self.carry(ctx);
+        self.show_versions(ctx);
+        self.show_work_marks(ctx);
         self.show_comments(ctx);
         self.show_chooser(ctx);
     }
@@ -232,6 +237,7 @@ impl App {
                 if crate::ui::item(ui, t("arch.its_history", "Its history"), "") {
                     self.show_history_of(crate::architecture::Kind::Diagram, &d.id);
                 }
+                self.follow_part(ui, "diagram", &d.id);
                 if !self.view {
                     ui.separator();
                     if crate::ui::item(ui, t("arch.new_diagram", "New diagram…"), "") {
@@ -253,6 +259,9 @@ impl App {
                     if crate::ui::item(ui, t("arch.bring_in", "Bring in a drawing…"), "") {
                         self.ask = Some(crate::app::Ask::BringIn);
                     }
+                    if self.shared().is_some() && crate::ui::item(ui, t("board.bring_in", "Bring in a board…"), "") {
+                        self.ask_bring_board();
+                    }
                     if crate::ui::item(ui, t("arch.shapes_menu", "Make objects of shapes…"), "") {
                         self.ask_shapes();
                     }
@@ -273,13 +282,18 @@ impl App {
                 ui.label(RichText::new(self.last_changed(&d)).size(12.0).weak());
             });
             let about = t("arch.about_diagram", "Documentation of this diagram");
-            if icon_button(ui, super::links::FILE, about, !d.description.is_empty(), true, 28.0, "").clicked() {
+            let has = |s: &crate::architecture::Session| s.model().documents.values().any(|x| x.diagrams.contains(&d.id)) || s.model().decisions.values().any(|x| x.diagrams.contains(&d.id));
+            let said = !d.description.is_empty() || self.session().is_some_and(has);
+            if icon_button(ui, super::links::FILE, about, said, true, 28.0, "").clicked() {
                 self.write_about(crate::architecture::Kind::Diagram, &d.id);
             }
             self.connections_button(ui);
             self.key_button(ui);
             self.flows_button(ui);
             self.filters_button(ui);
+            self.versions_button(ui);
+            self.work_button(ui);
+            self.rings_button(ui);
             self.comment_button(ui);
             self.open_comments_button(ui, &d.id);
             if let Some(id) = go {
@@ -343,7 +357,9 @@ impl App {
         self.rename_clicked(ui);
         self.show_differences(ui);
         self.show_lights(ui);
+        self.show_breaches(ui);
         self.show_cursors(ui);
+        self.show_on_board(ui);
         if self.show_flow_marks(ui) {
             return;
         }
@@ -461,6 +477,32 @@ impl App {
         self.arch.is_some() && self.architecture.marks.iter().any(|m| m.1.contains(p))
     }
 
+    /// The element at a point of the diagram, also in the middle of an object.
+    fn seen_at(&self, at: Pt) -> Option<Id> {
+        self.ed.hit(at, 6.0 / self.canvas.zoom).or_else(|| {
+            // also in the middle of an object without a colour
+            let over = |e: &&std::sync::Arc<crate::model::Element>| {
+                matches!(crate::architecture::view::part(e), Some(Part::Node { .. }))
+                    && (e.x..e.x + e.width).contains(&at[0])
+                    && (e.y..e.y + e.height).contains(&at[1])
+            };
+            self.ed.elements().iter().rev().find(over).filter(|e| e.background_color != "transparent").map(|e| e.id.clone())
+        })
+    }
+
+    /// The object or line at a point. What's written on them is a part of them.
+    pub(super) fn part_at(&self, at: Pt) -> Option<Part> {
+        let id = self.seen_at(at)?;
+        match self.part_of_element(&id)? {
+            Part::Other => {
+                let e = self.ed.get(&id)?;
+                let of = crate::architecture::view::stands_with(e)?;
+                self.part_of_element(&of).filter(|p| *p != Part::Other)
+            }
+            p => Some(p),
+        }
+    }
+
     /// Goes into an object, or asks for one where there's nothing. Everything else is as in a drawing.
     pub(crate) fn double_click_diagram(&mut self, p: Pos2) -> bool {
         if self.arch.is_none() || self.diagram().is_none() || self.canvas.editing.is_some() || self.canvas.busy() {
@@ -470,15 +512,7 @@ impl App {
             return false;
         }
         let at = self.where_it_goes(self.canvas.to_scene(p));
-        let hit = self.ed.hit(at, 6.0 / self.canvas.zoom).or_else(|| {
-            // also in the middle of an object without a colour
-            let over = |e: &&std::sync::Arc<crate::model::Element>| {
-                matches!(crate::architecture::view::part(e), Some(Part::Node { .. }))
-                    && (e.x..e.x + e.width).contains(&at[0])
-                    && (e.y..e.y + e.height).contains(&at[1])
-            };
-            self.ed.elements().iter().rev().find(over).filter(|e| e.background_color != "transparent").map(|e| e.id.clone())
-        });
+        let hit = self.seen_at(at);
         match hit.as_deref().and_then(|id| self.part_of_element(id)) {
             Some(Part::Node { object, .. }) => {
                 let inside = self.goes_in(&object);

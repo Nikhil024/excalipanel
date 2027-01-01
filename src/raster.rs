@@ -29,7 +29,7 @@ impl Images {
     pub fn natural_size(&self, id: &str, files: &Files) -> Option<(f64, f64)> {
         let file = files.get(id)?;
         if file.mime_type.contains("svg") {
-            let tree = resvg::usvg::Tree::from_data_nested(&file.bytes()?, &Default::default(), &Default::default()).ok()?;
+            let tree = read_svg(&file.bytes()?, None)?;
             return Some((tree.size().width() as f64, tree.size().height() as f64));
         }
         self.get(id, files).map(|p| (p.width() as f64, p.height() as f64))
@@ -133,19 +133,108 @@ pub fn from_rgba(w: u32, h: u32, mut data: Vec<u8>) -> Option<Pixmap> {
     Pixmap::from_vec(data, tiny_skia::IntSize::from_wh(w, h)?)
 }
 
-fn decode_svg(bytes: &[u8]) -> Option<Pixmap> {
-    use resvg::{tiny_skia as sk, usvg};
-    let fonts = usvg::FontdbResolver::system();
-    let resolvers = usvg::Resolvers { font: &fonts, ..Default::default() };
+/// The most dots that a side of an image inside of a drawing has.
+const INSIDE: u32 = 8192;
+
+/// Whether an image that's inside of a drawing can be looked at. A few letters that unpack to gigabytes can't, and neither can one that only says how large it is.
+fn is_modest(mime: &str, data: &[u8]) -> bool {
+    if data.starts_with(&[0x1f, 0x8b]) {
+        return false;
+    }
+    let size = || image::ImageReader::new(std::io::Cursor::new(data)).with_guessed_format().ok()?.into_dimensions().ok();
+    mime.contains("svg") || size().is_none_or(|(w, h)| w.max(h) <= INSIDE && u64::from(w) * u64::from(h) <= 1 << 25)
+}
+
+/// Reads a drawing. Nothing else is loaded for it, and nothing is unpacked, as nobody knows how much comes of that.
+fn read_svg(bytes: &[u8], fonts: Option<&resvg::usvg::FontdbResolver>) -> Option<resvg::usvg::Tree> {
+    use resvg::usvg;
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        return None;
+    }
+    let usual = usvg::ImageHrefResolver::default_data_resolver();
+    let image_href = usvg::ImageHrefResolver {
+        resolve_data: Box::new(move |mime, data, opts, all| if is_modest(mime, &data) { usual(mime, data, opts, all) } else { None }),
+        resolve_string: Box::new(|_, _, _| None),
+    };
+    let mut resolvers = usvg::Resolvers { image_href, ..Default::default() };
+    if let Some(f) = fonts {
+        resolvers.font = f;
+    }
     // "nested": an image inside of a drawing must not load other files
-    let tree = usvg::Tree::from_data_nested(bytes, &Default::default(), &resolvers).ok()?;
+    usvg::Tree::from_data_nested(bytes, &Default::default(), &resolvers).ok()
+}
+
+fn decode_svg(bytes: &[u8]) -> Option<Pixmap> {
+    let tree = read_svg(bytes, Some(&resvg::usvg::FontdbResolver::system()))?;
     let (w, h) = (tree.size().width(), tree.size().height());
     // vector images are kept at a size that still looks sharp zoomed in, however large they say they are
-    let k = (2048.0 / w.max(h)).min(4.0);
+    drawn(&tree, (2048.0 / w.max(h)).min(4.0))
+}
+
+fn drawn(tree: &resvg::usvg::Tree, k: f32) -> Option<Pixmap> {
+    use resvg::tiny_skia as sk;
+    let (w, h) = (tree.size().width(), tree.size().height());
     let mut p = sk::Pixmap::new((w * k).ceil() as u32, (h * k).ceil() as u32)?;
-    resvg::render(&tree, sk::Transform::from_scale(k, k), &mut p.as_mut());
+    resvg::render(tree, sk::Transform::from_scale(k, k), &mut p.as_mut());
     let (w, h) = (p.width(), p.height());
     Pixmap::from_vec(p.take(), tiny_skia::IntSize::from_wh(w, h)?)
+}
+
+/// How much there is to draw in a picture for a technology: its parts, where some take as long as many others.
+const PARTS: i64 = 20_000;
+
+/// Takes off what it takes to draw all of this. A few letters can stand for a million parts, so each is counted as often as it's drawn.
+fn take_off(g: &resvg::usvg::Group, left: &mut i64) {
+    use resvg::usvg::{ImageKind, Node, Paint};
+    *left -= 1 + 200 * g.filters().len() as i64;
+    let mut clip = g.clip_path();
+    while let Some(c) = clip.filter(|_| *left > 0) {
+        *left -= 20;
+        take_off(c.root(), left);
+        clip = c.clip_path();
+    }
+    let mut mask = g.mask();
+    while let Some(m) = mask.filter(|_| *left > 0) {
+        *left -= 20;
+        take_off(m.root(), left);
+        mask = m.mask();
+    }
+    for n in g.children() {
+        *left -= 1;
+        if *left <= 0 {
+            return;
+        }
+        match n {
+            Node::Group(g) => take_off(g, left),
+            Node::Path(p) => {
+                for paint in p.fill().map(|f| f.paint()).into_iter().chain(p.stroke().map(|s| s.paint())) {
+                    if let Paint::Pattern(x) = paint {
+                        *left -= 20;
+                        take_off(x.root(), left);
+                    }
+                }
+            }
+            Node::Image(i) => {
+                *left -= 200;
+                if let ImageKind::SVG(t) = i.kind() {
+                    take_off(t.root(), left);
+                }
+            }
+            Node::Text(t) => take_off(t.flattened(), left),
+        }
+    }
+}
+
+/// A drawing as a picture with so many dots at its longer side. Nothing if it would take too long, as it can come from anybody.
+pub fn small_svg(bytes: &[u8], side: u32) -> Option<Pixmap> {
+    let tree = read_svg(bytes, Some(&resvg::usvg::FontdbResolver::system()))?;
+    let mut left = PARTS;
+    take_off(tree.root(), &mut left);
+    if left <= 0 {
+        return None;
+    }
+    let (w, h) = (tree.size().width(), tree.size().height());
+    drawn(&tree, side as f32 / w.max(h))
 }
 
 /// What an element needs besides itself to be drawn.
@@ -453,6 +542,46 @@ pub fn render_scene(
 mod tests {
     use super::*;
     use crate::model::FileData;
+
+    #[test]
+    fn a_picture_from_anybody_does_not_take_forever() {
+        let svg = |s: &str| format!("<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'>{s}</svg>");
+        let fine = small_svg(svg("<rect width='64' height='32' fill='red'/>").as_bytes(), 512).unwrap();
+        assert_eq!((fine.width(), fine.height(), fine.pixel(9, 9).unwrap().alpha(), fine.pixel(9, 500).unwrap().alpha()), (512, 512, 255, 0));
+        // ten of ten of ten of them, five times over
+        let mut many = String::from("<g id='a0'><rect width='64' height='64' fill='red' opacity='.5'/></g>");
+        for i in 1..6 {
+            many += &format!("<g id='a{i}'>{}</g>", format!("<use href='#a{}'/>", i - 1).repeat(10));
+        }
+        let blurred = format!("<filter id='f'><feGaussianBlur stdDeviation='9'/></filter>{}", "<rect width='64' height='64' filter='url(#f)'/>".repeat(500));
+        let within = format!("<pattern id='p' width='1' height='1'>{}</pattern>{}", "<rect width='1' height='1'/>".repeat(300), "<rect width='64' height='64' fill='url(#p)'/>".repeat(300));
+        for s in [many, blurred, within] {
+            let t = std::time::Instant::now();
+            assert!(small_svg(svg(&s).as_bytes(), 512).is_none(), "{:.60}", s);
+            assert!(t.elapsed().as_secs() < 10, "{:?}", t.elapsed());
+        }
+    }
+
+    #[test]
+    fn what_is_packed_inside_of_a_drawing_is_not_unpacked() {
+        use base64::Engine;
+        use std::io::Write;
+        let red = "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='red'/></svg>";
+        let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
+        z.write_all(red.as_bytes()).unwrap();
+        let packed = z.finish().unwrap();
+        let holds = |b: &[u8]| format!("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><image width='8' height='8' href='data:image/svg+xml;base64,{}'/></svg>", base64::engine::general_purpose::STANDARD.encode(b));
+        let middle = |s: &[u8]| { let p = decode_svg(s).unwrap(); p.pixel(p.width() / 2, p.height() / 2).unwrap().alpha() };
+        assert_eq!(middle(holds(red.as_bytes()).as_bytes()), 255);
+        // a few kilobytes can be gigabytes once they're unpacked
+        assert_eq!(middle(holds(&packed).as_bytes()), 0);
+        assert_eq!(middle(holds(holds(&packed).as_bytes()).as_bytes()), 0, "however deep it is");
+        assert!(decode_svg(&packed).is_none());
+        // one that only says that it's huge isn't made room for
+        let mut png = std::io::Cursor::new(vec![]);
+        image::GrayImage::new(9000, 1).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        assert!(!is_modest("image/png", png.get_ref()));
+    }
 
     #[test]
     fn unused_decoded_images_are_dropped_after_a_while() {

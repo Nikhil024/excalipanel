@@ -2,6 +2,7 @@
 //!
 //! Defaults are left out when writing. Fields this app doesn't know are kept in the `extra` maps.
 
+use super::{Channel, Contract, Document};
 use crate::geom::Pt;
 use crate::model::{Element, Files};
 use serde::{Deserialize, Serialize};
@@ -41,6 +42,17 @@ pub struct Project {
     /// When versions are made by themselves, if they are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<super::Schedule>,
+    /// What was brought where, in no order. A server keeps them beside its landscapes, so there it's always empty.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub releases: Vec<super::delivery::Release>,
+    /// What people and programs noted, in no order. A server keeps them beside its landscapes as well.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub memories: Vec<super::memory::Memory>,
+    /// What was found running the last time, one for each cluster in an environment. The same goes for these.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub looks: Vec<super::runs::Look>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub dashboards: Vec<super::dashboards::Dashboard>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -138,6 +150,13 @@ pub struct Model {
     /// Where things run, such as Live and Staging.
     #[serde(default, skip_serializing_if = "no_records", with = "shared")]
     pub environments: Shared<Environment>,
+    /// Since schema 3, and so are the next two.
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub contracts: Shared<Contract>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub channels: Shared<Channel>,
+    #[serde(default, skip_serializing_if = "no_records", with = "shared")]
+    pub documents: Shared<Document>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -159,6 +178,12 @@ pub struct Landscape {
     /// Limits for what's worth a look in it, and what became of that.
     #[serde(default, skip_serializing_if = "unset")]
     pub checks: super::findings::Checks,
+    /// Its repositories, and how much of it was found in them.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub code: super::code::CodeNotes,
+    /// What somebody wants to be so, by their ids.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub rules: BTreeMap<Id, super::rules::Rule>,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -308,6 +333,9 @@ pub struct Object {
     pub description: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub links: Vec<Link>,
+    /// Where it is in the code. Links to code say so as well.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub places: Vec<super::code::Place>,
     #[serde(default, skip_serializing_if = "unset")]
     pub tags: Vec<Id>,
     #[serde(default, skip_serializing_if = "unset")]
@@ -889,6 +917,9 @@ pub struct Environment {
     pub color: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub order: f64,
+    /// What people said about what runs there, by `namespace/kind/name`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub ties: super::runs::Ties,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]
@@ -1199,6 +1230,9 @@ records! {
     Team teams,
     Decision decisions,
     Environment environments,
+    Contract contracts,
+    Channel channels,
+    Document documents,
 }
 
 /// Something that's stored under its own id.

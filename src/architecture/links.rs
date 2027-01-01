@@ -145,5 +145,22 @@ pub fn for_sharing(m: &Model) -> Model {
             *t = markdown::without_local_links(t);
         }
     }
+    for c in m.contracts.values_mut() {
+        let c = Arc::make_mut(c);
+        c.description = markdown::without_local_links(&c.description);
+        c.file.clear();
+        if is_local(&c.url) {
+            c.url.clear();
+        }
+        c.servers.retain(|s| !is_local(&s.url));
+    }
+    for c in m.channels.values_mut().filter(|c| !c.description.is_empty()) {
+        let c = Arc::make_mut(c);
+        c.description = markdown::without_local_links(&c.description);
+    }
+    for d in m.documents.values_mut().filter(|d| !d.text.is_empty()) {
+        let d = Arc::make_mut(d);
+        d.text = markdown::without_local_links(&d.text);
+    }
     m
 }

@@ -25,6 +25,16 @@ public final class LinkInfo extends Thing {
         return this;
     }
 
+    /** Whether it also has the files that are attached to these documents. */
+    public Boolean files() {
+        return read("files", Boolean.class);
+    }
+
+    public LinkInfo files(Boolean value) {
+        put("files", value);
+        return this;
+    }
+
     public List<String> hosts() {
         return readList("hosts", String.class);
     }
@@ -123,6 +133,16 @@ public final class LinkInfo extends Thing {
 
     public LinkInfo whatName(String value) {
         put("whatName", value);
+        return this;
+    }
+
+    /** Whether it also has the contracts, channels and documents that are about what it shows. */
+    public Boolean written() {
+        return read("written", Boolean.class);
+    }
+
+    public LinkInfo written(Boolean value) {
+        put("written", value);
         return this;
     }
 }

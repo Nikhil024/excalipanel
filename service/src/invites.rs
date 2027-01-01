@@ -92,9 +92,19 @@ pub struct Person {
     pub everywhere: Option<Access>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grants: Option<Grants>,
+    /// What they have by the teams that they're in, by landscape. The most of this and of what they have by themselves counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_teams: Option<BTreeMap<Id, Vec<ByTeam>>>,
     /// When they were last there. 0 if they never were since they joined.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seen: Option<i64>,
+}
+
+/// What somebody has because they're in a team.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct ByTeam {
+    pub team: Id,
+    pub access: Access,
 }
 
 fn state_of(ends: i64, used: Option<i64>, revoked: Option<i64>, now: i64) -> &'static str {
@@ -440,15 +450,21 @@ impl Service {
             let (email, everywhere, seen): (String, Access, i64) = (r.get(2)?, read(r.get(4)?)?, r.get(6)?);
             Ok(Person {
                 user: r.get(0)?, name: r.get(1)?, role: read(r.get(3)?)?, joined: r.get(5)?, teams: vec![],
-                email: all.then_some(email), everywhere: all.then_some(everywhere), grants: all.then(Grants::new), seen: all.then_some(seen),
+                email: all.then_some(email), everywhere: all.then_some(everywhere), grants: all.then(Grants::new), by_teams: all.then(BTreeMap::new), seen: all.then_some(seen),
             })
         })?;
         let mut out: Vec<Person> = rows.collect::<rusqlite::Result<_>>()?;
+        let given = crate::team_access::of_teams(&db, organization)?;
         let mut by_user: HashMap<Id, usize> = out.iter().enumerate().map(|(i, p)| (p.user.clone(), i)).collect();
         let mut q = db.prepare_cached("SELECT m.user, m.team FROM team_members m JOIN teams t ON t.id = m.team WHERE t.organization = ? ORDER BY t.name COLLATE NOCASE")?;
         for r in q.query_map([organization], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
             let (u, team) = r?;
             if let Some(p) = by_user.get(&u) {
+                for (l, access) in given.get(&team).into_iter().flatten() {
+                    if let Some(b) = out[*p].by_teams.as_mut() {
+                        b.entry(l.clone()).or_default().push(ByTeam { team: team.clone(), access: *access });
+                    }
+                }
                 out[*p].teams.push(team);
             }
         }

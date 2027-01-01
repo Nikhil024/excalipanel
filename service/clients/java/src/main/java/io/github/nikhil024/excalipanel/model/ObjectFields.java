@@ -142,6 +142,15 @@ public final class ObjectFields extends Thing {
         return this;
     }
 
+    public List<CodePlace> places() {
+        return readList("places", CodePlace.class);
+    }
+
+    public ObjectFields places(List<CodePlace> value) {
+        put("places", value);
+        return this;
+    }
+
     public Status status() {
         return read("status", Status.class);
     }

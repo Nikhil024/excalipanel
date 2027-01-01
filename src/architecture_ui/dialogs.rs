@@ -28,7 +28,23 @@ pub enum ArchitectureDialog {
     History(super::HistoryDialog),
     /// Servers, and the landscapes that are shared there.
     Sharing(super::sharing::SharingDialog),
+    Board(Box<super::boards_window::BoardDialog>),
     Draft(super::DraftDialog),
+    /// What a shared landscape asks for before it's changed.
+    Rules(super::reviews::RulesDialog),
+    /// Why an admin gets around that, to merge a proposal or to change how things are now.
+    Around { reason: String, merge: Option<Id>, fresh: bool },
+    Release(Box<super::delivery::ReleaseDialog>),
+    Memory(Box<super::memory::MemoryDialog>),
+    /// A question about memories that an AI service is to answer.
+    Answer(Box<super::memory_ask::Answering>),
+    ReleaseHook(Box<super::delivery_hooks::HookDialog>),
+    /// What's asked before it's looked at what runs, and the clusters that the server asks.
+    Look(Box<super::runs::LookDialog>),
+    Clusters(Box<super::runs::ClusterDialog>),
+    Tile(Box<super::dashboards::TileDialog>),
+    WebPage(Box<super::webpage::WebPageDialog>),
+    Digest(Box<super::digests::DigestDialog>),
     /// Somebody who's to come to the organization that has the landscape.
     Invite(super::Inviting),
     /// What becomes of the steps that a change harms.
@@ -186,7 +202,19 @@ impl App {
             ArchitectureDialog::Mend(q) => self.mend_dialog(ui, q),
             ArchitectureDialog::History(d) => self.history_dialog(ui, d),
             ArchitectureDialog::Sharing(d) => self.sharing_dialog(ui, d),
+            ArchitectureDialog::Board(d) => self.board_dialog(ui, d),
             ArchitectureDialog::Draft(d) => self.draft_dialog(ui, d),
+            ArchitectureDialog::Rules(d) => self.rules_dialog(ui, d),
+            ArchitectureDialog::Around { reason, merge, fresh } => self.around_dialog(ui, reason, merge, fresh),
+            ArchitectureDialog::Release(d) => self.release_dialog(ui, d),
+            ArchitectureDialog::Memory(d) => self.memory_dialog(ui, d),
+            ArchitectureDialog::Answer(a) => self.answer_dialog(ui, a),
+            ArchitectureDialog::ReleaseHook(d) => self.release_hook_dialog(ui, d),
+            ArchitectureDialog::Look(d) => self.look_dialog(ui, d),
+            ArchitectureDialog::Clusters(d) => self.cluster_dialog(ui, d),
+            ArchitectureDialog::Tile(d) => self.tile_dialog(ui, d),
+            ArchitectureDialog::WebPage(d) => self.web_page_dialog(ui, d),
+            ArchitectureDialog::Digest(d) => self.digest_dialog(ui, d),
             ArchitectureDialog::Invite(d) => self.invite_dialog(ui, d),
             ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
             ArchitectureDialog::Shapes(s) => self.shapes_dialog(ui, s),

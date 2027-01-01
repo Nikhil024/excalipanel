@@ -17,7 +17,7 @@ It's kept in a single `.excalipanel` file on your computer. Drawings and their `
 ### Examples
 
 **Architecture examples** on the home page, or **Start with an example** where a new project is begun, has twelve of them. The first one, **Online store, to explore**,
-is the one to begin with: it has a past to compare with, a proposal to look at and merge, decisions, and a note on what to try. The others are a
+is the one to begin with: it has a past to compare with, a proposal to look at and merge, decisions, contracts, channels, documents, and a note on what to try. The others are a
 small shop, a news reader, an architecture tool, an online store, a marketplace, bank transfers, a low-code builder,
 microservices, events, deployment and networks. Each has diagrams of several levels, tags, teams, technologies and flows to play.
 
@@ -127,7 +127,7 @@ What you copy from a diagram to a drawing is only shapes there.
 
 ## Finding things
 
-`Ctrl+Shift+F` searches objects, connections, diagrams, flows and their steps, all over the landscape or only on the diagram
+`Ctrl+Shift+F` searches objects, connections, diagrams, flows and their steps, decisions, contracts, channels and documents, all over the landscape or only on the diagram
 in front. Words of what something is in help as well: `db billing` finds the DB in Billing. `Enter` shows it on a diagram, and
 `Shift+Enter` in its table.
 
@@ -142,13 +142,24 @@ The pages at the side show the whole model in several ways:
 | Objects, Connections | [Tables](inventory.md) |
 | Flows | All flows, what leads to them, and which have to be mended |
 | Environments | [What runs where](c4.md#what-runs-where), and what's missing in one of them |
+| Dashboards | [Tiles with numbers](dashboards.md), how they were over time, lists, notes, and what other programs say |
+| Releases | [What was brought where and when](releases-and-reviews.md), what's live in each environment, and four numbers about how that goes |
 | Dependencies | What an object is connected with, also through what's inside it, and what goes through a queue or a topic. Click one to change what's known of it |
 | Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside. **Details** changes what's selected |
+| Contracts, Channels, Documents | [What's written next to the model](contracts-and-documents.md): contracts of interfaces and what breaks others, channels with who puts in and who takes out, and pages with files |
+| Memory | [What one has to know about a part](memory-and-sessions.md#whats-remembered) and what the model has no place for, as a list and a map, and to ask about |
+| Agents | [Who works on what just now](memory-and-sessions.md#sessions-of-agents), and what came of it |
 | Health check | [How complete it is, and how right it's thought to be](comments.md#health-check) |
 | Tags, Technologies, Teams | [What's known of things](knowledge.md) |
 | Radar | [Technologies by use and by decision](insights.md#the-radar-of-technologies), and what a project depends on |
 | Ownership | [Who owns what](insights.md#who-owns-what), and what lies between teams |
-| Findings | [What's worth a look](insights.md#findings) in how things are put together |
+| Findings | [What's worth a look](insights.md#findings) in how things are put together, and what breaks rules |
+| Rules | [What you want to be so](code.md#rules), in the model and in the code |
+| Code | [What of the model is in the code](code.md#the-model-against-the-code), and what isn't |
+
+**Fewer pages** at the end of their list leaves the first ones and the one that's open, so that there's more room for the tree. **All pages** brings them back.
+
+![Fewer pages](screenshots/830-fewer-pages.png)
 
 ![What goes through a queue](screenshots/681-through-a-queue.png)
 ![Changed in the model viewer](screenshots/682-changed-in-the-viewer.png)
@@ -213,6 +224,8 @@ Marks drift along connections the way these go, what's added or moved goes to it
 you selected an object for a moment, what has nothing to do with it steps back. **Show its dependencies here** in its menu colours what it needs and
 what needs it by how far away that is. All of that is only drawing.
 
+While you only look, a click on an object or a line lights up [what goes through it](motion.md#what-goes-through-something).
+
 **Motion** in the preferences has less of it, or none. At first it's as your computer is set. [Motion](motion.md) has all about it.
 
 ## Several landscapes
@@ -227,6 +240,8 @@ same one, and is still where it was on diagrams.
 - [Flows](flows.md): what happens on a diagram, step by step. They can [play by themselves](motion.md#flows)
 - [History, versions, proposals and decisions](history.md), and the [time-lapse](motion.md#time-lapse) of the versions
 - [Motion](motion.md): what moves on diagrams, and how to have less of it
+- [What runs in Kubernetes](what-runs.md) against an environment of the model, and [dashboards](dashboards.md)
+- [Releases](releases-and-reviews.md), and with a server reviews of proposals, tasks, following and a digest by mail
 - [Import and export](exchange.md)
 - [Shared landscapes](working-together.md), [comments and the health check](comments.md), [links for others](links.md), and [organizations](organizations.md): with a server of
   your own
@@ -234,7 +249,11 @@ same one, and is still where it was on diagrams.
 - [AI apps](agents.md) that read your models, propose parts, or change them if you allow it
 - [Tables of all objects and connections](inventory.md), to find, change and tidy up many at once
 - [Documentation, links, tags, technologies and teams](knowledge.md)
+- [Contracts, channels and documents](contracts-and-documents.md), with files, and names in texts that follow what they name
 - [What the model tells you](insights.md): kinds of connections, a radar of technologies, who owns what, and findings
+- [Memory, and sessions of agents](memory-and-sessions.md): what one has to know about a part, and who works on what
+- [The code and the model](code.md): where things are, rules, and a program for the command line
+- [Models as files](by-hand.md) to write by hand, and of Structurizr, LikeC4 and Backstage
 
 ## Not there yet
 

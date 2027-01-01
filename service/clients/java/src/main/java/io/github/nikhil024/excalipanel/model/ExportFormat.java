@@ -10,9 +10,13 @@ public enum ExportFormat {
     MARKDOWN("markdown"),
     OBJECTS_CSV("objects-csv"),
     CONNECTIONS_CSV("connections-csv"),
+    CONTRACTS_CSV("contracts-csv"),
+    CHANNELS_CSV("channels-csv"),
     DEPENDENCIES("dependencies"),
     JSON("json"),
     YAML("yaml"),
+    BY_HAND("by-hand"),
+    STRUCTURIZR("structurizr"),
     EXCALIPANEL("excalipanel"),
     LLMS("llms"),
     /** Something that this version of the client doesn't know yet. It can't be sent. */

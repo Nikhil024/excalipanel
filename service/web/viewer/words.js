@@ -34,6 +34,7 @@ const ICONS = {
   play: 'M8 5l11 7-11 7z',
   filter: 'M4 5h16l-6 8v6l-4-2v-4z',
   share: 'M10 14l10-10M14 4h6v6M18 14v6H4V6h6',
+  dashboard: 'M4 4h7v9H4zM14 4h6v5h-6zM14 12h6v8h-6zM4 16h7v4H4z',
   link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   diagram: 'M4 5h7v5H4zM13 14h7v5h-7zM7.500 10v6.500H13',
@@ -48,6 +49,9 @@ const ICONS = {
   infrastructure: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM12 8v5M12 16v.500',
   instance: 'M4 7h13v13H4zM8 7V4h12v12h-3',
   group: 'M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4',
+  document: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5',
+  contract: 'M5 4h14v16H5zM9 9l-2 3 2 3M15 9l2 3-2 3',
+  channel: 'M3 8h18v8H3zM8 8v8M13 8v8M18 8v8',
   domain: 'M12 12m-8.500 0a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0M3.500 12h17M12 3.500c5 5 5 12 0 17c-5-5-5-12 0-17',
 };
 
@@ -72,6 +76,9 @@ export function outside(url, ...children) {
   return isWeb(url) ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer nofollow' }, ...children) : el('span', {}, ...children);
 }
 
+// What a name in a text leads to, and what an attached file is shown as. The page says what these do.
+export const ways = { go: () => {}, file: (id, name) => document.createTextNode(name) };
+
 function spans(list) {
   return list.map((s) => {
     let e = document.createTextNode(s.text);
@@ -81,6 +88,9 @@ function spans(list) {
     if (s.struck) e = el('s', {}, e);
     if (s.emphasis) e = el('em', {}, e);
     if (s.strong) e = el('strong', {}, e);
+    // it breaks over lines like the words around it, which a button doesn't
+    if (s.to) return el('a', { href: '#', onclick: (x) => { x.preventDefault(); ways.go(...s.to); } }, e);
+    if (s.file) return ways.file(s.file, s.text);
     return s.link ? outside(s.link, e) : e;
   });
 }

@@ -59,6 +59,12 @@ pub struct Config {
     pub mail_host: Option<String>,
     /// Where webhooks may be sent.
     pub outside: crate::outside::Outside,
+    /// Where messages for Slack, Teams and Discord may be sent besides these themselves. Only to try them out.
+    pub chats: crate::outside::Outside,
+    /// Where clusters and the tiles of dashboards may be asked. Whoever lets webhooks go somewhere inside doesn't let it be read from there.
+    pub asks: crate::outside::Outside,
+    /// Where web pages of technologies are asked. Anybody who changes a landscape can do that, so there are no exceptions.
+    pub web: crate::outside::Outside,
 }
 
 #[derive(Clone)]
@@ -97,7 +103,7 @@ pub fn key_service(k: &str, get: impl Fn(&str) -> Option<String>, ca: Option<&st
 impl Config {
     /// For tests, and to begin with.
     pub fn at(data: PathBuf, address: &str) -> Config {
-        Config { data, database: None, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, accounts: false, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
+        Config { data, database: None, listen: ([127, 0, 0, 1], 0).into(), address: address.trim_end_matches('/').into(), provider: None, accounts: false, founders: vec![], backups: None, operators: vec![], mail: None, look: std::time::Duration::from_secs(60), limits: Default::default(), ai: None, editor: None, dns: Arc::new(crate::joining::System), outside: Default::default(), chats: Default::default(), asks: Default::default(), web: Default::default(), key: None, key_grace: GRACE, ca: None, place: None, dedicated: false, notice: 48, mail_host: None, names: vec![], proxies: vec![], countries: None, plans: None, till: Arc::new(crate::plans::Sandbox) }
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
@@ -140,9 +146,9 @@ impl Config {
             (None, None) => None,
             _ => return Err("EXCALIPANEL_AI and EXCALIPANEL_AI_MODEL are only of use together".into()),
         };
-        let inside = match get("WEBHOOKS_INSIDE") {
-            Some(l) => crate::outside::Outside::parse(&l).ok_or_else(|| format!("EXCALIPANEL_WEBHOOKS_INSIDE has to be like https://hooks.internal,http://localhost:9000, and {l} isn't"))?,
-            None => vec![],
+        let inside = |n: &str| match get(n) {
+            Some(l) => crate::outside::Outside::parse(&l).map(|inside| crate::outside::Outside { inside, ..Default::default() }).ok_or_else(|| format!("EXCALIPANEL_{n} has to be like https://hooks.internal,http://localhost:9000, and {l} isn't")),
+            None => Ok(Default::default()),
         };
         let editor = get("EDITOR").map(|d| crate::browser::Editor::open(d.as_ref())).transpose()?.map(Arc::new);
         let ca: Option<PathBuf> = get("CA").map(Into::into);
@@ -182,7 +188,10 @@ impl Config {
             },
             notice: get("NOTICE_HOURS").map_or(Ok(48), |n| n.parse::<u32>().ok().filter(|n| *n <= 24 * 90).ok_or("EXCALIPANEL_NOTICE_HOURS is a number of hours, 2160 at most"))?,
             mail_host: get("SMTP").map(|s| s.rsplit_once(':').map_or(s.clone(), |h| h.0.into())),
-            outside: crate::outside::Outside { inside, ..Default::default() },
+            outside: inside("WEBHOOKS_INSIDE")?,
+            chats: inside("CHATS_ELSEWHERE")?,
+            asks: inside("ASKS_INSIDE")?,
+            web: Default::default(),
             limits,
             ai,
             look: std::time::Duration::from_secs(60),

@@ -435,7 +435,7 @@ impl App {
             let panel = if at_left { left } else { 0.0 };
             let width = screen.width() - right - panel - 2.0 * (left - panel + 8.0).max(if properties || self.numbers.open { 232.0 } else { 8.0 });
             if width > 150.0 {
-                area("hint", Align2::CENTER_TOP, (panel - right) / 2.0, TOP + self.canvas.bar + if self.arch.is_some() { 58.0 } else { 12.0 }).interactable(false).show(ctx, |ui| hint.show(ui, width));
+                area("hint", Align2::CENTER_TOP, (panel - right) / 2.0, TOP + self.canvas.bar + if self.has_strip() { 102.0 } else if self.arch.is_some() { 58.0 } else { 12.0 }).interactable(false).show(ctx, |ui| hint.show(ui, width));
             }
         }
         if self.page().is_some() {
@@ -964,6 +964,9 @@ impl App {
         if top_item(ui, t("buttons.load", "Open"), &self.keys(Action::Open)) {
             self.ask = Some(Ask::Open);
         }
+        if top_item(ui, t("board.on_server", "Boards on a server..."), "") {
+            self.ask_boards(ctx);
+        }
         if !self.prefs.recent.is_empty() {
             let resp = top_row(ui, "", t("app.open_recent", "Open recent"), "", false);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("app.open_recent", "Open recent")));
@@ -1116,7 +1119,7 @@ impl App {
                     self.switch(|p| &mut p.minimap);
                 }
             });
-            let looks = self.view && !self.may("change");
+            let looks = self.view && self.only_looks();
             if zen || self.view && !looks {
                 return;
             }

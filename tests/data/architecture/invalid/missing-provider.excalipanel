@@ -1,0 +1,45 @@
+{
+  "type": "excalipanel",
+  "schema": 3,
+  "id": "example",
+  "revision": 1,
+  "model": {
+    "landscape": {
+      "id": "landscape",
+      "name": "Example"
+    },
+    "domains": {
+      "sales": {
+        "id": "sales",
+        "name": "Sales",
+        "root": "root"
+      }
+    },
+    "objects": {
+      "root": {
+        "id": "root",
+        "name": "Root",
+        "kind": "root",
+        "domain": "sales"
+      },
+      "shop": {
+        "id": "shop",
+        "name": "Shop",
+        "kind": "system",
+        "parent": "root",
+        "domain": "sales"
+      }
+    },
+    "contracts": {
+      "api": {
+        "id": "api",
+        "name": "API",
+        "kind": "openapi",
+        "providers": [
+          "shop",
+          "gone"
+        ]
+      }
+    }
+  }
+}

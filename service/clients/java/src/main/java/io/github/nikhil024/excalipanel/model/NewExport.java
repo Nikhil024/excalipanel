@@ -66,6 +66,16 @@ public final class NewExport extends Thing {
         return this;
     }
 
+    /** Whether everything has its id beside its name. Only for `by-hand`. */
+    public Boolean ids() {
+        return read("ids", Boolean.class);
+    }
+
+    public NewExport ids(Boolean value) {
+        put("ids", value);
+        return this;
+    }
+
     /** An object with all that's in it. */
     public String object() {
         return read("object", String.class);
@@ -106,7 +116,7 @@ public final class NewExport extends Thing {
         return this;
     }
 
-    /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If it needs more than you can read, the export fails and says so. */
+    /** The newest version of the schema that you can read, for `json` and `yaml`. It's 1, 2 or 3. A file is always written as the oldest one that has all that's in it. If it needs more than you can read, the export fails and says so. */
     public Long schemaVersion() {
         return read("schemaVersion", Long.class);
     }

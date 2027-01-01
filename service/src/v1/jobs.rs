@@ -19,8 +19,8 @@ use axum::http::Method;
 use excalidraw_rs::architecture::overlay::{About, Facet, Overlay};
 use excalidraw_rs::architecture::shared::{Deed, Request};
 use excalidraw_rs::architecture::{
-    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, connections_csv, dependencies_json, history, objects_csv_at, picture,
-    read_import, redacted, report, report_pdf, tried, would,
+    self as arch, Action, Command, Effect, Export, FORMAT_VERSION, FieldChange, Graph, Id, Import, Issue, Kind, Known, Model, ObjectKind, Project, Scope, channels_csv, connections_csv, contracts_csv, dependencies_json, history, objects_csv_at, picture,
+    foreign, hand::{self, Gone}, read_import_from, redacted, report, report_pdf, tried, would,
 };
 use excalidraw_rs::export::Paper;
 use schemars::JsonSchema;
@@ -126,6 +126,9 @@ fn is_zero(n: &usize) -> bool {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "FileIssue")]
 pub struct Said {
+    /// Which file it's in, if several were sent.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub file: String,
     /// Such as `objects[3].parent`. Empty if it's about all of the file.
     pub path: String,
     /// Counted from 1, if it's known.
@@ -136,7 +139,7 @@ pub struct Said {
 
 impl From<&Issue> for Said {
     fn from(i: &Issue) -> Said {
-        Said { path: i.path.clone(), line: i.line, message: i.message.clone() }
+        Said { file: i.file.clone(), path: i.path.clone(), line: i.line, message: i.message.clone() }
     }
 }
 
@@ -147,6 +150,9 @@ pub struct Counts {
     pub new: usize,
     pub changed: usize,
     pub same: usize,
+    /// Those that are in none of the files any more, and are taken out. Only for what's written by hand.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gone: usize,
 }
 
 /// What an import does, or would do.
@@ -171,6 +177,9 @@ pub struct Found {
     pub skipped: Vec<Skipped>,
     /// It was read as one of IcePanel's, which was only tried with files made for tests.
     pub from_icepanel: bool,
+    /// Which other tool it was written for: `Structurizr`, `LikeC4` or `Backstage`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub written_for: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
@@ -192,14 +201,42 @@ enum KnownWord {
     Keep,
 }
 
+/// What becomes of what's in none of the files, where they have the list that it'd be in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+enum RestWord {
+    #[default]
+    Keep,
+    /// It's taken out, unless that's more than a quarter of all of its kind. Then nothing is done.
+    Remove,
+    /// It's taken out, however much it is.
+    Force,
+}
+
+impl RestWord {
+    fn is_usual(&self) -> bool {
+        *self == RestWord::Keep
+    }
+
+    fn gone(self) -> Gone {
+        match self {
+            RestWord::Keep => Gone::Keep,
+            RestWord::Remove => Gone::TakeOut,
+            RestWord::Force => Gone::Force,
+        }
+    }
+}
+
 /// How to import.
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
 struct Importing {
     /// What to do with what's there already. It's updated if nothing is said.
     known: Option<KnownWord>,
+    /// What becomes of what's no longer in it. It stays if nothing is said. Only for models that are written by hand.
+    rest: Option<RestWord>,
 }
 
-/// JSON, YAML or Mermaid, up to 8 MB.
+/// JSON, YAML, Mermaid, Structurizr's DSL, LikeC4 or a catalogue of Backstage, up to 8 MB. Several files that belong together come as a ZIP.
 #[derive(JsonSchema)]
 #[allow(dead_code)]
 struct ModelText(String);
@@ -212,6 +249,10 @@ enum Kinds {
     Json,
     /// The same as YAML.
     Yaml,
+    /// YAML that people write by hand, with names in place of ids. It can be imported again.
+    ByHand,
+    /// The DSL of Structurizr, as far as there are words for it in there. Only of a whole landscape.
+    Structurizr,
     /// All there is, with diagrams, images, versions and proposals. Only of a whole landscape as it is now.
     Excalipanel,
     Pdf,
@@ -221,6 +262,8 @@ enum Kinds {
     Llms,
     ObjectsCsv,
     ConnectionsCsv,
+    ContractsCsv,
+    ChannelsCsv,
     Dependencies,
 }
 
@@ -262,7 +305,7 @@ impl PaperSize {
 #[schemars(rename = "NewExport")]
 struct Exporting {
     format: Kinds,
-    /// The newest version of the schema that you can read, for `json` and `yaml`. It's 1 or 2. What needs nothing of 2 is always written as 1. If
+    /// The newest version of the schema that you can read, for `json` and `yaml`. It's 1, 2 or 3. A file is always written as the oldest one that has all that's in it. If
     /// it needs more than you can read, the export fails and says so.
     schema_version: Option<u32>,
     /// A domain with all that's in it.
@@ -281,6 +324,8 @@ struct Exporting {
     redact: Option<bool>,
     /// Whether a report also has what was found in how things are put together. Only for `pdf`, `html`, `markdown` and `llms`.
     findings: Option<bool>,
+    /// Whether everything has its id beside its name. Only for `by-hand`.
+    ids: Option<bool>,
     /// How the pages of a PDF lie.
     orientation: Option<Orientation>,
     /// The size of the pages of a PDF, A4 if nothing is said.
@@ -367,7 +412,7 @@ struct Drawing {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "kebab-case")]
 enum Asked {
-    Import { known: KnownWord, draft: Option<Id>, #[serde(default)] since: Option<u64> },
+    Import { known: KnownWord, #[serde(default, skip_serializing_if = "RestWord::is_usual")] rest: RestWord, draft: Option<Id>, #[serde(default)] since: Option<u64> },
     Export(Exporting),
     Picture { diagram: Id, how: Drawing },
 }
@@ -406,7 +451,27 @@ fn effect(e: &Effect) -> String {
 
 /// Looks at a file for a model: what it would do, and how it's done.
 pub fn look(m: &Model, project: &str, text: &str, keep: bool, time: i64) -> (Found, Vec<Command>) {
-    let i: Import = read_import(m, project, text, if keep { Known::Keep } else { Known::Update }, &mut crate::new_id, time);
+    look_at(m, project, text.as_bytes(), keep, Gone::Keep, time)
+}
+
+/// The same for what somebody sent, which can be several files in a ZIP.
+fn look_at(m: &Model, project: &str, sent: &[u8], keep: bool, gone: Gone, time: i64) -> (Found, Vec<Command>) {
+    let known = if keep { Known::Keep } else { Known::Update };
+    let wrong = |message: String| (Found { issues: vec![Said { file: String::new(), path: String::new(), line: None, message }], ..Default::default() }, vec![]);
+    let files = if sent.starts_with(b"PK") {
+        match foreign::unpacked(sent) {
+            Ok(f) => f,
+            Err(e) => return wrong(e),
+        }
+    } else {
+        hand::alone("", &String::from_utf8_lossy(sent))
+    };
+    let main = if files.len() == 1 { files.keys().next().cloned() } else { foreign::main_of(&files) };
+    let Some(main) = main else { return wrong("There's no file with a model in it.".into()) };
+    let i: Import = read_import_from(m, project, &hand::Source { main: &main, shelf: &files }, known, gone, &mut crate::new_id, time);
+    if gone != Gone::Keep && !i.by_hand && i.issues.is_empty() {
+        return wrong("Only a model that's written by hand can say what's no longer there.".into());
+    }
     let mut commands = if i.issues.is_empty() { i.finished(m, &mut crate::new_id, time) } else { vec![] };
     if !commands.is_empty() {
         commands = with_frames(m, commands, time);
@@ -417,6 +482,7 @@ pub fn look(m: &Model, project: &str, text: &str, keep: bool, time: i64) -> (Fou
         skipped: i.skipped.iter().map(|(what, count)| Skipped { what: what.clone(), count: *count }).collect(),
         effects: i.effects.iter().map(effect).collect(),
         from_icepanel: i.from_icepanel,
+        written_for: i.from.map(|f| f.name().into()),
         ..Default::default()
     };
     for r in &i.rows {
@@ -424,6 +490,7 @@ pub fn look(m: &Model, project: &str, text: &str, keep: bool, time: i64) -> (Fou
             Action::New => out.counts.new += 1,
             Action::Update => out.counts.changed += 1,
             Action::Keep => out.counts.same += 1,
+            Action::Gone => out.counts.gone += 1,
         }
     }
     if out.issues.is_empty() {
@@ -435,7 +502,7 @@ pub fn look(m: &Model, project: &str, text: &str, keep: bool, time: i64) -> (Fou
                 // the same each time, whatever ids something new gets
                 out.changes.sort_by_cached_key(|c| (history::kind_from(&c.subject.kind), c.subject.name.to_lowercase(), c.subject.id.clone(), c.field.clone()));
             }
-            Err(e) => out.issues.push(Said { path: String::new(), line: None, message: e.message }),
+            Err(e) => out.issues.push(Said { file: String::new(), path: String::new(), line: None, message: e.message }),
         }
     }
     (out, commands)
@@ -447,12 +514,15 @@ fn changed_since(r: u64) -> Error {
 }
 
 /// The text of a file that somebody sent.
-fn model_text(b: &[u8]) -> Result<&str> {
+fn model_text(b: &[u8]) -> Result<&[u8]> {
     if b.len() > arch::MOST_BYTES {
         return Err(Error::Bad(format!("The file is larger than {} MB.", arch::MOST_BYTES >> 20)));
     }
+    if b.starts_with(b"PK") {
+        return Ok(b);
+    }
     let t = std::str::from_utf8(b).map_err(|_| Error::Bad("The file isn't text.".into()))?;
-    if t.trim().is_empty() { Err(Error::Bad("There's nothing in the file.".into())) } else { Ok(t) }
+    if t.trim().is_empty() { Err(Error::Bad("There's nothing in the file.".into())) } else { Ok(b) }
 }
 
 /// What a landscape, a proposal or a version is at the moment, with the revision it has and what it's called if it's not how things are now.
@@ -506,6 +576,12 @@ impl Exporting {
         if (self.orientation.is_some() || self.paper.is_some()) && self.format != Kinds::Pdf {
             return Err(Error::Bad("Only a PDF has pages.".into()));
         }
+        if self.ids.is_some() && self.format != Kinds::ByHand {
+            return Err(Error::Bad("Only what's written by hand can have ids or not.".into()));
+        }
+        if matches!(self.format, Kinds::ByHand | Kinds::Structurizr) && scope != Scope::Landscape {
+            return Err(Error::Bad("This is always about all of a landscape.".into()));
+        }
         if self.findings.is_some() && !matches!(self.format, Kinds::Pdf | Kinds::Html | Kinds::Markdown | Kinds::Llms) {
             return Err(Error::Bad("Only what's to read can have findings in it.".into()));
         }
@@ -544,13 +620,18 @@ impl Exporting {
             Kinds::Json | Kinds::Yaml => {
                 let e = Export { model: m, project: &of.project, revision: of.revision, label: label.clone(), scope: scope.clone(), redact, time: s.now() }.run().ok_or(Error::NotFound)?;
                 if self.schema_version.is_some_and(|v| e.version > v) {
-                    return Err(Error::Conflict(format!("This has environments, code or kinds of apps in it, which only version {} of the schema has.", e.version)));
+                    return Err(Error::Conflict(format!("There's something in this that only version {} of the schema has.", e.version)));
                 }
                 match self.format {
                     Kinds::Json => ("application/json", "json", serde_json::to_vec_pretty(&e)?),
                     _ => ("application/yaml", "yaml", yaml(&serde_json::to_value(&e)?).into_bytes()),
                 }
             }
+            Kinds::ByHand => {
+                let how = hand::Ways { ids: self.ids == Some(true), without_places: false, redact };
+                ("application/yaml", "yaml", hand::write(m, how).text.into_bytes())
+            }
+            Kinds::Structurizr => ("text/plain; charset=utf-8", "dsl", foreign::structurizr(m, g, redact).0.into_bytes()),
             Kinds::Excalipanel => {
                 let mut p = api::as_file(s, landscape)?;
                 // another project than the one that's here, so that neither is ever taken for the other
@@ -565,6 +646,8 @@ impl Exporting {
             Kinds::Markdown => ("text/markdown; charset=utf-8", "md", report()?.markdown().into_bytes()),
             Kinds::Llms => ("text/plain; charset=utf-8", "txt", report()?.llms().into_bytes()),
             Kinds::ObjectsCsv => ("text/csv; charset=utf-8", "csv", objects_csv_at(m, g, &scope, redact, Some(&format!("{}/landscapes/{landscape}", s.config.address))).ok_or(Error::NotFound)?.into_bytes()),
+            Kinds::ContractsCsv => ("text/csv; charset=utf-8", "csv", contracts_csv(m, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
+            Kinds::ChannelsCsv => ("text/csv; charset=utf-8", "csv", channels_csv(m, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::ConnectionsCsv => ("text/csv; charset=utf-8", "csv", connections_csv(m, g, &scope, redact).ok_or(Error::NotFound)?.into_bytes()),
             Kinds::Dependencies => {
                 let mut v = dependencies_json(m, g, &scope, redact).ok_or(Error::NotFound)?;
@@ -861,14 +944,14 @@ impl Service {
         }
         self.job_is_at(&j.id, 20)?;
         let (made, revision) = match &j.asked {
-            Asked::Import { known, draft, since } => return self.import(j, *known == KnownWord::Keep, draft.as_ref(), *since),
+            Asked::Import { known, rest, draft, since } => return self.import(j, *known == KnownWord::Keep, rest.gone(), draft.as_ref(), *since),
             Asked::Export(e) => e.made(self, &j.landscape)?,
             Asked::Picture { diagram, how } => how.made(self, &j.landscape, diagram)?,
         };
         Ok(Outcome { made, revision, counts: None })
     }
 
-    fn import(&self, j: &Due, keep: bool, draft: Option<&Id>, since: Option<u64>) -> std::result::Result<Outcome, Failure> {
+    fn import(&self, j: &Due, keep: bool, gone: Gone, draft: Option<&Id>, since: Option<u64>) -> std::result::Result<Outcome, Failure> {
         let file = |f: &[u8]| ("application/json", "import.json".to_string(), f.to_vec());
         // the server went down after it was made, and before that was noted
         if let Some(d) = self.store.done(&j.landscape, &j.id)? {
@@ -876,7 +959,7 @@ impl Service {
             let (made, counts): (Option<Vec<u8>>, Option<String>) = self.store.db().query_row(q, [&j.id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(Error::from)?;
             return Ok(Outcome { made: file(&made.unwrap_or_else(|| b"{}".into())), revision: d.seq, counts: counts.and_then(|c| serde_json::from_str(&c).ok()) });
         }
-        let text = String::from_utf8_lossy(j.input.as_deref().unwrap_or_default());
+        let sent = j.input.as_deref().unwrap_or_default();
         // others can change something meanwhile. Then it's looked at again what's to be done
         let mut tries = 0;
         loop {
@@ -884,7 +967,7 @@ impl Service {
             if let Some(r) = since.filter(|r| *r != of.seq) {
                 return Err(changed_since(r).into());
             }
-            let (found, commands) = look(&of.model, &of.project, &text, keep, self.now());
+            let (found, commands) = look_at(&of.model, &of.project, sent, keep, gone, self.now());
             if !found.fine {
                 return Err(Failure::Issues(found.issues));
             }
@@ -988,14 +1071,14 @@ pub fn operations() -> Vec<Operation> {
                 let (l, q): (_, Importing) = (c.id("landscape")?, c.query()?);
                 c.may(&l, Right::Browse)?;
                 let of = source(&c.s, &l, c.at()?.draft.as_ref(), None)?;
-                let (found, _) = look(&of.model, &of.project, model_text(&c.body)?, q.known == Some(KnownWord::Keep), c.s.now());
+                let (found, _) = look_at(&of.model, &of.project, model_text(&c.body)?, q.known == Some(KnownWord::Keep), q.rest.unwrap_or_default().gone(), c.s.now());
                 Ok(Answer::json(found)?.of_revision(of.seq))
             }),
         op(Method::POST, "/landscapes/{landscape}/imports", "imports.begin", "Begins to import a file into a landscape, or into a proposal. With Expected-Revision only if nothing was changed since").like(&["landscapes/import/create"]).counts_as(Meter::Import)
             .query::<Importing>().takes_file::<ModelText>("text/plain").gives::<Job>().at()
             .most(9).does(|c| {
                 let (l, q, draft): (_, Importing, _) = (c.id("landscape")?, c.query()?, c.at()?.draft);
-                let asked = Asked::Import { known: q.known.unwrap_or_default(), draft: draft.clone(), since: c.expected()? };
+                let asked = Asked::Import { known: q.known.unwrap_or_default(), rest: q.rest.unwrap_or_default(), draft: draft.clone(), since: c.expected()? };
                 c.may(&l, asked.right())?;
                 let (text, of) = (model_text(&c.body)?, source(&c.s, &l, draft.as_ref(), None)?);
                 match c.expected()? {
@@ -1004,7 +1087,7 @@ pub fn operations() -> Vec<Operation> {
                     Some(r) if r != of.seq && c.idempotency()?.is_none() => return Err(changed_since(r)),
                     _ => {}
                 }
-                begin(c, &l, asked, Some(text.as_bytes()))
+                begin(c, &l, asked, Some(text))
             }),
         op(Method::POST, "/landscapes/{landscape}/exports", "exports.begin", "Begins to export a landscape, or a part of it, as a file").like(&["landscapes/export/create"]).needs(Level::Read).counts_as(Meter::Export)
             .body::<Exporting>().gives::<Job>()

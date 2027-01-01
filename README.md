@@ -17,16 +17,21 @@ of Excalidraw RS, the Excalidraw team, or IcePanel. If the drawing is what you n
 - [All diagrams of the C4 model](docs/architecture/c4.md): context, containers, components and code, the landscape of all
   systems, what runs where, and flows as dynamic or sequence diagrams
 - [Motion](docs/architecture/motion.md) that tells something: marks that go along connections, flows that play by themselves, how far a change
-  reaches, and a time-lapse of all versions, also as a GIF. As much of it as you like, or none
+  reaches, a light that runs along what goes through something you click while looking, and a time-lapse of all versions, also as a GIF. As much of it as you like, or none
 - Diagrams that lead into each other, groups for regions and networks, tags, technologies, teams, and flows that play step by
   step
 - Examples to start from, tables of all there is, search, import, and export as pictures, tables, documents and JSON
 - [What the model tells you](docs/architecture/insights.md): a radar of technologies, who owns what, rings and other findings, and how complete it is
+- [Contracts, channels and documents](docs/architecture/contracts-and-documents.md) next to the model: APIs and what would break others who use them, who puts messages in and who takes them out, and pages with files
+- [Memory, and sessions of agents](docs/architecture/memory-and-sessions.md): what one has to know about a part, for people and AI apps, and who works on what
+- [What runs in Kubernetes](docs/architecture/what-runs.md) against what the model says, and [dashboards](docs/architecture/dashboards.md) of the landscape's numbers and those of other programs
+- [The code and the model](docs/architecture/code.md) held against each other, with rules for both, in the app and with a program for the command line
+- [The model as YAML](docs/architecture/by-hand.md) to write by hand, and import from Structurizr, LikeC4 and Backstage
 - Versions to look at and go back to, proposals that are worked out on a copy and merged field by field, and a record of
   decisions
 - AI only if you turn it on: texts and explanations with a preview of what's sent, and tools with which AI apps such as
   Claude Code read your models and, with your leave, change them
-- If you want it, [a server of your own](service/README.md) for landscapes that several people work on at once, with comments, teams, and links
+- If you want it, [a server of your own](service/README.md) for landscapes and [boards](docs/architecture/boards.md) that several people work on at once, with comments, teams, and links
   that show a part of one in any browser. People sign in with a password or with your identity provider, and it keeps all in one
   file or in PostgreSQL. Without it nothing is missing, and nothing is ever sent
 - Everything in one `.excalipanel` file of yours. `.excalidraw` files stay regular ones

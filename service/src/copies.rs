@@ -14,7 +14,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
-use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted};
+use excalidraw_rs::architecture::{Id, Kind, Model, Project, copied_into, redacted, redacted_source};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -94,16 +94,26 @@ impl Cleaner {
     }
 
     fn text(&self, s: &str) -> String {
+        redacted(&self.away(s, &[]))
+    }
+
+    /// Without addresses of this server. `also` has signs that end one as well.
+    fn away(&self, s: &str, also: &[char]) -> String {
         let mut out = String::with_capacity(s.len());
-        let mut rest = s;
-        while let Some(at) = rest.to_ascii_lowercase().find(&self.here) {
-            let (before, url) = rest.split_at(at);
-            let len = url.find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '<' | '`')).unwrap_or(url.len());
-            out += before;
+        let (small, mut from) = (s.to_ascii_lowercase(), 0);
+        while let Some(at) = small[from..].find(&self.here) {
+            let url = &s[from + at..];
+            let len = url.find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '<' | '`') || also.contains(&c)).unwrap_or(url.len());
+            out += &s[from..from + at];
             out += "(link left out)";
-            rest = &url[len..];
+            from += at + len;
         }
-        redacted(&(out + rest))
+        out + &s[from..]
+    }
+
+    /// The same for what's written in a language of its own, where other signs are around an address.
+    fn source(&self, s: &str) -> String {
+        redacted_source(&self.away(s, &['\'', ',', '}', ';']))
     }
 
     /// Goes through all of a model as JSON, so that nothing that comes to it later is forgotten.
@@ -140,14 +150,39 @@ impl Cleaner {
             let gone = all - l.len();
             self.out("links", gone);
         }
+        // the same for where a contract answers, each of which has to have an address
+        if let Some(Value::Array(l)) = m.get_mut("servers") {
+            let all = l.len();
+            l.retain(|l| l["url"].as_str().is_some_and(|u| self.text(u) == u || u.starts_with('/') && self.source(u) == u));
+            let gone = all - l.len();
+            self.out("links", gone);
+        }
         for key in ["url", "docs", "news", "link"] {
             if m.get(key).and_then(Value::as_str).is_some_and(|u| self.text(u) != u) {
                 m.remove(key);
                 self.out("links", 1);
             }
         }
+        // what's written in a language of its own has paths that aren't of a computer. A channel has `schema` and a contract `providers`
+        let source = m.contains_key("schema") || m.contains_key("topic") || m.contains_key("providers") || matches!(m.get("kind").and_then(Value::as_str), Some("openapi" | "grpc" | "graphql" | "asyncapi" | "mcp"));
+        if source {
+            for key in ["text", "schema", "topic"] {
+                let Some(Value::String(s)) = m.get(key) else { continue };
+                let new = self.source(s);
+                if new != *s {
+                    self.out("texts", 1);
+                    m.insert(key.into(), Value::String(new));
+                }
+            }
+            if m.remove("file").is_some() {
+                self.out("links", 1);
+            }
+        }
         for (key, v) in m.iter_mut() {
             let Value::String(s) = v else { continue };
+            if source && key == "text" {
+                continue;
+            }
             let is_name = matches!(key.as_str(), "name" | "title");
             if is_name || matches!(key.as_str(), "caption" | "description" | "summary" | "context" | "decision" | "notes" | "detail" | "text" | "originalText") {
                 let new = self.text(s);
@@ -234,7 +269,7 @@ impl Service {
         let objects = m.objects.values().filter(|o| o.parent.is_some()).count();
         let has = [
             ("objects", objects), ("connections", m.connections.len()), ("diagrams", m.diagrams.len()), ("flows", m.flows.len()),
-            ("technologies", m.technologies.len()), ("tags", m.tags.len()), ("decisions", m.decisions.len()), ("images", p.files.len()),
+            ("technologies", m.technologies.len()), ("tags", m.tags.len()), ("decisions", m.decisions.len()), ("contracts", m.contracts.len()), ("channels", m.channels.len()), ("documents", m.documents.len()), ("images", p.files.len()),
         ].into_iter().collect();
         let more = ids.len().saturating_sub(MOST_SHOWN);
         ids.truncate(MOST_SHOWN);
@@ -274,7 +309,7 @@ impl Service {
             return Err(Error::Conflict("The landscape was changed since you looked.".into()));
         }
         let name = named(&name.map_or_else(|| format!("{} copy", p.model.landscape.name), Into::into))?;
-        let p = Project { versions: vec![], drafts: vec![], journal: vec![], ..p };
+        let p = Project { versions: vec![], drafts: vec![], journal: vec![], releases: vec![], memories: vec![], looks: vec![], dashboards: vec![], ..p };
         let p = with_images(&self.store, landscape, p)?;
         let (_, ids) = copied_into(&Model::default(), &p.model, &mut ids_for(request));
         let mut copy = p.duplicate(&name, &mut ids_for(request), self.now());
@@ -300,6 +335,7 @@ impl Service {
             self.has_room_for(t, &organization)?;
             let id = add_landscape(t, &organization, user, Some(&request), &copy, self.now())?;
             t.execute("INSERT INTO grants (landscape, user, access) SELECT ?, user, access FROM grants WHERE landscape = ?", params![id, landscape])?;
+            t.execute("INSERT INTO team_grants (landscape, team, access) SELECT ?, team, access FROM team_grants WHERE landscape = ?", params![id, landscape])?;
             // the same for whoever hasn't accepted yet
             let mut q = t.prepare_cached("SELECT id, grants FROM invitations WHERE organization = ? AND used IS NULL AND revoked IS NULL")?;
             for r in q.query_map([&organization], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {

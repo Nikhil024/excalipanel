@@ -46,7 +46,13 @@ flowchart LR
 
 How organizations are looked after is in [a page of its own](organizations.md).
 
-Somebody has a role in an organization, and for each landscape none, view or edit. Without a grant there's no access.
+Somebody has a role in an organization, and for each landscape none, view or edit. Without a grant there's no access. What they have comes from two sides, and the most counts:
+
+- **By themselves**: what they were given for this landscape, and if nothing was said about it, what they have for all landscapes
+- **By each team they're in**: what [the team was given](organizations.md#what-a-team-may-do) for this landscape
+
+A viewer never does more than look, whatever a team has. All that asks goes through one place, `orgs.rs` and `policy.rs`, which looks it up anew each time. So taking somebody out of a team counts
+from the next request on, and what they had open is closed: in the app, in a browser, and for assistants that act for them.
 
 | | Admin | Editor with edit | Editor or viewer with view | Whoever has a link |
 |---|---|---|---|---|
@@ -63,6 +69,8 @@ Somebody has a role in an organization, and for each landscape none, view or edi
 | Copy it to another organization | If they're an admin there too | No | No | No |
 
 It's checked with each request, for each change that comes of it, and again for whoever is listening when anybody's rights change.
+
+[Boards](boards.md) have the same three, and go by the landscape that they're in, or by what somebody has for all landscapes. What's different is [in a table](boards.md#whom-its-for).
 
 ### What a lock is about
 
@@ -113,6 +121,7 @@ IcePanel's guides say two things about what's nested, so this takes the stricter
 | Versions, proposals, decisions | In the landscape | Somebody deletes them |
 | Comments | By themselves, not in the landscape or its versions | They're deleted, or the landscape is |
 | Invitations and requests to join, with the addresses in them | `server.db` | 90 days after they're settled or ran out |
+| [Boards](boards.md), with their images | `server.db`, each element as it is now, without what it was before | They're deleted, and 30 days |
 | Who opened and changed which diagram or flow, by day | `server.db` | 90 days, and after that only how often |
 | Mail | `server.db` | It's sent. That it was is known for 90 days |
 | Sessions | `server.db`, only as a hash | Signed out, 30 days, or 14 without use |

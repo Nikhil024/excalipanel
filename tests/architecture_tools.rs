@@ -146,8 +146,8 @@ fn models_are_read_whatever_is_in_front() {
     assert!(v["record"]["decision"].as_str().unwrap().contains("Order events"));
 
     // every kind can be listed and read
-    // but for environments, which this one has none of
-    for (kind, _) in tools::KINDS.into_iter().filter(|k| k.1 != Kind::Environment) {
+    // but for environments and what's written next to a model, which this one has none of
+    for (kind, _) in tools::KINDS.into_iter().filter(|k| !matches!(k.1, Kind::Environment | Kind::Contract | Kind::Channel | Kind::Document)) {
         let l = ok(&mut h, "list_records", json!({ "project": project, "kind": kind }));
         let first = l["records"][0]["id"].as_str().unwrap_or_else(|| panic!("no {kind}")).to_string();
         let v = ok(&mut h, "get_record", json!({ "project": project, "kind": kind, "id": first }));
@@ -934,4 +934,48 @@ fn deployment_and_code_are_changed_by_tools() {
     // all of it is one step
     undo(&mut h);
     assert!(model(&h).environments.is_empty() && !model(&h).diagrams.contains_key(&all));
+}
+
+/// Contracts, channels and documents are made, read, compared and deleted like everything else.
+#[test]
+fn contracts_channels_and_documents_are_known() {
+    let mut h = start_in(None, None);
+    let project = checkout(&mut h);
+    allow(&mut h);
+    let (api, bank) = (object(&h, "Orders API").id.clone(), object(&h, "Bank").id.clone());
+    let before = "openapi: 3.0.0\npaths:\n  /orders:\n    get: {responses: {'200': {description: All}}}\n    delete: {responses: {'204': {description: Gone}}}\n";
+    let changes = json!([
+        { "action": "create", "kind": "contract", "id": "con", "fields": { "name": "Orders", "type": "openapi", "text": before, "providers": [api], "consumers": [bank] } },
+        { "action": "create", "kind": "channel", "id": "chan", "fields": { "name": "Placed", "broker": "nats", "topic": "orders.placed", "producers": [api] } },
+        { "action": "create", "kind": "document", "id": "doc", "fields": { "title": "How it works", "text": format!("Ask [the API](record:object/{api})."), "objects": [api] } },
+    ]);
+    let v = ok(&mut h, "change_model", json!({ "project": project, "changes": changes }));
+    let id = |n: &str| v["ids"][n].as_str().unwrap().to_string();
+    let (con, chan, doc) = (id("con"), id("chan"), id("doc"));
+    for (kind, id, says) in [("contract", &con, "/orders"), ("channel", &chan, "orders.placed"), ("document", &doc, "How it works")] {
+        let v = ok(&mut h, "get_record", json!({ "project": project, "kind": kind, "id": id }));
+        assert!(v["record"].to_string().contains(says), "{v}");
+        assert_eq!(ok(&mut h, "list_records", json!({ "project": project, "kind": kind }))["total"], 1);
+    }
+    // an object says what it's in
+    let v = ok(&mut h, "get_record", json!({ "project": project, "kind": "object", "id": api })).to_string();
+    assert!(v.contains(&con) && v.contains(&chan) && v.contains(&doc), "{v}");
+    let v = ok(&mut h, "search_model", json!({ "project": project, "text": "placed" }));
+    assert!(v["records"].as_array().unwrap().iter().any(|r| r["id"] == chan.as_str()), "{v}");
+    // with a version, and with another text
+    h.state_mut().session_mut().unwrap().keep_version("First", "");
+    let version = h.state().session().unwrap().project().versions[0].id.clone();
+    let after = before.split("    delete").next().unwrap();
+    let v = ok(&mut h, "compare_contract", json!({ "project": project, "contract": con, "text": after }));
+    assert_eq!((v["comparison"]["breaks"].as_bool(), v["comparison"]["count"]["breaks"].as_u64()), (Some(true), Some(1)), "{v}");
+    ok(&mut h, "change_model", json!({ "project": project, "changes": [{ "action": "update", "kind": "contract", "id": con, "fields": { "text": after } }] }));
+    let v = ok(&mut h, "compare_contract", json!({ "project": project, "contract": con, "version": version }));
+    assert_eq!(v["comparison"]["breaks"], true, "{v}");
+    refused(&mut h, "compare_contract", json!({ "project": project, "contract": con }), "either a version or a text");
+    refused(&mut h, "compare_contract", json!({ "project": project, "contract": con, "version": "x" }), "First");
+    refused(&mut h, "compare_contract", json!({ "project": project, "contract": "x", "text": "" }), "no contract");
+    let c = json!([{ "action": "create", "kind": "contract", "fields": { "name": "X", "type": "soap" } }]);
+    refused(&mut h, "change_model", json!({ "project": project, "changes": c }), "type");
+    ok(&mut h, "delete_from_model", json!({ "project": project, "kind": "document", "ids": [doc] }));
+    assert!(model(&h).contracts.contains_key(&con));
 }

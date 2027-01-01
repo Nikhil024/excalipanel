@@ -15,6 +15,7 @@ what. The window only offers what goes together, and never gives more than you a
 | Drawing (Excalidraw) | | | | Yes | |
 | Model (JSON) | Yes | Yes | Yes | Yes | Yes |
 | Tables (CSV), dependencies (JSON) | Yes | Yes | Yes | Yes | Yes |
+| [Model by hand (YAML)](by-hand.md), Structurizr DSL | Yes | | | | |
 
 - A domain or an object has all that's inside it, the diagrams of these, and each connection with an end in it
 - A diagram has what's shown on it. A flow has what its steps are about
@@ -34,7 +35,8 @@ Each object has a row, and so has each connection. New columns only ever come at
 ![A report on paper](screenshots/147-printed.png)
 
 All of them are made from the same report, so they have the same in them: diagrams, objects below what they're in, flows with
-their steps, and connections. Each names what it's connected with and leads there.
+their steps, and connections. Each names what it's connected with and leads there. **With what's remembered**
+adds the [memories](memory-and-sessions.md) about it.
 
 | | Pictures | Links within | Other |
 |---|---|---|---|
@@ -80,8 +82,9 @@ this version of the app never go along, and names in pictures stay as they are.
 
 | Format | Is lost |
 |---|---|
-| Model (JSON) | What's only drawn, routes that were bent by hand, colours, pictures, decisions, versions. `omitted` in the file counts these |
-| CSV | Diagrams, flows and links of technologies. A table is flat, with several values in a cell apart by `;` |
+| Model (JSON) | What's only drawn, routes that were bent by hand, colours, pictures, decisions, versions, files attached to documents, where things are in the code, and rules. `omitted` in the file counts most of these |
+| Model by hand, Structurizr DSL | [See there](by-hand.md#what-isnt-in-it) |
+| CSV | Diagrams, flows and links of technologies. Contracts and channels have tables of their own, without the texts of contracts and schemas. A table is flat, with several values in a cell apart by `;` |
 | Drawing | What it means: elsewhere there are only shapes, arrows and texts. With **Have this project know its objects again**, this project still does |
 | PNG, SVG, PDF, PowerPoint | The same, and texts are shapes in SVG and PowerPoint shapes in PowerPoint |
 | Documents | Where things are on a diagram, other than in its picture |
@@ -94,12 +97,14 @@ this version of the app never go along, and names in pictures stay as they are.
 
 ![What an import would do](screenshots/125-import.png)
 
-**Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. First you see what would be added and
+**Import a model…** in the menu of the landscape takes YAML or JSON, as a file or as text. That can also be a
+[model that's written by hand](by-hand.md), or one of [Structurizr, LikeC4 or Backstage](by-hand.md#from-other-tools). What follows is about our
+format for programs. First you see what would be added and
 changed, and what's wrong, each with its line. If anything is wrong, nothing is done. An import is one step to undo.
 
-- `exchange-2.json` is the [schema](exchange-2.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with
+- `exchange-3.json` is the [schema](exchange-3.json). A server hands it out at `/schemas/landscape.json`, so that an editor helps with a YAML file that begins with
   `# yaml-language-server: $schema=https://diagrams.example.com/schemas/landscape.json`. And **Show an example** shows what it looks like
-- Version 2 has environments, nodes, instances, code, kinds of apps, [kinds of connections](insights.md#kinds-of-connections), and `docs` and `news` of technologies. A file without these says version 1, as before, and both are read. An instance is of the
+- Version 2 has environments, nodes, instances, code, kinds of apps, [kinds of connections](insights.md#kinds-of-connections), and `docs` and `news` of technologies. A file without these says version 1, as before, and both are read. Version 3 has [contracts, channels and documents](contracts-and-documents.md), and is only written if there are any. An instance is of the
   `type` `instance`, on a node as its `parent`, and says what it's one `of`
 - What has the `id` of something you imported before can be updated or left alone. Names alone are never matched
 - If something is on diagrams and goes elsewhere, its lines go along, and you see what becomes of them first

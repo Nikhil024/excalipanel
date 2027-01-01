@@ -102,6 +102,15 @@ What was changed since the update is only in the file that it says it put aside.
   and have your router pass ports 80 and 443 on. Caddy gets a certificate by itself then. Everybody can reach the sign-in after that, so choose good passwords, and update soon when there's something new
 - An organization can say [from which addresses and countries](access.md) it can be opened
 
+## Other programs at home
+
+The server asks and sends to nothing in your own network unless you name it in `.env`, and run `./excalipanel.sh restart` after that:
+
+- `ASKS_INSIDE=https://192.168.1.10:6443,http://192.168.1.20:9090` for a [Kubernetes cluster](what-runs.md#a-cluster-that-the-server-asks) and for [Prometheus or JSON on dashboards](dashboards.md#tiles-from-outside)
+- `WEBHOOKS_INSIDE=http://192.168.1.20:9000` for [webhooks](api-events.md#where-it-can-be-sent)
+
+If you set this up with an older version, put the newer `compose.yaml` in its place first.
+
 ## If something isn't right
 
 - `docker compose logs excalipanel` tells what the server says

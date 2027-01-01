@@ -327,6 +327,7 @@ async fn serve(c: Config) -> Result<(), String> {
         stopped().await;
         // whoever listens would go on for as long as they like
         ending.hub.forget();
+        ending.boards.forget();
     }).await.map_err(|e| e.to_string())?;
     done.keep_meters().map(drop).map_err(|e| e.to_string())
 }

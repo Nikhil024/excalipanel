@@ -707,7 +707,7 @@ pub fn duplicate(m: &Model, g: &Graph, ids: &[Id], new_id: &mut dyn FnMut() -> I
                 } else {
                     c.parent = c.parent.map(|p| new.get(&p).cloned().unwrap_or(p));
                 }
-                (c.created, c.updated, c.external_id, c.handles, c.labels) = (0, 0, None, vec![], Default::default());
+                (c.created, c.updated, c.external_id, c.handles, c.labels, c.places) = (0, 0, None, vec![], Default::default(), vec![]);
                 more.push(Command::Put { record: Record::Object(Arc::new(c)) });
             }
             for c in m.connections.values().filter(|c| new.contains_key(&c.from) && new.contains_key(&c.to)) {

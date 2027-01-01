@@ -127,6 +127,7 @@ impl App {
             }
             ui.separator();
             self.sharing_entries(ui);
+            self.follow_entry(ui);
             let others = self.other_landscapes();
             if !others.is_empty() {
                 ui.separator();

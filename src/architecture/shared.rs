@@ -8,7 +8,7 @@ use super::merge::{self, Choices, Clash, Conflict, Side, Spot};
 use super::{Change, ChangeSet, Code, Command, Draft, DraftStatus, Error, Id, JournalEntry, Kind, Model, Project, Record, Schedule, Session, Showing, Transaction, Version, run, tried};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// What somebody asks the server to do. All of it is done, or nothing.
@@ -28,6 +28,10 @@ pub enum Deed {
     /// `id` is for the version of how it was before.
     Revert { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<Id>, version: Id, reason: String },
     NewDraft { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<Id>, name: String, #[serde(default)] description: String },
+    /// The same, but nobody else sees it until it's shown. Only a server knows who that is.
+    NewPrivateDraft { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<Id>, name: String, #[serde(default)] description: String },
+    /// Has everybody see it.
+    ShowDraft { draft: Id },
     DescribeDraft { draft: Id, name: String, #[serde(default)] description: String },
     ArchiveDraft { draft: Id, archived: bool },
     DeleteDraft { draft: Id },
@@ -66,13 +70,24 @@ pub struct Request {
     pub deed: Deed,
 }
 
+impl Deed {
+    /// The proposal that it's about, if it's about one that's there already.
+    pub fn draft(&self) -> Option<&Id> {
+        match self {
+            Deed::Change { draft, .. } => draft.as_ref(),
+            Deed::ShowDraft { draft } | Deed::DescribeDraft { draft, .. } | Deed::ArchiveDraft { draft, .. } | Deed::DeleteDraft { draft } | Deed::Merge { draft, .. } => Some(draft),
+            _ => None,
+        }
+    }
+}
+
 /// The deeds that an outcome needs more of than what a `Session` does by itself.
 pub fn carry_out(s: &mut Session, deed: &Deed, author: &str, time: i64) -> Result<(), Error> {
     s.show(Showing::Current)?;
     s.author = author.into();
     // whoever asks may have said what something new is called, so that they know it at once
     let given = match deed {
-        Deed::KeepVersion { id, .. } | Deed::Revert { id, .. } | Deed::NewDraft { id, .. } | Deed::Merge { id, .. } => id.clone(),
+        Deed::KeepVersion { id, .. } | Deed::Revert { id, .. } | Deed::NewDraft { id, .. } | Deed::NewPrivateDraft { id, .. } | Deed::Merge { id, .. } => id.clone(),
         _ => None,
     };
     if let Some(i) = &given {
@@ -105,10 +120,19 @@ fn carry_out_now(s: &mut Session, deed: &Deed, author: &str, time: i64) -> Resul
         Deed::DeleteVersion { version } => s.delete_version(version),
         Deed::Revert { version, reason, .. } => s.revert(version, reason).map(drop),
         Deed::NewDraft { name, description, .. } => named(name).map(|()| drop(s.new_draft(name, description))),
+        Deed::NewPrivateDraft { name, description, .. } => named(name).map(|()| drop(s.new_private_draft(name, description))),
+        Deed::ShowDraft { draft } => s.show_draft(draft, time),
         Deed::DescribeDraft { draft, name, description } => named(name).and_then(|()| s.describe_draft(draft, name, description)),
         Deed::ArchiveDraft { draft, archived } => s.archive_draft(draft, *archived),
         Deed::DeleteDraft { draft } => s.delete_draft(draft),
-        Deed::Merge { draft, choices, reviewed, .. } => s.merge_draft(draft, &to_choices(choices), *reviewed).map(drop),
+        Deed::Merge { draft, choices, reviewed, .. } => {
+            let private = super::review::is_private(s.project(), draft);
+            s.merge_draft(draft, &to_choices(choices), *reviewed)?;
+            if private {
+                s.shown_at(draft, time);
+            }
+            Ok(())
+        }
         Deed::Plan { schedule } => {
             s.set_schedule(schedule.clone());
             Ok(())
@@ -143,6 +167,9 @@ pub struct Delta {
     pub journal: Vec<JournalEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Schedule>,
+    /// Of the proposals that are gone those that only one person saw, and who that was. Nobody else is told of them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hidden: BTreeMap<Id, Id>,
 }
 
 /// A model that's most often one that both ends have already.
@@ -220,12 +247,27 @@ impl Delta {
             // entries are only ever added
             journal: b.journal.get(a.journal.len()..).unwrap_or_default().to_vec(),
             schedule: b.schedule.clone().filter(|s| a.schedule.as_ref() != Some(s)),
+            hidden: a.drafts.iter().filter(|d| !b.drafts.iter().any(|x| x.id == d.id)).filter_map(|d| Some((d.id.clone(), super::review::private_to(d)?.into()))).collect(),
             ..Default::default()
         }
     }
 
     pub fn is_empty(&self) -> bool {
         self.changes.is_empty() && self.versions.is_empty() && self.drafts.is_empty() && self.journal.is_empty() && self.schedule.is_none()
+    }
+
+    /// The oldest version of a project's file that an app has to know to read this. See [`Project::schema`].
+    pub fn schema(&self) -> u64 {
+        let new = |l: &[Change]| l.iter().any(|c| matches!(c.kind, Kind::Contract | Kind::Channel | Kind::Document));
+        let model = |w: &Whole| if let Whole::This(m) = w { m.schema() } else { 1 };
+        let versions = self.versions.iter().map(|v| if let VersionNews::New(_, w) = v { model(w) } else { 1 });
+        let drafts = self.drafts.iter().map(|d| match d {
+            DraftNews::New(_, w) => model(w),
+            DraftNews::Changed(_, l) if new(l) => 3,
+            _ => 1,
+        });
+        // what's before that is read by every app that there is
+        versions.chain(drafts).max().unwrap_or(1).max(if new(&self.changes) { 3 } else { 1 })
     }
 
     /// Brings a copy up to date. Says no if it isn't the one that this was made for, and then it's of no use any more.

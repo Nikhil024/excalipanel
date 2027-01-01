@@ -143,6 +143,40 @@ pub fn connections_csv(m: &Model, g: &Graph, scope: &Scope, redact: bool) -> Opt
     Some(table(&head, rows.collect()))
 }
 
+/// A row for each contract that an object of a scope offers or uses.
+pub fn contracts_csv(m: &Model, scope: &Scope, redact: bool) -> Option<String> {
+    let s = select(m, scope)?;
+    let head = ["id", "name", "type", "version", "description", "offered_by", "used_by", "servers", "url", "operations", "types", "created", "updated"];
+    let text = |t: &str| said(t, redact);
+    let of = super::report_written::told_of(m, scope, &s.objects, &s.diagrams);
+    let rows = of.iter().filter(|x| x.0 == Kind::Contract).filter_map(|x| m.contracts.get(&x.1)).map(|c| {
+        let o = c.outline().ok().filter(|_| !c.is_empty());
+        let public = |u: &String| !redact || super::report::web_address(u, true).is_some();
+        vec![
+            c.id.clone(), text(&c.name), word(&c.kind), text(&c.version), text(&super::mentions::as_names(m, &c.description)), names(m, Kind::Object, &c.providers, redact), names(m, Kind::Object, &c.consumers, redact),
+            c.servers.iter().map(|s| s.url.clone()).filter(public).collect::<Vec<_>>().join("; "), Some(c.url.clone()).filter(public).unwrap_or_default(),
+            o.as_ref().map(|o| o.items().to_string()).unwrap_or_default(), o.as_ref().map(|o| o.types.len().to_string()).unwrap_or_default(), date(c.created), date(c.updated),
+        ]
+    });
+    Some(table(&head, rows.collect()))
+}
+
+/// A row for each channel that an object of a scope has a part in.
+pub fn channels_csv(m: &Model, scope: &Scope, redact: bool) -> Option<String> {
+    let s = select(m, scope)?;
+    let head = ["id", "name", "broker", "topic", "format", "description", "producers", "consumers", "object_id", "object", "created", "updated"];
+    let text = |t: &str| said(t, redact);
+    let of = super::report_written::told_of(m, scope, &s.objects, &s.diagrams);
+    let rows = of.iter().filter(|x| x.0 == Kind::Channel).filter_map(|x| m.channels.get(&x.1)).map(|c| {
+        vec![
+            c.id.clone(), text(&c.name), word(&c.broker), if redact { exchange::redacted_source(&c.topic) } else { c.topic.clone() }, word(&c.format), text(&super::mentions::as_names(m, &c.description)),
+            names(m, Kind::Object, &c.producers, redact), names(m, Kind::Object, &c.consumers, redact), c.object.clone().unwrap_or_default(), c.object.as_ref().map(|o| text(&m.path_of(o))).unwrap_or_default(),
+            date(c.created), date(c.updated),
+        ]
+    });
+    Some(table(&head, rows.collect()))
+}
+
 pub const DEPENDENCIES_FORMAT: &str = "excalipanel-dependencies";
 
 /// For each object of a scope, what comes in, what goes out, what goes through it, and the same for what's in it.

@@ -9,7 +9,7 @@ impl Report {
     pub fn add_findings(&mut self, m: &Model, g: &Graph, scope: &Scope) {
         let Some(s) = select(m, scope) else { return };
         let mut all = findings(m, g, None);
-        all.retain(|f| f.objects.first().is_some_and(|o| s.objects.contains(o)));
+        all.retain(|f| f.objects.first().map_or(*scope == Scope::Landscape, |o| s.objects.contains(o)));
         let (open, left): (Vec<Finding>, Vec<Finding>) = all.into_iter().partition(|f| f.left.is_none());
         let say = |x: &str| if self.redact { exchange::redacted(x) } else { x.to_string() };
         let text = |x: &str| vec![Bit::Text(say(x))];
@@ -19,6 +19,10 @@ impl Report {
         };
         let parts = |f: &Finding| -> Vec<Bit> {
             let mut out = vec![];
+            if let Some(c) = f.channel.as_ref().filter(|c| self.anchor(Kind::Channel, c).is_some()) {
+                out.push(Bit::To(Kind::Channel, c.clone(), say(&m.name_of(Kind::Channel, c))));
+                out.extend((!f.objects.is_empty()).then(|| Bit::Text(", ".into())));
+            }
             for (i, o) in f.objects.iter().take(6).enumerate() {
                 out.extend((i > 0).then(|| Bit::Text(", ".into())));
                 out.push(part(o));
