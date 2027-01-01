@@ -14,7 +14,7 @@ It's a part of the page **Environments**, under **What runs**. It works without 
 
 ## Looking
 
-**Look…** asks where from. What's found takes the place of what was found before in the cluster with the same name, so a landscape can have several clusters for one environment. Above the list it says when that was, and how.
+**Look…** asks where from. What's found takes the place of what was found before in the cluster with the same name, so a landscape can have several clusters for one environment. What's older than what's there already is refused. Above the list it says when that was, and how.
 It's not looked at again by itself, unless a server does it.
 
 ### With kubectl
@@ -141,9 +141,9 @@ ends with 5 if something isn't as in the model. `--json` is for programs. Over t
 | | |
 |---|---|
 | What `kubectl` wrote | 64 MB, manifests 4 MB |
-| Things of one look | 5000. If there's more it says so |
+| Things of one look | 5000. If there's more, or a cluster has more pages than are asked for, it says so |
 | Clusters in a file, and told of a landscape | 30 |
-| Clusters that the server asks | 10 for a landscape, with up to 20 namespaces each. 16 MB for each answer, 10,000 things of each kind, 5 minutes in all, and 4 clusters at once |
+| Clusters that the server asks | 10 for a landscape, with up to 20 namespaces each. 16 MB for each answer, 20 pages of each kind, 5 minutes in all, and 4 clusters at once, 2 of them of one organization |
 | Images of one thing | 20 |
 
 ## How it's kept

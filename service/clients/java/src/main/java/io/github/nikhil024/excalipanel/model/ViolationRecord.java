@@ -63,6 +63,16 @@ public final class ViolationRecord extends Thing {
         return this;
     }
 
+    /** `broken`, or with `.deleted` why it isn't told any more: `kept`, `left` as somebody said why it may be so, or `unchecked` as the rule is gone or off. */
+    public String what() {
+        return read("what", String.class);
+    }
+
+    public ViolationRecord what(String value) {
+        put("what", value);
+        return this;
+    }
+
     public String why() {
         return read("why", String.class);
     }

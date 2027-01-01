@@ -134,6 +134,8 @@ struct ViolationRecord {
     severity: excalidraw_rs::architecture::findings::Severity,
     text: String,
     objects: Vec<NamedObject>,
+    /// `broken`, or with `.deleted` why it isn't told any more: `kept`, `left` as somebody said why it may be so, or `unchecked` as the rule is gone or off.
+    what: String,
 }
 
 /// What's sent, for the part of the description that's about it.

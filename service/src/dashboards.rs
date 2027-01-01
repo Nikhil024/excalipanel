@@ -53,9 +53,9 @@ const SELDOM: i64 = 12 * 60 * MINUTE;
 /// Somebody looked within this long.
 const LOOKED: i64 = DAY;
 const ASKING: i64 = MINUTE;
-/// How many tiles of a landscape ask other programs, and how many are asked at once: for everybody, and for one landscape.
+/// How many tiles of a landscape ask other programs, and how many are asked at once: for everybody, for an organization, and for one landscape.
 const MOST_OUTSIDE: usize = 50;
-const AT_ONCE: (usize, usize) = (16, 4);
+const AT_ONCE: (usize, usize, usize) = (16, 8, 4);
 
 /// A dashboard as it's to be, and as of when it was seen before. Nothing for a new one.
 #[derive(Clone, Debug, Deserialize)]
@@ -117,8 +117,19 @@ fn write(t: &Connection, landscape: &str, d: &Dashboard, by: &str, now: i64) -> 
     for x in outside {
         t.prepare_cached("INSERT OR IGNORE INTO tile_answers (landscape, dashboard, tile, asks, due) VALUES (?, ?, ?, ?, ?)")?.execute(params![landscape, d.id, x.id, asks(x), now])?;
     }
+    forget_gone(t, landscape)?;
     // what's new in it is noted today
     t.execute("INSERT INTO dashboards_of (landscape, seen) VALUES (?1, ?2) ON CONFLICT (landscape) DO UPDATE SET noted = NULL, seen = excluded.seen", params![landscape, now])?;
+    Ok(())
+}
+
+/// Forgets the numbers that were noted of other programs for tiles that are gone. Those of the landscape itself are the same for any tile.
+fn forget_gone(t: &Connection, landscape: &str) -> Result<()> {
+    let there: BTreeSet<String> = all(t, landscape)?.into_iter().flat_map(|d| d.tiles).map(|x| x.id).collect();
+    let kept: Vec<String> = t.prepare_cached("SELECT DISTINCT what FROM numbers_kept WHERE landscape = ? AND substr(what, 1, 5) = 'tile/'")?.query_map([landscape], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    for w in kept.iter().filter(|w| !w["tile/".len()..].rsplit_once('/').is_some_and(|(id, _)| there.contains(id))) {
+        t.execute("DELETE FROM numbers_kept WHERE landscape = ? AND what = ?", [landscape, w])?;
+    }
     Ok(())
 }
 
@@ -197,7 +208,7 @@ impl Service {
             caller(t, landscape, user)?.check(Right::Change)?;
             match t.execute("DELETE FROM dashboards WHERE landscape = ? AND id = ?", [landscape, id])? {
                 0 => Err(Error::NotFound),
-                _ => Ok(()),
+                _ => forget_gone(t, landscape),
             }
         })?;
         self.hub.tell(landscape, "dashboards", json!({ "id": id, "gone": true }), None);
@@ -256,24 +267,31 @@ impl Service {
     fn take_tiles(&self) -> Result<Vec<Ask>> {
         let now = self.now();
         self.store.all(|t| {
+            // by the id of each, as none of a landscape is that of an organization
             let mut going: BTreeMap<Id, usize> = BTreeMap::new();
             let mut all = 0;
-            for l in t.prepare_cached("SELECT landscape FROM tile_answers WHERE taken > ?")?.query_map([now - ASKING], |r| r.get::<_, Id>(0))? {
-                *going.entry(l?).or_default() += 1;
+            let q = "SELECT a.landscape, l.organization FROM tile_answers a JOIN landscapes l ON l.id = a.landscape WHERE a.taken > ?";
+            for r in t.prepare_cached(q)?.query_map([now - ASKING], |r| Ok([r.get::<_, Id>(0)?, r.get(1)?]))? {
+                r?.into_iter().for_each(|i| *going.entry(i).or_default() += 1);
                 all += 1;
             }
-            let q = "SELECT a.landscape, a.dashboard, a.tile, a.asks, d.body, s.sealed FROM tile_answers a JOIN dashboards d ON d.landscape = a.landscape AND d.id = a.dashboard JOIN landscapes l ON l.id = a.landscape
-                JOIN organizations o ON o.id = l.organization LEFT JOIN tile_secrets s ON s.landscape = a.landscape AND s.dashboard = a.dashboard AND s.tile = a.tile
-                WHERE a.due <= ?1 AND (a.taken IS NULL OR a.taken <= ?2) AND l.deleted IS NULL AND COALESCE(o.settings -> 'integrations', 'false') <> 'false' ORDER BY a.due, a.landscape, a.tile LIMIT 200";
-            let rows: Vec<(Id, Id, Id, String, String, Option<String>)> = t.prepare_cached(q)?.query_map(params![now, now - ASKING], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?;
+            let q = "SELECT a.landscape, a.dashboard, a.tile, a.asks, l.organization FROM tile_answers a JOIN landscapes l ON l.id = a.landscape JOIN organizations o ON o.id = l.organization
+                WHERE a.due <= ?1 AND (a.taken IS NULL OR a.taken <= ?2) AND l.deleted IS NULL AND COALESCE(o.settings -> 'integrations', 'false') <> 'false' ORDER BY a.due, a.landscape, a.tile";
+            let rows: Vec<[String; 5]> = t.prepare_cached(q)?.query_map(params![now, now - ASKING], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?]))?.collect::<rusqlite::Result<_>>()?;
             let mut out = vec![];
-            for (landscape, dashboard, tile, asks, body, sealed) in rows {
-                let n = going.entry(landscape.clone()).or_default();
-                if all >= AT_ONCE.0 || *n >= AT_ONCE.1 {
+            for [landscape, dashboard, tile, asks, organization] in rows {
+                if all >= AT_ONCE.0 {
+                    break;
+                }
+                let n = |i: &Id| going.get(i).copied().unwrap_or_default();
+                if n(&organization) >= AT_ONCE.1 || n(&landscape) >= AT_ONCE.2 {
                     continue;
                 }
+                let q = "SELECT d.body, s.sealed FROM dashboards d LEFT JOIN tile_secrets s ON s.landscape = d.landscape AND s.dashboard = d.id AND s.tile = ?3 WHERE d.landscape = ?1 AND d.id = ?2";
+                let (body, sealed): (String, Option<String>) = t.prepare_cached(q)?.query_row([&landscape, &dashboard, &tile], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 let Some(x) = serde_json::from_str::<Dashboard>(&body).ok().and_then(|d| d.tiles.into_iter().find(|x| x.id == tile)) else { continue };
-                (*n, all) = (*n + 1, all + 1);
+                [&landscape, &organization].into_iter().for_each(|i| *going.entry(i.clone()).or_default() += 1);
+                all += 1;
                 t.execute("UPDATE tile_answers SET taken = ? WHERE landscape = ? AND dashboard = ? AND tile = ?", params![now, landscape, dashboard, tile])?;
                 out.push(Ask { landscape, dashboard, tile: x, asks, sealed });
             }
@@ -362,8 +380,9 @@ impl Service {
                 t.prepare_cached("INSERT INTO numbers_kept (landscape, what, day, value) VALUES (?, ?, ?, ?) ON CONFLICT (landscape, what, day) DO UPDATE SET value = excluded.value")?.execute(params![landscape, what, today, n])?;
             }
             t.execute("DELETE FROM numbers_kept WHERE landscape = ? AND day < ?", params![landscape, day_of(now - MOST_POINTS as i64 * DAY)])?;
-            // one from outside that wasn't asked yet is noted in a while
-            let waits = tiles.iter().any(|(w, t)| t.is_outside() && !out.iter().any(|o| o.0 == *w)) && t.query_row("SELECT count(*) FROM tile_answers WHERE landscape = ? AND body IS NULL", [landscape], |r| r.get::<_, i64>(0))? > 0;
+            // one from outside that wasn't asked yet is noted in a while, if it's asked at all
+            let q = "SELECT count(*) FROM tile_answers a JOIN landscapes l ON l.id = a.landscape JOIN organizations o ON o.id = l.organization WHERE a.landscape = ? AND a.body IS NULL AND COALESCE(o.settings -> 'integrations', 'false') <> 'false'";
+            let waits = tiles.iter().any(|(w, t)| t.is_outside() && !out.iter().any(|o| o.0 == *w)) && t.query_row(q, [landscape], |r| r.get::<_, i64>(0))? > 0;
             if !waits {
                 t.execute("UPDATE dashboards_of SET noted = ? WHERE landscape = ?", params![today, landscape])?;
             }
@@ -463,12 +482,11 @@ fn day_of(now: i64) -> String {
     chrono::DateTime::from_timestamp_millis(now).unwrap_or_default().format("%Y-%m-%d").to_string()
 }
 
-/// Asks all that are due, and gives how many that were.
-pub async fn ask_due(s: Arc<Service>) -> Result<usize> {
+/// Begins to ask all that may be asked now, and gives how many these are.
+async fn begin(s: &Arc<Service>, going: &mut tokio::task::JoinSet<()>) -> Result<usize> {
     let t = s.clone();
     let all = apart(move || t.take_tiles()).await?;
     let n = all.len();
-    let mut going = tokio::task::JoinSet::new();
     for a in all {
         let s = s.clone();
         going.spawn(async move {
@@ -478,6 +496,13 @@ pub async fn ask_due(s: Arc<Service>) -> Result<usize> {
             }
         });
     }
+    Ok(n)
+}
+
+/// Asks all that are due and waits for them, and gives how many that were. For tests.
+pub async fn ask_due(s: Arc<Service>) -> Result<usize> {
+    let mut going = tokio::task::JoinSet::new();
+    let n = begin(&s, &mut going).await?;
     while going.join_next().await.is_some() {}
     Ok(n)
 }
@@ -495,11 +520,14 @@ pub async fn run(s: Arc<Service>) {
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
+    let mut going = tokio::task::JoinSet::new();
     loop {
         s.usable().await;
-        if let Err(e) = ask_due(s.clone()).await {
+        // one that's slow isn't waited for before others are asked
+        if let Err(e) = begin(&s, &mut going).await {
             eprintln!("dashboards: {e}");
         }
+        while going.try_join_next().is_some() {}
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
 }

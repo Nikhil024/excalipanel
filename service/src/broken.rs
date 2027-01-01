@@ -5,10 +5,10 @@ use crate::error::Result;
 use crate::hooks::{Tale, tell_all};
 use crate::sql::{OptionalExtension, params};
 use crate::{Service, print_of};
-use excalidraw_rs::architecture::rules::check_model;
+use excalidraw_rs::architecture::rules::{Breach, check_model};
 use excalidraw_rs::architecture::{Id, Kind};
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -50,14 +50,18 @@ impl Service {
         let shared = crate::library::verdicts(&self.store.db(), landscape)?;
         // nobody has to wait for it
         let (seq, m) = self.hub.look(landscape, |l| (l.at() as i64, l.project().model.clone()))?;
+        let o = check_model(&m, &excalidraw_rs::architecture::Graph::new(&m), &shared);
+        let print = |b: &Breach| print_of(&format!("{}/{}", b.rule, b.key))[..32].to_string();
+        // what isn't among the first of too many could be broken still
+        let all_told = !o.cut && o.open().nth(MOST).is_none();
+        let left: HashSet<String> = o.breaches.iter().filter(|b| b.except.is_some()).map(print).collect();
         let now: BTreeMap<String, (String, Map<String, Value>)> = {
-            let o = check_model(&m, &excalidraw_rs::architecture::Graph::new(&m), &shared);
             let all = o.open().take(MOST).map(|b| {
                 let rule = m.landscape.rules.get(&b.rule);
                 let name = rule.map(|r| r.name.clone()).unwrap_or_default();
                 let objects: Vec<Value> = b.objects.iter().take(20).map(|o| json!({ "id": o, "name": m.name_of(Kind::Object, o) })).collect();
-                let id = print_of(&format!("{}/{}", b.rule, b.key))[..32].to_string();
-                let r = json!({ "id": id, "rule": b.rule, "name": name, "why": rule.map(|r| r.why.clone()), "severity": b.severity, "text": b.text.plain(), "objects": objects });
+                let id = print(b);
+                let r = json!({ "id": id, "what": "broken", "rule": b.rule, "name": name, "why": rule.map(|r| r.why.clone()), "severity": b.severity, "text": b.text.plain(), "objects": objects });
                 (id, (name, r.as_object().cloned().unwrap_or_default()))
             });
             all.collect()
@@ -77,7 +81,7 @@ impl Service {
             };
             t.execute("INSERT INTO rules_looked (landscape, seq) VALUES (?, ?) ON CONFLICT (landscape) DO UPDATE SET seq = excluded.seq", params![landscape, seq])?;
             let gone: Vec<(String, String, Map<String, Value>)> = was.iter().filter(|(k, _)| !now.contains_key(*k)).map(|(k, (n, r))| (k.clone(), n.clone(), serde_json::from_str(r).unwrap_or_default())).collect();
-            for (k, ..) in &gone {
+            for (k, ..) in gone.iter().filter(|_| all_told || was.len() > 2 * MOST) {
                 t.prepare_cached("DELETE FROM rules_broken WHERE landscape = ? AND print = ?")?.execute([landscape, k])?;
             }
             let new: Vec<_> = now.iter().filter(|(k, _)| !was.contains_key(*k)).collect();
@@ -89,7 +93,13 @@ impl Service {
             }
             let by: Option<String> = t.query_row("SELECT user FROM changes WHERE landscape = ? AND seq = ?", params![landscape, seq], |r| r.get(0)).optional()?.flatten();
             let broken = new.iter().take(AT_ONCE).map(|(k, (n, r))| Tale { kind: ("violation", "created"), id: k, name: n, record: r.clone(), before: None, texts: None });
-            let kept = gone.iter().take(AT_ONCE).map(|(k, n, r)| Tale { kind: ("violation", "deleted"), id: k, name: n, record: r.clone(), before: None, texts: None });
+            // that it isn't told any more doesn't mean that it's as it should be
+            let what = |k: &String, r: &Map<String, Value>| match r.get("rule").and_then(Value::as_str).and_then(|r| m.landscape.rules.get(r)) {
+                Some(r) if !r.off => if left.contains(k) { "left" } else { "kept" },
+                _ => "unchecked",
+            };
+            let after = |k: &String, r: &Map<String, Value>| { let mut r = r.clone(); r.insert("what".into(), json!(what(k, &r))); r };
+            let kept = gone.iter().filter(|_| all_told).take(AT_ONCE).map(|(k, n, r)| Tale { kind: ("violation", "deleted"), id: k, name: n, record: after(k, r), before: None, texts: None });
             tell_all(t, landscape, by.as_deref(), &broken.chain(kept).collect::<Vec<_>>(), time)
         })
     }

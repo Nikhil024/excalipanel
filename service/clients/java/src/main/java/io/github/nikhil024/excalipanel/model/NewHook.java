@@ -46,7 +46,7 @@ public final class NewHook extends Thing {
         return this;
     }
 
-    /** Whether it also has what people wrote in comments and tasks, and for people also in reviews. Without it there's only where that is. */
+    /** Whether it also has what people wrote in comments and tasks, and for people also in reviews and about proposals. Without it there's only where that is. */
     public Boolean texts() {
         return read("texts", Boolean.class);
     }

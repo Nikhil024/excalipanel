@@ -32,10 +32,15 @@ impl Others {
     fn start() -> (Others, String) {
         let o = Others::default();
         async fn answer(State(o): State<Others>, At(p): At<String>, RawQuery(q): RawQuery, h: HeaderMap) -> impl IntoResponse {
-            let mut x = o.0.lock().unwrap();
-            let auth = h.get("authorization").map(|a| a.to_str().unwrap().to_string());
-            x.1.push((format!("/{p}{}", q.map(|q| format!("?{q}")).unwrap_or_default()), auth));
-            let (status, body) = x.0.get(&format!("/{p}")).cloned().unwrap_or((404, "{}".into()));
+            let (status, body) = {
+                let mut x = o.0.lock().unwrap();
+                let auth = h.get("authorization").map(|a| a.to_str().unwrap().to_string());
+                x.1.push((format!("/{p}{}", q.map(|q| format!("?{q}")).unwrap_or_default()), auth));
+                x.0.get(&format!("/{p}")).cloned().unwrap_or((404, "{}".into()))
+            };
+            if p.starts_with("slow/") {
+                tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+            }
             let mut r = axum::response::Response::new(axum::body::Body::from(if (300..400).contains(&status) { String::new() } else { body.clone() }));
             *r.status_mut() = StatusCode::from_u16(status).unwrap();
             let kind = if body.starts_with('{') || body.starts_with('[') { "application/json" } else { "text/html; charset=utf-8" };
@@ -218,6 +223,50 @@ fn a_cluster_tells_of_itself_with_a_key_that_reads_nothing() {
     assert_eq!(p.c.ann.get(&p.at("/runs")).ok()["looks"], json!([]));
 }
 
+#[test]
+fn one_slow_cluster_does_not_keep_others_from_theirs() {
+    let p = place("world-slow");
+    p.c.ann.send("PATCH", &p.c.at(""), Some(json!({ "settings": { "integrations": true } }))).ok();
+    let add = |name: &str, at: &str| p.c.ann.send("POST", &p.at("/clusters"), Some(json!({ "environment": "Live", "name": name, "address": format!("{}{at}", p.at), "token": TOKEN }))).ok();
+    let slow = add("Slow", "/slow");
+    let going = runtime().spawn(running::run(p.c.s.s.clone()));
+    let wait = |what: &str, seconds: u64| {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+        while !p.o.0.lock().unwrap().1.iter().any(|a| a.0.starts_with(what)) {
+            assert!(std::time::Instant::now() < until, "{what} isn't asked");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    wait("/slow/", 10);
+    add("Quick", "/quick");
+    wait("/quick/", 9);
+    going.abort();
+    assert_eq!(p.c.ann.send("DELETE", &p.at(&format!("/clusters/{}", slow["id"].as_str().unwrap())), None).status, 204);
+    // and no organization has all of them for itself: two are asked already
+    p.o.asked();
+    (0..3).for_each(|i| drop(add(&format!("More {i}"), &format!("/more{i}"))));
+    p.c.s.pass(11 * MINUTE);
+    assert_eq!(p.ask_clusters(), 2, "two of one organization at once");
+}
+
+#[test]
+fn what_was_found_is_only_as_much_as_was_asked() {
+    let p = place("world-pages-of-it");
+    p.c.ann.send("PATCH", &p.c.at(""), Some(json!({ "settings": { "integrations": true } }))).ok();
+    let mut l = deployments("web", 2);
+    l["metadata"]["continue"] = json!("there is more");
+    p.o.says("/apis/apps/v1/deployments", 200, l);
+    p.c.ann.send("POST", &p.at("/clusters"), Some(json!({ "environment": "Live", "name": "Home", "address": p.at, "token": TOKEN }))).ok();
+    p.ask_clusters();
+    let n = p.o.asked().iter().filter(|a| a.0.starts_with("/apis/apps/v1/deployments")).count();
+    assert!(n > 1 && n <= 20, "{n}");
+    assert_eq!(p.c.cleo.get(&p.at("/runs")).ok()["looks"][0]["more"], json!(true), "it says that there was more");
+    // what somebody found before that doesn't take its place, and they're told so
+    let t = p.c.s.time.load(std::sync::atomic::Ordering::SeqCst);
+    let old = p.c.ben.send("PUT", &p.at("/runs"), Some(json!({ "environment": "Live", "cluster": "Home", "time": t - MINUTE, "things": [] })));
+    assert_eq!(old.status, 409, "{}", old.text);
+}
+
 // ------------------------------------------------------------------------------ messages
 
 fn chats(name: &str) -> (Company, Receiver) {
@@ -262,7 +311,7 @@ fn is_fine(form: &str, v: &Value) {
             let a = &v["attachments"][0];
             assert_eq!(a["contentType"], "application/vnd.microsoft.card.adaptive");
             let c = &a["content"];
-            assert!(c["type"] == "AdaptiveCard" && c["version"] == "1.4" && c["actions"][0]["type"] == "Action.OpenUrl");
+            assert!(c["type"] == "AdaptiveCard" && c["version"] == "1.2" && c["actions"][0]["type"] == "Action.OpenUrl");
             for b in c["body"].as_array().unwrap() {
                 assert!(b["type"] == "RichTextBlock" && b["inlines"][0]["type"] == "TextRun");
                 text(&b["inlines"][0]["text"], 400);
@@ -353,12 +402,47 @@ fn what_people_wrote_is_only_told_if_that_is_wanted() {
     c.s.send_events();
     let got = r.take();
     assert!(words(&got[0].json).contains("New task about") && words(&got[0].json).contains("or Ben") && words(&got[0].json).contains("2027"), "{}", words(&got[0].json));
-    // one about a proposal that only its maker sees isn't told, whoever makes it
+    // one about a proposal that only its maker sees can't be made, so there's nothing to tell
     c.s.pass(2000);
     c.ben.open(&c.l).ask(Deed::NewPrivateDraft { id: Some("quiet".into()), name: "Nobody knows".into(), description: String::new() });
-    c.ben.send("POST", &at, Some(json!({ "id": "two", "anchor": { "diagram": d, "draft": "quiet", "x": 1.0, "y": 1.0 }, "text": "Shh" })));
+    let shh = c.ben.send("POST", &at, Some(json!({ "id": "two", "anchor": { "diagram": d, "draft": "quiet", "x": 1.0, "y": 1.0 }, "text": "Shh" })));
+    assert_eq!(shh.status, 409, "{}", shh.text);
     c.s.send_events();
     assert_eq!(r.take().len(), 0);
+    // what a proposal is about was written by somebody as well
+    hook(&c, &r, "slack", &["proposal"], false);
+    hook(&c, &r, "teams", &["proposal"], true);
+    c.ben.open(&c.l).ask(Deed::NewDraft { id: Some("loud".into()), name: "Faster checkout".into(), description: "Too secret".into() });
+    c.s.send_events();
+    let got = r.take();
+    let of = |f: &str| got.iter().find(|g| g.path.starts_with(&format!("/{f}"))).map(|g| words(&g.json)).unwrap();
+    assert!(of("slack").contains("New proposal “Faster checkout”") && !of("slack").contains("Too secret"), "{}", of("slack"));
+    assert!(of("teams").contains("Too secret"));
+}
+
+#[test]
+fn a_long_text_is_cut_and_not_refused() {
+    let (c, r) = chats("world-long");
+    for f in ["slack", "teams", "discord"] {
+        hook(&c, &r, f, &["object", "comment"], true);
+    }
+    // signs that take more letters on the way than they are
+    let long = "*_@a[x](y)😀".repeat(60);
+    let x = c.ann.open(&c.l);
+    let domain = x.p.model.domains.values().next().unwrap().clone();
+    let many: Vec<Command> = (0..25).map(|i| Command::Put { record: serde_json::from_value(json!({ "object": { "id": format!("n{i}"), "name": long.chars().take(190).collect::<String>() + &i.to_string(), "kind": "system", "parent": domain.root, "domain": domain.id } })).unwrap() }).collect();
+    x.does(many).ok();
+    c.s.send_events();
+    c.s.pass(2000);
+    let d = x.p.model.diagrams.keys().next().unwrap();
+    c.ben.send("POST", &format!("/landscapes/{}/threads", c.l), Some(json!({ "id": "one", "anchor": { "diagram": d, "x": 1.0, "y": 1.0 }, "text": long }))).ok();
+    c.ann.open(&c.l).does(vec![patch(Kind::Object, "n1", json!({ "caption": "x" }))]).ok();
+    c.s.send_events();
+    c.s.pass(2000);
+    c.s.send_events();
+    let got = r.take();
+    assert_eq!(got.len(), 9);
+    got.iter().for_each(|g| is_fine(g.path.split('/').nth(1).unwrap(), &g.json));
 }
 
 #[test]
@@ -382,6 +466,18 @@ fn a_service_that_has_enough_is_left_alone_for_a_while() {
     assert_eq!(r.take().len(), 1, "and then it arrives");
     let e = c.ann.get(&c.at("/webhook-events")).ok();
     assert_eq!((e["events"][0]["state"].as_str(), e["events"][0]["tries"].as_i64()), (Some("delivered"), Some(1)), "having to wait isn't a mistake");
+    // one that it can't read doesn't have the others wait for hours, and doesn't turn it all off
+    r.answers(&[400]);
+    change("odd");
+    change("fine");
+    c.s.pass(1000);
+    c.s.send_events();
+    c.s.pass(1000);
+    c.s.send_events();
+    assert_eq!(r.take().len(), 2);
+    let e = c.ann.get(&c.at("/webhook-events")).ok();
+    assert_eq!([0, 1].map(|i| e["events"][i]["state"].as_str().unwrap().to_string()), ["delivered", "failed"]);
+    assert_eq!(c.ann.get(&c.at("/webhooks")).ok()["webhooks"][0]["active"], json!(true));
     // one after the other, a second apart
     change("two");
     change("three");
@@ -402,7 +498,7 @@ fn a_service_that_has_enough_is_left_alone_for_a_while() {
     r.answers(&[404]);
     let t = test(&c.ann).ok();
     assert_eq!((t["arrived"].as_bool(), t["status"].as_i64(), t["why"].as_str()), (Some(false), Some(404), Some("answered")));
-    assert_eq!(c.ann.get(&c.at("/webhook-events")).ok()["events"].as_array().unwrap().len(), 3);
+    assert_eq!(c.ann.get(&c.at("/webhook-events")).ok()["events"].as_array().unwrap().len(), 5);
 }
 
 #[test]
@@ -422,6 +518,15 @@ fn rules_are_only_told_of_once_they_are_newly_broken() {
     let g = caption(Value::Null);
     assert!(g.len() == 1 && words(&g[0].json).contains("A rule is broken: Systems have a caption"));
     assert_eq!(c.s.s.look_at_rules().unwrap(), 0, "only what was changed is looked at");
+    // that nobody looks at it any more isn't the same as that it's kept
+    c.ann.open(&c.l).does(vec![patch(Kind::Landscape, &l, json!({ "rules": { "r": { "except": { shop.clone(): { "reason": "It's so" } } } } }))]).ok();
+    let told = || { c.s.s.look_at_rules().unwrap(); c.s.pass(2000); c.s.send_events(); r.take().iter().map(|g| words(&g.json)).collect::<String>() };
+    assert!(told().contains("Something was left as it is, in spite of a rule: Systems have a caption"));
+    c.ann.open(&c.l).does(vec![patch(Kind::Landscape, &l, json!({ "rules": { "r": { "except": { shop.clone(): null } } } }))]).ok();
+    assert!(told().contains("A rule is broken"));
+    c.ann.open(&c.l).does(vec![patch(Kind::Landscape, &l, json!({ "rules": { "r": null } }))]).ok();
+    let w = told();
+    assert!(w.contains("A rule isn't looked at any more: Systems have a caption") && !w.contains("kept again"), "{w}");
     let _ = broken::TABLES;
 }
 
@@ -506,6 +611,31 @@ fn only_an_admin_has_the_server_ask_and_secrets_stay_with_it() {
 }
 
 #[test]
+fn a_long_question_is_asked_and_what_is_gone_leaves_nothing_behind() {
+    let p = place("world-questions");
+    p.o.says("/api/v1/query", 200, json!({ "status": "success", "data": { "resultType": "vector", "result": [{ "metric": {}, "value": [1, "3"] }] } }));
+    p.c.ann.send("PATCH", &p.c.at(""), Some(json!({ "settings": { "integrations": true } }))).ok();
+    // all of its signs take three letters in an address
+    let q = Tile::new("q".into(), Source::Prometheus { address: p.at.clone(), query: "{".repeat(3900), hours: None }, Show::Number);
+    let seen = p.board(&p.c.ann, "b", vec![q.clone(), own("o", Measure::Objects, Show::Number)], None).ok()["updated"].as_i64();
+    p.ask_tiles();
+    let k = p.c.ann.get(&p.at("/dashboards")).ok();
+    assert_eq!(k["answers"]["b/q"]["number"].as_f64(), Some(3.0), "{k}");
+    let kept = || column(&p.c, "SELECT what FROM numbers_kept ORDER BY what");
+    p.c.s.s.note_numbers().unwrap();
+    assert_eq!(kept().len(), 2);
+    // another question is another number, and the one before is there again if it's asked again
+    let other = Tile { source: serde_json::from_value(json!({ "kind": "prometheus", "address": p.at, "query": "up" })).unwrap(), ..q.clone() };
+    let seen = p.board(&p.c.ann, "b", vec![other.clone()], seen).ok()["updated"].as_i64();
+    assert_eq!(kept().len(), 2);
+    // one that isn't asked, as programs aren't let in by now, isn't waited for over and over
+    p.c.ann.send("PATCH", &p.c.at(""), Some(json!({ "settings": { "integrations": false } }))).ok();
+    assert_eq!((p.c.s.s.note_numbers().unwrap(), p.c.s.s.note_numbers().unwrap()), (1, 0));
+    p.board(&p.c.ann, "b", vec![own("o", Measure::Objects, Show::Number)], seen).ok();
+    assert_eq!(kept(), ["objects///0"], "nothing is left of a tile that's gone");
+}
+
+#[test]
 fn links_only_have_what_is_ticked_and_inside_of_them() {
     let p = place("world-links");
     p.c.ann.send("PATCH", &p.c.at(""), Some(json!({ "settings": { "integrations": true, "links": true } }))).ok();
@@ -564,6 +694,10 @@ fn a_technology_is_told_what_its_page_says() {
     let many: Vec<u16> = (0..25).map(|_| c.ben.send("POST", &path, Some(json!({ "url": format!("{at}/kafka") }))).status).collect();
     assert!(many.contains(&429));
     let _ = Json(json!({}));
+    // without an exception for tests it says why one without encryption isn't asked
+    let d = company_with("world-pages-plain", |_| {});
+    let n = d.ben.send("POST", &format!("/landscapes/{}/web-page", d.l), Some(json!({ "url": "http://kafka.apache.org" })));
+    assert!(n.status == 400 && n.text.contains("begin with https://"), "{}", n.text);
 }
 
 // ------------------------------------------------------------------- against the real ones
