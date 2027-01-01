@@ -139,7 +139,7 @@ external, whether people or others use it, words in the name, or single objects 
 Without anything it's about systems, apps, stores and components. What was removed is never looked at, and what's planned only if a rule says so.
 
 - **Files** are named by patterns from the top of the repository on: `*` is anything but `/`, `**` any folders, `?` one letter, `{a,b}` one of these. A
-  pattern without `/` fits in every folder
+  pattern without `/` fits in every folder, and one that begins with `/` only at the top. A `\` takes its meaning from the sign after it
 - **Expressions** are those of [Rust's regex](https://docs.rs/regex/latest/regex/#syntax). They take the same time however a file looks, so none can make
   the app hang. There's nothing that looks ahead or back
 - **Imports** are read line by line, in JavaScript and TypeScript, Python, Java, Kotlin, Scala, C#, Go, Rust, PHP, Ruby, C and C++, Swift and Dart.
@@ -186,7 +186,7 @@ $ excalipanel-cli check --changed orders/src/prices/list.ts
 | `why <file>[:<line>]` | Its objects, decisions, owners, rules, and in which versions of the model they changed |
 | `page <name or file>` | One page of Markdown for an agent that's to change something: what it is, what's beside it, what was decided, which rules to keep and which are broken already |
 | `check` | The rules, the code against the model, places that lead nowhere, and what's needed and [on hold](insights.md#the-radar-of-technologies) |
-| `codeowners` | A block for `CODEOWNERS` from owners and places. `--write` puts it in, `--check` says whether it's right. All around it stays as it is |
+| `codeowners` | A block for `CODEOWNERS` from owners and places. `--write` puts it in, `--check` says whether it's right. All around it stays as it is, also what's below a block whose last line is gone. It writes through no link unless `--file` says where |
 | `diff <file>`, `apply <file>` | What a model in files would change, and doing it |
 | `export` | The model as YAML by hand, JSON, Structurizr DSL, Markdown, `llms.txt` or a project |
 
@@ -228,7 +228,8 @@ A [key](api.md#keys) that reads is enough for all but `apply`, which needs one t
 
 [Examples for GitHub and GitLab](../../service/examples/ci/README.md) are to be copied.
 
-- `check` fails for what's severe. `--fail-on medium`, `low` or `never` changes that, and `--least 80` wants so many of a hundred in the code
+- `check` fails for what's severe. `--fail-on medium`, `low` or `never` changes that, and `--least 80` wants so many of a hundred in the code. It
+  fails too if nobody could look, such as where it isn't said which repository it is
 - `--changed` with files reads only these for the rules about code, so that a pull request isn't about all the rest. Rules about the model are still about
   all of it: `git diff --name-only main... | excalipanel-cli check --changed -`
 - `--as github` marks lines in a pull request, `--as gitlab` is for the code quality of a merge request, and `--as sarif` for code scanning and editors.
