@@ -54,7 +54,7 @@ What can't be in a page isn't shown, instead of failing once it's clicked.
 |---|---|---|
 | Files of your own, new projects, several landscapes in one window | A page can't open or save files by itself | The app on a computer |
 | Shared landscapes without a connection from the beginning, and what waits over a restart | Nothing of a landscape is kept in the browser, as others may use it too | The app on a computer |
-| AI with a key of your own, and AI apps that work in the editor | There's nowhere safe for a key, and no other program can reach a page | The app, or [assistants on the server](assistants.md) |
+| AI that reads pictures or draws, and AI apps that work in the editor | No other program can reach a page. Explaining and suggesting texts [is there](ai.md#in-the-browser) | The app, or [assistants on the server](assistants.md) |
 | The library of things to draw with | It's in files | Copy and paste |
 | Fonts of your computer in drawings | A page can't read them. Latin, Greek and Cyrillic letters are there, but Chinese, Japanese, Korean, Arabic, Hebrew and Indian ones are missing **on diagrams**, where there's a gap instead. In lists and fields they're right, and what's stored is right as well | The app on a computer |
 | Screen readers | It's one picture for the browser. The app on a computer tells what's in it | The app, or [links](links.md) |
@@ -128,7 +128,8 @@ time, also in [what's locked](sharing.md#what-a-lock-is-about). A landscape that
 **No secrets in it.** The browser sends the cookie by itself, and no script can read that. Nothing of it is in an address or in what the browser remembers. What changes something
 has to have the header `X-Excalipanel`, which a page of somebody else can't send. `X-Excalipanel-As` says for whom the page was opened, and the server refuses it if somebody else is signed in by then.
 
-**Nothing from elsewhere.** The page may only load what's from its own server, and has no script in itself. `wasm-unsafe-eval` is what lets WebAssembly run at all, and doesn't let scripts be made from text.
+**Nothing from elsewhere.** The page may only load what's from its own server, and has no script in itself. Only if somebody [chose an AI service](ai.md#in-the-browser), and the
+organization allows AI, the page may also ask that one address, for them alone. `wasm-unsafe-eval` is what lets WebAssembly run at all, and doesn't let scripts be made from text.
 egui sets two styles that this refuses. They're for pages below the canvas, which there are none of, so a browser's console mentions them and nothing is missing.
 
 ## Where it's shown
@@ -177,11 +178,12 @@ the same landscape open in the app on a computer. It needs a build that tells wh
 | With somebody at a computer at the same time | Yes | `with somebody at a computer` | `two_people_work_on_one_diagram`, `cursors_of_others` |
 | Without https | Yes | `without https` |  |
 | Boards: two draw at once, without a connection, and objects made of what's drawn | Yes | `two people on one board`, `a board without a connection`, `a board becomes objects` | `two_people_draw_on_one_board`, `a_board_without_a_connection`, `from_a_landscape_and_into_one` |
+| Texts that an AI suggests, and a service that lets no page ask it | Yes | `texts by a service of ones own` | `suggestions_are_taken_over_one_by_one` |
 
 **Not all of the app's tests can be done again this way.** Most of them look into the app's memory, or do something to it that nobody can do from the outside, and what they check
 is code that's the same here. The ones in the table are done again as far as somebody could do them with mouse and keyboard, and not to the letter. Not done again are those about
 
-- files, crashes, templates, AI apps, assistance by AI, and updates, which aren't there
+- files, crashes, templates, AI apps, pictures read by AI, and updates, which aren't there
 - plain drawings: the 124 in `tests/ui.rs`. Shapes, notes, frames, pictures and text are tried on diagrams, but not each tool with all it can do, such as elbow arrows, cropping, charts and the laser
 - how fast it is with a very large landscape (`architecture_scale.rs`), which was only measured on a computer
 - each language, and texts from right to left

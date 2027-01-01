@@ -153,6 +153,13 @@ function toCopy(label, text) {
   return h('div', { class: 'row ends' }, h('div', { class: 'grows' }, field(label, i)), act('Copy', {}, () => copyText(text)));
 }
 
+/** Keys of AI services that the app was to remember in this browser. Whoever uses it after this is somebody else. */
+function forgetKeys() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('excalipanel-key ')) localStorage.removeItem(k);
+  } catch { /* nothing is kept here then */ }
+}
+
 // ------------------------------------------------------------------------------------ in the app
 
 /** The object that an address is about, such as those in the table of objects have. It goes along to wherever the landscape is opened. */
@@ -239,7 +246,7 @@ function frame() {
   document.getElementById('top').replaceChildren(h('div', { class: 'bar' },
     h('a', { class: 'home', href: '/' }, h('img', { src: '/admin/icon.svg', alt: '' }), 'Excalipanel'),
     h('nav', { 'aria-label': 'You' }, about.operator && [link('/operations', 'This server'), link('/proposals', 'Proposed technologies')], link('/account', me.name || me.email),
-      act('Sign out', { class: 'plain' }, async () => { await api('POST', '/sign-out'); location.href = '/'; }))));
+      act('Sign out', { class: 'plain' }, async () => { await api('POST', '/sign-out'); forgetKeys(); location.href = '/'; }))));
 }
 
 function show(title, ...inside) {

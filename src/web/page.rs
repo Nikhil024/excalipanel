@@ -31,6 +31,7 @@ impl App {
         // pictures aren't read here, and only what the page may ask at all can be chosen
         (app.prefs.architecture_ai.pictures, app.prefs.architecture_ai.local) = (false, false);
         app.describe.by_hand = true;
+        app.known_keys(&account);
         app.save_preferences();
         // it's known who writes here
         app.prefs.author = account.name.clone();

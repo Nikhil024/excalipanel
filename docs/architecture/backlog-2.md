@@ -62,7 +62,7 @@ in `service/tests/gaps.rs`:
 | G44 | Somebody who isn't an admin can look after bills | done |
 | G45 | People are filtered by more than their name | done |
 | G46 | A shared landscape is copied within its organization with one button | done |
-| G47 | Suggested texts also work in the browser | later |
+| G47 | Suggested texts also work in the browser | done: [how](ai.md#in-the-browser), `a_page_may_ask_one_service_at_most`, and `texts by a service of ones own` in a browser |
 | G48 | Skills to install for coding agents | with D09 |
 | G27 | Logos of products | not: they're others' marks. Own pictures can be used |
 | G49 | SDKs in the registries of npm and Maven | needs an account there |

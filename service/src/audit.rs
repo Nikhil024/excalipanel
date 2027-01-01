@@ -136,7 +136,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
     match (method.as_str(), &parts[..]) {
         // oneself
         ("POST", ["sign-out"]) | ("DELETE", ["sessions", ..]) => Everywhere("session.ended"),
-        ("PATCH", ["me"]) | (_, ["inbox"]) | (_, ["organizations", "*", "first-steps"]) => Skip,
+        ("PATCH", ["me"]) | ("PUT", ["me", "asks"]) | (_, ["inbox"]) | (_, ["organizations", "*", "first-steps"]) => Skip,
         ("POST", ["sessions", "app"]) => Skip,
         ("POST", ["invitations", "*"]) => Do("invitation.accepted"),
         ("POST", ["joinable", "*"]) => Do("request.made"),

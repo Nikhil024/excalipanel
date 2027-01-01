@@ -15,9 +15,9 @@ use std::sync::atomic::Ordering;
 impl Page {
     pub const ALL: [Page; 6] = [Page::Appearance, Page::General, Page::Shortcuts, Page::Ai, Page::Language, Page::Updates];
 
-    /// A page has no keys for AI services, and the server has its newest version by itself.
+    /// The server of a page has its newest version by itself.
     pub fn is_there(self) -> bool {
-        !crate::IN_A_PAGE || !matches!(self, Page::Ai | Page::Updates)
+        !crate::IN_A_PAGE || self != Page::Updates
     }
 
     pub fn name(self) -> &'static str {
@@ -295,6 +295,9 @@ impl App {
     }
 
     fn ai_page(&mut self, ui: &mut Ui) {
+        if crate::IN_A_PAGE {
+            return self.ai_in_a_page(ui);
+        }
         self.service(ui);
         ui.add_space(12.0);
         ui.separator();

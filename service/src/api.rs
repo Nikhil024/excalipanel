@@ -93,6 +93,7 @@ pub fn router(s: App) -> Router {
         .route("/landscapes/{l}/file", get(file))
         .route("/landscapes/{l}/presence", post(presence))
         .merge(crate::pages::api_routes())
+        .merge(crate::browser::api_routes())
         .merge(crate::comments::routes())
         .merge(crate::links::routes())
         .merge(crate::boards::routes())

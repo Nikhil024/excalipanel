@@ -16,7 +16,8 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 
-/// Only what's from this server. It's `wasm-unsafe-eval` that lets the app itself run, and nothing else gets anything of it.
+/// Only what's from this server. It's `wasm-unsafe-eval` that lets the app itself run, and nothing else gets anything of it. See `policy` for
+/// the one address that can be added.
 const POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const TYPES: [(&str, &str); 3] = [("js", "text/javascript; charset=utf-8"), ("wasm", "application/wasm"), ("css", "text/css; charset=utf-8")];
@@ -78,6 +79,48 @@ impl Editor {
     }
 }
 
+/// The policy with one more address that the page may ask: that of the AI service that whoever is signed in chose for themselves.
+fn policy(asks: Option<&str>) -> HeaderValue {
+    let p = asks.and_then(|a| HeaderValue::from_str(&POLICY.replace("connect-src 'self'", &format!("connect-src 'self' {a}"))).ok());
+    p.unwrap_or(HeaderValue::from_static(POLICY))
+}
+
+#[derive(serde::Deserialize)]
+struct Asks {
+    /// Where the service is, such as `https://api.example.com/v1`. Nothing if none is to be asked any more.
+    address: Option<String>,
+}
+
+/// Notes which AI service somebody wants to ask from the app in their browser. It's only the address: keys never come here.
+async fn change_asks(State(s): State<App>, crate::asked::Who(me): crate::asked::Who, axum::Json(a): axum::Json<Asks>) -> crate::Result<axum::Json<serde_json::Value>> {
+    let at = match &a.address {
+        Some(a) => Some(excalidraw_rs::ai::origin(a).ok_or_else(|| Error::Bad("This isn't an address that a browser can be let ask. It has to begin with https://, or be on this computer.".into()))?),
+        None => None,
+    };
+    crate::api::apart(move || {
+        let mut all = s.preferences(&me)?;
+        all["asks"] = serde_json::json!(at);
+        s.change_me(&me, None, Some(&all))?;
+        Ok(axum::Json(serde_json::json!({ "asks": at })))
+    }).await
+}
+
+/// Below `/api`.
+pub fn api_routes() -> Router<App> {
+    Router::new().route("/me/asks", axum::routing::put(change_asks))
+}
+
+/// What the page of a landscape may ask: nothing, unless the organization lets AI be used and whoever looks chose a service.
+async fn asks_of(s: &App, me: crate::identity::Me, ai: bool) -> Option<String> {
+    if !ai {
+        return None;
+    }
+    let t = s.clone();
+    let all = crate::api::apart(move || t.preferences(&me)).await.ok()?;
+    // looked at again, as it ends up in a header
+    excalidraw_rs::ai::origin(all["asks"].as_str()?)
+}
+
 pub fn routes() -> Router<App> {
     Router::new().route("/edit/{l}", get(page)).route("/edit/{l}/signed-in", get(signed_in)).route("/edit/board/{b}", get(board)).route("/edit/board/{b}/signed-in", get(signed_in_for_board)).route("/editor/{edition}/{file}", get(file))
 }
@@ -119,7 +162,16 @@ async fn to_sign_in(s: &App, page: &str, next: &str, other: bool) -> Response {
 async fn page(State(s): State<App>, method: Method, headers: HeaderMap, Path(l): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
     let (Some(e), Ok(l)) = (s.config.editor.clone(), checked(&l)) else { return nothing() };
     match on_landscape(&s, &headers, &method, &l, Right::Change).await {
-        Ok(_) => framed(Html(e.page.clone()).into_response(), StatusCode::OK),
+        Ok((me, c)) => {
+            let asks = asks_of(&s, me, c.settings.ai).await;
+            let page = match &asks {
+                Some(a) => e.page.replacen("</head>", &format!("<meta name=\"asks\" content=\"{}\">\n</head>", escaped(a)), 1),
+                None => e.page.clone(),
+            };
+            let mut r = framed(Html(page).into_response(), StatusCode::OK);
+            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy(asks.as_deref()));
+            r
+        }
         Err(Error::SignIn) => {
             let about = ["thread", "object"].into_iter().find_map(|k| Some(format!("%3F{k}%3D{}", checked(q.get(k)?).ok()?))).unwrap_or_default();
             to_sign_in(&s, &format!("/landscapes/{l}"), &format!("/edit/{l}{about}"), false).await

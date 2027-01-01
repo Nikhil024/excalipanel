@@ -108,8 +108,8 @@ fn the_page_is_only_from_here() {
     for s in [&script, &more] {
         assert!(!["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "http://", "https://", "sessionStorage", "document.cookie", "indexedDB"].iter().any(|b| s.contains(b)));
     }
-    // only how it looks is remembered
-    assert!(!script.contains("localStorage") && more.matches("localStorage").count() == 2 && more.matches("Item(SETTINGS").count() == 2);
+    // only how it looks is remembered, and the key of an AI service if somebody wants that
+    assert!(!script.contains("localStorage") && more.matches("localStorage").count() == 5 && more.matches("Item(SETTINGS").count() == 2 && more.matches("Item(KEY + whose").count() == 3);
 }
 
 /// The files are packed for whoever can read that, kept for good, and gone once there are newer ones.

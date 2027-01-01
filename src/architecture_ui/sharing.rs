@@ -1687,18 +1687,11 @@ impl App {
 }
 
 /// Asks a server whether AI may be used on a landscape, and with that model. No answer is a no.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn ask_whether_ai_may(a: &Account, landscape: &str, model: &str) -> Result<(), String> {
+pub(super) async fn ask_whether_ai_may(a: &Account, landscape: &str, model: &str) -> Result<(), String> {
     let model: String = model.bytes().map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
     let path = format!("/landscapes/{landscape}/ai?model={model}");
-    let v = crate::shared::now(a.ask("GET", &path, None)).map_err(|e| e.to_string())?;
+    let v = a.ask("GET", &path, None).await.map_err(|e| e.to_string())?;
     if v["allowed"] == true { Ok(()) } else { Err(v["why"].as_str().unwrap_or("The organization doesn't allow AI on this landscape.").into()) }
-}
-
-/// A page has no key of somebody's AI service, so it's never asked.
-#[cfg(target_arch = "wasm32")]
-pub(super) fn ask_whether_ai_may(_: &Account, _: &str, _: &str) -> Result<(), String> {
-    Err("AI isn't there in a browser.".into())
 }
 
 /// The images that the server and this computer have.

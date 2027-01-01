@@ -1,4 +1,6 @@
-// Boards on a page, with two people who have the same one open.
+// Boards on a page, with two people who have the same one open, and an AI service that's asked by the page itself.
+
+const http = require('http');
 
 module.exports = ({ scenario, api, control, shot, input, assert, pause }) => {
   const { Canvas } = require('../canvas.cjs');
@@ -157,5 +159,100 @@ module.exports = ({ scenario, api, control, shot, input, assert, pause }) => {
       await pause(100);
     }
     await c.quiet();
+  });
+
+  /** An AI service on this computer, that lets pages ask it or not. It notes what it was sent. */
+  const service = (lets, say) => new Promise((done) => {
+    const asked = [];
+    const s = http.createServer((q, r) => {
+      const all = [];
+      q.on('data', (d) => all.push(d));
+      q.on('end', () => {
+        if (q.method !== 'OPTIONS') asked.push({ url: q.url, headers: q.headers, body: Buffer.concat(all).toString() });
+        if (lets) {
+          r.setHeader('access-control-allow-origin', q.headers.origin ?? '*');
+          r.setHeader('access-control-allow-headers', 'authorization, content-type');
+        }
+        r.setHeader('content-type', 'application/json');
+        r.end(q.method === 'POST' ? JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(say) } }] }) : '{}');
+      });
+    });
+    s.listen(0, '127.0.0.1', () => done({ at: `http://localhost:${s.address().port}/v1`, asked, stop: () => s.close() }));
+  });
+
+  const KEY = 'sk-only-for-this-test-4711';
+
+  scenario('texts by a service of ones own', ['suggestions_are_taken_over_one_by_one', 'a_page_may_ask_one_service_at_most'], async (x) => {
+    const good = await service(true, { suggestions: [{ record: 'O1', description: 'Takes orders and shows what there is.' }] });
+    const shy = await service(false, {});
+    const c = await x.open('ann', { diagram: 'Business' });
+    // nothing of the key ever goes to the server of the page
+    const ours = [];
+    c.p.on('request', (r) => r.url().startsWith(input.address) && ours.push(r.url() + JSON.stringify(r.headers()) + (r.postData() ?? '')));
+    const settings = async () => {
+      await c.press('Control+,');
+      await c.click('AI', { role: 'Button', exact: true });
+    };
+    await settings();
+    await c.click('Let AI explain models and suggest texts for them');
+    await c.click('Service', { role: 'ComboBox' });
+    await c.click('Other, compatible with OpenAI');
+    await c.write('Address', good.at);
+    await c.write('Model', 'some-model');
+    await c.write('API key', KEY);
+    await c.click('Use it');
+    await c.says('Here, as long as this page is open');
+    assert(!(await c.p.evaluate(() => JSON.stringify(localStorage))).includes(KEY), 'it isn\'t remembered unless somebody wants that');
+    await shot(c, '890-a-service-for-this-page');
+    // without having said so the browser doesn't let the page ask it
+    assert.equal(await c.p.evaluate((u) => fetch(u).then(() => 'let', () => 'not let'), good.at), 'not let');
+    c.expected = /Content Security Policy|Refused to connect|Fetch API cannot load|CORS policy|ERR_FAILED|violates/;
+    await c.click('Have this browser remember the key');
+    assert((await c.p.evaluate(() => JSON.stringify(localStorage))).includes(KEY));
+    await c.click('Let it ask this service');
+    await c.says('Load the page again, so that your browser knows.');
+    const again = async () => {
+      await leave(c, 'Load the page again', { role: 'Button', exact: true });
+      await pause(800);
+      await c.until('the landscape', (s) => s.app.link === 'Online' && s.app.diagram, 60000);
+      await x.show(c, 'Business');
+    };
+    await again();
+    assert.equal((await c.seen()).app.asks, new URL(good.at).origin);
+    await c.select('Shop');
+    await c.click('Suggest texts…');
+    await c.says('This goes to');
+    await shot(c, '891-what-goes-out');
+    assert.equal(good.asked.length, 0, 'nothing is sent before it was seen');
+    await c.click('Send', { role: 'Button', exact: true });
+    await c.says('Takes orders and shows what there is.');
+    await shot(c, '892-suggested-in-a-browser');
+    await c.click('Take it over: Description suggested for Shop');
+    await x.has(c, 'the text', (m) => m.objects.shop.description === 'Takes orders and shows what there is.');
+    assert.equal(good.asked.length, 1);
+    assert.equal(good.asked[0].headers.authorization, `Bearer ${KEY}`);
+    assert(!good.asked[0].headers.cookie && !good.asked[0].headers['x-excalipanel'] && good.asked[0].body.includes('Shop'));
+    // one that lets no page ask it: that's said, and it never gets the question
+    await c.press('Escape');
+    await settings();
+    await c.write('Address', shy.at);
+    await c.click('Let it ask this service');
+    await c.says('Load the page again, so that your browser knows.');
+    await again();
+    await c.select('Shop');
+    await c.click('Explain…');
+    await c.click('Send', { role: 'Button', exact: true });
+    await c.says('doesn\'t let pages in a browser ask it');
+    await shot(c, '893-it-lets-no-page-ask');
+    assert(shy.asked.every((a) => !a.body && !JSON.stringify(a.headers).includes(KEY)), 'neither the key nor the question got there');
+    assert(ours.length > 20 && !ours.some((r) => r.includes(KEY)), 'the key was never sent to the server');
+    // the organization thinks better of it
+    await api('ann', 'PATCH', `/organizations/${input.organization}`, { settings: { ai: false } });
+    await c.p.reload();
+    await c.until('the landscape', (s) => s.app.link === 'Online' && s.app.diagram, 60000);
+    assert.equal((await c.seen()).app.asks ?? null, null);
+    await api('ann', 'PATCH', `/organizations/${input.organization}`, { settings: { ai: true } });
+    good.stop();
+    shy.stop();
   });
 };

@@ -202,6 +202,7 @@ pub struct Panels {
     pub assist: Assist,
     pub sharing: sharing::Sharing,
     pub boards: boards::Boards,
+    pub(crate) asks: ai_settings::Asks,
     pub comments: comments::Comments,
     pub links: share_links::Links,
     /// A place that's to be seen, once the diagram it's on is there.

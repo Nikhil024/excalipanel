@@ -1745,7 +1745,7 @@ impl App {
         self.describe.models = None;
         self.describe.looking = None;
         match self.prefs.ai.access() {
-            Ok(a) => self.describe.looking = Some(ai::aside(ctx, move || ai::models(&a))),
+            Ok(a) => self.describe.looking = Some(crate::shared::asking(ctx, move || async move { ai::listed(&a).await })),
             Err(e) => self.describe.models = Some(Err(e)),
         }
     }

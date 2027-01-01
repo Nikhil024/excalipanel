@@ -3,6 +3,7 @@
 //! The page that the app is on is in `service/editor`. What only a script can do is in its `page.js`, and what comes of that later,
 //! such as a file that somebody chose, waits here until the app looks.
 
+mod ask;
 mod page;
 #[cfg(feature = "browser-tests")]
 mod seen;
@@ -84,6 +85,11 @@ mod js {
         pub fn title(text: &str);
         pub fn setting() -> Option<String>;
         pub fn keep_setting(text: &str);
+        /// Keys of AI services that somebody has this browser remember. An empty one is forgotten.
+        pub fn key(whose: &str) -> Option<String>;
+        pub fn keep_key(whose: &str, key: &str);
+        /// The one address that the page may ask besides the server.
+        pub fn may_ask() -> Option<String>;
     }
 }
 
@@ -221,6 +227,7 @@ pub(crate) fn save(path: &Path, bytes: &[u8]) {
     js::save(&crate::app::file_name(path), bytes);
 }
 
+pub(crate) use ask::{NoAnswer, ask};
 pub(crate) use page::rest;
 pub(crate) use js::{can_copy_pictures, full_screen, go, paste, title};
 #[cfg(feature = "browser-tests")]
