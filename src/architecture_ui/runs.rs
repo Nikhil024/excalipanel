@@ -1108,7 +1108,7 @@ impl App {
             let v = ui.visuals().clone();
             for p in d.placements.values() {
                 let (Some(o), Some((h, ready))) = (m.objects.get(&p.object), all.get(&p.object)) else { continue };
-                // at the other corner than the version
+                // at the other corner than the version, and beside it: above are the names of what it's in, and inside is how many there are
                 let corner = self.canvas.to_screen([p.x + p.width, p.y]);
                 if !seen.expand(80.0).contains(corner) {
                     continue;
@@ -1116,7 +1116,7 @@ impl App {
                 let text = count_word(*ready);
                 let g = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(size), v.text_color());
                 let wide = if text.is_empty() { size * 1.5 } else { g.size().x + size * 2.0 };
-                let r = Rect::from_min_size(pos2(corner.x - wide - size * 0.2, corner.y - (g.size().y + 6.0) * 0.72), vec2(wide, g.size().y + 6.0));
+                let r = Rect::from_min_size(pos2(corner.x - size * 0.6, corner.y - (g.size().y + 6.0) * 0.4), vec2(wide, g.size().y + 6.0));
                 let resp = ui.interact(r, ui.scope_id().with(("ring", &p.id)), Sense::hover());
                 let label = fill("arch.k_ring", "{name}: {ready} {health}, {when}", &[("name", &o.name), ("ready", &text), ("health", health_word(*h)), ("when", &when)]);
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));

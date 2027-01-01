@@ -264,6 +264,31 @@ fn a_dashboard_is_looked_at_and_arranged() {
     shot(&mut h, "914-in-a-narrow-window");
 }
 
+/// A file that somebody else wrote, with tiles that lie nowhere and far too many of them.
+#[test]
+fn a_broken_dashboard_can_be_looked_at_and_arranged() {
+    let mut p = scale::project(100);
+    let tile = |id: String, x: u32, y: u32, w: u32, h: u32| serde_json::json!({ "id": id, "source": { "kind": "own", "measure": "objects" }, "x": x, "y": y, "w": w, "h": h });
+    let all: Vec<_> = [tile("far".into(), u32::MAX, u32::MAX, u32::MAX, u32::MAX), tile("edge".into(), 11, 0, 9, 1)].into_iter().chain((0..3000).map(|i| tile(format!("t{i}"), 0, 0, 12, 12))).collect();
+    p.dashboards = vec![serde_json::from_value(serde_json::json!({ "id": "d", "name": "Broken", "tiles": all })).unwrap()];
+    let f = folder("outside-broken").join("broken.excalipanel");
+    std::fs::write(&f, p.to_file()).unwrap();
+    let mut h = start_in(None, Some(f));
+    h.run_steps(5);
+    h.state_mut().turn_to(Page::Dashboards);
+    h.run_steps(3);
+    push(&mut h, "Arrange");
+    h.run_steps(2);
+    assert_eq!(h.state_mut().dashboards().unwrap()[0].tiles.len(), dashboards::MOST_TILES);
+    let r = h.query_all_by_label("Tile Objects").next().unwrap().rect();
+    drag(&mut h, r.center_top() + vec2(0.0, 60.0), r.center_top() + vec2(90.0, 200.0));
+    h.query_all_by_label("Tile Objects").next().unwrap().focus();
+    h.run_steps(2);
+    key(&mut h, Key::ArrowUp, Modifiers::SHIFT);
+    h.run_steps(3);
+    assert_eq!(h.state().session().unwrap().project().dashboards[0].tiles.len(), dashboards::MOST_TILES, "it's in order once somebody changed it");
+}
+
 #[test]
 fn tiles_are_added_and_changed() {
     let mut h = example(Page::Dashboards);
