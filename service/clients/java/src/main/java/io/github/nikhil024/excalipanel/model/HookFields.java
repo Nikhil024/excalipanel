@@ -45,6 +45,15 @@ public final class HookFields extends Thing {
         return this;
     }
 
+    public Boolean texts() {
+        return read("texts", Boolean.class);
+    }
+
+    public HookFields texts(Boolean value) {
+        put("texts", value);
+        return this;
+    }
+
     public String url() {
         return read("url", String.class);
     }

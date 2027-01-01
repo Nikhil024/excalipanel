@@ -97,7 +97,7 @@ pub fn only_files() {
     FILES.store(true, Ordering::SeqCst);
 }
 
-fn listen(r: axum::Router) -> SocketAddr {
+pub fn listen(r: axum::Router) -> SocketAddr {
     listen_until(r).0
 }
 
