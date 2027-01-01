@@ -183,7 +183,7 @@ fn any_two_changes_can_be_merged() {
     // another start tries others
     let from: u64 = std::env::var("EXCALIPANEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     let (mut asked, mut runs) = (0, 0);
-    for seed in from..from + 400 {
+    for seed in from..from + 500 {
         let mut dice = Dice(seed * 7919);
         let mut s = open();
         for _ in 0..dice.roll(4) {

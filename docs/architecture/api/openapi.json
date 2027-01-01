@@ -10184,6 +10184,10 @@
             "description": "Whether it still says something about the proposal as it is now.",
             "type": "boolean"
           },
+          "gone": {
+            "description": "Whether they may not look at the landscape any more. Then it's only shown what they said.",
+            "type": "boolean"
+          },
           "id": {
             "default": "",
             "type": "string"

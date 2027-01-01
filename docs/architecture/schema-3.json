@@ -77,6 +77,8 @@
         "defaultDomain": { "$ref": "#/$defs/id", "description": "A domain." },
         "words": { "enum": ["app", "c4"], "default": "app", "description": "Whether kinds are named as in the app or as in C4." },
         "checks": { "$ref": "#/$defs/checks" },
+        "code": { "$ref": "#/$defs/codeNotes" },
+        "rules": { "type": "object", "additionalProperties": { "$ref": "#/$defs/rule" }, "description": "What's to be so, by the ids of the rules." },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }
@@ -126,6 +128,7 @@
         "externalId": { "type": "string" },
         "handles": { "type": "array", "items": { "type": "string" }, "description": "What apps that look at code call it." },
         "labels": { "type": "object", "additionalProperties": { "type": "string" }, "description": "What other programs noted about it." },
+        "places": { "type": "array", "items": { "$ref": "#/$defs/codePlace" }, "description": "Where it is in the code." },
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }
@@ -473,6 +476,59 @@
         "created": { "$ref": "#/$defs/time" },
         "updated": { "$ref": "#/$defs/time" }
       }
+    },
+    "codePlace": {
+      "type": "object",
+      "required": ["repository"],
+      "properties": {
+        "repository": { "$ref": "#/$defs/id", "description": "One of the landscape." },
+        "branch": { "type": "string", "description": "Only if it's another one than that of the repository." },
+        "path": { "type": "string", "description": "A folder or a file, from the top of the repository on. Without it it's all of the repository." },
+        "line": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "codeNotes": {
+      "type": "object",
+      "description": "What a landscape says about the code that it's of. Where that is on somebody's computer is never in here.",
+      "properties": {
+        "repositories": { "type": "object", "additionalProperties": { "$ref": "#/$defs/repository" }, "description": "By their ids." },
+        "days": { "type": "object", "additionalProperties": { "$ref": "#/$defs/codeDay" }, "description": "How much of the model was in the code, by the day as in 2026-12-31." },
+        "passed": { "type": "object", "additionalProperties": { "$ref": "#/$defs/leftAsItIs" }, "description": "Folders that aren't in the model on purpose, by the id of the repository, a colon and the path." }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "url": { "type": "string", "description": "Where it is on the web." },
+        "branch": { "type": "string", "default": "main", "description": "The one that places are in if they don't say another." }
+      }
+    },
+    "codeDay": {
+      "type": "object",
+      "required": ["found", "counted"],
+      "properties": { "found": { "type": "integer", "minimum": 0 }, "counted": { "type": "integer", "minimum": 0 } }
+    },
+    "rule": {
+      "type": "object",
+      "required": ["name", "severity", "check"],
+      "properties": {
+        "name": { "type": "string" },
+        "why": { "type": "string" },
+        "severity": { "enum": ["high", "medium", "low"] },
+        "off": { "type": "boolean", "default": false },
+        "check": { "$ref": "#/$defs/ruleCheck" },
+        "except": { "type": "object", "additionalProperties": { "$ref": "#/$defs/leftAsItIs" }, "description": "What's left as it is: objects and connections by their ids, and files by globs." },
+        "from": { "type": "string", "description": "The collection that it was taken from, and which of that it is." },
+        "order": { "type": "number", "default": 0 }
+      }
+    },
+    "ruleCheck": {
+      "type": "object",
+      "description": "What's checked. `kind` says which way, and code.md has these with what each of them says. One that isn't known is kept and not checked.",
+      "required": ["kind"],
+      "additionalProperties": true
     },
     "contract": {
       "type": "object",

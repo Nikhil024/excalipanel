@@ -94,7 +94,7 @@ fn others_say_which_domain_they_are_of() {
     let mut h = shop();
     double_click(&mut h, (480.0, 600.0).into());
     // only what's in the domain, only what's here, and only what's elsewhere
-    let offered = |h: &H| ["Shop", "Bank", "Stock"].map(|n| h.get_all_by_role_and_label(Role::Button, n).any(|b| b.rect().height() > 30.0));
+    let offered = |h: &H| ["Shop", "Bank", "Stock"].map(|n| h.query_all_by_role_and_label(Role::Button, n).any(|b| b.rect().height() > 30.0));
     assert_eq!(offered(&h), [true, true, true]);
     push(&mut h, "In Commerce");
     assert_eq!(offered(&h), [true, true, false]);

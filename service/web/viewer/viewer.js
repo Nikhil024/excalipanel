@@ -648,7 +648,9 @@ function about(o) {
 function tellsOf(id) {
   const l = m.flows.filter((f) => {
     const d = m.byId.diagrams.get(f.diagram);
-    const parts = new Set([...d.placements.filter((p) => p.object === id), ...d.edges.filter((e) => e.connection === id)].map((p) => p.id));
+    const at = new Set(d.placements.filter((p) => p.object === id).map((p) => p.id));
+    // also those that only go along a line of it
+    const parts = new Set([...at, ...d.edges.filter((e) => e.connection === id || at.has(e.from) || at.has(e.to)).map((e) => e.id)]);
     return f.marks.some(([p]) => parts.has(p));
   });
   return l.length ? part('Flows that tell of it', el('ul', { class: 'plain' }, l.map((f) => el('li', {}, button(f.name, { class: 'link', onclick: () => tell(f.id) }, f.name))))) : null;

@@ -17,6 +17,16 @@ public final class Review extends Thing {
         return this;
     }
 
+    /** Whether they may not look at the landscape any more. Then it's only shown what they said. */
+    public Boolean gone() {
+        return read("gone", Boolean.class);
+    }
+
+    public Review gone(Boolean value) {
+        put("gone", value);
+        return this;
+    }
+
     public String id() {
         return read("id", String.class);
     }

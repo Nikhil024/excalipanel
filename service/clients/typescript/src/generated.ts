@@ -2665,6 +2665,8 @@ export type RevertPage = {
 export type Review = {
   /** Whether it still says something about the proposal as it is now. */
   counts?: boolean;
+  /** Whether they may not look at the landscape any more. Then it's only shown what they said. */
+  gone?: boolean;
   id?: string;
   name?: string;
   /** Whether it was a program or an assistant. What these say is shown, but no approval of theirs counts. */

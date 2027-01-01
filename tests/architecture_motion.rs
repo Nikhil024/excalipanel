@@ -973,6 +973,9 @@ fn a_click_lights_up_what_goes_through() {
 /// The same as a picture that moves, for the docs.
 #[test]
 fn a_light_runs_along_it() {
+    if !wants_shots() {
+        return;
+    }
     let mut h = inside_the_store("motion-light");
     h.state_mut().toggle_view();
     wait(&mut h, 1.0);

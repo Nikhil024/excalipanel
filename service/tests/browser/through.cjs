@@ -52,6 +52,7 @@ const [address, moments, shots] = process.argv.slice(2);
   await shot(p, '826-a-click-in-a-link');
   const side = p.locator('#side');
   assert.match(await side.textContent(), /Comes to it.*Goes on from it/s);
+  assert.match(await side.textContent(), /Flows that tell of it.*Buy something/s);
 
   // only what's next to it, by the keyboard
   await side.getByRole('button', { name: 'What’s next to it' }).focus();
