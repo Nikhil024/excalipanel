@@ -4029,7 +4029,7 @@ export class Decisions {
   }
 }
 
-export class Delivery {
+export class DeliveryApi {
   constructor(private readonly call: Call) {}
 
   /** Gives four numbers about how things are brought to an environment. Needs a key that can read. */
@@ -4999,7 +4999,7 @@ export class Reviews {
   }
 }
 
-export class Rules {
+export class RulesApi {
   constructor(private readonly call: Call) {}
 
   /** Adds a rule. Needs a key that can write. */
@@ -5372,7 +5372,7 @@ export abstract class Groups {
   readonly connections: Connections;
   readonly contracts: Contracts;
   readonly decisions: Decisions;
-  readonly delivery: Delivery;
+  readonly delivery: DeliveryApi;
   readonly deployments: Deployments;
   readonly diagramGroups: DiagramGroups;
   readonly diagrams: Diagrams;
@@ -5402,7 +5402,7 @@ export abstract class Groups {
   readonly reverts: Reverts;
   readonly reviewRules: ReviewRules;
   readonly reviews: Reviews;
-  readonly rules: Rules;
+  readonly rules: RulesApi;
   readonly search: Search;
   readonly statistics: Statistics;
   readonly tagGroups: TagGroups;
@@ -5422,7 +5422,7 @@ export abstract class Groups {
     this.connections = new Connections(call);
     this.contracts = new Contracts(call);
     this.decisions = new Decisions(call);
-    this.delivery = new Delivery(call);
+    this.delivery = new DeliveryApi(call);
     this.deployments = new Deployments(call);
     this.diagramGroups = new DiagramGroups(call);
     this.diagrams = new Diagrams(call);
@@ -5452,7 +5452,7 @@ export abstract class Groups {
     this.reverts = new Reverts(call);
     this.reviewRules = new ReviewRules(call);
     this.reviews = new Reviews(call);
-    this.rules = new Rules(call);
+    this.rules = new RulesApi(call);
     this.search = new Search(call);
     this.statistics = new Statistics(call);
     this.tagGroups = new TagGroups(call);

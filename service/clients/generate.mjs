@@ -86,6 +86,8 @@ function tsFields(s, deep) {
 }
 
 function typescript() {
+  // a group that's called as a record is has more to its name
+  const classOf = (g) => (upper(g) in schemas ? `${upper(g)}Api` : upper(g));
   const out = [`// ${HEAD}`, '', "import type { Call, Changing, Looking, Sent } from './client.js';", ''];
   for (const [name, s] of Object.entries(schemas)) {
     if (s.description) out.push(`/** ${said(s.description)} */`);
@@ -95,7 +97,7 @@ function typescript() {
   for (const o of operations) out.push(`  '${o.id}': { method: '${o.method}', path: '${o.path}', file: ${o.file}, body: ${o.body ? `'${o.body[0]}'` : 'null'} },`);
   out.push('} as const;', '');
   for (const g of groups) {
-    const cls = upper(g);
+    const cls = classOf(g);
     out.push(`export class ${cls} {`, '  constructor(private readonly call: Call) {}');
     for (const o of operations.filter(x => x.group === g)) {
       const place = o.places.map(p => `${p}: string`).join('; ');
@@ -120,7 +122,7 @@ function typescript() {
     }
     out.push('}', '');
   }
-  out.push('/** Everything, in groups. */', 'export abstract class Groups {', ...groups.map(g => `  readonly ${g}: ${upper(g)};`), '', '  constructor(call: Call) {', ...groups.map(g => `    this.${g} = new ${upper(g)}(call);`), '  }', '}', '');
+  out.push('/** Everything, in groups. */', 'export abstract class Groups {', ...groups.map(g => `  readonly ${g}: ${classOf(g)};`), '', '  constructor(call: Call) {', ...groups.map(g => `    this.${g} = new ${classOf(g)}(call);`), '  }', '}', '');
   return { 'typescript/src/generated.ts': out.join('\n') };
 }
 
