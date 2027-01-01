@@ -7,6 +7,7 @@ mod check;
 mod load;
 mod server;
 mod told;
+mod work;
 
 use excalidraw_rs::architecture::brief::{self, codeowners, with_block};
 use excalidraw_rs::architecture::code::{self, tidy, typed};
@@ -46,6 +47,8 @@ const REFUSED: u8 = 3;
 const AWAY: u8 = 4;
 /// Something was found that shouldn't be so.
 const FOUND: u8 = 5;
+/// A file isn't to be changed like that.
+const STOPPED: u8 = 6;
 
 fn wrongly(s: impl Into<String>) -> Stop {
     Stop(WRONG, s.into())
@@ -78,6 +81,16 @@ CHANGE
   apply <file>             the same, and changes it
   export                   the model as a file. See --as
 
+FOR AGENTS THAT WRITE CODE
+  brief <task>             what to know for it: whose it is, what was decided, rules, memories
+  session start <task>     says what you're about to do, so that others see it
+  session beat             you're still at it. Every 10 minutes is enough
+  session finish <text>    what came of it. --left <text> for what's still to do
+  session list             who works on what just now
+  remember <sentence>      notes what others need to know. --about <name>, --kind pitfall
+  recall <question>        what others noted about that
+  guard <file>             what holds for a file before it's changed
+
   help <what>              more about one of these
 
 WHERE THE MODEL IS
@@ -94,7 +107,8 @@ WHERE THE CODE IS
   --json                   for programs
 
 It ends with 0 if all is well, 1 if it was called wrongly, 2 if a file is wrong, 3 if a
-server refuses, 4 if it can't be reached, and 5 if something was found.
+server refuses, 4 if it can't be reached, 5 if something was found, and 6 if guard says
+that a file isn't to be changed like that.
 ";
 
 fn more(what: &str) -> Option<&'static str> {
@@ -155,6 +169,64 @@ excalipanel-cli export
   --private      also paths, mail addresses and links with keys
   -o <file>      writes it there
 ",
+        "session" => "\
+excalipanel-cli session start <task>
+excalipanel-cli session beat
+excalipanel-cli session finish <what came of it>
+excalipanel-cli session list
+
+  Others see what you're about to do and where, and you get a page with what to know for it.
+  That only asks for care. After 30 minutes without a word it ends by itself.
+
+  start
+    --about <name>     what it's about. Can be there several times. Without it and --in it's
+                       found by the words of the task
+    --in <file>        a file or a folder that you're going to change
+    --alone            nobody else may work there meanwhile. Refused if somebody does
+    --name <name>      what you're called. Else it's what EXCALIPANEL_AUTHOR says
+  finish
+    --left <text>      something that's still to do. Can be there several times
+    --decision <id>    a decision that you made
+    --memory <id>      a memory that you made
+    --right <id>       a memory that turned out to be right, which confirms it
+    --given-up         it didn't come to what was wanted
+    --draft <id>       with --server: the proposal that you made
+  list
+    --all              also those that are over
+
+  --session <id>     which one, if it isn't the last one that was begun in this folder.
+                     EXCALIPANEL_SESSION does the same
+",
+        "remember" => "\
+excalipanel-cli remember <one sentence>
+
+  For what others need to know and what isn't in the model. Saying the same again confirms it.
+  If there's something like it, nothing is noted, it's told, and it ends with 5. It's kept in
+  the project (.excalipanel), or with --server beside the landscape.
+
+  --text <text>      more about it, as Markdown. With - it's read from what comes in
+  --about <name>     what it's about. Can be there several times. Without it, it's about all
+  --kind <kind>      note (if it isn't given), convention or pitfall
+  --replaces <id>    takes the place of an older one, which stays and says so
+  --anyway           also if there's something like it
+  --name <name>      who says it. Else it's what EXCALIPANEL_AUTHOR says
+",
+        "recall" => "excalipanel-cli recall <question>\n\n  What others noted that comes closest to it by its words. It's context and no rule.\n\n  --about <name>    only what's about this\n  --most <n>        how many, 5 if it isn't given\n",
+        "brief" => "excalipanel-cli brief <task>\n\n  What one has to know for a task, as a page of Markdown: what it's about, whose that is,\n  what was decided, which rules hold, what's remembered, and who else works there.\n\n  --about <name>, --in <file>    as for session start\n  -o <file>                      writes it there\n",
+        "guard" => "\
+excalipanel-cli guard <file>
+excalipanel-cli guard --hook
+
+  Which rules hold for a file, who works there, and what's remembered about it. It ends with 6
+  if the change would break a severe rule about code that isn't broken yet, or if somebody
+  asked to work there alone. Everything else is only told. If it can't say anything itself,
+  such as when there's no model or no server, it says so and ends with 0.
+
+  --text <file|->    what's to be in the file, to look at that too. - reads what comes in
+  --hook             for Claude Code: what comes in is what it gives a hook before it uses a
+                     tool, and it ends with 2 if it's to stop. See service/examples/agents
+  --session <id>     your own session, if it isn't the last one of this folder
+",
         _ => return None,
     })
 }
@@ -191,6 +263,21 @@ struct Ask {
     ids: bool,
     private: bool,
     help: bool,
+    about: Vec<String>,
+    within: Vec<String>,
+    alone: bool,
+    name: Option<String>,
+    left: Vec<String>,
+    decisions: Vec<String>,
+    memories: Vec<String>,
+    right: Vec<String>,
+    given_up: bool,
+    session: Option<String>,
+    text: Option<String>,
+    kind: Option<String>,
+    replaces: Option<String>,
+    anyway: bool,
+    hook: bool,
 }
 
 fn read_args(args: &[String]) -> Result<Ask> {
@@ -237,6 +324,21 @@ fn read_args(args: &[String]) -> Result<Ask> {
             "--exit-code" => a.exit_code = true,
             "--ids" => a.ids = true,
             "--private" => a.private = true,
+            "--about" => a.about.push(value("a name")?),
+            "--in" => a.within.push(value("a file")?),
+            "--alone" => a.alone = true,
+            "--name" => a.name = Some(value("a name")?),
+            "--left" => a.left.push(value("what's left to do")?),
+            "--decision" => a.decisions.push(value("the id of a decision")?),
+            "--memory" => a.memories.push(value("the id of a memory")?),
+            "--right" => a.right.push(value("the id of a memory")?),
+            "--given-up" => a.given_up = true,
+            "--session" => a.session = Some(value("the id of a session")?),
+            "--text" => a.text = Some(value("a text")?),
+            "--kind" => a.kind = Some(value("note, convention or pitfall")?),
+            "--replaces" => a.replaces = Some(value("the id of a memory")?),
+            "--anyway" => a.anyway = true,
+            "--hook" => a.hook = true,
             "--help" | "-h" => a.help = true,
             "--version" | "-V" => a.what = "version".into(),
             n => return Err(wrongly(format!("There's no {}. See excalipanel-cli help.", line(n)))),
@@ -249,11 +351,13 @@ fn read_args(args: &[String]) -> Result<Ask> {
 pub fn run(args: &[String], around: &Around) -> Said {
     let key = (around.env)("EXCALIPANEL_KEY").unwrap_or_default().trim().to_string();
     let mut out = String::new();
-    let done = read_args(args).and_then(|a| act(&a, around, &key, &mut out));
+    // whatever goes wrong with this one, nobody is kept from working by it
+    let guards = args.first().is_some_and(|a| a == "guard");
+    let done = read_args(args).map_err(|e| if guards { Stop(0, e.1) } else { e }).and_then(|a| act(&a, around, &key, &mut out));
     let clean = |s: &str| if key.len() < 8 { s.to_string() } else { s.replace(&key, "(the key)") };
     let (code, err) = match done {
         Ok(n) => (n, String::new()),
-        Err(Stop(n, e)) => (n, clean(&told::text(&format!("Error: {e}")))),
+        Err(Stop(n, e)) => (n, clean(&told::text(&if guards { e } else { format!("Error: {e}") }))),
     };
     Said { out: clean(&out), err, code }
 }
@@ -292,10 +396,18 @@ fn act(a: &Ask, around: &Around, key: &str, out: &mut String) -> Result<u8> {
         return Err(wrongly(format!("There's no {}. See excalipanel-cli help.", line(&a.what))));
     }
     if a.draft.is_some() && !a.server {
-        return Err(wrongly("Only a server has proposals to choose with --draft."));
+        return Err(if a.what == "guard" { Stop(0, "Only a server has proposals.".into()) } else { wrongly("Only a server has proposals to choose with --draft.") });
     }
     if matches!(a.what.as_str(), "diff" | "apply") {
         return change(a, around, key, &ink, out);
+    }
+    match a.what.as_str() {
+        "session" => return work::session(a, around, key, &ink, out),
+        "remember" => return work::remember(a, around, key, &ink, out),
+        "recall" => return work::recall(a, around, key, &ink, out),
+        "brief" => return work::brief(a, around, key, out),
+        "guard" => return work::guard(a, around, key, &ink, out),
+        _ => {}
     }
     // how it was called comes first, as the model may be far away
     let of = match a.what.as_str() {
@@ -337,6 +449,8 @@ fn act(a: &Ask, around: &Around, key: &str, out: &mut String) -> Result<u8> {
                 }
             };
             let page = brief::page(&l.project, &g, &id, &Default::default()).ok_or_else(|| wrongly("There's nothing to tell of that."))?;
+            let noted = excalidraw_rs::architecture::memory::page_of(m, &g, &l.project.memories, &id, excalidraw_rs::model::now_ms());
+            let page = noted.map_or(page.clone(), |n| format!("{page}\n{n}"));
             let page = if a.json { json_text(&json!({ "object": id, "page": page })) } else { page };
             // it has texts of the model in it, and is often read at a terminal
             put(a, around, &if a.output.is_none() { told::text(&page) } else { page }, out)?;

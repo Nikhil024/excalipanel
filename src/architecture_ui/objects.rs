@@ -150,6 +150,7 @@ impl App {
             (a.history, a.drafts, a.decisions) = Default::default();
             (a.radar, a.ownership, a.findings, a.lights) = Default::default();
             (a.contracts, a.channels, a.documents, a.memory) = Default::default();
+            a.at_work.chosen = None;
             a.pictures.borrow_mut().clear();
             a.no_pictures.borrow_mut().clear();
         }

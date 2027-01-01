@@ -94,3 +94,38 @@ fn what_somebody_notes_is_there_for_all() {
     until(&mut c, "that it's gone", |h| !has(h, "The night shift can't pay by card"));
     until(&mut c, "the one before again", |h| has(h, "The night shift can't pay"));
 }
+
+#[test]
+fn everybody_sees_where_an_agent_is_at_work() {
+    let (s, [ann, ben, _], o, l) = example("app-agents");
+    let k = ann.program(&o, "Night agent", "write", &[&l]);
+    let (mut a, mut b) = (at_a_computer(&s, "Ann", None), at_a_computer(&s, "Ben", None));
+    for h in [&mut a, &mut b] {
+        ready(h, &s, &l);
+        let d = desk::model(h).diagrams.values().find(|d| d.name == "Inside the store").unwrap().id.clone();
+        h.state_mut().show_diagram(&d);
+        h.run_steps(3);
+    }
+    // a proposal that only Ben sees
+    ben.open(&l).ask(shared::Deed::NewPrivateDraft { id: Some("secret".into()), name: "Hush hush".into(), description: String::new() }).ok();
+    let w = k.send("POST", &format!("/landscapes/{l}/work-sessions"), Some(json!({ "task": "Retry payments", "objects": ["Payment client"], "agent": "Coding agent", "alone": true }))).ok()["session"]["id"].as_str().unwrap().to_string();
+    for h in [&mut a, &mut b] {
+        until(h, "the mark", |h| h.state().architecture.at_work.marked.iter().any(|m| m.1 == "Coding agent"));
+    }
+    k.send("POST", &format!("/landscapes/{l}/work-sessions/{w}/finish"), Some(json!({ "summary": "They're tried **three times**, with the number of the order.", "left": ["Watch it for a week"] }))).ok();
+    for h in [&mut a, &mut b] {
+        until(h, "no mark", |h| h.state().architecture.at_work.marked.is_empty());
+        h.state_mut().show_work(&w);
+        until(h, "what came of it", |h| has(h, "Watch it for a week") && has(h, "with the number of the order"));
+    }
+    // one that's gone is ended by a person, for all
+    k.send("POST", &format!("/landscapes/{l}/work-sessions"), Some(json!({ "task": "Look around", "objects": ["Storefront"] }))).ok();
+    until(&mut a, "another one", |h| has(h, "1 is at work now"));
+    let row = a.get_by_label_contains("Look around, at work").rect().center();
+    app::click(&mut a, row);
+    app::push(&mut a, "End it");
+    until(&mut b, "that it ended", |h| has(h, "Nobody is at work now"));
+    assert!(a.state().there().is_some() && s.s.work(&l, &ann.id).unwrap().iter().all(|w| w.state != WorkState::Working));
+    a.run_steps(5);
+    shot(&mut a, "858-agents-of-a-shared-landscape");
+}

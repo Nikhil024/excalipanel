@@ -148,6 +148,7 @@ impl App {
         self.offer_to_fill(ctx, left, right);
         self.carry(ctx);
         self.show_versions(ctx);
+        self.show_work_marks(ctx);
         self.show_comments(ctx);
         self.show_chooser(ctx);
     }
@@ -286,6 +287,7 @@ impl App {
             self.flows_button(ui);
             self.filters_button(ui);
             self.versions_button(ui);
+            self.work_button(ui);
             self.comment_button(ui);
             self.open_comments_button(ui, &d.id);
             if let Some(id) = go {

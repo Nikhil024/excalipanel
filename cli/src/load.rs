@@ -19,6 +19,8 @@ pub enum Origin {
 pub struct Loaded {
     pub project: Project,
     pub origin: Origin,
+    /// Where it was read from, if that's here.
+    pub path: Option<PathBuf>,
     /// What the model is in, for reports about something that's nowhere else.
     pub name: String,
     /// Where objects are written down, if that's known.
@@ -60,7 +62,7 @@ pub fn load(a: &Ask, around: &Around, key: &str) -> Result<Loaded> {
             return Err(wrongly("It's either --model or --server."));
         }
         let s = server::Server::from_env(around.env, key)?;
-        return Ok(Loaded { project: s.project(a.draft.as_deref())?, origin: Origin::Server, name: "the landscape".into(), places: BTreeMap::new() });
+        return Ok(Loaded { project: s.project(a.draft.as_deref())?, origin: Origin::Server, path: None, name: "the landscape".into(), places: BTreeMap::new() });
     }
     let path = match &a.model {
         Some(m) => around.here.join(m),
@@ -70,7 +72,7 @@ pub fn load(a: &Ask, around: &Around, key: &str) -> Result<Loaded> {
     let text = read(&path)?;
     if excalidraw_rs::architecture_ui::is_project(&text) {
         let project = Session::read(&text).map_err(|e| bad_file(format!("{}: {e}", told::line(&name))))?.project().clone();
-        return Ok(Loaded { project, origin: Origin::Project(path), name, places: BTreeMap::new() });
+        return Ok(Loaded { project, origin: Origin::Project(path.clone()), path: Some(path), name, places: BTreeMap::new() });
     }
     let mut p = Project::empty(path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default().as_str(), "Main");
     let i = read_into(&p.model, &p.id, &path, Known::Update, Gone::Keep)?;
@@ -83,7 +85,7 @@ pub fn load(a: &Ask, around: &Around, key: &str) -> Result<Loaded> {
     let commands = i.finished(s.model(), &mut new_id, 0);
     s.run("Read", None, commands).map_err(|e| bad_file(e.message))?;
     p.model = s.model().clone();
-    Ok(Loaded { project: p, origin: Origin::Files, name, places })
+    Ok(Loaded { project: p, origin: Origin::Files, path: Some(path), name, places })
 }
 
 fn read(p: &Path) -> Result<String> {

@@ -32,8 +32,19 @@ impl Answer {
     }
 }
 
-fn is_id(s: &str) -> bool {
+pub fn is_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn agent(address: &str, seconds: u64) -> ureq::Agent {
+    // the key goes nowhere else, so nothing is followed
+    #[cfg(windows)]
+    let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    #[cfg(not(windows))]
+    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    let c = ureq::Agent::config_builder().tls_config(tls).http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(10.min(seconds)))).timeout_global(Some(Duration::from_secs(seconds)));
+    let c = if excalidraw_rs::ai::is_here(address) { c.proxy(None) } else { c };
+    c.build().into()
 }
 
 impl Server {
@@ -58,14 +69,37 @@ impl Server {
             Err(_) if address.starts_with("http://") && get("EXCALIPANEL_INSECURE").as_deref() == Some("yes") => address.trim_end_matches('/').into(),
             Err(e) => return Err(wrongly(format!("{e}: EXCALIPANEL_ADDRESS has to begin with https://."))),
         };
-        // the key goes nowhere else, so nothing is followed
-        #[cfg(windows)]
-        let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-        #[cfg(not(windows))]
-        let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-        let c = ureq::Agent::config_builder().tls_config(tls).http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(10))).timeout_global(Some(Duration::from_secs(120)));
-        let c = if excalidraw_rs::ai::is_here(&address) { c.proxy(None) } else { c };
-        Ok(Server { address, landscape, key: key.into(), agent: c.build().into() })
+        Ok(Server { agent: agent(&address, 120), address, landscape, key: key.into() })
+    }
+
+    /// Which landscape of which server it is.
+    pub fn place(&self) -> String {
+        format!("server:{}/{}", self.address, self.landscape)
+    }
+
+    fn told(a: &Answer) -> Result<Value> {
+        let v = a.json();
+        if v.is_object() { Ok(v) } else { Err(Stop(AWAY, "The server doesn't answer as one of Excalipanel does.".into())) }
+    }
+
+    pub fn get(&self, path: &str) -> Result<Value> {
+        Self::told(&self.ask("GET", path, None, &[])?)
+    }
+
+    /// Has the server do something. If the answer gets lost, asking again does it once.
+    pub fn post(&self, path: &str, body: &Value) -> Result<Value> {
+        let headers = [("idempotency-key", format!("cli-{}", excalidraw_rs::model::new_id()))];
+        Self::told(&self.ask("POST", path, Some(("application/json", body.to_string().as_bytes())), &headers)?)
+    }
+
+    /// Asks once, for somebody who can't wait.
+    pub fn soon(&self, path: &str) -> Result<Value> {
+        let s = Server { agent: agent(&self.address, 4), address: self.address.clone(), landscape: self.landscape.clone(), key: self.key.clone() };
+        match s.once("GET", path, None, &[]) {
+            Ok((a, _)) if a.status == 200 => Self::told(&a),
+            Ok((a, _)) => Err(refused(&a)),
+            Err(e) => Err(Stop(AWAY, format!("The server at {} can't be asked. {}.", self.address, line(&e)))),
+        }
     }
 
     fn once(&self, method: &str, path: &str, body: Option<(&str, &[u8])>, headers: &[(&str, String)]) -> std::result::Result<(Answer, Option<u64>), String> {

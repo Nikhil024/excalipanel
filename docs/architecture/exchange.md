@@ -35,7 +35,8 @@ Each object has a row, and so has each connection. New columns only ever come at
 ![A report on paper](screenshots/147-printed.png)
 
 All of them are made from the same report, so they have the same in them: diagrams, objects below what they're in, flows with
-their steps, and connections. Each names what it's connected with and leads there.
+their steps, and connections. Each names what it's connected with and leads there. **With what's remembered**
+adds the [memories](memory-and-sessions.md) about it.
 
 | | Pictures | Links within | Other |
 |---|---|---|---|

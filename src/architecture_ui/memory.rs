@@ -648,6 +648,11 @@ impl App {
                     let again = fill("arch.mem_again", "Said again {n} times, last by {who} {when}", &[("n", &r.times.to_string()), ("who", &by(&r.confirmed_by)), ("when", &super::history::when(r.confirmed))]);
                     wrapped(ui, &visual(&again), |x| x.size(12.0).weak());
                 }
+                if let Some(s) = r.session.clone().filter(|s| self.knows_work(s))
+                    && ui.link(RichText::new(t("arch.mem_from_session", "From the session of an agent")).size(12.0)).clicked()
+                {
+                    return self.show_work(&s);
+                }
                 if !self.may_remember() {
                     return;
                 }
@@ -703,9 +708,10 @@ impl App {
 
     // --------------------------------------------------------------- at the side of an object
 
-    /// What's remembered about an object, for the side of it. Says if there's nothing, so that the button to
+    /// What's remembered about an object, for the side of it, and who's at work there. Says if there's nothing, so that the button to
     /// write something comes at the end, and nobody has to scroll past a part that's empty.
     pub(super) fn memory_section(&mut self, ui: &mut Ui, id: &str) -> bool {
+        self.work_section(ui, id);
         let (Some(m), Some(of)) = (self.session().map(|s| s.model().clone()), self.memories_from()) else { return false };
         let Some(o) = m.objects.get(id).map(|o| m.meant(o).clone()) else { return false };
         let some = if of.0.is_empty() { vec![] } else { memory::for_objects(&m, &of.0, std::slice::from_ref(&o.id), false) };

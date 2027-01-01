@@ -146,6 +146,8 @@ The pages at the side show the whole model in several ways:
 | Dependencies | What an object is connected with, also through what's inside it, and what goes through a queue or a topic. Click one to change what's known of it |
 | Model viewer | The whole model by itself, whether it's on a diagram or not. Open boxes to look inside. **Details** changes what's selected |
 | Contracts, Channels, Documents | [What's written next to the model](contracts-and-documents.md): contracts of interfaces and what breaks others, channels with who puts in and who takes out, and pages with files |
+| Memory | [What one has to know about a part](memory-and-sessions.md#whats-remembered) and what the model has no place for, as a list and a map, and to ask about |
+| Agents | [Who works on what just now](memory-and-sessions.md#sessions-of-agents), and what came of it |
 | Health check | [How complete it is, and how right it's thought to be](comments.md#health-check) |
 | Tags, Technologies, Teams | [What's known of things](knowledge.md) |
 | Radar | [Technologies by use and by decision](insights.md#the-radar-of-technologies), and what a project depends on |
@@ -247,6 +249,7 @@ same one, and is still where it was on diagrams.
 - [Documentation, links, tags, technologies and teams](knowledge.md)
 - [Contracts, channels and documents](contracts-and-documents.md), with files, and names in texts that follow what they name
 - [What the model tells you](insights.md): kinds of connections, a radar of technologies, who owns what, and findings
+- [Memory, and sessions of agents](memory-and-sessions.md): what one has to know about a part, and who works on what
 - [The code and the model](code.md): where things are, rules, and a program for the command line
 - [Models as files](by-hand.md) to write by hand, and of Structurizr, LikeC4 and Backstage
 

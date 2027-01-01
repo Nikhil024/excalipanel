@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "excalipanel-cli guard --hook", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

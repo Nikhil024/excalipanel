@@ -190,6 +190,8 @@ $ excalipanel-cli check --changed orders/src/prices/list.ts
 | `check` | The rules, the code against the model, places that lead nowhere, and what's needed and [on hold](insights.md#the-radar-of-technologies) |
 | `codeowners` | A block for `CODEOWNERS` from owners and places. `--write` puts it in, `--check` says whether it's right. All around it stays as it is, also what's below a block whose last line is gone. It writes through no link unless `--file` says where |
 | `diff <file>`, `apply <file>` | What a model in files would change, and doing it |
+| `brief`, `session`, `remember`, `recall` | For [agents that write code](memory-and-sessions.md#at-the-command-line): what to know for a task, what they work on, and what they noted |
+| `guard <file>` | [What holds for a file](memory-and-sessions.md#before-a-file-is-changed) before it's changed, also as a hook of Claude Code |
 | `export` | The model as YAML by hand, JSON, Structurizr DSL, Markdown, `llms.txt` or a project |
 
 `excalipanel-cli help <command>` has all options.
@@ -210,6 +212,7 @@ $ excalipanel-cli check --changed orders/src/prices/list.ts
 | 3 | The server refuses |
 | 4 | The server can't be reached |
 | 5 | Something was found: a rule is broken, a number is too low, `CODEOWNERS` isn't right, or with `diff --exit-code` there's something to change |
+| 6 | `guard` says that a file isn't to be changed like that |
 
 ### With a server
 

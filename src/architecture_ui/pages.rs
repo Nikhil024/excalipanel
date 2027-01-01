@@ -36,6 +36,8 @@ pub enum Page {
     Documents,
     /// What people and programs noted beside the model.
     Memory,
+    /// Which agents work on what.
+    Agents,
     Drafts,
     History,
     /// What's worth a look in how things are put together.
@@ -76,6 +78,7 @@ impl Page {
         Page::Documents,
         Page::Decisions,
         Page::Memory,
+        Page::Agents,
         Page::Drafts,
         Page::History,
         Page::Findings,
@@ -107,6 +110,7 @@ impl Page {
             Page::Channels => t("arch.channels", "Channels"),
             Page::Documents => t("arch.documents", "Documents"),
             Page::Memory => t("arch.memory", "Memory"),
+            Page::Agents => t("arch.agents", "Agents"),
             Page::Drafts => t("arch.proposals", "Proposals"),
             Page::History => t("arch.history", "History"),
             Page::Health => t("arch.health", "Health check"),
@@ -145,6 +149,7 @@ impl Page {
             Page::Channels => super::channels::CHANNEL,
             Page::Documents => super::documents::DOCUMENT,
             Page::Memory => super::memory::MEMORY,
+            Page::Agents => super::at_work::AGENT,
             Page::Drafts => super::history::PROPOSAL,
             Page::History => super::history::CLOCK,
             Page::Import => "M10 3 L10 13 M6 9 L10 13 L14 9 M4 16.5 L16 16.5",
@@ -233,6 +238,7 @@ impl App {
             Page::Channels => self.channels_page(ui),
             Page::Documents => self.documents_page(ui),
             Page::Memory => self.memory_page(ui),
+            Page::Agents => self.agents_page(ui),
             Page::Drafts => self.drafts_page(ui),
             Page::History => self.history_page(ui),
             Page::Health => self.health_page(ui),

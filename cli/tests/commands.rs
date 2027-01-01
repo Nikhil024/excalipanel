@@ -294,3 +294,156 @@ fn the_program_itself_runs() {
     assert!(!String::from_utf8(o.stdout).unwrap().contains('\u{1b}'));
     assert_eq!(run(&[]).status.code(), Some(1));
 }
+
+// ------------------------------------------------------------------ for agents that write code
+
+/// The same with a folder of its own for sessions, and with what comes in.
+fn with(d: &Path, args: &[&str], comes: Option<&str>) -> Said {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut c = Command::new(env!("CARGO_BIN_EXE_excalipanel-cli"));
+    c.args(args).current_dir(d).env("EXCALIPANEL_DATA", d.join("data")).env("EXCALIPANEL_AUTHOR", "Tester").env_remove("EXCALIPANEL_KEY").env_remove("EXCALIPANEL_SESSION").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut p = c.spawn().unwrap();
+    // one that doesn't read it may have ended by then
+    let _ = p.stdin.take().unwrap().write_all(comes.unwrap_or_default().as_bytes());
+    let o = p.wait_with_output().unwrap();
+    Said { out: String::from_utf8(o.stdout).unwrap(), err: String::from_utf8(o.stderr).unwrap(), code: o.status.code().unwrap() as u8 }
+}
+
+fn fine(d: &Path, args: &[&str]) -> String {
+    let s = with(d, args, None);
+    assert_eq!(s.code, 0, "{args:?}\n{}\n{}", s.out, s.err);
+    s.out
+}
+
+/// A shop whose model is a project, as only that keeps memories.
+fn shop_as_project(name: &str) -> PathBuf {
+    let d = shop(name);
+    fine(&d, &["export", "--as", "project", "-o", "shop.excalipanel"]);
+    std::fs::remove_file(d.join("excalipanel.yaml")).unwrap();
+    d
+}
+
+#[test]
+fn a_session_goes_from_what_is_planned_to_what_came_of_it() {
+    // with a model in files as well, whose objects have other ids each time
+    for d in [shop("agents-yaml"), shop_as_project("agents-project")] {
+        let s = fine(&d, &["session", "start", "Round prices", "only once", "--in", "api/src/prices"]);
+        for part in ["Shop / API / Prices", "Prices are only worked out in one place", "Prices know nothing of pages", "Your session is"] {
+            assert!(s.contains(part), "{part}\n{s}");
+        }
+        // another one there is told of it, and can't be there alone
+        let s = with(&d, &["session", "start", "Another price", "--about", "API", "--alone", "--name", "Second"], None);
+        assert!(s.code == 3 && s.err.contains("Tester works on that") && s.err.contains("can't be there alone"), "{}", s.err);
+        assert!(fine(&d, &["brief", "Look at the API"]).contains("## Others who work there now"));
+        let l: Value = serde_json::from_str(&fine(&d, &["session", "list", "--json"])).unwrap();
+        assert!(l[0]["state"] == "working" && l[0]["files"][0] == "api/src/prices");
+        assert_eq!(fine(&d, &["session", "beat"]), "Still at it.\n");
+        fine(&d, &["session", "finish", "It's rounded at the end.", "--left", "The receipt", "--left", "Tell the shops"]);
+        assert_eq!(fine(&d, &["session", "list"]), "Nobody is at work.\n");
+        let s = fine(&d, &["session", "list", "--all"]);
+        assert!(s.contains("It's rounded at the end.") && s.contains("left: The receipt"), "{s}");
+        assert_eq!(with(&d, &["session", "beat"], None).code, 1);
+        for (args, why) in [(&["session"][..], "session start, beat, finish or list"), (&["session", "start"], "about to do"), (&["session", "start", "x", "--about", "Nothing"], "nothing called"), (&["session", "start", "Key ghp_abcdefghijklmnopqrstuvwxyz0123456789"], "looks like a key"), (&["session", "start", "x", "--in", "../../etc/passwd"], "isn't in")] {
+            let s = with(&d, args, None);
+            assert!(s.code > 0 && s.err.contains(why) && !s.err.contains("ghp_"), "{args:?} {}", s.err);
+        }
+    }
+}
+
+#[test]
+fn what_is_remembered_is_found_again() {
+    let d = shop_as_project("agents-memory");
+    assert_eq!(fine(&d, &["remember", "Prices are rounded once, at the end", "--text", "Else the receipt has another sum. See [[API]].", "--about", "Shop/API/Prices", "--kind", "pitfall"]), "Noted.\n");
+    assert!(fine(&d, &["remember", "prices are rounded once,  at the end", "--text", "Else the receipt has another sum. See [[API]].", "--about", "Shop/API/Prices", "--kind", "pitfall"]).contains("there already"));
+    let s = with(&d, &["remember", "Prices are rounded twice, at the end", "--text", "Else the receipt has another sum."], None);
+    assert!(s.code == 5 && s.out.contains("Nothing was noted") && s.out.contains("--replaces"), "{}", s.out);
+    let s = with(&d, &["remember", "Prices are never rounded", "--text", "-", "--replaces", s.out.lines().nth(1).unwrap().rsplit(' ').next().unwrap()], Some("Since the new\nreceipt."));
+    assert_eq!(s.out, "Noted, in place of the older one.\n", "{}", s.err);
+    let s = fine(&d, &["recall", "are prices rounded?"]);
+    assert!(s.contains("1. Prices are never rounded") && s.contains("Since the new") && !s.contains("rounded once") && s.contains("no rule"), "{s}");
+    assert!(fine(&d, &["recall", "zebra crossing"]).contains("Nothing that's remembered"));
+    assert!(fine(&d, &["page", "Prices"]).contains("## Remembered"));
+    // the file is still one that the app opens, and it says that it has something new
+    let text = std::fs::read_to_string(d.join("shop.excalipanel")).unwrap();
+    assert!(text.contains("\"schema\": 3") && excalidraw_rs::architecture::Session::read(&text).is_ok());
+    let s = with(&d, &["remember", "Key ghp_abcdefghijklmnopqrstuvwxyz0123456789"], None);
+    assert!(s.code == 2 && !s.err.contains("ghp_"), "{} {}", s.code, s.err);
+    // what's only files has no place for it, and says so
+    let s = with(&shop("agents-memory-yaml"), &["remember", "x"], None);
+    assert!(s.code == 1 && s.err.contains("keeps memories"), "{}", s.err);
+}
+
+/// What Claude Code gives a hook before it uses a tool, as its documentation has it.
+fn hook(d: &Path, tool: &str, input: Value) -> String {
+    serde_json::json!({ "session_id": "abc123", "transcript_path": "/tmp/t.jsonl", "cwd": d, "permission_mode": "default", "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": input, "tool_use_id": "toolu_1" }).to_string()
+}
+
+#[test]
+fn a_file_is_guarded_before_it_is_changed() {
+    let d = shop_as_project("agents-guard");
+    let p = |f: &str| d.join(f).display().to_string();
+    fine(&d, &["remember", "Prices are rounded once, at the end", "--about", "Shop/API/Prices"]);
+    // told as what an agent reads, and not again and again
+    let edit = |f: &str, old: &str, new: &str| hook(&d, "Edit", serde_json::json!({ "file_path": p(f), "old_string": old, "new_string": new }));
+    let s = with(&d, &["guard", "--hook"], Some(&edit("api/src/prices/more.ts", "= 1", "= 2")));
+    let v: Value = serde_json::from_str(&s.out).unwrap_or_else(|_| panic!("{} {}", s.out, s.err));
+    let text = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+    assert!(s.code == 0 && v["hookSpecificOutput"]["hookEventName"] == "PreToolUse" && text.contains("Prices know nothing of pages") && text.contains("rounded once"), "{text}");
+    assert_eq!((with(&d, &["guard", "--hook"], Some(&edit("api/src/prices/more.ts", "= 1", "= 2"))).out.as_str(), v["hookSpecificOutput"]["permissionDecision"].is_null()), ("", true));
+    // a rule that isn't severe is only told of
+    let s = with(&d, &["guard", "--hook"], Some(&edit("api/src/prices/more.ts", "export", "import { a } from '../../../web/src/index';\nexport")));
+    assert!(s.code == 0 && s.out.contains("It'd break"), "{} {}", s.out, s.err);
+    // a severe one stops it, and says why where the agent reads it
+    let text = std::fs::read_to_string(d.join("shop.excalipanel")).unwrap();
+    let mut m: Value = serde_json::from_str(&text).unwrap();
+    for r in m["model"]["landscape"]["rules"].as_object_mut().unwrap().values_mut() { r["severity"] = "high".into(); }
+    std::fs::write(d.join("shop.excalipanel"), m.to_string()).unwrap();
+    let s = with(&d, &["guard", "--hook"], Some(&edit("api/src/prices/more.ts", "export", "import { a } from '../../../web/src/index';\nexport")));
+    assert!(s.code == 2 && s.out.is_empty() && s.err.contains("wasn't changed") && s.err.contains("Prices know nothing of pages"), "{} {} {}", s.code, s.out, s.err);
+    // but not if it was broken before, as that's not what this does
+    assert_eq!(with(&d, &["guard", "--hook"], Some(&edit("api/src/prices/list.ts", "import { x }", "import { x  }"))).code, 0);
+    // the same for a whole file that's new, and for several changes at once
+    let s = with(&d, &["guard", "--hook"], Some(&hook(&d, "Write", serde_json::json!({ "file_path": p("api/src/prices/new/one.ts"), "content": "import { a } from '../../../../web/src/index';\n" }))));
+    assert_eq!(s.code, 2, "{} {}", s.out, s.err);
+    let s = with(&d, &["guard", "--hook"], Some(&hook(&d, "MultiEdit", serde_json::json!({ "file_path": p("api/src/prices/more.ts"), "edits": [{ "old_string": "export", "new_string": "//\nexport" }, { "old_string": "//", "new_string": "import { a } from '../../../web/src/index';" }] }))));
+    assert_eq!(s.code, 2, "{} {}", s.out, s.err);
+    // what's on hold is only told of
+    let s = with(&d, &["guard", "web/package.json", "--text", "{\"dependencies\":{\"jquery\":\"3\"}}"], None);
+    assert!(s.code == 0 && !s.out.contains("It'd need"), "it was there before: {}", s.out);
+    let s = with(&d, &["guard", "api/package.json", "--text", "{\"dependencies\":{\"jquery\":\"3\"}}"], None);
+    assert!(s.code == 0 && s.out.contains("It'd need jQuery, which is on hold: Nobody looks after it any more"), "{} {}", s.out, s.err);
+    // somebody who's there alone
+    fine(&d, &["session", "start", "Move them", "--about", "Prices", "--alone", "--name", "Other"]);
+    assert_eq!(with(&d, &["guard", "api/src/prices/more.ts"], None).code, 0, "that's one's own");
+    let s = with(&d, &["guard", "api/src/prices/more.ts", "--session", "mine"], None);
+    assert!(s.code == 6 && s.out.contains("Other works on that"), "{} {}", s.code, s.out);
+}
+
+/// Whatever goes wrong with it, and whatever it's given, nobody is kept from working.
+#[test]
+fn a_guard_that_fails_stops_nobody() {
+    let d = shop_as_project("agents-guard-fails");
+    let ok = |comes: &str| { let s = with(&d, &["guard", "--hook"], Some(comes)); assert!(s.code == 0 && s.out.is_empty(), "{comes:.80}: {} {} {}", s.code, s.out, s.err); s.err };
+    for bad in ["", "{", "[]", "null", "{\"tool_input\": 5}", "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"rm -rf /\"}}"] {
+        ok(bad);
+    }
+    // files that are elsewhere are nobody's business here, and another computer isn't asked for them
+    for f in ["/etc/passwd", "\\\\server\\share\\x.ts", "//server/share/x.ts", "../outside.ts", ""] {
+        ok(&hook(&d, "Write", serde_json::json!({ "file_path": f, "content": "x" })));
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("/etc", d.join("api/away")).unwrap();
+        ok(&hook(&d, "Write", serde_json::json!({ "file_path": d.join("api/away/passwd"), "content": "x" })));
+    }
+    for args in [&["guard"][..], &["guard", "--nonsense"], &["guard", "a", "b"], &["guard", "api/a.ts", "--server"], &["guard", "api/a.ts", "--draft", "x"], &["guard", "api/a.ts", "--model", "nothing.excalipanel"]] {
+        let s = with(&d, args, None);
+        assert!(s.code == 0 && !s.err.is_empty(), "{args:?} {} {}", s.code, s.err);
+    }
+    std::fs::write(d.join("shop.excalipanel"), "{\"type\": \"excalipanel\", \"schema\": 99}").unwrap();
+    let e = ok(&hook(&d, "Write", serde_json::json!({ "file_path": d.join("api/a.ts"), "content": "x" })));
+    assert!(e.contains("nothing is stopped") && e.contains("newer version"), "{e}");
+    std::fs::remove_file(d.join("shop.excalipanel")).unwrap();
+    assert!(ok(&hook(&d, "Write", serde_json::json!({ "file_path": d.join("api/a.ts"), "content": "x" }))).contains("no model around here"));
+}

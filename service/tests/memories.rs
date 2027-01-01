@@ -382,3 +382,60 @@ fn files_take_them_along() {
 }
 
 // ------------------------------------------------------------------------- the command line
+
+#[test]
+fn the_command_line_does_it_for_any_agent() {
+    let c = company("memories-cli");
+    let x = c.ann.open(&c.l);
+    let rules = json!({ "keys": { "name": "No keys in the code", "severity": "high", "why": "Others could use them", "check": { "kind": "text", "files": "**", "never": "AKIA[A-Z0-9]{12}" } } });
+    x.does(vec![patch(Kind::Landscape, &x.p.model.landscape.id, json!({ "code": { "repositories": { "r": { "name": "shop", "url": "https://github.com/example/shop" } } }, "rules": rules })), patch(Kind::Object, &x.id("Shop"), json!({ "places": [{ "repository": "r", "path": "shop" }] }))]).ok();
+    let k = c.ann.program(&c.o, "Agent", "write", &[&c.l]);
+    let dir = folder("memories-cli-files");
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    std::fs::create_dir_all(dir.join("shop")).unwrap();
+    std::fs::write(dir.join("shop/a.ts"), "export const a = 1;\n").unwrap();
+    let data = dir.join("data").to_string_lossy().into_owned();
+    let run_at = |address: &str, args: &[&str]| -> Said {
+        let env = |n: &str| match n {
+            "EXCALIPANEL_ADDRESS" => Some(address.to_string()),
+            "EXCALIPANEL_LANDSCAPE" => Some(c.l.clone()),
+            "EXCALIPANEL_KEY" => Some(k.key.clone()),
+            "EXCALIPANEL_DATA" => Some(data.clone()),
+            "EXCALIPANEL_AUTHOR" => Some("Tester".into()),
+            _ => None,
+        };
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).chain(["--server".into()]).collect();
+        let s = run(&args, &Around { env: &env, here: &dir, color: false });
+        assert!(!s.out.contains(&k.key) && !s.err.contains(&k.key));
+        s
+    };
+    let does = |args: &[&str]| run_at(&c.s.address, args);
+    let fine = |args: &[&str]| { let s = does(args); assert_eq!(s.code, 0, "{args:?} {} {}", s.out, s.err); s.out };
+    assert!(fine(&["brief", "Make the shop faster"]).contains("Shop"));
+    assert!(fine(&["session", "start", "Make the shop faster", "--in", "shop/a.ts"]).contains("Your session is"));
+    assert!(fine(&["session", "list"]).contains("Tester: at work"));
+    assert_eq!(fine(&["remember", "The shop sleeps at night", "--about", "Shop", "--kind", "pitfall"]), "Noted.\n");
+    assert!(does(&["remember", "The shop sleeps at night or so", "--about", "Shop"]).code == 5);
+    assert!(fine(&["recall", "when does the shop sleep"]).contains("1. The shop sleeps at night"));
+    // one's own session isn't in the way, and what the change breaks is
+    let g = fine(&["guard", "shop/a.ts"]);
+    assert!(g.contains("No keys in the code") && g.contains("The shop sleeps at night") && !g.contains("works on that"), "{g}");
+    let g = does(&["guard", "shop/a.ts", "--text", "const k = 'AKIAABCDEFGHIJKL';"]);
+    assert!(g.code == 6 && g.out.contains("Don't change it like that") && g.out.contains("line 1") && !g.out.contains("AKIAABC"), "{}", g.out);
+    let g = fine(&["guard", "shop/a.ts", "--session", "another"]);
+    assert!(g.contains("Tester works on that (Agent (program))"), "{g}");
+    assert_eq!(fine(&["session", "beat"]), "Still at it.\n");
+    fine(&["session", "finish", "It's faster", "--left", "Measure it"]);
+    assert!(fine(&["session", "list", "--all"]).contains("left: Measure it"));
+    assert_eq!(does(&["session", "beat"]).code, 1, "there's none any more");
+    // somebody who's there alone stops it
+    c.s.pass(MINUTE);
+    k.send("POST", &at(&c, "/work-sessions"), Some(json!({ "task": "Move it all", "agent": "Other", "objects": ["Shop"], "alone": true }))).ok();
+    let g = does(&["guard", "shop/a.ts"]);
+    assert!(g.code == 6 && g.out.contains("asked that nobody else does"), "{}", g.out);
+    // whatever is wrong with the server, nobody is stopped by that
+    for address in ["http://127.0.0.1:9", &format!("{}/nowhere", c.s.address)] {
+        let g = run_at(address, &["guard", "shop/a.ts"]);
+        assert!(g.code == 0 && g.err.contains("nothing is stopped"), "{} {}", g.code, g.err);
+    }
+}

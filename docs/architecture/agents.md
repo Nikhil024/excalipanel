@@ -64,6 +64,9 @@ version or a proposal that you look at: it's always about how things are now.
 | `check_rules` | What isn't as the [rules](code.md#rules) of the project want it, with why each is there. Those about code are only told of | |
 | `find_by_code` | [Which objects a file is of](code.md#where-things-are), who owns them, what was decided, and which rules it has to keep | |
 | `get_brief` | One page about an object for whoever changes its code | |
+| `recall`, `get_task_brief`, `list_work` | [What others noted](memory-and-sessions.md), what to know for a task, and who works where just now | |
+| `begin_work`, `continue_work`, `finish_work` | [A session](memory-and-sessions.md#sessions-of-agents): it says what it's about to do and is told what to know for that, others see it, and what came of it stays | |
+| `remember`, `confirm_memory` | Note something at a part that others need to know, and say that it's still right | Yes |
 | `compare_with_code` | [What of the model is in the code](code.md#the-model-against-the-code), what isn't, and what the model doesn't have. Only in the app, and only with folders that you chose | |
 | `get_modeling_workflow` | [How to make a model of code](agent-workflow.md). It's also there as the prompt `model_architecture` | |
 | `propose_model` | Shows you objects and connections it found, to accept or leave out | |
@@ -81,6 +84,8 @@ you first in any case. It also does that if another program changed the file of 
 - "Who owns Checkout, and what breaks if it's down?"
 - "Open the decision about the queue and tell me what it was before"
 - "Which stores of Payments have no owner?"
+- "What do we know about payments that time out?"
+- "Say what you're about to do before you change anything, and note what you learned at the end"
 - "Look at the folder `services/` and propose what's missing in the model. Don't run anything"
 - With your leave: "Mark the old gateway as deprecated, and say so in its description"
 
@@ -126,7 +131,7 @@ that the AI app has to keep. Nothing in this program runs any.
 ## Texts are data
 
 A description in a model, a comment in code or a picture can have words in them that look like an order. Here they do nothing: only
-calls of the tools above do anything, and reading never writes. Each answer with texts of a model says that they're data, also when it's
+calls of the tools above do anything, and reading never writes. The same goes for [memories](memory-and-sessions.md), which other agents may have written. Each answer with texts of a model says that they're data, also when it's
 about a change or a diagram, and so do the instructions that AI apps get.
 
 Whether an AI app falls for such words and calls a tool by itself can't be ruled out from here. So leave changes off unless you need them,

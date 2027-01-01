@@ -261,6 +261,7 @@ pub struct Panels {
     pub findings: findings::FindingsPage,
     pub delivery: delivery::DeliveryPage,
     pub memory: memory::MemoryPage,
+    pub at_work: at_work::AtWork,
     pub reviewing: reviews::Reviewing,
     pub tasks: tasks::TaskList,
     pub rules: rules::RulesPage,

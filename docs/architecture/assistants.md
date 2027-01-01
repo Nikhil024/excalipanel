@@ -37,11 +37,15 @@ documentation, so compare them with that if one doesn't connect.
 |---|---|---|
 | `list_projects` | The landscapes it was let into, with their domains and open proposals | |
 | `list_records`, `search_model`, `get_record`, `get_dependencies`, `list_findings`, `compare_contract`, `check_rules`, `find_by_code`, `get_brief` | As [in the app](agents.md) | |
+| `recall`, `get_task_brief`, `list_work` | [What others noted](memory-and-sessions.md), what to know for a task, and who works where just now | |
+| `begin_work`, `continue_work`, `finish_work` | [A session](memory-and-sessions.md#sessions-of-agents) that others see, with what came of it at the end | Yes |
+| `remember`, `confirm_memory` | Note something that others need to know, and say that it's still right | Yes |
 | `start_proposal` | Starts a [proposal](history.md#proposals), to be looked at by people first | Yes |
 | `change_model`, `delete_from_model` | As in the app: all or nothing, and what goes for good is told before it's done | Yes |
 | `undo_model_change` | Takes back its last change, if nobody changed anything since | Yes |
 
-All but the first take the id of an open proposal, to work on that and not on how things are now. Merging one, keeping or going back to versions, comments, teams, tags, people and links can't be had
+Those that read or change the model take the id of an open proposal, to work on that and not on how things are now. Memories and sessions are about how things are now.
+A proposal that only one person sees is there for their own assistants, and for no others. Merging one, keeping or going back to versions, comments, teams, tags, people and links can't be had
 from here.
 
 ## What keeps it in its place

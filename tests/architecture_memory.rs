@@ -343,6 +343,62 @@ fn some(h: &H) -> Vec<Work> {
     ]
 }
 
+#[test]
+fn who_works_where_is_seen() {
+    let (mut h, d) = on_page("memory-agents", Page::Agents);
+    assert!(h.query_by_label_contains("No agent has said yet").is_some());
+    shot(&mut h, "852-no-agents-yet");
+    let all = some(&h);
+    work(&h, &d, all);
+    // it's looked at again by itself
+    h.run_steps(200);
+    assert!(h.query_by_label_contains("2 are at work now").is_some());
+    let row = h.get_by_label_contains("Hold goods for longer").rect().center();
+    click(&mut h, row);
+    both(&mut h, "853-what-agents-do-and-did");
+    assert!(h.query_by_label_contains("Say it in the picking app too").is_some());
+    // one that wasn't heard of is over by itself
+    let row = h.get_by_label_contains("Try another search index, not heard of").rect().center();
+    click(&mut h, row);
+    assert!(h.query_by_label_contains("It ended by itself").is_some());
+    // and one that's gone can be ended
+    let row = h.get_by_label_contains("Drop the old price columns, alone").rect().center();
+    click(&mut h, row);
+    shot(&mut h, "854-one-that-works-alone");
+    push(&mut h, "End it");
+    h.run_steps(5);
+    let p = h.state().session().unwrap().project().id.clone();
+    assert_eq!(work_kept::read(&d, &p).iter().find(|w| w.id == "two").unwrap().state, WorkState::GivenUp);
+    assert!(h.query_by_label_contains("1 is at work now").is_some());
+}
+
+#[test]
+fn diagrams_say_who_is_at_work_if_wanted() {
+    let (mut h, d) = example("memory-marks");
+    show(&mut h, "Inside the store");
+    assert!(h.query_by_label("Show where agents are at work").is_none(), "there's nobody");
+    let all = some(&h);
+    work(&h, &d, all);
+    h.run_steps(200);
+    h.state_mut().canvas.reset();
+    h.run_steps(6);
+    let marked = |h: &H| { let m = model(h); let mut l: Vec<String> = h.state().architecture.at_work.marked.iter().map(|(o, w)| format!("{}: {w}", m.name_of(Kind::Object, o))).collect(); l.sort(); l };
+    // the payment client is inside the order service, which is what this diagram has of it
+    assert_eq!(marked(&h), ["Catalogue database: Night agent", "Catalogue service: Night agent", "Order service: Coding agent"]);
+    both(&mut h, "855-who-is-at-work-on-a-diagram");
+    push(&mut h, "Show where agents are at work");
+    assert!(marked(&h).is_empty());
+    push(&mut h, "Show where agents are at work");
+    let at = on_diagram(&h, "Order service");
+    click(&mut h, at);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Coding agent: Retry payments").is_some(), "its side says so too");
+    down(&mut h, 620.0);
+    shot(&mut h, "856-who-is-at-work-at-the-side");
+    push(&mut h, "Order service: Coding agent is at work");
+    assert_eq!((h.state().page(), h.state().architecture.at_work.chosen.as_deref()), (Some(Page::Agents), Some("one")));
+}
+
 // ----------------------------------------------------------------------- tools for AI apps
 
 fn tool(h: &mut H, name: &str, args: Value) -> Result<Value, String> {
