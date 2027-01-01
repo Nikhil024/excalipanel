@@ -70,7 +70,7 @@ fn inner(r: &Record) -> Map<String, Value> {
 /// Fields where the order means nothing, so both sides can add and take away.
 const SETS: [&str; 13] = ["places", "tags", "technologies", "teams", "groups", "objects", "diagrams", "decisions", "drafts", "handles", "providers", "consumers", "producers"];
 /// Fields that hold things by their id.
-const MAPS: [&str; 8] = ["placements", "edges", "landings", "labels", "checks", "attachments", "code", "rules"];
+const MAPS: [&str; 9] = ["placements", "edges", "landings", "labels", "checks", "attachments", "code", "rules", "ties"];
 /// They say when something was done, or what was in view, which isn't a change.
 const QUIET: [&str; 4] = ["updated", "created", "camera", "transitions"];
 

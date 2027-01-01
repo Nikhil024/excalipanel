@@ -132,6 +132,13 @@ impl Teller<'_> {
                         out.push((format!("{path}.{i}"), brief(x, y), brief(y, x)));
                     }
                 }
+                // each thing that runs by itself, with what it is or why it's left out
+                "ties" if at.is_empty() => {
+                    let (a, b) = (map(a.get(k)), map(b.get(k)));
+                    let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+                    let brief = |v: Option<&Value>| v.and_then(|v| v.get("of").map(|o| self.said("of", o)).or_else(|| v.get("left").map(|l| self.said("reason", l))).flatten());
+                    out.extend(keys.into_iter().filter(|i| a.get(*i) != b.get(*i)).map(|i| (format!("{path}.{i}"), brief(a.get(i)), brief(b.get(i)))));
+                }
                 "places" => {
                     let l = |v: Option<&Value>| {
                         let all: Vec<super::code::Place> = serde_json::from_value(v?.clone()).ok()?;

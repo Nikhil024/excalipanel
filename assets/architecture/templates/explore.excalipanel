@@ -3485,6 +3485,11 @@
         "description": "Every change is here for a day before it goes live.",
         "color": "#1971c2",
         "order": 1.0,
+        "ties": {
+          "store/deployment/catalogue": {
+            "of": "kaKiTCAFEBN5EeEyA-GQJ"
+          }
+        },
         "created": 1779703200000,
         "updated": 1779703200000
       },
@@ -3493,6 +3498,14 @@
         "name": "Live",
         "description": "What customers use.",
         "color": "#2f9e44",
+        "ties": {
+          "store/deployment/catalogue": {
+            "of": "kaKiTCAFEBN5EeEyA-GQJ"
+          },
+          "watching/daemonset/node-exporter": {
+            "left": "It measures the servers themselves, and nobody here looks after it."
+          }
+        },
         "created": 1779703200000,
         "updated": 1779703200000
       }
@@ -18499,6 +18512,423 @@
       "source": "hand",
       "created": 1782550800000,
       "updated": 1782550800000
+    }
+  ],
+  "looks": [
+    {
+      "id": "ExploreLook0001Store",
+      "environment": "pbDnMpLBLmmRc9Ad4zMg2",
+      "cluster": "frankfurt",
+      "by": "kubectl",
+      "time": 1782549000000,
+      "things": [
+        {
+          "kind": "cron-job",
+          "namespace": "store",
+          "name": "nightly-prices",
+          "images": [
+            "registry.example.com/store/prices:2.37.0"
+          ]
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "catalogue",
+          "images": [
+            "registry.example.com/store/catalogue:v3.13.0"
+          ],
+          "wanted": 2,
+          "ready": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "mail-relay",
+          "images": [
+            "docker.io/boky/postfix:v4.4.0"
+          ],
+          "wanted": 1,
+          "ready": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "order-service",
+          "images": [
+            "registry.example.com/store/orders:2.36.1"
+          ],
+          "wanted": 3,
+          "ready": 3
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "range-desk",
+          "images": [
+            "registry.example.com/store/range-desk:0.12.0"
+          ],
+          "wanted": 1,
+          "ready": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "recommendations",
+          "images": [
+            "registry.example.com/store/recommendations:0.3.2"
+          ],
+          "wanted": 2,
+          "ready": 0
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "storefront",
+          "images": [
+            "registry.example.com/store/storefront:4.23.0"
+          ],
+          "wanted": 4,
+          "ready": 4
+        },
+        {
+          "kind": "ingress",
+          "namespace": "store",
+          "name": "front-door",
+          "leads": [
+            "store/service/storefront"
+          ],
+          "at": [
+            "store.example.com"
+          ]
+        },
+        {
+          "kind": "service",
+          "namespace": "store",
+          "name": "catalogue",
+          "leads": [
+            "store/deployment/catalogue"
+          ],
+          "at": [
+            "8080"
+          ]
+        },
+        {
+          "kind": "service",
+          "namespace": "store",
+          "name": "order-service",
+          "leads": [
+            "store/deployment/order-service"
+          ],
+          "at": [
+            "8080"
+          ]
+        },
+        {
+          "kind": "service",
+          "namespace": "store",
+          "name": "storefront",
+          "leads": [
+            "store/deployment/storefront"
+          ],
+          "at": [
+            "80"
+          ]
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "catalogue-database",
+          "images": [
+            "docker.io/library/postgres:17.5"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "goods-index",
+          "images": [
+            "docker.io/opensearchproject/opensearch:2.19.1"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "order-database",
+          "images": [
+            "docker.io/library/postgres:17.5"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "stateful-set",
+          "namespace": "store",
+          "name": "order-events",
+          "images": [
+            "docker.io/apache/kafka:4.0.0"
+          ],
+          "wanted": 2,
+          "ready": 2
+        },
+        {
+          "kind": "daemon-set",
+          "namespace": "watching",
+          "name": "node-exporter",
+          "images": [
+            "quay.io/prometheus/node-exporter:v1.9.1"
+          ],
+          "wanted": 3,
+          "ready": 3
+        }
+      ]
+    },
+    {
+      "id": "ExploreLook0002Store",
+      "environment": "PwhEOHRR8Nvoi-6LRCCQ-",
+      "cluster": "testing",
+      "by": "manifests",
+      "time": 1782376200000,
+      "things": [
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "catalogue",
+          "images": [
+            "registry.example.com/store/catalogue:v3.14.0"
+          ],
+          "wanted": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "order-service",
+          "images": [
+            "registry.example.com/store/orders:2.37.0"
+          ],
+          "wanted": 1
+        },
+        {
+          "kind": "deployment",
+          "namespace": "store",
+          "name": "storefront",
+          "images": [
+            "registry.example.com/store/storefront:4.24.0"
+          ],
+          "wanted": 1
+        }
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "ExploreBoard0001Store",
+      "name": "At a glance",
+      "tiles": [
+        {
+          "id": "ExploreTile0001Store",
+          "source": {
+            "kind": "own",
+            "measure": "objects"
+          },
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0002Store",
+          "source": {
+            "kind": "own",
+            "measure": "findings"
+          },
+          "show": "status",
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "look": 3.0,
+          "bad": 15.0
+        },
+        {
+          "id": "ExploreTile0003Store",
+          "source": {
+            "kind": "own",
+            "measure": "broken-rules"
+          },
+          "show": "status",
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0004Store",
+          "source": {
+            "kind": "own",
+            "measure": "ready"
+          },
+          "show": "status",
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "look": 99.0,
+          "bad": 75.0
+        },
+        {
+          "id": "ExploreTile0005Store",
+          "source": {
+            "kind": "own",
+            "measure": "in-code"
+          },
+          "show": "line",
+          "x": 0,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0006Store",
+          "source": {
+            "kind": "own",
+            "measure": "how-often",
+            "weeks": 13
+          },
+          "show": "line",
+          "x": 6,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0007Store",
+          "source": {
+            "kind": "own",
+            "measure": "runs"
+          },
+          "show": "list",
+          "x": 0,
+          "y": 5,
+          "w": 6,
+          "h": 4
+        },
+        {
+          "id": "ExploreTile0008Store",
+          "source": {
+            "kind": "own",
+            "measure": "findings"
+          },
+          "show": "list",
+          "x": 6,
+          "y": 5,
+          "w": 6,
+          "h": 4
+        }
+      ],
+      "inLinks": true,
+      "created": 1779703200000,
+      "updated": 1782376200000
+    },
+    {
+      "id": "ExploreBoard0002Store",
+      "name": "How releases go",
+      "tiles": [
+        {
+          "id": "ExploreTile0009Store",
+          "source": {
+            "kind": "own",
+            "measure": "how-often",
+            "weeks": 13
+          },
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0010Store",
+          "source": {
+            "kind": "own",
+            "measure": "lead-time",
+            "weeks": 13
+          },
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0011Store",
+          "source": {
+            "kind": "own",
+            "measure": "failure-rate",
+            "weeks": 13
+          },
+          "show": "status",
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "look": 15.0,
+          "bad": 30.0
+        },
+        {
+          "id": "ExploreTile0012Store",
+          "source": {
+            "kind": "own",
+            "measure": "time-to-right",
+            "weeks": 13
+          },
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "ExploreTile0013Store",
+          "source": {
+            "kind": "own",
+            "measure": "lead-time",
+            "weeks": 26
+          },
+          "show": "line",
+          "x": 0,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0014Store",
+          "source": {
+            "kind": "own",
+            "measure": "failure-rate",
+            "weeks": 26
+          },
+          "show": "line",
+          "x": 6,
+          "y": 2,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "ExploreTile0015Store",
+          "source": {
+            "kind": "note",
+            "text": "**We bring small things often.** More than a day from a commit until it's live means that something waits for somebody. Ask in the stand-up what."
+          },
+          "x": 0,
+          "y": 5,
+          "w": 12,
+          "h": 2
+        }
+      ],
+      "order": 1.0,
+      "created": 1779703200000,
+      "updated": 1782376200000
     }
   ]
 }

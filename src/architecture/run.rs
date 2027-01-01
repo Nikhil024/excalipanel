@@ -559,6 +559,11 @@ impl Tx {
                 out.push(Record::Document(Arc::new(n)));
             }
         }
+        for e in m.environments.values().filter(|e| stays(Kind::Environment, &e.id) && e.ties.values().any(|t| t.of.as_ref().is_some_and(|o| is(Kind::Object, o)))) {
+            let mut n = (**e).clone();
+            n.ties.retain(|_, t| t.of.as_ref().is_none_or(|o| stays(Kind::Object, o)));
+            out.push(Record::Environment(Arc::new(n)));
+        }
         for r in out {
             let (kind, id) = (r.kind(), r.id().to_string());
             let r = self.stamped(r, false);

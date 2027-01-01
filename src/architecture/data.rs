@@ -45,6 +45,11 @@ pub struct Project {
     /// What was brought where, in no order. A server keeps them beside its landscapes, so there it's always empty.
     #[serde(default, skip_serializing_if = "unset")]
     pub releases: Vec<super::delivery::Release>,
+    /// What was found running the last time, one for each cluster in an environment. The same goes for these.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub looks: Vec<super::runs::Look>,
+    #[serde(default, skip_serializing_if = "unset")]
+    pub dashboards: Vec<super::dashboards::Dashboard>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -909,6 +914,9 @@ pub struct Environment {
     pub color: String,
     #[serde(default, skip_serializing_if = "unset")]
     pub order: f64,
+    /// What people said about what runs there, by `namespace/kind/name`.
+    #[serde(default, skip_serializing_if = "unset")]
+    pub ties: super::runs::Ties,
     #[serde(default, skip_serializing_if = "unset")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "unset")]

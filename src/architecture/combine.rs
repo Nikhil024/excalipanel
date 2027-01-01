@@ -274,10 +274,11 @@ pub fn for_a_server(p: &Project, teams: &[super::Team], with_past: bool) -> Resu
         releases.push(super::delivery::Release { notes, url: if url == r.url { url } else { String::new() }, version, author: String::new(), extra: Default::default(), ..r.clone() });
     }
     told.releases = releases.len();
+    let (looks, dashboards) = (p.looks.iter().map(|l| super::runs::Look { extra: Default::default(), ..l.clone() }).collect(), p.dashboards.iter().map(|d| super::dashboards::Dashboard { extra: Default::default(), ..d.clone() }).collect());
     let models = std::iter::once(&model).chain(versions.iter().map(|v| &*v.model)).chain(drafts.iter().flat_map(|d| [&*d.base, &d.model]));
     let mut files = Files::default();
     models.for_each(|m| files.extend(files_of(m, &p.files)));
-    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, releases, extra: Default::default() };
+    let out = Project { id: crate::model::new_id(), revision: p.revision, model, files, versions, drafts, journal: vec![], schedule: None, releases, looks, dashboards, extra: Default::default() };
     Ok((out, told))
 }
 
@@ -378,7 +379,9 @@ impl Project {
         let model = Model { landscape: Arc::new(landscape), ..empty };
         let model = tried(&model, &commands, time).expect("the ids are new");
         let files = files_of(&model, &self.files);
-        Project { id: new_id(), revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, releases: vec![], extra: Map::new() }
+        let own = new_id();
+        let dashboards = self.dashboards.iter().map(|d| super::dashboards::remapped(d, &ids, new_id)).collect();
+        Project { id: own, revision: 0, model, files, versions: vec![], drafts: vec![], journal: vec![], schedule: None, releases: vec![], looks: vec![], dashboards, extra: Map::new() }
     }
 
     /// The same along with its past, for an example that has one: with ids of its own everywhere, and as if its last change

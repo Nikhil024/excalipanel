@@ -531,7 +531,7 @@ pub fn renamed(db: &Connection, anew: bool) -> Result<()> {
 pub fn add_landscape(t: &Connection, organization: &str, user: &str, request: Option<&str>, p: &Project, now: i64) -> Result<Id> {
     let whole = p;
     // these are beside a landscape here
-    let p = &Project { releases: vec![], ..p.clone() };
+    let p = &Project { releases: vec![], looks: vec![], dashboards: vec![], ..p.clone() };
     if let Some(r) = request
         && let Some(id) = t.query_row("SELECT id FROM landscapes WHERE organization = ? AND request = ?", params![organization, r], |r| r.get(0)).optional()?
     {

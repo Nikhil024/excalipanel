@@ -1,5 +1,7 @@
 //! A project while it's open: one model for all tabs that show it, with its history and its file.
 
+mod beside;
+
 use super::files_of;
 use super::shared::Deed;
 use super::{
@@ -38,6 +40,8 @@ struct Aside {
     versions: Vec<Version>,
     /// Releases as they were before it and after it. They're no part of the model.
     releases: Vec<(Option<Release>, Option<Release>)>,
+    /// The same for looks at what runs and for dashboards.
+    others: beside::Steps,
 }
 
 /// One thing the user did, whatever tab it was in.
@@ -133,6 +137,8 @@ impl Project {
             journal: vec![],
             schedule: None,
             releases: vec![],
+            looks: vec![],
+            dashboards: vec![],
             extra: Default::default(),
         }
     }
@@ -553,10 +559,11 @@ impl Session {
         let (from, to) = if back { (d.after, d.before) } else { (d.before, d.after) };
         // it's only the same as before if nothing else was done to the project meanwhile
         self.state = if self.state == from { to } else { self.next_state() };
-        if !d.aside.releases.is_empty() {
+        if !d.aside.releases.is_empty() || !d.aside.others.is_empty() {
             for (before, after) in &d.aside.releases {
                 self.put_release(if back { (after, before) } else { (before, after) });
             }
+            d.aside.others.put(&mut self.project, back);
             let s = self.steps.entry(self.showing.clone()).or_default();
             if back { s.redo.push(d) } else { s.undo.push(d) }
             return None;

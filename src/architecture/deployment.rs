@@ -216,7 +216,7 @@ pub fn copied_environment(m: &Model, environment: &str, name: &str, new_id: &mut
     let e = m.environments.get(environment)?;
     let id = new_id();
     let order = m.environments.values().map(|e| e.order + 1.0).fold(0.0, f64::max);
-    let n = Environment { id: id.clone(), name: name.into(), order, created: 0, updated: 0, extra: Map::new(), ..(**e).clone() };
+    let n = Environment { id: id.clone(), name: name.into(), order, ties: Default::default(), created: 0, updated: 0, extra: Map::new(), ..(**e).clone() };
     let mut out = vec![Command::Put { record: Record::Environment(Arc::new(n)) }];
     let mut ids: HashMap<Id, Id> = HashMap::from([(e.id.clone(), id.clone())]);
     let all: Vec<&Arc<Object>> = m.objects.values().filter(|o| o.domain == e.id).collect();

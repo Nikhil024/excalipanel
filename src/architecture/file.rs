@@ -80,8 +80,8 @@ impl Project {
     /// The same for all of it, with what's in versions and proposals.
     pub fn schema(&self) -> u64 {
         let models = std::iter::once(&self.model).chain(self.versions.iter().map(|v| &*v.model)).chain(self.drafts.iter().flat_map(|d| [&*d.base, &d.model]));
-        // releases came with the third
-        let least = if self.releases.is_empty() { 1 } else { 3 };
+        // what's beside the model came with the third
+        let least = if self.releases.is_empty() && self.looks.is_empty() && self.dashboards.is_empty() { 1 } else { 3 };
         models.map(Model::schema).max().unwrap_or(1).max(least)
     }
 
