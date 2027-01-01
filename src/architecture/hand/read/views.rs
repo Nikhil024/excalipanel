@@ -771,6 +771,10 @@ impl<'a> Reader<'a, '_> {
             let of_code = what.is_of_code();
             r.check = Check::Known(what.into());
             if let Some(e) = x.get("except") {
+                if !e.is_list() && !e.is_nothing() {
+                    self.wrong(&e, "Exceptions are a list, each with `what` and `because`.");
+                    continue;
+                }
                 let mut now = BTreeMap::new();
                 for e in e.items() {
                     self.only(&e, &["what", "because"]);
@@ -841,7 +845,12 @@ impl<'a> Reader<'a, '_> {
             if decided {
                 self.out.notes.push(Issue { message: format!("“{}” isn't in the files. It was decided, so it stays. It can be marked as superseded.", m.name_of(*k, id)), ..Default::default() });
             }
-            !decided
+            // and neither goes what something in the files still needs, as it'd be lost there without a word
+            let meant = !decided && self.meant.contains(id);
+            if meant {
+                self.out.notes.push(Issue { message: format!("“{}” isn't in its list, but something in the files refers to it, so it stays.", m.name_of(*k, id)), ..Default::default() });
+            }
+            !decided && !meant
         });
         if out.iter().filter(|o| o.0 == Kind::Domain).count() == m.domains.len() && !self.commands.iter().any(|c| matches!(c, Command::Put { record: Record::Domain(_) })) {
             out.retain(|o| o.0 != Kind::Domain);
@@ -866,14 +875,18 @@ impl<'a> Reader<'a, '_> {
             Kind::Team => m.teams.len(),
             Kind::Tag => m.tags.len(),
             Kind::Environment => m.environments.len(),
+            Kind::Domain => m.domains.len(),
+            Kind::TagGroup => m.tag_groups.len(),
             _ => usize::MAX,
         };
+        let mut old: Vec<(String, usize, usize)> = all.iter().map(|(k, l)| (crate::architecture::history::kind_id(*k), l.len(), count(*k))).collect();
+        // these are in the landscape itself
+        let gone_rules: Vec<&Rule> = m.landscape.rules.iter().filter(|r| rules && !self.from.contains_key(r.0) && r.1.what().is_some() && !r.1.is_adrift(m)).map(|r| r.1).collect();
+        old.push(("rule".into(), gone_rules.len(), m.landscape.rules.len()));
         if gone != Gone::Force {
-            for (k, l) in &all {
-                let of = count(*k);
-                if l.len() >= MANY && l.len() * PART > of {
-                    let word = crate::architecture::history::kind_id(*k);
-                    self.out.issues.push(Issue { message: format!("This would take out {} of {of} records of the kind {word}, which is more than a quarter. Is a file missing, or cut off? If it's meant, it has to be forced.", l.len()), ..Default::default() });
+            for (word, n, of) in old {
+                if n >= MANY && n * PART > of {
+                    self.out.issues.push(Issue { message: format!("This would take out {n} of {of} records of the kind {word}, which is more than a quarter. Is a file missing, or cut off? If it's meant, it has to be forced."), ..Default::default() });
                 }
             }
         }
@@ -898,7 +911,7 @@ impl<'a> Reader<'a, '_> {
                 self.commands.push(Command::Patch { kind: Kind::Landscape, id: m.landscape.id.clone(), fields: Map::from_iter([("code".to_string(), json!({ "repositories": old }))]) });
             }
         }
-        for r in m.landscape.rules.iter().filter(|r| rules && new(r.0) && r.1.what().is_some() && !r.1.is_adrift(m)).map(|r| r.1) {
+        for r in gone_rules {
             self.out.rows.push(Row { path: String::new(), kind: Kind::Landscape, name: format!("Rule {}", r.name), action: Action::Gone });
         }
     }

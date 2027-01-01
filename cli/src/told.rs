@@ -35,13 +35,20 @@ fn is_odd(c: char) -> bool {
 /// On one line and not too long. What's in a model mustn't be taken for anything else by a terminal or by what reads a log.
 pub fn line(s: &str) -> String {
     let s: String = s.chars().map(|c| if is_odd(c) { ' ' } else { c }).collect();
-    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let s = quiet(&s.split_whitespace().collect::<Vec<_>>().join(" "));
     if s.chars().count() > 300 { s.chars().take(300).collect::<String>() + "…" } else { s }
+}
+
+/// Builds do what some lines in their log say: `::…` at the beginning at GitHub, and `##[…` and `##vso[…` anywhere at others.
+fn quiet(s: &str) -> String {
+    let s = s.replace("##[", "# #[").replace("##vso[", "# #vso[");
+    if s.trim_start().starts_with("::") { s.replacen("::", ": :", 1) } else { s }
 }
 
 /// The same for a text of several lines.
 pub fn text(s: &str) -> String {
-    s.chars().filter(|c| *c == '\n' || !is_odd(*c)).collect()
+    let s: String = s.chars().filter(|c| *c == '\n' || !is_odd(*c)).collect();
+    s.split('\n').map(quiet).collect::<Vec<_>>().join("\n")
 }
 
 /// The day of a time in milliseconds, as in 2026-12-31.
@@ -131,5 +138,7 @@ mod tests {
     fn nothing_in_a_model_can_speak_to_the_terminal() {
         assert_eq!(line("a\u{1b}[31mb\nc\u{202e}d"), "a [31mb c d");
         assert_eq!(text("a\u{1b}b\nc"), "ab\nc");
+        assert_eq!(text("a\n  ::error::b\n::c d::e"), "a\n  : :error::b\n: :c d::e");
+        assert_eq!(line("##vso[task] a::b ##[group]"), "# #vso[task] a::b # #[group]");
     }
 }

@@ -95,14 +95,18 @@ pub struct Glob(RegexSet, bool);
 
 /// The parts of a list with commas, but not those in braces.
 fn parts(s: &str) -> Vec<String> {
-    let (mut out, mut deep) = (vec![String::new()], 0);
+    let (mut out, mut deep, mut plain) = (vec![String::new()], 0, false);
     for c in s.chars() {
         match c {
+            // what comes after it means nothing but itself
+            _ if plain => {}
             '{' => deep += 1,
             '}' => deep -= 1,
             _ => {}
         }
-        if c == ',' && deep <= 0 { out.push(String::new()) } else if let Some(l) = out.last_mut() { l.push(c) }
+        let splits = c == ',' && deep <= 0 && !plain;
+        plain = c == '\\' && !plain;
+        if splits { out.push(String::new()) } else if let Some(l) = out.last_mut() { l.push(c) }
     }
     out.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
 }
@@ -115,10 +119,12 @@ impl Glob {
         }
         let mut all = vec![];
         for p in parts(s) {
-            let p = p.trim_start_matches("./").trim_start_matches('/');
+            let p = p.trim_start_matches("./");
+            // as Git has it, one in front says that it's only at the top
+            let (top, p) = (p.starts_with('/'), p.trim_start_matches('/'));
             let w = written(p.trim_end_matches('/'))?;
             // a folder has all that's in it
-            all.push(match p.trim_end_matches('/').contains('/') {
+            all.push(match top || p.trim_end_matches('/').contains('/') {
                 true => format!("^{w}(?:/.*)?$"),
                 false if p.ends_with('/') => format!("^(?:.*/)?{w}/.*$"),
                 false => format!("^(?:.*/)?{w}$"),
@@ -127,6 +133,13 @@ impl Glob {
         let empty = all.is_empty();
         let set = RegexSetBuilder::new(all).size_limit(MOST_SIZE).build().map_err(|_| "this can't be understood".to_string())?;
         Ok(Glob(set, empty))
+    }
+
+    /// The pattern for this file alone, whatever it's called: `pages/[id].ts` has signs in it that mean something else.
+    pub fn only(path: &str) -> String {
+        let odd = |c: char| matches!(c, '*' | '?' | '[' | ']' | '{' | '}' | ',' | '\\');
+        let own: String = path.chars().flat_map(|c| odd(c).then_some('\\').into_iter().chain([c])).collect();
+        if path.contains('/') { own } else { format!("/{own}") }
     }
 
     /// Whether it says nothing, and so is for all files.

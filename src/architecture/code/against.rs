@@ -413,6 +413,7 @@ impl<'a> Looker<'a> {
             }
             // the parts of those apps that are in the model
             let built_at: HashSet<&str> = apps.iter().copied().collect();
+            let mut had: HashSet<String> = all.iter().filter(|a: &&New| a.repository == *r).map(|a| a.path.clone()).collect();
             for x in rows.values().filter(|x| matches!(x.state, State::Found(By::Place | By::Name))) {
                 let Some(p) = x.place.as_ref().filter(|p| p.repository == *r && t.is_folder(&p.path)) else { continue };
                 if m.objects.get(&x.object).is_none_or(|o| o.kind != ObjectKind::App) {
@@ -424,7 +425,7 @@ impl<'a> Looker<'a> {
                     let low = name.to_ascii_lowercase();
                     let n = t.within(&at).iter().filter(|f| is_source(f)).count();
                     let is = n > 1 && !GENERAL.contains(&low.as_str()) && !BESIDE.contains(&low.as_str()) && !name.starts_with(['.', '_']);
-                    if is && !known.contains(at.as_str()) && !around.contains(at.as_str()) && !built_at.contains(at.as_str()) && !all.iter().any(|a| a.path == at && a.repository == *r) {
+                    if is && !known.contains(at.as_str()) && !around.contains(at.as_str()) && !built_at.contains(at.as_str()) && had.insert(at.clone()) {
                         all.push(New { repository: r.clone(), path: at, kind: ObjectKind::Component, subtype: None, name: name_from(name), parent: Some(x.object.clone()), by: files_told(n) });
                     }
                 }

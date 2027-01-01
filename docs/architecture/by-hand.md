@@ -97,7 +97,7 @@ The same file can be imported as often as you like. Something is found again by 
 - **Another name** makes it another thing, unless it has an `id` beside it: `API: { id: api, … }`. Any word will do, and an export can put them everywhere
 - **What's no longer there stays**, unless you say that it's to go: with *Take out what isn't in it* on the page Import, `--remove` at the command line, or
   `rest=remove` in the API. That goes list by list: if a file has no `teams`, no team goes. If it'd be more than a quarter of all of a kind, and at least 6,
-  it's **refused**, as a file was most likely forgotten or cut off. It can be forced
+  it's **refused**, as a file was most likely forgotten or cut off. It can be forced. What something in the files still refers to stays, and that's told
 - All that would change is shown before: new, changed, gone and as it was
 - **What's wrong is told with its file and line**, all of it at once, and nothing is done then
 
@@ -151,7 +151,8 @@ hasn't is told of after saving: flows with branches, code, decisions, rules, and
 
 ## Limits
 
-- By hand: 200 files, 16 MB together. Files of others: 2,000 files, 32 MB together. 8 MB for one, and 20,000 records in all
+- By hand: 200 files, 16 MB together. Files of others: 2,000 files, 32 MB together. 8 MB for one, and 20,000 records in all, things and connections
+  each. All views of a file of others can show 500,000 things together, and things can be 60 deep in each other
 - A ZIP is unpacked in memory with the same limits, and never to a folder. A path in it that leads out of it is an error
 - The order of things in lists isn't kept, but written by name
 - With 5,000 objects it's 1.4 MB. Writing it takes 0.8 s, and looking what it'd change 2 s, with a program that isn't optimized

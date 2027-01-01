@@ -7,7 +7,7 @@
 use super::super::c4_mermaid::{Rel, Thing, View};
 use super::super::hand::Shelf;
 use super::super::{Level, ObjectKind, Subtype, plain_name};
-use super::{MOST_FILES, MOST_IN_ALL, Making, store_technology, store_word};
+use super::{MOST_FILES, MOST_IN_ALL, MOST_ROWS, Making, store_technology, store_word};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MOST_TOKENS: usize = 2_000_000;
@@ -198,6 +198,8 @@ struct Reader<'m> {
     kinds: Kinds,
     all: BTreeMap<String, Element>,
     order: Vec<String>,
+    /// What the ends of their names stand for, if only one ends like that.
+    ends: HashMap<String, Option<String>>,
     later: Vec<Later>,
     views: Vec<ViewSaid>,
     /// Nodes and what runs on them: the kind of each, what it's in, and what it's of.
@@ -227,7 +229,7 @@ pub fn read(m: &mut Making, main: &str, shelf: &dyn Shelf) {
     if !m.out.issues.is_empty() {
         return;
     }
-    let mut r = Reader { m, names, t, i: 0, kinds: Kinds::default(), all: BTreeMap::new(), order: vec![], later: vec![], views: vec![], deployed: vec![], deployed_lines: vec![] };
+    let mut r = Reader { m, names, t, i: 0, kinds: Kinds::default(), all: BTreeMap::new(), order: vec![], ends: HashMap::new(), later: vec![], views: vec![], deployed: vec![], deployed_lines: vec![] };
     r.top();
     r.levels();
     r.connect();
@@ -401,6 +403,12 @@ impl Reader<'_> {
     }
 
     fn put(&mut self, id: &str, e: Element) {
+        if self.order.len() >= MOST_ROWS {
+            return self.m.too_much(&e.t.file, e.t.line, format!("There's more than {MOST_ROWS} things in it."));
+        }
+        for (i, _) in id.match_indices('.') {
+            self.ends.entry(id[i + 1..].into()).and_modify(|e| *e = None).or_insert_with(|| Some(id.into()));
+        }
         if let Some(p) = e.parent.as_ref().and_then(|p| self.all.get_mut(p)) {
             p.children += 1;
         }
@@ -534,8 +542,8 @@ impl Reader<'_> {
                 self.skip();
                 if w != "style" {
                     self.note(format!("`{w}` isn't taken over, as there's no place for it here."));
-                } else if let Some(p) = (from..self.i).find(|i| self.t[*i].t == Tok::Word("shape".into())) {
-                    let s = self.t[p + 1..self.i].iter().find_map(|t| if let Tok::Word(w) = &t.t { Some(w.clone()) } else { None });
+                } else if let Some(p) = (from..self.i.min(self.t.len())).find(|i| self.t[*i].t == Tok::Word("shape".into())) {
+                    let s = self.t[p + 1..self.i.min(self.t.len())].iter().find_map(|t| if let Tok::Word(w) = &t.t { Some(w.clone()) } else { None });
                     if let (Some(e), Some(s)) = (within.and_then(|i| self.all.get_mut(i)), s) {
                         e.kind = format!("{} {s}", e.kind);
                     }
@@ -605,9 +613,7 @@ impl Reader<'_> {
         if self.all.contains_key(s) {
             return Some(s.into());
         }
-        let end = format!(".{s}");
-        let mut some = self.order.iter().filter(|o| o.ends_with(&end));
-        some.next().filter(|_| some.next().is_none()).cloned()
+        self.ends.get(s).cloned().flatten()
     }
 
     /// What everything is here.
@@ -752,7 +758,7 @@ impl Reader<'_> {
             let texts = matches!(self.peek(), Some(Tok::Text(_) | Tok::Sign(':')));
             if texts && matches!(w.as_str(), "title" | "description" | "technology" | "summary" | "notation") || matches!(w.as_str(), "style" | "metadata" | "icon" | "link") {
                 let s = if self.peek() == Some(&Tok::Sign('{')) { self.i += 1; self.skip(); String::new() } else { self.said() };
-                if let Some(d) = within.as_ref().and_then(|i| self.deployed.iter_mut().find(|d| d.0 == *i)) {
+                if let Some(d) = within.as_ref().and_then(|i| self.deployed.iter_mut().rev().find(|d| d.0 == *i)) {
                     match w.as_str() {
                         "title" => d.4.name = s,
                         "description" | "summary" => d.4.text = s,
@@ -878,14 +884,18 @@ impl Reader<'_> {
                 }
             }
             if self.opens() {
-                self.in_view(&mut v);
+                self.in_view(&mut v, 0);
             }
             self.views.push(v);
         }
         self.wrong("A brace that was opened isn't closed.");
     }
 
-    fn in_view(&mut self, v: &mut ViewSaid) {
+    fn in_view(&mut self, v: &mut ViewSaid, deep: usize) {
+        if deep > DEEP {
+            self.wrong("It's nested too deep.");
+            return self.skip();
+        }
         loop {
             let line = self.at().1;
             let Some(t) = self.next() else { return self.wrong("A brace that was opened isn't closed.") };
@@ -922,7 +932,7 @@ impl Reader<'_> {
                     "parallel" => {
                         self.note("Steps that happen at once are told one after the other. Make them parallel in the flow.");
                         if self.opens() {
-                            self.in_view(v);
+                            self.in_view(v, deep + 1);
                         }
                     }
                     "autoLayout" | "link" | "group" | "style" | "global" => {
@@ -950,9 +960,18 @@ impl Reader<'_> {
     fn look(&mut self) {
         let mut views = std::mem::take(&mut self.views);
         // what one goes on from comes first
+        let mut first: HashMap<String, usize> = HashMap::new();
+        for (i, v) in views.iter().enumerate().filter(|v| v.1.extends.is_none()) {
+            first.entry(v.id.clone()).or_insert(i);
+        }
         for i in 0..views.len() {
             let Some(e) = views[i].extends.clone() else { continue };
-            if let Some(b) = views.iter().position(|v| v.id == e && v.extends.is_none()) {
+            if let Some(&b) = first.get(&e) {
+                let n = views[b].include.iter().chain(&views[b].exclude).map(|l| l.len() * 100).sum();
+                let (file, line) = (self.names.get(views[i].file).cloned().unwrap_or_default(), views[i].line);
+                if !self.m.may_look(&file, line, n) {
+                    return;
+                }
                 let (include, exclude, scope) = (views[b].include.clone(), views[b].exclude.clone(), views[b].scope.clone());
                 let v = &mut views[i];
                 v.include = [include, std::mem::take(&mut v.include)].concat();
@@ -965,8 +984,12 @@ impl Reader<'_> {
             beside.entry(r.from.clone()).or_default().insert(r.to.clone());
             beside.entry(r.to.clone()).or_default().insert(r.from.clone());
         }
+        let much = self.order.len() + self.m.relations.len();
         for v in views {
             let file = self.names.get(v.file).cloned().unwrap_or_default();
+            if !self.m.may_look(&file, v.line, much) {
+                return;
+            }
             let scope = match &v.scope {
                 Some(s) => match self.find(s, None).and_then(|i| self.here(&i)) {
                     Some(i) => Some(i),
@@ -989,7 +1012,7 @@ impl Reader<'_> {
                 let one = by.len() == 1;
                 for (e, on) in by {
                     let title = if one { title.clone() } else { format!("{title} ({e})") };
-                    self.m.out.views.push(View { title, level: Level::Deployment, scope: None, objects: on, connections: connections.clone(), environment: Some(e), steps: None });
+                    self.m.show(&file, v.line, View { title, level: Level::Deployment, scope: None, objects: on, connections: connections.clone(), environment: Some(e), steps: None });
                 }
                 self.m.note(&file, v.line, "What a view of where things run picks isn't read. All of the environment is on its diagram.");
                 continue;
@@ -1010,18 +1033,20 @@ impl Reader<'_> {
                 let connections = self.m.relations.iter().filter(|r| on.contains(&(r.from.clone(), r.to.clone())) || on.contains(&(r.to.clone(), r.from.clone()))).map(|r| r.id.clone()).collect();
                 let level = level_for(self.m, &objects);
                 let scope = scope.or_else(|| self.common(&objects, level));
-                self.m.out.views.push(View { title, level, scope, objects, connections, environment: None, steps: Some(steps) });
+                self.m.show(&file, v.line, View { title, level, scope, objects, connections, environment: None, steps: Some(steps) });
                 continue;
             }
             let children = |s: &Self, id: Option<&str>| -> Vec<String> { s.order.iter().filter(|o| s.all.get(*o).is_some_and(|e| e.parent.as_deref() == id)).filter(|o| s.m.things.contains_key(*o)).cloned().collect() };
             // what's right beside something, as far out as it's told apart from what's shown
             let around = |s: &Self, ids: &[String]| -> Vec<String> {
-                let own: HashSet<String> = s.order.iter().filter(|o| ids.iter().any(|i| *o == i || o.starts_with(&format!("{i}.")))).cloned().collect();
+                let (all, ups): (HashSet<&str>, HashSet<&str>) = (ids.iter().map(String::as_str).collect(), ids.iter().filter_map(|i| i.rsplit_once('.')).map(|p| p.0).collect());
+                let within = |o: &str| all.contains(o) || o.match_indices('.').any(|(i, _)| all.contains(&o[..i]));
+                let own: HashSet<String> = s.order.iter().filter(|o| within(o)).cloned().collect();
                 own.iter().filter_map(|o| beside.get(o)).flatten().filter(|o| !own.contains(*o)).filter_map(|o| {
                     let mut now = o.clone();
                     // next to what's in the same thing, or out to the top
                     while let Some((up, _)) = now.rsplit_once('.') {
-                        if ids.iter().any(|i| i.rsplit_once('.').map(|p| p.0) == Some(up)) || !s.m.things.contains_key(up) || s.m.things[up].kind == ObjectKind::Group {
+                        if ups.contains(up) || !s.m.things.contains_key(up) || s.m.things[up].kind == ObjectKind::Group {
                             break;
                         }
                         now = up.into();
@@ -1030,6 +1055,7 @@ impl Reader<'_> {
                 }).collect()
             };
             let picked = |s: &mut Self, list: &[Vec<Tok>], out: &mut Vec<String>| {
+                let mut said: HashSet<(String, bool)> = HashSet::new();
                 for p in list {
                     let word = |t: Option<&Tok>| if let Some(Tok::Word(w)) = t { Some(w.clone()) } else { None };
                     let arrows = p.iter().filter(|t| matches!(t, Tok::Arrow(_) | Tok::Back)).count();
@@ -1037,7 +1063,11 @@ impl Reader<'_> {
                     if p.iter().any(|t| matches!(t, Tok::Word(w) if w == "where")) || p.iter().any(|t| matches!(t, Tok::Sign('=' | '!'))) {
                         s.m.note(&file, v.line, format!("The view “{}” picks by a condition, which isn't read. Look at that diagram.", v.id));
                     }
-                    for n in &names {
+                    // the same twice says no more than once, unless there's an arrow at it
+                    for n in names.iter().filter(|n| said.insert((n.to_string(), arrows > 0 && names.len() == 1))) {
+                        if (n.contains('*') || arrows > 0) && !s.m.may_look(&file, v.line, much) {
+                            return;
+                        }
                         match n.as_str() {
                             "*" => {
                                 let own = children(s, scope.as_deref());
@@ -1072,6 +1102,7 @@ impl Reader<'_> {
             let (mut all, mut without) = (vec![], vec![]);
             picked(self, &v.include, &mut all);
             picked(self, &v.exclude, &mut without);
+            let without: HashSet<String> = without.into_iter().collect();
             all.retain(|o| !without.contains(o));
             // a group goes around what's in it by itself
             let all = unique(all);
@@ -1082,7 +1113,7 @@ impl Reader<'_> {
             let scope = scope.filter(|s| self.m.things.get(s).is_some_and(|t| t.kind.level_inside().is_some())).or_else(|| self.common(&all, level));
             let on: HashSet<&String> = all.iter().collect();
             let connections = self.m.relations.iter().filter(|r| on.contains(&r.from) && on.contains(&r.to)).map(|r| r.id.clone()).collect();
-            self.m.out.views.push(View { title, level, scope, objects: all, connections, environment: None, steps: None });
+            self.m.show(&file, v.line, View { title, level, scope, objects: all, connections, environment: None, steps: None });
         }
     }
 

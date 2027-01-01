@@ -138,6 +138,7 @@ pub struct CodeOwners {
 }
 
 /// How a team is called by whoever hosts the code: what its description has with an `@`, or else its name behind that of the organization.
+/// Nothing if its name has no letter that's allowed there.
 pub fn team_handle(m: &Model, team: &str, organization: &str) -> String {
     let Some(t) = m.teams.get(team) else { return String::new() };
     let fits = |w: &&str| w.len() > 1 && w.starts_with('@') && w[1..].chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/' | '.'));
@@ -145,6 +146,9 @@ pub fn team_handle(m: &Model, team: &str, organization: &str) -> String {
         return w.into();
     }
     let slug = plain_name(&t.name).split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("-");
+    if slug.is_empty() {
+        return String::new();
+    }
     let org = organization.trim_start_matches('@').trim_matches('/');
     if org.is_empty() { format!("@{slug}") } else { format!("@{org}/{slug}") }
 }
@@ -162,12 +166,13 @@ pub fn codeowners(m: &Model, repository: &str, organization: &str) -> CodeOwners
             }
             continue;
         }
-        if teams.is_empty() {
+        let handles: Vec<String> = teams.iter().map(|t| team_handle(m, t, organization)).filter(|h| !h.is_empty()).collect();
+        if handles.is_empty() {
             out.without_owner.push(o.id.clone());
             continue;
         }
-        let handles: Vec<String> = teams.iter().map(|t| team_handle(m, t, organization)).collect();
-        for p in own {
+        // one that isn't a path, as nobody looked at what's in a file from elsewhere, could make a line of its own
+        for p in own.into_iter().filter(|p| super::code::tidy(&p.path).is_some_and(|t| t == p.path)) {
             by.entry(p.path).or_default().extend(handles.iter().cloned());
         }
     }
@@ -196,31 +201,26 @@ pub fn codeowners(m: &Model, repository: &str, organization: &str) -> CodeOwners
     out
 }
 
-/// A `CODEOWNERS` with the block in the place of the one that's there, or at the end.
+/// A `CODEOWNERS` with the block in the place of the one that's there, or at the end. All else stays as it is, letter by letter. If the
+/// last line of the block is gone, nobody knows how far it went, so what's below stays too.
 pub fn with_block(text: &str, block: &str) -> String {
-    let line = |l: &str, w: &str| l.trim_end() == w;
-    let mut out = String::new();
-    let (mut inside, mut done) = (false, false);
-    for l in text.lines() {
-        if !inside && !done && line(l, BEGINS) {
-            inside = true;
-            out += block;
-        } else if inside {
-            if line(l, ENDS) {
-                (inside, done) = (false, true);
-            }
-        } else {
-            out += l;
-            out.push('\n');
-        }
+    let all: Vec<&str> = text.split_inclusive('\n').collect();
+    let is = |l: &&str, w: &str| l.trim_end() == w;
+    let windows = all.first().is_some_and(|l| l.ends_with("\r\n"));
+    let block = if windows { block.replace('\n', "\r\n") } else { block.to_string() };
+    if let Some(from) = all.iter().position(|l| is(l, BEGINS)) {
+        let to = all[from..].iter().position(|l| is(l, ENDS)).map_or(from, |n| from + n);
+        return all[..from].concat() + &block + &all[to + 1..].concat();
     }
-    if !done && !inside {
-        if !out.is_empty() && !out.ends_with("\n\n") {
-            out.push('\n');
-        }
-        out += block;
+    let end = if windows { "\r\n" } else { "\n" };
+    let mut out = text.to_string();
+    if !out.is_empty() && !out.ends_with('\n') {
+        out += end;
     }
-    out
+    if !out.is_empty() && !out.ends_with("\n\n") && !out.ends_with("\n\r\n") {
+        out += end;
+    }
+    out + &block
 }
 
 // ------------------------------------------------------------------------------ for agents

@@ -162,7 +162,7 @@ fn text_field(ui: &mut Ui, label: &str, text: &mut String, hint: &str) {
 fn number_field(ui: &mut Ui, label: &str, n: &mut u32) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(label).size(12.5));
-        let v = ui.add(egui::DragValue::new(n).range(0..=10_000).speed(0.1));
+        let v = ui.add(egui::DragValue::new(n).range(0..=10_000).clamp_existing_to_range(false).speed(0.1));
         v.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, label));
     });
 }
@@ -354,14 +354,14 @@ impl App {
             return;
         }
         // what an exception is about: the file, the connection, or what comes first
-        let about = |b: &Breach| b.file.as_ref().map(|f| f.1.clone()).or_else(|| b.connections.first().filter(|_| b.connections.len() == 1).cloned()).or_else(|| b.objects.first().cloned());
+        let about = |b: &Breach| b.file.as_ref().map(|f| crate::architecture::code::Glob::only(&f.1)).or_else(|| b.connections.first().filter(|_| b.connections.len() == 1).cloned()).or_else(|| b.objects.first().cloned());
         let mut out: BTreeMap<Id, serde_json::Map<String, Value>> = BTreeMap::new();
         if all.iter().any(|b| b.except.is_some()) {
             if ui.button(t("arch.look_again", "Look at it again")).clicked() {
                 for b in all.iter().filter(|b| b.except.is_some()) {
                     let Some(r) = m.landscape.rules.get(&b.rule) else { continue };
                     let own: Vec<String> = b.objects.iter().flat_map(|o| m.above(o).into_iter().map(|a| a.id.clone()).chain([o.clone()])).chain(b.connections.iter().cloned()).collect();
-                    let fits = |k: &String| own.contains(k) || b.file.as_ref().is_some_and(|f| crate::architecture::code::Glob::new(k).is_ok_and(|g| g.fits(&f.1)));
+                    let fits = |k: &String| own.contains(k) || b.file.as_ref().is_some_and(|f| *k == f.1 || crate::architecture::code::Glob::new(k).is_ok_and(|g| g.fits(&f.1)));
                     out.entry(b.rule.clone()).or_default().extend(r.except.keys().filter(|k| fits(k)).map(|k| (k.clone(), Value::Null)));
                 }
                 self.patch_excepts("Look at it again", out);
@@ -895,11 +895,14 @@ impl App {
                     *only = x;
                 }
                 text_field(ui, t("arch.those_files", "Files and folders of the repository"), paths, "src/db/**");
-                let mut l = modules.join(", ");
+                let before = modules.join(", ");
+                let mut l = before.clone();
                 text_field(ui, t("arch.modules", "Modules by their names, with commas between"), &mut l, "lodash, java.util.*");
-                *modules = l.split(',').map(|m| m.trim_start().to_string()).collect();
-                if modules.iter().all(|m| m.is_empty()) {
-                    modules.clear();
+                if l != before {
+                    *modules = l.split(',').map(|m| m.trim_start().to_string()).collect();
+                    if modules.iter().all(|m| m.is_empty()) {
+                        modules.clear();
+                    }
                 }
                 ui.label(RichText::new(t("arch.imports_about", "Import lines of the usual languages are read one by one. What's put together while a program runs isn't seen.")).size(12.0).weak());
             }
@@ -911,13 +914,17 @@ impl App {
         use ObjectKind::*;
         ui.label(RichText::new(format!("{label}: {}", which_text(m, w))).size(12.5));
         let all = [Actor, System, App, Store, Component, Code].map(|k| (k, kind_word(k).to_string()));
-        chips(ui, &all, &mut w.kinds);
+        let kinds = chips(ui, &all, &mut w.kinds);
+        if kinds {
+            // what none of the kinds can be goes along
+            let of: Vec<Subtype> = w.kinds.iter().flat_map(|k| k.subtypes()).copied().collect();
+            w.subtypes.retain(|s| of.contains(s));
+        }
         egui::CollapsingHeader::new(RichText::new(t("arch.only_some", "Only some of them")).size(12.0)).id_salt(("which", salt)).default_open(false).show(ui, |ui| {
-            let subtypes: Vec<(Subtype, String)> = [App, Store].iter().filter(|k| w.kinds.contains(k)).flat_map(|k| k.subtypes()).map(|s| (*s, super::subtype_word(*s).to_string())).collect();
+            // without any kind it's about these too
+            let subtypes: Vec<(Subtype, String)> = [App, Store].iter().filter(|k| w.kinds.is_empty() && !w.subtypes.is_empty() || w.kinds.contains(k)).flat_map(|k| k.subtypes()).map(|s| (*s, super::subtype_word(*s).to_string())).collect();
             if !subtypes.is_empty() {
                 egui::CollapsingHeader::new(RichText::new(t("arch.kinds_of_these", "Of these kinds")).size(12.0)).id_salt((salt, "subtypes")).default_open(!w.subtypes.is_empty()).show(ui, |ui| chips(ui, &subtypes, &mut w.subtypes));
-            } else {
-                w.subtypes.clear();
             }
             let mut side = w.external;
             let any = [(None, t("arch.inside_or_out", "Ours and others'").to_string()), (Some(false), t("arch.only_ours", "Only ours").into()), (Some(true), t("arch.only_external", "Only external").into())];
