@@ -384,7 +384,7 @@ impl Fonts {
                     }
                     let ends: Vec<usize> = clusters.keys().skip(1).copied().chain([s.len()]).collect();
                     for (i, c) in of.iter().enumerate().filter(|(i, c)| *i == 0 || of[i - 1] != **c) {
-                        let to = clusters.keys().position(|k| k == c).map_or(s.len(), |k| ends[k]);
+                        let to = clusters.range(c + 1..).next().map_or(s.len(), |next| *next.0);
                         out.glyphs[first + i].letters = at + c..at + to;
                     }
                     for ((from, (left, right)), to) in clusters.into_iter().zip(ends) {
@@ -616,6 +616,19 @@ mod tests {
             assert_eq!(strip(&w), strip(text));
         }
         assert_eq!(wrap(5, 20.0, "short", 500.0), "short");
+    }
+
+    /// Somebody else can have written one on a board that never ends.
+    #[test]
+    fn a_long_line_takes_no_longer_by_the_letter() {
+        let took = |n: usize| {
+            let began = std::time::Instant::now();
+            assert!(line_width(5, 20.0, &format!("{n} {}", "word ".repeat(n / 5))) > 0.0);
+            began.elapsed()
+        };
+        took(10);
+        let (short, long) = (took(5_000), took(80_000));
+        assert!(long < short * 60 + std::time::Duration::from_millis(200), "{short:?} {long:?}");
     }
 
     #[test]
