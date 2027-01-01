@@ -755,3 +755,29 @@ fn commands_are_as_documented() {
     assert_eq!(e.code, Code::MissingReference);
     assert_eq!(json!(e), refused);
 }
+
+/// What the program is built of is also there when the image is built, as that only gets what `.dockerignore` lets in.
+#[test]
+fn the_image_gets_all_that_is_built_in() {
+    let root = path("").canonicalize().unwrap();
+    let lines = std::fs::read_to_string(root.join(".dockerignore")).unwrap();
+    let (allowed, not): (Vec<&str>, Vec<&str>) = lines.lines().filter(|l| !l.is_empty() && !l.starts_with('#') && *l != "*").partition(|l| l.starts_with('!'));
+    let mut next = vec![root.join("src"), root.join("service/src"), root.join("cli/src")];
+    let mut found = 0;
+    while let Some(p) = next.pop() {
+        if p.is_dir() {
+            next.extend(std::fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&p) else { continue };
+        for part in text.split("include_").skip(1).filter_map(|r| r.strip_prefix("str!(\"").or(r.strip_prefix("bytes!(\""))) {
+            let file = p.parent().unwrap().join(part.split('"').next().unwrap());
+            let Ok(file) = file.canonicalize() else { continue };
+            let file = file.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+            let under = |a: &&str| file == *a || file.starts_with(&format!("{a}/"));
+            assert!(allowed.iter().any(|a| under(&&a[1..])) && !not.iter().any(under), "{file} doesn't get into the image");
+            found += 1;
+        }
+    }
+    assert!(found > 20, "{found}");
+}

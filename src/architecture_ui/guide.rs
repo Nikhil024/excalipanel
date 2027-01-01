@@ -58,6 +58,15 @@ impl App {
         self.show_project(Session::new(example()));
     }
 
+    /// How much room the first steps take. Once all were done only their number is there.
+    pub(super) fn first_steps_height(&self) -> f32 {
+        match self.session().filter(|_| !self.prefs.skip_first_steps).map(steps) {
+            None => 0.0,
+            Some(all) if all.iter().all(|s| s.1) => 42.0,
+            Some(_) => 152.0,
+        }
+    }
+
     /// The list at the bottom of the panel, until all of it was done or it's sent away.
     pub(super) fn first_steps(&mut self, ui: &mut Ui) {
         if self.prefs.skip_first_steps {
@@ -76,6 +85,9 @@ impl App {
                 }
             });
         });
+        if done == all.len() {
+            return;
+        }
         ui.spacing_mut().item_spacing.y = 2.0;
         for (what, done) in all {
             ui.horizontal(|ui| {

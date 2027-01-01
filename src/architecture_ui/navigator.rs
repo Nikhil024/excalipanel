@@ -223,7 +223,7 @@ impl App {
         let chosen = self.selected_object().map(|o| o.id.clone());
         let mut wanted = None;
         // the first steps are below it
-        let below = if self.prefs.skip_first_steps { 0.0 } else { 152.0 };
+        let below = self.first_steps_height();
         let height = (ui.available_height() - below).max(120.0);
         ui.spacing_mut().item_spacing.y = 1.0;
         egui::ScrollArea::vertical().auto_shrink(false).max_height(height).show_rows(ui, 26.0, lines.len(), |ui, seen| {
