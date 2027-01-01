@@ -154,6 +154,10 @@ The pages at the side show the whole model in several ways:
 | Rules | [What you want to be so](code.md#rules), in the model and in the code |
 | Code | [What of the model is in the code](code.md#the-model-against-the-code), and what isn't |
 
+**Fewer pages** at the end of their list leaves the first ones and the one that's open, so that there's more room for the tree. **All pages** brings them back.
+
+![Fewer pages](screenshots/830-fewer-pages.png)
+
 ![What goes through a queue](screenshots/681-through-a-queue.png)
 ![Changed in the model viewer](screenshots/682-changed-in-the-viewer.png)
 
