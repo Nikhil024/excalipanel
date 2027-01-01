@@ -769,7 +769,9 @@ impl<'a> Writer<'a> {
         repositories.sort_by_cached_key(|r| (crate::architecture::plain_name(&r.name), r.name.clone()));
         let repositories: Vec<_> = repositories.into_iter().map(|r| {
             let mut f = vec![];
-            self.put(&mut f, "url", &r.url);
+            // without whoever signs in there, which a repository is known by all the same
+            let own = crate::architecture::code::repository_address(&r.url).filter(|_| self.how.redact && redacted(&r.url) != r.url);
+            self.put(&mut f, "url", own.as_ref().unwrap_or(&r.url));
             self.put(&mut f, "branch", &r.branch);
             (r.name.clone(), f)
         }).collect();
