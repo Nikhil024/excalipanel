@@ -76,6 +76,7 @@ pub mod timelapse;
 mod told;
 mod viewer;
 mod ways;
+pub mod webpage;
 mod worked;
 mod written;
 

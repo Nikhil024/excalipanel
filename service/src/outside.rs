@@ -3,7 +3,7 @@
 
 use crate::error::{Error, Result};
 use reqwest::{Client, Url, dns, redirect};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -67,34 +67,7 @@ pub fn origin(url: &str) -> Option<String> {
     Url::parse(url).ok().filter(|u| matches!(u.scheme(), "https" | "http")).map(|u| u.origin().ascii_serialization())
 }
 
-/// Whether an address is one of the internet, that anybody can have. What isn't known to be one isn't.
-pub fn is_outside(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(a) => outside_4(a),
-        IpAddr::V6(a) => outside_6(a),
-    }
-}
-
-fn outside_4(a: Ipv4Addr) -> bool {
-    let [x, y, z, _] = a.octets();
-    let inside = matches!((x, y, z),
-        // this network, private ones, those of a provider, this computer, and link-local with what clouds tell about themselves
-        (0 | 10 | 127, ..) | (100, 64..=127, _) | (169, 254, _) | (172, 16..=31, _) | (192, 168, _)
-        // for protocols, documentation, and measuring
-        | (192, 0, 0 | 2) | (192, 88, 99) | (198, 18 | 19, _) | (198, 51, 100) | (203, 0, 113)
-        // multicast, reserved, and broadcast
-        | (224..=255, ..));
-    // what Azure has for its own computers looks like any other
-    !inside && a != Ipv4Addr::new(168, 63, 129, 16)
-}
-
-fn outside_6(a: Ipv6Addr) -> bool {
-    let s = a.segments();
-    // only this part is given out. Outside of it are this computer, link-local, unique local, multicast, and IPv4 in other clothes
-    (s[0] & 0xe000) == 0x2000
-        // protocols and Teredo, documentation, and 6to4, which leads to whatever IPv4 address is in it
-        && !(s[0] == 0x2001 && s[1] < 0x0200) && !(s[0] == 0x2001 && s[1] == 0x0db8) && s[0] != 0x2002 && !(s[0] == 0x3fff && s[1] < 0x1000)
-}
+pub use excalidraw_rs::shared::ask::is_outside;
 
 /// Only gives what was looked at before, whatever the name is by now.
 struct Known(Vec<SocketAddr>);
@@ -104,6 +77,27 @@ impl dns::Resolve for Known {
         let all = self.0.clone();
         Box::pin(async move { Ok(Box::new(all.into_iter()) as dns::Addrs) })
     }
+}
+
+/// What was answered to something that was sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reply {
+    pub status: u16,
+    /// After how many seconds more can be sent, if that was said.
+    pub again: Option<i64>,
+}
+
+/// What came back when something was asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub status: u16,
+    /// What it says that it is, such as `text/html; charset=utf-8`.
+    pub kind: String,
+    /// Where it leads, if it only does that. It isn't followed by itself.
+    pub to: String,
+    pub body: Vec<u8>,
+    /// Whether there was more than was wanted.
+    pub cut: bool,
 }
 
 impl Outside {
@@ -158,9 +152,45 @@ impl Outside {
     }
 
     fn client(&self, known: Known, excepted: bool) -> std::result::Result<Client, Refused> {
+        self.builder(known, excepted).build().map_err(|_| Refused::NoConnection)
+    }
+
+    fn builder(&self, known: Known, excepted: bool) -> reqwest::ClientBuilder {
         // it goes to the very addresses that were looked at. Asked anew, the name could stand for something else a moment later
         Client::builder().dns_resolver(Arc::new(known)).no_proxy().redirect(redirect::Policy::none()).https_only(!excepted).connect_timeout(CONNECTING).timeout(ALL).user_agent("Excalipanel")
-            .build().map_err(|_| Refused::NoConnection)
+    }
+
+    /// Asks for a text and gives it with its status, whatever that is. `token` is shown to the other side, and `ca` has the certificates of whom to trust in
+    /// place of those that everybody does, for a server that has one of its own making.
+    pub async fn ask(&self, url: &str, token: Option<&str>, ca: Option<&str>, accept: &str, most: usize) -> std::result::Result<Page, Refused> {
+        let (u, excepted) = self.read(url).map_err(|_| Refused::NoAddress)?;
+        let known = Known(self.addresses(&u, excepted).await?);
+        let mut b = self.builder(known, excepted);
+        if let Some(ca) = ca {
+            b = b.tls_built_in_root_certs(false);
+            for c in reqwest::Certificate::from_pem_bundle(ca.as_bytes()).map_err(|_| Refused::NoConnection)? {
+                b = b.add_root_certificate(c);
+            }
+        }
+        let client = b.build().map_err(|_| Refused::NoConnection)?;
+        let mut r = client.get(u).header("accept", accept);
+        if let Some(t) = token {
+            let mut v = reqwest::header::HeaderValue::from_str(&format!("Bearer {t}")).map_err(|_| Refused::NoConnection)?;
+            v.set_sensitive(true);
+            r = r.header("authorization", v);
+        }
+        let failed = |e: reqwest::Error| if e.is_timeout() { Refused::TooSlow } else { Refused::NoConnection };
+        let mut a = r.send().await.map_err(failed)?;
+        let text = |k: &str| a.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+        let (status, kind, to) = (a.status().as_u16(), text("content-type"), text("location"));
+        let mut body = vec![];
+        while let Some(c) = a.chunk().await.map_err(failed)? {
+            if body.len() + c.len() > most {
+                return Ok(Page { status, kind, to, body, cut: true });
+            }
+            body.extend_from_slice(&c);
+        }
+        Ok(Page { status, kind, to, body, cut: false })
     }
 
     /// Loads a text that isn't longer than it may be.
@@ -184,10 +214,17 @@ impl Outside {
 
     /// Sends something, and gives the status of the answer. Nothing else of it is looked at, and nothing it leads to.
     pub async fn post(&self, url: &str, headers: [(&'static str, String); 3], body: String) -> std::result::Result<u16, Refused> {
+        self.send(url, &headers, body).await.map(|r| r.status)
+    }
+
+    /// The same, with when more can be sent.
+    pub async fn send(&self, url: &str, headers: &[(&'static str, String)], body: String) -> std::result::Result<Reply, Refused> {
         let (u, excepted) = self.read(url).map_err(|_| Refused::NoAddress)?;
         let client = self.client(Known(self.addresses(&u, excepted).await?), excepted)?;
-        let r = headers.into_iter().fold(client.post(u), |r, (k, v)| r.header(k, v)).header("content-type", "application/json").body(body);
-        r.send().await.map(|a| a.status().as_u16()).map_err(|e| if e.is_timeout() { Refused::TooSlow } else { Refused::NoConnection })
+        let r = headers.iter().fold(client.post(u), |r, (k, v)| r.header(*k, v)).header("content-type", "application/json").body(body);
+        let a = r.send().await.map_err(|e| if e.is_timeout() { Refused::TooSlow } else { Refused::NoConnection })?;
+        let again = a.headers().get("retry-after").and_then(|h| h.to_str().ok()?.trim().parse::<f64>().ok()).filter(|n| n.is_finite() && *n >= 0.0).map(|n| n.ceil().min(1e6) as i64);
+        Ok(Reply { status: a.status().as_u16(), again })
     }
 }
 

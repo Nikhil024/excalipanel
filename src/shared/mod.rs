@@ -3,6 +3,7 @@
 //!
 //! Nothing here is ever used for files of one's own.
 
+pub mod ask;
 pub mod line;
 pub mod link;
 #[cfg_attr(target_arch = "wasm32", path = "../web/sign_in.rs")]

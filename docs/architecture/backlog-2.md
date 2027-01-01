@@ -48,7 +48,7 @@ in `service/tests/gaps.rs`:
 | G26 | Tags and groups are made where they're used | done: [how](knowledge.md#tags), `tags_and_groups_are_made_where_they_are_used` |
 | G28 | A technology has addresses for its documentation and its news as well | done: [how](knowledge.md#technologies), `technologies_have_addresses_and_a_place` |
 | G29 | It asks when a technology is odd at that level | done: [how](knowledge.md#technologies), `technologies_have_addresses_and_a_place` |
-| G30 | A technology is filled in from its web page | later |
+| G30 | A technology is filled in [from its web page](knowledge.md#from-its-web-page) | done: `what_a_page_says_is_taken_over`, `a_technology_is_told_what_its_page_says` |
 | G31 | The titles of all steps are on the diagram, if that's wanted | done: [how](flows.md#playing), `a_flow_has_titles_on_the_diagram_and_a_key` |
 | G32 | A key goes from changing a flow to playing it and back | done: [how](flows.md#playing), `a_flow_has_titles_on_the_diagram_and_a_key` |
 | G33, G34 | An import is offered where there's little yet, and at the tables | done: [how](exchange.md#where-theres-little-yet), `an_import_is_offered_and_has_its_technologies` |

@@ -195,6 +195,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "webhooks", "*", "secret"]) | ("POST", ["webhooks", "*", "secret"]) => Do("webhook.secret-changed"),
         ("POST", ["organizations", "*", "webhooks", "*", "events", "*", "resend"]) | ("POST", ["webhooks", "*", "events", "*", "resend"]) => Do("webhook.resent"),
 
+
         ("GET", ["organizations", "*", "digests"]) | ("POST", ["organizations", "*", "digests", "preview" | "test"]) | ("PATCH", ["organizations", "*", "digests", "*"]) => Skip,
         ("PUT", ["organizations", "*", "digests"]) => Do("digest.set"),
         ("DELETE", ["organizations", "*", "digests", "*"]) => Do("digest.deleted"),
@@ -244,6 +245,7 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["landscapes", "*", "releases"]) => Do("release.reported"),
         ("PATCH", ["landscapes", "*", "releases", "*"]) => Do("release.changed"),
         ("DELETE", ["landscapes", "*", "releases", "*"]) => Do("release.deleted"),
+        ("POST", ["landscapes", "*", "web-page"]) => Look("technology.page-asked"),
         ("POST", ["landscapes", "*", "release-hooks"]) => Do("release-hook.created"),
         ("PATCH", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.changed"),
         ("DELETE", ["landscapes", "*", "release-hooks", "*"]) => Do("release-hook.deleted"),

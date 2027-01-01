@@ -53,6 +53,7 @@ pub mod suggest;
 pub mod teams;
 pub mod v1;
 pub mod viewer;
+pub mod webpage;
 
 pub use error::{Error, Result};
 

@@ -35,6 +35,7 @@ pub enum ArchitectureDialog {
     Around { reason: String, merge: Option<Id>, fresh: bool },
     Release(Box<super::delivery::ReleaseDialog>),
     ReleaseHook(Box<super::delivery_hooks::HookDialog>),
+    WebPage(Box<super::webpage::WebPageDialog>),
     Digest(Box<super::digests::DigestDialog>),
     /// Somebody who's to come to the organization that has the landscape.
     Invite(super::Inviting),
@@ -198,6 +199,7 @@ impl App {
             ArchitectureDialog::Around { reason, merge, fresh } => self.around_dialog(ui, reason, merge, fresh),
             ArchitectureDialog::Release(d) => self.release_dialog(ui, d),
             ArchitectureDialog::ReleaseHook(d) => self.release_hook_dialog(ui, d),
+            ArchitectureDialog::WebPage(d) => self.web_page_dialog(ui, d),
             ArchitectureDialog::Digest(d) => self.digest_dialog(ui, d),
             ArchitectureDialog::Invite(d) => self.invite_dialog(ui, d),
             ArchitectureDialog::Search(q) => self.search_dialog(ui, q),
