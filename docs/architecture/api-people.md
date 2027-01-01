@@ -18,6 +18,10 @@ A key has one organization, so `/landscapes` lists the landscapes of that one: t
   stay behind. Whoever was given something else for the first one than for all landscapes has the same for the duplicate, so nobody sees more by it
 - **Deleting** one takes it away from everybody. Whoever runs the server can still get at it for 30 days
 - **Organizations** are only made and deleted by people
+### What teams may do
+
+`grants` of a team is [what everybody in it may do](organizations.md#what-a-team-may-do), by landscape, and is changed there with a key for admins. `byTeams` of a member is what they have that way, and from which
+team. Their own `grants` are only what they have by themselves. The most of both counts.
 
 ### Copying to another organization
 

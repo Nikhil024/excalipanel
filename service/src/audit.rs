@@ -215,6 +215,8 @@ pub fn rule(method: &Method, path: &str) -> Rule {
         ("POST", ["organizations", "*", "audit", "stream", "secret"]) => Do("audit.stream-secret-changed"),
         ("POST", ["organizations", "*", "audit", "stream", "test"]) => Do("audit.stream-tested"),
 
+        ("GET", ["landscapes", "*", "access"]) => Look("people.read"),
+        ("PUT", ["landscapes", "*", "access", ..]) => Do("landscape.access-changed"),
         ("DELETE", ["landscapes", "*"]) => Do("landscape.deleted"),
         ("GET", ["landscapes", "*", "project" | "events"]) => Look("landscape.opened"),
         ("GET", ["landscapes", "*", "export" | "file" | "objects.csv" | "connections.csv" | "dependencies.json"]) => Do("landscape.exported"),

@@ -85,6 +85,12 @@ export type BreachPage = {
 /** What carries the messages of a channel. */
 export type Broker = "kafka" | "nats" | "rabbitmq" | "sqs" | "redis" | "pulsar" | "other";
 
+/** What somebody has because they're in a team. */
+export type ByTeam = {
+  access: Access;
+  team: string;
+};
+
 /** What was done in some days, by what kind of deed it was and by what kind of record was touched. */
 export type ByType = {
   /** How much the server did by itself. That's in none of the other numbers. */
@@ -1701,6 +1707,8 @@ export type LiveReleasePage = {
 
 /** Somebody in an organization, with what they may do. */
 export type Member = {
+  /** What they have by the teams that they're in, by landscape. The most of this and of what they have by themselves counts. */
+  byTeams?: Record<string, Array<ByTeam>> | null;
   email?: string | null;
   everywhere?: Access | null;
   grants?: Record<string, Access> | null;
@@ -3282,12 +3290,16 @@ export type TeamFields = {
   /** As in `#1971c2`, or empty. */
   color?: string | null;
   description?: string | null;
+  /** What everybody in it may do, by landscape: `view` or `edit`. Null takes that away, and landscapes that are left out stay as they are. */
+  grants?: Record<string, Access | null>;
   name?: string | null;
 };
 
 export type TeamInfo = {
   color: string;
   description: string;
+  /** What everybody in it may do, by landscape. Only for admins. */
+  grants?: Record<string, Access> | null;
   id: string;
   members: Array<TeamMember>;
   name: string;

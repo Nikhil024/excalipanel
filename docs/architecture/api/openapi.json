@@ -389,6 +389,22 @@
         ],
         "type": "string"
       },
+      "ByTeam": {
+        "description": "What somebody has because they're in a team.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "team": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team",
+          "access"
+        ],
+        "type": "object"
+      },
       "ByType": {
         "description": "What was done in some days, by what kind of deed it was and by what kind of record was touched.",
         "properties": {
@@ -6423,6 +6439,19 @@
       "Member": {
         "description": "Somebody in an organization, with what they may do.",
         "properties": {
+          "byTeams": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ByTeam"
+              },
+              "type": "array"
+            },
+            "description": "What they have by the teams that they're in, by landscape. The most of this and of what they have by themselves counts.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "email": {
             "type": [
               "string",
@@ -12579,6 +12608,21 @@
               "null"
             ]
           },
+          "grants": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Access"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "default": {},
+            "description": "What everybody in it may do, by landscape: `view` or `edit`. Null takes that away, and landscapes that are left out stay as they are.",
+            "type": "object"
+          },
           "name": {
             "type": [
               "string",
@@ -12595,6 +12639,16 @@
           },
           "description": {
             "type": "string"
+          },
+          "grants": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Access"
+            },
+            "description": "What everybody in it may do, by landscape. Only for admins.",
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "id": {
             "type": "string"

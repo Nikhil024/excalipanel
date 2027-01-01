@@ -46,7 +46,13 @@ flowchart LR
 
 How organizations are looked after is in [a page of its own](organizations.md).
 
-Somebody has a role in an organization, and for each landscape none, view or edit. Without a grant there's no access.
+Somebody has a role in an organization, and for each landscape none, view or edit. Without a grant there's no access. What they have comes from two sides, and the most counts:
+
+- **By themselves**: what they were given for this landscape, and if nothing was said about it, what they have for all landscapes
+- **By each team they're in**: what [the team was given](organizations.md#what-a-team-may-do) for this landscape
+
+A viewer never does more than look, whatever a team has. All that asks goes through one place, `orgs.rs` and `policy.rs`, which looks it up anew each time. So taking somebody out of a team counts
+from the next request on, and what they had open is closed: in the app, in a browser, and for assistants that act for them.
 
 | | Admin | Editor with edit | Editor or viewer with view | Whoever has a link |
 |---|---|---|---|---|

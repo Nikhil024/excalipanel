@@ -24,6 +24,16 @@ public final class TeamInfo extends Thing {
         return this;
     }
 
+    /** What everybody in it may do, by landscape. Only for admins. */
+    public Map<String, Access> grants() {
+        return readMap("grants", Access.class);
+    }
+
+    public TeamInfo grants(Map<String, Access> value) {
+        put("grants", value);
+        return this;
+    }
+
     public String id() {
         return read("id", String.class);
     }

@@ -12,7 +12,7 @@ It can be searched by what was done, by whom, in which landscape, how it went an
 | | |
 |---|---|
 | `session` | `started`, with which device and how; `ended`; `refused`, with why, for single sign-on |
-| `landscape` | `opened`, `read` by a program or an assistant, `changed`, `created`, `deleted`, `copied`, `imported`, `exported`, `ai-asked`, `rules-changed`, and `changed-around-rules` with the reason that an admin gave |
+| `landscape` | `opened`, `read` by a program or an assistant, `changed`, `created`, `deleted`, `copied`, `imported`, `exported`, `ai-asked`, `rules-changed`, `changed-around-rules` with the reason that an admin gave, and `access-changed` if a team may do more or less |
 | `diagram` | `opened` |
 | `link` | `created`, `changed`, `revoked`, `address-changed`, `unlocked` with a password, `opened` |
 | `member`, `invitation`, `request`, `people` | `joined`, `changed` with what it was before, `removed`; `sent`, `accepted`, `withdrawn`; `made`, `settled`, `withdrawn`; `read` |

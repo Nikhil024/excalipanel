@@ -170,6 +170,7 @@ function java(s, name) {
   }
   if (t[0] === 'object' && typeof s.additionalProperties === 'object') {
     const i = java(s.additionalProperties, name + 'Value');
+    if (i.type.includes('<')) i.type = 'JsonNode';
     return { type: `Map<String, ${i.type}>`, read: k => `readMap("${k}", ${i.type.replace(/<.*/, '')}.class)` };
   }
   return any;

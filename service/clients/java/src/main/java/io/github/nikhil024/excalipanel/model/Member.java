@@ -7,6 +7,16 @@ import java.util.Map;
 
 /** Somebody in an organization, with what they may do. */
 public final class Member extends Thing {
+    /** What they have by the teams that they're in, by landscape. The most of this and of what they have by themselves counts. */
+    public Map<String, JsonNode> byTeams() {
+        return readMap("byTeams", JsonNode.class);
+    }
+
+    public Member byTeams(Map<String, JsonNode> value) {
+        put("byTeams", value);
+        return this;
+    }
+
     public String email() {
         return read("email", String.class);
     }

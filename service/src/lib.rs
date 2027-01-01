@@ -50,6 +50,7 @@ pub mod sso;
 pub mod store;
 pub mod stream;
 pub mod suggest;
+pub mod team_access;
 pub mod teams;
 pub mod v1;
 pub mod viewer;

@@ -4,8 +4,9 @@
 use crate::api::{App, apart};
 use crate::asked::Who;
 use crate::error::{Error, Result, checked};
-use crate::orgs::{admin, caller, named, read, role};
-use crate::policy::{self, Role};
+use crate::orgs::{self, admin, caller, named, read, role};
+use crate::policy::{self, Access, Role};
+use crate::team_access::{self, Grants, give, in_team};
 use crate::sql::{Connection, OptionalExtension, params};
 use crate::{Service, new_id};
 use axum::extract::{Path, Query, State};
@@ -30,6 +31,10 @@ pub struct TeamInfo {
     pub color: String,
     pub description: String,
     pub members: Vec<TeamMember>,
+    /// What everybody in it may do, by landscape. Only for admins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<BTreeMap<Id, Access>>")]
+    pub grants: Option<Grants>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -158,7 +163,9 @@ impl Service {
             let (color, description) = n.looks("", "")?;
             let id = new_id();
             t.execute("INSERT INTO teams (id, organization, name, color, description) VALUES (?, ?, ?, ?, ?)", params![id, organization, name, color, description])?;
-            Ok(TeamInfo { id, name, color, description, members: vec![] })
+            give(t, organization, &id, &n.grants, self.now())?;
+            let grants = n.grants.iter().filter_map(|(l, a)| Some((l.clone(), (*a)?))).filter(|g| g.1 > Access::None).collect();
+            Ok(TeamInfo { id, name, color, description, members: vec![], grants: Some(grants) })
         })
     }
 
@@ -173,8 +180,12 @@ impl Service {
             };
             let (color, description) = n.looks(&was.color, &was.description)?;
             t.execute("UPDATE teams SET name = ?, color = ?, description = ? WHERE id = ?", params![name, color, description, team])?;
+            give(t, organization, team, &n.grants, self.now())?;
             Ok(t.query_row("SELECT name FROM users WHERE id = ?", [user], |r| r.get::<_, String>(0))?)
         })?;
+        if !n.grants.is_empty() {
+            self.hub.rights_changed(organization, None);
+        }
         self.mend_teams_of(Some(organization), &by)?;
         Ok(())
     }
@@ -189,7 +200,8 @@ impl Service {
                 return Err(Error::Bad("Choose another team of this organization.".into()));
             }
             t.execute("INSERT INTO gone_teams (team, organization, name, heir) VALUES (?, ?, ?, ?)", params![team, organization, was.name, heir])?;
-            t.execute("DELETE FROM teams WHERE id = ?", [team])?;
+            // what they had by it is gone with it, and doesn't go to the heir
+            orgs::with_less(t, organization, &in_team(t, team)?, self.now(), || Ok(t.execute("DELETE FROM teams WHERE id = ?", [team])?))?;
             Ok(t.query_row("SELECT name FROM users WHERE id = ?", [user], |r| r.get::<_, String>(0))?)
         })?;
         self.hub.rights_changed(organization, None);
@@ -205,7 +217,7 @@ impl Service {
             // a key has a role too, but it's nobody who could be in a team
             crate::orgs::member_role(t, organization, user)?;
             let q = if is_in { "INSERT OR IGNORE INTO team_members (team, user) VALUES (?, ?)" } else { "DELETE FROM team_members WHERE team = ? AND user = ?" };
-            t.execute(q, params![team, user])?;
+            orgs::with_less(t, organization, &[user.into()], self.now(), || Ok(t.execute(q, params![team, user])?))?;
             Ok(())
         })?;
         self.hub.rights_changed(organization, Some(user));
@@ -371,7 +383,7 @@ impl Service {
 
 fn teams_of(db: &Connection, organization: &str, user: &str) -> Result<Vec<TeamInfo>> {
     let all = role(db, organization, user)? == Role::Admin;
-    let mut out: Vec<TeamInfo> = records(db, organization)?.into_values().map(|t| TeamInfo { id: t.id, name: t.name, color: t.color, description: t.description, members: vec![] }).collect();
+    let mut out: Vec<TeamInfo> = records(db, organization)?.into_values().map(|t| TeamInfo { id: t.id, name: t.name, color: t.color, description: t.description, members: vec![], grants: None }).collect();
     out.sort_by_cached_key(|t| (plain_name(&t.name), t.id.clone()));
     let q = "SELECT u.id, u.name, m.role, u.email FROM team_members x JOIN users u ON u.id = x.user JOIN members m ON m.user = u.id AND m.organization = ?
         WHERE x.team = ? ORDER BY u.name COLLATE NOCASE, u.id";
@@ -379,6 +391,10 @@ fn teams_of(db: &Connection, organization: &str, user: &str) -> Result<Vec<TeamI
     for t in &mut out {
         let rows = q.query_map(params![organization, t.id], |r| Ok(TeamMember { user: r.get(0)?, name: r.get(1)?, role: read(r.get(2)?)?, email: if all { r.get(3)? } else { None } }))?;
         t.members = rows.collect::<rusqlite::Result<_>>()?;
+    }
+    if all {
+        let mut given = team_access::of_teams(db, organization)?;
+        out.iter_mut().for_each(|t| t.grants = Some(given.remove(&t.id).unwrap_or_default()));
     }
     Ok(out)
 }
@@ -389,6 +405,10 @@ pub struct NewTeam {
     /// As in `#1971c2`, or empty.
     pub color: Option<String>,
     pub description: Option<String>,
+    /// What everybody in it may do, by landscape. Null takes that away. Landscapes that aren't in here stay as they are.
+    #[serde(default)]
+    #[schemars(with = "BTreeMap<Id, Option<Access>>")]
+    pub grants: BTreeMap<Id, Option<Access>>,
 }
 
 impl NewTeam {

@@ -195,6 +195,12 @@ pub(crate) fn member(db: &Connection, landscape: &str, user: &str) -> Result<Cal
         })?, r.get::<_, String>(4)?))
     });
     let (organization, role, given, name) = found.optional()?.ok_or(Error::NotFound)?;
+    in_there(db, organization, user, name, role, policy::most(given, [crate::team_access::by_teams(db, landscape, user)?]))
+}
+
+/// Somebody in an organization, as far as one thing in it is concerned, for which they were given something. If that's nothing, it's as if it weren't
+/// there.
+pub(crate) fn in_there(db: &Connection, organization: Id, user: &str, name: String, role: Role, given: Access) -> Result<Caller> {
     let access = policy::access(role, given);
     if access == Access::None {
         return Err(Error::NotFound);
@@ -508,6 +514,22 @@ fn set(t: &Connection, organization: &str, user: &str, role: Option<Role>, every
     Ok(())
 }
 
+/// Does something to what people may by the teams that they're in. Whoever has less after it is treated as if it had been taken from them alone.
+pub(crate) fn with_less<T>(t: &Connection, organization: &str, users: &[Id], now: i64, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    let of = |u: &Id| t.query_row("SELECT role FROM members WHERE organization = ? AND user = ?", params![organization, u], |r| read::<Role>(r.get(0)?)).optional();
+    let mut before = vec![];
+    for u in users {
+        if let Some(role) = of(u)? {
+            before.push((u, role, given(t, organization, u)?));
+        }
+    }
+    let done = f()?;
+    for (u, role, could) in before {
+        has_less(t, organization, u, role, &could, now)?;
+    }
+    Ok(done)
+}
+
 /// Whoever may do less in any way than before doesn't let in others with what they had, and doesn't hear of what they can't see any more.
 fn has_less(t: &Connection, organization: &str, user: &str, was: Role, could: &std::collections::BTreeMap<Id, Access>, now: i64) -> Result<()> {
     let can = given(t, organization, user)?;
@@ -538,7 +560,10 @@ fn given(t: &Connection, organization: &str, user: &str) -> Result<std::collecti
         SELECT l.id, COALESCE(g.access, m.everywhere) FROM landscapes l JOIN members m ON m.organization = l.organization AND m.user = ?2
         LEFT JOIN grants g ON g.landscape = l.id AND g.user = m.user WHERE l.organization = ?1 AND l.deleted IS NULL";
     let mut q = t.prepare_cached(q)?;
-    let all = q.query_map(params![organization, user], |r| Ok((r.get(0)?, read(r.get(1)?)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut all: std::collections::BTreeMap<Id, Access> = q.query_map(params![organization, user], |r| Ok((r.get(0)?, read(r.get(1)?)?)))?.collect::<rusqlite::Result<_>>()?;
+    for (l, a) in crate::team_access::all_by_teams(t, organization, user)? {
+        all.entry(l).and_modify(|has| *has = policy::most(*has, [a]));
+    }
     Ok(all)
 }
 
